@@ -9,15 +9,13 @@ This morning I asked an agent to use the `myarc` CLI to open my blog, click into
 
 So I timed it. Turns out Chromium wasn't the slow part at all. `myarc tabs` took 50 ms, and taking a 1250x929 PNG screenshot of a background Agent Space tab took 60 ms. The delay was everything the agent had to do around the CLI: `open` returned while the page was still loading, `click` dumped 12.7 KB of full page prose instead of just the interactive refs, and there was no `myarc screenshot <path>` command, so the agent had to pipe base64 JSON through Python. Every missing shortcut cost another full LLM round-trip.
 
-Fixing those small things got me thinking about why I care so much about browser control living inside myArc in the first place, and about the other thing that landed this week: built-in RSS.
-
 ## Agents in the browser you already use
 
-Most browser automation tools spin up a separate, blank headless Chromium. That's great for CI, and annoying for real work.
+Most browser automation tools spin up a separate, blank headless Chromium. That's fine for CI, and annoying for real work.
 
-The moment you want an agent to check something behind a login, test a local app with your extensions running, or inspect a page you actually care about, headless turns into friction. You're either pasting cookies around, fighting auth walls, or staring at a terminal wondering what the browser is actually doing because you can't see it.
+The moment you need an agent to check something behind a login or test a local app with your extensions running, headless gets in the way. You end up copying cookies around, hitting auth walls, or guessing what's on screen from a terminal log.
 
-With `myarc`, the agent works inside the browser you're already using, in its own isolated **Agent Space**. You can log in to a site normally and let the agent take over from there. If you want to watch what it's doing, click the bot icon in the sidebar footer and see the page live. If you don't want to watch, leave it running in the background while you stay in your own Space, completely out of its reach. And if it starts doing something you didn't ask for, hit **Stop** and revoke access on the spot.
+With `myarc`, the agent works inside the browser you're already using, in its own isolated **Agent Space**. You can log in to a site normally and let the agent take over from there. Want to watch what it's doing? Click the bot icon in the sidebar footer and see the page live. Rather not watch? Leave it running in the background while you stay in your own Space, completely out of its reach. And if it starts doing something you didn't ask for, hit **Stop** and cut access on the spot.
 
 In build `2026.11.28`, the CLI catches up to `agent-browser` on the day-to-day commands:
 
@@ -33,7 +31,7 @@ Re-running that same 5-step journey (`open -i`, `click -i`, `click -i`, `screens
 
 ## No separate skill to maintain
 
-After that, shipping a separate skill file for `myarc` felt backwards. External skill files go stale the moment you change a flag, and coding agents often run in sandboxes that can't fetch docs from GitHub anyway.
+Shipping a separate skill file for `myarc` felt backwards once the CLI was working. External skill files go stale the moment you change a flag, and coding agents often run in sandboxes that can't fetch docs from GitHub anyway.
 
 So the agent guide now lives inside the `myarc` binary itself (on `main`, landing in the next build):
 
@@ -41,7 +39,7 @@ So the agent guide now lives inside the `myarc` binary itself (on `main`, landin
 myarc skill
 ```
 
-`myarc --help` points agents straight to it. It works offline, runs in a couple of milliseconds, and always matches the build on disk. If you want your agents to reach for `myarc` automatically instead of `agent-browser`, one line in your global `AGENTS.md` or `CLAUDE.md` is enough:
+`myarc --help` points agents straight to it. It works offline inside a sandbox and always matches the build on disk. If you want your agents to reach for `myarc` automatically instead of `agent-browser`, one line in your global `AGENTS.md` or `CLAUDE.md` is enough:
 
 ```markdown
 Use `myarc` for browser tasks; run `myarc skill` first.
@@ -49,15 +47,17 @@ Use `myarc` for browser tasks; run `myarc skill` first.
 
 ## RSS without another app, extension, or account
 
-I still read a lot of personal blogs, and every few months I try to get back into RSS. Every time, the same thing stops me: I have to pick an RSS app, or install an extension, or sign up for a sync service, and then remember to actually open that separate app. Within two weeks I stop opening it.
+I still read a lot of personal blogs, and every few months I try to get back into RSS. Every time, the same thing stops me: picking an RSS app, installing an extension, or signing up for a sync service, and then forgetting to open that separate app two weeks later.
 
-RSS works much better when it's just part of the browser. There's nothing extra to download, no account to create, and no third-party service to depend on.
+Having RSS built into the browser fixes that. Nothing extra to install, and no outside service to depend on.
 
-When you land on a site that has an RSS, Atom, or JSON feed, myArc makes it easy to spot right in the address bar. One click subscribes and drops it into your Space's **RSS** folder. Clicking a feed opens its articles in a clean built-in reader, with a toggle to put the original page beside it in Split View when you want the real layout. When you're done with a feed, unsubscribing sits right on the sidebar row and context menu.
+When a site advertises an RSS, Atom, or JSON feed, myArc shows a feed icon in the address bar. One click subscribes and drops it into your Space's **RSS** folder. Clicking a feed opens its articles in the built-in reader, with a toggle to put the original page beside it in Split View when you want the real layout. When you're done with a feed, you can unsubscribe right from the sidebar row or context menu.
 
 ## Also in this week's builds
 
-A few other things landed alongside CLI and RSS since the [Boosts post](https://myarc.dev/blog/boosts/): folders now nest up to 8 levels deep (including Arc import and export), modal dialogs and popovers share the same dark frosted glass and red close dot, Split View animates open and closed, 1Password Touch ID works out of the box via macOS native messaging fallback, and you can now install or update via Homebrew (`brew install --cask bitbonsai/tap/myarc`).
+A few other things landed since the [Boosts post](https://myarc.dev/blog/boosts/). Folders now nest up to 8 levels deep across the sidebar and Arc import/export, modal dialogs and popovers share the same dark frosted glass and red close dot, and Split View animates open and closed.
+
+On macOS, 1Password Touch ID now works out of the box via Chrome/Arc/Chromium native messaging fallback, and you can install or update via Homebrew (`brew install --cask bitbonsai/tap/myarc`).
 
 Build `2026.11.28` is live on the [download page](https://myarc.dev/download/), on Homebrew, and via **myArc → Check for Updates…**.
 
