@@ -14,19 +14,22 @@ class BrowserWindowInterface;
 
 namespace views {
 class ImageButton;
-class LabelButton;
 class MenuRunner;
 class WebView;
 }  // namespace views
 
 namespace myarc {
 
+class SplitPaneDomainButton;
+
 // Arc's per-pane header in Split View: a slim bar at the top of each pane's
 // page card. Back, Forward and Reload sit on the left, the pane's domain in
 // the middle (a click copies its URL), and Site Controls, the split menu and
 // Close on the right. Site Controls and the split menu show on the focused
 // pane only; Reload shows on the focused or hovered pane. An inactive pane's
-// controls are dimmed. One per ContentsContainerView, on the UI sequence.
+// controls are dimmed. The bar floats over the top of the page as frosted
+// glass, so the page shows softly through it. One per ContentsContainerView,
+// on the UI sequence.
 class SplitPaneHeader : public views::View,
                         public content::WebContentsObserver,
                         public ui::SimpleMenuModel::Delegate {
@@ -50,6 +53,7 @@ class SplitPaneHeader : public views::View,
   gfx::Size CalculatePreferredSize(
       const views::SizeBounds& available_size) const override;
   void OnThemeChanged() override;
+  void OnPaint(gfx::Canvas* canvas) override;
   void OnMouseEntered(const ui::MouseEvent& event) override;
   void OnMouseExited(const ui::MouseEvent& event) override;
   bool OnMousePressed(const ui::MouseEvent& event) override;
@@ -59,6 +63,7 @@ class SplitPaneHeader : public views::View,
   void NavigationEntryChanged(
       const content::EntryChangedDetails& details) override;
   void DidStopLoading() override;
+  void OnBackgroundColorChanged() override;
 
   // ui::SimpleMenuModel::Delegate:
   void ExecuteCommand(int command_id, int event_flags) override;
@@ -86,7 +91,7 @@ class SplitPaneHeader : public views::View,
   raw_ptr<views::ImageButton> back_ = nullptr;
   raw_ptr<views::ImageButton> forward_ = nullptr;
   raw_ptr<views::ImageButton> reload_ = nullptr;
-  raw_ptr<views::LabelButton> domain_ = nullptr;
+  raw_ptr<SplitPaneDomainButton> domain_ = nullptr;
   raw_ptr<views::ImageButton> site_controls_ = nullptr;
   raw_ptr<views::ImageButton> split_menu_ = nullptr;
   raw_ptr<views::ImageButton> close_ = nullptr;
