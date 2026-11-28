@@ -55,7 +55,7 @@ When a site advertises an RSS, Atom, or JSON feed, myArc shows a feed icon in th
 
 ## Also in this week's builds
 
-A few other things landed since the [Boosts post](https://myarc.dev/blog/boosts/). Folders now nest up to 8 levels deep across the sidebar and Arc import/export, modal dialogs and popovers share the same dark frosted glass and red close dot, and Split View animates open and closed.
+A few other things landed since the [Boosts post](https://myarc.dev/blog/boosts/). Folders now nest up to 9 levels deep across the sidebar and Arc import/export, modal dialogs and popovers share the same dark frosted glass and red close dot, and Split View animates open and closed.
 
 On macOS, 1Password Touch ID now works out of the box via Chrome/Arc/Chromium native messaging fallback, and you can install or update via Homebrew (`brew install --cask bitbonsai/tap/myarc`).
 

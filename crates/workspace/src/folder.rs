@@ -28,7 +28,7 @@ pub type FolderId = u64;
 /// Folders across all Spaces.
 pub const MAX_FOLDERS: usize = 256;
 /// Maximum nesting depth for folders (0 = top-level, up to MAX_FOLDER_DEPTH - 1).
-pub const MAX_FOLDER_DEPTH: usize = 8;
+pub const MAX_FOLDER_DEPTH: usize = 9;
 /// Same bound as a Space name.
 pub const MAX_FOLDER_NAME_BYTES: usize = MAX_SPACE_NAME_BYTES;
 
