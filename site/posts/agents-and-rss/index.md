@@ -67,7 +67,7 @@ Having RSS built into the browser fixes that. Nothing extra to install, and no o
 
 *The same feed in myArc: readable posts, filter box, Subscribe button, and an RSS folder in the sidebar.*
 
-When a site advertises an RSS, Atom, or JSON feed, myArc shows a feed icon right inside the address bar. One click subscribes and drops it into your Space's **RSS** folder, which shows an unread dot when something new arrives and per-feed unread counters when you open it. Clicking a feed opens its articles in the built-in reader, with a toggle to put the original page beside it in Split View when you want the real layout. Right-clicking marks a feed or the whole RSS folder as read, or unsubscribes right from the sidebar.
+Visit any site with a feed and an RSS icon pops up in the address bar. One click subscribes and tucks it into your Space's **RSS** folder. A quiet dot lets you know when something new is waiting, and clicking a feed opens the posts right in the browser, with Split View one toggle away if you want the original page too.
 
 ![myArc showing mauriciowolff.com/blog with the RSS feed icon inside the URL pill and the RSS folder open in the sidebar][myarc-rss-bar]
 
