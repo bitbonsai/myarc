@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-11-28: Per-pane headers in Split View
+
+- Each Split View pane now opens with a 34 DIP header inside its page card, built by the new `split_pane_header.{h,cc}` (`myarc::SplitPaneHeader`). `ContentsContainerView` lays it out above the page under `--myarc-visual-parity` and hands it the card's top corners. Back and Forward sit on the left, plus Reload while the pane is focused or hovered. The link icon and domain in the middle copy the pane's URL. Site Controls and a split menu (Separate All Tabs, Expand Current Split) show on the focused pane only, and Close shows on both.
+- `MultiContentsView` now draws its focused-pane ring in `#0B86FE` in place of the light grey one. The inactive pane has no ring, and its header icons and domain drop to about 45% opacity. Clicking a header focuses its pane first, so window commands act on that pane.
+- Verified with `cargo fmt`, `rustfmt`, `cargo clippy`, `cargo test --workspace` (609 passed), `tools/check_docs.py`, `tools/export_patches.py --check` and an `out/MyarcRelease` `chrome` build under the build lock, plus a background capture of a seeded example.com and iana.org split. Clicks on the header buttons were checked by reading the code. They were not run.
+
 ## 2026-11-28: Calm private windows
 
 - Private windows get a flat `#0F1012` sidebar (`kPrivateSidebarTheme`, a `flat` `SpaceTheme` in `sidebar_tint.{h,cc}`) with no Space tint. `SidebarView::SetPrivateWindow` swaps the Space title for a plain Private Tabs label and drops Favorites, Pins, folders, the Library, the Space switcher and the Pin, Favorite and folder menu items. The footer's "+" opens a new tab, and the old storage banner is gone.

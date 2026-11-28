@@ -1,0 +1,25 @@
+diff --git a/chrome/browser/ui/views/frame/contents_container_view.h b/chrome/browser/ui/views/frame/contents_container_view.h
+index e3ae9d104db2d7e03712a6f0dbc3c4c2f34af0d8..cc872d1ba900caa28c03af4acb021fb0cef72526 100644
+--- a/chrome/browser/ui/views/frame/contents_container_view.h
++++ b/chrome/browser/ui/views/frame/contents_container_view.h
+@@ -34,6 +34,10 @@ namespace glic {
+ class ContextSharingBorderView;
+ }  // namespace glic
+ 
++namespace myarc {
++class SplitPaneHeader;
++}  // namespace myarc
++
+ namespace new_tab_footer {
+ class NewTabFooterWebView;
+ }  // namespace new_tab_footer
+@@ -220,6 +224,9 @@ class ContentsContainerView : public views::View,
+   raw_ptr<glic::ContextSharingBorderView> glic_border_ = nullptr;
+ 
+   raw_ptr<MultiContentsViewMiniToolbar> mini_toolbar_ = nullptr;
++  // With --myarc-visual-parity, Arc's per-pane header replaces the mini
++  // toolbar at the top of each split pane.
++  raw_ptr<myarc::SplitPaneHeader> myarc_header_ = nullptr;
+ 
+   raw_ptr<ContentsContainerOutline> container_outline_ = nullptr;
+ 

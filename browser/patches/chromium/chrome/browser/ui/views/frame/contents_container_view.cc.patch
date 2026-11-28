@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/contents_container_view.cc b/chrome/browser/ui/views/frame/contents_container_view.cc
-index 413b2f626db33f5c834d0e184786626bdea0e8b2..db61e6751a32291fd019f64a9f5100660f10c724 100644
+index 413b2f626db33f5c834d0e184786626bdea0e8b2..359d2f45103fa6d053a592a9f667d5700fbd3fd8 100644
 --- a/chrome/browser/ui/views/frame/contents_container_view.cc
 +++ b/chrome/browser/ui/views/frame/contents_container_view.cc
 @@ -8,6 +8,7 @@
@@ -10,17 +10,49 @@ index 413b2f626db33f5c834d0e184786626bdea0e8b2..db61e6751a32291fd019f64a9f510066
  #include "base/i18n/rtl.h"
  #include "chrome/browser/actor/ui/actor_overlay_web_view.h"
  #include "chrome/browser/devtools/devtools_contents_resizing_strategy.h"
-@@ -210,6 +211,20 @@ void ContentsContainerView::UpdateBorderAndOverlay(bool is_in_split,
+@@ -34,6 +35,7 @@
+ #include "chrome/common/chrome_features.h"
+ #include "components/search/ntp_features.h"
+ #include "content/public/browser/web_contents.h"
++#include "myarc/split_pane_header.h"
+ #include "ui/accessibility/accessibility_features.h"
+ #include "ui/base/metadata/metadata_impl_macros.h"
+ #include "ui/compositor/layer.h"
+@@ -158,6 +160,11 @@ ContentsContainerView::ContentsContainerView(BrowserView* browser_view)
+ 
+   mini_toolbar_ = AddChildView(std::make_unique<MultiContentsViewMiniToolbar>(
+       browser_view, contents_view_));
++  if (base::CommandLine::ForCurrentProcess()->HasSwitch(
++          "myarc-visual-parity")) {
++    myarc_header_ = AddChildView(std::make_unique<myarc::SplitPaneHeader>(
++        browser_view->browser(), contents_view_));
++  }
+ 
+   container_outline_ =
+       AddChildView(std::make_unique<ContentsContainerOutline>(mini_toolbar_));
+@@ -202,6 +209,9 @@ void ContentsContainerView::UpdateBorderAndOverlay(bool is_in_split,
+   if (!is_in_split) {
+     if (split_changed) {
+       SetBorder(nullptr);
++      if (myarc_header_) {
++        myarc_header_->SetVisible(false);
++      }
+       UpdateBorderRoundedCorners();
+ 
+       mini_toolbar_->SetVisible(false);
+@@ -210,6 +220,22 @@ void ContentsContainerView::UpdateBorderAndOverlay(bool is_in_split,
          capture_contents_border_view_->SetIsInSplit(false);
        }
      }
 +  } else if (base::CommandLine::ForCurrentProcess()->HasSwitch(
 +                 "myarc-visual-parity")) {
-+    // Arc's split panes are plain page cards: no padding, outline, origin
-+    // chip or close button. MultiContentsView rings the active one, and the
-+    // sidebar row's menu and Cmd+W close a pane.
++    // Arc's split panes are page cards with their own header bar instead of
++    // the padding, outline and mini toolbar. MultiContentsView rings the
++    // active one.
++    myarc_header_->SetActive(is_active);
 +    if (split_changed) {
 +      SetBorder(nullptr);
++      myarc_header_->SetVisible(true);
 +      UpdateBorderRoundedCorners();
 +    }
 +    mini_toolbar_->SetVisible(false);
@@ -31,3 +63,44 @@ index 413b2f626db33f5c834d0e184786626bdea0e8b2..db61e6751a32291fd019f64a9f510066
    } else {
      if (split_changed) {
        SetBorder(views::CreateEmptyBorder(gfx::Insets(
+@@ -307,11 +333,20 @@ void ContentsContainerView::SetBorderRoundedCornersFrom(
+ }
+ 
+ void ContentsContainerView::UpdateBorderRoundedCorners() {
++  if (myarc_header_ && myarc_header_->GetVisible()) {
++    // The header takes the card's top corners and the page sits square below.
++    myarc_header_->SetTopRadius(rounded_corner_radii_.upper_left());
++    SetBorderRoundedCornersFrom(
++        gfx::RoundedCornersF(0, 0, rounded_corner_radii_.lower_right(),
++                             rounded_corner_radii_.lower_left()));
++    return;
++  }
+   SetBorderRoundedCornersFrom(rounded_corner_radii_);
+ }
+ 
+ void ContentsContainerView::ChildVisibilityChanged(View* child) {
+-  if ((child == new_tab_footer_view_ || child == devtools_web_view_) &&
++  if ((child == new_tab_footer_view_ || child == devtools_web_view_ ||
++       child == myarc_header_) &&
+       !rounded_corner_radii_.IsEmpty()) {
+     UpdateBorderRoundedCorners();
+   }
+@@ -478,6 +513,18 @@ views::ProposedLayout ContentsContainerView::CalculateProposedLayout(
+   }
+ 
+   gfx::Rect full_contents_bounds = GetContentsBounds();
++  if (myarc_header_) {
++    gfx::Rect header_rect;
++    if (myarc_header_->GetVisible()) {
++      header_rect = full_contents_bounds;
++      header_rect.set_height(myarc::SplitPaneHeader::kHeight);
++      full_contents_bounds.Inset(
++          gfx::Insets::TLBR(myarc::SplitPaneHeader::kHeight, 0, 0, 0));
++    }
++    layouts.child_layouts.emplace_back(myarc_header_.get(),
++                                       myarc_header_->GetVisible(),
++                                       GetMirroredRect(header_rect));
++  }
+   gfx::Rect devtools_bounds;
+   // The area contents excluding devtools is drawn (ie |contents_view_|,
+   // |new_tab_footer_view_|, etc).
