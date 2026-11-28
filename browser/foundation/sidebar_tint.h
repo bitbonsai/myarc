@@ -22,12 +22,13 @@ namespace myarc {
 struct SpaceTheme {
   SkColor color;
   int opacity;
-  // Paints `color` as one opaque fill, with no gradient or glass.
+  // Paints `color` as one even fill with no gradient: smoked glass over the
+  // window's material, or opaque when solid.
   bool flat = false;
   bool operator==(const SpaceTheme&) const = default;
 };
 
-// Private windows: a flat near-black sidebar unlike any Space's tint.
+// Private windows: a smoked near-black sidebar unlike any Space's tint.
 inline constexpr SpaceTheme kPrivateSidebarTheme{
     .color = SkColorSetRGB(0x0F, 0x10, 0x12),
     .opacity = 100,
@@ -48,7 +49,8 @@ struct SidebarTint {
 // at most about two thirds for a theme and 85% for Dusk, so the blurred desktop
 // shows through as in Arc.
 // `solid` keeps the near-opaque fill, for Reduce Transparency and for
-// surfaces with no glass behind them. A flat theme is its colour, opaque.
+// surfaces with no glass behind them. A flat theme is its colour at 80%
+// over the glass, or opaque when solid.
 SidebarTint GetSidebarTint(bool dark,
                            const std::optional<SpaceTheme>& theme,
                            bool solid = false);
