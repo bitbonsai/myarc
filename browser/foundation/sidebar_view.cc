@@ -540,7 +540,7 @@ enum ItemCommand {
 // Arc indents a folder's tabs under its name.
 constexpr int kFolderIndent = 14;
 // Maximum folder nesting depth (matches Rust MAX_FOLDER_DEPTH).
-constexpr uint32_t kMaxFolderDepth = 8;
+constexpr uint32_t kMaxFolderDepth = 9;
 // Visual indentation caps at 5 levels so deeply nested rows keep readable width.
 constexpr uint32_t kMaxVisualFolderDepth = 5;
 
