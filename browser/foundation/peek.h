@@ -62,7 +62,8 @@ class PeekController final : public TabStripModelObserver,
   // Whether Cmd+Shift+T would bring back the Peek closed last.
   bool CanReopen() const;
   // Opens an article clicked in the built-in Feed Viewer in Split View beside
-  // `feed_contents` (reusing the other pane if already split).
+  // `feed_contents`, loads it in the other pane when already split, and
+  // closes that pane when it already shows the article.
   static void OpenFeedArticleInSplit(content::WebContents* feed_contents,
                                      const GURL& article_url);
   // Persists a feed subscription and files it in the current Space's "Feeds"

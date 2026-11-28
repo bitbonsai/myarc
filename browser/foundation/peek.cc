@@ -496,12 +496,10 @@ void PeekController::OpenFeedArticleInSplit(content::WebContents* feed_contents,
     if (!adopted.ok) {
       return;
     }
-    const int feed_idx = tabs->GetIndexOfWebContents(feed_contents);
-    if (feed_idx != TabStripModel::kNoTab) {
-      tabs->ActivateTabAt(feed_idx);
-    }
+    // A subscribed feed is a Pin in the RSS folder, which a workspace split
+    // refuses, so the feed and its article share a Chromium-only split.
     const foundation::MutationResult split =
-        ctrl->adapter_->OpenInSplitView(adopted.id);
+        ctrl->adapter_->OpenFeedSplit(*feed_contents, *article_raw);
     const int art_idx = tabs->GetIndexOfWebContents(article_raw);
     if (art_idx != TabStripModel::kNoTab) {
       tabs->ActivateTabAt(art_idx);
@@ -637,6 +635,11 @@ foundation::PeekRoute PeekController::Route(content::WebContents& tab,
                                             const GURL& to) const {
   if (browser_->GetTabStripModel()->GetIndexOfWebContents(&tab) ==
       TabStripModel::kNoTab) {
+    return foundation::PeekRoute::CurrentTab;
+  }
+  // Links in the Feed Viewer open in Split View, never Peek; its throttle
+  // takes them.
+  if (FeedTabHelper::IsShowingFeed(&tab)) {
     return foundation::PeekRoute::CurrentTab;
   }
   const std::optional<foundation::PlacementKind> placement =

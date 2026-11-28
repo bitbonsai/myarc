@@ -43,6 +43,7 @@
 #include "ui/color/color_provider.h"
 #include "ui/compositor/layer.h"
 #include "ui/compositor/layer_animator.h"
+#include "ui/compositor/paint_recorder.h"
 #include "ui/events/event.h"
 #include "ui/events/event_handler.h"
 #include "ui/events/event_utils.h"
@@ -83,6 +84,7 @@
 #include "ui/views/controls/textfield/textfield.h"
 #include "ui/views/focus/focus_manager.h"
 #include "ui/views/layout/box_layout.h"
+#include "ui/views/paint_info.h"
 #include "ui/views/style/typography.h"
 #include "ui/views/view_class_properties.h"
 #include "ui/views/view_utils.h"
@@ -772,8 +774,8 @@ class ItemRow final : public views::View, public views::FocusChangeListener {
 BEGIN_METADATA(ItemRow)
 END_METADATA
 
-// A feed row's unread count, a small pill at the row's right end. The row's
-// accessible name carries the count.
+// A feed row's unread count, a capsule at the row's right end; one digit
+// makes it a circle. The row's accessible name carries the count.
 class UnreadBadge final : public views::Label {
   METADATA_HEADER(UnreadBadge, views::Label)
 
@@ -783,16 +785,25 @@ class UnreadBadge final : public views::Label {
     SetFontList(font_list().DeriveWithSizeDelta(-2).DeriveWithWeight(
         gfx::Font::Weight::SEMIBOLD));
     SetAutoColorReadabilityEnabled(false);
-    SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(1, 6)));
+    SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(1, 7)));
+    SetHorizontalAlignment(gfx::ALIGN_CENTER);
     SetCanProcessEventsWithinSubtree(false);
     GetViewAccessibility().SetIsIgnored(true);
+  }
+
+  gfx::Size CalculatePreferredSize(
+      const views::SizeBounds& available_size) const override {
+    gfx::Size size = views::Label::CalculatePreferredSize(available_size);
+    size.set_width(std::max(size.width(), size.height()));
+    return size;
   }
 
   void OnThemeChanged() override {
     views::Label::OnThemeChanged();
     const Fills fills = GetFills(GetColorProvider());
     SetEnabledColor(fills.tile_ink);
-    SetBackground(views::CreateRoundedRectBackground(fills.new_tab, 8));
+    // Skia shrinks the radius to half the height: a full capsule.
+    SetBackground(views::CreateRoundedRectBackground(fills.new_tab, 999));
   }
 };
 
@@ -889,25 +900,32 @@ class FolderRow final : public views::View {
   // The button above is transparent, so the arrow shows through it.
   void OnPaint(gfx::Canvas* canvas) override {
     views::View::OnPaint(canvas);
-    const gfx::ImageSkia chevron = gfx::CreateVectorIcon(
-        open_ ? kChevronDownIcon : kChevronRightIcon, kChevronSize,
-        GetFills(GetColorProvider()).title);
+    const gfx::ImageSkia chevron =
+        gfx::CreateVectorIcon(open_ ? kChevronDownIcon : kChevronRightIcon,
+                              kChevronSize, GetFills(GetColorProvider()).title);
     const int chevron_x = width() - kChevronInset - kChevronSize;
     canvas->DrawImageInt(chevron, chevron_x, (height() - kChevronSize) / 2);
-    if (unread_) {
-      // A subtle dot left of the arrow while a subscription has unread items.
-      cc::PaintFlags flags;
-      flags.setAntiAlias(true);
-      flags.setColor(GetFills(GetColorProvider()).title);
-      canvas->DrawCircle(
-          gfx::PointF(chevron_x - kUnreadDotGap - kUnreadDotRadius,
-                      height() / 2.0f),
-          kUnreadDotRadius, flags);
+  }
+
+  // A blue dot on the folder icon's top right corner while a subscription
+  // has unread items, painted over the button's icon.
+  void PaintChildren(const views::PaintInfo& paint_info) override {
+    views::View::PaintChildren(paint_info);
+    if (!unread_) {
+      return;
     }
+    ui::PaintRecorder recorder(paint_info.context(), size());
+    cc::PaintFlags flags;
+    flags.setAntiAlias(true);
+    flags.setColor(kControlAccent);
+    recorder.canvas()->DrawCircle(gfx::PointF(kRowIconCenter + kUnreadDotDx,
+                                              height() / 2.0f - kUnreadDotDy),
+                                  kUnreadDotRadius, flags);
   }
 
   static constexpr float kUnreadDotRadius = 3;
-  static constexpr float kUnreadDotGap = 4;
+  static constexpr float kUnreadDotDx = 7;
+  static constexpr float kUnreadDotDy = 6;
 
  private:
   void UpdateFill() {
