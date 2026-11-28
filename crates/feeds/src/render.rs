@@ -341,6 +341,7 @@ body {
 }
 .hero-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: 16px;
   padding: 20px 20px 18px;
@@ -350,6 +351,7 @@ body {
   display: flex;
   align-items: center;
   gap: 4px;
+  margin-left: auto;
 }
 .hero-foot {
   display: flex;
@@ -406,7 +408,7 @@ body {
   display: block;
   pointer-events: none;
 }
-.feed-heading { min-width: 0; flex: 1; }
+.feed-heading { min-width: 0; flex: 1 1 10rem; overflow-wrap: anywhere; }
 h1 {
   margin: 0;
   color: var(--heading);

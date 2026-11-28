@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-11-28: Fix the Site Controls crash, split header overlap and narrow RSS hero
+
+- Opening Site Controls overflowed the stack and crashed the browser. In the 2026.11.28.2 crash report the two recursing frames are `SiteControlCenterView::CalculatePreferredSize` and `View::GetHeightForWidth`, each calling the other. The pane header's sliders button was the first way to reach it. The view now asks its BoxLayout for its height directly.
+- The Split View pane header sits above the page again, so it no longer clips logos and navbars on sites such as ft.com and iana.org. It is now an opaque bar, tinted by blending the toolbar colour into the page's background. The RSS hero row in `crates/feeds/src/render.rs` wraps, so a narrow pane drops Subscribe and the menu below the feed title.
+- Verified with `cargo fmt`, `rustfmt`, `cargo clippy`, `cargo test --workspace` (609 passed), `tools/check_docs.py`, `tools/export_patches.py --check` and an `out/MyarcRelease` `chrome` build under the build lock. Background captures show an iana.org and ft.com split and a 960 px window with the Daring Fireball feed in a narrow pane. The Site Controls fix is checked against the disassembled crash frames, not by clicking the button.
+
 ## 2026-11-28: Frosted glass Split View pane headers
 
 - The Split View pane header now floats over the top of the page as frosted glass. The page runs under it and keeps the card's rounded corners. The header's own layer blurs the page by 16 DIP and tints it with the toolbar colour at 60%, plus a 1 px hairline at the bottom. With Reduce Transparency on, the tint is opaque and there is no blur.
