@@ -963,6 +963,40 @@ source_set("copied_url_toast") {
   ]
 }
 
+source_set("split_pane_header") {
+  sources = [
+    "split_pane_header.cc",
+    "split_pane_header.h",
+  ]
+  public_deps = [
+    "//base",
+    "//content/public/browser",
+    "//ui/base",
+    "//ui/menus",
+    "//ui/views",
+  ]
+  deps = [
+    ":command_ids",
+    ":icons",
+    ":site_control_center",
+    "//chrome/app:command_ids",
+    "//chrome/browser/ui:browser_commands",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/color:color_headers",
+    "//chrome/browser/ui/tabs:tab_enums",
+    "//chrome/browser/ui/tabs:tab_strip",
+    "//components/url_formatter",
+    "//components/vector_icons",
+    "//skia",
+    "//ui/color",
+    "//ui/events",
+    "//ui/gfx",
+    "//ui/gfx/geometry",
+    "//ui/views/controls/webview",
+    "//url",
+  ]
+}
+
 source_set("settings_window") {
   sources = [
     "app_activation.h",
