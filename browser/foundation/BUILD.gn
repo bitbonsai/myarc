@@ -978,8 +978,10 @@ source_set("split_pane_header") {
   ]
   deps = [
     ":command_ids",
+    ":glass",
     ":icons",
     ":site_control_center",
+    "//cc/paint",
     "//chrome/app:command_ids",
     "//chrome/browser/ui:browser_commands",
     "//chrome/browser/ui/browser_window",
@@ -990,6 +992,7 @@ source_set("split_pane_header") {
     "//components/vector_icons",
     "//skia",
     "//ui/color",
+    "//ui/compositor",
     "//ui/events",
     "//ui/gfx",
     "//ui/gfx/geometry",

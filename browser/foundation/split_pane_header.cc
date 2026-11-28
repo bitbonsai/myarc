@@ -1,9 +1,11 @@
 #include "myarc/split_pane_header.h"
 
 #include <algorithm>
+#include <optional>
 #include <utility>
 
 #include "base/functional/bind.h"
+#include "cc/paint/paint_flags.h"
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/ui/browser_commands.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
@@ -17,6 +19,7 @@
 #include "content/public/browser/reload_type.h"
 #include "content/public/browser/web_contents.h"
 #include "myarc/command_ids.h"
+#include "myarc/glass_mac.h"
 #include "myarc/icons.h"
 #include "myarc/site_control_center_view.h"
 #include "third_party/skia/include/core/SkColor.h"
@@ -25,14 +28,21 @@
 #include "ui/base/mojom/menu_source_type.mojom.h"
 #include "ui/color/color_id.h"
 #include "ui/color/color_provider.h"
+#include "ui/compositor/layer.h"
 #include "ui/events/event.h"
+#include "ui/gfx/canvas.h"
+#include "ui/gfx/color_utils.h"
+#include "ui/gfx/font_list.h"
 #include "ui/gfx/geometry/insets.h"
 #include "ui/gfx/geometry/rounded_corners_f.h"
+#include "ui/gfx/image/image_skia.h"
+#include "ui/gfx/paint_vector_icon.h"
+#include "ui/gfx/text_elider.h"
+#include "ui/gfx/text_utils.h"
 #include "ui/menus/simple_menu_model.h"
-#include "ui/views/background.h"
+#include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/controls/button/image_button.h"
 #include "ui/views/controls/button/image_button_factory.h"
-#include "ui/views/controls/button/label_button.h"
 #include "ui/views/controls/highlight_path_generator.h"
 #include "ui/views/controls/menu/menu_runner.h"
 #include "ui/views/controls/webview/webview.h"
@@ -45,6 +55,7 @@ namespace {
 constexpr int kButtonSize = 24;
 constexpr int kIconSize = 14;
 constexpr int kLinkIconSize = 12;
+constexpr int kLinkGap = 5;
 constexpr int kEdgePadding = 6;
 constexpr int kButtonGap = 2;
 constexpr int kDomainMaxWidth = 260;
@@ -52,6 +63,75 @@ constexpr int kDomainMaxWidth = 260;
 // the page text's full strength.
 constexpr SkAlpha kActiveAlpha = 0xD9;
 constexpr SkAlpha kInactiveAlpha = 0x73;
+// The glass tints the toolbar colour to this alpha over a blur of the page.
+constexpr SkAlpha kGlassAlpha = 0x99;
+constexpr float kGlassBlur = 16;
+
+}  // namespace
+
+// The link icon and domain in the middle of the bar. It paints both itself
+// with the colours UpdateColors picks for the glass, so nothing in a stock
+// label recolours them, and elides a long domain from the front.
+class SplitPaneDomainButton : public views::Button {
+  METADATA_HEADER(SplitPaneDomainButton, views::Button)
+
+ public:
+  explicit SplitPaneDomainButton(PressedCallback callback)
+      : views::Button(std::move(callback)) {
+    SetFocusBehavior(FocusBehavior::ACCESSIBLE_ONLY);
+  }
+
+  void SetDomain(std::u16string domain) {
+    domain_ = std::move(domain);
+    GetViewAccessibility().SetName(u"Copy URL " + domain_);
+    PreferredSizeChanged();
+    SchedulePaint();
+  }
+  const std::u16string& domain() const { return domain_; }
+
+  void SetColors(SkColor normal, SkColor hovered) {
+    normal_ = normal;
+    hovered_ = hovered;
+    SchedulePaint();
+  }
+
+  gfx::Size CalculatePreferredSize(
+      const views::SizeBounds& available_size) const override {
+    const int text = domain_.empty() ? 0 : gfx::GetStringWidth(domain_, font_);
+    return gfx::Size(
+        std::min(kDomainMaxWidth, kLinkIconSize + kLinkGap + text + 2),
+        kButtonSize);
+  }
+
+  void PaintButtonContents(gfx::Canvas* canvas) override {
+    const SkColor color =
+        GetState() == STATE_HOVERED || GetState() == STATE_PRESSED ? hovered_
+                                                                   : normal_;
+    const gfx::ImageSkia icon =
+        gfx::CreateVectorIcon(vector_icons::kLinkIcon, kLinkIconSize, color);
+    const int text_room = std::max(0, width() - kLinkIconSize - kLinkGap - 1);
+    const std::u16string text =
+        gfx::ElideText(domain_, font_, text_room, gfx::ELIDE_HEAD);
+    const int content = kLinkIconSize + kLinkGap +
+                        (text.empty() ? 0 : gfx::GetStringWidth(text, font_));
+    int x = std::max(0, (width() - content) / 2);
+    canvas->DrawImageInt(icon, x, (height() - kLinkIconSize) / 2);
+    x += kLinkIconSize + kLinkGap;
+    canvas->DrawStringRect(text, font_, color,
+                           gfx::Rect(x, 0, width() - x, height()));
+  }
+
+ private:
+  const gfx::FontList font_;
+  std::u16string domain_;
+  SkColor normal_ = gfx::kPlaceholderColor;
+  SkColor hovered_ = gfx::kPlaceholderColor;
+};
+
+BEGIN_METADATA(SplitPaneDomainButton)
+END_METADATA
+
+namespace {
 
 enum MenuCommand { kSeparateAllTabs, kExpandCurrentSplit };
 
@@ -86,6 +166,10 @@ SplitPaneHeader::SplitPaneHeader(BrowserWindowInterface* browser,
     : browser_(browser) {
   SetNotifyEnterExitOnChild(true);
   SetVisible(false);
+  // A layer of its own lets the bar blur the page beneath it.
+  SetPaintToLayer();
+  layer()->SetFillsBoundsOpaquely(false);
+  layer()->SetName("MyarcSplitPaneHeader");
 
   back_ = AddChildView(MakeButton(
       base::BindRepeating(&SplitPaneHeader::GoBack, base::Unretained(this)),
@@ -97,15 +181,11 @@ SplitPaneHeader::SplitPaneHeader(BrowserWindowInterface* browser,
       base::BindRepeating(&SplitPaneHeader::Reload, base::Unretained(this)),
       u"Reload"));
 
-  domain_ = AddChildView(std::make_unique<views::LabelButton>(
-      base::BindRepeating(&SplitPaneHeader::CopyUrl, base::Unretained(this)),
-      std::u16string()));
+  domain_ = AddChildView(std::make_unique<SplitPaneDomainButton>(
+      base::BindRepeating(&SplitPaneHeader::CopyUrl, base::Unretained(this))));
   domain_->SetTooltipText(u"Copy URL");
-  domain_->SetImageLabelSpacing(5);
-  domain_->SetBorder(nullptr);
-  domain_->SetMaxSize(gfx::Size(kDomainMaxWidth, kButtonSize));
-  domain_->SetElideBehavior(gfx::ELIDE_HEAD);
-  domain_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
+  // The glass is translucent, so the label must keep the ink UpdateColors
+  // picks for the page beneath rather than adjust it for an assumed fill.
 
   site_controls_ = AddChildView(
       MakeButton(base::BindRepeating(&SplitPaneHeader::ShowSiteControls,
@@ -148,8 +228,8 @@ void SplitPaneHeader::SetTopRadius(float radius) {
     return;
   }
   top_radius_ = radius;
-  SetBackground(views::CreateRoundedRectBackground(
-      kColorToolbar, gfx::RoundedCornersF(radius, radius, 0, 0)));
+  layer()->SetRoundedCornerRadius(gfx::RoundedCornersF(radius, radius, 0, 0));
+  SchedulePaint();
 }
 
 void SplitPaneHeader::Layout(PassKey) {
@@ -190,6 +270,24 @@ void SplitPaneHeader::OnThemeChanged() {
   UpdateColors();
 }
 
+void SplitPaneHeader::OnPaint(gfx::Canvas* canvas) {
+  const ui::ColorProvider* const provider = GetColorProvider();
+  if (!provider) {
+    return;
+  }
+  const SkColor toolbar = provider->GetColor(kColorToolbar);
+  const bool dark = color_utils::IsDark(toolbar);
+  cc::PaintFlags fill;
+  fill.setAntiAlias(true);
+  fill.setColor(ShouldReduceTransparency() ? toolbar
+                                           : SkColorSetA(toolbar, kGlassAlpha));
+  canvas->DrawRect(gfx::RectF(GetLocalBounds()), fill);
+  // A hairline keeps the glass edge readable over pages of the same colour.
+  cc::PaintFlags line;
+  line.setColor(SkColorSetA(dark ? SK_ColorWHITE : SK_ColorBLACK, 0x1A));
+  canvas->DrawRect(gfx::RectF(0, height() - 1, width(), 1), line);
+}
+
 void SplitPaneHeader::OnMouseEntered(const ui::MouseEvent& event) {
   hovered_ = true;
   Update();
@@ -218,6 +316,10 @@ void SplitPaneHeader::NavigationEntryChanged(
 
 void SplitPaneHeader::DidStopLoading() {
   Update();
+}
+
+void SplitPaneHeader::OnBackgroundColorChanged() {
+  UpdateColors();
 }
 
 void SplitPaneHeader::ExecuteCommand(int command_id, int event_flags) {
@@ -307,10 +409,9 @@ void SplitPaneHeader::Update() {
   split_menu_->SetVisible(active_);
 
   const GURL url = page ? page->GetLastCommittedURL() : GURL();
-  domain_->SetText(FormatDomain(url.is_valid() ? url
-                                : page         ? page->GetVisibleURL()
-                                               : GURL()));
-  domain_->SetAccessibleName(u"Copy URL " + std::u16string(domain_->GetText()));
+  domain_->SetDomain(FormatDomain(url.is_valid() ? url
+                                  : page         ? page->GetVisibleURL()
+                                                 : GURL()));
   UpdateColors();
   InvalidateLayout();
 }
@@ -320,35 +421,51 @@ void SplitPaneHeader::UpdateColors() {
   if (!provider) {
     return;
   }
-  const SkColor ink = provider->GetColor(ui::kColorSysOnSurface);
+  // The glass shows the page through it, so the ink follows the blend of the
+  // tint over the page's own background, light pages getting dark ink.
+  const SkColor toolbar = provider->GetColor(kColorToolbar);
+  const std::optional<SkColor> page =
+      web_contents() ? web_contents()->GetBackgroundColor() : std::nullopt;
+  const SkColor glass =
+      ShouldReduceTransparency() || !page
+          ? toolbar
+          : color_utils::AlphaBlend(toolbar, *page, kGlassAlpha);
+  const SkColor light = provider->GetColor(ui::kColorSysOnSurface);
+  const SkColor dark = SkColorSetRGB(0x1F, 0x1F, 0x22);
+  const SkColor ink = color_utils::GetContrastRatio(light, glass) >=
+                              color_utils::GetContrastRatio(dark, glass)
+                          ? light
+                          : dark;
   const SkColor color =
       SkColorSetA(ink, active_ ? kActiveAlpha : kInactiveAlpha);
-  const views::IconColors colors(color, SkColorSetA(ink, 0x40),
-                                 ui::kColorSysOnSurface);
-  views::SetImageFromVectorIconWithColor(back_, vector_icons::kArrowBackIcon,
-                                         kIconSize, colors);
-  views::SetImageFromVectorIconWithColor(
-      forward_, vector_icons::kArrowForwardIcon, kIconSize, colors);
-  views::SetImageFromVectorIconWithColor(reload_, vector_icons::kRefreshIcon,
-                                         kIconSize, colors);
-  views::SetImageFromVectorIconWithColor(site_controls_, kSlidersHorizontalIcon,
-                                         kIconSize, colors);
-  views::SetImageFromVectorIconWithColor(split_menu_, kSpaceMoreIcon, kIconSize,
-                                         colors);
-  views::SetImageFromVectorIconWithColor(close_, vector_icons::kCloseIcon,
-                                         kIconSize, colors);
-  domain_->SetImageModel(views::Button::STATE_NORMAL,
-                         ui::ImageModel::FromVectorIcon(vector_icons::kLinkIcon,
-                                                        color, kLinkIconSize));
-  for (auto state : {views::Button::STATE_NORMAL, views::Button::STATE_HOVERED,
-                     views::Button::STATE_PRESSED}) {
-    domain_->SetTextColor(state,
-                          state == views::Button::STATE_NORMAL ? color : ink);
-  }
-  if (!background()) {
-    SetBackground(views::CreateRoundedRectBackground(
-        kColorToolbar, gfx::RoundedCornersF(top_radius_, top_radius_, 0, 0)));
-  }
+  const SkColor disabled = SkColorSetA(ink, 0x40);
+  const auto set_icon = [&](views::ImageButton* button,
+                            const gfx::VectorIcon& icon) {
+    button->SetImageModel(
+        views::Button::STATE_NORMAL,
+        ui::ImageModel::FromVectorIcon(icon, color, kIconSize));
+    for (auto state :
+         {views::Button::STATE_HOVERED, views::Button::STATE_PRESSED}) {
+      button->SetImageModel(
+          state, ui::ImageModel::FromVectorIcon(icon, ink, kIconSize));
+    }
+    button->SetImageModel(
+        views::Button::STATE_DISABLED,
+        ui::ImageModel::FromVectorIcon(icon, disabled, kIconSize));
+  };
+  set_icon(back_, vector_icons::kArrowBackIcon);
+  set_icon(forward_, vector_icons::kArrowForwardIcon);
+  set_icon(reload_, vector_icons::kRefreshIcon);
+  set_icon(site_controls_, kSlidersHorizontalIcon);
+  set_icon(split_menu_, kSpaceMoreIcon);
+  set_icon(close_, vector_icons::kCloseIcon);
+  // The domain keeps an opaque colour, blended over the glass, so its text
+  // reads the same as the icons beside it.
+  domain_->SetColors(color_utils::AlphaBlend(
+                         ink, glass, static_cast<SkAlpha>(SkColorGetA(color))),
+                     ink);
+  layer()->SetBackgroundBlur(ShouldReduceTransparency() ? 0 : kGlassBlur);
+  SchedulePaint();
 }
 
 BEGIN_METADATA(SplitPaneHeader)

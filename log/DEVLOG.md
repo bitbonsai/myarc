@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-11-28: Frosted glass Split View pane headers
+
+- The Split View pane header now floats over the top of the page as frosted glass. The page runs under it and keeps the card's rounded corners. The header's own layer blurs the page by 16 DIP and tints it with the toolbar colour at 60%, plus a 1 px hairline at the bottom. With Reduce Transparency on, the tint is opaque and there is no blur.
+- Icon and domain ink follows the tint as blended over the page's reported background, so light pages get dark ink. The domain is now a small custom button that paints its link icon and text in those colours, because `LabelButton` kept a fixed grey on the glass.
+- Verified with `cargo fmt`, `rustfmt`, `cargo clippy`, `cargo test --workspace` (609 passed), `tools/check_docs.py`, `tools/export_patches.py --check` and an `out/MyarcRelease` `chrome` build under the build lock, plus a background capture of a fresh example.com and iana.org split. A reused capture profile returned the same stale window image on every run, so each capture now starts from a new profile.
+
 ## 2026-11-28: Private window glass and empty-state tile
 
 - `sidebar_tint.cc` now paints the private `flat` theme at 80% over the window's glass, so the near-black sidebar reads as smoked glass and the desktop's vibrancy still lifts it. Reduce Transparency keeps it opaque.
