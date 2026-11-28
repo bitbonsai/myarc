@@ -6,7 +6,7 @@ HTML: https://myarc.dev/blog/agents-and-rss/
 
 November 28, 2026
 
-[Mauricio Wolff](https://github.com/bitbonsai)5 min read
+[Mauricio Wolff](https://github.com/bitbonsai)4 min read
 
 This morning I asked an agent to use the `myarc` CLI to open my blog, click into the latest post, and save a screenshot to Downloads. It worked, just slowly enough that I got annoyed watching it.
 
@@ -70,7 +70,7 @@ Opening `mauriciowolff.com/rss.xml` in regular Chromium just dumps raw XML.
 
 The same feed in myArc: readable posts, filter box, Subscribe button, and an RSS folder in the sidebar.
 
-When a site advertises an RSS, Atom, or JSON feed, myArc shows a feed icon right inside the address bar. One click subscribes and drops it into your Space's **RSS** folder, which shows an unread dot when something new arrives and per-feed unread counters when you open it. Clicking a feed opens its articles in the built-in reader, with a toggle to put the original page beside it in Split View when you want the real layout. Right-clicking marks a feed or the whole RSS folder as read, or unsubscribes right from the sidebar.
+Visit any site with a feed and an RSS icon pops up in the address bar. One click subscribes and tucks it into your Space's **RSS** folder. A quiet dot lets you know when something new is waiting, and clicking a feed opens the posts right in the browser, with Split View one toggle away if you want the original page too.
 
 [![myArc showing mauriciowolff.com/blog with the RSS feed icon inside the URL pill and the RSS folder open in the sidebar](https://myarc.dev/blog/agents-and-rss/myarc-rss-discovery.4ff5519ccd90.webp)](https://myarc.dev/blog/agents-and-rss/myarc-rss-discovery.4ff5519ccd90.webp)
 
