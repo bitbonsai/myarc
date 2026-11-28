@@ -100,6 +100,10 @@ const std::vector<DiscoveredFeed>& GetDiscoveredFeeds(
 // Profile is already subscribed to.
 bool HasSubscribedDiscoveredFeed(content::WebContents* web_contents);
 
+// Returns true if a subscribed feed advertised by `web_contents` has unread
+// items.
+bool HasUnreadSubscribedDiscoveredFeed(content::WebContents* web_contents);
+
 // Invokes the registered subscribe handler (persists subscription + updates
 // the current Space's "Feeds" folder).
 void TriggerFeedSubscribe(content::WebContents* contents,

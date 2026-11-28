@@ -723,6 +723,23 @@ bool HasSubscribedDiscoveredFeed(content::WebContents* web_contents) {
   return false;
 }
 
+bool HasUnreadSubscribedDiscoveredFeed(content::WebContents* web_contents) {
+  Profile* profile =
+      web_contents
+          ? Profile::FromBrowserContext(web_contents->GetBrowserContext())
+          : nullptr;
+  if (!profile) {
+    return false;
+  }
+  FeedsService& service = FeedsService::ForProfile(*profile);
+  for (const auto& feed : GetDiscoveredFeeds(web_contents)) {
+    if (service.UnreadCount(feed.url.spec()) > 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void TriggerFeedSubscribe(content::WebContents* contents,
                           const GURL& feed_url,
                           const std::string& title,

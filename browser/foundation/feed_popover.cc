@@ -11,6 +11,7 @@
 #include "base/no_destructor.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
+#include "cc/paint/paint_flags.h"
 #include "chrome/browser/profiles/profile.h"
 #include "content/public/browser/page_navigator.h"
 #include "content/public/browser/web_contents.h"
@@ -24,8 +25,12 @@
 #include "ui/base/page_transition_types.h"
 #include "ui/base/window_open_disposition.h"
 #include "ui/color/color_id.h"
+#include "ui/gfx/canvas.h"
 #include "ui/gfx/font_list.h"
 #include "ui/gfx/geometry/insets.h"
+#include "ui/gfx/geometry/point_f.h"
+#include "ui/gfx/image/canvas_image_source.h"
+#include "ui/gfx/paint_vector_icon.h"
 #include "ui/gfx/text_constants.h"
 #include "ui/views/bubble/bubble_border.h"
 #include "ui/views/bubble/bubble_dialog_delegate_view.h"
@@ -42,6 +47,32 @@
 
 namespace myarc {
 namespace {
+
+// The sidebar's unread accent, shared by the subscribed RSS button.
+constexpr SkColor kFeedAccent = SkColorSetRGB(0x0B, 0x86, 0xFE);
+constexpr float kUnreadDotRadius = 2.5f;
+
+class SubscribedFeedIconSource final : public gfx::CanvasImageSource {
+ public:
+  SubscribedFeedIconSource(int size, bool unread)
+      : gfx::CanvasImageSource(gfx::Size(size, size)), unread_(unread) {}
+
+  void Draw(gfx::Canvas* canvas) override {
+    gfx::PaintVectorIcon(canvas, kRssIcon, size().width(), kFeedAccent);
+    if (!unread_) {
+      return;
+    }
+    cc::PaintFlags flags;
+    flags.setAntiAlias(true);
+    flags.setColor(kFeedAccent);
+    canvas->DrawCircle(
+        gfx::PointF(size().width() - kUnreadDotRadius, kUnreadDotRadius),
+        kUnreadDotRadius, flags);
+  }
+
+ private:
+  const bool unread_;
+};
 
 struct ActivePopover {
   std::unique_ptr<views::Widget> widget;
@@ -241,6 +272,19 @@ void ShowFeedPopover(views::View* anchor, content::WebContents* web_contents) {
   slot.delegate = std::move(delegate);
   slot.widget = views::BubbleDialogDelegate::CreateBubble(slot.delegate.get());
   slot.widget->Show();
+}
+
+ui::ImageModel SubscribedFeedIcon(int size, bool unread) {
+  return ui::ImageModel::FromImageSkia(
+      gfx::CanvasImageSource::MakeImageSkia<SubscribedFeedIconSource>(size,
+                                                                      unread));
+}
+
+base::CallbackListSubscription ObserveFeedUnread(
+    Profile& profile,
+    base::RepeatingClosure callback) {
+  return FeedsService::ForProfile(profile).AddUnreadObserver(
+      std::move(callback));
 }
 
 }  // namespace myarc

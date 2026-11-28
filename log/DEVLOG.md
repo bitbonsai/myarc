@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-11-28: Blue RSS button with unread dot
+
+- The address bar RSS button now turns `kControlAccent` blue when the page's feed is a subscription, and gets a small blue dot at its top right while that feed has unread items, matching the sidebar folder dot. `SubscribedFeedIcon` and `ObserveFeedUnread` live in `feed_popover.{h,cc}`, and `HasUnreadSubscribedDiscoveredFeed` in `feed_viewer.{h,cc}`.
+- `location_bar_view.{h,cc}` uses the new icon and relayouts on unread changes, so a background fetch updates the dot without a navigation. The tooltip says when there are unread items.
+- Verified with `cargo fmt`, `tools/check_docs.py`, `tools/export_patches.py --check` (174 patches match) and an `out/MyarcRelease` `chrome` build under the build lock.
+
 ## 2026-11-28: Per-pane headers in Split View
 
 - Each Split View pane now opens with a 34 DIP header inside its page card, built by the new `split_pane_header.{h,cc}` (`myarc::SplitPaneHeader`). `ContentsContainerView` lays it out above the page under `--myarc-visual-parity` and hands it the card's top corners. Back and Forward sit on the left, plus Reload while the pane is focused or hovered. The link icon and domain in the middle copy the pane's URL. Site Controls and a split menu (Separate All Tabs, Expand Current Split) show on the focused pane only, and Close shows on both.
