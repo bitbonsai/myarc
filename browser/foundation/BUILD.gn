@@ -978,7 +978,6 @@ source_set("split_pane_header") {
   ]
   deps = [
     ":command_ids",
-    ":glass",
     ":icons",
     ":site_control_center",
     "//cc/paint",

@@ -6,6 +6,7 @@
 #include "base/callback_list.h"
 #include "base/memory/raw_ptr.h"
 #include "content/public/browser/web_contents_observer.h"
+#include "third_party/skia/include/core/SkColor.h"
 #include "ui/base/metadata/metadata_header_macros.h"
 #include "ui/menus/simple_menu_model.h"
 #include "ui/views/view.h"
@@ -27,8 +28,8 @@ class SplitPaneDomainButton;
 // the middle (a click copies its URL), and Site Controls, the split menu and
 // Close on the right. Site Controls and the split menu show on the focused
 // pane only; Reload shows on the focused or hovered pane. An inactive pane's
-// controls are dimmed. The bar floats over the top of the page as frosted
-// glass, so the page shows softly through it. One per ContentsContainerView,
+// controls are dimmed. The bar sits above the page, tinted from the page's
+// background, so it never covers page content. One per ContentsContainerView,
 // on the UI sequence.
 class SplitPaneHeader : public views::View,
                         public content::WebContentsObserver,
@@ -87,6 +88,8 @@ class SplitPaneHeader : public views::View,
   bool active_ = false;
   bool hovered_ = false;
   float top_radius_ = 0;
+  // The bar colour UpdateColors last picked.
+  SkColor tint_ = SK_ColorTRANSPARENT;
 
   raw_ptr<views::ImageButton> back_ = nullptr;
   raw_ptr<views::ImageButton> forward_ = nullptr;

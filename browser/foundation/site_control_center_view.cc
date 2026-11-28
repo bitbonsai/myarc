@@ -594,8 +594,12 @@ class SiteControlCenterView final : public views::View,
 
   gfx::Size CalculatePreferredSize(
       const views::SizeBounds& available_size) const override {
+    // Ask the layout directly: View::GetHeightForWidth() calls back into this
+    // override, which recursed until the stack overflowed.
     const int content_width = kPopoverWidth - kPopoverPadding * 2;
-    return gfx::Size(content_width, GetHeightForWidth(content_width));
+    return gfx::Size(content_width,
+                     GetLayoutManager()->GetPreferredHeightForWidth(
+                         this, content_width));
   }
 
   void OnWindowClosing() {

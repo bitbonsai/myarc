@@ -19,7 +19,6 @@
 #include "content/public/browser/reload_type.h"
 #include "content/public/browser/web_contents.h"
 #include "myarc/command_ids.h"
-#include "myarc/glass_mac.h"
 #include "myarc/icons.h"
 #include "myarc/site_control_center_view.h"
 #include "third_party/skia/include/core/SkColor.h"
@@ -63,9 +62,8 @@ constexpr int kDomainMaxWidth = 260;
 // the page text's full strength.
 constexpr SkAlpha kActiveAlpha = 0xD9;
 constexpr SkAlpha kInactiveAlpha = 0x73;
-// The glass tints the toolbar colour to this alpha over a blur of the page.
-constexpr SkAlpha kGlassAlpha = 0x99;
-constexpr float kGlassBlur = 16;
+// The bar mixes this much of the toolbar colour into the page's background.
+constexpr SkAlpha kTintAlpha = 0x99;
 
 }  // namespace
 
@@ -166,7 +164,7 @@ SplitPaneHeader::SplitPaneHeader(BrowserWindowInterface* browser,
     : browser_(browser) {
   SetNotifyEnterExitOnChild(true);
   SetVisible(false);
-  // A layer of its own lets the bar blur the page beneath it.
+  // A layer of its own clips the bar to the card's top corners.
   SetPaintToLayer();
   layer()->SetFillsBoundsOpaquely(false);
   layer()->SetName("MyarcSplitPaneHeader");
@@ -271,20 +269,13 @@ void SplitPaneHeader::OnThemeChanged() {
 }
 
 void SplitPaneHeader::OnPaint(gfx::Canvas* canvas) {
-  const ui::ColorProvider* const provider = GetColorProvider();
-  if (!provider) {
-    return;
-  }
-  const SkColor toolbar = provider->GetColor(kColorToolbar);
-  const bool dark = color_utils::IsDark(toolbar);
   cc::PaintFlags fill;
-  fill.setAntiAlias(true);
-  fill.setColor(ShouldReduceTransparency() ? toolbar
-                                           : SkColorSetA(toolbar, kGlassAlpha));
+  fill.setColor(tint_);
   canvas->DrawRect(gfx::RectF(GetLocalBounds()), fill);
-  // A hairline keeps the glass edge readable over pages of the same colour.
+  // A hairline separates the bar from pages of the same colour.
   cc::PaintFlags line;
-  line.setColor(SkColorSetA(dark ? SK_ColorWHITE : SK_ColorBLACK, 0x1A));
+  line.setColor(SkColorSetA(
+      color_utils::IsDark(tint_) ? SK_ColorWHITE : SK_ColorBLACK, 0x1A));
   canvas->DrawRect(gfx::RectF(0, height() - 1, width(), 1), line);
 }
 
@@ -421,15 +412,15 @@ void SplitPaneHeader::UpdateColors() {
   if (!provider) {
     return;
   }
-  // The glass shows the page through it, so the ink follows the blend of the
-  // tint over the page's own background, light pages getting dark ink.
+  // The bar sits above the page, tinted like toolbar glass laid over the
+  // page's own background, so it reads as part of the page without covering
+  // it. Light pages get dark ink.
   const SkColor toolbar = provider->GetColor(kColorToolbar);
   const std::optional<SkColor> page =
       web_contents() ? web_contents()->GetBackgroundColor() : std::nullopt;
   const SkColor glass =
-      ShouldReduceTransparency() || !page
-          ? toolbar
-          : color_utils::AlphaBlend(toolbar, *page, kGlassAlpha);
+      page ? color_utils::AlphaBlend(toolbar, *page, kTintAlpha) : toolbar;
+  tint_ = glass;
   const SkColor light = provider->GetColor(ui::kColorSysOnSurface);
   const SkColor dark = SkColorSetRGB(0x1F, 0x1F, 0x22);
   const SkColor ink = color_utils::GetContrastRatio(light, glass) >=
@@ -464,7 +455,6 @@ void SplitPaneHeader::UpdateColors() {
   domain_->SetColors(color_utils::AlphaBlend(
                          ink, glass, static_cast<SkAlpha>(SkColorGetA(color))),
                      ink);
-  layer()->SetBackgroundBlur(ShouldReduceTransparency() ? 0 : kGlassBlur);
   SchedulePaint();
 }
 
