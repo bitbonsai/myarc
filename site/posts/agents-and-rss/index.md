@@ -2,7 +2,7 @@
 title: "Agents in the browser, and RSS"
 summary: "Why driving your real browser beats headless automation, putting the agent skill inside the CLI, and built-in RSS with nothing else to install."
 date: 2026-11-28
-draft: true
+draft: false
 ---
 
 This morning I asked an agent to use the `myarc` CLI to open my blog, click into the latest post, and save a screenshot to Downloads. It worked, just slowly enough that I got annoyed watching it.
@@ -25,7 +25,7 @@ With `myarc`, the agent works inside the browser you're already using, in its ow
 
 *When an agent is connected, Stop sits at the top of the Agent Space to cut access on the spot.*
 
-In build `2026.11.28`, the CLI catches up to `agent-browser` on the day-to-day commands:
+In build `2026.11.28.1`, the CLI catches up to `agent-browser` on the day-to-day commands:
 
 ```sh
 myarc open -i https://mauriciowolff.com   # waits for load, prints compact refs
@@ -41,7 +41,7 @@ Re-running that same 5-step journey (`open -i`, `click -i`, `click -i`, `screens
 
 Shipping a separate skill file for `myarc` felt backwards once the CLI was working. External skill files go stale the moment you change a flag, and coding agents often run in sandboxes that can't fetch docs from GitHub anyway.
 
-So the agent guide now lives inside the `myarc` binary itself (on `main`, landing in the next build):
+So the agent guide now lives inside the `myarc` binary itself:
 
 ```sh
 myarc skill
@@ -67,7 +67,7 @@ Having RSS built into the browser fixes that. Nothing extra to install, and no o
 
 *The same feed in myArc: readable posts, filter box, Subscribe button, and an RSS folder in the sidebar.*
 
-When a site advertises an RSS, Atom, or JSON feed, myArc shows a feed icon right inside the address bar. One click subscribes and drops it into your Space's **RSS** folder. Clicking a feed opens its articles in the built-in reader, with a toggle to put the original page beside it in Split View when you want the real layout. When you're done with a feed, you can unsubscribe right from the sidebar row or context menu.
+When a site advertises an RSS, Atom, or JSON feed, myArc shows a feed icon right inside the address bar. One click subscribes and drops it into your Space's **RSS** folder, which shows an unread dot when something new arrives and per-feed unread counters when you open it. Clicking a feed opens its articles in the built-in reader, with a toggle to put the original page beside it in Split View when you want the real layout. Right-clicking marks a feed or the whole RSS folder as read, or unsubscribes right from the sidebar.
 
 ![myArc showing mauriciowolff.com/blog with the RSS feed icon inside the URL pill and the RSS folder open in the sidebar][myarc-rss-bar]
 
@@ -79,7 +79,7 @@ A few other things landed since the [Boosts post](https://myarc.dev/blog/boosts/
 
 On macOS, 1Password Touch ID now works out of the box via Chrome/Arc/Chromium native messaging fallback, and you can install or update via Homebrew (`brew install --cask bitbonsai/tap/myarc`).
 
-Build `2026.11.28` is live on the [download page](https://myarc.dev/download/), on Homebrew, and via **myArc → Check for Updates…**.
+Build `2026.11.28.1` is live on the [download page](https://myarc.dev/download/), on Homebrew, and via **myArc → Check for Updates…**.
 
 [agent-icon]: agent-space-icon.png
 [agent-stop]: agent-space-stop.png
