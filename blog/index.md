@@ -4,6 +4,12 @@ HTML: https://myarc.dev/blog/
 
 November 2026
 
+## [Agents in the browser, and RSS](https://myarc.dev/blog/agents-and-rss/)
+
+November 28, 2026
+
+Why driving your real browser beats headless automation, putting the agent skill inside the CLI, and built-in RSS with nothing else to install.
+
 ## [Boosts, minus the kitchen sink](https://myarc.dev/blog/boosts/)
 
 November 25, 2026
