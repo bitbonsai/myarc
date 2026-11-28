@@ -125,6 +125,10 @@ source_set("feeds_service") {
   ]
   deps = [
     "//chrome/browser/profiles:profile",
+    "//content/public/browser",
+    "//net",
+    "//services/network/public/cpp",
+    "//services/network/public/mojom",
   ]
 }
 

@@ -1394,7 +1394,13 @@ void BrowserWorkspaceAdapter::SyncSplits() {
   // restore, join the workspace once both tabs are bound. A pair the
   // workspace refuses, such as a Favorite or a tab of another Space, is
   // unsplit, so no split crosses Spaces or Profiles.
-  for (const split_tabs::SplitTabId& id : tabs_->ListSplits()) {
+  const std::set<split_tabs::SplitTabId> splits = tabs_->ListSplits();
+  std::erase_if(feed_splits_, [&](const split_tabs::SplitTabId& id) {
+    return !splits.contains(id);
+  });
+  for (const split_tabs::SplitTabId& id : splits) {
+    if (std::ranges::contains(feed_splits_, id))
+      continue;
     const auto* data = tabs_->GetSplitData(id);
     const auto panes = data ? data->ListTabs()
                             : std::vector<tabs::TabInterface*>();
@@ -3122,6 +3128,37 @@ foundation::MutationResult BrowserWorkspaceAdapter::OpenInSplitView(
   }
   OnServiceChanged();
   return Remember(Ok(item));
+}
+
+foundation::MutationResult BrowserWorkspaceAdapter::OpenFeedSplit(
+    content::WebContents& feed,
+    content::WebContents& article) {
+  if (!ready())
+    return Fail(error());
+  const int feed_index = tabs_->GetIndexOfWebContents(&feed);
+  const int article_index = tabs_->GetIndexOfWebContents(&article);
+  if (feed_index == TabStripModel::kNoTab ||
+      article_index == TabStripModel::kNoTab)
+    return Fail("Both tabs must be open in this window.");
+  if (tabs_->GetSplitForTab(feed_index) || tabs_->GetSplitForTab(article_index))
+    return Fail("That tab is already in a split. Separate it first.");
+  if (tabs_->IsTabPinned(feed_index) != tabs_->IsTabPinned(article_index))
+    return Fail("A Favorite can't share a split.");
+  {
+    base::AutoReset<bool> changing(&changing_, true);
+    const auto id = tabs_->AddToNewSplit(
+        {feed_index, article_index},
+        split_tabs::SplitTabVisualData(split_tabs::SplitTabLayout::kSideBySide),
+        split_tabs::SplitTabCreatedSource::kTabContextMenu);
+    feed_splits_.push_back(id);
+    const auto* data = tabs_->GetSplitData(id);
+    const auto panes = data ? data->ListTabs()
+                            : std::vector<tabs::TabInterface*>();
+    if (panes.size() == 2 && panes[0]->GetContents() != &feed)
+      tabs_->ReverseTabsInSplit(id);
+  }
+  OnServiceChanged();
+  return Ok(ItemIdForContents(article));
 }
 
 foundation::MutationResult BrowserWorkspaceAdapter::SeparateSplit(

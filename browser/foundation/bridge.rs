@@ -1532,6 +1532,7 @@ mod ffi {
         ) -> MutationResult;
         fn feed_store_unsubscribe_url(store: &mut FeedStore, feed_url: &str) -> bool;
         fn feed_store_unread_count(store: &FeedStore, feed_url: &str) -> u32;
+        fn feed_store_feed_urls(store: &FeedStore) -> Vec<String>;
         fn feed_store_record_fetch(
             store: &mut FeedStore,
             feed_url: &str,
@@ -4352,6 +4353,15 @@ pub fn feed_store_unsubscribe_url(store: &mut FeedStore, feed_url: &str) -> bool
 
 pub fn feed_store_unread_count(store: &FeedStore, feed_url: &str) -> u32 {
     store.0.unread_count_by_url(feed_url)
+}
+
+pub fn feed_store_feed_urls(store: &FeedStore) -> Vec<String> {
+    store
+        .0
+        .subscriptions()
+        .iter()
+        .map(|s| s.feed_url.clone())
+        .collect()
 }
 
 pub fn feed_store_record_fetch(

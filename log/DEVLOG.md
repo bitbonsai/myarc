@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-11-28: RSS background polling, Split View for pinned feeds and unread styling
+
+- `feeds_service.{h,cc}` now fetches every subscription of a regular Profile 15 seconds after startup and every 15 minutes after that, one feed at a time through the Profile's URL loader (no cookies, HTTP/HTTPS only, at most 3 redirects, 20 second timeout, `feed_max_bytes()` cap). Each response goes through `RecordFetch`, so unread counts, titles and sidebar badges are filled in before a feed is opened. Private and Guest stores never poll. `bridge.rs` gained `feed_store_feed_urls` for the queue.
+- Peek's `Route` in `peek.cc` leaves tabs showing the Feed Viewer alone, so cross-site article links go to the feed split throttle. A new `BrowserWorkspaceAdapter::OpenFeedSplit` puts the pinned feed and its article side by side as a Chromium-only split that `SyncSplits` leaves in place. Clicking the same card again closes the article pane. In `sidebar_view.cc` the RSS folder's unread dot is now `kControlAccent` blue on the folder icon's top right corner, and `UnreadBadge` is a capsule with `VH(1, 7)` padding that turns into a circle for one digit.
+- Verified with `cargo fmt`, `rustfmt`, `cargo clippy`, `cargo test --workspace`, `tools/check_docs.py` and an `out/MyarcRelease` `chrome` build under the build lock. `tools/export_patches.py --check` still flags the same 12 unrelated `.mm` patches as before. No change here touches an upstream file.
+
 ## 2026-11-28: RSS unread indicators and Mark as Read
 
 - Added unread lookup, fetch recording and mark-read by feed URL to `crates/feeds/src/store.rs` and `bridge.rs`, with an unread observer in `feeds_service.{h,cc}`. `feed_viewer.cc` now records each fetch of a subscribed feed and marks an item read when its article opens, so sidebar counts refresh as you read.

@@ -18,6 +18,7 @@
 #include "base/task/cancelable_task_tracker.h"
 #include "base/timer/timer.h"
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
+#include "components/split_tabs/split_tab_id.h"
 #include "myarc/workspace_service.h"
 #include "ui/gfx/image/image.h"
 #include "url/gurl.h"
@@ -274,6 +275,12 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   // Arc's Separate All Tabs: ends the split holding `item`, keeping both
   // tabs open as normal rows.
   foundation::MutationResult SeparateSplit(uint64_t item);
+  // The Feed Viewer's article split: `feed`, usually a Pin in the RSS
+  // folder, on the left and `article`, a Today tab, on the right. Rust keeps
+  // splits to Today tabs, so this pair lives in Chromium only and ends when
+  // either tab closes or leaves the split. `id` is the article's item.
+  foundation::MutationResult OpenFeedSplit(content::WebContents& feed,
+                                           content::WebContents& article);
   // Ctrl+Shift+1 and Ctrl+Shift+2 focus the active split's panes.
   foundation::MutationResult FocusSplitPane(int index);
   // Today tabs of this window's Space in no split, which New Split's blank
@@ -390,6 +397,8 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   uint64_t group_ = 0;
   bool group_hidden_ = false;
   bool changing_ = false;
+  // Chromium splits OpenFeedSplit made, which SyncSplits leaves alone.
+  std::vector<split_tabs::SplitTabId> feed_splits_;
   bool bound_ = false;
   bool refresh_pending_ = false;
   // Each item's page, by address only, and whether it was loading at its last

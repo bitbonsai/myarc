@@ -6,10 +6,21 @@
 #include "base/files/file_util.h"
 #include "base/files/important_file_writer.h"
 #include "base/functional/bind.h"
+#include "base/task/single_thread_task_runner.h"
 #include "base/task/task_traits.h"
 #include "base/task/thread_pool.h"
 #include "base/time/time.h"
 #include "chrome/browser/profiles/profile.h"
+#include "content/public/browser/storage_partition.h"
+#include "net/http/http_request_headers.h"
+#include "net/http/http_response_headers.h"
+#include "net/traffic_annotation/network_traffic_annotation.h"
+#include "net/url_request/redirect_info.h"
+#include "services/network/public/cpp/resource_request.h"
+#include "services/network/public/cpp/shared_url_loader_factory.h"
+#include "services/network/public/cpp/simple_url_loader.h"
+#include "services/network/public/mojom/url_response_head.mojom.h"
+#include "url/gurl.h"
 
 namespace myarc {
 namespace {
@@ -21,6 +32,35 @@ constexpr base::FilePath::CharType kFeedsFileName[] =
 void WriteFeedsFileBlocking(const base::FilePath& path, std::string json) {
   base::ImportantFileWriter::WriteFileAtomically(path, json);
 }
+
+// Background polling: the first round waits for startup to settle, then
+// every subscription is fetched again on a fixed period.
+constexpr base::TimeDelta kStartupPollDelay = base::Seconds(15);
+constexpr base::TimeDelta kPollPeriod = base::Minutes(15);
+constexpr base::TimeDelta kFetchTimeout = base::Seconds(20);
+constexpr int kMaxRedirects = 3;
+
+constexpr net::NetworkTrafficAnnotationTag kTrafficAnnotation =
+    net::DefineNetworkTrafficAnnotation("myarc_feed_poll", R"(
+      semantics {
+        sender: "myArc feed subscriptions"
+        description:
+          "Fetches each RSS, Atom or JSON Feed the user subscribed to, so the "
+          "sidebar shows unread counts and feed titles before a feed is "
+          "opened."
+        trigger:
+          "Shortly after the browser starts, then every 15 minutes, for "
+          "each subscription of a regular Profile."
+        data:
+          "None beyond the request itself. No cookies or credentials are "
+          "sent."
+        destination: WEBSITE
+      }
+      policy {
+        cookies_allowed: NO
+        setting: "Unsubscribe from the feed."
+        policy_exception_justification: "Not implemented."
+      })");
 
 uint64_t NowUnixSecs() {
   const int64_t secs = base::Time::Now().InSecondsFSinceUnixEpoch();
@@ -44,6 +84,7 @@ FeedsService& FeedsService::ForProfile(Profile& profile) {
 
 FeedsService::FeedsService(Profile& profile)
     : ephemeral_(profile.IsOffTheRecord() || profile.IsGuestSession()),
+      profile_(&profile),
       store_(foundation::feed_store_new()) {
   if (!ephemeral_) {
     path_ = profile.GetPath().Append(kFeedsFileName);
@@ -57,6 +98,13 @@ FeedsService::FeedsService(Profile& profile)
           reinterpret_cast<const uint8_t*>(raw.data()), raw.size());
       store_ = foundation::feed_store_load_json(slice);
     }
+    // Private and Guest stores never touch the network on their own.
+    startup_poll_.Start(
+        FROM_HERE, kStartupPollDelay,
+        base::BindOnce(&FeedsService::PollAll, weak_factory_.GetWeakPtr()));
+    poll_timer_.Start(FROM_HERE, kPollPeriod,
+                      base::BindRepeating(&FeedsService::PollAll,
+                                          weak_factory_.GetWeakPtr()));
   }
 }
 
@@ -153,6 +201,77 @@ base::CallbackListSubscription FeedsService::AddUnreadObserver(
 
 void FeedsService::NotifyUnreadChanged() {
   unread_observers_.Notify();
+}
+
+void FeedsService::PollAll() {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (ephemeral_ || !poll_queue_.empty() || loader_) {
+    return;  // The last round is still running.
+  }
+  for (const rust::String& url : foundation::feed_store_feed_urls(*store_)) {
+    poll_queue_.push_back(std::string(url));
+  }
+  FetchNext();
+}
+
+void FeedsService::FetchNext() {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  while (!loader_ && !poll_queue_.empty()) {
+    const GURL url(poll_queue_.front());
+    std::string feed_url = std::move(poll_queue_.front());
+    poll_queue_.pop_front();
+    if (!url.is_valid() || !url.SchemeIsHTTPOrHTTPS() ||
+        !IsSubscribed(feed_url)) {
+      continue;
+    }
+    auto request = std::make_unique<network::ResourceRequest>();
+    request->url = url;
+    request->method = "GET";
+    request->credentials_mode = network::mojom::CredentialsMode::kOmit;
+    request->headers.SetHeader(
+        net::HttpRequestHeaders::kAccept,
+        "application/rss+xml, application/atom+xml, application/feed+json, "
+        "application/xml;q=0.9, text/xml;q=0.9, */*;q=0.8");
+    loader_ = network::SimpleURLLoader::Create(std::move(request),
+                                               kTrafficAnnotation);
+    loader_->SetTimeoutDuration(kFetchTimeout);
+    loader_->SetOnRedirectCallback(base::BindRepeating(
+        [](base::WeakPtr<FeedsService> self, int* redirects, const GURL&,
+           const net::RedirectInfo& info,
+           const network::mojom::URLResponseHead&, std::vector<std::string>*) {
+          if (!self) {
+            return;
+          }
+          if (++*redirects > kMaxRedirects ||
+              !info.new_url.SchemeIsHTTPOrHTTPS()) {
+            // Dropping the loader cancels it, which the callback allows.
+            self->loader_.reset();
+            base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+                FROM_HERE, base::BindOnce(&FeedsService::FetchNext, self));
+          }
+        },
+        weak_factory_.GetWeakPtr(), base::Owned(new int(0))));
+    loader_->DownloadToString(
+        profile_->GetDefaultStoragePartition()
+            ->GetURLLoaderFactoryForBrowserProcess()
+            .get(),
+        base::BindOnce(&FeedsService::OnFetched, weak_factory_.GetWeakPtr(),
+                       std::move(feed_url)),
+        foundation::feed_max_bytes());
+  }
+}
+
+void FeedsService::OnFetched(std::string feed_url,
+                             std::optional<std::string> body) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  const auto* info = loader_ ? loader_->ResponseInfo() : nullptr;
+  const int code = info && info->headers ? info->headers->response_code() : 0;
+  loader_.reset();
+  // A feed unsubscribed meanwhile no longer records; RecordFetch checks.
+  if (body && code >= 200 && code < 300) {
+    RecordFetch(feed_url, base::as_byte_span(*body));
+  }
+  FetchNext();
 }
 
 void FeedsService::SaveNow() {
