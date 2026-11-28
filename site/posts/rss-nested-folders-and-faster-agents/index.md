@@ -17,6 +17,14 @@ The moment you need an agent to check something behind a login or test a local a
 
 With `myarc`, the agent works inside the browser you're already using, in its own isolated **Agent Space**. You can log in to a site normally and let the agent take over from there. Want to watch what it's doing? Click the bot icon in the sidebar footer and see the page live. Rather not watch? Leave it running in the background while you stay in your own Space, completely out of its reach. And if it starts doing something you didn't ask for, hit **Stop** and cut access on the spot.
 
+![myArc sidebar showing the filled robot icon for the Agent Space in the Space header and sidebar footer][agent-icon]
+
+*Click the bot icon in the sidebar footer to watch what an agent is doing live, or stay in your own Space.*
+
+![Agent Space header with the Stop button active beside an open agent tab][agent-stop]
+
+*When an agent is connected, Stop sits at the top of the Agent Space to cut access on the spot.*
+
 In build `2026.11.28`, the CLI catches up to `agent-browser` on the day-to-day commands:
 
 ```sh
@@ -49,9 +57,21 @@ Use `myarc` for browser tasks; run `myarc skill` first.
 
 I still read a lot of personal blogs, and every few months I try to get back into RSS. Every time, the same thing stops me: picking an RSS app, installing an extension, or signing up for a sync service, and then forgetting to open that separate app two weeks later.
 
-Having RSS built into the browser fixes that. Nothing extra to install, and no outside service to depend on.
+Having RSS built into the browser fixes that. Nothing extra to install, and no outside service to depend on. Open an RSS feed in a normal Chromium browser and you get a wall of raw XML; open the same feed in myArc and you get a reader you can actually use.
 
-When a site advertises an RSS, Atom, or JSON feed, myArc shows a feed icon in the address bar. One click subscribes and drops it into your Space's **RSS** folder. Clicking a feed opens its articles in the built-in reader, with a toggle to put the original page beside it in Split View when you want the real layout. When you're done with a feed, you can unsubscribe right from the sidebar row or context menu.
+![Raw unformatted XML shown when opening mauriciowolff.com/rss.xml in stock Chromium][chrome-rss]
+
+*Opening `mauriciowolff.com/rss.xml` in regular Chromium just dumps raw XML.*
+
+![myArc rendering the same mauriciowolff.com/rss.xml feed in the built-in reader with a Subscribe button, post filter, and RSS sidebar folder][myarc-rss]
+
+*The same feed in myArc: readable posts, filter box, Subscribe button, and an RSS folder in the sidebar.*
+
+When a site advertises an RSS, Atom, or JSON feed, myArc shows a feed icon right inside the address bar. One click subscribes and drops it into your Space's **RSS** folder. Clicking a feed opens its articles in the built-in reader, with a toggle to put the original page beside it in Split View when you want the real layout. When you're done with a feed, you can unsubscribe right from the sidebar row or context menu.
+
+![myArc showing mauriciowolff.com/blog with the RSS feed icon inside the URL pill and the RSS folder open in the sidebar][myarc-rss-bar]
+
+*When a page advertises a feed, the RSS icon shows up right inside the URL pill.*
 
 ## Also in this week's builds
 
@@ -61,9 +81,8 @@ On macOS, 1Password Touch ID now works out of the box via Chrome/Arc/Chromium na
 
 Build `2026.11.28` is live on the [download page](https://myarc.dev/download/), on Homebrew, and via **myArc → Check for Updates…**.
 
-<!-- TODO before setting draft: false:
-     Add 2-3 synthetic screenshots (each with alt text + italic caption):
-     1. Agent Space running the 1.12s myarc CLI flow (watching it live vs background)
-     2. Address bar RSS feed discovery + built-in reader with Split View toggle
-     3. Space RSS folder in the sidebar
--->
+[agent-icon]: agent-space-icon.png
+[agent-stop]: agent-space-stop.png
+[chrome-rss]: chrome-raw-rss.png
+[myarc-rss]: myarc-rss-reader.png
+[myarc-rss-bar]: myarc-rss-discovery.png
