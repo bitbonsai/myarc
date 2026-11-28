@@ -835,6 +835,8 @@ source_set("sidebar_view") {
     "library_view.h",
     "media_lightbox.cc",
     "media_lightbox.h",
+    "private_canvas.cc",
+    "private_canvas.h",
     "profile_swap_cover.cc",
     "profile_swap_cover.h",
     "sidebar_view.cc",

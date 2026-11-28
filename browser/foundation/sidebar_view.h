@@ -366,6 +366,12 @@ class SidebarView final : public views::View,
                       StorageRetry retry = StorageRetry::kNone);
   // Fills the New Tab row while the parent's New Tab palette is open.
   void SetNewTabIntent(bool intent);
+  // A private window's sidebar: flat near-black, its tabs under a Private
+  // Tabs label, without Favorites, Pins, folders, the Space switcher or the
+  // Library. The footer's "+" opens a new tab. Set before the first SetModel.
+  void SetPrivateWindow(bool private_window) {
+    private_window_ = private_window;
+  }
   // Whether `point`, in this view's coordinates, is empty sidebar that drags
   // the window, as in Arc: not on a row, tile, button, field, card or
   // scroll bar.
@@ -704,6 +710,7 @@ class SidebarView final : public views::View,
   // Favorite and Pin tiles and whether each is selected.
   std::vector<std::pair<raw_ptr<views::MdTextButton>, bool>> tiles_;
   bool new_tab_intent_ = false;
+  bool private_window_ = false;
   uint64_t current_space_id_ = 0;
   // The current Space's theme, which tints the window's sidebar unless the
   // Create a Space panel previews another.

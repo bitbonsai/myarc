@@ -75,6 +75,9 @@ SidebarTint GetSidebarTint(bool dark,
                        SkColorSetARGB(166, 240, 230, 240)};
   }
   const SkColor color = SkColorSetA(theme->color, SK_AlphaOPAQUE);
+  if (theme->flat) {
+    return {color, color};
+  }
   // At 100% the sidebar is two thirds tint over the glass, or nearly opaque
   // when solid; at 0% the material shows plain.
   const SkAlpha alpha = static_cast<SkAlpha>(

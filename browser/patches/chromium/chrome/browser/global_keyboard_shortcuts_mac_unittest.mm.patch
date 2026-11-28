@@ -33,7 +33,7 @@ index f8c8b532d45ec8a4f07e65ff017a81e7be6bcf4a..c190adb32dfe1811532e3ff2db978ba6
  }
  
  }  // namespace
-@@ -129,6 +134,63 @@ TEST(GlobalKeyboardShortcuts, BasicFunctionality) {
+@@ -129,6 +134,63 @@ int CommandForKeys(int vkey_code,
                       OptionKeyState::kUp, ControlKeyState::kUp));
  }
  

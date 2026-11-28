@@ -2,7 +2,7 @@ diff --git a/components/remote_cocoa/app_shim/native_widget_ns_window_bridge.mm 
 index d753945e9b9da51d4dcfa1061839d82c0ac8bc53..0b1eac326eac531575dfd7c28d99bc25364c7ed7 100644
 --- a/components/remote_cocoa/app_shim/native_widget_ns_window_bridge.mm
 +++ b/components/remote_cocoa/app_shim/native_widget_ns_window_bridge.mm
-@@ -2350,6 +2350,13 @@ void NativeWidgetNSWindowBridge::UpdateWindowDisplay() {
+@@ -2350,6 +2350,13 @@ NSUInteger CountBridgedWindows(NSArray* child_windows) {
  }
  
  bool NativeWidgetNSWindowBridge::IsWindowModalSheet() const {
