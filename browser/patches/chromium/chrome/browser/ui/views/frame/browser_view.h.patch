@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
-index 750e46c97b64dccccf4268e912df5dbdb6516b3c..010ff1404464da43439ad38d1d46aa25e00d00ac 100644
+index 750e46c97b64dccccf4268e912df5dbdb6516b3c..99b7263a68237f4bba2c97073be5faa0bce269b8 100644
 --- a/chrome/browser/ui/views/frame/browser_view.h
 +++ b/chrome/browser/ui/views/frame/browser_view.h
 @@ -8,11 +8,13 @@
@@ -144,7 +144,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..010ff1404464da43439ad38d1d46aa25
    base::WeakPtr<BrowserView> GetAsWeakPtr() {
      return weak_ptr_factory_.GetWeakPtr();
    }
-@@ -1253,12 +1331,303 @@ class BrowserView : public BrowserWindow,
+@@ -1253,12 +1331,308 @@ class BrowserView : public BrowserWindow,
  
    // Anchor point for help bubbles and other dialogs that want to reliably
    // anchor outside the content area of the window.
@@ -325,6 +325,9 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..010ff1404464da43439ad38d1d46aa25
 +  void SetLibraryOpen(bool open) override;
 +  void MyarcWorkspaceResult(myarc::foundation::MutationResult result);
 +  void UpdateMyarcWorkspaceCanvas();
++  // Shows the private window's note on its empty canvas, unless the command
++  // bar covers it.
++  void UpdateMyarcPrivateCanvas();
 +  // Hides the sidebar's URL pill while the Create a Space panel shows.
 +  void UpdateMyarcUrlPill();
 +  void UpdateMyarcTabStripMode();
@@ -373,6 +376,8 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..010ff1404464da43439ad38d1d46aa25
 +  bool myarc_workspace_blank_ = false;
 +  bool myarc_workspace_active_ = false;
 +  bool myarc_workspace_commands_blank_ = false;
++  // A private window opens the command bar once, when it first shows.
++  bool myarc_private_palette_scheduled_ = false;
 +  std::unique_ptr<views::DialogDelegate> myarc_space_dialog_delegate_;
 +  std::unique_ptr<views::Widget> myarc_space_dialog_widget_;
 +  raw_ptr<views::Textfield> myarc_space_name_ = nullptr;
@@ -448,7 +453,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..010ff1404464da43439ad38d1d46aa25
  
    // A mapping between accelerators and command IDs.
    std::map<ui::Accelerator, int> accelerator_table_;
-@@ -1411,6 +1780,7 @@ class BrowserView : public BrowserWindow,
+@@ -1411,6 +1785,7 @@ class BrowserView : public BrowserWindow,
    base::EnumSet<TabStripAndWebAppViewsReparentedState>
        tab_strip_web_apps_reparented_state_;
  

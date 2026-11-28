@@ -16,7 +16,7 @@ index d1844aef95060d94c3bfcbd09d9dd70229f457c7..cb77fc1e9998a8907c52048c0317aa45
  #include "chrome/browser/ui/ui_features.h"
  #include "chrome/grit/generated_resources.h"
  #include "chrome/test/base/in_process_browser_test.h"
-@@ -100,6 +102,13 @@ class AcceleratorsCocoaBrowserTestRTL : public AcceleratorsCocoaBrowserTest {
+@@ -100,6 +102,13 @@ void SetUpCommandLine(base::CommandLine* command_line) override {
    }
  };
  
@@ -30,7 +30,7 @@ index d1844aef95060d94c3bfcbd09d9dd70229f457c7..cb77fc1e9998a8907c52048c0317aa45
  // Checks that each NSMenuItem in the main menu has a corresponding accelerator,
  // and the keyEquivalent/modifiers match.
  IN_PROC_BROWSER_TEST_F(AcceleratorsCocoaBrowserTest,
-@@ -164,6 +173,27 @@ IN_PROC_BROWSER_TEST_F(AcceleratorsCocoaBrowserTest,
+@@ -164,6 +173,27 @@ void SetUpCommandLine(base::CommandLine* command_line) override {
    }
  }
  

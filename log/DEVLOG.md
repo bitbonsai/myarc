@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-11-28: Calm private windows
+
+- Private windows get a flat `#0F1012` sidebar (`kPrivateSidebarTheme`, a `flat` `SpaceTheme` in `sidebar_tint.{h,cc}`) with no Space tint. `SidebarView::SetPrivateWindow` swaps the Space title for a plain Private Tabs label and drops Favorites, Pins, folders, the Library, the Space switcher and the Pin, Favorite and folder menu items. The footer's "+" opens a new tab, and the old storage banner is gone.
+- `browser_view.{h,cc}` opens the command bar once when a new private window shows on a blank canvas. While the canvas stays blank with the bar closed, the new `private_canvas.{h,cc}` draws a centered incognito icon and a one-line note that nothing is saved.
+- Verified with `cargo fmt`, `rustfmt`, `cargo clippy`, `cargo test --workspace`, `tools/check_docs.py`, `tools/export_patches.py --check` (now passing, with the 12 `.mm` patches re-exported for hunk-header drift) and an `out/MyarcRelease` `chrome` build under the build lock, plus background captures of the bar and of the empty canvas.
+
 ## 2026-11-28: RSS background polling, Split View for pinned feeds and unread styling
 
 - `feeds_service.{h,cc}` now fetches every subscription of a regular Profile 15 seconds after startup and every 15 minutes after that, one feed at a time through the Profile's URL loader (no cookies, HTTP/HTTPS only, at most 3 redirects, 20 second timeout, `feed_max_bytes()` cap). Each response goes through `RecordFetch`, so unread counts, titles and sidebar badges are filled in before a feed is opened. Private and Guest stores never poll. `bridge.rs` gained `feed_store_feed_urls` for the queue.

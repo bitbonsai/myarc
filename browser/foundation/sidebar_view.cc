@@ -1220,7 +1220,7 @@ void SidebarView::ShowContextMenuForViewImpl(
     // Right-clicking empty space in the sidebar opens the current Space's
     // menu (including New Folder) instead of falling through to Chromium's
     // tab-strip menu.
-    if (!current_space_id_ || library_) {
+    if (!current_space_id_ || library_ || private_window_) {
       return;
     }
     menu_item_id_ = 0;
@@ -1409,7 +1409,9 @@ void SidebarView::ShowContextMenuForViewImpl(
   if (!menu_state_.url.empty()) {
     menu_model_->AddItem(kDuplicate, u"Duplicate");
   }
-  if (menu_state_.is_favorite) {
+  if (private_window_) {
+    // Private tabs stay in Today: nothing to pin, favorite or file.
+  } else if (menu_state_.is_favorite) {
     menu_model_->AddItem(kPin, u"Move to Space Pins");
   } else {
     folder_menu_model_ = std::make_unique<ui::SimpleMenuModel>(this);
@@ -1459,12 +1461,15 @@ void SidebarView::ShowContextMenuForViewImpl(
 
   menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
   if (is_today) {
-    menu_model_->AddItem(kClose, u"Archive Tab");
+    menu_model_->AddItem(kClose,
+                         private_window_ ? u"Close Tab" : u"Archive Tab");
     const auto it = std::ranges::find(today_item_ids_, menu_item_id_);
     if (it != today_item_ids_.end() && std::next(it) != today_item_ids_.end()) {
       menu_archive_below_ids_.assign(std::next(it), today_item_ids_.end());
     }
-    menu_model_->AddItem(kArchiveBelow, u"Archive Tabs Below");
+    menu_model_->AddItem(kArchiveBelow, private_window_
+                                            ? u"Close Tabs Below"
+                                            : u"Archive Tabs Below");
     menu_model_->SetEnabledAt(menu_model_->GetItemCount() - 1,
                               !menu_archive_below_ids_.empty());
   } else {
@@ -1832,9 +1837,11 @@ void SidebarView::SetCreateMenuOpen(bool open) {
   if (!create_button_) {
     return;
   }
-  create_button_->SetFooterTooltip(
-      footer_tooltip_->GetWeakPtr(),
-      {open ? u"Close creation menu" : u"Create Space", {}});
+  create_button_->SetFooterTooltip(footer_tooltip_->GetWeakPtr(),
+                                   {open              ? u"Close creation menu"
+                                    : private_window_ ? u"New Private Tab"
+                                                      : u"Create Space",
+                                    {}});
   create_button_->SetOpen(open);
   if (open) {
     create_button_->GetViewAccessibility().SetIsExpanded();
@@ -2884,7 +2891,8 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
   }
   // Each Space tints the sidebar with its theme, crossfading on a switch.
   // While the Create a Space panel is open, its preview owns the tint.
-  space_theme_ = SpaceThemeOf(model.current_space);
+  space_theme_ = private_window_ ? std::optional(kPrivateSidebarTheme)
+                                 : SpaceThemeOf(model.current_space);
   if (!create_panel_ && GetWidget()) {
     SetSidebarTheme(*GetWidget(), space_theme_, /*fade=*/true);
   }
@@ -3039,7 +3047,9 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
   }
   std::vector<const foundation::ItemRecord*> tile_items;
   for (const auto& item : model.favorites) {
-    tile_items.push_back(&item);
+    if (!private_window_) {
+      tile_items.push_back(&item);
+    }
   }
   // Collapse Pinned Tabs leaves only the selected Pin, in its folder if it
   // has one, as Rust's row order does.
@@ -3047,7 +3057,7 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
     return !model.pins_collapsed || id == model.selected_item_id;
   };
   for (const auto& item : model.pins) {
-    if (!foldered.contains(item.id) && pin_shown(item.id)) {
+    if (!private_window_ && !foldered.contains(item.id) && pin_shown(item.id)) {
       tile_items.push_back(&item);
     }
   }
@@ -3097,78 +3107,92 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
 
   auto* rows = body->AddChildView(std::make_unique<SpaceRows>());
   space_rows_ = rows;
-  const std::u16string name =
-      base::UTF8ToUTF16(std::string(model.current_space.name));
-  auto heading = Button(base::BindRepeating(&Delegate::RenameSpace,
-                                            base::Unretained(&delegate_.get()),
-                                            model.current_space.id),
-                        name);
-  // Arc's Space title is 13pt semibold in white at 45% (#888892 over its dark
-  // sidebar), its baseline 31pt below the Favorites tiles.
-  SetWeight(*heading, gfx::Font::Weight::SEMIBOLD);
-  // Arc leads the title with the Space's icon in the title's color, lined up
-  // with the row icons so the name starts where the row titles do.
   const Fills fills = GetFills(GetColorProvider());
-  const bool agent = model.current_space.agent;
-  heading->SetImageModel(
-      views::Button::STATE_NORMAL,
-      SpaceIcon(SpaceIconOf(model.current_space), fills.title, agent,
-                !agent && model.current_space.id == FirstSpaceId()));
-  AlignRowContents(*heading, kSpaceIconSize);
-  heading->SetEnabledTextColors(fills.title);
-  if (!tile_items.empty()) {
-    heading->SetProperty(views::kMarginsKey, gfx::Insets::TLBR(6, 0, 0, 0));
-  }
-  // The bot, or the user's icon, and this tooltip mark the agent Space.
-  heading->SetTooltipText((agent ? u"Agent Space: " : u"Rename Space: ") +
-                          name);
-  heading->GetViewAccessibility().SetName(
-      (agent ? u"Rename Agent Space: " : u"Rename Space: ") + name);
-  TrackFocus(heading.get(), FocusAction::kRename, model.current_space.id);
-  // Dropping on the title adds the row to the end of the ungrouped Pins,
-  // which is how a Pin leaves a folder when no Pin tiles show.
-  drop_zones_.push_back(
-      {.view = heading.get(), .kind = foundation::DropTargetKind::Pins});
-  // Its menu holds the Space's commands and makes a folder.
-  heading->set_context_menu_controller(this);
-  if (agent && !control_client_.empty()) {
-    // While a control client is active, a Stop button follows the title.
-    auto header = Box(Orientation::kHorizontal, 4);
-    auto* layout = static_cast<views::BoxLayout*>(header->GetLayoutManager());
-    layout->set_cross_axis_alignment(
-        views::BoxLayout::CrossAxisAlignment::kCenter);
-    // Stop's right edge lines up with Clear's below it.
-    header->SetProperty(
-        views::kMarginsKey,
-        (heading->GetProperty(views::kMarginsKey)
-             ? *heading->GetProperty(views::kMarginsKey)
-             : gfx::Insets()) +
-            gfx::Insets::TLBR(0, 0, 0, 6));
-    heading->ClearProperty(views::kMarginsKey);
-    layout->SetFlexForView(header->AddChildView(std::move(heading)), 1);
-    auto stop = Button(base::BindRepeating(&SidebarView::StopControl,
-                                           base::Unretained(this)),
-                       u"Stop");
-    // Clear's 11pt semibold on a 24 DIP pill, so the title row keeps its
-    // height and the fill stays clear of the divider.
-    for (views::View* child : stop->children()) {
-      if (auto* label = views::AsViewClass<views::Label>(child)) {
-        label->SetFontList(
-            label->font_list().DeriveWithSizeDelta(-2).DeriveWithWeight(
-                gfx::Font::Weight::SEMIBOLD));
-      }
-    }
-    stop->SetMinSize(gfx::Size());
-    stop->SetCustomPadding(gfx::Insets::VH(4, 8));
-    stop->SetEnabledTextColors(fills.title);
-    stop->SetBgColorOverrideDeprecated(fills.tile);
-    stop->SetCornerRadius(6);
-    stop->SetTooltipText(u"Stop " + control_client_);
-    stop->GetViewAccessibility().SetName(u"Stop " + control_client_);
-    header->AddChildView(std::move(stop));
-    rows->AddChildView(std::move(header));
+  if (private_window_) {
+    // A plain label in place of the Space title: no icon, rename or menu.
+    auto* label =
+        rows->AddChildView(std::make_unique<views::Label>(u"Private Tabs"));
+    label->SetSubpixelRenderingEnabled(false);
+    label->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    label->SetFontList(
+        label->font_list().DeriveWithWeight(gfx::Font::Weight::SEMIBOLD));
+    label->SetEnabledColor(fills.title);
+    label->SetBorder(views::CreateEmptyBorder(
+        gfx::Insets::TLBR(6, kRowIconCenter - kSpaceIconSize / 2, 6, 8)));
+    label->GetViewAccessibility().SetRole(ax::mojom::Role::kHeading);
   } else {
-    rows->AddChildView(std::move(heading));
+    const std::u16string name =
+        base::UTF8ToUTF16(std::string(model.current_space.name));
+    auto heading =
+        Button(base::BindRepeating(&Delegate::RenameSpace,
+                                   base::Unretained(&delegate_.get()),
+                                   model.current_space.id),
+               name);
+    // Arc's Space title is 13pt semibold in white at 45% (#888892 over its dark
+    // sidebar), its baseline 31pt below the Favorites tiles.
+    SetWeight(*heading, gfx::Font::Weight::SEMIBOLD);
+    // Arc leads the title with the Space's icon in the title's color, lined up
+    // with the row icons so the name starts where the row titles do.
+    const bool agent = model.current_space.agent;
+    heading->SetImageModel(
+        views::Button::STATE_NORMAL,
+        SpaceIcon(SpaceIconOf(model.current_space), fills.title, agent,
+                  !agent && model.current_space.id == FirstSpaceId()));
+    AlignRowContents(*heading, kSpaceIconSize);
+    heading->SetEnabledTextColors(fills.title);
+    if (!tile_items.empty()) {
+      heading->SetProperty(views::kMarginsKey, gfx::Insets::TLBR(6, 0, 0, 0));
+    }
+    // The bot, or the user's icon, and this tooltip mark the agent Space.
+    heading->SetTooltipText((agent ? u"Agent Space: " : u"Rename Space: ") +
+                            name);
+    heading->GetViewAccessibility().SetName(
+        (agent ? u"Rename Agent Space: " : u"Rename Space: ") + name);
+    TrackFocus(heading.get(), FocusAction::kRename, model.current_space.id);
+    // Dropping on the title adds the row to the end of the ungrouped Pins,
+    // which is how a Pin leaves a folder when no Pin tiles show.
+    drop_zones_.push_back(
+        {.view = heading.get(), .kind = foundation::DropTargetKind::Pins});
+    // Its menu holds the Space's commands and makes a folder.
+    heading->set_context_menu_controller(this);
+    if (agent && !control_client_.empty()) {
+      // While a control client is active, a Stop button follows the title.
+      auto header = Box(Orientation::kHorizontal, 4);
+      auto* layout = static_cast<views::BoxLayout*>(header->GetLayoutManager());
+      layout->set_cross_axis_alignment(
+          views::BoxLayout::CrossAxisAlignment::kCenter);
+      // Stop's right edge lines up with Clear's below it.
+      header->SetProperty(views::kMarginsKey,
+                          (heading->GetProperty(views::kMarginsKey)
+                               ? *heading->GetProperty(views::kMarginsKey)
+                               : gfx::Insets()) +
+                              gfx::Insets::TLBR(0, 0, 0, 6));
+      heading->ClearProperty(views::kMarginsKey);
+      layout->SetFlexForView(header->AddChildView(std::move(heading)), 1);
+      auto stop = Button(base::BindRepeating(&SidebarView::StopControl,
+                                             base::Unretained(this)),
+                         u"Stop");
+      // Clear's 11pt semibold on a 24 DIP pill, so the title row keeps its
+      // height and the fill stays clear of the divider.
+      for (views::View* child : stop->children()) {
+        if (auto* label = views::AsViewClass<views::Label>(child)) {
+          label->SetFontList(
+              label->font_list().DeriveWithSizeDelta(-2).DeriveWithWeight(
+                  gfx::Font::Weight::SEMIBOLD));
+        }
+      }
+      stop->SetMinSize(gfx::Size());
+      stop->SetCustomPadding(gfx::Insets::VH(4, 8));
+      stop->SetEnabledTextColors(fills.title);
+      stop->SetBgColorOverrideDeprecated(fills.tile);
+      stop->SetCornerRadius(6);
+      stop->SetTooltipText(u"Stop " + control_client_);
+      stop->GetViewAccessibility().SetName(u"Stop " + control_client_);
+      header->AddChildView(std::move(stop));
+      rows->AddChildView(std::move(header));
+    } else {
+      rows->AddChildView(std::move(heading));
+    }
   }
 
   // The Space's folders follow its title in pre-order DFS, each with its Pins
@@ -3215,7 +3239,7 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
       }
     }
   }
-  for (size_t fi = 0; fi < model.folders.size(); ++fi) {
+  for (size_t fi = 0; !private_window_ && fi < model.folders.size(); ++fi) {
     const auto& folder = model.folders[fi];
     const bool has_selected = selected_folder_path.contains(folder.id);
     if (model.pins_collapsed && !has_selected) {
@@ -3589,6 +3613,8 @@ void SidebarView::BuildFooter(const gfx::PointF& spaces_offset,
           },
           weak_factory_.GetWeakPtr()),
       nullptr);
+  // Private windows have no Library: its Spaces and archive aren't theirs.
+  library->SetVisible(!private_window_);
   // Arc's Shift-Cmd-L would clash with Chromium's View > Collapse Tabs, so the
   // tooltip shows no shortcut.
   library->SetFooterTooltip(footer_tooltip_->GetWeakPtr(),
@@ -3627,7 +3653,9 @@ void SidebarView::BuildFooter(const gfx::PointF& spaces_offset,
   std::optional<size_t> current_space_index;
   // With one Space, Arc's footer shows no Space glyph. Other Profiles'
   // Spaces count too.
-  const bool show_spaces = spaces_.size() > 1 || !other_spaces_.empty();
+  // Private windows have one Space and switch to none.
+  const bool show_spaces =
+      !private_window_ && (spaces_.size() > 1 || !other_spaces_.empty());
   // The agent Space follows this Profile's other Spaces, wherever it sits in
   // the Spaces' order.
   std::vector<size_t> order;
@@ -3698,7 +3726,7 @@ void SidebarView::BuildFooter(const gfx::PointF& spaces_offset,
   }
   // Then other Profiles' Spaces, all in one pill. They aren't numbered.
   ProfileGroup* group = nullptr;
-  if (!other_spaces_.empty()) {
+  if (show_spaces && !other_spaces_.empty()) {
     std::u16string names;
     size_t profiles = 0;
     for (size_t index = 0; index < other_spaces_.size(); ++index) {
@@ -3711,7 +3739,7 @@ void SidebarView::BuildFooter(const gfx::PointF& spaces_offset,
         footer_tooltip_->GetWeakPtr(),
         profiles == 1 ? names : u"Other Profiles' Spaces", names));
   }
-  for (size_t index = 0; index < other_spaces_.size(); ++index) {
+  for (size_t index = 0; group && index < other_spaces_.size(); ++index) {
     const OtherSpaceEntry& other = other_spaces_[index];
     auto choice = IconButton<FooterButton>(
         base::BindRepeating(&Delegate::SwitchToSpaceInProfile,
@@ -3750,14 +3778,26 @@ void SidebarView::BuildFooter(const gfx::PointF& spaces_offset,
       base::OwnedRef(std::optional(spaces_offset)), space_changed,
       current_space_index));
 
-  // The button draws its plus and turns it into a cross with the menu.
+  // The button draws its plus and turns it into a cross with the menu. In a
+  // private window it opens a new tab instead.
   auto create = IconButton<CreateButton>(
-      base::BindRepeating(&SidebarView::ShowCreateMenu,
-                          weak_factory_.GetWeakPtr()),
+      private_window_
+          ? base::BindRepeating(
+                [](base::WeakPtr<SidebarView> sidebar, const ui::Event&) {
+                  if (sidebar) {
+                    sidebar->delegate_->NewTab();
+                  }
+                },
+                weak_factory_.GetWeakPtr())
+          : base::BindRepeating(&SidebarView::ShowCreateMenu,
+                                weak_factory_.GetWeakPtr()),
       nullptr);
   // No shortcut opens the creation menu. SetCreateMenuOpen sets the tooltip.
-  create->GetViewAccessibility().SetName(u"Create Space");
-  create->GetViewAccessibility().SetHasPopup(ax::mojom::HasPopup::kMenu);
+  create->GetViewAccessibility().SetName(private_window_ ? u"New Private Tab"
+                                                         : u"Create Space");
+  if (!private_window_) {
+    create->GetViewAccessibility().SetHasPopup(ax::mojom::HasPopup::kMenu);
+  }
   TrackFocus(create.get(), FocusAction::kCreate);
   create_button_ = footer->AddChildView(std::move(create));
   footer_ = footer;
