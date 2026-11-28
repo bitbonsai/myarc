@@ -2,6 +2,10 @@
 
 One entry per alpha release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.11.28.1 (2026-11-28)
+
+The RSS folder now shows an unread dot when new posts arrive, each open feed shows an unread counter, and right-clicking a feed or the RSS folder lets you mark items as read. The `myarc` CLI embeds the full agent guide under `myarc skill`, and folders now nest up to 9 levels deep.
+
 ## v2026.11.28 (2026-11-28)
 
 The `myarc` CLI now adds `screenshot [<path>]`, `scroll`, and `wait` short commands, supports `-i` compact interactive outlines on every outline command, and waits for pages to finish loading on `open`, `back`, `forward`, and `reload` (`--no-wait` to opt out). The `myarc-browser` skill also adds general browser-automation triggers so you can opt in to using `myarc` as an `agent-browser` replacement.
