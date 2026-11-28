@@ -76,7 +76,10 @@ SidebarTint GetSidebarTint(bool dark,
   }
   const SkColor color = SkColorSetA(theme->color, SK_AlphaOPAQUE);
   if (theme->flat) {
-    return {color, color};
+    // Dark enough to read as private at a glance, with the blurred desktop
+    // still faintly lifting it.
+    const SkColor smoked = SkColorSetA(color, solid ? SK_AlphaOPAQUE : 204);
+    return {smoked, smoked};
   }
   // At 100% the sidebar is two thirds tint over the glass, or nearly opaque
   // when solid; at 0% the material shows plain.
@@ -194,8 +197,8 @@ gfx::ImageSkia AdaptFaviconSkia(gfx::ImageSkia source,
   if (reps.empty()) {
     return source;
   }
-  const bool needs_invert = std::ranges::any_of(
-      reps, [background](const gfx::ImageSkiaRep& rep) {
+  const bool needs_invert =
+      std::ranges::any_of(reps, [background](const gfx::ImageSkiaRep& rep) {
         return NeedsLightnessInvert(rep.GetBitmap(), background);
       });
   if (!needs_invert) {

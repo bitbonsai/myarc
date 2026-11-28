@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-11-28: Private window glass and empty-state tile
+
+- `sidebar_tint.cc` now paints the private `flat` theme at 80% over the window's glass, so the near-black sidebar reads as smoked glass and the desktop's vibrancy still lifts it. Reduce Transparency keeps it opaque.
+- `private_canvas.cc` draws a frosted tile lit from the top left in the RSS logo's pink to blue, with the incognito glyph, a soft shadow and a bright top rim. Its light drifts and it floats a little on a 7 second loop, which stays still under Reduce Motion. Under it sit a "Browsing privately" heading and a note that nothing is saved to history, cookies or Spaces once the window closes.
+- Verified with `cargo fmt`, `rustfmt`, `cargo clippy`, `cargo test --workspace`, `tools/check_docs.py`, `tools/export_patches.py --check` and an `out/MyarcRelease` `chrome` build under the build lock, plus captures in `/tmp/myarc-private-glass-open.png` and `/tmp/myarc-private-glass-empty.png` (the empty one from a temporary build with auto-open off, since reverted).
+
 ## 2026-11-28: Blue RSS button with unread dot
 
 - The address bar RSS button now turns `kControlAccent` blue when the page's feed is a subscription, and gets a small blue dot at its top right while that feed has unread items, matching the sidebar folder dot. `SubscribedFeedIcon` and `ObserveFeedUnread` live in `feed_popover.{h,cc}`, and `HasUnreadSubscribedDiscoveredFeed` in `feed_viewer.{h,cc}`.
