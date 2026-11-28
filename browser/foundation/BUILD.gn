@@ -164,6 +164,7 @@ source_set("feed_popover") {
   ]
   public_deps = [
     "//base",
+    "//ui/base",
   ]
   deps = [
     ":feed_viewer",
