@@ -69,13 +69,13 @@ Having RSS built into the browser fixes that. Nothing extra to install, and no o
 
 Visit any site with a feed and an RSS icon pops up in the address bar. One click subscribes and tucks it into your Space's **RSS** folder. A quiet dot lets you know when something new is waiting, and clicking a feed opens the posts right in the browser, with Split View one toggle away if you want the original page too.
 
-![myArc showing mauriciowolff.com/blog with the RSS feed icon inside the URL pill and the RSS folder open in the sidebar][myarc-rss-bar]
+![myArc showing mauriciowolff.com/blog with a blue RSS icon and unread dot inside the URL pill, and the RSS folder open in the sidebar with an unread count][myarc-rss-bar]
 
-*When a page advertises a feed, the RSS icon shows up right inside the URL pill.*
+*When a page advertises a feed, the RSS icon shows up right inside the URL pill. It turns blue once you subscribe and gets a dot when something new is waiting.*
 
 ## Also in this week's builds
 
-A few other things landed since the [Boosts post](https://myarc.dev/blog/boosts/). Folders now nest up to 9 levels deep across the sidebar and Arc import/export, modal dialogs and popovers share the same dark frosted glass and red close dot, and Split View animates open and closed.
+A few other things landed since the [Boosts post](https://myarc.dev/blog/boosts/). Folders now nest up to 9 levels deep across the sidebar and Arc import/export, modal dialogs and popovers share the same dark frosted glass and red close dot, and Split View opens and closes instantly.
 
 On macOS, 1Password Touch ID now works out of the box via Chrome/Arc/Chromium native messaging fallback, and you can install or update via Homebrew (`brew install --cask bitbonsai/tap/myarc`).
 
