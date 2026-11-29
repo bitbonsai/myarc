@@ -261,6 +261,46 @@ fn nodes_without_a_dom_node_are_invalid() {
 }
 
 #[test]
+fn pointer_and_focus_actions_resolve_any_live_element() {
+    for (element, kind) in [
+        ("e2", ActKind::Hover),
+        ("e2", ActKind::Focus),
+        ("e2", ActKind::ScrollIntoView),
+        ("e1", ActKind::DoubleClick),
+    ] {
+        let (mut store, revision) = stored();
+        let prepared =
+            prepare(&mut store, 7, &act(&revision, Some(element), kind.clone())).unwrap();
+        assert!(prepared.node > 0, "{kind:?}");
+        assert!(!prepared.focus_first);
+        // Like any action, it uses up the revision.
+        assert!(is_stale(prepare(
+            &mut store,
+            7,
+            &act(&revision, Some("e1"), ActKind::Click)
+        )));
+    }
+}
+
+#[test]
+fn only_click_actions_refuse_disabled_elements() {
+    // e4 is the disabled Pay button.
+    let (mut store, revision) = stored();
+    assert!(is_invalid(prepare(
+        &mut store,
+        7,
+        &act(&revision, Some("e4"), ActKind::DoubleClick)
+    )));
+    for kind in [ActKind::Hover, ActKind::Focus, ActKind::ScrollIntoView] {
+        let (mut store, revision) = stored();
+        assert!(
+            prepare(&mut store, 7, &act(&revision, Some("e4"), kind.clone())).is_ok(),
+            "{kind:?}"
+        );
+    }
+}
+
+#[test]
 fn refused_actions_put_the_references_back() {
     let (mut store, revision) = stored();
     let prepared = prepare(&mut store, 7, &act(&revision, Some("e2"), ActKind::Click)).unwrap();
