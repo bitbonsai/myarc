@@ -1,0 +1,242 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Private glyph</title>
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+</style>
+<canvas id="glyph" aria-hidden="true"></canvas>
+<script>
+// The incognito hat and glasses, drawn the way the RSS viewer draws its logo:
+// the same WebGL2 renderer, glass shader, eight stop palette and blending as
+// mountRssLogo in crates/feeds/src/render.rs. Keep the shader and the render
+// state in sync with that copy. Only the geometry (a merged mesh, so parts do
+// not cut into each other) and the ambient loop below differ.
+const canvas = document.getElementById('glyph')
+const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true })
+
+const add = (a, b, s = 1) => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s]
+const sub = (a, b) => add(a, b, -1)
+const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l] }
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+const brandPal = [[1, .40, .70], [.90, .36, .86], [.70, .36, .98], [.46, .40, 1], [.28, .52, 1], [.12, .72, 1], [.35, .84, .98], [.75, .90, 1]]
+
+// The glyph's geometry. Points are laid out in the old 96 unit box (y down)
+// and mapped to the mesh's space (y up).
+const K = .033
+const at = (x, y) => [(x - 48) * K, -(y - 46.5) * K, 0]
+const line = (x0, y0, x1, y1, steps) =>
+  Array.from({ length: steps + 1 }, (_, i) => at(x0 + (x1 - x0) * i / steps, y0 + (y1 - y0) * i / steps))
+const quad = (x0, y0, cx, cy, x1, y1, steps) =>
+  Array.from({ length: steps + 1 }, (_, i) => {
+    const t = i / steps, m = 1 - t
+    return at(m * m * x0 + 2 * m * t * cx + t * t * x1, m * m * y0 + 2 * m * t * cy + t * t * y1)
+  })
+// Rounds a polyline's corners and keeps its ends.
+const smooth = (pts, rounds) => {
+  for (let k = 0; k < rounds; k++) {
+    const out = [pts[0]]
+    for (let i = 0; i < pts.length - 1; i++) {
+      out.push(add(pts[i], sub(pts[i + 1], pts[i]), .25), add(pts[i], sub(pts[i + 1], pts[i]), .75))
+    }
+    out.push(pts[pts.length - 1])
+    pts = out
+  }
+  return pts
+}
+
+// Each part is a signed distance field: the distance to a path, less the tube
+// radius. Parts of one object join with a smooth minimum, so they flow into
+// each other with no seam; the hat and the glasses stay apart.
+const R = .13
+const BLEND = .07
+const polyline = (pts) => pts.flatMap((p) => [p[0], p[1]])
+const crown = polyline(smooth([at(29.5, 41), at(34, 22), at(48, 17), at(62, 22), at(66.5, 41)], 3))
+const brim = polyline(line(16, 44, 80, 44, 1))
+const bridge = polyline(quad(42.5, 66, 48, 58, 53.5, 66, 10))
+const lensL = [(31 - 48) * K, -(66 - 46.5) * K], lensR = [(65 - 48) * K, -(66 - 46.5) * K], lensRadius = 11.5 * K
+const pathDistance = (path, x, y, z) => {
+  let best = Infinity
+  for (let i = 0; i < path.length - 2; i += 2) {
+    const ax = path[i], ay = path[i + 1], dx = path[i + 2] - ax, dy = path[i + 3] - ay
+    const t = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)))
+    const ex = x - ax - dx * t, ey = y - ay - dy * t
+    const d = ex * ex + ey * ey
+    if (d < best) best = d
+  }
+  return Math.sqrt(best + z * z)
+}
+const ringDistance = (c, x, y, z) => Math.hypot(Math.hypot(x - c[0], y - c[1]) - lensRadius, z)
+const smin = (a, b, k) => Math.min(a, b) - Math.pow(Math.max(k - Math.abs(a - b), 0), 2) / (4 * k)
+const sdf = (x, y, z) => {
+  const hat = smin(pathDistance(crown, x, y, z), pathDistance(brim, x, y, z), BLEND) - R
+  const glasses = smin(smin(ringDistance(lensL, x, y, z), ringDistance(lensR, x, y, z), BLEND),
+    pathDistance(bridge, x, y, z), BLEND) - R
+  return Math.min(hat, glasses)
+}
+
+// The palette runs diagonally across the whole glyph.
+const sweep = (x, y) => Math.min(1, Math.max(0, .5 + (x - y) / 3.6))
+
+// Marching tetrahedra over a grid of the field: one smooth mesh, with normals
+// from the field's gradient, as vertices of position, normal and palette
+// position, the layout the RSS logo's meshes use.
+const buildMesh = () => {
+  const h = .016, x0 = -1.34, y0 = -1.28, z0 = -.2
+  const nx = Math.ceil(2.68 / h), ny = Math.ceil(2.5 / h), nz = Math.ceil(.4 / h)
+  const sx = nx + 1, sy = ny + 1
+  const g = new Float32Array(sx * sy * (nz + 1))
+  for (let k = 0; k <= nz; k++) for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
+    g[i + sx * (j + sy * k)] = sdf(x0 + i * h, y0 + j * h, z0 + k * h)
+  }
+  const at3 = (i, j, k) => g[Math.min(nx, Math.max(0, i)) + sx * (Math.min(ny, Math.max(0, j)) + sy * Math.min(nz, Math.max(0, k)))]
+  const grad = (i, j, k) => [at3(i + 1, j, k) - at3(i - 1, j, k), at3(i, j + 1, k) - at3(i, j - 1, k), at3(i, j, k + 1) - at3(i, j, k - 1)]
+  const corner = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]]
+  const tets = [[0, 5, 1, 6], [0, 1, 2, 6], [0, 2, 3, 6], [0, 3, 7, 6], [0, 7, 4, 6], [0, 4, 5, 6]]
+  const v = []
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const val = corner.map((c) => at3(i + c[0], j + c[1], k + c[2]))
+    if (Math.min(...val) > 0 || Math.max(...val) < 0) continue
+    const node = (n) => [i + corner[n][0], j + corner[n][1], k + corner[n][2]]
+    const edge = (a, b) => {
+      const t = val[a] / (val[a] - val[b]), na = node(a), nb = node(b)
+      const ga = grad(...na), gb = grad(...nb)
+      return {
+        p: [x0 + (na[0] + (nb[0] - na[0]) * t) * h, y0 + (na[1] + (nb[1] - na[1]) * t) * h, z0 + (na[2] + (nb[2] - na[2]) * t) * h],
+        n: norm(add(ga, sub(gb, ga), t)),
+      }
+    }
+    const tri = (a, b, c) => {
+      // Wind the triangle so it faces along the field's gradient, outward.
+      const f = cross(sub(b.p, a.p), sub(c.p, a.p))
+      const flip = f[0] * (a.n[0] + b.n[0] + c.n[0]) + f[1] * (a.n[1] + b.n[1] + c.n[1]) + f[2] * (a.n[2] + b.n[2] + c.n[2]) < 0
+      for (const q of flip ? [a, c, b] : [a, b, c]) v.push(...q.p, ...q.n, sweep(q.p[0], q.p[1]))
+    }
+    for (const t of tets) {
+      const inside = t.filter((n) => val[n] < 0), outside = t.filter((n) => val[n] >= 0)
+      if (inside.length === 1) tri(edge(inside[0], outside[0]), edge(inside[0], outside[1]), edge(inside[0], outside[2]))
+      else if (outside.length === 1) tri(edge(outside[0], inside[0]), edge(outside[0], inside[1]), edge(outside[0], inside[2]))
+      else if (inside.length === 2) {
+        const [a, b] = inside, [c, d] = outside
+        tri(edge(a, c), edge(a, d), edge(b, d))
+        tri(edge(a, c), edge(b, d), edge(b, c))
+      }
+    }
+  }
+  return new Float32Array(v)
+}
+
+const VS = '#version 300 es\n' +
+  'in vec3 p,n;in float u;uniform mat3 rot;uniform float scale;out vec3 P,N,O;out float U;' +
+  'void main(){O=p;U=u;P=rot*(p*scale);N=rot*n;float d=5.-P.z;gl_Position=vec4(P.xy*2.85,(d-3.)/6.*d,d);}'
+const FS = '#version 300 es\nprecision highp float;\n' +
+  'in vec3 P,N,O;in float U;uniform vec3 pal[8];uniform float kind;uniform float alphaMul;out vec4 outColor;' +
+  'vec3 palSample(float t){t=clamp(t,0.,1.)*7.;int i=int(min(floor(t),6.));return mix(pal[i],pal[i+1],smoothstep(0.,1.,t-float(i)));}' +
+  'void main(){' +
+  '  vec3 base=palSample(U);' +
+  '  vec3 n=normalize(N),v=normalize(vec3(0,0,5)-P),L=normalize(vec3(-.45,.8,.65));' +
+  '  float nv=max(dot(n,v),0.),d=dot(n,L)*.5+.5,fr=pow(1.-nv,2.2);' +
+  '  vec3 col=base*(.56+.58*d*d);' +
+  '  col=mix(col,base*base*1.1,(1.-d)*.35);' +
+  '  col=mix(col,mix(base,vec3(1),.74),fr*.64);' +
+  '  col+=pow(max(dot(n,normalize(L+v)),0.),28.)*.16;' +
+  '  if(kind>.5){' +
+  '    float edge=pow(1.-abs(dot(n,v)),2.4);' +
+  '    float spec=pow(max(dot(n,normalize(L+v)),0.),56.);' +
+  '    vec3 glass=mix(base,vec3(.98,.985,1.),.34+edge*.22);' +
+  '    outColor=vec4(glass+spec*.35, clamp(alphaMul*(.20+edge*.42+spec*.24),0.,.96));' +
+  '  } else {' +
+  '    outColor=vec4(col,1.);' +
+  '  }' +
+  '}'
+
+const mount = () => {
+  if (!gl) return
+  const program = gl.createProgram()
+  for (const [type, src] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]]) {
+    const s = gl.createShader(type)
+    gl.shaderSource(s, src)
+    gl.compileShader(s)
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) return
+    gl.attachShader(program, s)
+  }
+  gl.linkProgram(program)
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return
+  gl.useProgram(program)
+
+  const vao = gl.createVertexArray()
+  gl.bindVertexArray(vao)
+  const verts = buildMesh()
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
+  gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW)
+  for (const [name, size, off] of [['p', 3, 0], ['n', 3, 12], ['u', 1, 24]]) {
+    const loc = gl.getAttribLocation(program, name)
+    gl.enableVertexAttribArray(loc)
+    gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 28, off)
+  }
+  const count = verts.length / 7
+
+  const ux = gl.getUniformLocation(program, 'rot')
+  const us = gl.getUniformLocation(program, 'scale')
+  const up = gl.getUniformLocation(program, 'pal[0]')
+  const uk = gl.getUniformLocation(program, 'kind')
+  const ua = gl.getUniformLocation(program, 'alphaMul')
+  const palData = new Float32Array(brandPal.flat())
+  const alpha = .90
+
+  const render = (curX, curY) => {
+    const dpr = Math.min((devicePixelRatio || 1) * 2, 4)
+    const size = Math.round(canvas.clientWidth * dpr)
+    if (!size) return
+    if (canvas.width !== size || canvas.height !== size) canvas.width = canvas.height = size
+    gl.viewport(0, 0, size, size)
+    gl.clearColor(0, 0, 0, 0)
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+    gl.enable(gl.DEPTH_TEST)
+    const c = Math.cos(curY), s = Math.sin(curY), a = Math.cos(curX), b = Math.sin(curX)
+    gl.useProgram(program)
+    gl.uniformMatrix3fv(ux, false, [c, b * s, -a * s, 0, a, b, s, -b * c, a * c])
+    gl.uniform1f(us, 1)
+    gl.uniform3fv(up, palData)
+    gl.uniform1f(ua, alpha)
+    gl.enable(gl.BLEND)
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+    gl.depthMask(false)
+    gl.enable(gl.CULL_FACE)
+    gl.uniform1f(uk, 1)
+    gl.bindVertexArray(vao)
+    gl.cullFace(gl.FRONT)
+    gl.drawArrays(gl.TRIANGLES, 0, count)
+    gl.cullFace(gl.BACK)
+    gl.drawArrays(gl.TRIANGLES, 0, count)
+    gl.disable(gl.CULL_FACE)
+    gl.depthMask(true)
+  }
+
+  // One slow 7 second breath: the glyph turns a little about both axes. Under
+  // Reduce Motion it holds still, face on, like the RSS logo at rest.
+  const quiet = matchMedia('(prefers-reduced-motion: reduce)')
+  const cycle = 7000
+  let raf = 0
+  const tick = (now) => {
+    const p = (now % cycle) / cycle * Math.PI * 2
+    render(.10 * Math.sin(p + 1.1), .34 * Math.sin(p))
+    raf = quiet.matches ? 0 : requestAnimationFrame(tick)
+  }
+  const sync = () => {
+    cancelAnimationFrame(raf)
+    raf = 0
+    if (quiet.matches) render(0, 0)
+    else raf = requestAnimationFrame(tick)
+  }
+  quiet.addEventListener('change', sync)
+  new ResizeObserver(sync).observe(canvas)
+  sync()
+}
+
+try {
+  mount()
+} catch {
+  // No WebGL2: the page stays empty.
+}
+</script>
