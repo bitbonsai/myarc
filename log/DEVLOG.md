@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-11-29: Directional split actions in the command bar
+
+- `command_bar::Action` gains `SplitTop`, `SplitLeft`, `SplitRight` and `SplitBottom`. Each is offered right after Add Split View, under the same rule (`Today` selected, a live page, not already split), as Add Top Split, Add Left Split, Add Right Split and Add Bottom Split.
+- Bisecting words: "vertical" names Left and Right, "horizontal" names Top and Bottom, and "top split", "left", "right" and "bottom" each name one. Typing "split" now lists all five, and a tab already in a split still offers only Expand Current Split.
+- `browser/foundation/bridge.rs` needs the four new `Action` arms and `CommandActionKind` kinds, and the browser has to place the pane above, below or to the side, before any of them does more than show in the bar. `Split` stays left/right in the workspace file, so a directional pane won't come back in its place after a restart until the model records which way it runs. Rust gates and `tools/check_docs.py` pass.
+
 ## 2026-11-29: Little Arc stays in front when a link brings myArc forward
 
 - A link from another app, or the global hotkey, can show a Little Arc while myArc is in the background. The window can't become key then, and when the app comes forward AppKit raises the window that was key before, usually the main window, over the Little Arc.

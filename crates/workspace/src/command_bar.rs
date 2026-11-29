@@ -23,6 +23,12 @@ pub enum Action {
     ArchiveTab,
     CopyUrl,
     SplitView,
+    /// Arc's directional splits: the new pane goes above, left, right or
+    /// below the selected page.
+    SplitTop,
+    SplitLeft,
+    SplitRight,
+    SplitBottom,
     /// Shows another Space of this Profile.
     SwitchSpace(SpaceId),
     /// Back to the selected Pin's or Favorite's saved URL (BC-003).
@@ -250,6 +256,31 @@ fn entries(context: &Context, spaces: &[(SpaceId, &str)], current: SpaceId) -> V
         "Add Split View",
         &["split"],
     );
+    let new_split = page && context.selected == Selected::Today && !context.in_split;
+    add(
+        new_split,
+        Action::SplitTop,
+        "Add Top Split",
+        &["above", "horizontal"],
+    );
+    add(
+        new_split,
+        Action::SplitLeft,
+        "Add Left Split",
+        &["vertical"],
+    );
+    add(
+        new_split,
+        Action::SplitRight,
+        "Add Right Split",
+        &["vertical"],
+    );
+    add(
+        new_split,
+        Action::SplitBottom,
+        "Add Bottom Split",
+        &["below", "horizontal"],
+    );
     add(
         page && context.in_split,
         Action::ExpandSplit,
@@ -444,12 +475,16 @@ mod tests {
     fn slash_lists_every_action_that_applies() {
         // The window's actions come first, then the browser commands.
         assert_eq!(
-            titles("/", &TODAY)[..14],
+            titles("/", &TODAY)[..18],
             [
                 "Pin Tab",
                 "Archive Tab",
                 "Copy URL",
                 "Add Split View",
+                "Add Top Split",
+                "Add Left Split",
+                "Add Right Split",
+                "Add Bottom Split",
                 "Clear Cookies and Refresh",
                 "Clear Cache and Refresh",
                 "Collapse Pinned Tabs",
@@ -472,6 +507,10 @@ mod tests {
             titles("/ sp", &TODAY),
             [
                 "Add Split View",
+                "Add Top Split",
+                "Add Left Split",
+                "Add Right Split",
+                "Add Bottom Split",
                 "New Space",
                 "Switch to Reading",
                 "Switch to Home",
@@ -505,11 +544,54 @@ mod tests {
             ["Close Window", "Archive Tab", "Reopen Last Closed Tab"]
         );
         assert_eq!(titles("copy url", &TODAY), ["Copy URL"]);
-        assert_eq!(titles("split", &TODAY), ["Add Split View"]);
+        assert_eq!(
+            titles("split", &TODAY),
+            [
+                "Add Split View",
+                "Add Top Split",
+                "Add Left Split",
+                "Add Right Split",
+                "Add Bottom Split",
+            ]
+        );
         assert_eq!(titles("Reading", &TODAY), ["Switch to Reading"]);
         assert_eq!(titles("export", &TODAY), ["Export Pins and Favorites…"]);
         assert_eq!(titles("bookmarks", &TODAY), ["Export Pins and Favorites…"]);
         assert_eq!(titles("  HOME ", &TODAY), ["Switch to Home"]);
+    }
+
+    #[test]
+    fn directional_splits_follow_split_view() {
+        let split = [
+            "Add Split View",
+            "Add Top Split",
+            "Add Left Split",
+            "Add Right Split",
+            "Add Bottom Split",
+        ];
+        for query in ["split", "add split"] {
+            assert_eq!(titles(query, &TODAY), split, "{query}");
+        }
+        assert_eq!(titles("top split", &TODAY), ["Add Top Split"][..]);
+        assert_eq!(titles("left", &TODAY), ["Add Left Split"][..]);
+        assert_eq!(titles("right", &TODAY), ["Add Right Split"][..]);
+        assert_eq!(titles("bottom", &TODAY), ["Add Bottom Split"][..]);
+        assert_eq!(
+            titles("vertical", &TODAY),
+            ["Add Left Split", "Add Right Split"][..]
+        );
+        assert_eq!(
+            titles("horizontal", &TODAY),
+            ["Add Top Split", "Add Bottom Split"][..]
+        );
+        // A split already open offers only Expand Current Split.
+        let in_split = Context {
+            in_split: true,
+            ..TODAY
+        };
+        for query in ["top", "left", "right", "bottom"] {
+            assert!(titles(query, &in_split).is_empty(), "{query}");
+        }
     }
 
     #[test]

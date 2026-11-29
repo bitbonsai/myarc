@@ -35,7 +35,7 @@ Arc's help pages on the command bar and shortcuts returned 403 on 2026-11-20 and
 | Privacy Policy | Wired: opens myarc.dev's your-data page |
 | Search Settings | Wired: opens Settings, without focusing a search field |
 | Switch to Dark Mode / Switch to Light Mode | Wired: the row offers the other appearance and sets the browser's color scheme |
-| Add Top Split, Add Left Split | Not wired: myArc offers Add Split View |
+| Add Top Split, Add Left Split, Add Right Split, Add Bottom Split | Partial: the bar offers all four beside Add Split View, and the browser doesn't place the new pane yet |
 | Add Extension… | Partial: myArc offers Manage Extensions… |
 | New Folder… | Wired: adds a folder to the current Space and opens its rename field |
 | Check for Updates… | Not wired: in the app menu of nightlies only |
