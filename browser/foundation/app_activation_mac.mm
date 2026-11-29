@@ -38,4 +38,27 @@ void OrderWindowAbove(gfx::NativeWindow window, gfx::NativeWindow other) {
   }
 }
 
+void RaiseWhenAppActivates(gfx::NativeWindow window) {
+  if (NSApp.active) {
+    return;
+  }
+  __weak NSWindow* weak_window = window.GetNativeNSWindow();
+  NSDate* deadline = [NSDate dateWithTimeIntervalSinceNow:3];
+  NSNotificationCenter* center = NSNotificationCenter.defaultCenter;
+  __block id observer =
+      [center addObserverForName:NSApplicationDidBecomeActiveNotification
+                          object:NSApp
+                           queue:NSOperationQueue.mainQueue
+                      usingBlock:^(NSNotification* notification) {
+                        [NSNotificationCenter.defaultCenter
+                            removeObserver:observer];
+                        observer = nil;
+                        NSWindow* ns_window = weak_window;
+                        if (ns_window.visible &&
+                            deadline.timeIntervalSinceNow > 0) {
+                          [ns_window makeKeyAndOrderFront:nil];
+                        }
+                      }];
+}
+
 }  // namespace myarc

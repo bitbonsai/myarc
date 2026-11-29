@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-11-29: Little Arc stays in front when a link brings myArc forward
+
+- A link from another app, or the global hotkey, can show a Little Arc while myArc is in the background. The window can't become key then, and when the app comes forward AppKit raises the window that was key before, usually the main window, over the Little Arc.
+- `OpenLittleArc` and the focus-existing branch of `OpenLinkFromOtherApp` now call `myarc::RaiseWhenAppActivates` (`app_activation_mac.mm`), which brings the Little Arc forward once more on the next `NSApplicationDidBecomeActiveNotification`, if that comes within 3 s and the window is still visible.
+- Verified with an `out/MyarcRelease` `chrome` build and a GURL Apple event sent to a background test instance: the Little Arc opened behind the main window. That ordering comes from capture mode's inactive show, so it doesn't prove the race on the real path, and I didn't run the activation step since it would take focus from the desktop.
+
 ## 2026-11-29: Open post keeps its card, and a blank article pane closes
 
 - With the eye on, the card of the post open in the split now stays listed for as long as that split shows it, whatever refilters the list (`openCard` in the viewer page). It leaves only when the browser says the pane closed (`FeedTabHelper::PostPaneClosed`, a `myarc-post-closed` event from `OnSplitTabChanged`), or after another post replaces it, at the next return to the list. A background-window click couldn't make the card vanish, so I checked the rule by firing the refilter event with a post open: it stayed, a replaced post left at the next trigger, and the closed pane's post left.

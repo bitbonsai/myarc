@@ -21,6 +21,11 @@ std::string DescribeWindowsMenu();
 // Orders `window` just above `other` without activating either. An app in
 // the background shows a window behind its other ones.
 void OrderWindowAbove(gfx::NativeWindow window, gfx::NativeWindow other);
+// Brings `window` to the front once more when this app comes forward, if it
+// does so within a few seconds. A window shown while the app is in the
+// background can't become key, and AppKit's own activation then raises the
+// window that was key before over it.
+void RaiseWhenAppActivates(gfx::NativeWindow window);
 // Whether the Control key is held down now, for Ctrl+Tab's cycle.
 bool IsControlKeyDown();
 #else
@@ -33,6 +38,7 @@ inline std::string DescribeWindowsMenu() {
 }
 inline void OrderWindowAbove(gfx::NativeWindow window,
                              gfx::NativeWindow other) {}
+inline void RaiseWhenAppActivates(gfx::NativeWindow window) {}
 inline bool IsControlKeyDown() {
   return false;
 }

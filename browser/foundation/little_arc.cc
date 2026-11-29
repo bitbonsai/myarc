@@ -39,6 +39,7 @@
 #include "components/security_state/core/security_state.h"
 #include "components/url_formatter/url_formatter.h"
 #include "content/public/browser/web_contents.h"
+#include "myarc/app_activation.h"
 #include "myarc/bridge.rs.h"
 #include "myarc/browser_workspace_adapter.h"
 #include "myarc/icons.h"
@@ -798,6 +799,10 @@ BrowserWindowInterface* OpenLittleArc(Profile& profile, const GURL& url) {
   navigate.disposition = WindowOpenDisposition::kNewForegroundTab;
   navigate.window_action = NavigateParams::WindowAction::kShowWindow;
   Navigate(&navigate);
+  // A link from another app, or the global hotkey, can show the window while
+  // myArc is in the background. Its activation then raises the window that
+  // was key before over the Little Arc.
+  RaiseWhenAppActivates(browser->GetWindow()->GetNativeWindow());
   return browser;
 }
 
@@ -826,7 +831,9 @@ bool OpenLinkFromOtherApp(Profile& profile, const GURL& url) {
   switch (route.kind) {
     case foundation::LittleArcRouteKind::FocusLittleArc:
       if (route.index < little_arcs.size()) {
-        little_arcs[route.index]->GetWindow()->Show();
+        ui::BaseWindow* window = little_arcs[route.index]->GetWindow();
+        window->Show();
+        RaiseWhenAppActivates(window->GetNativeWindow());
         return true;
       }
       return OpenLittleArc(profile, url) != nullptr;
