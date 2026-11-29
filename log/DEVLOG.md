@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-11-29: Directional split actions in Chromium
+
+- `bridge.rs` maps `SplitTop`, `SplitLeft`, `SplitRight` and `SplitBottom`. Add Right Split runs New Split. The other three call `chrome::NewSplitTab`, whose new `new_tab_first` flag inserts the blank pane before the current tab; Top and Bottom pass `kStacked`. Picking a Today tab from the pane's bar keeps the pane's side and layout.
+- In the command bar, Add Split View, Add Left Split and Add Right Split show Lucide `columns-2`, and Add Top Split and Add Bottom Split show `rows-2`. Only Add Split View has a `⌃⇧=` keycap pill. Typed text now lists up to five actions instead of three, so "split" shows all five.
+- Verified on an `out/MyarcRelease` `chrome` build, background launch with a disposable Profile: "split" lists the five actions in order with their icons, and Enter on Add Left, Top and Bottom Split each opened the blank pane with its bar on that side. The pane's Convert menu reads the split's live layout, and picking a Today tab into a directional pane wasn't run natively. All gates pass.
+
 ## 2026-11-29: CLI parity Phase 1 in Chromium: hover, dblclick, focus and scroll into view
 
 - `bridge.rs` gains `PageActKind` `Hover`, `DoubleClick`, `Focus` and `ScrollIntoView`. `control_tabs.cc` runs hover as `MouseMoveAction`, double click as `ClickAction` with `ClickCount::kDouble`, and scroll into view as `ScrollToAction`. Focus has no actor tool, so it runs `ScrollToAction` for the target checks and then the new `ChromeRenderFrame::FocusNode`, which calls `WebElement::Focus()` with no pointer events and answers whether the element holds focus.
