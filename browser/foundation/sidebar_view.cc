@@ -2759,10 +2759,17 @@ std::unique_ptr<views::View> SidebarView::MakeItem(
 std::unique_ptr<views::View> SidebarView::MakeSplit(
     const foundation::ItemRecord& left,
     const foundation::ItemRecord& right,
-    uint64_t selected) {
+    uint64_t selected,
+    uint64_t folder) {
+  // Only a feed's Pin has a folder; the article beside it is a Today tab.
+  const auto folder_of = [folder](const foundation::ItemRecord& item) {
+    return item.placement == foundation::PlacementKind::Pin ? folder : 0;
+  };
   return std::make_unique<SplitRow>(
-      MakeItem(left, false, left.id == selected, 0, /*in_split=*/true),
-      MakeItem(right, false, right.id == selected, 0, /*in_split=*/true),
+      MakeItem(left, false, left.id == selected, folder_of(left),
+               /*in_split=*/true),
+      MakeItem(right, false, right.id == selected, folder_of(right),
+               /*in_split=*/true),
       left.id == selected || right.id == selected);
 }
 
@@ -3283,12 +3290,36 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
     }
     return true;
   };
+  // A feed's split shows as one row in the feed's RSS folder, its article as
+  // the second chip, and the article has no Today row. Each feed Pin maps to
+  // its split; the Today rows skip the articles.
+  std::map<uint64_t, foundation::SplitRecord> feed_splits;
+  std::set<uint64_t> feed_articles;
+  for (const auto& split : model.splits) {
+    for (const uint64_t pin : {split.left, split.right}) {
+      if (std::ranges::contains(model.pins, pin,
+                                &foundation::ItemRecord::id)) {
+        feed_splits[pin] = split;
+        feed_articles.insert(pin == split.left ? split.right : split.left);
+      }
+    }
+  }
+  // The feed Pin standing for the selected item, which is the article's feed
+  // while the article is selected, so its folder stays open.
+  uint64_t selected_anchor = model.selected_item_id;
+  for (const auto& [pin, split] : feed_splits) {
+    if (feed_articles.contains(model.selected_item_id) &&
+        (split.left == model.selected_item_id ||
+         split.right == model.selected_item_id)) {
+      selected_anchor = pin;
+    }
+  }
   // Folders on the ancestor path of `model.selected_item_id` stay visible even
   // when a parent is closed or Pins are collapsed.
   std::set<uint64_t> selected_folder_path;
-  if (model.selected_item_id != 0) {
+  if (selected_anchor != 0) {
     for (const auto& folder : model.folders) {
-      if (std::ranges::find(folder.items, model.selected_item_id) !=
+      if (std::ranges::find(folder.items, selected_anchor) !=
           folder.items.end()) {
         uint64_t cur = folder.id;
         size_t guard = 0;
@@ -3347,10 +3378,41 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
       const uint64_t id = folder.items[i];
       const auto item = std::ranges::find(model.pins, id,
                                           &foundation::ItemRecord::id);
-      const bool selected = id == model.selected_item_id;
+      const bool selected = id == selected_anchor;
       if (item == model.pins.end() || (!show_items && !selected) ||
           !pin_shown(id)) {
         continue;
+      }
+      if (const auto feed_split = feed_splits.find(id);
+          feed_split != feed_splits.end()) {
+        const auto record =
+            [&](uint64_t item_id) -> const foundation::ItemRecord* {
+          for (const auto* rows_of : {&model.pins, &model.temporary}) {
+            const auto found = std::ranges::find(
+                *rows_of, item_id, &foundation::ItemRecord::id);
+            if (found != rows_of->end()) {
+              return &*found;
+            }
+          }
+          return nullptr;
+        };
+        const auto* left = record(feed_split->second.left);
+        const auto* right = record(feed_split->second.right);
+        if (left && right) {
+          auto split_row = MakeSplit(*left, *right, model.selected_item_id,
+                                     folder.id);
+          split_row->SetProperty(
+              views::kMarginsKey,
+              gfx::Insets::TLBR(0, (visual_depth + 1) * kFolderIndent, 0, 0));
+          // The row moves within its folder like the feed's own row.
+          drop_zones_.push_back(
+              {.view = rows->AddChildView(std::move(split_row)),
+               .kind = foundation::DropTargetKind::Folder,
+               .folder = folder.id,
+               .item = id,
+               .next = i + 1 < folder.items.size() ? folder.items[i + 1] : 0});
+          continue;
+        }
       }
       auto row = MakeItem(*item, false, selected, folder.id);
       row->SetProperty(
@@ -3367,17 +3429,21 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
 
   // Arc divides the Space title from Today only while Today has tabs, and
   // puts Clear at the divider's right end.
-  const bool divider = !model.temporary.empty();
-  if (divider) {
-    std::vector<uint64_t> today;
-    for (const auto& item : model.temporary) {
+  // A feed's article shows in its RSS folder, not in Today.
+  std::vector<uint64_t> today;
+  for (const auto& item : model.temporary) {
+    if (!feed_articles.contains(item.id)) {
       today.push_back(item.id);
     }
+  }
+  const bool divider = !today.empty();
+  const uint64_t today_first = divider ? today.front() : 0;
+  if (divider) {
     // Today's divider and New Tab row take drops at Today's top.
     drop_zones_.push_back(
         {.view = rows->AddChildView(MakeTodayDivider(std::move(today))),
          .kind = foundation::DropTargetKind::Today,
-         .next = model.temporary.front().id});
+         .next = today_first});
   }
 
   auto new_tab = Button(base::BindRepeating(&Delegate::NewTab,
@@ -3398,18 +3464,21 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
   drop_zones_.push_back(
       {.view = new_tab_.get(),
        .kind = foundation::DropTargetKind::Today,
-       .next = model.temporary.empty() ? 0 : model.temporary.front().id});
+       .next = today_first});
   // A split shows as one row where its left tab sits; its right tab has no
   // row of its own. The row drags as one item and stands for its left tab.
   std::map<uint64_t, uint64_t> split_right;
   std::set<uint64_t> split_rights;
   for (const auto& split : model.splits) {
+    if (feed_splits.contains(split.left) || feed_splits.contains(split.right)) {
+      continue;  // Drawn in the feed's folder.
+    }
     split_right[split.left] = split.right;
     split_rights.insert(split.right);
   }
   for (size_t i = 0; i < model.temporary.size(); ++i) {
     const auto& item = model.temporary[i];
-    if (split_rights.contains(item.id)) {
+    if (split_rights.contains(item.id) || feed_articles.contains(item.id)) {
       continue;
     }
     if (const auto pair = split_right.find(item.id);

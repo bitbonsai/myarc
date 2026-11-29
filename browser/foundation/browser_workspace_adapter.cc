@@ -3144,13 +3144,26 @@ foundation::MutationResult BrowserWorkspaceAdapter::OpenFeedSplit(
     return Fail("That tab is already in a split. Separate it first.");
   if (tabs_->IsTabPinned(feed_index) != tabs_->IsTabPinned(article_index))
     return Fail("A Favorite can't share a split.");
+  // A subscribed feed in the RSS folder splits with its article in the
+  // workspace too, so the sidebar shows one row there and a restart brings
+  // the pair back. Any other feed, such as one opened in a Today tab of a
+  // Space with no RSS folder, pairs in Chromium only. A feed split left over
+  // from an article that is gone ends first.
+  const uint64_t feed_item = ItemIdForContents(feed);
+  const uint64_t article_item = ItemIdForContents(article);
+  bool in_workspace = false;
+  if (feed_item && article_item) {
+    Remember(service_->SeparateSplit(feed_item));
+    in_workspace = service_->CreateSplit(feed_item, article_item).ok;
+  }
   {
     base::AutoReset<bool> changing(&changing_, true);
     const auto id = tabs_->AddToNewSplit(
         {feed_index, article_index},
         split_tabs::SplitTabVisualData(split_tabs::SplitTabLayout::kSideBySide),
         split_tabs::SplitTabCreatedSource::kTabContextMenu);
-    feed_splits_.push_back(id);
+    if (!in_workspace)
+      feed_splits_.push_back(id);
     const auto* data = tabs_->GetSplitData(id);
     const auto panes = data ? data->ListTabs()
                             : std::vector<tabs::TabInterface*>();

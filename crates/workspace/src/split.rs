@@ -4,19 +4,26 @@
 //! A split pairs two temporary items of the same Space, so both belong to the
 //! same Profile. `left` is the pane on the left and the row shows it first.
 //! An item sits in at most one split. Pins and Favorites can't join a split
-//! yet; pinning a split is a later step. The split's row drags within Today as
-//! one item (see `drag.rs`).
+//! yet, with one exception: a subscribed feed, a Pin in the Space's RSS
+//! folder, may pair with one Today tab, the article opened from it. That
+//! split's row sits at the feed's spot in the RSS folder, and the article has
+//! no Today row while it lasts. Pinning a split is a later step. The split's
+//! row drags within Today as one item (see `drag.rs`); a feed's row stays
+//! in its folder.
 //!
 //! The browser owns the panes, their sizes and focus. This model keeps which
 //! items form a split so the sidebar can draw one row and a restart brings the
 //! pair back. Splits follow their items: closing, pinning, saving or moving
 //! either tab to another Space ends the split and the other stays a normal
-//! tab. A loaded snapshot keeps every split it can and drops the rest, so a
+//! tab; so does the feed leaving its RSS folder. A loaded snapshot keeps every split it can and drops the rest, so a
 //! damaged split never fails the workspace and never loses a tab.
 
 use std::collections::BTreeSet;
 
 use crate::{ItemId, MAX_ITEMS, Placement, SidebarSnapshot, SpaceId, Workspace, WorkspaceError};
+
+/// Folder names that mark a Space's RSS folder, as the sidebar reads them.
+const RSS_FOLDER_NAMES: [&str; 2] = ["RSS", "Feeds"];
 
 /// Each split holds two items, so this many fit every item.
 pub const MAX_SPLITS: usize = MAX_ITEMS / 2;
@@ -111,6 +118,10 @@ impl Workspace {
         if left == right {
             return Err(WorkspaceError::SplitWithItself(left));
         }
+        // A feed pairs with a Today tab, never with another Pin.
+        if self.is_pin(left) && self.is_pin(right) {
+            return Err(WorkspaceError::SplitNeedsTemporary(right));
+        }
         let wanted = Split { left, right };
         match (self.split_of(left), self.split_of(right)) {
             (Some(split), Some(other)) if split == other => {
@@ -161,6 +172,10 @@ impl Workspace {
     /// Puts `split.right` just after `split.left` in workspace order, where the
     /// split's row shows.
     fn place_right_after_left(&mut self, split: Split) {
+        // A feed's row stays in its folder, so nothing moves.
+        if self.is_pin(split.left) || self.is_pin(split.right) {
+            return;
+        }
         let items = &mut self.state.items;
         if let Some(from) = items.iter().position(|item| item.id == split.right) {
             let item = items.remove(from);
@@ -206,33 +221,60 @@ impl Workspace {
         Ok(Some(swapped))
     }
 
-    /// The Space of a temporary item, or why it can't join a split.
+    /// The Space of a Today tab or of a feed, a Pin in that Space's RSS
+    /// folder, or why the item can't join a split.
     fn split_space(&self, item_id: ItemId) -> Result<SpaceId, WorkspaceError> {
         match self.item(item_id)?.placement {
             Placement::Temporary { space_id } => Ok(space_id),
+            Placement::Pin { space_id } if self.in_rss_folder(item_id, space_id) => Ok(space_id),
             Placement::Pin { .. } | Placement::Favorite { .. } => {
                 Err(WorkspaceError::SplitNeedsTemporary(item_id))
             }
         }
     }
 
-    /// Drops splits whose items are gone, no longer Today tabs, or now in
-    /// different Spaces. Every mutation that moves or removes items calls it.
+    /// Whether `item_id`, a Pin of `space_id`, sits in one of its RSS folders.
+    fn in_rss_folder(&self, item_id: ItemId, space_id: SpaceId) -> bool {
+        self.state.folders.iter().any(|folder| {
+            folder.space_id == space_id
+                && folder.items.contains(&item_id)
+                && RSS_FOLDER_NAMES
+                    .iter()
+                    .any(|name| folder.name.eq_ignore_ascii_case(name))
+        })
+    }
+
+    fn is_pin(&self, item_id: ItemId) -> bool {
+        self.item(item_id)
+            .is_ok_and(|item| matches!(item.placement, Placement::Pin { .. }))
+    }
+
+    /// Whether the two items may still form a split: both in one Space, and at
+    /// most one of them a feed.
+    fn split_holds(&self, split: Split) -> bool {
+        let left = self.split_space(split.left);
+        left.is_ok()
+            && left == self.split_space(split.right)
+            && !(self.is_pin(split.left) && self.is_pin(split.right))
+    }
+
+    /// The split whose feed is `item_id`, a Pin, if it has one.
+    pub fn feed_split_of(&self, item_id: ItemId) -> Option<Split> {
+        self.split_of(item_id)
+            .filter(|split| self.is_pin(split.left) || self.is_pin(split.right))
+    }
+
+    /// Drops splits whose items are gone, no longer Today tabs or feeds, or now
+    /// in different Spaces. Every mutation that moves or removes items calls it.
     pub(crate) fn prune_splits(&mut self) {
-        let items = &self.state.items;
-        let space_of = |id: ItemId| {
-            items
-                .iter()
-                .find(|item| item.id == id)
-                .and_then(|item| match item.placement {
-                    Placement::Temporary { space_id } => Some(space_id),
-                    _ => None,
-                })
-        };
-        self.state.splits.retain(|split| {
-            let left = space_of(split.left);
-            left.is_some() && left == space_of(split.right)
-        });
+        let keep: Vec<Split> = self
+            .state
+            .splits
+            .iter()
+            .copied()
+            .filter(|&split| self.split_holds(split))
+            .collect();
+        self.state.splits = keep;
     }
 
     /// A loaded snapshot's splits, cut down to what is valid: a split of an
@@ -644,5 +686,298 @@ mod tests {
         snapshot.splits = vec![split; MAX_SPLITS + 5];
         let restored = Workspace::from_snapshot(snapshot).unwrap();
         assert_eq!(restored.splits(), &[split]);
+    }
+
+    /// A Pin in a new folder called `folder_name`, as subscribing to a feed
+    /// leaves it.
+    fn feed_pin(workspace: &mut Workspace, folder_name: &str) -> ItemId {
+        let pin = workspace.add_temporary_item(DEFAULT_SPACE_ID).unwrap();
+        workspace
+            .set_placement(
+                pin,
+                Placement::Pin {
+                    space_id: DEFAULT_SPACE_ID,
+                },
+                Some(URL),
+            )
+            .unwrap();
+        let folder = match workspace
+            .folders()
+            .iter()
+            .find(|folder| folder.name == folder_name)
+        {
+            Some(folder) => folder.id,
+            None => workspace
+                .create_folder(DEFAULT_SPACE_ID, folder_name)
+                .unwrap(),
+        };
+        workspace
+            .move_pin_to_folder(pin, Some(folder), None)
+            .unwrap();
+        pin
+    }
+
+    #[test]
+    fn a_feed_in_the_rss_folder_splits_with_a_today_tab_without_moving_anything() {
+        let mut workspace = Workspace::default();
+        let ids = today(&mut workspace, 3);
+        let feed = feed_pin(&mut workspace, "RSS");
+        let before = order(&workspace);
+        let split = Split {
+            left: feed,
+            right: ids[1],
+        };
+        assert_eq!(workspace.create_split(feed, ids[1]), Ok(true));
+        assert_eq!(workspace.create_split(feed, ids[1]), Ok(false));
+        assert_eq!(workspace.splits(), &[split]);
+        assert_eq!(workspace.feed_split_of(feed), Some(split));
+        assert_eq!(workspace.feed_split_of(ids[1]), Some(split));
+        assert_eq!(workspace.feed_split_of(ids[0]), None);
+        // The feed keeps its spot in the folder and the article its place in Today.
+        assert_eq!(order(&workspace), before);
+        assert_eq!(workspace.folders()[0].items, vec![feed]);
+        // Neither the feed nor the article is offered to New Split.
+        let sidebar = workspace.sidebar_snapshot(DEFAULT_WINDOW_ID).unwrap();
+        assert_eq!(sidebar.splits, vec![split]);
+        assert_eq!(sidebar.split_candidates(), vec![ids[0], ids[2]]);
+    }
+
+    #[test]
+    fn the_article_may_come_first_and_the_folder_may_be_called_feeds() {
+        let mut workspace = Workspace::default();
+        let ids = today(&mut workspace, 1);
+        let feed = feed_pin(&mut workspace, "feeds");
+        assert_eq!(workspace.create_split(ids[0], feed), Ok(true));
+        assert_eq!(workspace.feed_split_of(feed).unwrap().left, ids[0]);
+    }
+
+    #[test]
+    fn only_a_feed_and_a_today_tab_pair_up() {
+        let mut workspace = Workspace::default();
+        let ids = today(&mut workspace, 2);
+        let feed = feed_pin(&mut workspace, "RSS");
+        let other_feed = feed_pin(&mut workspace, "RSS");
+        let reading = feed_pin(&mut workspace, "Reading");
+        let ungrouped = workspace.add_temporary_item(DEFAULT_SPACE_ID).unwrap();
+        workspace
+            .set_placement(
+                ungrouped,
+                Placement::Pin {
+                    space_id: DEFAULT_SPACE_ID,
+                },
+                Some(URL),
+            )
+            .unwrap();
+        let favorite = workspace.add_temporary_item(DEFAULT_SPACE_ID).unwrap();
+        workspace
+            .set_placement(
+                favorite,
+                Placement::Favorite {
+                    profile_id: DEFAULT_PROFILE_ID,
+                },
+                Some(URL),
+            )
+            .unwrap();
+        for pin in [reading, ungrouped, favorite] {
+            assert_eq!(
+                workspace.create_split(pin, ids[0]),
+                Err(WorkspaceError::SplitNeedsTemporary(pin))
+            );
+        }
+        assert_eq!(
+            workspace.create_split(feed, other_feed),
+            Err(WorkspaceError::SplitNeedsTemporary(other_feed))
+        );
+        assert_eq!(
+            workspace.create_split(feed, feed),
+            Err(WorkspaceError::SplitWithItself(feed))
+        );
+        // A feed already split with one article takes no second one.
+        workspace.create_split(feed, ids[0]).unwrap();
+        assert_eq!(
+            workspace.create_split(feed, ids[1]),
+            Err(WorkspaceError::AlreadySplit(feed))
+        );
+        assert_eq!(workspace.splits().len(), 1);
+    }
+
+    #[test]
+    fn a_feed_of_another_space_cannot_join() {
+        let mut workspace = Workspace::default();
+        let other = workspace.create_space(DEFAULT_PROFILE_ID, "Work").unwrap();
+        let feed = feed_pin(&mut workspace, "RSS");
+        let away = workspace.add_temporary_item(other).unwrap();
+        assert_eq!(
+            workspace.create_split(feed, away),
+            Err(WorkspaceError::SplitAcrossSpaces(away))
+        );
+    }
+
+    #[test]
+    fn separating_returns_the_article_to_today_and_the_feed_stays_in_its_folder() {
+        let mut workspace = Workspace::default();
+        let ids = today(&mut workspace, 2);
+        let feed = feed_pin(&mut workspace, "RSS");
+        workspace.create_split(feed, ids[1]).unwrap();
+        let split = workspace.split_of(feed).unwrap();
+        assert_eq!(workspace.separate_split(ids[1]), Ok(Some(split)));
+        assert!(workspace.splits().is_empty());
+        let sidebar = workspace.sidebar_snapshot(DEFAULT_WINDOW_ID).unwrap();
+        let today_ids: Vec<ItemId> = sidebar.temporary.iter().map(|item| item.id).collect();
+        assert_eq!(today_ids, ids);
+        assert_eq!(sidebar.folders[0].items, vec![feed]);
+    }
+
+    #[test]
+    fn closing_the_article_leaves_the_feed_where_it_was() {
+        let mut workspace = Workspace::default();
+        let ids = today(&mut workspace, 1);
+        let feed = feed_pin(&mut workspace, "RSS");
+        workspace.create_split(feed, ids[0]).unwrap();
+        workspace.live_tab_closed(ids[0]).unwrap();
+        assert!(workspace.splits().is_empty());
+        assert_eq!(workspace.folders()[0].items, vec![feed]);
+        assert_eq!(workspace.folder_of(feed), Some(workspace.folders()[0].id));
+    }
+
+    #[test]
+    fn the_split_ends_when_the_feed_leaves_its_rss_folder() {
+        let mut workspace = Workspace::default();
+        let ids = today(&mut workspace, 3);
+        let feed = feed_pin(&mut workspace, "RSS");
+
+        // Taken out of the folder.
+        workspace.create_split(feed, ids[0]).unwrap();
+        workspace.move_pin_to_folder(feed, None, None).unwrap();
+        assert!(workspace.splits().is_empty());
+
+        // Moved to another folder.
+        let reading = workspace
+            .create_folder(DEFAULT_SPACE_ID, "Reading")
+            .unwrap();
+        let rss = workspace.folders()[0].id;
+        workspace.move_pin_to_folder(feed, Some(rss), None).unwrap();
+        workspace.create_split(feed, ids[1]).unwrap();
+        workspace
+            .move_pin_to_folder(feed, Some(reading), None)
+            .unwrap();
+        assert!(workspace.splits().is_empty());
+
+        // The folder renamed.
+        workspace.move_pin_to_folder(feed, Some(rss), None).unwrap();
+        workspace.create_split(feed, ids[2]).unwrap();
+        workspace.rename_folder(rss, "Reading list").unwrap();
+        assert!(workspace.splits().is_empty());
+    }
+
+    #[test]
+    fn a_feed_dragged_to_today_leaves_a_plain_split_of_two_today_tabs() {
+        let mut workspace = Workspace::default();
+        let ids = today(&mut workspace, 2);
+        let feed = feed_pin(&mut workspace, "RSS");
+        workspace.create_split(feed, ids[0]).unwrap();
+        drop_today(&mut workspace, feed, Some(ids[1]));
+        assert_eq!(workspace.splits().len(), 1);
+        assert_eq!(workspace.feed_split_of(feed), None);
+        let sidebar = workspace.sidebar_snapshot(DEFAULT_WINDOW_ID).unwrap();
+        assert_eq!(sidebar.temporary.len(), 3);
+        assert_eq!(sidebar.splits.len(), 1);
+    }
+
+    #[test]
+    fn a_feed_split_row_keeps_its_split_inside_the_folder_but_the_article_stays_put() {
+        let mut workspace = Workspace::default();
+        let ids = today(&mut workspace, 1);
+        let feed = feed_pin(&mut workspace, "RSS");
+        let second = feed_pin(&mut workspace, "RSS");
+        let rss = workspace.folders()[0].id;
+        workspace.create_split(feed, ids[0]).unwrap();
+        // The article has no Today row to drag.
+        assert_eq!(
+            workspace.drop_item(
+                DEFAULT_WINDOW_ID,
+                ids[0],
+                DropTarget::Today { before: None },
+                None
+            ),
+            Err(WorkspaceError::NotDraggable(ids[0]))
+        );
+        // The feed reorders within its folder and keeps its article.
+        workspace
+            .drop_item(
+                DEFAULT_WINDOW_ID,
+                second,
+                DropTarget::Folder {
+                    folder: rss,
+                    before: Some(feed),
+                },
+                None,
+            )
+            .unwrap();
+        assert_eq!(workspace.folders()[0].items, vec![second, feed]);
+        assert!(workspace.feed_split_of(feed).is_some());
+    }
+
+    #[test]
+    fn swapping_a_feed_split_trades_the_panes_and_moves_no_row() {
+        let mut workspace = Workspace::default();
+        let ids = today(&mut workspace, 2);
+        let feed = feed_pin(&mut workspace, "RSS");
+        workspace.create_split(feed, ids[1]).unwrap();
+        let before = order(&workspace);
+        assert_eq!(
+            workspace.swap_split(feed),
+            Ok(Some(Split {
+                left: ids[1],
+                right: feed
+            }))
+        );
+        assert_eq!(order(&workspace), before);
+        assert!(workspace.feed_split_of(feed).is_some());
+    }
+
+    #[test]
+    fn a_feed_split_survives_a_restart() {
+        let mut workspace = Workspace::default();
+        let ids = today(&mut workspace, 2);
+        let feed = feed_pin(&mut workspace, "RSS");
+        workspace.create_split(feed, ids[1]).unwrap();
+        let restored = Workspace::from_snapshot(workspace.snapshot()).unwrap();
+        assert_eq!(restored.splits(), workspace.splits());
+        assert_eq!(restored.feed_split_of(feed), workspace.feed_split_of(feed));
+        assert_eq!(restored, workspace);
+        // It restores in the sidebar too, and the article is still no candidate.
+        let sidebar = restored.sidebar_snapshot(DEFAULT_WINDOW_ID).unwrap();
+        assert_eq!(sidebar.splits.len(), 1);
+        assert_eq!(sidebar.split_candidates(), vec![ids[0]]);
+    }
+
+    #[test]
+    fn a_loaded_snapshot_drops_a_feed_split_whose_folder_is_not_rss() {
+        let mut workspace = Workspace::default();
+        let ids = today(&mut workspace, 2);
+        let feed = feed_pin(&mut workspace, "RSS");
+        workspace.create_split(feed, ids[0]).unwrap();
+        let mut snapshot = workspace.snapshot();
+        snapshot.folders[0].name = String::from("Reading");
+        let restored = Workspace::from_snapshot(snapshot).unwrap();
+        assert!(restored.splits().is_empty());
+        assert_eq!(restored.items().len(), 3);
+    }
+
+    #[test]
+    fn a_loaded_snapshot_keeps_the_feed_split_and_drops_a_second_one_on_the_same_feed() {
+        let mut workspace = Workspace::default();
+        let ids = today(&mut workspace, 2);
+        let feed = feed_pin(&mut workspace, "RSS");
+        workspace.create_split(feed, ids[0]).unwrap();
+        let mut snapshot = workspace.snapshot();
+        let first = snapshot.splits[0];
+        snapshot.splits.push(Split {
+            left: feed,
+            right: ids[1],
+        });
+        let restored = Workspace::from_snapshot(snapshot).unwrap();
+        assert_eq!(restored.splits(), &[first]);
     }
 }

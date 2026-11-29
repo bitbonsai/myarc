@@ -283,9 +283,10 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   // window's Space in no split; a dormant one opens its remembered page.
   foundation::MutationResult CreateSplit(uint64_t left, uint64_t right);
   // The Feed Viewer's article split: `feed`, usually a Pin in the RSS
-  // folder, on the left and `article`, a Today tab, on the right. Rust keeps
-  // splits to Today tabs, so this pair lives in Chromium only and ends when
-  // either tab closes or leaves the split. `id` is the article's item.
+  // folder, on the left and `article`, a Today tab, on the right. Rust takes
+  // such a pair, so the sidebar draws one row in the RSS folder and a restart
+  // keeps it; a feed Rust refuses, such as one open in a Today tab, pairs in
+  // Chromium only and ends when either tab closes or leaves the split.
   foundation::MutationResult OpenFeedSplit(content::WebContents& feed,
                                            content::WebContents& article);
   // Ctrl+Shift+1 and Ctrl+Shift+2 focus the active split's panes.
@@ -404,7 +405,8 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   uint64_t group_ = 0;
   bool group_hidden_ = false;
   bool changing_ = false;
-  // Chromium splits OpenFeedSplit made, which SyncSplits leaves alone.
+  // Chromium splits OpenFeedSplit made for a feed Rust refused, which
+  // SyncSplits leaves alone.
   std::vector<split_tabs::SplitTabId> feed_splits_;
   bool bound_ = false;
   bool refresh_pending_ = false;

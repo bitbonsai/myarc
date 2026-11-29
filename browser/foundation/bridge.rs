@@ -92,11 +92,13 @@ mod ffi {
 
     // A subscribed feed's fetch: its unread count, and each item's ID with
     // its link (empty when it has none), so a click can mark the item read.
+    // `read_ids` are the items read so far, for the viewer to dim.
     struct FeedFetchRecord {
         ok: bool,
         unread: u32,
         item_ids: Vec<String>,
         item_links: Vec<String>,
+        read_ids: Vec<String>,
     }
 
     // Sidebar rows selected together, top to bottom, and the row a
@@ -494,7 +496,9 @@ mod ffi {
         // the rest of `pins` is ungrouped.
         folders: Vec<FolderRecord>,
         // The current Space's splits. Their items are in `temporary` too; the
-        // sidebar draws each as one row where its left tab sits.
+        // sidebar draws each as one row where its left tab sits. A feed's
+        // split pairs a Pin of the RSS folder, in `pins`, with its article,
+        // and the sidebar draws that one in the folder, at the feed's spot.
         splits: Vec<SplitRecord>,
         // Rows in the order the sidebar shows them, which next and previous
         // tab step through. A closed folder's Pins are left out, except the
@@ -1520,6 +1524,7 @@ mod ffi {
             body: &[u8],
             show_subscribe: bool,
             is_subscribed: bool,
+            read_ids: &Vec<String>,
         ) -> FeedRenderResult;
         fn feed_store_new() -> Box<FeedStore>;
         fn feed_store_load_json(bytes: &[u8]) -> Box<FeedStore>;
@@ -1543,6 +1548,11 @@ mod ffi {
             now_secs: u64,
         ) -> FeedFetchRecord;
         fn feed_store_mark_item_read(store: &mut FeedStore, feed_url: &str, item_id: &str) -> bool;
+        fn feed_store_mark_item_unread(
+            store: &mut FeedStore,
+            feed_url: &str,
+            item_id: &str,
+        ) -> bool;
         fn feed_store_mark_all_read_url(store: &mut FeedStore, feed_url: &str) -> bool;
     }
 }
@@ -4281,6 +4291,7 @@ pub fn render_feed_viewer(
     body: &[u8],
     show_subscribe: bool,
     is_subscribed: bool,
+    read_ids: &Vec<String>,
 ) -> ffi::FeedRenderResult {
     let prefix_len = body.len().min(4096);
     if feeds::looks_like_feed(content_type, &body[..prefix_len]).is_none() {
@@ -4305,6 +4316,7 @@ pub fn render_feed_viewer(
         &feeds::RenderOptions {
             show_subscribe_slot: show_subscribe,
             is_subscribed,
+            read_ids: read_ids.clone(),
         },
     );
     ffi::FeedRenderResult {
@@ -4387,6 +4399,7 @@ pub fn feed_store_record_fetch(
         unread: 0,
         item_ids: Vec::new(),
         item_links: Vec::new(),
+        read_ids: Vec::new(),
     };
     let Ok(feed) = feeds::parse_feed(body, Some(feed_url)) else {
         return record;
@@ -4396,6 +4409,11 @@ pub fn feed_store_record_fetch(
     };
     record.ok = true;
     record.unread = unread;
+    record.read_ids = store
+        .0
+        .find_by_url(feed_url)
+        .map(|s| s.read_ids.clone())
+        .unwrap_or_default();
     for item in feed.items.iter().take(feeds::store::MAX_SEEN_IDS_PER_FEED) {
         record.item_ids.push(item.id.clone());
         record
@@ -4407,6 +4425,10 @@ pub fn feed_store_record_fetch(
 
 pub fn feed_store_mark_item_read(store: &mut FeedStore, feed_url: &str, item_id: &str) -> bool {
     store.0.mark_item_read(feed_url, item_id)
+}
+
+pub fn feed_store_mark_item_unread(store: &mut FeedStore, feed_url: &str, item_id: &str) -> bool {
+    store.0.mark_item_unread(feed_url, item_id)
 }
 
 pub fn feed_store_mark_all_read_url(store: &mut FeedStore, feed_url: &str) -> bool {

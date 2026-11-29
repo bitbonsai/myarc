@@ -180,6 +180,22 @@ bool FeedsService::MarkItemRead(std::string_view feed_url,
   return true;
 }
 
+bool FeedsService::MarkItemUnread(std::string_view feed_url,
+                                  std::string_view item_id) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  const std::string url(feed_url);
+  const uint32_t before = foundation::feed_store_unread_count(*store_, url);
+  if (!foundation::feed_store_mark_item_unread(*store_, url,
+                                               std::string(item_id))) {
+    return false;
+  }
+  SaveNow();
+  if (foundation::feed_store_unread_count(*store_, url) != before) {
+    NotifyUnreadChanged();
+  }
+  return true;
+}
+
 bool FeedsService::MarkAllRead(const std::vector<std::string>& feed_urls) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   bool changed = false;

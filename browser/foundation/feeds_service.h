@@ -58,6 +58,8 @@ class FeedsService final : public base::SupportsUserData::Data {
   foundation::FeedFetchRecord RecordFetch(std::string_view feed_url,
                                           base::span<const uint8_t> body);
   bool MarkItemRead(std::string_view feed_url, std::string_view item_id);
+  // Undoes MarkItemRead. Returns whether the item was read.
+  bool MarkItemUnread(std::string_view feed_url, std::string_view item_id);
   // Marks every subscription in `feed_urls` read. Returns whether any
   // unread count changed.
   bool MarkAllRead(const std::vector<std::string>& feed_urls);
