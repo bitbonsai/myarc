@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-11-29: CLI parity Phase 1 in Chromium: hover, dblclick, focus and scroll into view
+
+- `bridge.rs` gains `PageActKind` `Hover`, `DoubleClick`, `Focus` and `ScrollIntoView`. `control_tabs.cc` runs hover as `MouseMoveAction`, double click as `ClickAction` with `ClickCount::kDouble`, and scroll into view as `ScrollToAction`. Focus has no actor tool, so it runs `ScrollToAction` for the target checks and then the new `ChromeRenderFrame::FocusNode`, which calls `WebElement::Focus()` with no pointer events and answers whether the element holds focus.
+- Re-exported patches: the three `chrome_render_frame` patches, plus 12 `.mm` patches whose hunk headers `01d33f0` had written without the checkout's `diff=objc` attribute, which made `export_patches.py --check` fail on `main`. Only those headers changed.
+- Verified on an `out/MyarcRelease` `chrome` build, background launch with a disposable Profile, `target/debug/myarc` against a synthetic page in the Agent Space: `hover` fired `mouseenter`, `dblclick` fired one `click` and one `dblclick`, `focus` put `[focused]` on the textbox with no `mousedown`, and `scrollintoview` scrolled the far button into view. The page's `focus` listener didn't run, since a background window's document has no system focus. All gates pass.
+
 ## 2026-11-29: Little Arc stays in front when a link brings myArc forward
 
 - A link from another app, or the global hotkey, can show a Little Arc while myArc is in the background. The window can't become key then, and when the app comes forward AppKit raises the window that was key before, usually the main window, over the Little Arc.

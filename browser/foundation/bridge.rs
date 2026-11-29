@@ -626,6 +626,10 @@ mod ffi {
         Select,
         Press,
         Scroll,
+        Hover,
+        DoubleClick,
+        Focus,
+        ScrollIntoView,
     }
 
     // A key press on a US layout. `key` and `code` are DOM key and code
@@ -3687,6 +3691,10 @@ pub fn begin_page_action(reply: &mut ControlReply, document: u64) -> ffi::Action
             reply.taken = Some(prepared.taken);
             start.kind = match &action.kind {
                 ActKind::Click => ffi::PageActKind::Click,
+                ActKind::DoubleClick => ffi::PageActKind::DoubleClick,
+                ActKind::Hover => ffi::PageActKind::Hover,
+                ActKind::Focus => ffi::PageActKind::Focus,
+                ActKind::ScrollIntoView => ffi::PageActKind::ScrollIntoView,
                 ActKind::Fill { text } => {
                     start.text = text.clone();
                     ffi::PageActKind::Fill
