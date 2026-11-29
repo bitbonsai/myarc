@@ -2,6 +2,10 @@
 
 One entry per alpha release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.11.29 (2026-11-29)
+
+Ctrl+1 to Ctrl+9 and Option+Cmd+Left/Right switch Spaces across Profiles. Split View opens instantly, its menu can move, separate or stack panes, and you can drag a tab onto another tab or either half of the page to split. Read RSS posts are dimmed with a check to toggle them, and a feed shares one sidebar row with the post you open from it. Reading Mode backs small icons in dark themes, private windows get a glass glyph, and localhost pages use purple.
+
 ## v2026.11.28.1 (2026-11-28)
 
 The RSS folder now shows an unread dot when new posts arrive, each open feed shows an unread counter, and right-clicking a feed or the RSS folder lets you mark items as read. The `myarc` CLI embeds the full agent guide under `myarc skill`, and folders now nest up to 9 levels deep.
