@@ -9,6 +9,7 @@ Tracker for active work. Release evidence lives in docs/SCORECARD.md; ranked blo
 
 ## Planned
 
+- [Undo close with Cmd+Z](2026-11-29-undo-close.md): a 5 second toast after closing a tab or pane, Cmd+Z reopens it only while the toast shows, and panes go back into their splits.
 - [Split View controls, icons, and drag-to-split](2026-11-29-split-view-controls-and-drag.md): Arc-parity header icons, active-only visibility, split menu (`Move Left`/`Move Right`/`Separate Tab from Split`/`Convert to Vertical Split View`), and drag-to-split in sidebar + viewport edges.
 - Performance and accessibility budgets: VoiceOver review, onboarding reveal 60 Hz frame trace and upstream memory baseline ([ONBOARDING.md](../docs/ONBOARDING.md), [SCORECARD.md](../docs/SCORECARD.md)).
 - Broader [CLI and MCP control (MA-011)](EXECUTION.md) third-party MCP client matrix and remaining workspace/session commands ([CONTROL-PROTOCOL.md](../docs/CONTROL-PROTOCOL.md)).
