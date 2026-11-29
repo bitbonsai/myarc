@@ -144,7 +144,7 @@ if [ "${1:-}" = "--inner" ]; then
     *) EXTRA+=(--myarc-test-agent-space) ;;
   esac
   case "${ONBOARDING:-}" in
-    '') ;;
+    '') EXTRA+=(--myarc-skip-onboarding) ;;
     1) EXTRA+=(--myarc-test-onboarding) ;;
     *) EXTRA+=(--myarc-test-onboarding="$ONBOARDING") ;;
   esac

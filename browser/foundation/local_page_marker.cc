@@ -38,8 +38,9 @@ namespace myarc {
 namespace {
 
 constexpr int kBorderWidth = 2;
-// macOS system blue, dark variant.
-constexpr SkColor kLocalBlue = SkColorSetRGB(0x0A, 0x84, 0xFF);
+// Vivid violet for local development pages, distinct from the #0B86FE active
+// split ring and control accent.
+constexpr SkColor kLocalAccent = SkColorSetRGB(0x6A, 0x3B, 0xE3);
 constexpr SkColor kTabTagTextDark = SkColorSetA(SK_ColorWHITE, 0xA6);
 constexpr SkColor kTabTagTextLight = SkColorSetA(SK_ColorBLACK, 0x99);
 constexpr SkColor kTabTagBgDark = SkColorSetA(SK_ColorWHITE, 0x1A);
@@ -72,7 +73,7 @@ class LocalPageBorder : public views::View, public views::ViewObserver {
     flags.setAntiAlias(true);
     flags.setStyle(cc::PaintFlags::kStroke_Style);
     flags.setStrokeWidth(kBorderWidth);
-    flags.setColor(kLocalBlue);
+    flags.setColor(kLocalAccent);
     canvas->sk_canvas()->drawRRect(SkRRect(gfx::RRectF(rect, radii)), flags);
   }
 
@@ -100,9 +101,9 @@ bool IsLocalPage(const GURL& url) {
 
 SkColor LocalPagePillBackground(bool dark, bool hovered) {
   if (dark) {
-    return SkColorSetA(kLocalBlue, hovered ? 0x4C : 0x36);
+    return SkColorSetA(kLocalAccent, hovered ? 0x4C : 0x36);
   }
-  return SkColorSetA(kLocalBlue, hovered ? 0x36 : 0x24);
+  return SkColorSetA(kLocalAccent, hovered ? 0x36 : 0x24);
 }
 
 std::u16string FormatLocalPageDisplayURL(const GURL& url) {
@@ -186,7 +187,7 @@ void LocalPageChip::OnThemeChanged() {
 void LocalPageChip::ApplyStyleColors() {
   if (style_ == Style::kLocationBar) {
     port_->SetEnabledColor(SK_ColorWHITE);
-    SetBackground(views::CreateRoundedRectBackground(kLocalBlue, kHeight / 2));
+    SetBackground(views::CreateRoundedRectBackground(kLocalAccent, kHeight / 2));
     return;
   }
   const auto* color_provider = GetColorProvider();

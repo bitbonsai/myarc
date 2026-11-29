@@ -45,7 +45,7 @@ if [ "${1:-}" = "--inner" ]; then
   launch() {
     rm -f "$PROFILE/DevToolsActivePort"
     # -g: launch without activating, so the user's frontmost app keeps focus.
-    open -g -n -a "$APP" --args --user-data-dir="$PROFILE" --no-first-run --no-default-browser-check \
+    open -g -n -a "$APP" --args --user-data-dir="$PROFILE" --no-first-run --myarc-skip-onboarding --no-default-browser-check \
       --use-mock-keychain --enable-logging --log-file="$PROFILE/myarc-test.log" \
       --remote-debugging-address=127.0.0.1 --remote-debugging-port=0 \
       --enable-features=GlassFrame --disable-features=InitialWebUI \

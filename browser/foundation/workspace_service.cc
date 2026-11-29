@@ -785,7 +785,8 @@ void WorkspaceService::UpdateSpacesIndex() {
         {.space_id = space.id,
          .name = std::string(space.name),
          .icon_kind = static_cast<IndexedSpace::IconKind>(space.icon_kind),
-         .icon = std::string(space.icon)});
+         .icon = std::string(space.icon),
+         .agent = space.agent});
   }
   WriteIndexedSpaces(*local_state, profile_dir_, spaces);
 }

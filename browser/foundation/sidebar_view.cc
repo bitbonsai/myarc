@@ -1177,6 +1177,8 @@ struct SidebarView::RowsInputs {
   std::u16string status;
   StorageRetry retry = StorageRetry::kNone;
   std::vector<OtherSpaceEntry> other_spaces;
+  size_t own_shortcut_offset = 0;
+  size_t total_keyboard_spaces = 0;
   std::u16string control_client;
   // Live titles and favicons of `model`'s Favorites, Pins and Today tabs.
   std::vector<ItemPresentation> presentations;
@@ -1700,9 +1702,13 @@ void SidebarView::OpenCreateSpace(std::vector<ProfileChoice> profiles,
   create_panel_->FocusName();
 }
 
-void SidebarView::SetOtherSpaces(std::vector<OtherSpaceEntry> spaces) {
+void SidebarView::SetOtherSpaces(std::vector<OtherSpaceEntry> spaces,
+                                 size_t own_shortcut_offset,
+                                 size_t total_keyboard_spaces) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   other_spaces_ = std::move(spaces);
+  own_shortcut_offset_ = own_shortcut_offset;
+  total_keyboard_spaces_ = total_keyboard_spaces;
 }
 
 void SidebarView::SetCreateSpaceProfiles(std::vector<ProfileChoice> profiles,
@@ -2923,6 +2929,8 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
       .status = status,
       .retry = retry,
       .other_spaces = other_spaces_,
+      .own_shortcut_offset = own_shortcut_offset_,
+      .total_keyboard_spaces = total_keyboard_spaces_,
       .control_client = control_client_});
   for (const auto* items : {&model.favorites, &model.pins, &model.temporary}) {
     for (const auto& item : *items) {
@@ -2934,6 +2942,8 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
       rows_inputs_->status == inputs->status &&
       rows_inputs_->retry == inputs->retry &&
       rows_inputs_->other_spaces == inputs->other_spaces &&
+      rows_inputs_->own_shortcut_offset == inputs->own_shortcut_offset &&
+      rows_inputs_->total_keyboard_spaces == inputs->total_keyboard_spaces &&
       rows_inputs_->control_client == inputs->control_client &&
       rows_inputs_->presentations == inputs->presentations) {
     return;
@@ -3000,6 +3010,10 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
   // change.
   const bool keep_footer = footer_ && footer_spaces_ == spaces_ &&
                            footer_other_spaces_ == other_spaces_ &&
+                           footer_own_shortcut_offset_ ==
+                               own_shortcut_offset_ &&
+                           footer_total_keyboard_spaces_ ==
+                               total_keyboard_spaces_ &&
                            footer_space_id_ == current_space_id_ &&
                            footer_control_client_ == control_client_;
   if (keep_footer) {
@@ -3586,6 +3600,8 @@ void SidebarView::BuildFooter(const gfx::PointF& spaces_offset,
                               bool space_changed) {
   footer_spaces_ = spaces_;
   footer_other_spaces_ = other_spaces_;
+  footer_own_shortcut_offset_ = own_shortcut_offset_;
+  footer_total_keyboard_spaces_ = total_keyboard_spaces_;
   footer_space_id_ = current_space_id_;
   footer_control_client_ = control_client_;
   auto* footer = AddChildView(Box(Orientation::kHorizontal, 4));
@@ -3697,16 +3713,19 @@ void SidebarView::BuildFooter(const gfx::PointF& spaces_offset,
     if (current) {
       current_space_index = spaces->children().size();
     }
-    // Ctrl-1 to Ctrl-8 select those Spaces and Ctrl-9 the last one, in the
-    // footer's order. The agent Space takes no number.
+    // Ctrl-1 to Ctrl-8 select those Spaces and Ctrl-9 the last one, in global
+    // Profile + Space order. The agent Space takes no number.
     FooterTooltip::Content tooltip = {
         controlled ? control_client_ + u" is controlling the Agent Space"
         : agent    ? u"Agent Space"
                    : space_name,
         {}};
-    if (!agent && position < 8) {
-      tooltip.keys = {u"\u2303", base::NumberToString16(position + 1)};
-    } else if (!agent && position + 1 == keyboard_spaces) {
+    const size_t global_position = own_shortcut_offset_ + position;
+    const size_t total_spaces =
+        std::max(total_keyboard_spaces_, own_shortcut_offset_ + keyboard_spaces);
+    if (!agent && global_position < 8) {
+      tooltip.keys = {u"\u2303", base::NumberToString16(global_position + 1)};
+    } else if (!agent && global_position + 1 == total_spaces) {
       tooltip.keys = {u"\u2303", u"9"};
     }
     choice->SetFooterTooltip(footer_tooltip_->GetWeakPtr(), std::move(tooltip));
@@ -3748,14 +3767,19 @@ void SidebarView::BuildFooter(const gfx::PointF& spaces_offset,
         nullptr);
     choice->SetImageModel(
         views::Button::STATE_NORMAL,
-        SpaceGlyph(false, other.icon, false, GetFills(GetColorProvider())));
+        SpaceGlyph(false, other.icon, false, GetFills(GetColorProvider()),
+                   other.agent));
     choice->SetMinSize(gfx::Size(34, 32));
     choice->SetMaxSize(gfx::Size(34, 32));
     choice->SetPreferredSize(gfx::Size(34, 32));
     choice->SetTileStyle(24.0f, 12.0f);
-    choice->SetFooterTooltip(
-        footer_tooltip_->GetWeakPtr(),
-        {other.name + u" \u00B7 " + other.profile_name, {}});
+    FooterTooltip::Content tooltip = {
+        other.name + u" \u00B7 " + other.profile_name, {}};
+    if (other.shortcut_number > 0) {
+      tooltip.keys = {u"\u2303",
+                      base::NumberToString16(other.shortcut_number)};
+    }
+    choice->SetFooterTooltip(footer_tooltip_->GetWeakPtr(), std::move(tooltip));
     choice->GetViewAccessibility().SetName(u"Space: " + other.name +
                                            u", Profile: " + other.profile_name);
     TrackFocus(choice.get(), FocusAction::kOtherSpace, index);
@@ -4564,8 +4588,9 @@ void SidebarView::UpdateFills() {
         target.id < footer_other_spaces_.size()) {
       const OtherSpaceEntry& other = footer_other_spaces_[target.id];
       static_cast<views::MdTextButton*>(target.view.get())
-          ->SetImageModel(views::Button::STATE_NORMAL,
-                          SpaceGlyph(false, other.icon, false, fills));
+          ->SetImageModel(
+              views::Button::STATE_NORMAL,
+              SpaceGlyph(false, other.icon, false, fills, other.agent));
     }
     if (target.action == FocusAction::kSpaces) {
       const auto space = std::ranges::find(spaces_, target.id, &SpaceEntry::id);

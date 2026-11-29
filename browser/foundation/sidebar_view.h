@@ -167,7 +167,9 @@ class SidebarView final : public views::View,
     std::u16string name;
     std::u16string profile_name;
     SpaceIconChoice icon;
-    size_t order = 0;  // Its place among its Profile's Spaces.
+    bool agent = false;
+    int shortcut_number = 0;  // 1..9 in global Ctrl+number order, or 0.
+    size_t order = 0;         // Its place among its Profile's Spaces.
     bool operator==(const OtherSpaceEntry&) const = default;
   };
 
@@ -354,7 +356,9 @@ class SidebarView final : public views::View,
                 StorageRetry retry = StorageRetry::kNone);
   // Other Profiles' Spaces, grouped by Profile in the order to show. Takes
   // effect with the next SetModel.
-  void SetOtherSpaces(std::vector<OtherSpaceEntry> spaces);
+  void SetOtherSpaces(std::vector<OtherSpaceEntry> spaces,
+                      size_t own_shortcut_offset = 0,
+                      size_t total_keyboard_spaces = 0);
   // The browser control client using this Profile's agent Space, or empty.
   // While set, the agent Space's footer glyph carries a dot, and its context
   // menu and a Stop button in its title run `stop`. Takes effect with the
@@ -699,6 +703,8 @@ class SidebarView final : public views::View,
   std::vector<FocusTarget> footer_targets_;
   std::vector<SpaceEntry> footer_spaces_;
   std::vector<OtherSpaceEntry> footer_other_spaces_;
+  size_t footer_own_shortcut_offset_ = 0;
+  size_t footer_total_keyboard_spaces_ = 0;
   uint64_t footer_space_id_ = 0;
   std::u16string footer_control_client_;
   std::u16string control_client_;
@@ -745,6 +751,8 @@ class SidebarView final : public views::View,
   std::vector<FolderEntry> folders_;
   std::vector<SpaceEntry> spaces_;
   std::vector<OtherSpaceEntry> other_spaces_;
+  size_t own_shortcut_offset_ = 0;
+  size_t total_keyboard_spaces_ = 0;
   // The same Spaces with their Pins, for the Library's cards.
   std::vector<LibrarySpace> library_spaces_;
   raw_ptr<LibraryView> library_ = nullptr;

@@ -1,23 +1,18 @@
 diff --git a/chrome/browser/ui/views/frame/multi_contents_view.cc b/chrome/browser/ui/views/frame/multi_contents_view.cc
-index a756f076ffce50efa86bb84421b4ff8a77e8c581..e5b893d561b44b34f72a5c53dff2ad6315caec9a 100644
+index a756f076ffce50efa86bb84421b4ff8a77e8c581..623884b04bdf8a1b0fa5d1db1d3fee054fa56b9e 100644
 --- a/chrome/browser/ui/views/frame/multi_contents_view.cc
 +++ b/chrome/browser/ui/views/frame/multi_contents_view.cc
-@@ -8,7 +8,9 @@
+@@ -8,6 +8,7 @@
  #include <cstdlib>
  
  #include "base/check_deref.h"
 +#include "base/command_line.h"
  #include "base/notreached.h"
-+#include "base/time/time.h"
  #include "chrome/browser/actor/ui/actor_overlay_web_view.h"
  #include "chrome/browser/browser_process.h"
- #include "chrome/browser/profiles/profile.h"
-@@ -42,8 +44,12 @@
- #include "content/public/browser/web_contents.h"
+@@ -43,7 +44,9 @@
  #include "content/public/common/url_constants.h"
  #include "ui/base/metadata/metadata_impl_macros.h"
-+#include "ui/gfx/animation/animation.h"
-+#include "ui/gfx/animation/tween.h"
  #include "ui/base/ozone_buildflags.h"
 +#include "ui/color/color_provider.h"
  #include "ui/compositor/layer.h"
@@ -25,7 +20,7 @@ index a756f076ffce50efa86bb84421b4ff8a77e8c581..e5b893d561b44b34f72a5c53dff2ad63
  #include "ui/gfx/geometry/outsets.h"
  #include "ui/gfx/geometry/rect.h"
  #include "ui/gfx/geometry/rounded_corners_f.h"
-@@ -54,7 +60,12 @@
+@@ -54,7 +57,12 @@
  
  namespace {
  constexpr int kSnapDistance = 15;
@@ -38,22 +33,7 @@ index a756f076ffce50efa86bb84421b4ff8a77e8c581..e5b893d561b44b34f72a5c53dff2ad63
  
  void MultiContentsView::ContentsSeparators::Reset() {
    top_separator = nullptr;
-@@ -180,6 +191,14 @@ MultiContentsView::MultiContentsView(
-       prefs::kSplitViewDragAndDropEnabled,
-       base::BindRepeating(&MultiContentsView::OnDragAndDropPrefStateChange,
-                           base::Unretained(this)));
-+
-+  split_open_animation_.SetSlideDuration(base::Milliseconds(240));
-+  split_open_animation_.SetTweenType(gfx::Tween::FAST_OUT_SLOW_IN);
-+  split_open_animation_.Reset(1.0);
-+
-+  split_close_animation_.SetSlideDuration(base::Milliseconds(200));
-+  split_close_animation_.SetTweenType(gfx::Tween::FAST_OUT_SLOW_IN);
-+  split_close_animation_.Reset(0.0);
- }
- 
- MultiContentsView::~MultiContentsView() {
-@@ -231,6 +250,11 @@ void MultiContentsView::SetBackgroundRadii(const gfx::RoundedCornersF& radii) {
+@@ -231,6 +239,11 @@ void MultiContentsView::SetBackgroundRadii(const gfx::RoundedCornersF& radii) {
      GetActiveContentsContainerView()->SetRoundedCorners(radii);
      GetInactiveContentsContainerView()->SetRoundedCorners(
          gfx::RoundedCornersF());
@@ -65,59 +45,7 @@ index a756f076ffce50efa86bb84421b4ff8a77e8c581..e5b893d561b44b34f72a5c53dff2ad63
    }
  }
  
-@@ -267,6 +291,7 @@ void MultiContentsView::SetWebContentsAtIndex(
-       web_contents);
- 
-   if (index == 1 && !contents_container_views_[1]->GetVisible()) {
-+    StartSplitOpenAnimation();
-     contents_container_views_[1]->SetVisible(true);
-     resize_area_->SetVisible(true);
-     UpdateContentsBorderAndOverlay();
-@@ -285,6 +310,7 @@ void MultiContentsView::ShowSplitView(
-     // If split view is not visible, set the `visual_data_` and update the view
-     // visibility.
-     visual_data_ = visual_data;
-+    StartSplitOpenAnimation();
-     contents_container_views_[1]->SetVisible(true);
-     resize_area_->SetVisible(true);
-     resize_area_->SetLayout(visual_data.split_layout());
-@@ -299,6 +325,12 @@ void MultiContentsView::CloseSplitView() {
-   if (!IsInSplitView()) {
-     return;
-   }
-+  const bool should_animate_close =
-+      IsMyarcVisualParity() && gfx::Animation::ShouldRenderRichAnimation() &&
-+      GetSplitLayout() == split_tabs::SplitTabLayout::kSideBySide;
-+  closing_split_ratio_ = visual_data_.split_ratio();
-+  split_open_delay_timer_.Stop();
-+  split_open_animation_.Reset(1.0);
- 
-   if (active_index_ != 0) {
-     SwapContentsInSplitView();
-@@ -308,6 +340,13 @@ void MultiContentsView::CloseSplitView() {
-   resize_area_->SetVisible(false);
-   UpdateContentsBorderAndOverlay();
- 
-+  if (should_animate_close) {
-+    split_close_animation_.Reset(1.0);
-+    split_close_animation_.Hide();
-+  } else {
-+    split_close_animation_.Reset(0.0);
-+  }
-+
-   SafeInvoke(GetActiveContentsView()->web_contents())
-       .Then(Overload<content::WebContents*>(
-           &tabs::TabInterface::MaybeGetFromContents))
-@@ -405,6 +444,8 @@ std::vector<views::View*> MultiContentsView::GetAccessiblePanes() {
- }
- 
- void MultiContentsView::OnResize(int resize_amount, bool done_resizing) {
-+  split_open_delay_timer_.Stop();
-+  split_open_animation_.Reset(1.0);
-   if (!initial_start_size_on_resize_.has_value()) {
-     initial_start_size_on_resize_ = std::make_optional(
-         GetResizeAxisComponent(contents_container_views_[0]->size()));
-@@ -441,6 +482,24 @@ void MultiContentsView::OnThemeChanged() {
+@@ -441,6 +454,24 @@ void MultiContentsView::OnThemeChanged() {
    UpdateContentsBorderAndOverlay();
  }
  
@@ -142,7 +70,7 @@ index a756f076ffce50efa86bb84421b4ff8a77e8c581..e5b893d561b44b34f72a5c53dff2ad63
  int MultiContentsView::GetInactiveIndex() const {
    return active_index_ == 0 ? 1 : 0;
  }
-@@ -508,7 +567,8 @@ views::ProposedLayout MultiContentsView::CalculateProposedLayout(
+@@ -508,7 +539,8 @@ views::ProposedLayout MultiContentsView::CalculateProposedLayout(
    gfx::Rect available_space = gfx::Rect(width, height);
  
    const bool show_background =
@@ -152,7 +80,7 @@ index a756f076ffce50efa86bb84421b4ff8a77e8c581..e5b893d561b44b34f72a5c53dff2ad63
    layouts.child_layouts.emplace_back(background_view_.get(), show_background,
                                       available_space);
  
-@@ -559,7 +619,43 @@ views::ProposedLayout MultiContentsView::CalculateProposedLayout(
+@@ -559,6 +591,10 @@ views::ProposedLayout MultiContentsView::CalculateProposedLayout(
  }
  
  void MultiContentsView::BeforeApplyLayout(const views::ProposedLayout& layout) {
@@ -161,42 +89,9 @@ index a756f076ffce50efa86bb84421b4ff8a77e8c581..e5b893d561b44b34f72a5c53dff2ad63
 +    SchedulePaint();
 +  }
    if (!target_content_bounds_) {
-+    const bool split_animating =
-+        IsInSplitView() && (split_open_animation_.is_animating() ||
-+                            split_open_delay_timer_.IsRunning());
-+    if (split_animating &&
-+        GetSplitLayout() == split_tabs::SplitTabLayout::kSideBySide) {
-+      const int available_w =
-+          std::max(0, layout.host_size.width() - kMyarcPaneGap);
-+      const int target_start =
-+          std::round(visual_data_.split_ratio() * available_w);
-+      const int target_end = std::max(0, available_w - target_start);
-+      auto* const first = contents_container_views_[0].get();
-+      auto* const second = contents_container_views_[1].get();
-+      if (const auto* first_cur = layout.GetLayoutFor(first)) {
-+        first->SetTargetContentBounds(gfx::Outsets::TLBR(
-+            0, 0, 0, std::max(0, target_start - first_cur->bounds.width())));
-+      }
-+      if (const auto* second_cur = layout.GetLayoutFor(second)) {
-+        second->SetTargetContentBounds(gfx::Outsets::TLBR(
-+            0, 0, 0, std::max(0, target_end - second_cur->bounds.width())));
-+      }
-+      return;
-+    }
-+    if (!IsInSplitView() && split_close_animation_.is_animating()) {
-+      auto* const first = contents_container_views_[0].get();
-+      if (const auto* first_cur = layout.GetLayoutFor(first)) {
-+        first->SetTargetContentBounds(gfx::Outsets::TLBR(
-+            0, 0, 0,
-+            std::max(0, layout.host_size.width() - first_cur->bounds.width())));
-+      }
-+      contents_container_views_[1]->SetTargetContentBounds(std::nullopt);
-+      return;
-+    }
      for (auto& contents : contents_container_views_) {
        contents->SetTargetContentBounds(std::nullopt);
-     }
-@@ -581,8 +677,11 @@ void MultiContentsView::BeforeApplyLayout(const views::ProposedLayout& layout) {
+@@ -581,8 +617,11 @@ void MultiContentsView::BeforeApplyLayout(const views::ProposedLayout& layout) {
    {
      // Need to temporarily override the split view insets.
      const auto split_view_insets =
@@ -210,76 +105,17 @@ index a756f076ffce50efa86bb84421b4ff8a77e8c581..e5b893d561b44b34f72a5c53dff2ad63
      base::AutoReset inset_override(&split_view_insets_, split_view_insets);
      target_layout = CalculateProposedLayout(
          views::SizeBounds(target_content_bounds_->actual_size));
-@@ -744,22 +843,61 @@ MultiContentsView::ViewSizes MultiContentsView::GetViewSizes(
+@@ -744,6 +783,9 @@ MultiContentsView::ViewSizes MultiContentsView::GetViewSizes(
      sizes.resize = GetSplitLayout() == split_tabs::SplitTabLayout::kSideBySide
                         ? resize_area_->GetPreferredSize().width()
                         : resize_area_->GetPreferredSize().height();
--    sizes.start = std::round(visual_data_.split_ratio() *
--                             (available_size - sizes.resize));
--    sizes.end = available_size - sizes.start - sizes.resize;
 +    if (IsMyarcVisualParity()) {
 +      sizes.resize = kMyarcPaneGap;
 +    }
-+    const bool animating = split_open_animation_.is_animating() ||
-+                           split_open_delay_timer_.IsRunning();
-+    const double effective_ratio =
-+        animating
-+            ? gfx::Tween::DoubleValueBetween(
-+                  split_open_animation_.GetCurrentValue(), 1.0,
-+                  visual_data_.split_ratio())
-+            : visual_data_.split_ratio();
-+    sizes.start = std::round(effective_ratio * (available_size - sizes.resize));
-+    sizes.end = std::max(0, available_size - sizes.start - sizes.resize);
-   } else {
-     CHECK(!contents_container_views_[1]->GetVisible());
--    sizes.start = available_size;
-+    if (split_close_animation_.is_animating()) {
-+      const double effective_ratio = gfx::Tween::DoubleValueBetween(
-+          split_close_animation_.GetCurrentValue(), 1.0, closing_split_ratio_);
-+      sizes.start = std::round(effective_ratio * available_size);
-+    } else {
-+      sizes.start = available_size;
-+    }
-   }
-   return ClampToMinSize(available_space, sizes);
- }
- 
-+void MultiContentsView::StartSplitOpenAnimation() {
-+  split_close_animation_.Reset(0.0);
-+  split_open_delay_timer_.Stop();
-+  if (IsMyarcVisualParity() && gfx::Animation::ShouldRenderRichAnimation()) {
-+    split_open_animation_.Reset(0.0);
-+    split_open_delay_timer_.Start(
-+        FROM_HERE, base::Milliseconds(45),
-+        base::BindOnce(&gfx::SlideAnimation::Show,
-+                       base::Unretained(&split_open_animation_)));
-+  } else {
-+    split_open_animation_.Reset(1.0);
-+  }
-+}
-+
-+void MultiContentsView::AnimationProgressed(const gfx::Animation* animation) {
-+  InvalidateLayout();
-+}
-+
-+void MultiContentsView::AnimationEnded(const gfx::Animation* animation) {
-+  InvalidateLayout();
-+}
-+
- MultiContentsView::ViewSizes MultiContentsView::ClampToMinSize(
-     gfx::Rect available_space,
-     ViewSizes sizes) const {
--  if (!IsInSplitView()) {
--    // Don't clamp if in a single-view state, where other views should be 0
--    // width.
-+  if (!IsInSplitView() || split_open_animation_.is_animating() ||
-+      split_open_delay_timer_.IsRunning()) {
-+    // Don't clamp if in a single-view state, or while sliding the split pane
-+    // open from 0 width.
-     return sizes;
-   }
- 
-@@ -799,13 +937,18 @@ void MultiContentsView::UpdateContentsBorderAndOverlay() {
+     sizes.start = std::round(visual_data_.split_ratio() *
+                              (available_size - sizes.resize));
+     sizes.end = available_size - sizes.start - sizes.resize;
+@@ -799,13 +841,18 @@ void MultiContentsView::UpdateContentsBorderAndOverlay() {
    for (auto& contents_container_view : contents_container_views_) {
      const bool is_active =
          contents_container_view->contents_view() == GetActiveContentsView();

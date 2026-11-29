@@ -40,6 +40,7 @@ struct IndexedSpace {
   std::string name;
   IconKind icon_kind = IconKind::kUnset;
   std::string icon;
+  bool agent = false;
   // Position among its Profile's Spaces, from 0.
   size_t order = 0;
   bool operator==(const IndexedSpace&) const = default;

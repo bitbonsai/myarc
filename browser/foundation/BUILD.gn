@@ -989,6 +989,7 @@ source_set("split_pane_header") {
     "//chrome/browser/ui/tabs:tab_strip",
     "//components/url_formatter",
     "//components/vector_icons",
+    "//components/viz/common",
     "//skia",
     "//ui/color",
     "//ui/compositor",

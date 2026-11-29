@@ -64,7 +64,7 @@ run() {
   local name=$1 expect=$2 app="$WORK/$1/myArc.app" profile="$WORK/$1/profile" pid=""
   mkdir -p "$profile"
   ditto "$OLD_APP" "$app"
-  open -g -n -a "$app" --args --user-data-dir="$profile" --no-first-run --no-default-browser-check \
+  open -g -n -a "$app" --args --user-data-dir="$profile" --no-first-run --myarc-skip-onboarding --no-default-browser-check \
     --use-mock-keychain --myarc-background-launch --myarc-visual-parity --myarc-workspace-sidebar \
     --enable-logging --log-file="$profile/chrome.log" \
     --myarc-test-update-feed="http://127.0.0.1:$PORT/$name.xml"

@@ -1,10 +1,13 @@
 #ifndef MYARC_SPLIT_PANE_HEADER_H_
 #define MYARC_SPLIT_PANE_HEADER_H_
 
+#include <cstdint>
 #include <memory>
+#include <optional>
 
 #include "base/callback_list.h"
 #include "base/memory/raw_ptr.h"
+#include "base/memory/weak_ptr.h"
 #include "content/public/browser/web_contents_observer.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "ui/base/metadata/metadata_header_macros.h"
@@ -54,6 +57,7 @@ class SplitPaneHeader : public views::View,
   gfx::Size CalculatePreferredSize(
       const views::SizeBounds& available_size) const override;
   void OnThemeChanged() override;
+  void VisibilityChanged(views::View* starting_from, bool is_visible) override;
   void OnPaint(gfx::Canvas* canvas) override;
   void OnMouseEntered(const ui::MouseEvent& event) override;
   void OnMouseExited(const ui::MouseEvent& event) override;
@@ -63,7 +67,9 @@ class SplitPaneHeader : public views::View,
   void DidFinishNavigation(content::NavigationHandle* handle) override;
   void NavigationEntryChanged(
       const content::EntryChangedDetails& details) override;
+  void DidFirstVisuallyNonEmptyPaint() override;
   void DidStopLoading() override;
+  void DidChangeThemeColor() override;
   void OnBackgroundColorChanged() override;
 
   // ui::SimpleMenuModel::Delegate:
@@ -83,6 +89,9 @@ class SplitPaneHeader : public views::View,
   void ClosePane();
   void Update();
   void UpdateColors();
+  void ResetSampledColor();
+  void SampleTopColor();
+  void OnTopColorSampled(uint64_t generation, std::optional<SkColor> color);
 
   raw_ptr<BrowserWindowInterface> browser_;
   bool active_ = false;
@@ -90,6 +99,10 @@ class SplitPaneHeader : public views::View,
   float top_radius_ = 0;
   // The bar colour UpdateColors last picked.
   SkColor tint_ = SK_ColorTRANSPARENT;
+  // Colour sampled from the top edge of the rendered page when no theme-color
+  // is set, so hero photos, gradients and navbars blend into the bar.
+  std::optional<SkColor> sampled_top_color_;
+  uint64_t sample_generation_ = 0;
 
   raw_ptr<views::ImageButton> back_ = nullptr;
   raw_ptr<views::ImageButton> forward_ = nullptr;
@@ -103,6 +116,7 @@ class SplitPaneHeader : public views::View,
   std::unique_ptr<views::MenuRunner> menu_runner_;
   base::CallbackListSubscription attached_subscription_;
   base::CallbackListSubscription detached_subscription_;
+  base::WeakPtrFactory<SplitPaneHeader> weak_factory_{this};
 };
 
 }  // namespace myarc

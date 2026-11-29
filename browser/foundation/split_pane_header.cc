@@ -3,8 +3,11 @@
 #include <algorithm>
 #include <optional>
 #include <utility>
+#include <vector>
 
 #include "base/functional/bind.h"
+#include "base/task/sequenced_task_runner.h"
+#include "base/time/time.h"
 #include "cc/paint/paint_flags.h"
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/ui/browser_commands.h"
@@ -14,13 +17,16 @@
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "components/url_formatter/url_formatter.h"
 #include "components/vector_icons/vector_icons.h"
+#include "components/viz/common/frame_sinks/copy_output_result.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/reload_type.h"
+#include "content/public/browser/render_widget_host_view.h"
 #include "content/public/browser/web_contents.h"
 #include "myarc/command_ids.h"
 #include "myarc/icons.h"
 #include "myarc/site_control_center_view.h"
+#include "third_party/skia/include/core/SkBitmap.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/base/models/image_model.h"
@@ -62,8 +68,43 @@ constexpr int kDomainMaxWidth = 260;
 // the page text's full strength.
 constexpr SkAlpha kActiveAlpha = 0xD9;
 constexpr SkAlpha kInactiveAlpha = 0x73;
-// The bar mixes this much of the toolbar colour into the page's background.
-constexpr SkAlpha kTintAlpha = 0x99;
+constexpr int kTopSampleStripHeight = 4;
+constexpr int kTopSampleWidth = 16;
+constexpr base::TimeDelta kTopSampleTimeout = base::Milliseconds(500);
+
+uint8_t MedianChannel(std::vector<uint8_t>& values) {
+  const size_t mid = values.size() / 2;
+  std::nth_element(values.begin(), values.begin() + mid, values.end());
+  return values[mid];
+}
+
+std::optional<SkColor> ExtractTopStripColor(const SkBitmap& bitmap) {
+  if (bitmap.drawsNothing() || bitmap.width() <= 0 || bitmap.height() <= 0) {
+    return std::nullopt;
+  }
+  std::vector<uint8_t> reds;
+  std::vector<uint8_t> greens;
+  std::vector<uint8_t> blues;
+  reds.reserve(bitmap.width() * bitmap.height());
+  greens.reserve(bitmap.width() * bitmap.height());
+  blues.reserve(bitmap.width() * bitmap.height());
+  for (int y = 0; y < bitmap.height(); ++y) {
+    for (int x = 0; x < bitmap.width(); ++x) {
+      const SkColor c = bitmap.getColor(x, y);
+      if (SkColorGetA(c) < 0x80) {
+        continue;
+      }
+      reds.push_back(SkColorGetR(c));
+      greens.push_back(SkColorGetG(c));
+      blues.push_back(SkColorGetB(c));
+    }
+  }
+  if (reds.empty()) {
+    return std::nullopt;
+  }
+  return SkColorSetRGB(MedianChannel(reds), MedianChannel(greens),
+                       MedianChannel(blues));
+}
 
 }  // namespace
 
@@ -268,6 +309,15 @@ void SplitPaneHeader::OnThemeChanged() {
   UpdateColors();
 }
 
+void SplitPaneHeader::VisibilityChanged(views::View* starting_from,
+                                        bool is_visible) {
+  views::View::VisibilityChanged(starting_from, is_visible);
+  if (is_visible) {
+    UpdateColors();
+    SampleTopColor();
+  }
+}
+
 void SplitPaneHeader::OnPaint(gfx::Canvas* canvas) {
   cc::PaintFlags fill;
   fill.setColor(tint_);
@@ -295,9 +345,14 @@ bool SplitPaneHeader::OnMousePressed(const ui::MouseEvent& event) {
 }
 
 void SplitPaneHeader::DidFinishNavigation(content::NavigationHandle* handle) {
-  if (handle->IsInPrimaryMainFrame()) {
-    Update();
+  if (!handle->IsInPrimaryMainFrame() || !handle->HasCommitted()) {
+    return;
   }
+  if (!handle->IsSameDocument()) {
+    ResetSampledColor();
+  }
+  Update();
+  SampleTopColor();
 }
 
 void SplitPaneHeader::NavigationEntryChanged(
@@ -305,12 +360,25 @@ void SplitPaneHeader::NavigationEntryChanged(
   Update();
 }
 
+void SplitPaneHeader::DidFirstVisuallyNonEmptyPaint() {
+  SampleTopColor();
+}
+
 void SplitPaneHeader::DidStopLoading() {
   Update();
+  SampleTopColor();
+}
+
+void SplitPaneHeader::DidChangeThemeColor() {
+  UpdateColors();
+  if (web_contents() && !web_contents()->GetThemeColor()) {
+    SampleTopColor();
+  }
 }
 
 void SplitPaneHeader::OnBackgroundColorChanged() {
   UpdateColors();
+  SampleTopColor();
 }
 
 void SplitPaneHeader::ExecuteCommand(int command_id, int event_flags) {
@@ -321,11 +389,14 @@ void SplitPaneHeader::ExecuteCommand(int command_id, int event_flags) {
 }
 
 void SplitPaneHeader::OnWebContentsAttached(views::WebView* web_view) {
+  ResetSampledColor();
   Observe(web_view->web_contents());
   Update();
+  SampleTopColor();
 }
 
 void SplitPaneHeader::OnWebContentsDetached(views::WebView* web_view) {
+  ResetSampledColor();
   Observe(nullptr);
   Update();
 }
@@ -412,19 +483,25 @@ void SplitPaneHeader::UpdateColors() {
   if (!provider) {
     return;
   }
-  // The bar sits above the page, tinted like toolbar glass laid over the
-  // page's own background, so it reads as part of the page without covering
-  // it. Light pages get dark ink.
-  const SkColor toolbar = provider->GetColor(kColorToolbar);
-  const std::optional<SkColor> page =
-      web_contents() ? web_contents()->GetBackgroundColor() : std::nullopt;
-  const SkColor glass =
-      page ? color_utils::AlphaBlend(toolbar, *page, kTintAlpha) : toolbar;
-  tint_ = glass;
-  const SkColor light = provider->GetColor(ui::kColorSysOnSurface);
+  // Match the page directly like Arc: prefer <meta name="theme-color">, then
+  // the top edge sampled from the rendered page (for hero photos, gradients
+  // and navbars), then CSS background colour, falling back to the toolbar.
+  SkColor bar = provider->GetColor(kColorToolbar);
+  if (web_contents()) {
+    if (std::optional<SkColor> theme = web_contents()->GetThemeColor()) {
+      bar = SkColorSetA(*theme, SK_AlphaOPAQUE);
+    } else if (sampled_top_color_) {
+      bar = *sampled_top_color_;
+    } else if (std::optional<SkColor> bg =
+                   web_contents()->GetBackgroundColor()) {
+      bar = SkColorSetA(*bg, SK_AlphaOPAQUE);
+    }
+  }
+  tint_ = bar;
+  const SkColor light = SK_ColorWHITE;
   const SkColor dark = SkColorSetRGB(0x1F, 0x1F, 0x22);
-  const SkColor ink = color_utils::GetContrastRatio(light, glass) >=
-                              color_utils::GetContrastRatio(dark, glass)
+  const SkColor ink = color_utils::GetContrastRatio(light, bar) >=
+                              color_utils::GetContrastRatio(dark, bar)
                           ? light
                           : dark;
   const SkColor color =
@@ -450,12 +527,64 @@ void SplitPaneHeader::UpdateColors() {
   set_icon(site_controls_, kSlidersHorizontalIcon);
   set_icon(split_menu_, kSpaceMoreIcon);
   set_icon(close_, vector_icons::kCloseIcon);
-  // The domain keeps an opaque colour, blended over the glass, so its text
+  // The domain keeps an opaque colour, blended over the bar, so its text
   // reads the same as the icons beside it.
   domain_->SetColors(color_utils::AlphaBlend(
-                         ink, glass, static_cast<SkAlpha>(SkColorGetA(color))),
+                         ink, bar, static_cast<SkAlpha>(SkColorGetA(color))),
                      ink);
   SchedulePaint();
+}
+
+void SplitPaneHeader::ResetSampledColor() {
+  ++sample_generation_;
+  sampled_top_color_.reset();
+}
+
+void SplitPaneHeader::SampleTopColor() {
+  if (!GetVisible() || !web_contents() || web_contents()->GetThemeColor()) {
+    return;
+  }
+  content::RenderWidgetHostView* const rwhv =
+      web_contents()->GetRenderWidgetHostView();
+  if (!rwhv || !rwhv->IsSurfaceAvailableForCopy()) {
+    return;
+  }
+  const gfx::Size view_size = rwhv->GetVisibleViewportSize();
+  if (view_size.width() <= 0 || view_size.height() <= 0) {
+    return;
+  }
+  const uint64_t generation = ++sample_generation_;
+  const gfx::Rect src_rect(
+      0, 0, view_size.width(),
+      std::min(kTopSampleStripHeight, view_size.height()));
+  auto task_runner = base::SequencedTaskRunner::GetCurrentDefault();
+  auto weak_this = weak_factory_.GetWeakPtr();
+  rwhv->CopyFromSurface(
+      src_rect, gfx::Size(kTopSampleWidth, 1), kTopSampleTimeout,
+      base::BindOnce(
+          [](scoped_refptr<base::SequencedTaskRunner> runner,
+             base::WeakPtr<SplitPaneHeader> header, uint64_t gen,
+             const content::CopyFromSurfaceResult& result) {
+            std::optional<SkColor> color;
+            if (result.has_value()) {
+              color = ExtractTopStripColor(result.value().bitmap);
+            }
+            runner->PostTask(
+                FROM_HERE,
+                base::BindOnce(&SplitPaneHeader::OnTopColorSampled,
+                               std::move(header), gen, color));
+          },
+          std::move(task_runner), std::move(weak_this), generation));
+}
+
+void SplitPaneHeader::OnTopColorSampled(uint64_t generation,
+                                        std::optional<SkColor> color) {
+  if (generation != sample_generation_ || !color ||
+      sampled_top_color_ == color) {
+    return;
+  }
+  sampled_top_color_ = color;
+  UpdateColors();
 }
 
 BEGIN_METADATA(SplitPaneHeader)
