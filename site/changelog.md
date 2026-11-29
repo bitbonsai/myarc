@@ -2,6 +2,10 @@
 
 One entry per alpha release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.11.29.1 (2026-11-29)
+
+A focused address pill on a localhost page now shows a purple focus ring to match its tint, in place of the blue one.
+
 ## v2026.11.29 (2026-11-29)
 
 Ctrl+1 to Ctrl+9 and Option+Cmd+Left/Right switch Spaces across Profiles. Split View opens instantly, its menu can move, separate or stack panes, and you can drag a tab onto another tab or either half of the page to split. Read RSS posts are dimmed with a check to toggle them, and a feed shares one sidebar row with the post you open from it. Reading Mode backs small icons in dark themes, private windows get a glass glyph, and localhost pages use purple.
