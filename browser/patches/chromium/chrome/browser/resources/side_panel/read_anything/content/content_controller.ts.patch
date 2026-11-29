@@ -1,0 +1,15 @@
+diff --git a/chrome/browser/resources/side_panel/read_anything/content/content_controller.ts b/chrome/browser/resources/side_panel/read_anything/content/content_controller.ts
+index 4a921fda5caf1992fb10a3a98452bf4aa39af409..26550ba9eeba4996b3ca9dc8d2611bb15f29500e 100644
+--- a/chrome/browser/resources/side_panel/read_anything/content/content_controller.ts
++++ b/chrome/browser/resources/side_panel/read_anything/content/content_controller.ts
+@@ -905,6 +905,10 @@ export class ContentController {
+       element.width = data.width;
+       element.height = data.height;
+       element.style.zoom = data.scale.toString();
++      element.classList.toggle(
++          ReadabilityImageClassifier.SMALL_CLASS,
++          ReadabilityImageClassifier.isSmall(
++              data.width * data.scale, data.height * data.scale));
+       const context = element.getContext('2d');
+       // Context should not be null unless another was already requested.
+       assert(context);

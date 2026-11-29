@@ -605,8 +605,10 @@ constexpr char kCaptureActivate[] = "myarc-capture-activate";
 constexpr char kCaptureItemMenu[] = "myarc-capture-item-menu";
 // Drags a row onto a folder row once, for background captures:
 // <item ID>:<folder ID>, and :hold to keep it over the folder. <item ID>:r<row
-// ID> drops it before that row or tile, and <item ID>:edge holds it at the
-// rows' bottom edge, which scrolls them.
+// ID> drops it before that row or tile, <item ID>:m<row ID> on its middle,
+// which splits the two Today tabs, and <item ID>:edge holds it at the rows'
+// bottom edge, which scrolls them. <item ID>:pageleft or :pageright drops a
+// Today tab on that half of the page.
 constexpr char kCaptureDrag[] = "myarc-capture-drag";
 // <item ID>:hover holds a Pin's or Favorite's tile or row hovered, which shows
 // the back arrow once its page left the saved URL; <item ID>:reset and
@@ -2219,12 +2221,15 @@ void SidebarView::OnRowDragEvent(ui::Event& event) {
       // folder row itself (reordering / nesting folders).
       for (const DropZone& zone : drop_zones_) {
         if ((zone.item || zone.is_folder_row) && zone.view->Contains(target)) {
-          row_drag_ = RowDrag{.item = zone.item ? zone.item : zone.folder,
-                              .split = zone.split,
-                              .favorite = zone.favorite,
-                              .is_folder = zone.is_folder_row && !zone.item,
-                              .source = zone.view,
-                              .press = point};
+          row_drag_ = RowDrag{
+              .item = zone.item ? zone.item : zone.folder,
+              .split = zone.split,
+              .favorite = zone.favorite,
+              .is_folder = zone.is_folder_row && !zone.item,
+              .today = zone.kind == foundation::DropTargetKind::Today &&
+                       zone.item && !zone.split,
+              .source = zone.view,
+              .press = point};
           break;
         }
       }
@@ -2250,6 +2255,18 @@ void SidebarView::OnRowDragEvent(ui::Event& event) {
       event.StopPropagation();
       row_drag_->point = point;
       ShowDrop(DropAt(point));
+      if (row_drag_->today) {
+        // Past the sidebar's edge the page shows where the tab would split.
+        std::optional<gfx::Point> screen;
+        if (point.x() >= width()) {
+          screen = point;
+          views::View::ConvertPointToScreen(this, &*screen);
+        }
+        if (screen || row_drag_->page_side >= 0) {
+          row_drag_->page_side =
+              delegate_->ShowPageSplitDrop(row_drag_->item, screen);
+        }
+      }
       if (!autoscroll_timer_.IsRunning()) {
         autoscroll_timer_.Start(FROM_HERE, base::Milliseconds(30), this,
                                 &SidebarView::AutoscrollRowDrag);
@@ -2351,6 +2368,20 @@ std::optional<SidebarView::Drop> SidebarView::DropAt(
       }
       return drop;
     }
+    // An unsplit Today tab over the middle half of another splits with it;
+    // the top and bottom quarters still reorder.
+    if (row_drag_ && row_drag_->today &&
+        zone.kind == foundation::DropTargetKind::Today && !zone.split &&
+        zone.item != row_drag_->item) {
+      const int rel_y = point.y() - bounds.y();
+      const int quarter = std::max(4, bounds.height() / 4);
+      if (rel_y >= quarter && rel_y < bounds.height() - quarter) {
+        drop.split_with = zone.item;
+        drop.mark = bounds;
+        drop.outline = true;
+        return drop;
+      }
+    }
     const bool before_row = zone.tile ? point.x() < bounds.CenterPoint().x()
                                       : point.y() < bounds.CenterPoint().y();
     drop.before = before_row ? zone.item : zone.next;
@@ -2394,17 +2425,24 @@ void SidebarView::EndRowDrag(bool commit) {
   const RowDrag drag = *std::exchange(row_drag_, std::nullopt);
   autoscroll_timer_.Stop();
   ShowDrop(std::nullopt);
+  if (drag.page_side >= 0) {
+    delegate_->ShowPageSplitDrop(drag.item, std::nullopt);
+  }
   if (drag.lifted && drag.source->layer()) {
     drag.source->DestroyLayer();
   }
   std::unique_ptr<foundation::SidebarResult> deferred =
       std::move(deferred_model_);
-  if (commit && drag.lifted && drag.drop) {
+  if (commit && drag.lifted && (drag.drop || drag.page_side >= 0)) {
     // The drop's own model replaces any that arrived mid-drag. Dropping can
     // rebuild or delete this view.
     auto weak = weak_factory_.GetWeakPtr();
     const bool dropped =
-        drag.is_folder
+        drag.page_side >= 0
+            ? delegate_->DropOnPageSplit(drag.item, drag.page_side)
+        : drag.drop->split_with
+            ? delegate_->CreateSplit(drag.drop->split_with, drag.item)
+        : drag.is_folder
             ? delegate_->MoveFolder(drag.item, drag.drop->folder,
                                     drag.drop->before)
         : drag.drop->favorite
@@ -2444,12 +2482,15 @@ void SidebarView::RunCaptureDrag(uint64_t item,
                                  uint64_t folder,
                                  uint64_t row,
                                  bool hold,
-                                 bool edge) {
+                                 bool edge,
+                                 bool middle,
+                                 int page_side) {
+  const bool page = page_side >= 0;
   const auto source = std::ranges::find(drop_zones_, item, &DropZone::item);
   // The edge drag aims at the source itself, then moves to the rows' edge.
   const auto target = std::ranges::find_if(
-      drop_zones_, [folder, row, edge, item](const DropZone& zone) {
-        return edge  ? zone.item == item
+      drop_zones_, [folder, row, edge, page, item](const DropZone& zone) {
+        return edge || page ? zone.item == item
                : row ? zone.item == row
                      : zone.kind == foundation::DropTargetKind::Folder &&
                            zone.folder == folder && !zone.item;
@@ -2465,7 +2506,7 @@ void SidebarView::RunCaptureDrag(uint64_t item,
   // A row target takes the drop above it, a folder in its middle.
   const gfx::Rect target_bounds = target->view->GetLocalBounds();
   gfx::Point to = target_bounds.CenterPoint();
-  if (row) {
+  if (row && !middle) {
     // Before a row lands in its top half, before a tile in its left half.
     if (target->tile) {
       to.set_x(target_bounds.x() + target_bounds.width() / 4);
@@ -2478,6 +2519,14 @@ void SidebarView::RunCaptureDrag(uint64_t item,
     gfx::Point bottom(rows_scroll_->width() / 2, rows_scroll_->height() - 4);
     views::View::ConvertPointToWidget(rows_scroll_, &bottom);
     to = bottom;
+  }
+  if (page) {
+    // A quarter of the page in from its left or right edge.
+    gfx::Point edge_point(width(), height() / 2);
+    views::View::ConvertPointToWidget(this, &edge_point);
+    const int page_width = GetWidget()->GetRootView()->width() - edge_point.x();
+    to = gfx::Point(edge_point.x() + page_width * (page_side ? 3 : 1) / 4,
+                    edge_point.y());
   }
   // Through the root view, as the window would send them, but without the
   // pointer, so the capture never takes focus or moves the mouse.
@@ -3484,17 +3533,24 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
     uint64_t row = 0;
     // "r<item ID>" drops above that row instead of on a folder, and "edge"
     // holds the row at the bottom edge of the rows, which scrolls them.
-    const bool to_row = parts.size() >= 2 && parts[1].starts_with('r') &&
+    const bool middle = parts.size() >= 2 && parts[1].starts_with('m');
+    const bool to_row = parts.size() >= 2 &&
+                        (parts[1].starts_with('r') || middle) &&
                         base::StringToUint64(parts[1].substr(1), &row);
     const bool to_edge = parts.size() >= 2 && parts[1] == "edge";
+    const int page_side = parts.size() < 2           ? -1
+                          : parts[1] == "pageleft"  ? 0
+                          : parts[1] == "pageright" ? 1
+                                                    : -1;
     if (parts.size() >= 2 && base::StringToUint64(parts[0], &item) &&
-        (to_row || to_edge || base::StringToUint64(parts[1], &folder))) {
+        (to_row || to_edge || page_side >= 0 ||
+         base::StringToUint64(parts[1], &folder))) {
       base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
           FROM_HERE,
           base::BindOnce(&SidebarView::RunCaptureDrag,
                          weak_factory_.GetWeakPtr(), item, folder, row,
                          to_edge || (parts.size() > 2 && parts[2] == "hold"),
-                         to_edge),
+                         to_edge, middle, page_side),
           base::Milliseconds(2000));
     }
   }

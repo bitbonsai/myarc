@@ -275,6 +275,13 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   // Arc's Separate All Tabs: ends the split holding `item`, keeping both
   // tabs open as normal rows.
   foundation::MutationResult SeparateSplit(uint64_t item);
+  // Arc's Move Left and Move Right: swaps the panes of the active split, in
+  // the window and in the sidebar row.
+  foundation::MutationResult SwapSplitPanes();
+  // A Today tab dropped onto another or onto a page edge: shows `left`, then
+  // splits it with `right` beside it. Both must be Today tabs of this
+  // window's Space in no split; a dormant one opens its remembered page.
+  foundation::MutationResult CreateSplit(uint64_t left, uint64_t right);
   // The Feed Viewer's article split: `feed`, usually a Pin in the RSS
   // folder, on the left and `article`, a Today tab, on the right. Rust keeps
   // splits to Today tabs, so this pair lives in Chromium only and ends when

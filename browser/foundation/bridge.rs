@@ -1081,6 +1081,9 @@ mod ffi {
         // Ends the split holding the item, keeping both tabs. `id` is the
         // other pane, or 0 when the item was in no split.
         fn separate_split(workspace: &mut Workspace, item_id: u64) -> MutationResult;
+        // Swaps the panes of the split holding the item. `id` is the other
+        // pane, or 0 when the item was in no split.
+        fn swap_split(workspace: &mut Workspace, item_id: u64) -> MutationResult;
         // Collapse Pinned Tabs, or expand them, in one window. Runtime only.
         fn set_pins_collapsed(
             workspace: &mut Workspace,
@@ -2967,6 +2970,15 @@ pub fn separate_split(workspace: &mut Workspace, item_id: u64) -> ffi::MutationR
         workspace
             .0
             .separate_split(item_id)
+            .map(|split| split.map_or(0, |split| split.partner(item_id))),
+    )
+}
+
+pub fn swap_split(workspace: &mut Workspace, item_id: u64) -> ffi::MutationResult {
+    outcome(
+        workspace
+            .0
+            .swap_split(item_id)
             .map(|split| split.map_or(0, |split| split.partner(item_id))),
     )
 }

@@ -645,6 +645,69 @@ inline constexpr gfx::VectorIcon kPeekSplitIcon(kPeekSplitRep,
                                                 std::size(kPeekSplitRep),
                                                 "myarc_peek_split");
 
+// A Split View pane header's and menu's glyphs at stroke 2. Site Controls is
+// a rounded box with two sliders, as Arc draws it. Move Left is an arrow into
+// a bar on its left, Move Right one into a bar on its right, Separate Tab from
+// Split Lucide's "square-arrow-out-down-left", and the stacked layout Lucide's
+// "rows-2"; the side by side layout reuses kPeekSplitIcon.
+inline constexpr gfx::PathElement kSiteControlsPath[] = {
+    gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2,
+    gfx::ROUND_RECT, 3, 3, 18, 18, 5,
+    gfx::MOVE_TO, 7, 9, gfx::H_LINE_TO, 17,
+    gfx::MOVE_TO, 7, 15, gfx::H_LINE_TO, 17,
+    gfx::NEW_PATH, gfx::CIRCLE, 10, 9, 2.2f, gfx::CIRCLE, 14, 15, 2.2f};
+inline constexpr gfx::VectorIconRep kSiteControlsRep[] = {{kSiteControlsPath}};
+inline constexpr gfx::VectorIcon kSiteControlsIcon(kSiteControlsRep,
+                                                   std::size(kSiteControlsRep),
+                                                   "myarc_site_controls");
+
+inline constexpr gfx::PathElement kMoveSplitLeftPath[] = {
+    gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2,
+    gfx::MOVE_TO, 4, 4, gfx::V_LINE_TO, 20,
+    gfx::MOVE_TO, 20, 12, gfx::H_LINE_TO, 8,
+    gfx::MOVE_TO, 13, 7, gfx::R_LINE_TO, -5, 5, gfx::R_LINE_TO, 5, 5};
+inline constexpr gfx::VectorIconRep kMoveSplitLeftRep[] = {
+    {kMoveSplitLeftPath}};
+inline constexpr gfx::VectorIcon kMoveSplitLeftIcon(
+    kMoveSplitLeftRep,
+    std::size(kMoveSplitLeftRep),
+    "myarc_move_split_left");
+
+inline constexpr gfx::PathElement kMoveSplitRightPath[] = {
+    gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2,
+    gfx::MOVE_TO, 20, 4, gfx::V_LINE_TO, 20,
+    gfx::MOVE_TO, 4, 12, gfx::H_LINE_TO, 16,
+    gfx::MOVE_TO, 11, 7, gfx::R_LINE_TO, 5, 5, gfx::R_LINE_TO, -5, 5};
+inline constexpr gfx::VectorIconRep kMoveSplitRightRep[] = {
+    {kMoveSplitRightPath}};
+inline constexpr gfx::VectorIcon kMoveSplitRightIcon(
+    kMoveSplitRightRep,
+    std::size(kMoveSplitRightRep),
+    "myarc_move_split_right");
+
+inline constexpr gfx::PathElement kSeparateSplitPath[] = {
+    gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2,
+    gfx::MOVE_TO, 13, 21, gfx::H_LINE_TO, 19,
+    gfx::ARC_TO, 2, 2, 0, 0, 0, 21, 19, gfx::V_LINE_TO, 5,
+    gfx::ARC_TO, 2, 2, 0, 0, 0, 19, 3, gfx::H_LINE_TO, 5,
+    gfx::ARC_TO, 2, 2, 0, 0, 0, 3, 5, gfx::V_LINE_TO, 11,
+    gfx::MOVE_TO, 3, 21, gfx::LINE_TO, 12, 12,
+    gfx::MOVE_TO, 9, 21, gfx::H_LINE_TO, 3, gfx::V_LINE_TO, 15};
+inline constexpr gfx::VectorIconRep kSeparateSplitRep[] = {
+    {kSeparateSplitPath}};
+inline constexpr gfx::VectorIcon kSeparateSplitIcon(
+    kSeparateSplitRep,
+    std::size(kSeparateSplitRep),
+    "myarc_separate_split");
+
+inline constexpr gfx::PathElement kSplitRowsPath[] = {
+    gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2, gfx::ROUND_RECT, 3, 3, 18, 18,
+    2, gfx::MOVE_TO, 3, 12, gfx::H_LINE_TO, 21};
+inline constexpr gfx::VectorIconRep kSplitRowsRep[] = {{kSplitRowsPath}};
+inline constexpr gfx::VectorIcon kSplitRowsIcon(kSplitRowsRep,
+                                                std::size(kSplitRowsRep),
+                                                "myarc_split_rows");
+
 // Lucide "code-xml" for the address field's local page chip.
 inline constexpr gfx::PathElement kCodeXmlPath[] = {
     gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2,

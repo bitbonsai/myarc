@@ -184,6 +184,28 @@ impl Workspace {
         Ok(split)
     }
 
+    /// Swaps the panes of the split holding `item_id`, as Arc's Move Left and
+    /// Move Right do. The split's row keeps its place in Today and now shows
+    /// the other tab first. Returns the swapped split, or `None` when the item
+    /// wasn't in one.
+    pub fn swap_split(&mut self, item_id: ItemId) -> Result<Option<Split>, WorkspaceError> {
+        self.item(item_id)?;
+        let Some(split) = self.split_of(item_id) else {
+            return Ok(None);
+        };
+        let swapped = Split {
+            left: split.right,
+            right: split.left,
+        };
+        for each in &mut self.state.splits {
+            if *each == split {
+                *each = swapped;
+            }
+        }
+        self.place_right_after_left(swapped);
+        Ok(Some(swapped))
+    }
+
     /// The Space of a temporary item, or why it can't join a split.
     fn split_space(&self, item_id: ItemId) -> Result<SpaceId, WorkspaceError> {
         match self.item(item_id)?.placement {
@@ -370,6 +392,46 @@ mod tests {
         assert_eq!(workspace.separate_split(ids[1]), Ok(None));
         assert_eq!(
             workspace.separate_split(99),
+            Err(WorkspaceError::UnknownItem(99))
+        );
+    }
+
+    #[test]
+    fn swap_trades_the_panes_and_keeps_the_row_in_place() {
+        let mut workspace = Workspace::default();
+        let ids = today(&mut workspace, 4);
+        workspace.create_split(ids[1], ids[2]).unwrap();
+        let swapped = Split {
+            left: ids[2],
+            right: ids[1],
+        };
+        assert_eq!(workspace.swap_split(ids[1]), Ok(Some(swapped)));
+        assert_eq!(workspace.splits(), &[swapped]);
+        assert_eq!(order(&workspace), vec![ids[0], ids[2], ids[1], ids[3]]);
+        // Either pane swaps back.
+        assert_eq!(
+            workspace.swap_split(ids[1]),
+            Ok(Some(Split {
+                left: ids[1],
+                right: ids[2]
+            }))
+        );
+        assert_eq!(order(&workspace), ids);
+        workspace.swap_split(ids[2]).unwrap();
+        let restored = Workspace::from_snapshot(workspace.snapshot()).unwrap();
+        assert_eq!(restored.splits(), &[swapped]);
+        assert_eq!(restored, workspace);
+    }
+
+    #[test]
+    fn swap_leaves_an_unsplit_tab_alone() {
+        let mut workspace = Workspace::default();
+        let ids = today(&mut workspace, 2);
+        let before = workspace.snapshot();
+        assert_eq!(workspace.swap_split(ids[0]), Ok(None));
+        assert_eq!(workspace.snapshot(), before);
+        assert_eq!(
+            workspace.swap_split(99),
             Err(WorkspaceError::UnknownItem(99))
         );
     }

@@ -1,0 +1,23 @@
+diff --git a/chrome/browser/resources/side_panel/read_anything/app/app_style_updater.ts b/chrome/browser/resources/side_panel/read_anything/app/app_style_updater.ts
+index ab76a46c5aee71738bbd280fa5d90f841a12fb99..41b2d9065a2a66dbe5df4e6a11bf69a68ba43c69 100644
+--- a/chrome/browser/resources/side_panel/read_anything/app/app_style_updater.ts
++++ b/chrome/browser/resources/side_panel/read_anything/app/app_style_updater.ts
+@@ -205,6 +205,18 @@ export class AppStyleUpdater {
+ 
+   setTheme() {
+     const colorSuffix = this.getCurrentColorSuffix_();
++    // myArc: lets app.css put a light chip behind small images on dark
++    // backgrounds. The default theme follows the system.
++    const darkSuffixes = [
++      ColorSuffix.DARK,
++      ColorSuffix.HIGH_CONTRAST,
++      ColorSuffix.LOW_CONTRAST_DARK,
++    ];
++    this.app_.setAttribute(
++        'theme-tone',
++        colorSuffix === ColorSuffix.DEFAULT    ? 'system' :
++            darkSuffixes.includes(colorSuffix) ? 'dark' :
++                                                 'light');
+     this.setStyle_('--background-color', this.getBackgroundColor_(colorSuffix));
+     this.setStyle_('--foreground-color', this.getForegroundColor_(colorSuffix));
+     this.setStyle_('--selection-color', this.getSelectionColor_(colorSuffix));
