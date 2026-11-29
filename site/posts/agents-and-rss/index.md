@@ -45,7 +45,7 @@ myarc wait [10000]                        # defaults to 10s
 myarc screenshot ~/Downloads/post.png     # writes PNG/JPEG straight to disk
 ```
 
-Re-running that same 5-step journey (`open -i`, `click -i`, `click -i`, `screenshot`, `close`) took **`1.12 seconds`** total. The `/blog` outline dropped from `12.7 KB` to `5.9 KB`, and the post outline went from roughly `4.5 KB` down to `927 bytes`. :open_mouth:
+Re-running that same 5-step journey (`open -i`, `click -i`, `click -i`, `screenshot`, `close`) took **`1.12 seconds`** total. The `/blog` outline dropped from `12.7 KB` to `5.9 KB`, and the post outline went from roughly `4.5 KB` down to `927 bytes`. 😮
 
 ## No separate skill to maintain
 
@@ -71,9 +71,9 @@ And since you can update the browser whenever you want, the skill gets updated w
 
 Another big thing on this release is RSS. Yes, **good old RSS feeds**.
 
-I know, old stuff...  but with RSS, the sites you follow decide what shows up, and you decide when to read it. Chronological , with nothing ranked or pushed to the top.
+I know, old stuff...  but with RSS, the sites you follow decide what shows up, and you decide when to read it. Chronological, with nothing ranked or pushed to the top.
 
-And you can use it on Youtube channels, GitHub, Reddit, podcasts, Hacker news...  The problem is how to read it. From time to time, I pick an RSS app, or install an extension, or signing up for a sync service, and then forget to open that separate app two weeks later.
+And you can use it on YouTube channels, GitHub, Reddit, podcasts, Hacker News...  The problem is how to read it. From time to time, I pick an RSS app, or install an extension, or sign up for a sync service, and then forget to open that separate app two weeks later.
 
 ### In myArc, RSS is built in
 
