@@ -7,7 +7,7 @@ HTML: https://myarc.dev/
 An open-source browser bringing back Arc, with no account required and optional AI.
 
 [Download](https://myarc.dev/download/)
-[v2026.11.28.1](https://github.com/bitbonsai/myarc/releases)
+[v2026.11.29.1](https://github.com/bitbonsai/myarc/releases)
 
 ## How you browse is part of how you work. It should outlast the company behind your browser.
 
@@ -42,7 +42,7 @@ An open-source browser bringing back Arc, with no account required and optional 
 
   Windows and Linux builds, plus optional AI with a local model, your own API key, or a hosted option.
 
-[Download myArc Alpha 2026.11.28.1 →](https://myarc.dev/download/) [Full alpha checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
+[Download myArc Alpha 2026.11.29.1 →](https://myarc.dev/download/) [Full alpha checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
 
 ## Read along
 
@@ -162,9 +162,9 @@ Arc's workflow on Chromium with ungoogled-chromium privacy patches and Chrome ex
 - Imports your Arc Spaces
 - GPL-3.0, data stays on your machine
 
-v2026.11.28.1November 28, 2026
+v2026.11.29.1November 29, 2026
 
-[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v2026.11.28.1/myArc-2026.11.28.1-arm64.dmg)
+[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v2026.11.29.1/myArc-2026.11.29.1-arm64.dmg)
 
 185.4 MB · Apple silicon · macOS 26\+ · Notarized
 
@@ -182,10 +182,10 @@ Verify download (SHA-256)
 
 SHA-256
 
-`c973acc35b584a983a179270d3c126da1c6b64a9b444338ad53efe7740fe2269`
+`5681f2dd2cbd5ccfa3d7a9337a0253408d104c5230f5a1d35759ec2bb8aa1c3c`
 
 ```
-shasum -a 256 ~/Downloads/myArc-2026.11.28.1-arm64.dmg
+shasum -a 256 ~/Downloads/myArc-2026.11.29.1-arm64.dmg
 ```
 
 Copy
@@ -230,7 +230,7 @@ Copy
 - [Report a problem](https://github.com/bitbonsai/myarc/issues)
 
   Include your myArc and OS versions, and leave out private pages.
-- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v2026.11.28.1)
+- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v2026.11.29.1)
 
   Every published build.
 - [Build from source](https://github.com/bitbonsai/myarc/blob/main/browser/README.md)
@@ -792,7 +792,7 @@ myArc is an alpha build on Chromium 158 dev. Expect rough edges, and Chromium se
 
 - Arc Favorites imported from Arc's Markdown export arrive as pinned tabs in their Space, because the export doesn't mark them. Import Arc's sidebar file instead, as [Import from Arc](https://myarc.dev/docs/import-from-arc/) describes.
 - Folders inside folders.
-- Split View holds two tabs at most, and a split can't be pinned or put in a folder.
+- Split View holds two tabs at most, and a split can't be pinned or put in a folder. The one exception is a subscribed feed: the post you open from it splits with it, and the two show as one row in the RSS folder.
 - Peek's split button splits a copy of the pinned page, because a split can't hold a pinned tab yet. Cmd\+Z doesn't bring back a closed Peek, so use Cmd\+Shift\+T.
 - Little Arc windows don't come back after a relaunch. Option-Cmd-N works from any app while Links from other apps open in Little Arc is on in Settings \> Links, unless another app such as Raycast already uses that key.
 - Boosts and the Mini Player.
@@ -1170,11 +1170,11 @@ The moment you need an agent to check something behind a login or test a local a
 
 With `myarc`, the agent works inside the browser you're already using, in its own isolated **Agent Space**. You can log in to a site normally and let the agent take over from there. Want to watch what it's doing? Click the bot icon in the sidebar footer and see the page live. Rather not watch? Leave it running in the background while you stay in your own Space, completely out of its reach. And if it starts doing something you didn't ask for, hit **Stop** and cut access on the spot.
 
-[![myArc sidebar showing the filled robot icon for the Agent Space in the Space header and sidebar footer](https://myarc.dev/blog/agents-and-rss/agent-space-icon.94f9834f5979.webp)](https://myarc.dev/blog/agents-and-rss/agent-space-icon.94f9834f5979.webp)
+[![myArc sidebar showing the filled robot icon for the Agent Space in the Space header and sidebar footer](https://myarc.dev/blog/agents-and-rss/agent-space-icon.996b06bf264e.webp)](https://myarc.dev/blog/agents-and-rss/agent-space-icon.996b06bf264e.webp)
 
 Click the bot icon in the sidebar footer to watch what an agent is doing live, or stay in your own Space.
 
-[![Agent Space header with the Stop button active beside an open agent tab](https://myarc.dev/blog/agents-and-rss/agent-space-stop.f7ac8431e496.webp)](https://myarc.dev/blog/agents-and-rss/agent-space-stop.f7ac8431e496.webp)
+[![Agent Space header with the Stop button active beside an open agent tab](https://myarc.dev/blog/agents-and-rss/agent-space-stop.6bbea1fc55fd.webp)](https://myarc.dev/blog/agents-and-rss/agent-space-stop.6bbea1fc55fd.webp)
 
 When an agent is connected, Stop sits at the top of the Agent Space to cut access on the spot.
 
@@ -1216,19 +1216,19 @@ Having RSS built into the browser fixes that. Nothing extra to install, and no o
 
 Opening `mauriciowolff.com/rss.xml` in regular Chromium just dumps raw XML.
 
-[![myArc rendering the same mauriciowolff.com/rss.xml feed in the built-in reader with a Subscribe button, post filter, and RSS sidebar folder](https://myarc.dev/blog/agents-and-rss/myarc-rss-reader.eb67d8a41897.webp)](https://myarc.dev/blog/agents-and-rss/myarc-rss-reader.eb67d8a41897.webp)
+[![myArc rendering the same mauriciowolff.com/rss.xml feed in the built-in reader with a Subscribe button, post filter, and RSS sidebar folder](https://myarc.dev/blog/agents-and-rss/myarc-rss-reader.bc60c68e1f5a.webp)](https://myarc.dev/blog/agents-and-rss/myarc-rss-reader.bc60c68e1f5a.webp)
 
 The same feed in myArc: readable posts, filter box, Subscribe button, and an RSS folder in the sidebar.
 
 Visit any site with a feed and an RSS icon pops up in the address bar. One click subscribes and tucks it into your Space's **RSS** folder. A quiet dot lets you know when something new is waiting, and clicking a feed opens the posts right in the browser, with Split View one toggle away if you want the original page too.
 
-[![myArc showing mauriciowolff.com/blog with the RSS feed icon inside the URL pill and the RSS folder open in the sidebar](https://myarc.dev/blog/agents-and-rss/myarc-rss-discovery.4ff5519ccd90.webp)](https://myarc.dev/blog/agents-and-rss/myarc-rss-discovery.4ff5519ccd90.webp)
+[![myArc showing mauriciowolff.com/blog with a blue RSS icon and unread dot inside the URL pill, and the RSS folder open in the sidebar with an unread count](https://myarc.dev/blog/agents-and-rss/myarc-rss-discovery.44c1d278770f.webp)](https://myarc.dev/blog/agents-and-rss/myarc-rss-discovery.44c1d278770f.webp)
 
-When a page advertises a feed, the RSS icon shows up right inside the URL pill.
+When a page advertises a feed, the RSS icon shows up right inside the URL pill. It turns blue once you subscribe and gets a dot when something new is waiting.
 
 ## Also in this week's builds
 
-A few other things landed since the [Boosts post](https://myarc.dev/blog/boosts/). Folders now nest up to 9 levels deep across the sidebar and Arc import/export, modal dialogs and popovers share the same dark frosted glass and red close dot, and Split View animates open and closed.
+A few other things landed since the [Boosts post](https://myarc.dev/blog/boosts/). Folders now nest up to 9 levels deep across the sidebar and Arc import/export, modal dialogs and popovers share the same dark frosted glass and red close dot, and Split View opens and closes instantly.
 
 On macOS, 1Password Touch ID now works out of the box via Chrome/Arc/Chromium native messaging fallback, and you can install or update via Homebrew (`brew install --cask bitbonsai/tap/myarc`).
 

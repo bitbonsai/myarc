@@ -20,11 +20,11 @@ The moment you need an agent to check something behind a login or test a local a
 
 With `myarc`, the agent works inside the browser you're already using, in its own isolated **Agent Space**. You can log in to a site normally and let the agent take over from there. Want to watch what it's doing? Click the bot icon in the sidebar footer and see the page live. Rather not watch? Leave it running in the background while you stay in your own Space, completely out of its reach. And if it starts doing something you didn't ask for, hit **Stop** and cut access on the spot.
 
-[![myArc sidebar showing the filled robot icon for the Agent Space in the Space header and sidebar footer](https://myarc.dev/blog/agents-and-rss/agent-space-icon.94f9834f5979.webp)](https://myarc.dev/blog/agents-and-rss/agent-space-icon.94f9834f5979.webp)
+[![myArc sidebar showing the filled robot icon for the Agent Space in the Space header and sidebar footer](https://myarc.dev/blog/agents-and-rss/agent-space-icon.996b06bf264e.webp)](https://myarc.dev/blog/agents-and-rss/agent-space-icon.996b06bf264e.webp)
 
 Click the bot icon in the sidebar footer to watch what an agent is doing live, or stay in your own Space.
 
-[![Agent Space header with the Stop button active beside an open agent tab](https://myarc.dev/blog/agents-and-rss/agent-space-stop.f7ac8431e496.webp)](https://myarc.dev/blog/agents-and-rss/agent-space-stop.f7ac8431e496.webp)
+[![Agent Space header with the Stop button active beside an open agent tab](https://myarc.dev/blog/agents-and-rss/agent-space-stop.6bbea1fc55fd.webp)](https://myarc.dev/blog/agents-and-rss/agent-space-stop.6bbea1fc55fd.webp)
 
 When an agent is connected, Stop sits at the top of the Agent Space to cut access on the spot.
 
@@ -66,19 +66,19 @@ Having RSS built into the browser fixes that. Nothing extra to install, and no o
 
 Opening `mauriciowolff.com/rss.xml` in regular Chromium just dumps raw XML.
 
-[![myArc rendering the same mauriciowolff.com/rss.xml feed in the built-in reader with a Subscribe button, post filter, and RSS sidebar folder](https://myarc.dev/blog/agents-and-rss/myarc-rss-reader.eb67d8a41897.webp)](https://myarc.dev/blog/agents-and-rss/myarc-rss-reader.eb67d8a41897.webp)
+[![myArc rendering the same mauriciowolff.com/rss.xml feed in the built-in reader with a Subscribe button, post filter, and RSS sidebar folder](https://myarc.dev/blog/agents-and-rss/myarc-rss-reader.bc60c68e1f5a.webp)](https://myarc.dev/blog/agents-and-rss/myarc-rss-reader.bc60c68e1f5a.webp)
 
 The same feed in myArc: readable posts, filter box, Subscribe button, and an RSS folder in the sidebar.
 
 Visit any site with a feed and an RSS icon pops up in the address bar. One click subscribes and tucks it into your Space's **RSS** folder. A quiet dot lets you know when something new is waiting, and clicking a feed opens the posts right in the browser, with Split View one toggle away if you want the original page too.
 
-[![myArc showing mauriciowolff.com/blog with the RSS feed icon inside the URL pill and the RSS folder open in the sidebar](https://myarc.dev/blog/agents-and-rss/myarc-rss-discovery.4ff5519ccd90.webp)](https://myarc.dev/blog/agents-and-rss/myarc-rss-discovery.4ff5519ccd90.webp)
+[![myArc showing mauriciowolff.com/blog with a blue RSS icon and unread dot inside the URL pill, and the RSS folder open in the sidebar with an unread count](https://myarc.dev/blog/agents-and-rss/myarc-rss-discovery.44c1d278770f.webp)](https://myarc.dev/blog/agents-and-rss/myarc-rss-discovery.44c1d278770f.webp)
 
-When a page advertises a feed, the RSS icon shows up right inside the URL pill.
+When a page advertises a feed, the RSS icon shows up right inside the URL pill. It turns blue once you subscribe and gets a dot when something new is waiting.
 
 ## Also in this week's builds
 
-A few other things landed since the [Boosts post](https://myarc.dev/blog/boosts/). Folders now nest up to 9 levels deep across the sidebar and Arc import/export, modal dialogs and popovers share the same dark frosted glass and red close dot, and Split View animates open and closed.
+A few other things landed since the [Boosts post](https://myarc.dev/blog/boosts/). Folders now nest up to 9 levels deep across the sidebar and Arc import/export, modal dialogs and popovers share the same dark frosted glass and red close dot, and Split View opens and closes instantly.
 
 On macOS, 1Password Touch ID now works out of the box via Chrome/Arc/Chromium native messaging fallback, and you can install or update via Homebrew (`brew install --cask bitbonsai/tap/myarc`).
 
