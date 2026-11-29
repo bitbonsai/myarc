@@ -44,6 +44,9 @@ base::ListValue Encode(base::span<const IndexedSpace> spaces) {
       record.Set("icon_kind", static_cast<int>(space.icon_kind));
       record.Set("icon", space.icon);
     }
+    if (space.agent) {
+      record.Set("agent", true);
+    }
     list.Append(std::move(record));
   }
   return list;
@@ -123,6 +126,7 @@ std::vector<IndexedSpace> DecodeSpacesIndex(const base::DictValue& index) {
         space.icon_kind = static_cast<IndexedSpace::IconKind>(*kind);
         space.icon = *icon;
       }
+      space.agent = record->FindBool("agent").value_or(false);
       space.order = order++;
       result.push_back(std::move(space));
     }

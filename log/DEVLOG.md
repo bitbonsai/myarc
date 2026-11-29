@@ -6,6 +6,30 @@
 - The heading is about 24 pt and the note about 17 pt on 24 DIP lines, up to 520 DIP wide, so both read at a glance.
 - Verified with `cargo fmt`, `rustfmt`, `cargo clippy`, `cargo test --workspace`, `tools/check_docs.py` and an `out/MyarcRelease` `chrome` build under the build lock, plus fresh `/tmp/myarc-private-glass-open.png` and `/tmp/myarc-private-glass-empty.png` captures. No upstream file changed.
 
+## 2026-11-29: Localhost violet accent and command-bar `myarc` ranking
+
+- Changed the local-dev page border, URL pill tint and port badge colour in `local_page_marker.cc` from `#0A84FF` to `#6A3BE3` so localhost tabs stay distinct from the `#0B86FE` active Split View ring.
+- Ignored `"myarc"` on `Command::Quit` outside `/` listing mode in `crates/workspace/src/command_bar.rs` (so typing `myarc` never offers `Quit myArc` as row 0), and updated `RenderResults` in `browser_view.cc` to promote a visited URL whose host starts with the typed word (e.g. `myarc.dev`) ahead of generic search rows.
+- Verified with `cargo fmt`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test -p myarc-workspace --locked command_bar` (16 passed), an `out/MyarcRelease` `chrome` build under the build lock and `tools/export_patches.py --check`.
+
+## 2026-11-29: Cross-Profile `Ctrl+1..9` and `Option+Cmd+Left/Right` Space switching
+
+- Wired `IDC_MYARC_SELECT_SPACE_0..7`, `IDC_MYARC_SELECT_LAST_SPACE`, `IDC_MYARC_SELECT_NEXT_SPACE` and `IDC_MYARC_SELECT_PREVIOUS_SPACE` in `BrowserView::ExecuteMyarcWindowCommand` over a stable global list (`MyarcGlobalKeyboardSpaces`: listed Profile order, then non-agent Space order within each Profile). Pressing a shortcut swaps to that Profile's Space via `SwitchToSpaceInProfile`.
+- Updated `SidebarView::OtherSpaceEntry` and `SetOtherSpaces` to carry each Space's global `⌃1`..`⌃9` shortcut number and offset, so footer tooltips stay consistent both outside and inside the other-Profiles pill capsule.
+- Verified with an `out/MyarcRelease` `chrome` build under the build lock and `tools/export_patches.py --check`.
+
+## 2026-11-29: Keep the Agent Space robot icon in other-Profile footer pills
+
+- Carried `agent` through `IndexedSpace` (`spaces_index.{h,cc}`), `WorkspaceService`, `MyarcOtherSpaces` (`browser_view.cc`), and `SidebarView::OtherSpaceEntry` (`sidebar_view.{h,cc}`) so `SpaceGlyph` receives `other.agent` inside the other-Profiles pill capsule instead of falling back to the 8 DIP dot.
+- Only writes `"agent": true` to `Local State`'s `myarc.spaces_index` when true, and decodes missing/invalid values as `false`.
+- Verified with an `out/MyarcRelease` `chrome` build under the build lock and `tools/export_patches.py --check`.
+
+## 2026-11-29: Instant Split View transitions, adaptive pane header colour and `--myarc-skip-onboarding`
+
+- Removed `split_open_animation_`, `split_close_animation_` and the 45 ms lead-in timer from `MultiContentsView`, so opening and closing Split View snaps directly to the target pane widths like Arc instead of clashing with the 34 DIP pane header appearing above the page.
+- `SplitPaneHeader` now matches the page's own colour directly instead of blending 60% `kColorToolbar` over `GetBackgroundColor()`. It prefers `<meta name="theme-color">`, then samples the median RGB of a 4 DIP strip at the top of the rendered page via `CopyFromSurface` (so hero photos, gradients and navbars blend into the bar), falling back to `GetBackgroundColor()` while loading, with automatic white/dark ink contrast. Added an unconditional `--myarc-skip-onboarding` flag in `onboarding_prefs.cc` and wired it into `capture_native.sh` (when `ONBOARDING` is unset) and the non-onboarding `tools/check_*.sh` scripts so short-lived background captures never flash the welcome overlay over the desktop.
+- Verified with an `out/MyarcRelease` `chrome` build under the build lock, `tools/export_patches.py --check`, `tools/check_docs.py`, a background capture (`/tmp/myarc-split-adaptive.png`) of `mauriciowolff.com` and `vibelab.mauriciowolff.com` in Split View, and a fresh-profile capture (`/tmp/myarc-skip-onboarding.png`) confirming onboarding stays suppressed.
+
 ## 2026-11-28: Fix the Site Controls crash, split header overlap and narrow RSS hero
 
 - Opening Site Controls overflowed the stack and crashed the browser. In the 2026.11.28.2 crash report the two recursing frames are `SiteControlCenterView::CalculatePreferredSize` and `View::GetHeightForWidth`, each calling the other. The pane header's sliders button was the first way to reach it. The view now asks its BoxLayout for its height directly.

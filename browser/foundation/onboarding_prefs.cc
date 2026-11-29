@@ -13,6 +13,10 @@ namespace {
 
 bool g_decided = false;
 
+// Suppresses the welcome tour, desktop dim and coach marks for automated
+// captures and short-lived test runs in both release and dev builds.
+constexpr char kMyarcSkipOnboarding[] = "myarc-skip-onboarding";
+
 #if BUILDFLAG(MYARC_TEST_HOOKS)
 // Logs the tour decided at the first workspace load, for captures of a fresh
 // Profile and an existing workspace. With a state, seeds the record first.
@@ -66,6 +70,9 @@ void DecideOnboardingOnLoad(PrefService* local_state,
     return;
   }
   g_decided = true;
+  if (base::CommandLine::ForCurrentProcess()->HasSwitch(kMyarcSkipOnboarding)) {
+    return;
+  }
 #if BUILDFLAG(MYARC_TEST_HOOKS)
   if (const std::string seed = SeedRecord(
           base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
@@ -98,6 +105,9 @@ void DecideOnboardingOnLoad(PrefService* local_state,
 
 std::optional<foundation::OnboardingTour> ReadOnboardingTour(
     PrefService& local_state) {
+  if (base::CommandLine::ForCurrentProcess()->HasSwitch(kMyarcSkipOnboarding)) {
+    return std::nullopt;
+  }
   // Until this run's first load decides, the saved record is last run's, and
   // reading it would skip the relaunch rules.
   if (!g_decided || !local_state.FindPreference(kOnboardingTourPref) ||

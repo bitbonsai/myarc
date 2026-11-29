@@ -84,7 +84,7 @@ launch() {
   rm -f "$PROFILE/DevToolsActivePort"
   # -g: launch without activating; -n: a separate process from any running
   # myArc, with its own user-data dir.
-  open -g -n -a "$APP" --args --user-data-dir="$PROFILE" --no-first-run --no-default-browser-check \
+  open -g -n -a "$APP" --args --user-data-dir="$PROFILE" --no-first-run --myarc-skip-onboarding --no-default-browser-check \
     --use-mock-keychain --lang=en-US --remote-debugging-port=0 --enable-logging --log-file="$OUT/chrome.log" --disable-backgrounding-occluded-windows \
     --enable-features=GlassFrame --disable-features=InitialWebUI --myarc-background-launch \
     --myarc-visual-parity --myarc-workspace-sidebar --window-size=1440,900 --window-position=40,60 "$@"

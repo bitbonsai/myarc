@@ -52,7 +52,7 @@ JSON
   # -g: launch without activating, so the user's frontmost app keeps focus.
   # The palette timer starts when the window shows, after this point.
   LAUNCHED=$SECONDS
-  open -g -n -a "$APP" --args --user-data-dir="$PROFILE" --no-first-run --no-default-browser-check \
+  open -g -n -a "$APP" --args --user-data-dir="$PROFILE" --no-first-run --myarc-skip-onboarding --no-default-browser-check \
     --enable-features=GlassFrame --disable-features=InitialWebUI \
     --disable-backgrounding-occluded-windows --myarc-background-launch --myarc-capture-open-palette="$PALETTE_MS" \
     --myarc-visual-parity --myarc-workspace-sidebar --window-size="$W,$H" --window-position=40,60 ${START_URL:-}

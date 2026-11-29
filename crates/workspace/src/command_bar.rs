@@ -322,16 +322,30 @@ fn weak_words(action: Action) -> &'static [&'static str] {
     }
 }
 
+/// Title words ignored outside "/" listing mode so typing the app's name
+/// (e.g. "myarc" to visit myarc.dev) does not offer Quit myArc as row 0.
+fn ignored_typed_words(action: Action) -> &'static [&'static str] {
+    match action {
+        Action::Run(Command::Quit) => &["myarc"],
+        _ => &[],
+    }
+}
+
 /// How well `query` names `entry`: 3 when the title starts with it, 2 when
 /// each query word starts a word of the title or an alias, 1 when some word
 /// only starts one of the action's weak words, else 0.
-fn score(entry: &Entry, query: &[String], typed: &str) -> u8 {
+fn score(entry: &Entry, query: &[String], typed: &str, listing: bool) -> u8 {
     if entry.title.to_lowercase().starts_with(typed) {
         return 3;
     }
     let weak = weak_words(entry.action);
+    let ignored = if listing {
+        &[][..]
+    } else {
+        ignored_typed_words(entry.action)
+    };
     let mut strong = words(&entry.title);
-    strong.retain(|word| !weak.contains(&word.as_str()));
+    strong.retain(|word| !weak.contains(&word.as_str()) && !ignored.contains(&word.as_str()));
     strong.extend(entry.aliases.iter().map(|alias| (*alias).to_owned()));
     let starts = |known: &[&str], word: &str| known.iter().any(|known| known.starts_with(word));
     let strong: Vec<&str> = strong.iter().map(String::as_str).collect();
@@ -387,7 +401,7 @@ pub fn offers(
             let value = if query_words.is_empty() {
                 1
             } else {
-                score(&entry, &query_words, &typed)
+                score(&entry, &query_words, &typed, listing)
             };
             (value, entry)
         })
@@ -750,5 +764,14 @@ mod tests {
                 "{query}"
             );
         }
+    }
+
+    #[test]
+    fn typing_myarc_does_not_offer_quit() {
+        assert!(titles("myarc", &TODAY).is_empty());
+        assert_eq!(titles("quit", &TODAY), ["Quit myArc"]);
+        assert_eq!(titles("quit myarc", &TODAY), ["Quit myArc"]);
+        assert_eq!(titles("exit", &TODAY), ["Quit myArc"]);
+        assert_eq!(titles("/myarc", &TODAY), ["Quit myArc"]);
     }
 }

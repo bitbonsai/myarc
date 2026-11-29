@@ -41,3 +41,10 @@ Homebrew installs use `bitbonsai/homebrew-tap` (`Casks/myarc.rb`), auto-updated 
 ## Hygiene
 
 No proprietary source, brand assets, browsing screenshots, real profiles, exports, cookies or keys in the repo. Synthetic fixtures only. Third-party code and assets go in `ATTRIBUTION.md`.
+
+## Gotchas
+
+- `RenderWidgetHostView::CopyFromSurface` callback: `viz::CopyOutputBitmapWithMetadata` is forward-declared in `render_widget_host_view.h` and breaks `base::BindPostTask`. Include `components/viz/common/frame_sinks/copy_output_result.h` (`//components/viz/common`), extract value in callback, then `PostTask` to UI runner.
+- Release builds (`myarc_release = true`) strip `MYARC_TEST_HOOKS` (`--myarc-test-onboarding`); pass `--myarc-skip-onboarding` on short-lived captures/checks so onboarding + desktop dim never flash over the desktop.
+- `SplitPaneHeader` sits above `WebView` (`y = 0..34`), not over it: translucent fill bleeds window frame, not page content; floating it covers fixed navbars (`ft.com`, `iana.org`).
+- `autoninja` via siso can leave untracked `siso_result.json` in repo root; remove before committing.

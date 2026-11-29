@@ -103,7 +103,7 @@ PY
 
   open -g -n -a "$APP" --args \
     --user-data-dir="$PROFILE" \
-    --no-first-run --no-default-browser-check --use-mock-keychain \
+    --no-first-run --myarc-skip-onboarding --no-default-browser-check --use-mock-keychain \
     --disable-backgrounding-occluded-windows \
     --window-size=1280,800 --window-position=40,60 \
     "$URL"

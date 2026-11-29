@@ -66,7 +66,7 @@ if [ "${1:-}" = "--inner" ]; then
     local p=$1; shift
     # -g: launch without activating, so the user's frontmost app keeps focus.
     open -g -n --env "MYARC_CONTROL_DIR=$p/control" -a "$APP" --args --user-data-dir="$p" \
-      --no-first-run --no-default-browser-check --use-mock-keychain \
+      --no-first-run --myarc-skip-onboarding --no-default-browser-check --use-mock-keychain \
       --enable-logging --log-file="$p/chrome.log" --vmodule=workspace_service=1 \
       --enable-features=GlassFrame --disable-features=InitialWebUI \
       --disable-backgrounding-occluded-windows --myarc-background-launch \
