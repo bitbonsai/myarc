@@ -30,6 +30,8 @@ The loop: the lead picks the next Arc screenshot from `research-private/arc/` (o
 
 Wrap builds and browser launches in `/usr/bin/lockf -k /tmp/myarc-build.lock`. `tools/capture_native.sh` takes that lock itself, so don't wrap it again, or it waits on itself forever. Launch the native build only in the background (`open -g`, as in `tools/capture_native.sh`) and capture with `tools/bgcapture.swift`; never run the binary directly or activate it, because windows pop over the user's work. The same goes for `browser_tests`, `interactive_ui_tests` and other test binaries that open browser windows: don't run them unless the user asks. Never `git fetch` in the Chromium checkout. Run builds and captures in the foreground and never end a turn while one is running or waiting on the lock; `lockf` blocks until it's free. Each task logs 3 lines in [log/DEVLOG.md](log/DEVLOG.md). Update `.plans/INDEX.md` at most daily.
 
+Drive the app with the bundled `myarc` CLI first (`Contents/Helpers/myarc`; the `myarc` on PATH may be another script). Fall back to agent-browser over the debug port only for what the CLI can't do yet: tabs outside the Agent Space, hover, and running JavaScript in a page. Name the missing CLI feature in your report.
+
 ## Distribution
 
 Homebrew installs use `bitbonsai/homebrew-tap` (`Casks/myarc.rb`), auto-updated on GitHub Releases via `.github/workflows/homebrew.yml` (push `site/release.json` to `main` before publishing the release, or run `tools/update_homebrew_cask.sh` locally). Submit `Casks/myarc.rb` upstream to `Homebrew/homebrew-cask` for plain `brew install --cask myarc` once `bitbonsai/myarc` reaches 75+ stars or 30+ forks/watchers.
