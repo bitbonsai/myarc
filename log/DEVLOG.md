@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-11-29: Private glyph follows the RSS glass shader
+
+- `private_canvas.cc` now paints each tube the way the RSS logo's WebGL glass shader shades it: twelve bands from rim to axis, each with that shader's whitening and alpha, compounded for its front and back faces. The tubes come out nearly clear through the middle and bright at the rims, in the RSS logo's eight stop palette, with one thin glint toward the light.
+- The darker underside and drop shadow are gone, and the ambient loop only shifts the palette slightly and floats the glyph by a pixel. It stays still under Reduce Motion.
+- Verified with `cargo fmt`, `rustfmt`, `cargo clippy`, `cargo test --workspace`, `tools/check_docs.py` and an `out/MyarcRelease` `chrome` build under the build lock, plus fresh `/tmp/myarc-private-glass-open.png` and `/tmp/myarc-private-glass-empty.png` captures. No upstream file changed.
+
 ## 2026-11-29: Private empty state as glass tubes
 
 - `private_canvas.cc` now draws the incognito hat and glasses as frosted glass tubes in the RSS logo's palette, with a soft shadow, a darker underside, a pink to cyan body and a highlight with a thin specular line along the top. The earlier square tile and flat glyph are gone. The 7 second ambient loop now sways the light and floats the glyph, and stays still under Reduce Motion.

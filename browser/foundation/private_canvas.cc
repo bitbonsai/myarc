@@ -1,5 +1,7 @@
 #include "myarc/private_canvas.h"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <memory>
 #include <numbers>
@@ -8,6 +10,7 @@
 #include "base/time/time.h"
 #include "cc/paint/paint_flags.h"
 #include "cc/paint/paint_shader.h"
+#include "third_party/skia/include/core/SkBlendMode.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "third_party/skia/include/core/SkPath.h"
 #include "third_party/skia/include/core/SkPathBuilder.h"
@@ -20,8 +23,6 @@
 #include "ui/gfx/animation/linear_animation.h"
 #include "ui/gfx/canvas.h"
 #include "ui/gfx/font.h"
-#include "ui/gfx/shadow_value.h"
-#include "ui/gfx/skia_paint_util.h"
 #include "ui/gfx/vector_icon_types.h"
 #include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/animation/animation_delegate_views.h"
@@ -35,17 +36,11 @@
 namespace myarc {
 namespace {
 
-// The icon's box, with room around the glyph for its shadow and the float.
+// The icon's box, with room around the glyph for its glint and the float.
 constexpr int kIconBox = 112;
-constexpr float kTube = 9.5f;  // The tubes' thickness.
-// One slow breath: the light drifts along the tubes and the icon floats.
+constexpr float kTube = 10.f;  // The tubes' thickness.
+// One slow breath: the colour shifts a little and the glyph floats.
 constexpr base::TimeDelta kAmbientCycle = base::Seconds(7);
-
-SkColor4f Rgba(SkColor color, float alpha) {
-  SkColor4f result = SkColor4f::FromColor(color);
-  result.fA = alpha;
-  return result;
-}
 
 // The incognito hat and glasses as one path in a 96 unit box: the crown, the
 // brim, two lenses and the bridge between them.
@@ -64,10 +59,11 @@ SkPath GlyphPath(float x, float y) {
       .detach();
 }
 
-// The glyph drawn as frosted glass tubes in the RSS logo's palette: a soft
-// shadow, a darker underside, the pink to blue body, then a broad highlight
-// and a thin specular line along the tops. Without Reduce Motion the light
-// sways and the icon floats a pixel or two.
+// The glyph drawn as glass tubes, after the RSS logo's glass shader: each
+// tube is nearly clear through its middle and turns pale and bright toward
+// its rims, where glass catches more light, with one small glint from the top
+// left. The colour runs along the RSS logo's eight stop palette. Without
+// Reduce Motion the palette shifts slightly and the glyph floats a pixel.
 class PrivateIcon final : public views::View,
                           public views::AnimationDelegateViews {
   METADATA_HEADER(PrivateIcon, views::View)
@@ -85,61 +81,69 @@ class PrivateIcon final : public views::View,
   void OnPaint(gfx::Canvas* canvas) override {
     const double turn = ambient_.GetCurrentValue() * 2 * std::numbers::pi;
     const bool moving = ambient_.is_animating();
-    const float bob = moving ? 1.5f * std::sin(turn) : 0;
-    const float sway = moving ? 0.35f * std::sin(turn) : 0;
+    const float bob = moving ? std::sin(turn) : 0;
+    const float sway = moving ? 0.2f * std::sin(turn) : 0;
     const float x = (kIconBox - 96) / 2.f;
     const float y = (kIconBox - 96) / 2.f - 2 + bob;
     const SkPath glyph = GlyphPath(x, y);
+    // The RSS logo's brand palette, pink to pale blue.
+    static constexpr std::array<SkColor, 8> kPalette = {
+        SkColorSetRGB(0xFF, 0x66, 0xB3), SkColorSetRGB(0xE6, 0x5C, 0xDB),
+        SkColorSetRGB(0xB3, 0x5C, 0xFA), SkColorSetRGB(0x75, 0x66, 0xFF),
+        SkColorSetRGB(0x47, 0x85, 0xFF), SkColorSetRGB(0x1F, 0xB8, 0xFF),
+        SkColorSetRGB(0x59, 0xD6, 0xFA), SkColorSetRGB(0xBF, 0xE6, 0xFF)};
+    const float cx = kIconBox / 2.f, cy = kIconBox / 2.f;
+    const float angle = std::numbers::pi_v<float> / 4 + sway;
+    const SkPoint axis[] = {
+        {cx - 46 * std::cos(angle), cy - 46 * std::sin(angle)},
+        {cx + 46 * std::cos(angle), cy + 46 * std::sin(angle)}};
+
     cc::PaintFlags flags;
     flags.setAntiAlias(true);
     flags.setStyle(cc::PaintFlags::kStroke_Style);
     flags.setStrokeCap(cc::PaintFlags::kRound_Cap);
     flags.setStrokeJoin(cc::PaintFlags::kRound_Join);
-    const auto stroke = [&](float width, float dx, float dy) {
-      flags.setStrokeWidth(width);
-      canvas->sk_canvas()->save();
-      canvas->sk_canvas()->translate(dx, dy);
-      canvas->sk_canvas()->drawPath(glyph, flags);
-      canvas->sk_canvas()->restore();
-    };
-
-    // A soft glow-shadow under the tubes.
-    flags.setColor(SkColorSetARGB(0x60, 0x12, 0x0E, 0x26));
-    flags.setLooper(gfx::CreateShadowDrawLooper({gfx::ShadowValue(
-        gfx::Vector2d(0, 5), 14, SkColorSetA(SK_ColorBLACK, 120))}));
-    stroke(kTube, 0, 0);
-    flags.setLooper(nullptr);
-
-    // The underside, a shade darker, peeks below the body.
-    const float cx = kIconBox / 2.f, cy = kIconBox / 2.f;
-    const float angle = std::numbers::pi_v<float> / 4 + sway;
-    const SkPoint axis[] = {
-        {cx - 48 * std::cos(angle), cy - 48 * std::sin(angle)},
-        {cx + 48 * std::cos(angle), cy + 48 * std::sin(angle)}};
-    const SkColor4f under[] = {Rgba(SkColorSetRGB(0x8E, 0x2E, 0x6A), 0.95f),
-                               Rgba(SkColorSetRGB(0x4E, 0x2A, 0x9C), 0.95f),
-                               Rgba(SkColorSetRGB(0x1C, 0x48, 0x9E), 0.95f)};
     flags.setColor(SK_ColorBLACK);
-    flags.setShader(cc::PaintShader::MakeLinearGradient(axis, under, nullptr, 3,
-                                                        SkTileMode::kClamp));
-    stroke(kTube, 0, 1.2f);
 
-    // The frosted body: pink through violet and blue to a pale cyan.
-    const SkColor4f body[] = {Rgba(SkColorSetRGB(0xFF, 0x7A, 0xC0), 0.86f),
-                              Rgba(SkColorSetRGB(0xB4, 0x6E, 0xF8), 0.86f),
-                              Rgba(SkColorSetRGB(0x5C, 0x8E, 0xFF), 0.86f),
-                              Rgba(SkColorSetRGB(0x7F, 0xD8, 0xFF), 0.86f)};
-    flags.setShader(cc::PaintShader::MakeLinearGradient(axis, body, nullptr, 4,
-                                                        SkTileMode::kClamp));
-    stroke(kTube - 1, 0, 0);
+    // Bands from the rim inward, each replacing the one under it, so every
+    // pixel takes the glass colour of its distance from the tube's axis.
+    canvas->SaveLayerAlpha(0xFF);
+    flags.setBlendMode(SkBlendMode::kSrc);
+    constexpr int kBands = 12;
+    for (int band = 0; band < kBands; ++band) {
+      const float outer = 1.f - static_cast<float>(band) / kBands;
+      const float across = 1.f - (band + 0.5f) / kBands;
+      // How squarely the surface faces the viewer, and the rim light it gets.
+      const float facing = std::sqrt(1.f - across * across);
+      const float rim = std::pow(1.f - facing, 1.6f);
+      const float whiten = 0.08f + rim * 0.42f;
+      // WebGL draws each glass tube's back and front faces, so the light
+      // passes through two layers of the shader's alpha.
+      const float layer = 0.9f * (0.30f + rim * 0.52f);
+      const float alpha = 1.f - (1.f - layer) * (1.f - layer);
+      std::array<SkColor4f, kPalette.size()> colors;
+      std::ranges::transform(kPalette, colors.begin(), [&](SkColor color) {
+        const SkColor4f base = SkColor4f::FromColor(color);
+        return SkColor4f{base.fR + (0.98f - base.fR) * whiten,
+                         base.fG + (0.985f - base.fG) * whiten,
+                         base.fB + (1.f - base.fB) * whiten, alpha};
+      });
+      flags.setShader(cc::PaintShader::MakeLinearGradient(
+          axis, colors.data(), nullptr, colors.size(), SkTileMode::kClamp));
+      flags.setStrokeWidth(kTube * outer);
+      canvas->sk_canvas()->drawPath(glyph, flags);
+    }
+    canvas->Restore();
     flags.setShader(nullptr);
+    flags.setBlendMode(SkBlendMode::kSrcOver);
 
-    // Light from the top left: a broad sheen, then a thin bright line.
-    const float lx = -0.5f + 0.4f * std::cos(turn);
-    flags.setColor(SkColorSetA(SK_ColorWHITE, 0x66));
-    stroke(kTube * 0.45f, lx, -1.4f);
-    flags.setColor(SkColorSetA(SK_ColorWHITE, 0xB0));
-    stroke(kTube * 0.16f, lx - 0.3f, -2.1f);
+    // The glint, a thin bright line on the side toward the light.
+    flags.setColor(SkColorSetA(SK_ColorWHITE, 0x70));
+    flags.setStrokeWidth(kTube * 0.18f);
+    canvas->sk_canvas()->save();
+    canvas->sk_canvas()->translate(-kTube * 0.16f, -kTube * 0.22f);
+    canvas->sk_canvas()->drawPath(glyph, flags);
+    canvas->sk_canvas()->restore();
   }
 
   // views::AnimationDelegateViews:
