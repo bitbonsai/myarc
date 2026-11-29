@@ -750,6 +750,7 @@ source_set("little_arc") {
     ":bridge",
     ":browser_workspace_adapter",
     ":little_arc_prefs",
+    ":settings_window",
     ":sidebar_view",
     ":spaces_index",
     ":test_buildflags",
