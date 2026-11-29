@@ -4,13 +4,13 @@
 #include <memory>
 #include <numbers>
 
-#include "base/memory/raw_ref.h"
 #include "base/scoped_observation.h"
 #include "base/time/time.h"
 #include "cc/paint/paint_flags.h"
 #include "cc/paint/paint_shader.h"
 #include "third_party/skia/include/core/SkColor.h"
-#include "third_party/skia/include/core/SkRRect.h"
+#include "third_party/skia/include/core/SkPath.h"
+#include "third_party/skia/include/core/SkPathBuilder.h"
 #include "ui/accessibility/ax_enums.mojom.h"
 #include "ui/base/metadata/metadata_header_macros.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
@@ -20,10 +20,6 @@
 #include "ui/gfx/animation/linear_animation.h"
 #include "ui/gfx/canvas.h"
 #include "ui/gfx/font.h"
-#include "ui/gfx/geometry/rect_f.h"
-#include "ui/gfx/geometry/rrect_f.h"
-#include "ui/gfx/paint_vector_icon.h"
-#include "ui/gfx/scoped_canvas.h"
 #include "ui/gfx/shadow_value.h"
 #include "ui/gfx/skia_paint_util.h"
 #include "ui/gfx/vector_icon_types.h"
@@ -39,11 +35,10 @@
 namespace myarc {
 namespace {
 
-constexpr int kTileSize = 64;
-constexpr int kTilePadding = 18;  // Room for the shadow and the float.
-constexpr float kTileRadius = 17;
-constexpr int kGlyphSize = 34;
-// One slow breath: the light drifts round the tile and the tile floats.
+// The icon's box, with room around the glyph for its shadow and the float.
+constexpr int kIconBox = 112;
+constexpr float kTube = 9.5f;  // The tubes' thickness.
+// One slow breath: the light drifts along the tubes and the icon floats.
 constexpr base::TimeDelta kAmbientCycle = base::Seconds(7);
 
 SkColor4f Rgba(SkColor color, float alpha) {
@@ -52,18 +47,34 @@ SkColor4f Rgba(SkColor color, float alpha) {
   return result;
 }
 
-// A frosted glass tile lit from the top left, in the RSS logo's pink to blue,
-// with the incognito glyph on it. Without Reduce Motion its light drifts and
-// it floats a pixel or two.
-class PrivateTile final : public views::View,
+// The incognito hat and glasses as one path in a 96 unit box: the crown, the
+// brim, two lenses and the bridge between them.
+SkPath GlyphPath(float x, float y) {
+  return SkPathBuilder()
+      .moveTo(x + 29, y + 41)
+      .lineTo(x + 35, y + 21)
+      .quadTo(x + 48, y + 16, x + 61, y + 21)
+      .lineTo(x + 67, y + 41)
+      .moveTo(x + 16, y + 44)
+      .lineTo(x + 80, y + 44)
+      .addCircle({x + 31, y + 66}, 11.5f)
+      .addCircle({x + 65, y + 66}, 11.5f)
+      .moveTo(x + 43, y + 65)
+      .quadTo(x + 48, y + 60, x + 53, y + 65)
+      .detach();
+}
+
+// The glyph drawn as frosted glass tubes in the RSS logo's palette: a soft
+// shadow, a darker underside, the pink to blue body, then a broad highlight
+// and a thin specular line along the tops. Without Reduce Motion the light
+// sways and the icon floats a pixel or two.
+class PrivateIcon final : public views::View,
                           public views::AnimationDelegateViews {
-  METADATA_HEADER(PrivateTile, views::View)
+  METADATA_HEADER(PrivateIcon, views::View)
 
  public:
-  explicit PrivateTile(const gfx::VectorIcon& icon)
-      : views::AnimationDelegateViews(this), icon_(icon) {
-    SetPreferredSize(
-        gfx::Size(kTileSize + 2 * kTilePadding, kTileSize + 2 * kTilePadding));
+  PrivateIcon() : views::AnimationDelegateViews(this) {
+    SetPreferredSize(gfx::Size(kIconBox, kIconBox));
     GetViewAccessibility().SetIsIgnored(true);
     if (!gfx::Animation::PrefersReducedMotion()) {
       ambient_.Start();
@@ -73,92 +84,62 @@ class PrivateTile final : public views::View,
   // views::View:
   void OnPaint(gfx::Canvas* canvas) override {
     const double turn = ambient_.GetCurrentValue() * 2 * std::numbers::pi;
-    const float bob = ambient_.is_animating() ? 1.5f * std::sin(turn) : 0;
-    const gfx::RectF tile(kTilePadding, kTilePadding + bob, kTileSize,
-                          kTileSize);
-    const SkRRect rrect(gfx::RRectF(tile, kTileRadius));
+    const bool moving = ambient_.is_animating();
+    const float bob = moving ? 1.5f * std::sin(turn) : 0;
+    const float sway = moving ? 0.35f * std::sin(turn) : 0;
+    const float x = (kIconBox - 96) / 2.f;
+    const float y = (kIconBox - 96) / 2.f - 2 + bob;
+    const SkPath glyph = GlyphPath(x, y);
     cc::PaintFlags flags;
     flags.setAntiAlias(true);
+    flags.setStyle(cc::PaintFlags::kStroke_Style);
+    flags.setStrokeCap(cc::PaintFlags::kRound_Cap);
+    flags.setStrokeJoin(cc::PaintFlags::kRound_Join);
+    const auto stroke = [&](float width, float dx, float dy) {
+      flags.setStrokeWidth(width);
+      canvas->sk_canvas()->save();
+      canvas->sk_canvas()->translate(dx, dy);
+      canvas->sk_canvas()->drawPath(glyph, flags);
+      canvas->sk_canvas()->restore();
+    };
 
-    // A soft shadow under the tile and a tighter contact one.
-    flags.setColor(SkColorSetRGB(0x2A, 0x24, 0x48));
-    flags.setLooper(gfx::CreateShadowDrawLooper(
-        {gfx::ShadowValue(gfx::Vector2d(0, 7), 22,
-                          SkColorSetA(SK_ColorBLACK, 110)),
-         gfx::ShadowValue(gfx::Vector2d(0, 1), 3,
-                          SkColorSetA(SK_ColorBLACK, 70))}));
-    canvas->sk_canvas()->drawRRect(rrect, flags);
+    // A soft glow-shadow under the tubes.
+    flags.setColor(SkColorSetARGB(0x60, 0x12, 0x0E, 0x26));
+    flags.setLooper(gfx::CreateShadowDrawLooper({gfx::ShadowValue(
+        gfx::Vector2d(0, 5), 14, SkColorSetA(SK_ColorBLACK, 120))}));
+    stroke(kTube, 0, 0);
     flags.setLooper(nullptr);
 
-    gfx::ScopedCanvas scoped(canvas);
-    canvas->sk_canvas()->clipRRect(rrect, true);
-    // Shaders carry their own alpha; the paint's alpha would scale it.
-    flags.setColor(SK_ColorBLACK);
-
-    // Frosted base: pink through violet to blue, its axis swaying a little.
-    const float sway = 0.35f * std::sin(turn);
-    const float cx = tile.CenterPoint().x(), cy = tile.CenterPoint().y();
-    const float reach = kTileSize * 0.7f;
+    // The underside, a shade darker, peeks below the body.
+    const float cx = kIconBox / 2.f, cy = kIconBox / 2.f;
     const float angle = std::numbers::pi_v<float> / 4 + sway;
     const SkPoint axis[] = {
-        {cx - reach * std::cos(angle), cy - reach * std::sin(angle)},
-        {cx + reach * std::cos(angle), cy + reach * std::sin(angle)}};
-    const SkColor4f base[] = {Rgba(SkColorSetRGB(0xFF, 0x6B, 0xB5), 0.88f),
-                              Rgba(SkColorSetRGB(0xA8, 0x5E, 0xF7), 0.88f),
-                              Rgba(SkColorSetRGB(0x3A, 0x86, 0xFF), 0.88f)};
-    flags.setShader(cc::PaintShader::MakeLinearGradient(axis, base, nullptr, 3,
-                                                        SkTileMode::kClamp));
-    canvas->sk_canvas()->drawRect(gfx::RectFToSkRect(tile), flags);
-
-    // Frost: a pale wash, then the key light wandering near the top left.
-    flags.setShader(nullptr);
-    flags.setColor(SkColorSetA(SK_ColorWHITE, 0x1C));
-    canvas->sk_canvas()->drawRect(gfx::RectFToSkRect(tile), flags);
+        {cx - 48 * std::cos(angle), cy - 48 * std::sin(angle)},
+        {cx + 48 * std::cos(angle), cy + 48 * std::sin(angle)}};
+    const SkColor4f under[] = {Rgba(SkColorSetRGB(0x8E, 0x2E, 0x6A), 0.95f),
+                               Rgba(SkColorSetRGB(0x4E, 0x2A, 0x9C), 0.95f),
+                               Rgba(SkColorSetRGB(0x1C, 0x48, 0x9E), 0.95f)};
     flags.setColor(SK_ColorBLACK);
-    const SkColor4f light[] = {{1, 1, 1, 0.55f}, {1, 1, 1, 0}};
-    flags.setShader(cc::PaintShader::MakeRadialGradient(
-        SkPoint::Make(tile.x() + kTileSize * (0.30f + 0.12f * std::cos(turn)),
-                      tile.y() + kTileSize * (0.16f + 0.06f * std::sin(turn))),
-        kTileSize * 0.72f, light, nullptr, 2, SkTileMode::kClamp));
-    canvas->sk_canvas()->drawRect(gfx::RectFToSkRect(tile), flags);
+    flags.setShader(cc::PaintShader::MakeLinearGradient(axis, under, nullptr, 3,
+                                                        SkTileMode::kClamp));
+    stroke(kTube, 0, 1.2f);
 
-    // Glass depth: a sheen over the top half and shade along the bottom.
-    const SkPoint sheen[] = {{0, tile.y()}, {0, tile.y() + kTileSize / 2.f}};
-    const SkColor4f sheen_colors[] = {{1, 1, 1, 0.22f}, {1, 1, 1, 0}};
-    flags.setShader(cc::PaintShader::MakeLinearGradient(
-        sheen, sheen_colors, nullptr, 2, SkTileMode::kClamp));
-    canvas->sk_canvas()->drawRect(gfx::RectFToSkRect(tile), flags);
-    const SkPoint shade[] = {{0, tile.y() + kTileSize * 0.55f},
-                             {0, tile.bottom()}};
-    const SkColor4f shade_colors[] = {{0, 0, 0, 0}, {0, 0, 0, 0.22f}};
-    flags.setShader(cc::PaintShader::MakeLinearGradient(
-        shade, shade_colors, nullptr, 2, SkTileMode::kClamp));
-    canvas->sk_canvas()->drawRect(gfx::RectFToSkRect(tile), flags);
+    // The frosted body: pink through violet and blue to a pale cyan.
+    const SkColor4f body[] = {Rgba(SkColorSetRGB(0xFF, 0x7A, 0xC0), 0.86f),
+                              Rgba(SkColorSetRGB(0xB4, 0x6E, 0xF8), 0.86f),
+                              Rgba(SkColorSetRGB(0x5C, 0x8E, 0xFF), 0.86f),
+                              Rgba(SkColorSetRGB(0x7F, 0xD8, 0xFF), 0.86f)};
+    flags.setShader(cc::PaintShader::MakeLinearGradient(axis, body, nullptr, 4,
+                                                        SkTileMode::kClamp));
+    stroke(kTube - 1, 0, 0);
     flags.setShader(nullptr);
 
-    // The glass's edge catches the light along the top.
-    gfx::RectF edge = tile;
-    edge.Inset(0.5f);
-    const SkPoint rim[] = {{0, tile.y()}, {0, tile.bottom()}};
-    const SkColor4f rim_colors[] = {{1, 1, 1, 0.55f}, {1, 1, 1, 0.12f}};
-    flags.setShader(cc::PaintShader::MakeLinearGradient(
-        rim, rim_colors, nullptr, 2, SkTileMode::kClamp));
-    flags.setStyle(cc::PaintFlags::kStroke_Style);
-    flags.setStrokeWidth(1);
-    canvas->sk_canvas()->drawRRect(
-        SkRRect(gfx::RRectF(edge, kTileRadius - 0.5f)), flags);
-
-    // The glyph, white, lifted off the glass by a faint drop.
-    const int glyph_x = std::round(cx - kGlyphSize / 2.f);
-    const int glyph_y = std::round(cy - kGlyphSize / 2.f);
-    {
-      gfx::ScopedCanvas drop(canvas);
-      canvas->Translate(gfx::Vector2d(glyph_x, glyph_y + 1));
-      gfx::PaintVectorIcon(canvas, *icon_, kGlyphSize,
-                           SkColorSetA(SK_ColorBLACK, 0x45));
-    }
-    canvas->Translate(gfx::Vector2d(glyph_x, glyph_y));
-    gfx::PaintVectorIcon(canvas, *icon_, kGlyphSize, SK_ColorWHITE);
+    // Light from the top left: a broad sheen, then a thin bright line.
+    const float lx = -0.5f + 0.4f * std::cos(turn);
+    flags.setColor(SkColorSetA(SK_ColorWHITE, 0x66));
+    stroke(kTube * 0.45f, lx, -1.4f);
+    flags.setColor(SkColorSetA(SK_ColorWHITE, 0xB0));
+    stroke(kTube * 0.16f, lx - 0.3f, -2.1f);
   }
 
   // views::AnimationDelegateViews:
@@ -172,12 +153,11 @@ class PrivateTile final : public views::View,
   }
 
  private:
-  const raw_ref<const gfx::VectorIcon> icon_;
   gfx::LinearAnimation ambient_{kAmbientCycle,
                                 gfx::LinearAnimation::kDefaultFrameRate, this};
 };
 
-BEGIN_METADATA(PrivateTile)
+BEGIN_METADATA(PrivateIcon)
 END_METADATA
 
 class PrivateCanvas final : public views::View, public views::ViewObserver {
@@ -194,15 +174,15 @@ class PrivateCanvas final : public views::View, public views::ViewObserver {
         views::BoxLayout::MainAxisAlignment::kCenter);
     layout->set_cross_axis_alignment(
         views::BoxLayout::CrossAxisAlignment::kCenter);
-    AddChildView(std::make_unique<PrivateTile>(icon));
+    AddChildView(std::make_unique<PrivateIcon>());
     auto* heading =
         AddChildView(std::make_unique<views::Label>(u"Browsing privately"));
     heading->SetSubpixelRenderingEnabled(false);
     heading->SetFontList(
-        heading->font_list().DeriveWithSizeDelta(5).DeriveWithWeight(
+        heading->font_list().DeriveWithSizeDelta(13).DeriveWithWeight(
             gfx::Font::Weight::SEMIBOLD));
     heading->SetEnabledColor(ui::kColorSysOnSurface);
-    heading->SetProperty(views::kMarginsKey, gfx::Insets::TLBR(6, 0, 8, 0));
+    heading->SetProperty(views::kMarginsKey, gfx::Insets::TLBR(10, 0, 12, 0));
     heading->GetViewAccessibility().SetRole(ax::mojom::Role::kHeading);
     auto* note = AddChildView(std::make_unique<views::Label>(
         u"Nothing you visit here is saved to your history, cookies, or Spaces "
@@ -211,7 +191,9 @@ class PrivateCanvas final : public views::View, public views::ViewObserver {
     note->SetEnabledColor(ui::kColorSysOnSurfaceSubtle);
     note->SetMultiLine(true);
     note->SetHorizontalAlignment(gfx::ALIGN_CENTER);
-    note->SetMaximumWidth(360);
+    note->SetFontList(note->font_list().DeriveWithSizeDelta(4));
+    note->SetMaximumWidth(520);
+    note->SetLineHeight(24);
     observation_.Observe(&card);
   }
 

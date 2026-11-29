@@ -11,10 +11,11 @@ class View;
 
 namespace myarc {
 
-// With `show`, a private window's empty page card shows `icon` on a lit
-// frosted tile, with a heading and a short note, centered over it; without,
-// they go. They follow the card's bounds and take no events. The tile's
-// ambient light only moves without Reduce Motion.
+// With `show`, a private window's empty page card shows an incognito glyph
+// drawn as lit glass tubes, a heading and a short note, centered over it;
+// without, they go. They follow the card's bounds and take no events. The
+// glyph's ambient light only moves without Reduce Motion. The glyph is
+// drawn here, so `icon` is currently unused.
 void UpdatePrivateCanvas(views::View& card,
                          bool show,
                          const gfx::VectorIcon& icon);
