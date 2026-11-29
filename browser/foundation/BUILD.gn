@@ -633,6 +633,19 @@ action("welcome_mark") {
   ]
 }
 
+# The page the private window's empty state hosts to draw its incognito glyph
+# with the RSS logo's WebGL glass renderer, as bytes in a generated header.
+action("private_glyph_page") {
+  script = "embed_bytes.py"
+  inputs = [ "resources/private_glyph.html" ]
+  outputs = [ "$target_gen_dir/private_glyph_page.h" ]
+  args = [
+    rebase_path(inputs[0], root_build_dir),
+    rebase_path(outputs[0], root_build_dir),
+    "PrivateGlyphHtml",
+  ]
+}
+
 # The welcome's sound, a copy of design/brand/sounds/welcome.m4a, and its 3D
 # ribbon video, from tools/render_welcome_ribbon.mjs, in the framework's
 # resources. The bundle copy keeps symlinks, so the sound is a real copy.
@@ -862,9 +875,11 @@ source_set("sidebar_view") {
     ":bridge",
     ":glass",
     ":local_page_marker",
+    ":private_glyph_page",
     "//base:i18n",
     "//cc/paint",
     "//components/vector_icons",
+    "//content/public/browser",
     "//skia",
     "//ui/accessibility",
     "//ui/base/clipboard",
@@ -876,6 +891,7 @@ source_set("sidebar_view") {
     "//ui/gfx/animation",
     "//ui/gfx/geometry",
     "//ui/snapshot",
+    "//ui/views/controls/webview",
     "//url",
   ]
 }

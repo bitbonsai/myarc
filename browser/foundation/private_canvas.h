@@ -11,11 +11,13 @@ class View;
 
 namespace myarc {
 
-// With `show`, a private window's empty page card shows an incognito glyph
-// drawn as clear glass tubes, a heading and a short note, centered over it;
-// without, they go. They follow the card's bounds and take no events. The
-// glyph's ambient light only moves without Reduce Motion. The glyph is
-// drawn here, so `icon` is currently unused.
+// With `show`, a private window's empty page card shows an incognito glyph,
+// a heading and a short note, centered over it; without, they go. They
+// follow the card's bounds. The glyph is the RSS logo's glass tubes, drawn by
+// the same WebGL renderer in a small transparent page; it only turns without
+// Reduce Motion. The card must be a views::WebView, which supplies the
+// Profile for that page. The glyph is not a vector icon, so `icon` is
+// currently unused.
 void UpdatePrivateCanvas(views::View& card,
                          bool show,
                          const gfx::VectorIcon& icon);
