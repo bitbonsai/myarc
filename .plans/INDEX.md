@@ -10,6 +10,7 @@ Tracker for active work. Release evidence lives in docs/SCORECARD.md; ranked blo
 ## Planned
 
 - [CLI gaps that push agents to agent-browser](2026-11-29-cli-test-gaps.md): reach outside the Agent Space, `hover`, test-build `eval` and pre-approved test profiles.
+- [CLI parity with agent-browser](2026-11-29-cli-parity.md): Phase 1 (`hover`, `dblclick`, `focus`, `scroll_into_view`) landed in `crates/control` and the CLI; test-build Space scoping, `eval` and the P1 journeys follow, with the Chromium actor wiring as the next PR.
 - [Undo close with Cmd+Z](2026-11-29-undo-close.md): a 5 second toast after closing a tab or pane, Cmd+Z reopens it only while the toast shows, and panes go back into their splits.
 - [Split View controls, icons, and drag-to-split](2026-11-29-split-view-controls-and-drag.md): Arc-parity header icons, active-only visibility, split menu (`Move Left`/`Move Right`/`Separate Tab from Split`/`Convert to Vertical Split View`), and drag-to-split in sidebar + viewport edges.
 - Performance and accessibility budgets: VoiceOver review, onboarding reveal 60 Hz frame trace and upstream memory baseline ([ONBOARDING.md](../docs/ONBOARDING.md), [SCORECARD.md](../docs/SCORECARD.md)).

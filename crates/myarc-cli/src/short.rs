@@ -35,6 +35,18 @@ pub enum Short {
     Click {
         element: String,
     },
+    DoubleClick {
+        element: String,
+    },
+    Hover {
+        element: String,
+    },
+    Focus {
+        element: String,
+    },
+    ScrollIntoView {
+        element: String,
+    },
     Fill {
         element: String,
         text: String,
@@ -89,6 +101,16 @@ pub fn parse(positional: &[&str]) -> Option<Result<Short, String>> {
         ("snapshot", _) => Err(String::from("snapshot takes only -i")),
         ("click", [element]) => parse_ref(element).map(|element| Short::Click { element }),
         ("click", _) => Err(String::from("click takes one ref, such as @e4")),
+        ("dblclick", [element]) => parse_ref(element).map(|element| Short::DoubleClick { element }),
+        ("dblclick", _) => Err(String::from("dblclick takes one ref, such as @e4")),
+        ("hover", [element]) => parse_ref(element).map(|element| Short::Hover { element }),
+        ("hover", _) => Err(String::from("hover takes one ref, such as @e4")),
+        ("focus", [element]) => parse_ref(element).map(|element| Short::Focus { element }),
+        ("focus", _) => Err(String::from("focus takes one ref, such as @e4")),
+        ("scrollintoview", [element]) => {
+            parse_ref(element).map(|element| Short::ScrollIntoView { element })
+        }
+        ("scrollintoview", _) => Err(String::from("scrollintoview takes one ref, such as @e4")),
         ("fill", [element, value]) => parse_ref(element).map(|element| Short::Fill {
             element,
             text: text(value),
@@ -681,6 +703,10 @@ pub fn request(
         Short::Open { url } => Ok((String::from("tab.open"), json!({ "url": url }))),
         Short::Snapshot { .. } => on_tab("page.snapshot"),
         Short::Click { element } => act("page.click", Some(element)),
+        Short::DoubleClick { element } => act("page.dblclick", Some(element)),
+        Short::Hover { element } => act("page.hover", Some(element)),
+        Short::Focus { element } => act("page.focus", Some(element)),
+        Short::ScrollIntoView { element } => act("page.scroll_into_view", Some(element)),
         Short::Fill { element, text } => act("page.fill", Some(element)).map(|(c, mut p)| {
             p["text"] = json!(text);
             (c, p)
@@ -717,6 +743,10 @@ pub fn request(
 fn label(short: &Short) -> String {
     match short {
         Short::Click { element } => format!("click {element}"),
+        Short::DoubleClick { element } => format!("dblclick {element}"),
+        Short::Hover { element } => format!("hover {element}"),
+        Short::Focus { element } => format!("focus {element}"),
+        Short::ScrollIntoView { element } => format!("scrollintoview {element}"),
         Short::Fill { element, .. } => format!("fill {element}"),
         Short::Select { element, .. } => format!("select {element}"),
         Short::Press {
@@ -1094,6 +1124,31 @@ footer
                 element: String::from("e4")
             }))
         );
+        assert_eq!(
+            parse(&["hover", "@e2"]),
+            Some(Ok(Short::Hover {
+                element: String::from("e2")
+            }))
+        );
+        assert_eq!(
+            parse(&["dblclick", "e4"]),
+            Some(Ok(Short::DoubleClick {
+                element: String::from("e4")
+            }))
+        );
+        assert_eq!(
+            parse(&["focus", "@e1"]),
+            Some(Ok(Short::Focus {
+                element: String::from("e1")
+            }))
+        );
+        assert_eq!(
+            parse(&["scrollintoview", "@e4"]),
+            Some(Ok(Short::ScrollIntoView {
+                element: String::from("e4")
+            }))
+        );
+        assert!(matches!(parse(&["hover"]), Some(Err(_))));
         assert_eq!(
             parse(&["press", "Enter", "e1"]),
             Some(Ok(Short::Press {
