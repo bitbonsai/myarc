@@ -42,7 +42,9 @@
 #   ACTIVATE=<item ID> opens that seeded row once the workspace loads, via
 #   --myarc-capture-activate; pair it with URL=none.
 #   AGENT_SPACE=1 creates the agent Space via --myarc-test-agent-space, and
-#   AGENT_SPACE=select also shows it. Needs a build with myarc_test_hooks.
+#   AGENT_SPACE=select also shows it. Needs a build with myarc_test_hooks, and
+#   acts only in the Agent Profile's window, which the first `myarc open`
+#   opens.
 #   LITTLE_ARC=open opens a Little Arc with Cmd+Opt+N's command via
 #   --myarc-capture-little-arc; LITTLE_ARC=move:<ms> instead presses Cmd+O in
 #   every open Little Arc <ms> after launch, moving its page into a Space.

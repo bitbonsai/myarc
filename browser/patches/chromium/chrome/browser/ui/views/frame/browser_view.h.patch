@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
-index 750e46c97b64dccccf4268e912df5dbdb6516b3c..f6a9a328401bd90650e4194a19f12178fc7e4f36 100644
+index 750e46c97b64dccccf4268e912df5dbdb6516b3c..67a2a34a90c14db9f391d00902762b18e61bb347 100644
 --- a/chrome/browser/ui/views/frame/browser_view.h
 +++ b/chrome/browser/ui/views/frame/browser_view.h
 @@ -8,11 +8,13 @@
@@ -144,7 +144,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..f6a9a328401bd90650e4194a19f12178
    base::WeakPtr<BrowserView> GetAsWeakPtr() {
      return weak_ptr_factory_.GetWeakPtr();
    }
-@@ -1253,12 +1331,315 @@ class BrowserView : public BrowserWindow,
+@@ -1253,12 +1331,320 @@ class BrowserView : public BrowserWindow,
  
    // Anchor point for help bubbles and other dialogs that want to reliably
    // anchor outside the content area of the window.
@@ -210,6 +210,11 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..f6a9a328401bd90650e4194a19f12178
 +  // is ready and orders this window out without closing it. Blocked in full
 +  // screen.
 +  void SwapToMyarcProfile(Profile& profile, uint64_t space);
++  // myarc::AgentWindowOpener: the Agent Profile's window in `from`'s group,
++  // opened ordered out when there is none.
++  static BrowserWindowInterface* OpenMyarcAgentWindow(
++      BrowserWindowInterface& from,
++      Profile& agent);
 +  // Each swap request gets its group's next `generation`. One that isn't the
 +  // group's latest when it gets to act drops out, so a slow Profile load
 +  // can't undo a later swap.
@@ -460,7 +465,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..f6a9a328401bd90650e4194a19f12178
  
    // A mapping between accelerators and command IDs.
    std::map<ui::Accelerator, int> accelerator_table_;
-@@ -1411,6 +1792,7 @@ class BrowserView : public BrowserWindow,
+@@ -1411,6 +1797,7 @@ class BrowserView : public BrowserWindow,
    base::EnumSet<TabStripAndWebAppViewsReparentedState>
        tab_strip_web_apps_reparented_state_;
  

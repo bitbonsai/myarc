@@ -1578,6 +1578,62 @@ fn a_profile_keeps_one_agent_space() {
 }
 
 #[test]
+fn ensure_agent_workspace_takes_the_untouched_default_space() {
+    let mut workspace = Workspace::default();
+    let agent = workspace.ensure_agent_workspace(P1).unwrap();
+    assert_eq!(agent, S1);
+    let spaces = workspace.snapshot().spaces;
+    assert_eq!(spaces.len(), 1);
+    assert_eq!(spaces[0].name, AGENT_SPACE_NAME);
+    assert_eq!(
+        spaces[0].icon,
+        Some(SpaceIcon::Named(AGENT_SPACE_ICON.into()))
+    );
+    assert!(spaces[0].agent);
+    let before = workspace.snapshot();
+    assert_eq!(workspace.ensure_agent_workspace(P1), Ok(S1));
+    assert_eq!(workspace.snapshot(), before);
+
+    // A used workspace gets a new Space, as with ensure_agent_space.
+    let mut used = Workspace::default();
+    used.add_temporary_item(S1).unwrap();
+    let agent = used.ensure_agent_workspace(P1).unwrap();
+    assert_ne!(agent, S1);
+    assert_eq!(used.agent_space_of(P1), Some(agent));
+}
+
+#[test]
+fn release_agent_spaces_keeps_the_space_and_its_tabs() {
+    let mut workspace = Workspace::default();
+    let agent = workspace.ensure_agent_space(P1).unwrap();
+    let tab = workspace.add_temporary_item(agent).unwrap();
+    let robots = workspace.create_space(P1, "Robots").unwrap();
+    let mut snapshot = workspace.snapshot();
+    for space in &mut snapshot.spaces {
+        if space.id == robots {
+            space.agent = true;
+            space.icon = Some(SpaceIcon::Named("rocket".into()));
+        } else if space.id == agent {
+            space.agent = false;
+        }
+    }
+    // Two files' worth: the bot-icon Space and a renamed, restyled one.
+    let mut renamed = Workspace::from_snapshot(snapshot).unwrap();
+    assert!(renamed.release_agent_spaces());
+    let space = agent_space(&renamed, robots);
+    assert!(!space.agent);
+    assert_eq!(space.icon, Some(SpaceIcon::Named("rocket".into())));
+
+    assert!(workspace.release_agent_spaces());
+    assert_eq!(workspace.agent_space_of(P1), None);
+    let space = agent_space(&workspace, agent);
+    assert_eq!(space.name, AGENT_SPACE_NAME);
+    assert_eq!(space.icon, None);
+    assert!(workspace.snapshot().items.iter().any(|item| item.id == tab));
+    assert!(!workspace.release_agent_spaces());
+}
+
+#[test]
 fn agent_space_does_not_count_as_an_untouched_default() {
     let mut snapshot = Workspace::default().snapshot();
     snapshot.spaces[0].agent = true;

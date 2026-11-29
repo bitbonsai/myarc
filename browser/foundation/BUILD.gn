@@ -202,6 +202,7 @@ source_set("workspace_service") {
     "//base",
   ]
   deps = [
+    ":agent_profile",
     ":onboarding_prefs",
     ":spaces_index",
     "//chrome/browser:browser_process",
@@ -390,6 +391,7 @@ source_set("arc_import") {
     "//ui/gfx",
   ]
   deps = [
+    ":agent_profile",
     ":glass",
     ":test_buildflags",
     ":workspace_service",
@@ -407,6 +409,13 @@ source_set("arc_import") {
     "//ui/color",
     "//ui/shell_dialogs",
     "//ui/views",
+  ]
+}
+
+source_set("agent_profile") {
+  sources = [
+    "agent_profile.cc",
+    "agent_profile.h",
   ]
 }
 
@@ -456,6 +465,7 @@ source_set("browser_workspace_adapter") {
     "//url",
   ]
   deps = [
+    ":agent_profile",
     ":arc_import",
     ":control_prompt",
     ":feeds_service",
@@ -468,11 +478,13 @@ source_set("browser_workspace_adapter") {
     "//chrome/browser/history",
     "//chrome/browser/lifetime",
     "//chrome/browser/profiles:profile",
+    "//chrome/browser/profiles:profile_manager",
     "//chrome/browser/sessions",
     "//chrome/browser/ui/browser_window",
     "//chrome/browser/ui/navigator",
     "//chrome/browser/ui/tabs",
     "//chrome/browser/ui/tabs:tab_strip",
+    "//chrome/common:constants",
     "//chrome/common:mojo_bindings",
     "//components/actor/core:task_id",
     "//components/actor/public/mojom:mojo_bindings",
@@ -747,6 +759,7 @@ source_set("little_arc") {
     "//url",
   ]
   deps = [
+    ":agent_profile",
     ":bridge",
     ":browser_workspace_adapter",
     ":little_arc_prefs",

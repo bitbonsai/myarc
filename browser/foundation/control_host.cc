@@ -29,12 +29,17 @@
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/lifetime/browser_shutdown.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/profiles/profile_attributes_entry.h"
+#include "chrome/browser/profiles/profile_attributes_storage.h"
+#include "chrome/browser/profiles/profile_manager.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
+#include "chrome/common/pref_names.h"
 #include "components/prefs/pref_change_registrar.h"
 #include "components/prefs/pref_service.h"
 #include "content/public/browser/browser_task_traits.h"
 #include "content/public/browser/browser_thread.h"
+#include "myarc/agent_profile.h"
 #include "myarc/browser_workspace_adapter.h"
 #include "myarc/control_prompt.h"
 #include "myarc/test_buildflags.h"
@@ -47,14 +52,6 @@ namespace {
 
 // Epoch of the running host; 0 while stopped.
 uint64_t g_epoch = 0;
-
-// Directory of the Profile the running host is pinned to, empty until the
-// user approves a client or the first request runs. Kept as a path, since
-// the Profile may go away.
-base::FilePath& PinnedProfile() {
-  static base::NoDestructor<base::FilePath> pinned;
-  return *pinned;
-}
 
 // Client names the user allowed in this browser session. Names come from
 // each client's own hello, so this records consent, not identity.
@@ -85,7 +82,6 @@ struct Prompt {
   std::string name;
   std::u16string label;
   std::vector<rust::Box<foundation::ControlReply>> hellos;
-  base::FilePath profile;
   std::unique_ptr<ControlPrompt> view;
   base::OneShotTimer timeout;
 };
@@ -105,50 +101,149 @@ std::u16string ClientLabel(std::string_view name) {
   return label.empty() ? u"An unnamed tool" : label;
 }
 
-// The most recently active normal window that isn't private, of the pinned
-// Profile once there is one. Each Profile has its own workspace and numbers
-// its tabs from 1, so the host stays in the Profile it first used until it
-// stops: a user switching to a window of another Profile mid-task can't move
-// the agent onto that Profile's tabs.
-struct Target {
-  raw_ptr<BrowserWindowInterface> browser = nullptr;
-  raw_ptr<BrowserWorkspaceAdapter> adapter = nullptr;
-  base::FilePath profile;
-  bool other_profile = false;
-};
+// The most recently active window on screen that isn't private: the prompt
+// shows there, and the Agent Profile's window joins its window group.
+BrowserWindowInterface* UserWindow() {
+  BrowserWindowInterface* found = nullptr;
+  GlobalBrowserCollection::GetInstance()->ForEach(
+      [&](BrowserWindowInterface* browser) {
+        if (!browser->GetProfile()->IsOffTheRecord() &&
+            browser->GetWindow()->IsVisible() &&
+            BrowserWorkspaceAdapter::ForBrowser(*browser)) {
+          found = browser;
+        }
+        return found == nullptr;
+      },
+      BrowserCollection::Order::kActivation);
+  return found;
+}
 
-Target FindTarget() {
-  const base::FilePath& pinned = PinnedProfile();
-  Target target;
+// The most recently active window of the Agent Profile, shown or not.
+// Requests run only there, so agents never reach a user Profile's tabs,
+// cookies or logins.
+BrowserWorkspaceAdapter* AgentAdapter() {
+  BrowserWorkspaceAdapter* found = nullptr;
   GlobalBrowserCollection::GetInstance()->ForEach(
       [&](BrowserWindowInterface* browser) {
         Profile* profile = browser->GetProfile();
-        if (profile->IsOffTheRecord()) {
-          return true;
+        if (!profile->IsOffTheRecord() &&
+            IsAgentProfileDir(profile->GetBaseName().AsUTF8Unsafe())) {
+          found = BrowserWorkspaceAdapter::ForBrowser(*browser);
         }
-        if (!pinned.empty() && profile->GetPath() != pinned) {
-          target.other_profile = true;
-          return true;
-        }
-        target.adapter = BrowserWorkspaceAdapter::ForBrowser(*browser);
-        if (target.adapter) {
-          target.browser = browser;
-          target.profile = profile->GetPath();
-        }
-        return target.adapter == nullptr;
+        return found == nullptr;
       },
       BrowserCollection::Order::kActivation);
-  return target;
+  return found;
 }
 
-std::string NoWindowReason(const Target& target) {
-  if (target.other_profile) {
-    return "Browser control stays in the Profile it first used, " +
-           PinnedProfile().BaseName().AsUTF8Unsafe() +
-           ", which has no open window; open a window of that Profile and "
-           "retry";
+constexpr char kNoWindowReason[] =
+    "No myArc window is open; open one and retry";
+constexpr char kNoAgentProfileReason[] =
+    "myArc couldn't open the Agent Profile; retry, or restart myArc";
+// How long requests wait for the Agent Profile's window to get ready.
+constexpr base::TimeDelta kAgentWindowTimeout = base::Seconds(15);
+constexpr base::TimeDelta kAgentWindowPoll = base::Milliseconds(100);
+
+// Requests waiting for the Agent Profile's window, oldest first.
+std::vector<rust::Box<foundation::ControlReply>>& Waiting() {
+  static base::NoDestructor<std::vector<rust::Box<foundation::ControlReply>>>
+      waiting;
+  return *waiting;
+}
+
+// When the wait for the Agent Profile's window began; null while none runs.
+base::TimeTicks g_agent_wait_start;
+
+void AnswerRequest(rust::Box<foundation::ControlReply> reply);
+
+void RefuseWaiting(const std::string& reason) {
+  g_agent_wait_start = base::TimeTicks();
+  for (auto& reply : std::exchange(Waiting(), {})) {
+    foundation::refuse_control_request(*reply, reason);
   }
-  return "No myArc window is open; open one and retry";
+}
+
+// Answers the waiting requests once the Agent Profile's window is ready.
+void PollAgentWindow() {
+  if (g_agent_wait_start.is_null()) {
+    return;
+  }
+  BrowserWorkspaceAdapter* adapter = AgentAdapter();
+  if (adapter && adapter->ready()) {
+    g_agent_wait_start = base::TimeTicks();
+    for (auto& reply : std::exchange(Waiting(), {})) {
+      AnswerRequest(std::move(reply));
+    }
+    return;
+  }
+  if (base::TimeTicks::Now() - g_agent_wait_start > kAgentWindowTimeout) {
+    RefuseWaiting(kNoAgentProfileReason);
+    return;
+  }
+  base::SingleThreadTaskRunner::GetCurrentDefault()->PostDelayedTask(
+      FROM_HERE, base::BindOnce(&PollAgentWindow), kAgentWindowPoll);
+}
+
+// Launch never shows Chromium's Profile picker for the extra Profile, and
+// Profile menus show it by its own name. A value set before stays.
+void PrepareAgentProfile(Profile& agent) {
+  PrefService* local_state = g_browser_process->local_state();
+  if (local_state &&
+      !local_state->HasPrefPath(prefs::kBrowserShowProfilePickerOnStartup)) {
+    local_state->SetBoolean(prefs::kBrowserShowProfilePickerOnStartup, false);
+  }
+  ProfileAttributesEntry* entry = g_browser_process->profile_manager()
+                                      ->GetProfileAttributesStorage()
+                                      .GetProfileAttributesWithPath(
+                                          agent.GetPath());
+  if (entry && entry->GetLocalProfileName() != kAgentProfileName) {
+    entry->SetLocalProfileName(kAgentProfileName, /*is_default_name=*/false);
+  }
+}
+
+void OnAgentProfileLoaded(Profile* agent) {
+  if (g_agent_wait_start.is_null()) {
+    return;
+  }
+  BrowserWindowInterface* user = UserWindow();
+  const AgentWindowOpener open = GetAgentWindowOpener();
+  if (!agent || !open) {
+    RefuseWaiting(kNoAgentProfileReason);
+    return;
+  }
+  if (!user) {
+    RefuseWaiting(kNoWindowReason);
+    return;
+  }
+  PrepareAgentProfile(*agent);
+  if (!open(*user, *agent)) {
+    RefuseWaiting(kNoAgentProfileReason);
+    return;
+  }
+  PollAgentWindow();
+}
+
+// Holds `reply` until the Agent Profile has a ready window, loading the
+// Profile, creating it the first time, and opening its window ordered out.
+void WaitForAgentWindow(rust::Box<foundation::ControlReply> reply) {
+  Waiting().push_back(std::move(reply));
+  if (!g_agent_wait_start.is_null()) {
+    return;
+  }
+  g_agent_wait_start = base::TimeTicks::Now();
+  if (AgentAdapter()) {
+    // The window is there and still getting ready.
+    PollAgentWindow();
+    return;
+  }
+  ProfileManager* manager = g_browser_process->profile_manager();
+  if (!manager) {
+    RefuseWaiting(kNoAgentProfileReason);
+    return;
+  }
+  manager->CreateProfileAsync(
+      manager->user_data_dir().AppendASCII(kAgentProfileDir),
+      base::BindOnce(&OnAgentProfileLoaded));
 }
 
 // Tells every window to redraw its footer and Space title.
@@ -182,9 +277,6 @@ void FinishPrompt(ControlPrompt::Answer answer) {
   prompts.pop_front();
   if (answer == ControlPrompt::Answer::kAllow) {
     Approved().insert(prompt->name);
-    if (PinnedProfile().empty()) {
-      PinnedProfile() = prompt->profile;
-    }
   }
   for (auto& hello : prompt->hellos) {
     switch (answer) {
@@ -230,19 +322,18 @@ void ShowNextPrompt() {
     std::erase_if(prompt.hellos, [](const auto& hello) {
       return !foundation::control_request_live(*hello);
     });
-    const Target target = FindTarget();
+    BrowserWindowInterface* user = UserWindow();
     views::Widget* widget =
-        target.browser ? views::Widget::GetWidgetForNativeWindow(
-                             target.browser->GetWindow()->GetNativeWindow())
-                       : nullptr;
+        user ? views::Widget::GetWidgetForNativeWindow(
+                   user->GetWindow()->GetNativeWindow())
+             : nullptr;
     if (prompt.hellos.empty() || !widget) {
       for (auto& hello : prompt.hellos) {
-        foundation::refuse_control_request(*hello, NoWindowReason(target));
+        foundation::refuse_control_request(*hello, kNoWindowReason);
       }
       prompts.pop_front();
       continue;
     }
-    prompt.profile = target.profile;
     prompt.view = std::make_unique<ControlPrompt>(
         *widget, prompt.label, base::BindOnce(&FinishPrompt));
     // A little after the client's own deadline, which answers it.
@@ -283,8 +374,8 @@ void AnswerHello(rust::Box<foundation::ControlReply> reply) {
   ShowNextPrompt();
 }
 
-// Runs one request on the UI thread against the workspace of the target
-// window, or hands a hello to the approval prompt.
+// Runs one request on the UI thread against the Agent Profile's workspace,
+// or hands a hello to the approval prompt.
 void AnswerRequest(rust::Box<foundation::ControlReply> reply) {
   DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
   if (!foundation::control_request_live(*reply)) {
@@ -294,15 +385,13 @@ void AnswerRequest(rust::Box<foundation::ControlReply> reply) {
     AnswerHello(std::move(reply));
     return;
   }
-  const Target target = FindTarget();
-  if (!target.adapter) {
-    foundation::refuse_control_request(*reply, NoWindowReason(target));
+  BrowserWorkspaceAdapter* adapter = AgentAdapter();
+  if (!adapter || !adapter->ready() || !g_agent_wait_start.is_null()) {
+    // Queued behind earlier requests, so they keep their order.
+    WaitForAgentWindow(std::move(reply));
     return;
   }
-  if (PinnedProfile().empty()) {
-    PinnedProfile() = target.profile;
-  }
-  target.adapter->AnswerControlRequest(std::move(reply));
+  adapter->AnswerControlRequest(std::move(reply));
 }
 
 // Background thread: binds the endpoint, then hands requests and hellos to
@@ -334,7 +423,6 @@ void OnControlPrefChanged() {
   StopControlHost();
   // Turning control off forgets this session's approvals.
   Approved().clear();
-  PinnedProfile().clear();
 }
 
 #if BUILDFLAG(MYARC_TEST_HOOKS)
@@ -409,7 +497,6 @@ void MaybeStartControlHost() {
   if (!g_epoch) {
     return;
   }
-  PinnedProfile().clear();
   ActivityTimer().Start(FROM_HERE, base::Seconds(1),
                         base::BindRepeating(&PollActivity));
   base::ThreadPool::CreateSingleThreadTaskRunner(
@@ -428,6 +515,9 @@ void StopControlHost() {
   foundation::stop_control_host();
   // The stopped host answered every waiting hello already.
   Prompts().clear();
+  // And its requests: nobody waits for them now.
+  Waiting().clear();
+  g_agent_wait_start = base::TimeTicks();
   ActivityTimer().Stop();
   if (!Active().empty()) {
     Active().clear();
@@ -436,8 +526,9 @@ void StopControlHost() {
 }
 
 std::u16string ActiveControlClient(const Profile& profile) {
-  if (Active().empty() || profile.IsOffTheRecord() ||
-      profile.GetPath() != PinnedProfile()) {
+  // Every window's footer lists the agent Space, so every regular window
+  // marks it.
+  if (Active().empty() || profile.IsOffTheRecord()) {
     return {};
   }
   return ClientLabel(Active());

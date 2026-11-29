@@ -64,6 +64,7 @@
 #include "content/public/common/page_type.h"
 #include "content/public/common/url_constants.h"
 #include "myarc/app_activation.h"
+#include "myarc/agent_profile.h"
 #include "myarc/arc_import.h"
 #include "myarc/control_host.h"
 #include "myarc/control_tabs.h"
@@ -1603,7 +1604,10 @@ void BrowserWorkspaceAdapter::Refresh() {
   }
 #if BUILDFLAG(MYARC_TEST_HOOKS)
   const auto* command_line = base::CommandLine::ForCurrentProcess();
+  // Only the Agent Profile has an agent Space; a user Profile's load clears
+  // the mark again.
   if (ready() && !g_agent_space_hook_done &&
+      IsAgentProfileDir(profile_->GetBaseName().AsUTF8Unsafe()) &&
       command_line->HasSwitch(kMyarcTestAgentSpace)) {
     g_agent_space_hook_done = true;
     const bool select =

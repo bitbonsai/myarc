@@ -885,6 +885,12 @@ mod ffi {
         // The agent Space's ID, creating it named "Agent" with the "bot" icon
         // when the Profile has none. Never changes a window's Space.
         fn ensure_agent_space(workspace: &mut Workspace) -> MutationResult;
+        // The same for the dedicated Agent Profile's workspace, whose untouched
+        // default Space becomes the agent Space.
+        fn ensure_agent_workspace(workspace: &mut Workspace) -> MutationResult;
+        // Clears a user Profile's agent mark, keeping the Space and its tabs.
+        // `id` is 1 when anything changed, else 0.
+        fn release_agent_spaces(workspace: &mut Workspace) -> MutationResult;
         // Unset restores the default glyph. `id` is 1 when the icon changed,
         // else 0.
         fn set_space_icon(
@@ -2499,6 +2505,22 @@ pub fn ensure_agent_space(workspace: &mut Workspace) -> ffi::MutationResult {
             .0
             .ensure_agent_space(workspace::DEFAULT_PROFILE_ID),
     )
+}
+
+pub fn ensure_agent_workspace(workspace: &mut Workspace) -> ffi::MutationResult {
+    outcome(
+        workspace
+            .0
+            .ensure_agent_workspace(workspace::DEFAULT_PROFILE_ID),
+    )
+}
+
+pub fn release_agent_spaces(workspace: &mut Workspace) -> ffi::MutationResult {
+    ffi::MutationResult {
+        ok: true,
+        id: u64::from(workspace.0.release_agent_spaces()),
+        error: String::new(),
+    }
 }
 
 pub fn set_space_theme(

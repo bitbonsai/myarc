@@ -24,6 +24,7 @@
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/profiles/profile.h"
 #include "content/public/browser/browser_thread.h"
+#include "myarc/agent_profile.h"
 #include "myarc/onboarding_prefs.h"
 #include "myarc/spaces_index.h"
 #include "url/gurl.h"
@@ -691,6 +692,19 @@ void WorkspaceService::OnLoaded(internal::MetadataResult result) {
   storage_state_ =
       storage_error_.empty() ? StorageState::kReady : StorageState::kLoadError;
   if (storage_state_ == StorageState::kReady) {
+    // Agents work only in the Agent Profile, whose one Space is the agent
+    // Space. A user Profile's agent Space from an older build stays, with its
+    // tabs, as an ordinary Space.
+    if (IsAgentProfileDir(profile_dir_)) {
+      const auto spaces = foundation::export_snapshot(*workspace_).spaces;
+      const bool had_agent = std::ranges::any_of(
+          spaces, [](const auto& space) { return space.agent; });
+      if (foundation::ensure_agent_workspace(*workspace_).ok && !had_agent) {
+        dirty_ = true;
+      }
+    } else if (foundation::release_agent_spaces(*workspace_).id) {
+      dirty_ = true;
+    }
     Save();
     // Brings the index up to date after edits by an older build or by hand.
     UpdateSpacesIndex();

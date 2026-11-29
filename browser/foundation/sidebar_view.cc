@@ -3869,46 +3869,72 @@ void SidebarView::BuildFooter(const gfx::PointF& spaces_offset,
     spaces->AddChildView(std::move(choice));
   }
   // Then other Profiles' Spaces, all in one pill. They aren't numbered.
+  // The Agent Profile's agent Space follows the pill on its own.
   ProfileGroup* group = nullptr;
-  if (show_spaces && !other_spaces_.empty()) {
+  if (show_spaces) {
     std::u16string names;
     size_t profiles = 0;
-    for (size_t index = 0; index < other_spaces_.size(); ++index) {
-      if (index == 0 || other_spaces_[index].profile_dir !=
-                            other_spaces_[index - 1].profile_dir) {
-        names += (profiles++ ? u", " : u"") + other_spaces_[index].profile_name;
+    const OtherSpaceEntry* previous = nullptr;
+    for (const OtherSpaceEntry& other : other_spaces_) {
+      if (other.agent) {
+        continue;
       }
+      if (!previous || other.profile_dir != previous->profile_dir) {
+        names += (profiles++ ? u", " : u"") + other.profile_name;
+      }
+      previous = &other;
     }
-    group = spaces->AddChildView(std::make_unique<ProfileGroup>(
-        footer_tooltip_->GetWeakPtr(),
-        profiles == 1 ? names : u"Other Profiles' Spaces", names));
+    if (profiles) {
+      group = spaces->AddChildView(std::make_unique<ProfileGroup>(
+          footer_tooltip_->GetWeakPtr(),
+          profiles == 1 ? names : u"Other Profiles' Spaces", names));
+    }
   }
-  for (size_t index = 0; group && index < other_spaces_.size(); ++index) {
+  for (size_t index = 0; show_spaces && index < other_spaces_.size();
+       ++index) {
     const OtherSpaceEntry& other = other_spaces_[index];
+    if (!other.agent && !group) {
+      continue;
+    }
     auto choice = IconButton<FooterButton>(
         base::BindRepeating(&Delegate::SwitchToSpaceInProfile,
                             base::Unretained(&delegate_.get()),
                             other.profile_dir, other.space_id),
         nullptr);
-    choice->SetImageModel(
-        views::Button::STATE_NORMAL,
-        SpaceGlyph(false, other.icon, false, GetFills(GetColorProvider()),
-                   other.agent));
+    ui::ImageModel glyph = SpaceGlyph(
+        false, other.icon, false, GetFills(GetColorProvider()), other.agent);
+    if (other.agent && !control_client_.empty()) {
+      glyph = ActiveGlyph(glyph, GetColorProvider());
+    }
+    choice->SetImageModel(views::Button::STATE_NORMAL, glyph);
     choice->SetMinSize(gfx::Size(34, 32));
     choice->SetMaxSize(gfx::Size(34, 32));
     choice->SetPreferredSize(gfx::Size(34, 32));
     choice->SetTileStyle(24.0f, 12.0f);
+    const bool controlled = other.agent && !control_client_.empty();
     FooterTooltip::Content tooltip = {
-        other.name + u" \u00B7 " + other.profile_name, {}};
+        controlled  ? control_client_ + u" is controlling the Agent Space"
+        : other.agent ? u"Agent Space"
+                      : other.name + u" \u00B7 " + other.profile_name,
+        {}};
     if (other.shortcut_number > 0) {
       tooltip.keys = {u"\u2303",
                       base::NumberToString16(other.shortcut_number)};
     }
     choice->SetFooterTooltip(footer_tooltip_->GetWeakPtr(), std::move(tooltip));
-    choice->GetViewAccessibility().SetName(u"Space: " + other.name +
-                                           u", Profile: " + other.profile_name);
+    choice->GetViewAccessibility().SetName(
+        other.agent ? u"Agent Space: " + other.name +
+                          (controlled
+                               ? u", " + control_client_ + u" is controlling it"
+                               : u"")
+                    : u"Space: " + other.name +
+                          u", Profile: " + other.profile_name);
     TrackFocus(choice.get(), FocusAction::kOtherSpace, index);
-    group->AddChildView(std::move(choice));
+    if (other.agent) {
+      spaces->AddChildView(std::move(choice));
+    } else {
+      group->AddChildView(std::move(choice));
+    }
   }
   // Non-layer ScrollViews need an explicit contents size too.
   spaces->SizeToPreferredSize();
@@ -4712,10 +4738,13 @@ void SidebarView::UpdateFills() {
     if (target.action == FocusAction::kOtherSpace &&
         target.id < footer_other_spaces_.size()) {
       const OtherSpaceEntry& other = footer_other_spaces_[target.id];
+      ui::ImageModel glyph =
+          SpaceGlyph(false, other.icon, false, fills, other.agent);
+      if (other.agent && !footer_control_client_.empty()) {
+        glyph = ActiveGlyph(glyph, GetColorProvider());
+      }
       static_cast<views::MdTextButton*>(target.view.get())
-          ->SetImageModel(
-              views::Button::STATE_NORMAL,
-              SpaceGlyph(false, other.icon, false, fills, other.agent));
+          ->SetImageModel(views::Button::STATE_NORMAL, glyph);
     }
     if (target.action == FocusAction::kSpaces) {
       const auto space = std::ranges::find(spaces_, target.id, &SpaceEntry::id);
