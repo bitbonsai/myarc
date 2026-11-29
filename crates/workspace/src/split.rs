@@ -195,8 +195,15 @@ impl Workspace {
         let split = self.split_of(item_id);
         if split.is_some() {
             self.state.splits.retain(|split| !split.contains(item_id));
+            self.separated_feed = self.feed_split_of_pair(split);
         }
         Ok(split)
+    }
+
+    /// `split` when one of its items is a feed, which the pair's ending
+    /// leaves for a closing post to find.
+    fn feed_split_of_pair(&self, split: Option<Split>) -> Option<Split> {
+        split.filter(|split| self.is_pin(split.left) || self.is_pin(split.right))
     }
 
     /// Swaps the panes of the split holding `item_id`, as Arc's Move Left and
@@ -979,5 +986,141 @@ mod tests {
         });
         let restored = Workspace::from_snapshot(snapshot).unwrap();
         assert_eq!(restored.splits(), &[first]);
+    }
+
+    fn selected(workspace: &Workspace) -> Option<ItemId> {
+        workspace
+            .sidebar_snapshot(DEFAULT_WINDOW_ID)
+            .unwrap()
+            .selected_item_id
+    }
+
+    #[test]
+    fn closing_the_post_on_screen_keeps_its_feed_selected() {
+        for archive in [false, true] {
+            let mut workspace = Workspace::default();
+            // A Pin ahead of the feed, which the window would otherwise pick.
+            let first = workspace.add_temporary_item(DEFAULT_SPACE_ID).unwrap();
+            workspace
+                .set_placement(
+                    first,
+                    Placement::Pin {
+                        space_id: DEFAULT_SPACE_ID,
+                    },
+                    Some(URL),
+                )
+                .unwrap();
+            let feed = feed_pin(&mut workspace, "RSS");
+            let post = today(&mut workspace, 1)[0];
+            workspace.create_split(feed, post).unwrap();
+            workspace.select_item(DEFAULT_WINDOW_ID, post).unwrap();
+            if archive {
+                workspace.archive_closed_tab(post, URL, "Post", 10).unwrap();
+            } else {
+                workspace.live_tab_closed(post).unwrap();
+            }
+            assert!(workspace.splits().is_empty());
+            assert_eq!(selected(&workspace), Some(feed), "archive: {archive}");
+            assert_eq!(workspace.folders()[0].items, vec![feed]);
+        }
+    }
+
+    #[test]
+    fn closing_the_post_off_screen_leaves_the_selection_alone() {
+        let mut workspace = Workspace::default();
+        let ids = today(&mut workspace, 1);
+        let feed = feed_pin(&mut workspace, "RSS");
+        workspace.create_split(feed, ids[0]).unwrap();
+        workspace.select_item(DEFAULT_WINDOW_ID, feed).unwrap();
+        workspace.live_tab_closed(ids[0]).unwrap();
+        assert_eq!(selected(&workspace), Some(feed));
+        // Another Today tab on screen stays on screen.
+        let other = today(&mut workspace, 2);
+        workspace.create_split(feed, other[0]).unwrap();
+        workspace.select_item(DEFAULT_WINDOW_ID, other[1]).unwrap();
+        workspace.live_tab_closed(other[0]).unwrap();
+        assert_eq!(selected(&workspace), Some(other[1]));
+    }
+
+    #[test]
+    fn separating_a_feed_split_keeps_the_selection() {
+        let mut workspace = Workspace::default();
+        let ids = today(&mut workspace, 1);
+        let feed = feed_pin(&mut workspace, "RSS");
+        workspace.create_split(feed, ids[0]).unwrap();
+        workspace.select_item(DEFAULT_WINDOW_ID, feed).unwrap();
+        workspace.separate_split(ids[0]).unwrap();
+        assert_eq!(selected(&workspace), Some(feed));
+        workspace.create_split(feed, ids[0]).unwrap();
+        workspace.select_item(DEFAULT_WINDOW_ID, ids[0]).unwrap();
+        workspace.separate_split(feed).unwrap();
+        assert_eq!(selected(&workspace), Some(ids[0]));
+    }
+
+    #[test]
+    fn closing_a_pane_of_a_plain_split_still_clears_the_selection() {
+        // Only a feed's post hands the selection on; the window picks for the rest.
+        let mut workspace = Workspace::default();
+        let ids = today(&mut workspace, 2);
+        workspace.create_split(ids[0], ids[1]).unwrap();
+        workspace.select_item(DEFAULT_WINDOW_ID, ids[1]).unwrap();
+        workspace.live_tab_closed(ids[1]).unwrap();
+        assert_eq!(selected(&workspace), None);
+    }
+
+    #[test]
+    fn closing_a_pane_ends_the_split_before_the_tab_and_the_feed_still_wins() {
+        // The browser removes the pane from its split, which separates the pair
+        // here, and only then closes the post's tab.
+        for archive in [false, true] {
+            let mut workspace = Workspace::default();
+            let first = workspace.add_temporary_item(DEFAULT_SPACE_ID).unwrap();
+            workspace
+                .set_placement(
+                    first,
+                    Placement::Pin {
+                        space_id: DEFAULT_SPACE_ID,
+                    },
+                    Some(URL),
+                )
+                .unwrap();
+            let feed = feed_pin(&mut workspace, "RSS");
+            let post = today(&mut workspace, 1)[0];
+            workspace.create_split(feed, post).unwrap();
+            workspace.select_item(DEFAULT_WINDOW_ID, post).unwrap();
+            workspace.separate_split(post).unwrap();
+            workspace.separate_split(feed).unwrap();
+            assert_eq!(selected(&workspace), Some(post));
+            if archive {
+                workspace.archive_closed_tab(post, URL, "Post", 10).unwrap();
+            } else {
+                workspace.live_tab_closed(post).unwrap();
+            }
+            assert_eq!(selected(&workspace), Some(feed), "archive: {archive}");
+        }
+    }
+
+    #[test]
+    fn a_separated_feed_split_is_forgotten_once_the_selection_moves() {
+        let mut workspace = Workspace::default();
+        let ids = today(&mut workspace, 2);
+        let feed = feed_pin(&mut workspace, "RSS");
+        workspace.create_split(feed, ids[0]).unwrap();
+        workspace.select_item(DEFAULT_WINDOW_ID, ids[0]).unwrap();
+        workspace.separate_split(ids[0]).unwrap();
+        // The selection moves to an unrelated tab, so closing the post later
+        // finds no feed to hand it to.
+        workspace.select_item(DEFAULT_WINDOW_ID, ids[1]).unwrap();
+        workspace.select_item(DEFAULT_WINDOW_ID, ids[0]).unwrap();
+        workspace.live_tab_closed(ids[0]).unwrap();
+        assert_eq!(selected(&workspace), None);
+        // Selecting the pair's own items keeps it.
+        workspace.create_split(feed, ids[1]).unwrap();
+        workspace.select_item(DEFAULT_WINDOW_ID, ids[1]).unwrap();
+        workspace.separate_split(ids[1]).unwrap();
+        workspace.select_item(DEFAULT_WINDOW_ID, feed).unwrap();
+        workspace.select_item(DEFAULT_WINDOW_ID, ids[1]).unwrap();
+        workspace.live_tab_closed(ids[1]).unwrap();
+        assert_eq!(selected(&workspace), Some(feed));
     }
 }

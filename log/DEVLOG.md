@@ -1,5 +1,10 @@
 # Development log
 
+## 2026-11-29: Closing a feed's post keeps the feed active
+
+- Closing the post of a feed split made the window pick the first live Pin. The browser removes the pane from its split first, which separates the pair in Rust, and only then closes the tab, so `Workspace::remove_item` found no split to hand the selection back through. `separate_split` now keeps the feed split that just ended (`separated_feed`, runtime only, forgotten when the selection moves to anything but its two items), and `remove_item` gives a selected post's selection to that feed, or to the feed of a split still in place. Pane x, Cmd+W and the sidebar chip's x all end in the same tab close, so one change covers them. Closing a pane of a plain split, or a post that wasn't selected, behaves as before; Separate All Tabs alone keeps the selection.
+- Verified with 6 new split tests (close with the split intact, close after the pane left it, the forgetting rule, separate, plain splits), the Rust gates, `tools/check_docs.py`, an `out/MyarcRelease` `chrome` build, and a seeded profile with a live Pin above the RSS folder: closing the post's tab over a debugging port left the first Pin selected before the fix and the feed selected after it, in the workspace file and on screen. The pane x, Cmd+W and the sidebar x weren't clicked natively (a posted Cmd+W doesn't reach a background-launched window). The myarc CLI only drives Agent Space tabs, so it can't open or close these.
+
 ## 2026-11-29: Focus ring on a local page's URL pill is violet
 
 - The sidebar URL pill's focus ring was blue on local pages while the pill and chip are violet. `RefreshBackground` in `location_bar_view.cc` now sets the ring's color id to a new `kColorMyarcLocalAccent` while the page is local and clears it otherwise, so the default blue returns on other pages. The id maps to `myarc::kLocalAccent`, now exported from `local_page_marker.h`, in `chrome_color_mixer.cc`; the ring keeps Chromium's own thickness and shape. The ring follows the page, not the editing state, and `Update` reruns it on every navigation.
