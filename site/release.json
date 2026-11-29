@@ -1,12 +1,12 @@
 {
   "published": true,
-  "version": "2026.11.28.1",
-  "date": "2026-11-28",
-  "dmg_url": "https://github.com/bitbonsai/myarc/releases/download/v2026.11.28.1/myArc-2026.11.28.1-arm64.dmg",
-  "size_bytes": 185402458,
-  "sha256": "c973acc35b584a983a179270d3c126da1c6b64a9b444338ad53efe7740fe2269",
-  "release_url": "https://github.com/bitbonsai/myarc/releases/tag/v2026.11.28.1",
+  "version": "2026.11.29",
+  "date": "2026-11-29",
+  "dmg_url": "https://github.com/bitbonsai/myarc/releases/download/v2026.11.29/myArc-2026.11.29-arm64.dmg",
+  "size_bytes": 185396780,
+  "sha256": "b6f403017031fca7ec7f2054c69e7f1e2eb218178cf2a5307260017220696860",
+  "release_url": "https://github.com/bitbonsai/myarc/releases/tag/v2026.11.29",
   "min_macos": "26",
   "proprietary_codecs": true,
-  "ed_signature": "zr0UiikZeUlfHI1DTLd3xHdKwmcgFA9f/C2+EkVZtrGShWtNCi2zarjQakDl584PdifpwpY0ECS2gyIeJEeOAQ=="
+  "ed_signature": "hVyaLH2s4yDrxfkw3XChCimRgyh6Swei1vGg9DY+IvwiDjeBzwr7k6BJrgsa1rF7S6UNF/tdh/xTylkHxNd2AA=="
 }
