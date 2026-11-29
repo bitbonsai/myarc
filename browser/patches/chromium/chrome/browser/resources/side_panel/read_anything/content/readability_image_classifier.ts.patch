@@ -1,0 +1,33 @@
+diff --git a/chrome/browser/resources/side_panel/read_anything/content/readability_image_classifier.ts b/chrome/browser/resources/side_panel/read_anything/content/readability_image_classifier.ts
+index 4dd0b335700949a216dbff3472d6f1252b615a7d..d87b5462295a5ce2eee263b70f482b33d1f65098 100644
+--- a/chrome/browser/resources/side_panel/read_anything/content/readability_image_classifier.ts
++++ b/chrome/browser/resources/side_panel/read_anything/content/readability_image_classifier.ts
+@@ -15,6 +15,16 @@ export class ReadabilityImageClassifier {
+   static readonly INLINE_CLASS = 'distilled-inline-img';
+   static readonly FULL_WIDTH_CLASS = 'distilled-full-width-img';
+   static readonly POSSIBLY_TRANSPARENT_CLASS = 'possibly-transparent-img';
++  // myArc: icons this small or smaller in both directions get a light chip in
++  // dark themes, so dark glyphs stay visible.
++  static readonly SMALL_CLASS = 'small-img';
++  static readonly SMALL_MAX_PX = 96;
++
++  static isSmall(width: number, height: number): boolean {
++    return width > 0 && height > 0 &&
++        width <= ReadabilityImageClassifier.SMALL_MAX_PX &&
++        height <= ReadabilityImageClassifier.SMALL_MAX_PX;
++  }
+   static readonly DOMINANT_IMAGE_MIN_VIEWPORT_RATIO = 0.8;
+   static readonly SRC_CANDIDATES = [
+     // Used by lazysizes and UI Frameworks like Bootstrap.
+@@ -255,6 +265,11 @@ export class ReadabilityImageClassifier {
+     const applyClassification = (img: HTMLImageElement) => {
+       const classification = classifier.classify(img);
+       img.classList.add(classification);
++      // img.width and img.height are the rendered size once laid out.
++      img.classList.toggle(
++          ReadabilityImageClassifier.SMALL_CLASS,
++          ReadabilityImageClassifier.isSmall(
++              img.width || img.naturalWidth, img.height || img.naturalHeight));
+     };
+ 
+     const applyTransparencyClassIfNeeded = (img: HTMLImageElement) => {

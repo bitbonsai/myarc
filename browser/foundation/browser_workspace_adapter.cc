@@ -3175,6 +3175,48 @@ foundation::MutationResult BrowserWorkspaceAdapter::SeparateSplit(
   return Remember(service_->SeparateSplit(item));
 }
 
+foundation::MutationResult BrowserWorkspaceAdapter::SwapSplitPanes() {
+  if (!ready())
+    return Fail(error());
+  tabs::TabInterface* tab = tabs_->GetActiveTab();
+  const auto split = tab ? tab->GetSplit() : std::nullopt;
+  if (!split)
+    return Remember(Fail("Open a split first."));
+  // Rust first, so the reversed pair SyncSplits sees is the one it keeps.
+  if (const uint64_t item = ItemIdForContents(*tab->GetContents()))
+    Remember(service_->SwapSplit(item));
+  {
+    base::AutoReset<bool> changing(&changing_, true);
+    tabs_->ReverseTabsInSplit(*split);
+  }
+  OnServiceChanged();
+  return Ok();
+}
+
+foundation::MutationResult BrowserWorkspaceAdapter::CreateSplit(
+    uint64_t left,
+    uint64_t right) {
+  if (!ready())
+    return Fail(error());
+  if (left == right)
+    return Remember(Fail("Pick another tab to split this one with."));
+  // Check both before showing `left`, so a refused drop changes nothing.
+  const auto sidebar = Sidebar();
+  if (!sidebar.ok)
+    return Fail(std::string(sidebar.error));
+  for (const uint64_t item : {left, right}) {
+    if (std::find(sidebar.split_candidates.begin(),
+                  sidebar.split_candidates.end(),
+                  item) == sidebar.split_candidates.end())
+      return Remember(
+          Fail("Only Today tabs of this Space in no split can split."));
+  }
+  auto shown = ActivateItem(left);
+  if (!shown.ok)
+    return shown;
+  return OpenInSplitView(right);
+}
+
 std::vector<BrowserWorkspaceAdapter::SplitCandidate>
 BrowserWorkspaceAdapter::SplitCandidates() const {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);

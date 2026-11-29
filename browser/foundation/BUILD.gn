@@ -977,6 +977,7 @@ source_set("split_pane_header") {
     "//ui/views",
   ]
   deps = [
+    ":browser_workspace_adapter",
     ":command_ids",
     ":icons",
     ":site_control_center",
@@ -987,6 +988,8 @@ source_set("split_pane_header") {
     "//chrome/browser/ui/color:color_headers",
     "//chrome/browser/ui/tabs:tab_enums",
     "//chrome/browser/ui/tabs:tab_strip",
+    "//components/split_tabs",
+    "//components/tabs:public",
     "//components/url_formatter",
     "//components/vector_icons",
     "//components/viz/common",

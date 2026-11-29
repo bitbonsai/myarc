@@ -1391,6 +1391,13 @@ foundation::MutationResult WorkspaceService::SeparateSplit(uint64_t item) {
   return result.ok && !result.id ? result : Changed(std::move(result));
 }
 
+foundation::MutationResult WorkspaceService::SwapSplit(uint64_t item) {
+  if (!CanMutate())
+    return Failure("Workspace is not loaded. Check storage state.");
+  auto result = foundation::swap_split(*workspace_, item);
+  return result.ok && !result.id ? result : Changed(std::move(result));
+}
+
 foundation::MutationResult WorkspaceService::MoveSpaceBefore(uint64_t space,
                                                              uint64_t before) {
   if (!CanMutate()) {

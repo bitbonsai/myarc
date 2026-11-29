@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-11-29: Light chip behind small Reading Mode images in dark themes
+
+- Reading Mode marks images whose rendered width and height are both 96 px or less with `small-img`. That covers both distilled `<img>` elements (`readability_image_classifier.ts`) and the canvases drawn from page bitmaps (`content_controller.ts`). `AppStyleUpdater.setTheme` sets `theme-tone` on the app to `dark`, `light` or `system`, and `app.css` gives small images a `#f2f2f2` chip with a 6 px radius and 3 px padding in the Dark, High Contrast and Low Contrast Dark themes, and in the default theme while the system is dark. Photos, larger images and the light themes are unchanged, so dark outline icons such as ft.com's no longer vanish.
+- Verified with an `out/MyarcRelease` `chrome` build, `tools/export_patches.py --check` and `tools/check_docs.py`. There is no capture hook that opens Reading Mode, so I took no screenshot. Chromium `myarc` commit `edb9337250`.
+
+## 2026-11-29: Split View pane controls, menu and drag to split
+
+- `SplitPaneHeader` now shows Site Controls as a rounded box with sliders and the split menu as a `[|]` glyph, both on the focused pane only and on a soft pill while hovered or open. The menu is built on each open: Move Left, Move Right, Separate Tab from Split and Convert to Vertical (or Horizontal) Split View, each with an icon. Expand Current Split left the menu. Move Left and Move Right swap the panes in Chromium and in Rust (`Workspace::swap_split`), so the sidebar row follows. The layout row switches Chromium's split between side by side and stacked.
+- A Today tab dragged onto the middle half of another unsplit Today tab outlines that row and splits the two on drop; the top and bottom quarters still reorder. Dragged past the sidebar over a page that shows one tab, it shows a blue card over the left or right half and opens the split on that side (`BrowserView::ShowPageSplitDrop`, `BrowserWorkspaceAdapter::CreateSplit`).
+- Verified with `cargo fmt`, `rustfmt`, `cargo clippy`, `cargo test --workspace` (2 new `swap_split` tests), `tools/export_patches.py --check`, `tools/check_docs.py`, an `out/MyarcRelease` `chrome` build, and background captures through the new `--myarc-capture-drag=<id>:m<row>`, `:pageleft`, `:pageright` and `--myarc-capture-split-menu=left|right|separate|layout` hooks. Chromium `myarc` commit `c183734cf3`.
+
 ## 2026-11-29: Private glyph follows the RSS glass shader
 
 - `private_canvas.cc` now paints each tube the way the RSS logo's WebGL glass shader shades it: twelve bands from rim to axis, each with that shader's whitening and alpha, compounded for its front and back faces. The tubes come out nearly clear through the middle and bright at the rims, in the RSS logo's eight stop palette, with one thin glint toward the light.

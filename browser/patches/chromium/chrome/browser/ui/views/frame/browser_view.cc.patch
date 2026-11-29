@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e805668735 100644
+index 7b568f6de760af21d6e9d2aa44415a7cef617c51..1383096102f5dc3b8e745824c873f6da2646313f 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -11,6 +11,7 @@
@@ -272,7 +272,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
  
  #if BUILDFLAG(IS_CHROMEOS)
  #include "ash/constants/ash_switches.h"
-@@ -659,6 +766,1326 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
+@@ -659,6 +766,1359 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
    return dst->HitTestPoint(*point);
  }
  
@@ -412,6 +412,39 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
 +};
 +
 +BEGIN_METADATA(MyarcPaletteHairline)
++END_METADATA
++
++// Where a Today tab dragged from the sidebar over the page opens in Split
++// View: a translucent rounded card over that half, in the Split View ring's
++// #0B86FE.
++class MyarcPageSplitDrop : public views::View {
++  METADATA_HEADER(MyarcPageSplitDrop, views::View)
++
++ public:
++  MyarcPageSplitDrop() {
++    SetPaintToLayer();
++    layer()->SetFillsBoundsOpaquely(false);
++    SetCanProcessEventsWithinSubtree(false);
++    GetViewAccessibility().SetIsIgnored(true);
++  }
++
++  void OnPaint(gfx::Canvas* canvas) override {
++    constexpr float kRadius = 10;
++    constexpr float kStroke = 2;
++    cc::PaintFlags flags;
++    flags.setAntiAlias(true);
++    flags.setColor(SkColorSetARGB(0x2E, 0x0B, 0x86, 0xFE));
++    gfx::RectF bounds(GetLocalBounds());
++    canvas->DrawRoundRect(bounds, kRadius, flags);
++    flags.setStyle(cc::PaintFlags::kStroke_Style);
++    flags.setStrokeWidth(kStroke);
++    flags.setColor(SkColorSetARGB(0xB3, 0x0B, 0x86, 0xFE));
++    bounds.Inset(kStroke / 2);
++    canvas->DrawRoundRect(bounds, kRadius - kStroke / 2, flags);
++  }
++};
++
++BEGIN_METADATA(MyarcPageSplitDrop)
 +END_METADATA
 +
 +// Centers the visible palette, not its shadow, 5 DIP above the browser
@@ -1599,10 +1632,20 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
  }  // namespace
  
  // Implements the exclusive access context and bubble context.
-@@ -893,6 +2320,61 @@ class BrowserView::PipExclusionObserverImpl
+@@ -893,25 +2353,80 @@ class BrowserView::PipExclusionObserverImpl
  };
  #endif
  
+-///////////////////////////////////////////////////////////////////////////////
+-// BrowserView, public:
+-
+-BrowserView::BrowserView(BrowserWindowInterface* browser)
+-    : views::ClientView(nullptr, nullptr),
+-      exclusive_access_context_(
+-          std::make_unique<ExclusiveAccessContextImpl>(*this)),
+-      browser_(browser) {
+-  if (auto* manager = InitialWebUIWindowMetricsManager::From(browser_.get())) {
+-    manager->OnBrowserWindowCreated();
 +// Download updates arrive per chunk; the Library only needs new, finished and
 +// removed entries, so a short timer coalesces them.
 +class BrowserView::MyarcBoostsWatcher final
@@ -1612,11 +1655,17 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
 +                     base::RepeatingClosure on_changed)
 +      : on_changed_(std::move(on_changed)) {
 +    observation_.Observe(&service);
-+  }
+   }
 +  ~MyarcBoostsWatcher() override = default;
-+
+ 
+-  SetShowIcon(::ShouldShowWindowIcon(
+-      browser_.get(), AppUsesWindowControlsOverlay(), AppUsesTabbed()));
 +  void OnBoostsChanged() override { on_changed_.Run(); }
-+
+ 
+-  // Layout deferral during startup is only intended for normal browser windows
+-  // (which experience redundant layout passes while loading the WebUI toolbar).
+-  // Non-normal windows (popups, app windows, etc.) do not use the WebUI toolbar
+-  // and must not defer layout while invisible.
 + private:
 +  base::RepeatingClosure on_changed_;
 +  base::ScopedObservation<myarc::BoostsService, myarc::BoostsService::Observer>
@@ -1658,10 +1707,29 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
 +  download::AllDownloadItemNotifier notifier_;
 +};
 +
- ///////////////////////////////////////////////////////////////////////////////
- // BrowserView, public:
- 
-@@ -962,6 +2444,34 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
++///////////////////////////////////////////////////////////////////////////////
++// BrowserView, public:
++
++BrowserView::BrowserView(BrowserWindowInterface* browser)
++    : views::ClientView(nullptr, nullptr),
++      exclusive_access_context_(
++          std::make_unique<ExclusiveAccessContextImpl>(*this)),
++      browser_(browser) {
++  if (auto* manager = InitialWebUIWindowMetricsManager::From(browser_.get())) {
++    manager->OnBrowserWindowCreated();
++  }
++
++  SetShowIcon(::ShouldShowWindowIcon(
++      browser_.get(), AppUsesWindowControlsOverlay(), AppUsesTabbed()));
++
++  // Layout deferral during startup is only intended for normal browser windows
++  // (which experience redundant layout passes while loading the WebUI toolbar).
++  // Non-normal windows (popups, app windows, etc.) do not use the WebUI toolbar
++  // and must not defer layout while invisible.
+   if (!GetIsNormalType()) {
+     startup_layout_state_ = StartupLayoutState::kDisabled;
+   }
+@@ -962,6 +2477,34 @@ BrowserView::BrowserView(BrowserWindowInterface* browser)
  
    auto multi_contents_view = std::make_unique<MultiContentsView>(
        this, std::make_unique<MultiContentsViewDelegateImpl>(*browser_));
@@ -1696,11 +1764,10 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
    multi_contents_view_ = AddChildView(std::move(multi_contents_view));
  
    set_contents_view(multi_contents_view_);
-@@ -1124,7 +2634,32 @@ BrowserView::~BrowserView() {
+@@ -1124,6 +2667,31 @@ BrowserView::~BrowserView() {
    // other cleanups that destroy views referenced in the layout manager.
    SetLayoutManager(nullptr);
  
--  tab_search_bubble_host_.reset();
 +  myarc_workspace_weak_factory_.InvalidateWeakPtrs();
 +  myarc_workspace_subscription_ = {};
 +  myarc_media_subscription_ = {};
@@ -1726,19 +1793,19 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
 +    myarc_command_palette_widget_->Close();
 +  }
 +  OnMyarcCommandPaletteClosed(myarc_command_palette_delegate_.get());
-+  tab_search_bubble_host_.reset();
+   tab_search_bubble_host_.reset();
  
    global_error_observation_.Reset();
- 
-@@ -1168,6 +2703,7 @@ BrowserView::~BrowserView() {
+@@ -1168,6 +2736,8 @@ BrowserView::~BrowserView() {
    vertical_tab_strip_bottom_corner_ = nullptr;
    organizer_tray_ = nullptr;
    side_panel_ = nullptr;
 +  myarc_popup_anchor_ = nullptr;
++  myarc_page_split_drop_ = nullptr;
  
  #if BUILDFLAG(IS_MAC)
    tab_overlay_view_ = nullptr;
-@@ -1234,6 +2770,17 @@ void BrowserView::SetDisableRevealerDelayForTesting(bool disable) {
+@@ -1234,6 +2804,17 @@ void BrowserView::SetDisableRevealerDelayForTesting(bool disable) {
  }
  
  gfx::Rect BrowserView::GetFindBarBoundingBox() const {
@@ -1756,7 +1823,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
    gfx::Rect contents_bounds = multi_contents_view_->ConvertRectToWidget(
        multi_contents_view_->GetLocalBounds());
  
-@@ -1624,6 +3171,7 @@ void BrowserView::OnVerticalTabStripModeChanged(
+@@ -1624,6 +3205,7 @@ void BrowserView::OnVerticalTabStripModeChanged(
      horizontal_tab_strip_region_view_->InitializeTabStrip();
    }
  
@@ -1764,7 +1831,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
    GetFrameView()->OnTabStripStateChanged();
  
    UpdateTabSearchBubbleHost();
-@@ -1638,6 +3186,9 @@ void BrowserView::Show() {
+@@ -1638,6 +3220,9 @@ void BrowserView::Show() {
    if (browser_widget_->IsClosed()) {
      return;
    }
@@ -1774,7 +1841,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
  
    if (auto* manager = InitialWebUIManager::From(browser())) {
      if (manager->RequestDeferShow(base::BindOnce(
-@@ -1674,12 +3225,395 @@ void BrowserView::Show() {
+@@ -1674,12 +3259,395 @@ void BrowserView::Show() {
  
    // Guard against destruction by platform event handlers called during Show().
    auto weak_ptr = weak_ptr_factory_.GetWeakPtr();
@@ -2171,7 +2238,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
  
    // The fullscreen transition clears out focus, but there are some cases (for
    // example, new window in Mac fullscreen with toolbar showing) where we need
-@@ -1699,6 +3633,9 @@ void BrowserView::Show() {
+@@ -1699,6 +3667,9 @@ void BrowserView::Show() {
  }
  
  void BrowserView::ShowInactive() {
@@ -2181,7 +2248,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
    if (!browser_widget_->IsVisible()) {
      browser_widget_->ShowInactive();
    }
-@@ -1743,6 +3680,9 @@ void BrowserView::Activate() {
+@@ -1743,6 +3714,9 @@ void BrowserView::Activate() {
      // to continue.
      return;
    }
@@ -2191,7 +2258,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
  
    if (auto* manager = InitialWebUIManager::From(browser())) {
      if (manager->RequestDeferShow(base::BindOnce(
-@@ -1992,6 +3932,15 @@ void BrowserView::OnActiveTabChanged(content::WebContents* old_contents,
+@@ -1992,6 +3966,15 @@ void BrowserView::OnActiveTabChanged(content::WebContents* old_contents,
                                       int index,
                                       int reason) {
    CHECK(new_contents, base::NotFatalUntil::M162);
@@ -2207,7 +2274,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
    TRACE_EVENT0("ui", "BrowserView::OnActiveTabChanged");
    views::WebView* active_contents_view = GetActiveContentsWebView();
    bool tab_change_in_split_view =
-@@ -2014,6 +3963,47 @@ void BrowserView::OnActiveTabChanged(content::WebContents* old_contents,
+@@ -2014,6 +3997,47 @@ void BrowserView::OnActiveTabChanged(content::WebContents* old_contents,
        active_contents_view->web_contents() != new_contents &&
        !tab_change_in_split_view;
  
@@ -2255,7 +2322,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
    bool will_restore_focus = !browser_->GetTabStripModel()->closing_all() &&
                              GetWidget()->IsVisible() &&
                              !tab_change_in_split_view;
-@@ -2139,6 +4129,23 @@ void BrowserView::OnActiveTabChanged(content::WebContents* old_contents,
+@@ -2139,6 +4163,23 @@ void BrowserView::OnActiveTabChanged(content::WebContents* old_contents,
    UpdateTitleBar();
  
    CHECK_DEREF(TranslateBubbleController::From(browser_.get())).CloseBubble();
@@ -2279,7 +2346,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
  }
  
  void BrowserView::OnTabDetached(content::WebContents* contents,
-@@ -2258,6 +4265,20 @@ bool BrowserView::IsFullscreen() const {
+@@ -2258,6 +4299,20 @@ bool BrowserView::IsFullscreen() const {
  }
  
  void BrowserView::RestoreFocus() {
@@ -2300,7 +2367,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
    WebContents* selected_web_contents = GetActiveWebContents();
    if (selected_web_contents) {
      selected_web_contents->RestoreFocus();
-@@ -2363,6 +4384,13 @@ PinnedToolbarActions* BrowserView::GetPinnedToolbarActions() {
+@@ -2363,6 +4418,13 @@ PinnedToolbarActions* BrowserView::GetPinnedToolbarActions() {
  }
  
  void BrowserView::SetFocusToLocationBar(bool is_user_initiated) {
@@ -2314,7 +2381,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
    // On Windows, changing focus to the location bar causes the browser window to
    // become active. This can steal focus if the user has another window open
    // already. On Chrome OS, changing focus makes a view believe it has a focus
-@@ -2383,16 +4411,26 @@ void BrowserView::SetFocusToLocationBar(bool is_user_initiated) {
+@@ -2383,16 +4445,26 @@ void BrowserView::SetFocusToLocationBar(bool is_user_initiated) {
  }
  
  void BrowserView::UpdateReloadStopState(bool is_loading, bool force) {
@@ -2341,7 +2408,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
    // We may end up here during destruction.
    if (toolbar_) {
      toolbar_->Update(contents);
-@@ -2404,6 +4442,9 @@ void BrowserView::UpdateToolbar(content::WebContents* contents) {
+@@ -2404,6 +4476,9 @@ void BrowserView::UpdateToolbar(content::WebContents* contents) {
  }
  
  bool BrowserView::UpdateToolbarSecurityState() {
@@ -2351,7 +2418,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
    // We may end up here during destruction.
    if (toolbar_) {
      return toolbar_->UpdateSecurityState();
-@@ -2900,6 +4941,10 @@ void BrowserView::TryNotifyWindowBoundsChanged(const gfx::Rect& widget_bounds) {
+@@ -2900,6 +4975,10 @@ void BrowserView::TryNotifyWindowBoundsChanged(const gfx::Rect& widget_bounds) {
  void BrowserView::OnWidgetVisibilityChanged(views::Widget* widget,
                                              bool visible) {
    UpdateLoadingAnimations(visible);
@@ -2362,7 +2429,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
  
    if (visible &&
        base::FeatureList::IsEnabled(
-@@ -3078,6 +5123,10 @@ void BrowserView::DisableTabStripEditingForTesting() {
+@@ -3078,6 +5157,10 @@ void BrowserView::DisableTabStripEditingForTesting() {
  }
  
  bool BrowserView::IsToolbarVisible() const {
@@ -2373,7 +2440,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
  #if BUILDFLAG(IS_MAC)
    // Immersive full screen makes it possible to display the toolbar when
    // kShowFullscreenToolbar is not set.
-@@ -3241,6 +5290,15 @@ content::KeyboardEventProcessingResult BrowserView::PreHandleKeyboardEvent(
+@@ -3241,6 +5324,15 @@ content::KeyboardEventProcessingResult BrowserView::PreHandleKeyboardEvent(
      return content::KeyboardEventProcessingResult::NOT_HANDLED;
    }
  
@@ -2389,7 +2456,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
    views::FocusManager* focus_manager = GetFocusManager();
    CHECK(focus_manager, base::NotFatalUntil::M162);
  
-@@ -3414,7 +5472,7 @@ void BrowserView::CutCopyPaste(int command_id) {
+@@ -3414,7 +5506,7 @@ void BrowserView::CutCopyPaste(int command_id) {
    // key events (and not accelerators) to the WebContents so it can give the web
    // page a chance to override them.
    WebContents* contents = browser_->GetTabStripModel()->GetActiveWebContents();
@@ -2398,7 +2465,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
      void (WebContents::*method)();
      if (command_id == IDC_CUT) {
        method = &content::WebContents::Cut;
-@@ -3483,6 +5541,10 @@ LocationBarView* BrowserView::GetLocationBarView() const {
+@@ -3483,6 +5575,10 @@ LocationBarView* BrowserView::GetLocationBarView() const {
  // BrowserView, TabStripModelObserver implementation:
  
  void BrowserView::OnSplitTabChanged(const SplitTabChange& change) {
@@ -2409,7 +2476,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
    switch (change.type) {
      case SplitTabChange::Type::kAdded: {
        const tabs::TabInterface* active_tab =
-@@ -3690,6 +5752,9 @@ bool BrowserView::CanActivate() const {
+@@ -3690,6 +5786,9 @@ bool BrowserView::CanActivate() const {
  }
  
  std::u16string BrowserView::GetWindowTitle() const {
@@ -2419,7 +2486,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
    std::u16string title =
        WindowMetadataController::From(browser_.get())
            ->GetWindowTitleForCurrentTab(true /* include_app_name */);
-@@ -3710,6 +5775,9 @@ std::u16string BrowserView::GetWindowTitle() const {
+@@ -3710,6 +5809,9 @@ std::u16string BrowserView::GetWindowTitle() const {
  }
  
  std::u16string BrowserView::GetAccessibleWindowTitle() const {
@@ -2429,7 +2496,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
    // If there is a focused and visible tab-modal dialog, report the dialog's
    // title instead of the page title.
    views::Widget* tab_modal =
-@@ -3947,7 +6015,10 @@ bool BrowserView::CanChangeWindowIcon() const {
+@@ -3947,7 +6049,10 @@ bool BrowserView::CanChangeWindowIcon() const {
  }
  
  views::View* BrowserView::GetInitiallyFocusedView() {
@@ -2441,7 +2508,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
  }
  
  bool BrowserView::ShouldShowWindowTitle() const {
-@@ -3971,6 +6042,9 @@ ui::ImageModel BrowserView::GetWindowAppIcon() {
+@@ -3971,6 +6076,9 @@ ui::ImageModel BrowserView::GetWindowAppIcon() {
  }
  
  ui::ImageModel BrowserView::GetWindowIcon() {
@@ -2451,7 +2518,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
    // Use the default icon for devtools.
    if (browser_->GetType() == BrowserWindowInterface::Type::TYPE_DEVTOOLS) {
      return ui::ImageModel();
-@@ -4199,6 +6273,8 @@ void BrowserView::OnWidgetDestroying(views::Widget* widget) {
+@@ -4199,6 +6307,8 @@ void BrowserView::OnWidgetDestroying(views::Widget* widget) {
  
  void BrowserView::OnWidgetActivationChanged(views::Widget* widget,
                                              bool active) {
@@ -2460,7 +2527,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
    if (browser_->GetWindow()) {
      if (active) {
        if (restore_focus_on_activation_.has_value() &&
-@@ -4336,6 +6412,10 @@ void BrowserView::UpdateTabSearchBubbleHost() {
+@@ -4336,6 +6446,10 @@ void BrowserView::UpdateTabSearchBubbleHost() {
  }
  
  void BrowserView::ShowSplitView(bool focus_active_view) {
@@ -2471,7 +2538,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
    const int active_index = browser_->GetTabStripModel()->active_index();
  
    std::optional<split_tabs::SplitTabId> split_tab_id =
-@@ -4610,8 +6690,10 @@ views::CloseRequestResult BrowserView::OnWindowCloseRequested() {
+@@ -4610,8 +6724,10 @@ views::CloseRequestResult BrowserView::OnWindowCloseRequested() {
    // Give beforeunload handlers, the user, or policy the chance to cancel the
    // close before we hide the window below.
    if (!UnloadController::From(browser_)->HandleBeforeClose()) {
@@ -2482,7 +2549,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
  
    views::CloseRequestResult result = views::CloseRequestResult::kCanClose;
    if (!browser_->GetTabStripModel()->empty()) {
-@@ -4632,6 +6714,15 @@ views::CloseRequestResult BrowserView::OnWindowCloseRequested() {
+@@ -4632,6 +6748,15 @@ views::CloseRequestResult BrowserView::OnWindowCloseRequested() {
  }
  
  int BrowserView::NonClientHitTest(const gfx::Point& point) {
@@ -2498,7 +2565,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
  #if BUILDFLAG(IS_MAC)
    // The top container while in immersive fullscreen on macOS lives in another
    // Widget (OverlayWidgetMac). This means that BrowserView does not need to
-@@ -4907,7 +6998,11 @@ void BrowserView::Layout(PassKey) {
+@@ -4907,7 +7032,11 @@ void BrowserView::Layout(PassKey) {
      did_first_layout_while_top_controls_are_sliding_ = false;
    }
  
@@ -2511,7 +2578,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
  
    // TODO(jamescook): Why was this in the middle of layout code?
    toolbar_->location_bar()->UpdateFocusBehavior(IsToolbarVisible());
-@@ -4954,6 +7049,9 @@ void BrowserView::Layout(PassKey) {
+@@ -4954,6 +7083,9 @@ void BrowserView::Layout(PassKey) {
      if (fallback_popup_anchor_) {
        fallback_popup_anchor_->MaybeUpdateAnchor(rect);
      }
@@ -2521,7 +2588,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
  
      if (dialog_anchor_) {
        rect.Offset(0, -kAdditionalDialogToolbarOverlap);
-@@ -5197,6 +7295,344 @@ void BrowserView::AddedToWidget() {
+@@ -5197,6 +7329,344 @@ void BrowserView::AddedToWidget() {
        kFallbackPopupAnchorElementId, *this);
  
    initialized_ = true;
@@ -2866,7 +2933,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
  }
  
  void BrowserView::RemovedFromWidget() {
-@@ -5267,82 +7703,3949 @@ const views::View* BrowserView::GetViewByElementId(
+@@ -5267,50 +7737,3969 @@ const views::View* BrowserView::GetViewByElementId(
  ///////////////////////////////////////////////////////////////////////////////
  // BrowserView, ui::AcceleratorTarget overrides:
  
@@ -2960,9 +3027,6 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
  
 -///////////////////////////////////////////////////////////////////////////////
 -// BrowserView, infobars::InfoBarContainer::Delegate overrides:
--
--void BrowserView::InfoBarContainerStateChanged(bool is_animating) {
--  ToolbarSizeChanged(is_animating);
 +void BrowserView::UpdateMyarcLittleArc() {
 +  if (!myarc_little_arc_header_) {
 +    return;
@@ -2972,10 +3036,8 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
 +  if (!background() || background()->color() != color) {
 +    SetBackground(views::CreateSolidBackground(color));
 +  }
- }
- 
--void BrowserView::LoadingAnimationTimerCallback() {
--  LoadingAnimationCallback(base::TimeTicks::Now());
++}
++
 +void BrowserView::LayoutMyarcLittleArc() {
 +  if (!myarc_little_arc_header_) {
 +    return;
@@ -3013,28 +3075,16 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
 +  multi_contents_view_->SetBackgroundRadii(
 +      fullscreen ? gfx::RoundedCornersF()
 +                 : gfx::RoundedCornersF(Header::kCardRadius));
- }
- 
--void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
--  // Loading callbacks may trigger during Widget destruction after it has closed
--  // (in response to visibility change callbacks for e.g.). In such cases early
--  // return to avoid dereferencing partially torn-down state.
--  if (!GetWidget() || GetWidget()->IsClosed()) {
++}
++
 +void BrowserView::MaybeScheduleMyarcCaptureLittleArc() {
 +  const base::CommandLine& command_line =
 +      *base::CommandLine::ForCurrentProcess();
 +  if (myarc_capture_little_arc_scheduled_ ||
 +      !command_line.HasSwitch("myarc-capture-little-arc") ||
 +      browser_->GetType() != BrowserWindowInterface::Type::TYPE_NORMAL) {
-     return;
-   }
--
--  if (GetSupportsTabStrip()) {
--    // Loading animations are shown in the tab for tabbed windows. Update them
--    // even if the tabstrip isn't currently visible so they're in the right
--    // state when it returns.
--    tab_strip_view()->UpdateLoadingAnimations(timestamp -
--                                              loading_animation_start_);
++    return;
++  }
 +  myarc_capture_little_arc_scheduled_ = true;
 +  const std::string value =
 +      command_line.GetSwitchValueASCII("myarc-capture-little-arc");
@@ -3044,15 +3094,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
 +    if (!base::StringToInt(std::string_view(value).substr(5), &delay_ms)) {
 +      delay_ms = 2500;
 +    }
-   }
--
--  if (ShouldShowWindowIcon()) {
--    WebContents* web_contents =
--        browser_->GetTabStripModel()->GetActiveWebContents();
--    // GetActiveWebContents can return null for example under Purify when
--    // the animations are running slowly and this function is called on a timer
--    // through LoadingAnimationCallback.
--    GetFrameView()->UpdateThrobber(web_contents && web_contents->IsLoading());
++  }
 +  delay_ms = std::clamp(delay_ms, 0, 120000);
 +  base::SingleThreadTaskRunner::GetCurrentDefault()->PostDelayedTask(
 +      FROM_HERE,
@@ -4304,6 +4346,59 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
 +    return;
 +  }
 +  MyarcWorkspaceResult(myarc_workspace_adapter_->OpenInSplitView(item));
++}
++
++bool BrowserView::CreateSplit(uint64_t left, uint64_t right) {
++  auto result = myarc_workspace_adapter_->CreateSplit(left, right);
++  const bool ok = result.ok;
++  MyarcWorkspaceResult(std::move(result));
++  return ok;
++}
++
++int BrowserView::ShowPageSplitDrop(uint64_t item,
++                                   std::optional<gfx::Point> screen_point) {
++  // The page takes a split when it shows one tab, other than the dragged one.
++  int side = -1;
++  tabs::TabInterface* const active = browser_->tab_strip_model()->GetActiveTab();
++  if (screen_point && multi_contents_view_ && active && !active->IsSplit() &&
++      myarc::BrowserWorkspaceAdapter::ItemIdForContents(
++          *active->GetContents()) != item) {
++    gfx::Point point = *screen_point;
++    views::View::ConvertPointFromScreen(multi_contents_view_, &point);
++    if (multi_contents_view_->GetLocalBounds().Contains(point)) {
++      side = point.x() < multi_contents_view_->width() / 2 ? 0 : 1;
++    }
++  }
++  if (side < 0) {
++    if (myarc_page_split_drop_) {
++      RemoveChildViewT(myarc_page_split_drop_.ExtractAsDangling());
++    }
++    return -1;
++  }
++  if (!myarc_page_split_drop_) {
++    myarc_page_split_drop_ =
++        AddChildView(std::make_unique<MyarcPageSplitDrop>());
++  }
++  constexpr int kInset = 8;
++  gfx::Rect half = multi_contents_view_->GetLocalBounds();
++  const int half_width = half.width() / 2;
++  half.set_width(half_width);
++  if (side) {
++    half.Offset(half_width, 0);
++  }
++  half.Inset(kInset);
++  myarc_page_split_drop_->SetBoundsRect(
++      views::View::ConvertRectToTarget(multi_contents_view_, this, half));
++  return side;
++}
++
++bool BrowserView::DropOnPageSplit(uint64_t item, int side) {
++  content::WebContents* const active =
++      browser_->tab_strip_model()->GetActiveWebContents();
++  const uint64_t active_item =
++      active ? myarc::BrowserWorkspaceAdapter::ItemIdForContents(*active) : 0;
++  return side == 0 ? CreateSplit(item, active_item)
++                   : CreateSplit(active_item, item);
 +}
 +
 +void BrowserView::NewSplit() {
@@ -6841,43 +6936,20 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
 +
 +///////////////////////////////////////////////////////////////////////////////
 +// BrowserView, infobars::InfoBarContainer::Delegate overrides:
-+
-+void BrowserView::InfoBarContainerStateChanged(bool is_animating) {
-+  ToolbarSizeChanged(is_animating);
-+}
-+
-+void BrowserView::LoadingAnimationTimerCallback() {
-+  LoadingAnimationCallback(base::TimeTicks::Now());
-+}
-+
-+void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
-+  // Loading callbacks may trigger during Widget destruction after it has closed
-+  // (in response to visibility change callbacks for e.g.). In such cases early
-+  // return to avoid dereferencing partially torn-down state.
-+  if (!GetWidget() || GetWidget()->IsClosed()) {
-+    return;
-+  }
-+
-+  if (GetSupportsTabStrip()) {
-+    // Loading animations are shown in the tab for tabbed windows. Update them
-+    // even if the tabstrip isn't currently visible so they're in the right
-+    // state when it returns.
-+    tab_strip_view()->UpdateLoadingAnimations(timestamp -
-+                                              loading_animation_start_);
-+  }
-+
-+  if (ShouldShowWindowIcon()) {
-+    WebContents* web_contents =
-+        browser_->GetTabStripModel()->GetActiveWebContents();
-+    // GetActiveWebContents can return null for example under Purify when
-+    // the animations are running slowly and this function is called on a timer
-+    // through LoadingAnimationCallback.
+ 
+ void BrowserView::InfoBarContainerStateChanged(bool is_animating) {
+   ToolbarSizeChanged(is_animating);
+@@ -5342,7 +11731,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
+     // GetActiveWebContents can return null for example under Purify when
+     // the animations are running slowly and this function is called on a timer
+     // through LoadingAnimationCallback.
+-    GetFrameView()->UpdateThrobber(web_contents && web_contents->IsLoading());
 +    GetFrameView()->UpdateThrobber(!IsMyarcWorkspaceBlank() && web_contents &&
 +                                   web_contents->IsLoading());
    }
  }
  
-@@ -5471,6 +11774,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
+@@ -5471,6 +11861,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
  
  void BrowserView::UpdateUIForContents(WebContents* contents,
                                        bool should_layout_immediately) {
@@ -6888,7 +6960,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..cc2e107b10b9cebc44b1862b872334e8
    TRACE_EVENT0("ui", "BrowserView::UpdateUIForContents");
    bool needs_layout = MaybeShowBookmarkBar(contents);
  
-@@ -5706,6 +12013,26 @@ void BrowserView::LoadAccelerators() {
+@@ -5706,6 +12100,26 @@ void BrowserView::LoadAccelerators() {
    }
  
  #if BUILDFLAG(IS_MAC)

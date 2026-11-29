@@ -1,0 +1,27 @@
+diff --git a/chrome/browser/resources/side_panel/read_anything/app/app.css b/chrome/browser/resources/side_panel/read_anything/app/app.css
+index 9b0f5b7b328e1b04f031a3f226bb35b9ae5d4e76..94d227e15973fe684d6cea4e6397606e23368bdc 100644
+--- a/chrome/browser/resources/side_panel/read_anything/app/app.css
++++ b/chrome/browser/resources/side_panel/read_anything/app/app.css
+@@ -374,6 +374,22 @@ img.possibly-transparent-img {
+   clip-path: inset(0);
+ }
+ 
++/* myArc: a light chip behind small images in dark themes, so dark icons
++ * stay visible. theme-tone is set by AppStyleUpdater.setTheme. */
++:host([theme-tone=dark]) :is(img, canvas).small-img {
++  background-color: #f2f2f2;
++  border-radius: 6px;
++  padding: 3px;
++}
++
++@media (prefers-color-scheme: dark) {
++  :host([theme-tone=system]) :is(img, canvas).small-img {
++    background-color: #f2f2f2;
++    border-radius: 6px;
++    padding: 3px;
++  }
++}
++
+ :host > #appFlexParent > .settings-overlay {
+   width: 100vw;
+   height: 100vh;

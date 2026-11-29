@@ -243,6 +243,19 @@ class SidebarView final : public views::View,
     virtual void OpenInSplitView(uint64_t item_id) = 0;
     virtual void NewSplit() = 0;
     virtual void SeparateSplit(uint64_t item_id) = 0;
+    // A Today tab dropped on the middle of another: shows `left_id`, the row
+    // it landed on, split with `right_id`, the dragged tab. Returns false when
+    // the workspace refused; the parent reports why.
+    virtual bool CreateSplit(uint64_t left_id, uint64_t right_id) = 0;
+    // A Today tab dragged past the sidebar over the page, at `screen_point`,
+    // or nullopt once it leaves or the drag ends: the parent shows a drop card
+    // over the half of the page the tab would open in and returns that side,
+    // 0 left or 1 right, or -1 when the page can't take a split now.
+    virtual int ShowPageSplitDrop(uint64_t item_id,
+                                  std::optional<gfx::Point> screen_point) = 0;
+    // The tab landed on `side` of the page: the parent splits it with the
+    // current tab there. Returns false when that was refused.
+    virtual bool DropOnPageSplit(uint64_t item_id, int side) = 0;
     virtual void SelectSpace(uint64_t space_id) = 0;
     // A footer glyph of another Profile's Space was pressed.
     virtual void SwitchToSpaceInProfile(const std::string& profile_dir,
@@ -543,6 +556,8 @@ class SidebarView final : public views::View,
     bool outline = false;
     // Among the Favorites, before `before` or at their end with 0.
     bool favorite = false;
+    // The Today tab the dragged one splits with, outlined by `mark`.
+    uint64_t split_with = 0;
     bool operator==(const Drop&) const = default;
   };
   struct RowDrag {
@@ -551,6 +566,11 @@ class SidebarView final : public views::View,
     bool favorite = false;
     // True when dragging a folder row (`item` is the folder ID).
     bool is_folder = false;
+    // An unsplit Today tab, which can split with another or with the page.
+    bool today = false;
+    // The page half it would split into past the sidebar, 0 left or 1
+    // right, or -1.
+    int page_side = -1;
     raw_ptr<views::View> source;
     gfx::Point press;
     // The pointer's last place, which edge scrolling drops at.
@@ -609,12 +629,16 @@ class SidebarView final : public views::View,
   void EndRowDrag(bool commit);
   // --myarc-capture-drag=<item ID>:<folder ID>[:hold]: drags the row onto
   // the folder row with synthetic mouse events, holding it there with hold.
-  // r<item ID> in place of the folder drops it above that row (`row`).
+  // r<item ID> in place of the folder drops it above that row (`row`), and
+  // m<item ID> on its middle (`middle`), which splits the two. `page_side`
+  // 0 or 1 drops it on that half of the page instead.
   void RunCaptureDrag(uint64_t item,
                       uint64_t folder,
                       uint64_t row,
                       bool hold,
-                      bool edge = false);
+                      bool edge = false,
+                      bool middle = false,
+                      int page_side = -1);
   // Drops the Library view without notifying the parent.
   void ResetLibrary();
   // The Create a Space panel's callbacks.

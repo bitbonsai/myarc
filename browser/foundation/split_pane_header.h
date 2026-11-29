@@ -8,6 +8,7 @@
 #include "base/callback_list.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
+#include "base/timer/timer.h"
 #include "content/public/browser/web_contents_observer.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "ui/base/metadata/metadata_header_macros.h"
@@ -30,8 +31,8 @@ class SplitPaneDomainButton;
 // page card. Back, Forward and Reload sit on the left, the pane's domain in
 // the middle (a click copies its URL), and Site Controls, the split menu and
 // Close on the right. Site Controls and the split menu show on the focused
-// pane only; Reload shows on the focused or hovered pane. An inactive pane's
-// controls are dimmed. The bar sits above the page, tinted from the page's
+// pane only, on a soft pill while hovered or open; Reload shows on the
+// focused or hovered pane. An inactive pane's controls are dimmed. The bar sits above the page, tinted from the page's
 // background, so it never covers page content. One per ContentsContainerView,
 // on the UI sequence.
 class SplitPaneHeader : public views::View,
@@ -73,6 +74,7 @@ class SplitPaneHeader : public views::View,
   void OnBackgroundColorChanged() override;
 
   // ui::SimpleMenuModel::Delegate:
+  bool IsCommandIdEnabled(int command_id) const override;
   void ExecuteCommand(int command_id, int event_flags) override;
 
  private:
@@ -86,6 +88,11 @@ class SplitPaneHeader : public views::View,
   void CopyUrl();
   void ShowSiteControls();
   void ShowSplitMenu();
+  void OnSplitMenuClosed();
+  // Repaints the Site Controls pill until its popover closes.
+  void WatchSiteControls();
+  // This pane's place in its split, 0 first, or -1 outside a split.
+  int PaneIndex() const;
   void ClosePane();
   void Update();
   void UpdateColors();
@@ -99,6 +106,10 @@ class SplitPaneHeader : public views::View,
   float top_radius_ = 0;
   // The bar colour UpdateColors last picked.
   SkColor tint_ = SK_ColorTRANSPARENT;
+  // The icons' full-strength colour on `tint_`, which the pills fade.
+  SkColor ink_ = SK_ColorBLACK;
+  bool split_menu_open_ = false;
+  base::RepeatingTimer site_controls_watch_;
   // Colour sampled from the top edge of the rendered page when no theme-color
   // is set, so hero photos, gradients and navbars blend into the bar.
   std::optional<SkColor> sampled_top_color_;
@@ -116,6 +127,8 @@ class SplitPaneHeader : public views::View,
   std::unique_ptr<views::MenuRunner> menu_runner_;
   base::CallbackListSubscription attached_subscription_;
   base::CallbackListSubscription detached_subscription_;
+  base::CallbackListSubscription site_controls_state_;
+  base::CallbackListSubscription split_menu_state_;
   base::WeakPtrFactory<SplitPaneHeader> weak_factory_{this};
 };
 

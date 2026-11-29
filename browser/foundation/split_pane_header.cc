@@ -5,6 +5,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/command_line.h"
 #include "base/functional/bind.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/time/time.h"
@@ -15,6 +16,9 @@
 #include "chrome/browser/ui/color/chrome_color_id.h"
 #include "chrome/browser/ui/tabs/tab_enums.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
+#include "components/split_tabs/split_tab_visual_data.h"
+#include "components/tabs/public/split_tab_data.h"
+#include "components/tabs/public/tab_interface.h"
 #include "components/url_formatter/url_formatter.h"
 #include "components/vector_icons/vector_icons.h"
 #include "components/viz/common/frame_sinks/copy_output_result.h"
@@ -23,6 +27,7 @@
 #include "content/public/browser/reload_type.h"
 #include "content/public/browser/render_widget_host_view.h"
 #include "content/public/browser/web_contents.h"
+#include "myarc/browser_workspace_adapter.h"
 #include "myarc/command_ids.h"
 #include "myarc/icons.h"
 #include "myarc/site_control_center_view.h"
@@ -49,6 +54,7 @@
 #include "ui/views/controls/button/image_button.h"
 #include "ui/views/controls/button/image_button_factory.h"
 #include "ui/views/controls/highlight_path_generator.h"
+#include "ui/views/animation/ink_drop.h"
 #include "ui/views/controls/menu/menu_runner.h"
 #include "ui/views/controls/webview/webview.h"
 #include "url/gurl.h"
@@ -64,6 +70,9 @@ constexpr int kLinkGap = 5;
 constexpr int kEdgePadding = 6;
 constexpr int kButtonGap = 2;
 constexpr int kDomainMaxWidth = 260;
+constexpr int kMenuIconSize = 16;
+constexpr float kPillRadius = 6;
+constexpr SkAlpha kPillAlpha = 0x24;
 // An inactive pane's controls fade to this alpha; the focused pane's sit at
 // the page text's full strength.
 constexpr SkAlpha kActiveAlpha = 0xD9;
@@ -71,6 +80,10 @@ constexpr SkAlpha kInactiveAlpha = 0x73;
 constexpr int kTopSampleStripHeight = 4;
 constexpr int kTopSampleWidth = 16;
 constexpr base::TimeDelta kTopSampleTimeout = base::Milliseconds(500);
+
+// Runs one split menu row (left, right, separate or layout) on the first
+// focused pane a few seconds in, once, for background captures.
+constexpr char kCaptureSplitMenu[] = "myarc-capture-split-menu";
 
 uint8_t MedianChannel(std::vector<uint8_t>& values) {
   const size_t mid = values.size() / 2;
@@ -172,7 +185,7 @@ END_METADATA
 
 namespace {
 
-enum MenuCommand { kSeparateAllTabs, kExpandCurrentSplit };
+enum MenuCommand { kMoveLeft, kMoveRight, kSeparate, kToggleLayout };
 
 std::unique_ptr<views::ImageButton> MakeButton(
     views::Button::PressedCallback callback,
@@ -238,9 +251,17 @@ SplitPaneHeader::SplitPaneHeader(BrowserWindowInterface* browser,
       base::BindRepeating(&SplitPaneHeader::ClosePane, base::Unretained(this)),
       u"Close"));
 
-  menu_model_ = std::make_unique<ui::SimpleMenuModel>(this);
-  menu_model_->AddItem(kSeparateAllTabs, u"Separate All Tabs");
-  menu_model_->AddItem(kExpandCurrentSplit, u"Expand Current Split");
+  // These two paint a rounded pill of their own instead of the round ink.
+  for (views::ImageButton* button : {site_controls_.get(), split_menu_.get()}) {
+    views::InkDrop::Get(button)->SetMode(views::InkDropHost::InkDropMode::OFF);
+    views::InstallRoundRectHighlightPathGenerator(
+        button, gfx::Insets(), static_cast<int>(kPillRadius));
+  }
+  const auto repaint = base::BindRepeating(
+      [](SplitPaneHeader* header) { header->SchedulePaint(); },
+      base::Unretained(this));
+  site_controls_state_ = site_controls_->AddStateChangedCallback(repaint);
+  split_menu_state_ = split_menu_->AddStateChangedCallback(repaint);
 
   attached_subscription_ =
       web_view->AddWebContentsAttachedCallback(base::BindRepeating(
@@ -260,6 +281,27 @@ void SplitPaneHeader::SetActive(bool active) {
   }
   active_ = active;
   Update();
+  static bool capture_ran = false;
+  const base::CommandLine& command_line =
+      *base::CommandLine::ForCurrentProcess();
+  if (active_ && !capture_ran && command_line.HasSwitch(kCaptureSplitMenu)) {
+    capture_ran = true;
+    const std::string row = command_line.GetSwitchValueASCII(kCaptureSplitMenu);
+    const int command = row == "left"       ? kMoveLeft
+                        : row == "right"    ? kMoveRight
+                        : row == "separate" ? kSeparate
+                                            : kToggleLayout;
+    base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
+        FROM_HERE,
+        base::BindOnce(
+            [](base::WeakPtr<SplitPaneHeader> header, int command) {
+              if (header && header->IsCommandIdEnabled(command)) {
+                header->ExecuteCommand(command, 0);
+              }
+            },
+            weak_factory_.GetWeakPtr(), command),
+        base::Seconds(3));
+  }
 }
 
 void SplitPaneHeader::SetTopRadius(float radius) {
@@ -327,6 +369,21 @@ void SplitPaneHeader::OnPaint(gfx::Canvas* canvas) {
   line.setColor(SkColorSetA(
       color_utils::IsDark(tint_) ? SK_ColorWHITE : SK_ColorBLACK, 0x1A));
   canvas->DrawRect(gfx::RectF(0, height() - 1, width(), 1), line);
+  // A soft pill behind Site Controls and the split menu while hovered or
+  // while their popover or menu is open.
+  const auto pill = [&](views::ImageButton* button, bool open) {
+    const bool lit = open || button->GetState() == views::Button::STATE_HOVERED ||
+                     button->GetState() == views::Button::STATE_PRESSED;
+    if (!button->GetVisible() || !lit) {
+      return;
+    }
+    cc::PaintFlags flags;
+    flags.setAntiAlias(true);
+    flags.setColor(SkColorSetA(ink_, kPillAlpha));
+    canvas->DrawRoundRect(gfx::RectF(button->bounds()), kPillRadius, flags);
+  };
+  pill(site_controls_, active_ && IsSiteControlCenterShowing(*browser_));
+  pill(split_menu_, split_menu_open_);
 }
 
 void SplitPaneHeader::OnMouseEntered(const ui::MouseEvent& event) {
@@ -381,11 +438,74 @@ void SplitPaneHeader::OnBackgroundColorChanged() {
   SampleTopColor();
 }
 
+bool SplitPaneHeader::IsCommandIdEnabled(int command_id) const {
+  const int pane = PaneIndex();
+  switch (command_id) {
+    case kMoveLeft:
+      return pane > 0;
+    case kMoveRight:
+      return pane == 0;
+    default:
+      return pane >= 0;
+  }
+}
+
 void SplitPaneHeader::ExecuteCommand(int command_id, int event_flags) {
   Focus();
-  chrome::ExecuteCommand(browser_, command_id == kSeparateAllTabs
-                                       ? IDC_MYARC_SEPARATE_SPLIT
-                                       : IDC_MYARC_EXPAND_SPLIT);
+  switch (command_id) {
+    case kMoveLeft:
+    case kMoveRight:
+      if (auto* adapter = BrowserWorkspaceAdapter::ForBrowser(*browser_)) {
+        adapter->SwapSplitPanes();
+      }
+      return;
+    case kSeparate:
+      chrome::ExecuteCommand(browser_, IDC_MYARC_SEPARATE_SPLIT);
+      return;
+    case kToggleLayout: {
+      TabStripModel* const model = browser_->GetTabStripModel();
+      const int index =
+          web_contents() ? model->GetIndexOfWebContents(web_contents())
+                         : TabStripModel::kNoTab;
+      const auto split = index != TabStripModel::kNoTab
+                             ? model->GetSplitForTab(index)
+                             : std::nullopt;
+      split_tabs::SplitTabData* const data =
+          split ? model->GetSplitData(*split) : nullptr;
+      if (!data) {
+        return;
+      }
+      model->UpdateSplitLayout(
+          *split, data->visual_data()->split_layout() ==
+                          split_tabs::SplitTabLayout::kStacked
+                      ? split_tabs::SplitTabLayout::kSideBySide
+                      : split_tabs::SplitTabLayout::kStacked);
+      return;
+    }
+  }
+}
+
+int SplitPaneHeader::PaneIndex() const {
+  if (!web_contents()) {
+    return -1;
+  }
+  TabStripModel* const model = browser_->GetTabStripModel();
+  const int index = model->GetIndexOfWebContents(web_contents());
+  const auto split = index != TabStripModel::kNoTab
+                         ? model->GetSplitForTab(index)
+                         : std::nullopt;
+  split_tabs::SplitTabData* const data =
+      split ? model->GetSplitData(*split) : nullptr;
+  if (!data) {
+    return -1;
+  }
+  const std::vector<tabs::TabInterface*> panes = data->ListTabs();
+  for (size_t i = 0; i < panes.size(); ++i) {
+    if (panes[i]->GetContents() == web_contents()) {
+      return static_cast<int>(i);
+    }
+  }
+  return -1;
 }
 
 void SplitPaneHeader::OnWebContentsAttached(views::WebView* web_view) {
@@ -438,15 +558,74 @@ void SplitPaneHeader::CopyUrl() {
 void SplitPaneHeader::ShowSiteControls() {
   Focus();
   ToggleSiteControlCenter(*browser_, site_controls_);
+  WatchSiteControls();
+}
+
+void SplitPaneHeader::WatchSiteControls() {
+  SchedulePaint();
+  if (!IsSiteControlCenterShowing(*browser_)) {
+    return;
+  }
+  // The popover has no close notification for its anchor, so check a few
+  // times a second until it goes, then drop the pill.
+  site_controls_watch_.Start(
+      FROM_HERE, base::Milliseconds(200),
+      base::BindRepeating(
+          [](SplitPaneHeader* header) {
+            if (!IsSiteControlCenterShowing(*header->browser_)) {
+              header->site_controls_watch_.Stop();
+              header->SchedulePaint();
+            }
+          },
+          base::Unretained(this)));
 }
 
 void SplitPaneHeader::ShowSplitMenu() {
   Focus();
+  // Built on each open, so Move Left/Right and the layout row match this
+  // pane's place and the split's layout now.
+  TabStripModel* const model = browser_->GetTabStripModel();
+  const int index = web_contents()
+                        ? model->GetIndexOfWebContents(web_contents())
+                        : TabStripModel::kNoTab;
+  const auto split = index != TabStripModel::kNoTab
+                         ? model->GetSplitForTab(index)
+                         : std::nullopt;
+  split_tabs::SplitTabData* const data =
+      split ? model->GetSplitData(*split) : nullptr;
+  const bool stacked = data && data->visual_data()->split_layout() ==
+                                   split_tabs::SplitTabLayout::kStacked;
+  const auto icon = [](const gfx::VectorIcon& vector_icon) {
+    return ui::ImageModel::FromVectorIcon(vector_icon, ui::kColorMenuIcon,
+                                          kMenuIconSize);
+  };
+  menu_model_ = std::make_unique<ui::SimpleMenuModel>(this);
+  menu_model_->AddItemWithIcon(kMoveLeft, u"Move Left",
+                               icon(kMoveSplitLeftIcon));
+  menu_model_->AddItemWithIcon(kMoveRight, u"Move Right",
+                               icon(kMoveSplitRightIcon));
+  menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
+  menu_model_->AddItemWithIcon(kSeparate, u"Separate Tab from Split",
+                               icon(kSeparateSplitIcon));
+  menu_model_->AddItemWithIcon(
+      kToggleLayout,
+      stacked ? u"Convert to Horizontal Split View"
+              : u"Convert to Vertical Split View",
+      icon(stacked ? kPeekSplitIcon : kSplitRowsIcon));
+  split_menu_open_ = true;
+  SchedulePaint();
   menu_runner_ = std::make_unique<views::MenuRunner>(
-      menu_model_.get(), views::MenuRunner::HAS_MNEMONICS);
+      menu_model_.get(), views::MenuRunner::HAS_MNEMONICS,
+      base::BindRepeating(&SplitPaneHeader::OnSplitMenuClosed,
+                          base::Unretained(this)));
   menu_runner_->RunMenuAt(
       GetWidget(), nullptr, split_menu_->GetAnchorBoundsInScreen(),
       views::MenuAnchorPosition::kTopRight, ui::mojom::MenuSourceType::kMouse);
+}
+
+void SplitPaneHeader::OnSplitMenuClosed() {
+  split_menu_open_ = false;
+  SchedulePaint();
 }
 
 void SplitPaneHeader::ClosePane() {
@@ -504,6 +683,7 @@ void SplitPaneHeader::UpdateColors() {
                               color_utils::GetContrastRatio(dark, bar)
                           ? light
                           : dark;
+  ink_ = ink;
   const SkColor color =
       SkColorSetA(ink, active_ ? kActiveAlpha : kInactiveAlpha);
   const SkColor disabled = SkColorSetA(ink, 0x40);
@@ -524,8 +704,8 @@ void SplitPaneHeader::UpdateColors() {
   set_icon(back_, vector_icons::kArrowBackIcon);
   set_icon(forward_, vector_icons::kArrowForwardIcon);
   set_icon(reload_, vector_icons::kRefreshIcon);
-  set_icon(site_controls_, kSlidersHorizontalIcon);
-  set_icon(split_menu_, kSpaceMoreIcon);
+  set_icon(site_controls_, kSiteControlsIcon);
+  set_icon(split_menu_, kPeekSplitIcon);
   set_icon(close_, vector_icons::kCloseIcon);
   // The domain keeps an opaque colour, blended over the bar, so its text
   // reads the same as the icons beside it.

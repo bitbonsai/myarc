@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
-index 750e46c97b64dccccf4268e912df5dbdb6516b3c..99b7263a68237f4bba2c97073be5faa0bce269b8 100644
+index 750e46c97b64dccccf4268e912df5dbdb6516b3c..f6a9a328401bd90650e4194a19f12178fc7e4f36 100644
 --- a/chrome/browser/ui/views/frame/browser_view.h
 +++ b/chrome/browser/ui/views/frame/browser_view.h
 @@ -8,11 +8,13 @@
@@ -144,7 +144,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..99b7263a68237f4bba2c97073be5faa0
    base::WeakPtr<BrowserView> GetAsWeakPtr() {
      return weak_ptr_factory_.GetWeakPtr();
    }
-@@ -1253,12 +1331,308 @@ class BrowserView : public BrowserWindow,
+@@ -1253,12 +1331,315 @@ class BrowserView : public BrowserWindow,
  
    // Anchor point for help bubbles and other dialogs that want to reliably
    // anchor outside the content area of the window.
@@ -181,6 +181,10 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..99b7263a68237f4bba2c97073be5faa0
 +  void OpenInSplitView(uint64_t item) override;
 +  void NewSplit() override;
 +  void SeparateSplit(uint64_t item) override;
++  bool CreateSplit(uint64_t left, uint64_t right) override;
++  int ShowPageSplitDrop(uint64_t item,
++                        std::optional<gfx::Point> screen_point) override;
++  bool DropOnPageSplit(uint64_t item, int side) override;
 +  void SelectSpace(uint64_t space) override;
 +  void SwitchToSpaceInProfile(const std::string& profile_dir,
 +                              uint64_t space_id) override;
@@ -450,10 +454,13 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..99b7263a68237f4bba2c97073be5faa0
    // necessary (such as the translate bubble).
    std::unique_ptr<views::ViewSubregionAnchor> fallback_popup_anchor_;
 +  raw_ptr<views::View> myarc_popup_anchor_ = nullptr;
++  // The card over the page half a Today tab dragged from the sidebar would
++  // split into, while it shows.
++  raw_ptr<views::View> myarc_page_split_drop_ = nullptr;
  
    // A mapping between accelerators and command IDs.
    std::map<ui::Accelerator, int> accelerator_table_;
-@@ -1411,6 +1785,7 @@ class BrowserView : public BrowserWindow,
+@@ -1411,6 +1792,7 @@ class BrowserView : public BrowserWindow,
    base::EnumSet<TabStripAndWebAppViewsReparentedState>
        tab_strip_web_apps_reparented_state_;
  
