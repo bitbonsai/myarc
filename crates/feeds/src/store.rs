@@ -260,11 +260,23 @@ impl FeedStore {
             sub.read_ids.remove(0);
         }
         sub.read_ids.push(id.to_string());
-        sub.unread_count = sub
-            .seen_ids
-            .iter()
-            .filter(|s| !sub.read_ids.iter().any(|r| r == *s))
-            .count() as u32;
+        recount_unread(sub);
+        true
+    }
+
+    /// Marks one item (by ID or URL) as unread again and recounts
+    /// `unread_count`. Returns whether the item was read.
+    pub fn mark_item_unread(&mut self, feed_url: &str, item_id: &str) -> bool {
+        let Some(index) = self.position_by_url(feed_url) else {
+            return false;
+        };
+        let sub = &mut self.subscriptions[index];
+        let id = truncate_utf8(item_id.trim(), MAX_ID_BYTES);
+        let Some(pos) = sub.read_ids.iter().position(|r| r == id) else {
+            return false;
+        };
+        sub.read_ids.remove(pos);
+        recount_unread(sub);
         true
     }
 
@@ -422,6 +434,14 @@ impl FeedStore {
     }
 }
 
+fn recount_unread(sub: &mut Subscription) {
+    sub.unread_count = sub
+        .seen_ids
+        .iter()
+        .filter(|s| !sub.read_ids.iter().any(|r| r == *s))
+        .count() as u32;
+}
+
 fn sanitize_short_text(raw: &str, max_bytes: usize) -> Option<String> {
     let cleaned: String = raw.trim().chars().filter(|c| !c.is_control()).collect();
     let truncated = truncate_utf8(&cleaned, max_bytes);
@@ -432,7 +452,7 @@ fn sanitize_short_text(raw: &str, max_bytes: usize) -> Option<String> {
     }
 }
 
-fn truncate_utf8(s: &str, max_bytes: usize) -> &str {
+pub(crate) fn truncate_utf8(s: &str, max_bytes: usize) -> &str {
     if s.len() <= max_bytes {
         return s;
     }
@@ -713,6 +733,9 @@ mod tests {
 
         assert!(store.mark_item_read("https://example.test/rss.xml", "p1"));
         assert_eq!(store.subscriptions()[0].unread_count, 1);
+        assert!(store.mark_item_unread("https://example.test/rss.xml", "p1"));
+        assert_eq!(store.subscriptions()[0].unread_count, 2);
+        assert!(store.mark_item_read("https://example.test/rss.xml", "p1"));
 
         let encoded = store.encode_snapshot();
         let decoded = FeedStore::decode_snapshot(encoded.as_bytes()).unwrap();
@@ -747,6 +770,46 @@ mod tests {
         assert_eq!(
             store.record_fetch_by_url("https://other.test/rss.xml", &parsed, 3000),
             None
+        );
+    }
+
+    #[test]
+    fn mark_item_unread_restores_the_count_and_ignores_unread_items() {
+        let mut store = FeedStore::new();
+        store
+            .subscribe("https://example.test/rss.xml", "Blog", None, 1, 1000)
+            .unwrap();
+        let rss = br#"<rss version="2.0"><channel><title>Blog</title><item><guid>p1</guid><title>One</title></item><item><guid>p2</guid><title>Two</title></item></channel></rss>"#;
+        let parsed = parse_feed(rss, Some("https://example.test/rss.xml")).unwrap();
+        store.record_fetch_by_url("https://example.test/rss.xml", &parsed, 2000);
+
+        // Nothing is read yet, so there is nothing to undo.
+        assert!(!store.mark_item_unread("https://example.test/rss.xml", "p1"));
+        assert_eq!(store.unread_count_by_url("https://example.test/rss.xml"), 2);
+
+        assert!(store.mark_item_read("https://example.test/rss.xml#top", "p1"));
+        assert!(store.mark_item_read("https://example.test/rss.xml", "p2"));
+        assert_eq!(store.unread_count_by_url("https://example.test/rss.xml"), 0);
+
+        assert!(store.mark_item_unread("https://example.test/rss.xml#top", " p2 "));
+        assert_eq!(store.unread_count_by_url("https://example.test/rss.xml"), 1);
+        assert_eq!(store.subscriptions()[0].read_ids, vec!["p1"]);
+        // A second call, an unknown item and an unknown feed change nothing.
+        assert!(!store.mark_item_unread("https://example.test/rss.xml", "p2"));
+        assert!(!store.mark_item_unread("https://example.test/rss.xml", "nope"));
+        assert!(!store.mark_item_unread("https://other.test/rss.xml", "p1"));
+        assert_eq!(store.unread_count_by_url("https://example.test/rss.xml"), 1);
+
+        // A fetch keeps counting the item as unread.
+        store.record_fetch_by_url("https://example.test/rss.xml", &parsed, 3000);
+        assert_eq!(store.unread_count_by_url("https://example.test/rss.xml"), 1);
+        assert!(store.mark_item_read("https://example.test/rss.xml", "p2"));
+        assert!(store.mark_item_unread("https://example.test/rss.xml", "p1"));
+        let decoded = FeedStore::decode_snapshot(store.encode_snapshot().as_bytes()).unwrap();
+        assert_eq!(decoded, store);
+        assert_eq!(
+            decoded.unread_count_by_url("https://example.test/rss.xml"),
+            1
         );
     }
 }

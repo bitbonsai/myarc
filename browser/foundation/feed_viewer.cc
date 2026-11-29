@@ -14,6 +14,7 @@
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
+#include "base/strings/escape.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/time/time.h"
@@ -257,6 +258,7 @@ class FeedViewerURLLoaderThrottle final : public blink::URLLoaderThrottle,
         !buffer_.empty()) {
       bool show_subscribe = false;
       bool is_subscribed = false;
+      rust::Vec<rust::String> read_ids;
       if (wc_getter_) {
         if (content::WebContents* wc = wc_getter_.Run()) {
           if (Profile* profile =
@@ -268,8 +270,9 @@ class FeedViewerURLLoaderThrottle final : public blink::URLLoaderThrottle,
             }
             if (is_subscribed) {
               // Updates the sidebar's unread counts for this subscription.
-              const foundation::FeedFetchRecord record =
+              foundation::FeedFetchRecord record =
                   feeds_service.RecordFetch(response_url_.spec(), buffer_);
+              read_ids = std::move(record.read_ids);
               for (size_t i = 0; record.ok && i < record.item_ids.size() &&
                                  i < record.item_links.size();
                    ++i) {
@@ -286,7 +289,7 @@ class FeedViewerURLLoaderThrottle final : public blink::URLLoaderThrottle,
       rust::Slice<const uint8_t> slice(buffer_.data(), buffer_.size());
       foundation::FeedRenderResult result = foundation::render_feed_viewer(
           original_mime_type_, response_url_.spec(), slice, show_subscribe,
-          is_subscribed);
+          is_subscribed, read_ids);
       if (result.ok) {
         payload = std::string(result.html);
         rendered_title = std::string(result.title);
@@ -499,6 +502,21 @@ void FeedTabHelper::MarkArticleRead(const GURL& article_url) {
   }
 }
 
+void FeedTabHelper::SetItemRead(std::string_view item_id, bool read) {
+  if (!active_feed_url_.has_value()) {
+    return;
+  }
+  if (Profile* profile =
+          Profile::FromBrowserContext(web_contents()->GetBrowserContext())) {
+    FeedsService& service = FeedsService::ForProfile(*profile);
+    if (read) {
+      service.MarkItemRead(active_feed_url_->spec(), item_id);
+    } else {
+      service.MarkItemUnread(active_feed_url_->spec(), item_id);
+    }
+  }
+}
+
 // static
 bool FeedTabHelper::IsShowingFeed(content::WebContents* web_contents) {
   auto* helper = web_contents ? FromWebContents(web_contents) : nullptr;
@@ -557,6 +575,22 @@ void FeedTabHelper::DidFinishNavigation(
         } else {
           go_back(weak_contents);
         }
+        return;
+      }
+      // The viewer's check button: "myarc-read:<escaped item ID>" or
+      // "myarc-unread:<escaped item ID>".
+      constexpr std::string_view kReadPrefix = "myarc-read:";
+      constexpr std::string_view kUnreadPrefix = "myarc-unread:";
+      if (base::StartsWith(ref, kReadPrefix)) {
+        SetItemRead(base::UnescapeBinaryURLComponent(
+                        ref.substr(kReadPrefix.size())),
+                    /*read=*/true);
+        return;
+      }
+      if (base::StartsWith(ref, kUnreadPrefix)) {
+        SetItemRead(base::UnescapeBinaryURLComponent(
+                        ref.substr(kUnreadPrefix.size())),
+                    /*read=*/false);
         return;
       }
       if (g_subscribe_handler) {

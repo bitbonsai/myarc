@@ -377,6 +377,8 @@ impl Workspace {
     pub fn rename_folder(&mut self, id: FolderId, name: &str) -> Result<(), WorkspaceError> {
         validate_name(name).map_err(WorkspaceError::InvalidFolderName)?;
         self.folder_mut(id)?.name = name.to_owned();
+        // A folder renamed away from RSS no longer holds a feed's split.
+        self.prune_splits();
         Ok(())
     }
 
@@ -508,6 +510,8 @@ impl Workspace {
                 .unwrap_or(folder.items.len());
             folder.items.insert(index, item_id);
         }
+        // A feed that left its RSS folder leaves its split.
+        self.prune_splits();
         Ok(())
     }
 

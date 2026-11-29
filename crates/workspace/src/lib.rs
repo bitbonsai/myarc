@@ -193,7 +193,7 @@ impl fmt::Display for WorkspaceError {
             Self::NotDraggable(id) => write!(formatter, "Item {id} is not a Pin or Today tab of this window's Space"),
             Self::DuplicateLiveItem(id) => write!(formatter, "Live item {id} is listed more than once"),
             Self::ItemNotVisible(id) => write!(formatter, "Item {id} does not belong to this window's selected Space or Profile"),
-            Self::SplitNeedsTemporary(id) => write!(formatter, "Item {id} is pinned or a Favorite; Split View holds Today tabs"),
+            Self::SplitNeedsTemporary(id) => write!(formatter, "Item {id} is pinned or a Favorite; Split View holds Today tabs, or a subscribed feed beside one"),
             Self::SplitAcrossSpaces(id) => write!(formatter, "Item {id} belongs to another Space or Profile; a split holds tabs of one Space"),
             Self::AlreadySplit(id) => write!(formatter, "Item {id} is already in a split; separate it first"),
             Self::SplitWithItself(id) => write!(formatter, "Item {id} can't be split with itself; pick another tab"),
@@ -1258,11 +1258,20 @@ impl Workspace {
                 Placement::Temporary { .. } => sidebar.temporary.push(item.clone()),
             }
         }
+        // A split shows when both its items do: two Today tabs, or a feed's
+        // Pin in this Space and its article.
+        let shown = |id: ItemId| {
+            sidebar
+                .temporary
+                .iter()
+                .chain(&sidebar.pins)
+                .any(|item| item.id == id)
+        };
         sidebar.splits = self
             .state
             .splits
             .iter()
-            .filter(|split| sidebar.temporary.iter().any(|item| item.id == split.left))
+            .filter(|split| shown(split.left) && shown(split.right))
             .copied()
             .collect();
         Ok(sidebar)

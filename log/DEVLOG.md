@@ -1,5 +1,28 @@
 # Development log
 
+## 2026-11-29: Shorter "Updated" line in the feed header
+
+- The feed header's last update now reads "✓ 28 Nov 26" (a plain tick, the full date in the tooltip, "Updated" kept for screen readers), and the filter box is 180 px wide, so it stays on the same line as the feed's details down to about 560 px. Below that it still takes its own line.
+- Verified with `cargo test -p myarc-feeds` (one new test) and headless renders at 628 px and 480 px. No native capture.
+
+## 2026-11-29: One sidebar row for an RSS feed and its open post
+
+- A split may now pair a Pin in a Space's RSS (or Feeds) folder with one Today tab (`split.rs`: `split_space`, `in_rss_folder`, `split_holds`, `feed_split_of`). Other Pins, Favorites and two feeds are still refused. The split ends when the feed leaves the folder or the folder is renamed, when either tab closes, or on Separate All Tabs; the feed's row never moves and the post keeps its Today order. Dragging the post out is refused, and the feed reorders within its folder. Snapshots need no new field, and a loaded one drops any feed split whose folder isn't RSS.
+- `OpenFeedSplit` asks Rust first, so a feed Pin and its post become a workspace split that `SyncSplits` keeps and a restart restores; only a feed Rust refuses stays a Chromium-only split. The sidebar draws the pair as one `SplitRow` capsule at the feed's spot in the folder (`sidebar_view.cc`: `feed_splits`, `feed_articles`), keeps the folder open while the post is selected, and hides the post from Today and from its divider count. Another post from the feed still loads into the post's pane, so Today never gains a tab.
+- Verified with 14 new split tests (feed pairing and refusals, separate, close, folder rename and move, swap, drag, snapshot round trip and bad-snapshot drops), the Rust gates, `tools/export_patches.py --check`, `tools/check_docs.py`, an `out/MyarcRelease` `chrome` build, and a seeded profile driven over a debugging port: opening two posts left one split row with the second post in the same pane, a relaunch restored it, and closing the post tab left the feed row alone. Separate All Tabs and a drag in the folder weren't run natively. No upstream file changed.
+
+## 2026-11-29: Private glyph drawn by the RSS logo's renderer
+
+- The private empty state's hat and glasses now come from the RSS logo's own WebGL2 glass shader, palette and blending. `private_canvas.cc` hosts a small transparent `views::WebView` (136 DIP, no focus, hidden from accessibility) in the window's Profile, loading `resources/private_glyph.html` as a data URL through the generated `private_glyph_page.h`. No upstream file changed. I picked the page over a C++ port because the shader is GLSL and the page reuses it unchanged.
+- The hat's crown and brim are one object and the glasses' lenses and bridge are another. Each is a smooth union of distance fields, meshed once at load by marching tetrahedra, so no tube cuts into another. The shader copy was taken from `mountRssLogo` in `crates/feeds/src/render.rs` and is duplicated, so keep the two in sync. The glyph turns slowly over 7 seconds, and holds still, face on, under Reduce Motion through the same media query the RSS logo uses. The old canvas had no Reduce Transparency branch, and none was added.
+- Verified with the Rust gates, `tools/export_patches.py --check`, `tools/check_docs.py`, an `out/MyarcRelease` `chrome` build under the build lock, and background captures in `research-private/captures/private-glyph-20261129/`: the private window, the RSS viewer logo beside it, four frames showing the turn, and four frames under `--force-prefers-reduced-motion` with no differing pixels.
+
+## 2026-11-29: Read state in the RSS reader
+
+- On a subscribed feed, read posts render at 55% opacity and return to full opacity on hover or focus. A check button at each card's top right toggles read and unread (`aria-label` "Mark as read" or "Mark as unread", `aria-pressed`, a polite status line) and shows on hover, on focus and always on touch. The page tells the browser through a `#myarc-read:<id>` or `#myarc-unread:<id>` fragment that `FeedTabHelper` turns into `FeedsService::MarkItemRead` or the new `MarkItemUnread`, so the sidebar counts and dot follow. Opening a post still marks it read, and the card dims at once.
+- Added `FeedStore::mark_item_unread` (3 store and 2 render tests), `read_ids` on `FeedFetchRecord` and `render_feed_viewer`. Feeds that aren't subscribed show none of it, and unsubscribing in the page clears the dimming.
+- Verified with the Rust gates, `tools/export_patches.py --check`, `tools/check_docs.py`, an `out/MyarcRelease` `chrome` build, and a seeded profile driven over a debugging port: real clicks and Enter changed `read_ids` and `unread_count` in `myarc-feeds-v1.json` each time, and opening a post marked it read. No upstream file changed.
+
 ## 2026-11-29: Light chip behind small Reading Mode images in dark themes
 
 - Reading Mode marks images whose rendered width and height are both 96 px or less with `small-img`. That covers both distilled `<img>` elements (`readability_image_classifier.ts`) and the canvases drawn from page bitmaps (`content_controller.ts`). `AppStyleUpdater.setTheme` sets `theme-tone` on the app to `dark`, `light` or `system`, and `app.css` gives small images a `#f2f2f2` chip with a 6 px radius and 3 px padding in the Dark, High Contrast and Low Contrast Dark themes, and in the default theme while the system is dark. Photos, larger images and the light themes are unchanged, so dark outline icons such as ft.com's no longer vanish.

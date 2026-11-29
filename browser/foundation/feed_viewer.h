@@ -4,6 +4,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -66,6 +67,9 @@ class FeedTabHelper final : public content::WebContentsObserver,
   void SetPendingFeedItems(std::vector<std::pair<GURL, std::string>> items);
   // Marks the item linking to `article_url` in the active feed read.
   void MarkArticleRead(const GURL& article_url);
+  // Marks the item with `item_id` in the active feed read or unread, for the
+  // viewer's check button.
+  void SetItemRead(std::string_view item_id, bool read);
 
   static bool IsShowingFeed(content::WebContents* web_contents);
 

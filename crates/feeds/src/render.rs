@@ -6,6 +6,7 @@
 //!   text, `#B1BCC9` secondary, `#8FB1FF` links/focus
 
 use crate::sanitize::escape_html;
+use crate::store::{MAX_ID_BYTES, truncate_utf8};
 use crate::url::display_host;
 use crate::{Feed, FeedKind};
 
@@ -16,6 +17,9 @@ pub struct RenderOptions {
     pub show_subscribe_slot: bool,
     /// Reflects whether this Profile is already subscribed to the feed.
     pub is_subscribed: bool,
+    /// IDs of the items already read, as the store keeps them. Only a
+    /// subscribed feed shows them, so a feed that isn't subscribed passes none.
+    pub read_ids: Vec<String>,
 }
 
 /// Renders a parsed `Feed` into a self-contained HTML5 document with automatic
@@ -43,7 +47,13 @@ pub fn render_viewer_html(feed: &Feed, raw_source: &str, options: &RenderOptions
     out.push_str(&title_esc);
     out.push_str("</title>\n<style>\n");
     out.push_str(VIEWER_CSS);
-    out.push_str("\n</style>\n</head>\n<body>\n<div class=\"shell\">\n");
+    out.push_str("\n</style>\n</head>\n<body>\n<div class=\"shell\" data-subscribed=\"");
+    out.push_str(if options.is_subscribed {
+        "true"
+    } else {
+        "false"
+    });
+    out.push_str("\">\n");
 
     // Header: Back link above a hero glass masthead card
     out.push_str("<header class=\"feed-header\">\n");
@@ -124,8 +134,12 @@ pub fn render_viewer_html(feed: &Feed, raw_source: &str, options: &RenderOptions
     }
     if let Some(updated) = &feed.updated {
         out.push_str("<span class=\"meta-dot\" aria-hidden=\"true\">&middot;</span>\n");
-        out.push_str("<span>Updated ");
+        out.push_str("<span title=\"Updated ");
         out.push_str(&escape_html(updated));
+        out.push_str(
+            "\"><span aria-hidden=\"true\">&#10003;</span> <span class=\"sr-only\">Updated </span>",
+        );
+        out.push_str(&escape_html(&short_year(updated)));
         out.push_str("</span>\n");
     }
     out.push_str("</div>\n");
@@ -144,13 +158,18 @@ pub fn render_viewer_html(feed: &Feed, raw_source: &str, options: &RenderOptions
     } else {
         out.push_str("<ol class=\"item-list\">\n");
         for item in &feed.items {
+            let item_id = truncate_utf8(&item.id, MAX_ID_BYTES);
+            let read = options.read_ids.iter().any(|r| r == item_id);
+            let read_attrs = format!(" data-id=\"{}\" data-read=\"{read}\"", escape_html(item_id));
             if let Some(link) = &item.link {
                 out.push_str("<li class=\"item item-clickable\" data-href=\"");
                 out.push_str(&escape_html(link));
-                out.push_str("\" data-open-mode=\"split\">\n");
+                out.push_str("\" data-open-mode=\"split\"");
             } else {
-                out.push_str("<li class=\"item\">\n");
+                out.push_str("<li class=\"item\"");
             }
+            out.push_str(&read_attrs);
+            out.push_str(">\n");
             out.push_str("<article>\n");
             out.push_str("<div class=\"item-head\">\n<div class=\"item-title-row\">\n<h2>");
             if let Some(link) = &item.link {
@@ -213,6 +232,17 @@ pub fn render_viewer_html(feed: &Feed, raw_source: &str, options: &RenderOptions
                 out.push_str("</div>\n");
             }
 
+            out.push_str("<button class=\"read-toggle\" type=\"button\" aria-pressed=\"");
+            out.push_str(if read { "true" } else { "false" });
+            out.push_str("\" aria-label=\"");
+            out.push_str(if read {
+                "Mark as unread"
+            } else {
+                "Mark as read"
+            });
+            out.push_str("\">");
+            out.push_str(CHECK_ICON_SVG);
+            out.push_str("</button>\n");
             out.push_str("</article>\n</li>\n");
         }
         out.push_str("</ol>\n");
@@ -224,13 +254,25 @@ pub fn render_viewer_html(feed: &Feed, raw_source: &str, options: &RenderOptions
     out.push_str(&escape_html(raw_source));
     out.push_str("</code></pre>\n</section>\n");
 
-    out.push_str("</div>\n<script>\n");
+    out.push_str("</div>\n<div id=\"read-status\" class=\"sr-only\" role=\"status\" aria-live=\"polite\"></div>\n<script>\n");
     out.push_str(VIEWER_JS);
     out.push_str("\n</script>\n</body>\n</html>\n");
     out
 }
 
+/// "28 Nov 2026" as "28 Nov 26", so the feed's last update takes little room.
+fn short_year(date: &str) -> String {
+    match date.rsplit_once(' ') {
+        Some((head, year)) if year.len() == 4 && year.bytes().all(|b| b.is_ascii_digit()) => {
+            format!("{head} {}", &year[2..])
+        }
+        _ => date.to_string(),
+    }
+}
+
 const RSS_ICON_SVG: &str = r##"<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none"/></svg>"##;
+
+const CHECK_ICON_SVG: &str = r##"<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>"##;
 
 const SPLIT_ICON_SVG: &str = r##"<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><line x1="10" y1="3.5" x2="10" y2="16.5"/></svg>"##;
 
@@ -445,8 +487,8 @@ h1 {
 }
 .filter-wrap {
   position: relative;
-  width: 220px;
-  flex-shrink: 0;
+  flex: 1 1 120px;
+  max-width: 220px;
 }
 .filter-icon {
   position: absolute;
@@ -476,7 +518,8 @@ h1 {
 }
 @media (max-width: 560px) {
   .filter-wrap {
-    width: 100%;
+    flex-basis: 100%;
+    max-width: none;
   }
 }
 .filter-input::placeholder { color: var(--quiet); opacity: 0.75; }
@@ -624,7 +667,17 @@ h1 {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 18px 20px;
-  transition: background 150ms ease, border-color 150ms ease;
+  transition: background 150ms ease, border-color 150ms ease, opacity 150ms ease;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .item-clickable { cursor: pointer; }
 .item-clickable:hover {
@@ -674,6 +727,49 @@ h1 {
 .item-clickable:focus-within .split-hint {
   opacity: 0.85;
   color: var(--link-solid);
+}
+.item { position: relative; }
+.read-toggle { display: none; }
+.shell[data-subscribed="true"] .read-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  top: 15px;
+  right: 10px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--quiet);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 150ms ease, background 150ms ease, color 150ms ease;
+}
+.shell[data-subscribed="true"] .item:hover .read-toggle,
+.shell[data-subscribed="true"] .item:focus-within .read-toggle,
+.shell[data-subscribed="true"] .read-toggle:focus-visible {
+  opacity: 1;
+}
+.shell[data-subscribed="true"] .read-toggle:hover {
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.shell[data-subscribed="true"] .read-toggle[aria-pressed="true"] {
+  color: var(--link-solid);
+}
+.shell[data-subscribed="true"] .read-toggle:focus-visible {
+  outline: 0.1875rem solid var(--link-solid);
+  outline-offset: 2px;
+}
+.shell[data-subscribed="true"] .item .item-title-row { padding-right: 28px; }
+.shell[data-subscribed="true"] .item[data-read="true"]:not(:hover):not(:focus-within) {
+  opacity: 0.55;
+}
+@media (hover: none) {
+  .shell[data-subscribed="true"] .read-toggle { opacity: 1; }
 }
 .item-meta {
   font-size: 12.5px;
@@ -786,7 +882,7 @@ h1 {
 .empty { color: var(--quiet); text-align: center; padding: 48px 0; }
 @media (prefers-reduced-motion: reduce) {
   .shell { animation: none; }
-  .btn, .item, .split-hint { transition: none; }
+  .btn, .item, .split-hint, .read-toggle { transition: none; }
   .btn-primary:hover { transform: none; }
 }
 "#;
@@ -798,6 +894,37 @@ const rawView = document.getElementById('raw-view')
 const toggleRaw = document.getElementById('toggle-raw')
 const copyUrl = document.getElementById('copy-url')
 const subscribeBtn = document.getElementById('subscribe-btn')
+const shell = document.querySelector('.shell')
+const readStatus = document.getElementById('read-status')
+
+const showRead = (card, read) => {
+  card.dataset.read = String(read)
+  const toggle = card.querySelector('.read-toggle')
+  if (!toggle) return
+  toggle.setAttribute('aria-pressed', String(read))
+  toggle.setAttribute('aria-label', read ? 'Mark as unread' : 'Mark as read')
+}
+
+// The browser hears about a change through a same-document fragment, the way
+// Subscribe does, and the fragment is dropped again at once.
+const tellBrowser = (card, read) => {
+  if (window.location.protocol === 'file:' || !card.dataset.id) return
+  const base = window.location.pathname + window.location.search
+  window.location.replace(base + '#myarc-' + (read ? 'read:' : 'unread:') + encodeURIComponent(card.dataset.id))
+  history.replaceState(null, '', base)
+}
+
+for (const toggle of document.querySelectorAll('.read-toggle')) {
+  toggle.addEventListener('click', (event) => {
+    event.stopPropagation()
+    const card = toggle.closest('.item')
+    const read = card.dataset.read !== 'true'
+    showRead(card, read)
+    tellBrowser(card, read)
+    const title = card.querySelector('h2')
+    if (readStatus) readStatus.textContent = (read ? 'Marked as read: ' : 'Marked as unread: ') + (title ? title.textContent : '')
+  })
+}
 
 if (subscribeBtn) {
   subscribeBtn.addEventListener('click', () => {
@@ -806,6 +933,9 @@ if (subscribeBtn) {
     subscribeBtn.setAttribute('aria-pressed', String(next))
     subscribeBtn.textContent = next ? 'Subscribed' : 'Subscribe'
     subscribeBtn.classList.toggle('btn-primary', !next)
+    shell.dataset.subscribed = String(next)
+    // Unsubscribing drops the feed's read marks, so a new subscription starts unread.
+    if (!next) for (const card of document.querySelectorAll('.item')) showRead(card, false)
     if (window.location.protocol !== 'file:') {
       window.location.hash = next ? '#myarc-subscribe' : '#myarc-unsubscribe'
       history.replaceState(null, '', window.location.pathname + window.location.search)
@@ -843,6 +973,8 @@ for (const card of document.querySelectorAll('.item-clickable')) {
     const url = card.dataset.href
     if (!url) return
     event.preventDefault()
+    // The browser marks the post read as it opens; show it here too.
+    if (shell.dataset.subscribed === 'true') showRead(card, true)
     openArticleInSplit(url)
   })
 }
@@ -1148,3 +1280,65 @@ if (logoBtn && logoCanvas) {
   }
 }
 "#;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::parse_feed;
+
+    const RSS: &str = r#"<rss version="2.0"><channel><title>Blog</title><item><guid>p1</guid><title>One</title><link>https://example.test/1</link></item><item><guid>p"2</guid><title>Two</title><link>https://example.test/2</link></item><item><guid>p3</guid><title>Three</title></item></channel></rss>"#;
+
+    fn render(options: &RenderOptions) -> String {
+        let feed = parse_feed(RSS.as_bytes(), Some("https://example.test/rss")).unwrap();
+        render_viewer_html(&feed, RSS, options)
+    }
+
+    #[test]
+    fn read_items_render_pressed_with_a_mark_as_unread_label() {
+        let html = render(&RenderOptions {
+            show_subscribe_slot: true,
+            is_subscribed: true,
+            read_ids: vec!["p1".into(), "p\"2".into()],
+        });
+        assert!(html.contains("<div class=\"shell\" data-subscribed=\"true\">"));
+        assert!(html.contains("data-id=\"p1\" data-read=\"true\""));
+        // The ID is escaped in the attribute, and matched before escaping.
+        assert!(html.contains("data-id=\"p&quot;2\" data-read=\"true\""));
+        assert!(html.contains("data-id=\"p3\" data-read=\"false\""));
+        assert_eq!(
+            html.matches("aria-pressed=\"true\" aria-label=\"Mark as unread\"")
+                .count(),
+            2
+        );
+        assert_eq!(
+            html.matches("aria-pressed=\"false\" aria-label=\"Mark as read\"")
+                .count(),
+            1
+        );
+        assert!(html.contains("id=\"read-status\" class=\"sr-only\" role=\"status\""));
+    }
+
+    #[test]
+    fn the_last_update_shows_a_tick_and_a_two_digit_year() {
+        let atom = r#"<feed xmlns="http://www.w3.org/2005/Atom"><title>Blog</title><updated>2026-11-28T12:00:00Z</updated><entry><id>a</id><title>One</title></entry></feed>"#;
+        let feed = parse_feed(atom.as_bytes(), None).unwrap();
+        let html = render_viewer_html(&feed, atom, &RenderOptions::default());
+        assert!(html.contains("<span title=\"Updated 28 Nov 2026\">"));
+        assert!(
+            html.contains(
+                "&#10003;</span> <span class=\"sr-only\">Updated </span>28 Nov 26</span>"
+            )
+        );
+        assert_eq!(short_year("28 Nov 2026"), "28 Nov 26");
+        assert_eq!(short_year("soon"), "soon");
+        assert_eq!(short_year("Nov 20x6"), "Nov 20x6");
+    }
+
+    #[test]
+    fn unsubscribed_feeds_start_every_item_unread() {
+        let html = render(&RenderOptions::default());
+        assert!(html.contains("<div class=\"shell\" data-subscribed=\"false\">"));
+        assert_eq!(html.matches("data-read=\"false\">").count(), 3);
+        assert!(!html.contains("data-read=\"true\">"));
+    }
+}

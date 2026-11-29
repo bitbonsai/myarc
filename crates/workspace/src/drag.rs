@@ -96,6 +96,11 @@ impl Workspace {
         {
             return Err(WorkspaceError::SplitNotPinnable(item_id));
         }
+        // A feed's article has no Today row while it is split, so it can't
+        // be dragged out; the feed's row moves within its folder instead.
+        if !pinned && self.feed_split_of(item_id).is_some() {
+            return Err(WorkspaceError::NotDraggable(item_id));
+        }
         self.check_drop_target(space_id, target)?;
         let saved = self.state.clone();
         let result = self.apply_drop(space_id, item_id, pinned, target, page_url);

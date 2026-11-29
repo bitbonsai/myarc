@@ -677,10 +677,12 @@ class SidebarView final : public views::View,
                                         uint64_t folder = 0,
                                         bool in_split = false);
   // A split's one row: both panes' favicons and titles side by side, each
-  // activating and closing its own tab.
+  // activating and closing its own tab. `folder` is the RSS folder of a feed's
+  // split, whose Pin keeps its folder row's unread count and Unsubscribe.
   std::unique_ptr<views::View> MakeSplit(const foundation::ItemRecord& left,
                                          const foundation::ItemRecord& right,
-                                         uint64_t selected);
+                                         uint64_t selected,
+                                         uint64_t folder = 0);
   // A folder's row, which opens or closes it. `unread` dots an RSS folder
   // whose subscriptions have unread items.
   std::unique_ptr<views::View> MakeFolder(

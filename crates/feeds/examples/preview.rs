@@ -49,6 +49,7 @@ fn main() {
         &RenderOptions {
             show_subscribe_slot,
             is_subscribed: false,
+            ..RenderOptions::default()
         },
     );
     print!("{html}");
