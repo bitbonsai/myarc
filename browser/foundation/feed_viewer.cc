@@ -17,6 +17,7 @@
 #include "base/strings/escape.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
+#include "base/task/sequenced_task_runner.h"
 #include "base/time/time.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/common/chrome_isolated_world_ids.h"
@@ -259,6 +260,7 @@ class FeedViewerURLLoaderThrottle final : public blink::URLLoaderThrottle,
       bool show_subscribe = false;
       bool is_subscribed = false;
       rust::Vec<rust::String> read_ids;
+      bool unread_only = false;
       if (wc_getter_) {
         if (content::WebContents* wc = wc_getter_.Run()) {
           if (Profile* profile =
@@ -273,6 +275,7 @@ class FeedViewerURLLoaderThrottle final : public blink::URLLoaderThrottle,
               foundation::FeedFetchRecord record =
                   feeds_service.RecordFetch(response_url_.spec(), buffer_);
               read_ids = std::move(record.read_ids);
+              unread_only = record.unread_only;
               for (size_t i = 0; record.ok && i < record.item_ids.size() &&
                                  i < record.item_links.size();
                    ++i) {
@@ -289,7 +292,7 @@ class FeedViewerURLLoaderThrottle final : public blink::URLLoaderThrottle,
       rust::Slice<const uint8_t> slice(buffer_.data(), buffer_.size());
       foundation::FeedRenderResult result = foundation::render_feed_viewer(
           original_mime_type_, response_url_.spec(), slice, show_subscribe,
-          is_subscribed, read_ids);
+          is_subscribed, read_ids, unread_only);
       if (result.ok) {
         payload = std::string(result.html);
         rendered_title = std::string(result.title);
@@ -517,6 +520,64 @@ void FeedTabHelper::SetItemRead(std::string_view item_id, bool read) {
   }
 }
 
+void FeedTabHelper::SetUnreadOnly(bool unread_only) {
+  if (!active_feed_url_.has_value()) {
+    return;
+  }
+  if (Profile* profile =
+          Profile::FromBrowserContext(web_contents()->GetBrowserContext())) {
+    FeedsService::ForProfile(*profile).SetUnreadOnly(active_feed_url_->spec(),
+                                                     unread_only);
+  }
+}
+
+void FeedTabHelper::KeepListInView() {
+  keep_in_view_ = true;
+  // Visibility changes of the split being built arrive before this task.
+  base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE, base::BindOnce(
+                     [](base::WeakPtr<FeedTabHelper> helper) {
+                       if (helper) {
+                         helper->keep_in_view_ = false;
+                       }
+                     },
+                     weak_factory_.GetWeakPtr()));
+}
+
+void FeedTabHelper::OnVisibilityChanged(content::Visibility visibility) {
+  // The feed's tab shows again after another tab, Space or window state.
+  if (visibility == content::Visibility::VISIBLE && !keep_in_view_) {
+    ListBackInView();
+  }
+}
+
+void FeedTabHelper::PostPaneClosed() {
+  if (!active_feed_url_.has_value()) {
+    return;
+  }
+  content::RenderFrameHost* rfh = web_contents()->GetPrimaryMainFrame();
+  if (!rfh || !rfh->IsRenderFrameLive()) {
+    return;
+  }
+  rfh->ExecuteJavaScriptInIsolatedWorld(
+      u"document.dispatchEvent(new Event('myarc-post-closed'))",
+      base::NullCallback(), ISOLATED_WORLD_ID_CHROME_INTERNAL);
+}
+
+void FeedTabHelper::ListBackInView() {
+  if (!active_feed_url_.has_value()) {
+    return;
+  }
+  content::RenderFrameHost* rfh = web_contents()->GetPrimaryMainFrame();
+  if (!rfh || !rfh->IsRenderFrameLive()) {
+    return;
+  }
+  // The viewer listens for this event; the isolated world shares the DOM.
+  rfh->ExecuteJavaScriptInIsolatedWorld(
+      u"document.dispatchEvent(new Event('myarc-list-in-view'))",
+      base::NullCallback(), ISOLATED_WORLD_ID_CHROME_INTERNAL);
+}
+
 // static
 bool FeedTabHelper::IsShowingFeed(content::WebContents* web_contents) {
   auto* helper = web_contents ? FromWebContents(web_contents) : nullptr;
@@ -591,6 +652,11 @@ void FeedTabHelper::DidFinishNavigation(
         SetItemRead(base::UnescapeBinaryURLComponent(
                         ref.substr(kUnreadPrefix.size())),
                     /*read=*/false);
+        return;
+      }
+      // The viewer's eye button: "myarc-only-unread:1" or "myarc-only-unread:0".
+      if (ref == "myarc-only-unread:1" || ref == "myarc-only-unread:0") {
+        SetUnreadOnly(ref == "myarc-only-unread:1");
         return;
       }
       if (g_subscribe_handler) {

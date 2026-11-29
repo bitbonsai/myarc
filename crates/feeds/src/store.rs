@@ -35,6 +35,8 @@ pub struct Subscription {
     pub unread_count: u32,
     pub seen_ids: Vec<String>,
     pub read_ids: Vec<String>,
+    /// The viewer lists only unread posts of this feed.
+    pub unread_only: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -133,6 +135,24 @@ impl FeedStore {
         self.mark_all_read(id).is_ok()
     }
 
+    /// Whether the viewer lists only the unread posts of the subscription at
+    /// `feed_url`.
+    pub fn unread_only_by_url(&self, feed_url: &str) -> bool {
+        self.find_by_url(feed_url).is_some_and(|s| s.unread_only)
+    }
+
+    /// Sets whether the viewer lists only unread posts. Returns whether it
+    /// changed, so callers can skip a write.
+    pub fn set_unread_only_by_url(&mut self, feed_url: &str, unread_only: bool) -> bool {
+        let Some(index) = self.position_by_url(feed_url) else {
+            return false;
+        };
+        let sub = &mut self.subscriptions[index];
+        let changed = sub.unread_only != unread_only;
+        sub.unread_only = unread_only;
+        changed
+    }
+
     pub fn is_subscribed(&self, feed_url: &str) -> bool {
         self.find_by_url(feed_url).is_some()
     }
@@ -178,6 +198,7 @@ impl FeedStore {
             unread_count: 0,
             seen_ids: Vec::new(),
             read_ids: Vec::new(),
+            unread_only: false,
         });
         Ok(id)
     }
@@ -330,6 +351,9 @@ impl FeedStore {
             }
             out.push_str(",\"last_fetched_secs\":");
             out.push_str(&sub.last_fetched_secs.to_string());
+            if sub.unread_only {
+                out.push_str(",\"unread_only\":true");
+            }
             out.push_str(",\"unread_count\":");
             out.push_str(&sub.unread_count.to_string());
             out.push_str(",\"seen_ids\":[");
@@ -405,6 +429,7 @@ impl FeedStore {
                 let unread_count = obj.get_u64("unread_count").unwrap_or(0) as u32;
                 let seen_ids = obj.get_string_list("seen_ids", MAX_SEEN_IDS_PER_FEED);
                 let read_ids = obj.get_string_list("read_ids", MAX_READ_IDS_PER_FEED);
+                let unread_only = obj.get_bool("unread_only");
 
                 if subscriptions
                     .iter()
@@ -424,6 +449,7 @@ impl FeedStore {
                     unread_count,
                     seen_ids,
                     read_ids,
+                    unread_only,
                 });
             }
         }
@@ -485,7 +511,7 @@ fn push_json_string(out: &mut String, s: &str) {
 // Minimal bounded JSON parser for FeedStore snapshots.
 enum JVal {
     Null,
-    Bool,
+    Bool(bool),
     U64(u64),
     Str(String),
     Arr(Vec<JVal>),
@@ -512,6 +538,9 @@ impl JObj {
             JVal::U64(n) => Some(*n),
             _ => None,
         }
+    }
+    fn get_bool(&self, key: &str) -> bool {
+        matches!(self.get(key), Some(JVal::Bool(true)))
     }
     fn get_str(&self, key: &str) -> Option<&str> {
         match self.get(key)? {
@@ -639,11 +668,11 @@ impl<'a> SnapshotParser<'a> {
             }
             b't' if self.s[self.pos..].starts_with("true") => {
                 self.pos += 4;
-                Ok(JVal::Bool)
+                Ok(JVal::Bool(true))
             }
             b'f' if self.s[self.pos..].starts_with("false") => {
                 self.pos += 5;
-                Ok(JVal::Bool)
+                Ok(JVal::Bool(false))
             }
             b'n' if self.s[self.pos..].starts_with("null") => {
                 self.pos += 4;
@@ -811,5 +840,41 @@ mod tests {
             decoded.unread_count_by_url("https://example.test/rss.xml"),
             1
         );
+    }
+
+    #[test]
+    fn unread_only_is_per_feed_persisted_and_off_by_default() {
+        let mut store = FeedStore::new();
+        store
+            .subscribe("https://example.test/rss.xml", "Blog", None, 1, 1000)
+            .unwrap();
+        store
+            .subscribe("https://other.test/rss.xml", "Other", None, 1, 1000)
+            .unwrap();
+        assert!(!store.unread_only_by_url("https://example.test/rss.xml"));
+        assert!(store.set_unread_only_by_url("https://example.test/rss.xml#top", true));
+        // Setting the same value again, or for an unknown feed, changes nothing.
+        assert!(!store.set_unread_only_by_url("https://example.test/rss.xml", true));
+        assert!(!store.set_unread_only_by_url("https://nope.test/rss.xml", true));
+        assert!(store.unread_only_by_url("https://example.test/rss.xml"));
+        assert!(!store.unread_only_by_url("https://other.test/rss.xml"));
+        assert!(!store.unread_only_by_url("https://nope.test/rss.xml"));
+
+        let encoded = store.encode_snapshot();
+        assert_eq!(encoded.matches("unread_only").count(), 1);
+        let decoded = FeedStore::decode_snapshot(encoded.as_bytes()).unwrap();
+        assert_eq!(decoded, store);
+        assert!(decoded.unread_only_by_url("https://example.test/rss.xml"));
+
+        assert!(store.set_unread_only_by_url("https://example.test/rss.xml", false));
+        assert!(!store.encode_snapshot().contains("unread_only"));
+    }
+
+    #[test]
+    fn a_snapshot_without_or_with_a_bad_unread_only_reads_false() {
+        let old = br#"{"version":1,"next_id":2,"subscriptions":[{"id":1,"feed_url":"https://a.test/f","title":"A","space_id":1}]}"#;
+        assert!(!FeedStore::decode_snapshot(old).unwrap().subscriptions()[0].unread_only);
+        let bad = br#"{"version":1,"next_id":2,"subscriptions":[{"id":1,"feed_url":"https://a.test/f","title":"A","space_id":1,"unread_only":"yes"}]}"#;
+        assert!(!FeedStore::decode_snapshot(bad).unwrap().subscriptions()[0].unread_only);
     }
 }

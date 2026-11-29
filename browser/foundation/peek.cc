@@ -7,7 +7,9 @@
 
 #include "base/functional/bind.h"
 #include "base/location.h"
+#include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
+#include "base/task/sequenced_task_runner.h"
 #include "base/task/single_thread_task_runner.h"
 #include "cc/paint/paint_flags.h"
 #include "chrome/app/chrome_command_ids.h"
@@ -19,10 +21,15 @@
 #include "components/tabs/public/split_tab_data.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/navigation_controller.h"
+#include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/navigation_throttle.h"
 #include "content/public/browser/navigation_throttle_registry.h"
 #include "content/public/browser/page_navigator.h"
+#include "content/public/browser/web_contents.h"
+#include "content/public/browser/web_contents_observer.h"
+#include "content/public/browser/web_contents_user_data.h"
+#include "content/public/common/url_constants.h"
 #include "myarc/browser_workspace_adapter.h"
 #include "myarc/feed_viewer.h"
 #include "myarc/feeds_service.h"
@@ -216,6 +223,71 @@ class RoundButton final : public views::Button {
 
 BEGIN_METADATA(RoundButton)
 END_METADATA
+
+bool IsBlankPage(const GURL& url) {
+  return url.IsAboutBlank() ||
+         (url.SchemeIs(content::kChromeUIScheme) &&
+          (url.host() == "newtab" || url.host() == "new-tab-page"));
+}
+
+// Watches the article pane of a feed split. Going back from an interstitial or
+// an error page that has nothing before it lands the pane on a blank page,
+// which the sidebar hides and the window answers by jumping to a Pin. A pane
+// that goes blank with no page of the user's behind it closes instead, so the
+// feed stays selected.
+class FeedArticleWatcher final
+    : public content::WebContentsObserver,
+      public content::WebContentsUserData<FeedArticleWatcher> {
+ public:
+  ~FeedArticleWatcher() override = default;
+
+  void DidFinishNavigation(content::NavigationHandle* handle) override {
+    if (!handle->IsInPrimaryMainFrame() || !handle->HasCommitted() ||
+        handle->IsSameDocument()) {
+      return;
+    }
+    // The page shown, which for a New Tab page that can't load is the error
+    // page standing in for it.
+    if (!IsBlankPage(handle->GetURL()) &&
+        !IsBlankPage(web_contents()->GetVisibleURL())) {
+      return;
+    }
+    // Pages the user visited in this pane count as history; error pages and
+    // interstitials don't.
+    content::NavigationController& controller = web_contents()->GetController();
+    for (int i = 0; i < controller.GetEntryCount() - 1; ++i) {
+      const content::NavigationEntry* entry = controller.GetEntryAtIndex(i);
+      if (entry && entry->GetPageType() == content::PAGE_TYPE_NORMAL &&
+          !IsBlankPage(entry->GetVirtualURL())) {
+        return;
+      }
+    }
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE,
+        base::BindOnce(
+            [](base::WeakPtr<content::WebContents> contents) {
+              if (!contents) {
+                return;
+              }
+              if (auto* tab =
+                      tabs::TabInterface::MaybeGetFromContents(contents.get())) {
+                tab->Close();
+              }
+            },
+            web_contents()->GetWeakPtr()));
+  }
+
+ private:
+  friend class content::WebContentsUserData<FeedArticleWatcher>;
+
+  explicit FeedArticleWatcher(content::WebContents* web_contents)
+      : content::WebContentsObserver(web_contents),
+        content::WebContentsUserData<FeedArticleWatcher>(*web_contents) {}
+
+  WEB_CONTENTS_USER_DATA_KEY_DECL();
+};
+
+WEB_CONTENTS_USER_DATA_KEY_IMPL(FeedArticleWatcher);
 
 }  // namespace
 
@@ -434,6 +506,11 @@ void PeekController::OpenFeedArticleInSplit(content::WebContents* feed_contents,
   if (!feed_contents || !article_url.SchemeIsHTTPOrHTTPS()) {
     return;
   }
+  // Opening or replacing the post flickers the feed's visibility; that isn't
+  // the list coming back into view.
+  if (auto* feed = FeedTabHelper::FromWebContents(feed_contents)) {
+    feed->KeepListInView();
+  }
   for (PeekController* ctrl : Controllers()) {
     TabStripModel* tabs = ctrl->browser_->GetTabStripModel();
     const int idx = tabs->GetIndexOfWebContents(feed_contents);
@@ -470,6 +547,7 @@ void PeekController::OpenFeedArticleInSplit(content::WebContents* feed_contents,
               }
               return;
             }
+            FeedArticleWatcher::CreateForWebContents(pane->GetContents());
             content::NavigationController::LoadURLParams load(article_url);
             load.transition_type = ui::PAGE_TRANSITION_LINK;
             pane->GetContents()->GetController().LoadURLWithParams(load);
@@ -487,6 +565,7 @@ void PeekController::OpenFeedArticleInSplit(content::WebContents* feed_contents,
     std::unique_ptr<content::WebContents> article =
         content::WebContents::Create(create_params);
     content::WebContents* article_raw = article.get();
+    FeedArticleWatcher::CreateForWebContents(article_raw);
     content::NavigationController::LoadURLParams load(article_url);
     load.transition_type = ui::PAGE_TRANSITION_LINK;
     article->GetController().LoadURLWithParams(load);

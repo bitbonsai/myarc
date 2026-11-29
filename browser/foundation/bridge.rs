@@ -92,13 +92,15 @@ mod ffi {
 
     // A subscribed feed's fetch: its unread count, and each item's ID with
     // its link (empty when it has none), so a click can mark the item read.
-    // `read_ids` are the items read so far, for the viewer to dim.
+    // `read_ids` are the items read so far, for the viewer to dim, and
+    // `unread_only` is whether it lists only the unread ones.
     struct FeedFetchRecord {
         ok: bool,
         unread: u32,
         item_ids: Vec<String>,
         item_links: Vec<String>,
         read_ids: Vec<String>,
+        unread_only: bool,
     }
 
     // Sidebar rows selected together, top to bottom, and the row a
@@ -1525,6 +1527,7 @@ mod ffi {
             show_subscribe: bool,
             is_subscribed: bool,
             read_ids: &Vec<String>,
+            unread_only: bool,
         ) -> FeedRenderResult;
         fn feed_store_new() -> Box<FeedStore>;
         fn feed_store_load_json(bytes: &[u8]) -> Box<FeedStore>;
@@ -1554,6 +1557,11 @@ mod ffi {
             item_id: &str,
         ) -> bool;
         fn feed_store_mark_all_read_url(store: &mut FeedStore, feed_url: &str) -> bool;
+        fn feed_store_set_unread_only(
+            store: &mut FeedStore,
+            feed_url: &str,
+            unread_only: bool,
+        ) -> bool;
     }
 }
 
@@ -4292,6 +4300,7 @@ pub fn render_feed_viewer(
     show_subscribe: bool,
     is_subscribed: bool,
     read_ids: &Vec<String>,
+    unread_only: bool,
 ) -> ffi::FeedRenderResult {
     let prefix_len = body.len().min(4096);
     if feeds::looks_like_feed(content_type, &body[..prefix_len]).is_none() {
@@ -4317,6 +4326,7 @@ pub fn render_feed_viewer(
             show_subscribe_slot: show_subscribe,
             is_subscribed,
             read_ids: read_ids.clone(),
+            unread_only,
         },
     );
     ffi::FeedRenderResult {
@@ -4400,6 +4410,7 @@ pub fn feed_store_record_fetch(
         item_ids: Vec::new(),
         item_links: Vec::new(),
         read_ids: Vec::new(),
+        unread_only: false,
     };
     let Ok(feed) = feeds::parse_feed(body, Some(feed_url)) else {
         return record;
@@ -4409,11 +4420,10 @@ pub fn feed_store_record_fetch(
     };
     record.ok = true;
     record.unread = unread;
-    record.read_ids = store
-        .0
-        .find_by_url(feed_url)
-        .map(|s| s.read_ids.clone())
-        .unwrap_or_default();
+    if let Some(sub) = store.0.find_by_url(feed_url) {
+        record.read_ids = sub.read_ids.clone();
+        record.unread_only = sub.unread_only;
+    }
     for item in feed.items.iter().take(feeds::store::MAX_SEEN_IDS_PER_FEED) {
         record.item_ids.push(item.id.clone());
         record
@@ -4429,6 +4439,14 @@ pub fn feed_store_mark_item_read(store: &mut FeedStore, feed_url: &str, item_id:
 
 pub fn feed_store_mark_item_unread(store: &mut FeedStore, feed_url: &str, item_id: &str) -> bool {
     store.0.mark_item_unread(feed_url, item_id)
+}
+
+pub fn feed_store_set_unread_only(
+    store: &mut FeedStore,
+    feed_url: &str,
+    unread_only: bool,
+) -> bool {
+    store.0.set_unread_only_by_url(feed_url, unread_only)
 }
 
 pub fn feed_store_mark_all_read_url(store: &mut FeedStore, feed_url: &str) -> bool {

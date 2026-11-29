@@ -196,6 +196,16 @@ bool FeedsService::MarkItemUnread(std::string_view feed_url,
   return true;
 }
 
+bool FeedsService::SetUnreadOnly(std::string_view feed_url, bool unread_only) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!foundation::feed_store_set_unread_only(*store_, std::string(feed_url),
+                                              unread_only)) {
+    return false;
+  }
+  SaveNow();
+  return true;
+}
+
 bool FeedsService::MarkAllRead(const std::vector<std::string>& feed_urls) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   bool changed = false;
