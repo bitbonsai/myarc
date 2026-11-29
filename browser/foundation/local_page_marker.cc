@@ -38,9 +38,6 @@ namespace myarc {
 namespace {
 
 constexpr int kBorderWidth = 2;
-// Vivid violet for local development pages, distinct from the #0B86FE active
-// split ring and control accent.
-constexpr SkColor kLocalAccent = SkColorSetRGB(0x6A, 0x3B, 0xE3);
 constexpr SkColor kTabTagTextDark = SkColorSetA(SK_ColorWHITE, 0xA6);
 constexpr SkColor kTabTagTextLight = SkColorSetA(SK_ColorBLACK, 0x99);
 constexpr SkColor kTabTagBgDark = SkColorSetA(SK_ColorWHITE, 0x1A);

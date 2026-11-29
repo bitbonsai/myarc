@@ -1,5 +1,10 @@
 # Development log
 
+## 2026-11-29: Focus ring on a local page's URL pill is violet
+
+- The sidebar URL pill's focus ring was blue on local pages while the pill and chip are violet. `RefreshBackground` in `location_bar_view.cc` now sets the ring's color id to a new `kColorMyarcLocalAccent` while the page is local and clears it otherwise, so the default blue returns on other pages. The id maps to `myarc::kLocalAccent`, now exported from `local_page_marker.h`, in `chrome_color_mixer.cc`; the ring keeps Chromium's own thickness and shape. The ring follows the page, not the editing state, and `Update` reruns it on every navigation.
+- Verified with the Rust gates, `export_patches.py --check`, `check_docs.py`, `gn check` on the color mixers, and an `out/MyarcRelease` `chrome` build. Captures on a local and a normal page show the resting pill only: the release build has no test hooks and a background launch can't focus the pill (Cmd+L opens the command palette, a posted click did nothing), so the focused ring itself is unseen.
+
 ## 2026-11-29: Shorter "Updated" line in the feed header
 
 - The feed header's last update now reads "✓ 28 Nov 26" (a plain tick, the full date in the tooltip, "Updated" kept for screen readers), and the filter box is 180 px wide, so it stays on the same line as the feed's details down to about 560 px. Below that it still takes its own line.

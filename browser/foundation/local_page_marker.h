@@ -17,6 +17,10 @@ class View;
 
 namespace myarc {
 
+// Vivid violet for local development pages, distinct from the #0B86FE active
+// split ring and control accent.
+inline constexpr SkColor kLocalAccent = SkColorSetRGB(0x6A, 0x3B, 0xE3);
+
 // A local development page: http or https on localhost, *.localhost,
 // *.local, 127.0.0.0/8, [::1] or 0.0.0.0. The Rust core decides the host.
 bool IsLocalPage(const GURL& url);
