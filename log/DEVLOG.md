@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-11-29: CLI parity Phase 1: hover, dblclick, focus and scroll into view
+
+- Added `page.hover`, `page.dblclick`, `page.focus` and `page.scroll_into_view` to the control registry and `ActKind`, scoped to the Agent Space through `agent_tab()` like `page.click`. `prepare` resolves each to its snapshot's DOM node; double click refuses a disabled element, while hover, focus and scroll into view don't check the element's state since they can't trigger it.
+- Short commands `hover`, `dblclick`, `focus` and `scrollintoview` take one ref and send the same requests; the registry gives MCP `page_hover`, `page_dblclick`, `page_focus` and `page_scroll_into_view` with no extra code. `docs/CONTROL-PROTOCOL.md` and the skill list them.
+- `python3 tools/check_docs.py`, `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings` and `cargo test --workspace --locked` pass. `serve-local` answers `unsupported` until the Chromium PR maps the four actions to `MouseMoveAction`, `ClickCount::kDouble` and `ScrollToAction` in `control_tabs.cc`, which also needs the four new arms in `bridge.rs`'s `PageActKind` match.
+
 ## 2026-11-29: Open post keeps its card, and a blank article pane closes
 
 - With the eye on, the card of the post open in the split now stays listed for as long as that split shows it, whatever refilters the list (`openCard` in the viewer page). It leaves only when the browser says the pane closed (`FeedTabHelper::PostPaneClosed`, a `myarc-post-closed` event from `OnSplitTabChanged`), or after another post replaces it, at the next return to the list. A background-window click couldn't make the card vanish, so I checked the rule by firing the refilter event with a post open: it stayed, a replaced post left at the next trigger, and the closed pane's post left.

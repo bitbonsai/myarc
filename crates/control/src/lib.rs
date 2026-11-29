@@ -12,7 +12,8 @@
 //! command into a [`TabAction`] scoped to the agent Space, which the browser
 //! runs and answers later with [`tab_response`]. `page.snapshot` becomes
 //! [`TabAction::Snapshot`] the same way, and [`snapshot`] formats the page's
-//! accessibility tree into the answer. `page.click`, `page.fill`,
+//! accessibility tree into the answer. `page.click`, `page.dblclick`,
+//! `page.hover`, `page.focus`, `page.scroll_into_view`, `page.fill`,
 //! `page.select` and `page.press` become [`TabAction::Act`], which
 //! [`actions`] checks against the latest snapshot and answers with a new
 //! one. Commands not built yet are
@@ -490,9 +491,15 @@ fn tab_action(
                 .map_err(|error| invalid(workspace_error(error)))?;
             Ok(TabAction::Open { space_id, url })
         }
-        "page.click" | "page.fill" | "page.select" | "page.press" | "page.scroll" => {
-            page_action(workspace, command, params).map(TabAction::Act)
-        }
+        "page.click"
+        | "page.dblclick"
+        | "page.hover"
+        | "page.focus"
+        | "page.scroll_into_view"
+        | "page.fill"
+        | "page.select"
+        | "page.press"
+        | "page.scroll" => page_action(workspace, command, params).map(TabAction::Act),
         "page.wait" => {
             let params = Params::parse(params, &["tab", "timeout_ms"]).map_err(invalid)?;
             let item = agent_tab(workspace, &params)?;
@@ -568,6 +575,10 @@ fn page_action(
         "page.select" => ActKind::Select {
             value: params.string("value").map_err(invalid)?.to_owned(),
         },
+        "page.dblclick" => ActKind::DoubleClick,
+        "page.hover" => ActKind::Hover,
+        "page.focus" => ActKind::Focus,
+        "page.scroll_into_view" => ActKind::ScrollIntoView,
         "page.press" => ActKind::Press {
             key: actions::parse_key(params.text("key", MAX_QUOTED_BYTES).map_err(invalid)?)
                 .map_err(invalid)?,
@@ -1147,6 +1158,46 @@ fn build_registry() -> Vec<CommandSpec> {
             "page.click",
             Interaction,
             "Click an element of the latest page.snapshot after scrolling it into view, wait for the page to settle and answer with a new snapshot",
+            schema(
+                json!({ "tab": tab_param(), "revision": revision(), "ref": element_ref() }),
+                &["tab", "revision", "ref"],
+            ),
+            true,
+        ),
+        spec(
+            "page.dblclick",
+            Interaction,
+            "Double-click an element of the latest page.snapshot after scrolling it into view, wait for the page to settle and answer with a new snapshot",
+            schema(
+                json!({ "tab": tab_param(), "revision": revision(), "ref": element_ref() }),
+                &["tab", "revision", "ref"],
+            ),
+            true,
+        ),
+        spec(
+            "page.hover",
+            Interaction,
+            "Move the pointer over an element of the latest page.snapshot and answer with a new snapshot",
+            schema(
+                json!({ "tab": tab_param(), "revision": revision(), "ref": element_ref() }),
+                &["tab", "revision", "ref"],
+            ),
+            true,
+        ),
+        spec(
+            "page.focus",
+            Interaction,
+            "Focus an element of the latest page.snapshot without clicking it and answer with a new snapshot",
+            schema(
+                json!({ "tab": tab_param(), "revision": revision(), "ref": element_ref() }),
+                &["tab", "revision", "ref"],
+            ),
+            true,
+        ),
+        spec(
+            "page.scroll_into_view",
+            Interaction,
+            "Scroll an element of the latest page.snapshot into view and answer with a new snapshot",
             schema(
                 json!({ "tab": tab_param(), "revision": revision(), "ref": element_ref() }),
                 &["tab", "revision", "ref"],
