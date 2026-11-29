@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/browser_commands.h b/chrome/browser/ui/browser_commands.h
-index cd5696602ed1556fed1d92ef118ce73bb3ff5bba..5b55d8119a98138ea4e7fa1b7fe1629832871dd0 100644
+index cd5696602ed1556fed1d92ef118ce73bb3ff5bba..9daba2282af086ba31d9b0df875b667d8d9dd330 100644
 --- a/chrome/browser/ui/browser_commands.h
 +++ b/chrome/browser/ui/browser_commands.h
 @@ -7,6 +7,7 @@
@@ -58,7 +58,21 @@ index cd5696602ed1556fed1d92ef118ce73bb3ff5bba..5b55d8119a98138ea4e7fa1b7fe16298
  void NewTabToRight(BrowserWindowInterface* browser);
  void NewTabFromClipboardURL(BrowserWindowInterface* browser);
  void CloseTab(BrowserWindowInterface* browser);
-@@ -300,7 +322,9 @@ void RouteMediaInvokedFromAppMenu(BrowserWindowInterface* browser);
+@@ -198,9 +220,12 @@ void MoveGroupToExistingWindow(BrowserWindowInterface* source,
+ void MuteSite(BrowserWindowInterface* browser);
+ void PinTab(BrowserWindowInterface* browser);
+ void GroupTab(BrowserWindowInterface* browser);
++// `new_tab_first` puts the new pane before the current tab: on its left
++// side by side, or above it stacked.
+ void NewSplitTab(BrowserWindowInterface* browser,
+                  split_tabs::SplitTabLayout layout,
+-                 split_tabs::SplitTabCreatedSource source);
++                 split_tabs::SplitTabCreatedSource source,
++                 bool new_tab_first = false);
+ 
+ // Tab group commands
+ // These values are persisted to logs. Entries should not be renumbered
+@@ -300,7 +325,9 @@ void RouteMediaInvokedFromAppMenu(BrowserWindowInterface* browser);
  void Find(BrowserWindowInterface* browser);
  void FindNext(BrowserWindowInterface* browser);
  void FindPrevious(BrowserWindowInterface* browser);
@@ -69,7 +83,7 @@ index cd5696602ed1556fed1d92ef118ce73bb3ff5bba..5b55d8119a98138ea4e7fa1b7fe16298
  void ShowTabSearch(BrowserWindowInterface* browser);
  void CloseTabSearch(BrowserWindowInterface* browser);
  void ToggleTabSearchPin(BrowserWindowInterface* browser);
-@@ -389,10 +413,12 @@ std::optional<int> GetKeyboardFocusedTabIndex(
+@@ -389,10 +416,12 @@ std::optional<int> GetKeyboardFocusedTabIndex(
  
  void ShowIncognitoClearBrowsingDataDialog(BrowserWindowInterface* browser);
  void ShowIncognitoHistoryDisclaimerDialog(BrowserWindowInterface* browser);

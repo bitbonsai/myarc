@@ -267,6 +267,12 @@ mod ffi {
         ArchiveTab,
         CopyUrl,
         SplitView,
+        // Arc's directional splits: the new pane goes above, left, right or
+        // below the current page.
+        SplitTop,
+        SplitLeft,
+        SplitRight,
+        SplitBottom,
         SwitchSpace,
         ResetTab,
         ReplacePinnedUrl,
@@ -2346,6 +2352,10 @@ pub fn command_bar_offers(
                 Action::ArchiveTab => (ffi::CommandActionKind::ArchiveTab, 0),
                 Action::CopyUrl => (ffi::CommandActionKind::CopyUrl, 0),
                 Action::SplitView => (ffi::CommandActionKind::SplitView, 0),
+                Action::SplitTop => (ffi::CommandActionKind::SplitTop, 0),
+                Action::SplitLeft => (ffi::CommandActionKind::SplitLeft, 0),
+                Action::SplitRight => (ffi::CommandActionKind::SplitRight, 0),
+                Action::SplitBottom => (ffi::CommandActionKind::SplitBottom, 0),
                 Action::SwitchSpace(id) => (ffi::CommandActionKind::SwitchSpace, id),
                 Action::ResetTab => (ffi::CommandActionKind::ResetTab, 0),
                 Action::ReplacePinnedUrl => (ffi::CommandActionKind::ReplacePinnedUrl, 0),
