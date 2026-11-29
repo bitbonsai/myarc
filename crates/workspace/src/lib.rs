@@ -386,6 +386,11 @@ pub struct Workspace {
     space_selections: Vec<(WindowId, SpaceId, ItemId)>,
     /// Windows whose Pins are collapsed. Runtime only, like the selections.
     collapsed_pins: BTreeSet<WindowId>,
+    /// The feed split that ended last, kept until the selection moves
+    /// elsewhere. Closing a split's pane ends the split before the tab itself
+    /// closes, and the post's close still hands the selection to its feed.
+    /// Runtime only.
+    separated_feed: Option<Split>,
 }
 
 impl PartialEq for Workspace {
@@ -429,6 +434,7 @@ impl Default for Workspace {
             },
             space_selections: Vec::new(),
             collapsed_pins: BTreeSet::new(),
+            separated_feed: None,
         }
     }
 }
@@ -816,6 +822,14 @@ impl Workspace {
         let item = self.item(item_id)?;
         if !visible(item.placement, window.space_id) {
             return Err(WorkspaceError::ItemNotVisible(item_id));
+        }
+        // Moving the selection to anything but the ended split's two items
+        // forgets it.
+        if self
+            .separated_feed
+            .is_some_and(|split| !split.contains(item_id))
+        {
+            self.separated_feed = None;
         }
         for window in &mut self.state.windows {
             if window.id == window_id {
@@ -1331,6 +1345,7 @@ impl Workspace {
             state: snapshot,
             space_selections: Vec::new(),
             collapsed_pins: BTreeSet::new(),
+            separated_feed: None,
         };
         workspace.sanitize_archive();
         workspace.sanitize_icons();
@@ -1428,9 +1443,39 @@ impl Workspace {
     }
 
     fn remove_item(&mut self, item_id: ItemId) {
+        // The post of a feed's split, closed while on screen, hands the
+        // selection to its feed, not to the first Pin the window would pick.
+        let feed = self
+            .feed_split_of(item_id)
+            .or(self.separated_feed.filter(|split| split.contains(item_id)))
+            .map(|split| split.partner(item_id));
+        self.separated_feed = None;
+        let selecting: Vec<WindowId> = self
+            .state
+            .windows
+            .iter()
+            .filter(|window| window.selected_item_id == Some(item_id))
+            .map(|window| window.id)
+            .collect();
         self.state.items.retain(|item| item.id != item_id);
         self.prune_folders();
         self.clear_hidden_selections();
+        let Some(feed) = feed else {
+            return;
+        };
+        let placement = self
+            .state
+            .items
+            .iter()
+            .find(|item| item.id == feed)
+            .map(|item| item.placement);
+        for window in &mut self.state.windows {
+            if selecting.contains(&window.id)
+                && placement.is_some_and(|placement| visible(placement, window.space_id))
+            {
+                window.selected_item_id = Some(feed);
+            }
+        }
     }
 
     /// Every mutation that moves or removes items ends here, so it also ends
