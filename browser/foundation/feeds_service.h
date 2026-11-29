@@ -60,6 +60,9 @@ class FeedsService final : public base::SupportsUserData::Data {
   bool MarkItemRead(std::string_view feed_url, std::string_view item_id);
   // Undoes MarkItemRead. Returns whether the item was read.
   bool MarkItemUnread(std::string_view feed_url, std::string_view item_id);
+  // Whether the viewer lists only this feed's unread items, kept per feed.
+  // Returns whether it changed.
+  bool SetUnreadOnly(std::string_view feed_url, bool unread_only);
   // Marks every subscription in `feed_urls` read. Returns whether any
   // unread count changed.
   bool MarkAllRead(const std::vector<std::string>& feed_urls);

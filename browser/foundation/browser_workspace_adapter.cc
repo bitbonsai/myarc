@@ -1,4 +1,5 @@
 #include "myarc/browser_workspace_adapter.h"
+#include "myarc/feed_viewer.h"
 #include "myarc/feeds_service.h"
 
 #include <signal.h>
@@ -1174,6 +1175,19 @@ foundation::SidebarResult BrowserWorkspaceAdapter::Sidebar() const {
         temporary.push_back(row);
       } else if (row.id == sidebar.selected_item_id) {
         sidebar.selected_item_id = 0;
+        // A feed's post that went blank hands the screen back to its feed,
+        // not to the first Pin the window would pick.
+        for (const auto& split : sidebar.splits) {
+          const uint64_t other = split.left == row.id    ? split.right
+                                 : split.right == row.id ? split.left
+                                                         : 0;
+          if (other && std::ranges::any_of(sidebar.pins,
+                                           [other](const auto& pin) {
+                                             return pin.id == other;
+                                           })) {
+            sidebar.selected_item_id = other;
+          }
+        }
       }
     }
     sidebar.temporary = std::move(temporary);
@@ -3567,6 +3581,11 @@ void BrowserWorkspaceAdapter::OnSplitTabChanged(const SplitTabChange& change) {
       !ForProfile(*profile_).shutting_down &&
       !browser_shutdown::IsTryingToQuit()) {
     for (const auto& [tab, index] : change.GetRemovedChange()->tabs()) {
+      // A feed beside a closed post is back in view alone.
+      if (tab && tab->GetContents()) {
+        if (auto* feed = FeedTabHelper::FromWebContents(tab->GetContents()))
+          feed->PostPaneClosed();
+      }
       if (const uint64_t item =
               tab ? ItemIdForContents(*tab->GetContents()) : 0) {
         Remember(service_->SeparateSplit(item));

@@ -20,6 +20,8 @@ pub struct RenderOptions {
     /// IDs of the items already read, as the store keeps them. Only a
     /// subscribed feed shows them, so a feed that isn't subscribed passes none.
     pub read_ids: Vec<String>,
+    /// List only the unread posts. Only a subscribed feed has the toggle.
+    pub unread_only: bool,
 }
 
 /// Renders a parsed `Feed` into a self-contained HTML5 document with automatic
@@ -53,6 +55,9 @@ pub fn render_viewer_html(feed: &Feed, raw_source: &str, options: &RenderOptions
     } else {
         "false"
     });
+    out.push_str("\" data-unread-only=\"");
+    let unread_only = options.is_subscribed && options.unread_only;
+    out.push_str(if unread_only { "true" } else { "false" });
     out.push_str("\">\n");
 
     // Header: Back link above a hero glass masthead card
@@ -144,10 +149,22 @@ pub fn render_viewer_html(feed: &Feed, raw_source: &str, options: &RenderOptions
     }
     out.push_str("</div>\n");
 
+    out.push_str("<div class=\"filter-tools\">\n");
+    out.push_str("<button id=\"unread-toggle\" class=\"unread-toggle\" type=\"button\" aria-label=\"Unread only\" aria-pressed=\"");
+    out.push_str(if unread_only { "true" } else { "false" });
+    out.push_str("\" title=\"");
+    out.push_str(if unread_only {
+        "Showing unread posts only"
+    } else {
+        "Showing all posts"
+    });
+    out.push_str("\">");
+    out.push_str(EYE_ICON_SVG);
+    out.push_str("</button>\n");
     out.push_str("<div class=\"filter-wrap\">\n");
     out.push_str("<svg class=\"filter-icon\" width=\"14\" height=\"14\" viewBox=\"0 0 16 16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"7\" cy=\"7\" r=\"4.75\"/><path d=\"M10.6 10.6L14 14\"/></svg>\n");
     out.push_str("<input id=\"filter\" class=\"filter-input\" type=\"search\" placeholder=\"Filter posts\" aria-label=\"Filter posts\">\n");
-    out.push_str("</div>\n");
+    out.push_str("</div>\n</div>\n");
     out.push_str("</div>\n</div>\n");
     out.push_str("</header>\n");
 
@@ -246,6 +263,7 @@ pub fn render_viewer_html(feed: &Feed, raw_source: &str, options: &RenderOptions
             out.push_str("</article>\n</li>\n");
         }
         out.push_str("</ol>\n");
+        out.push_str("<p class=\"empty\" id=\"no-unread\" hidden>No unread posts.</p>\n");
     }
     out.push_str("</main>\n");
 
@@ -273,6 +291,8 @@ fn short_year(date: &str) -> String {
 const RSS_ICON_SVG: &str = r##"<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none"/></svg>"##;
 
 const CHECK_ICON_SVG: &str = r##"<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>"##;
+
+const EYE_ICON_SVG: &str = r##"<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/><path class="eye-slash" d="M2.8 13.2L13.2 2.8"/></svg>"##;
 
 const SPLIT_ICON_SVG: &str = r##"<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><line x1="10" y1="3.5" x2="10" y2="16.5"/></svg>"##;
 
@@ -485,11 +505,51 @@ h1 {
   text-decoration: underline;
   text-underline-offset: 0.2rem;
 }
+.filter-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 156px;
+  max-width: 256px;
+}
 .filter-wrap {
   position: relative;
   flex: 1 1 120px;
   max-width: 220px;
 }
+.unread-toggle { display: none; }
+.shell[data-subscribed="true"] .unread-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(0, 0, 0, 0.28);
+  color: var(--quiet);
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
+}
+@media (prefers-color-scheme: light) {
+  .shell[data-subscribed="true"] .unread-toggle {
+    border-color: rgba(15, 23, 42, 0.10);
+    background: rgba(15, 23, 42, 0.04);
+  }
+}
+.shell[data-subscribed="true"] .unread-toggle:hover { color: var(--text); }
+.shell[data-subscribed="true"] .unread-toggle[aria-pressed="true"] {
+  color: var(--link-solid);
+  background: var(--accent-soft);
+}
+.shell[data-subscribed="true"] .unread-toggle:focus-visible {
+  outline: 0.1875rem solid var(--link-solid);
+  outline-offset: 2px;
+}
+.eye-slash { display: none; }
+.unread-toggle[aria-pressed="true"] .eye-slash { display: inline; }
 .filter-icon {
   position: absolute;
   left: 10px;
@@ -517,8 +577,11 @@ h1 {
   }
 }
 @media (max-width: 560px) {
-  .filter-wrap {
+  .filter-tools {
     flex-basis: 100%;
+    max-width: none;
+  }
+  .filter-wrap {
     max-width: none;
   }
 }
@@ -667,7 +730,24 @@ h1 {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 18px 20px;
-  transition: background 150ms ease, border-color 150ms ease, opacity 150ms ease;
+  transition: background 150ms ease, border-color 150ms ease, opacity 150ms ease,
+    height 220ms ease, margin-top 220ms ease, padding 220ms ease, border-width 220ms ease;
+}
+/* A card on its way out of, or into, an unread-only list. */
+.item.leaving {
+  height: 0;
+  margin-top: -12px;
+  padding-top: 0;
+  padding-bottom: 0;
+  border-width: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0 !important;
+}
+.empty:not([hidden]) { animation: feed-fade-in 220ms ease both; }
+@keyframes feed-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 .sr-only {
   position: absolute;
@@ -881,8 +961,8 @@ h1 {
 }
 .empty { color: var(--quiet); text-align: center; padding: 48px 0; }
 @media (prefers-reduced-motion: reduce) {
-  .shell { animation: none; }
-  .btn, .item, .split-hint, .read-toggle { transition: none; }
+  .shell, .empty:not([hidden]) { animation: none; }
+  .btn, .item, .split-hint, .read-toggle, .unread-toggle { transition: none; }
   .btn-primary:hover { transform: none; }
 }
 "#;
@@ -907,10 +987,10 @@ const showRead = (card, read) => {
 
 // The browser hears about a change through a same-document fragment, the way
 // Subscribe does, and the fragment is dropped again at once.
-const tellBrowser = (card, read) => {
-  if (window.location.protocol === 'file:' || !card.dataset.id) return
+const tellBrowser = (message) => {
+  if (window.location.protocol === 'file:') return
   const base = window.location.pathname + window.location.search
-  window.location.replace(base + '#myarc-' + (read ? 'read:' : 'unread:') + encodeURIComponent(card.dataset.id))
+  window.location.replace(base + '#myarc-' + message)
   history.replaceState(null, '', base)
 }
 
@@ -920,7 +1000,7 @@ for (const toggle of document.querySelectorAll('.read-toggle')) {
     const card = toggle.closest('.item')
     const read = card.dataset.read !== 'true'
     showRead(card, read)
-    tellBrowser(card, read)
+    if (card.dataset.id) tellBrowser((read ? 'read:' : 'unread:') + encodeURIComponent(card.dataset.id))
     const title = card.querySelector('h2')
     if (readStatus) readStatus.textContent = (read ? 'Marked as read: ' : 'Marked as unread: ') + (title ? title.textContent : '')
   })
@@ -936,6 +1016,7 @@ if (subscribeBtn) {
     shell.dataset.subscribed = String(next)
     // Unsubscribing drops the feed's read marks, so a new subscription starts unread.
     if (!next) for (const card of document.querySelectorAll('.item')) showRead(card, false)
+    applyFilters()
     if (window.location.protocol !== 'file:') {
       window.location.hash = next ? '#myarc-subscribe' : '#myarc-unsubscribe'
       history.replaceState(null, '', window.location.pathname + window.location.search)
@@ -951,16 +1032,101 @@ const openArticleInSplit = (url) => {
   window.location.assign(url)
 }
 
-if (filterInput) {
-  const rows = Array.from(document.querySelectorAll('.item'))
-  filterInput.addEventListener('input', () => {
-    const q = filterInput.value.trim().toLowerCase()
-    for (const row of rows) {
-      const match = !q || row.textContent.toLowerCase().includes(q)
-      row.hidden = !match
+// The text filter and the unread-only eye work together. Posts read while the
+// list is in view stay until the next change here or until the list comes
+// back into view, so a card never vanishes under the pointer.
+const unreadToggle = document.getElementById('unread-toggle')
+const noUnread = document.getElementById('no-unread')
+const filterRows = Array.from(document.querySelectorAll('.item'))
+// The card whose post the split beside the list shows. It stays listed while
+// that split shows it, whatever else refilters the list.
+let openCard = null
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)')
+// A card fades out and its height closes before it is hidden, and opens again
+// the other way, so nothing jumps. The page's first pass skips this.
+const setRowHidden = (row, hide, animate) => {
+  if (row._end) {
+    row.removeEventListener('transitionend', row._end)
+    row._end = null
+  }
+  if (!animate || reduceMotion.matches) {
+    row.hidden = hide
+    row.classList.remove('leaving')
+    row.style.height = ''
+    return
+  }
+  const onEnd = (event) => {
+    if (event.target !== row || event.propertyName !== 'height') return
+    row.removeEventListener('transitionend', onEnd)
+    row._end = null
+    row.style.height = ''
+    if (hide) {
+      row.hidden = true
+      row.classList.remove('leaving')
     }
+  }
+  if (hide) {
+    if (row.hidden) return
+    row.style.height = row.offsetHeight + 'px'
+    row.getBoundingClientRect()
+    row.classList.add('leaving')
+    row.style.height = '0px'
+  } else {
+    if (row.hidden) {
+      row.hidden = false
+      row.classList.add('leaving')
+      row.style.height = '0px'
+    } else if (!row.classList.contains('leaving')) {
+      return
+    }
+    row.getBoundingClientRect()
+    row.classList.remove('leaving')
+    row.style.height = row.scrollHeight + 'px'
+  }
+  row._end = onEnd
+  row.addEventListener('transitionend', onEnd)
+}
+const applyFilters = (animate = true) => {
+  const q = filterInput ? filterInput.value.trim().toLowerCase() : ''
+  const unreadOnly = shell.dataset.subscribed === 'true' && shell.dataset.unreadOnly === 'true'
+  let shown = 0
+  for (const row of filterRows) {
+    const hiddenAsRead = unreadOnly && row.dataset.read === 'true' && row !== openCard
+    const match = (!q || row.textContent.toLowerCase().includes(q)) && !hiddenAsRead
+    setRowHidden(row, !match, animate)
+    if (match) shown++
+  }
+  if (noUnread) noUnread.hidden = !(unreadOnly && shown === 0)
+}
+if (filterInput) filterInput.addEventListener('input', () => applyFilters())
+// The list comes back into view: the browser says its tab shows again after
+// another tab or Space, or the post's pane closed beside it, or the page
+// returns from the back-forward cache. Posts read meanwhile leave an
+// unread-only list now. No timer, and nothing moves while the list stays in
+// view. The page can't tell a return from the split flicker that opening a
+// post causes, so the browser decides.
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) applyFilters()
+})
+document.addEventListener('myarc-list-in-view', () => applyFilters())
+// The post's pane closed or another page replaced the split: the post no
+// longer holds its card in the list.
+document.addEventListener('myarc-post-closed', () => {
+  openCard = null
+  applyFilters()
+})
+if (unreadToggle) {
+  unreadToggle.addEventListener('click', () => {
+    const next = shell.dataset.unreadOnly !== 'true'
+    shell.dataset.unreadOnly = String(next)
+    unreadToggle.setAttribute('aria-pressed', String(next))
+    unreadToggle.title = next ? 'Showing unread posts only' : 'Showing all posts'
+    tellBrowser('only-unread:' + (next ? '1' : '0'))
+    applyFilters()
+    if (readStatus) readStatus.textContent = next ? 'Showing unread posts only' : 'Showing all posts'
   })
 }
+applyFilters(false)
 
 for (const card of document.querySelectorAll('.item-clickable')) {
   card.addEventListener('click', (event) => {
@@ -973,7 +1139,9 @@ for (const card of document.querySelectorAll('.item-clickable')) {
     const url = card.dataset.href
     if (!url) return
     event.preventDefault()
-    // The browser marks the post read as it opens; show it here too.
+    // The browser marks the post read as it opens; show it here too, and keep
+    // the card listed while the split shows its post.
+    openCard = card
     if (shell.dataset.subscribed === 'true') showRead(card, true)
     openArticleInSplit(url)
   })
@@ -1299,8 +1467,13 @@ mod tests {
             show_subscribe_slot: true,
             is_subscribed: true,
             read_ids: vec!["p1".into(), "p\"2".into()],
+            unread_only: false,
         });
-        assert!(html.contains("<div class=\"shell\" data-subscribed=\"true\">"));
+        assert!(
+            html.contains(
+                "<div class=\"shell\" data-subscribed=\"true\" data-unread-only=\"false\">"
+            )
+        );
         assert!(html.contains("data-id=\"p1\" data-read=\"true\""));
         // The ID is escaped in the attribute, and matched before escaping.
         assert!(html.contains("data-id=\"p&quot;2\" data-read=\"true\""));
@@ -1337,8 +1510,70 @@ mod tests {
     #[test]
     fn unsubscribed_feeds_start_every_item_unread() {
         let html = render(&RenderOptions::default());
-        assert!(html.contains("<div class=\"shell\" data-subscribed=\"false\">"));
+        assert!(html.contains(
+            "<div class=\"shell\" data-subscribed=\"false\" data-unread-only=\"false\">"
+        ));
         assert_eq!(html.matches("data-read=\"false\">").count(), 3);
         assert!(!html.contains("data-read=\"true\">"));
+    }
+
+    #[test]
+    fn the_eye_toggle_shows_for_subscribed_feeds_and_starts_as_stored() {
+        let html = render(&RenderOptions {
+            show_subscribe_slot: true,
+            is_subscribed: true,
+            unread_only: true,
+            ..RenderOptions::default()
+        });
+        assert!(html.contains("data-unread-only=\"true\""));
+        assert!(html.contains(
+            "aria-label=\"Unread only\" aria-pressed=\"true\" title=\"Showing unread posts only\""
+        ));
+        assert!(html.contains("id=\"no-unread\" hidden"));
+        let html = render(&RenderOptions {
+            show_subscribe_slot: true,
+            is_subscribed: true,
+            ..RenderOptions::default()
+        });
+        assert!(html.contains("data-unread-only=\"false\""));
+        assert!(html.contains("aria-pressed=\"false\" title=\"Showing all posts\""));
+        // A feed that isn't subscribed has no read state, so no unread-only list.
+        let html = render(&RenderOptions {
+            unread_only: true,
+            ..RenderOptions::default()
+        });
+        assert!(html.contains("data-unread-only=\"false\""));
+    }
+
+    #[test]
+    fn an_unread_only_list_refilters_when_it_comes_back_into_view() {
+        let html = render(&RenderOptions::default());
+        assert!(html.contains("window.addEventListener('pageshow'"));
+        assert!(
+            html.contains("document.addEventListener('myarc-list-in-view', () => applyFilters())")
+        );
+        // No timer drives it.
+        assert!(!html.contains("setInterval"));
+    }
+
+    #[test]
+    fn leaving_cards_fade_and_close_instead_of_vanishing() {
+        let html = render(&RenderOptions::default());
+        assert!(html.contains(".item.leaving {"));
+        assert!(html.contains("height 220ms ease"));
+        assert!(html.contains("'transitionend'"));
+        // The page's own first pass hides at once.
+        assert!(html.contains("applyFilters(false)"));
+        assert!(html.contains("reduceMotion.matches"));
+    }
+
+    #[test]
+    fn the_post_open_beside_the_list_holds_its_card() {
+        let html = render(&RenderOptions::default());
+        assert!(html.contains("let openCard = null"));
+        assert!(html.contains("row !== openCard"));
+        assert!(html.contains("openCard = card"));
+        // Only the browser's word that the pane closed lets it go.
+        assert!(html.contains("document.addEventListener('myarc-post-closed'"));
     }
 }

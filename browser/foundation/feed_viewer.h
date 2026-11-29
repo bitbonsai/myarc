@@ -70,6 +70,17 @@ class FeedTabHelper final : public content::WebContentsObserver,
   // Marks the item with `item_id` in the active feed read or unread, for the
   // viewer's check button.
   void SetItemRead(std::string_view item_id, bool read);
+  // Remembers whether the viewer lists only the active feed's unread items.
+  void SetUnreadOnly(bool unread_only);
+  // Tells an unread-only list it is back in view, such as after the pane
+  // of the post opened beside it closed, so posts read meanwhile leave it.
+  void ListBackInView();
+  // Tells the list the pane of the post beside it closed, so that post no
+  // longer holds its card in an unread-only list.
+  void PostPaneClosed();
+  // Opening a post beside the feed hides and shows the feed for a moment;
+  // call this first so that doesn't count as the list coming back into view.
+  void KeepListInView();
 
   static bool IsShowingFeed(content::WebContents* web_contents);
 
@@ -77,6 +88,7 @@ class FeedTabHelper final : public content::WebContentsObserver,
   void DidFinishNavigation(
       content::NavigationHandle* navigation_handle) override;
   void DocumentOnLoadCompletedInPrimaryMainFrame() override;
+  void OnVisibilityChanged(content::Visibility visibility) override;
 
  private:
   friend class content::WebContentsUserData<FeedTabHelper>;
@@ -84,6 +96,7 @@ class FeedTabHelper final : public content::WebContentsObserver,
   explicit FeedTabHelper(content::WebContents* web_contents);
   void OnFeedsDiscovered(const GURL& page_url, base::Value result);
 
+  bool keep_in_view_ = false;
   std::optional<GURL> pending_feed_url_;
   std::string pending_feed_title_;
   std::optional<GURL> active_feed_url_;
