@@ -7,6 +7,8 @@ exports/
 design/brand/exports/*
 !design/brand/exports/*.png
 profiles/
+# Chromium's profiles/ sources, patched upstream files rather than user data.
+!browser/patches/chromium/chrome/browser/profiles/
 research-private/
 .env
 .env.*

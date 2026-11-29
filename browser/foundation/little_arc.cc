@@ -39,6 +39,7 @@
 #include "components/security_state/core/security_state.h"
 #include "components/url_formatter/url_formatter.h"
 #include "content/public/browser/web_contents.h"
+#include "myarc/agent_profile.h"
 #include "myarc/app_activation.h"
 #include "myarc/bridge.rs.h"
 #include "myarc/browser_workspace_adapter.h"
@@ -265,6 +266,7 @@ base::FilePath ResolveProfilePath(const std::string& profile_dir) {
        manager->GetProfileAttributesStorage()
            .GetAllProfilesAttributesSortedForDisplay()) {
     if (entry->IsOmitted() || entry->IsEphemeral() ||
+        IsAgentProfileDir(entry->GetPath().BaseName().AsUTF8Unsafe()) ||
         IsProfileDirectoryMarkedForDeletion(entry->GetPath())) {
       continue;
     }
@@ -374,6 +376,7 @@ std::vector<PickerProfileGroup> CollectPickerGroups(
        manager->GetProfileAttributesStorage()
            .GetAllProfilesAttributesSortedForDisplay()) {
     if (entry->IsOmitted() || entry->IsEphemeral() ||
+        IsAgentProfileDir(entry->GetPath().BaseName().AsUTF8Unsafe()) ||
         IsProfileDirectoryMarkedForDeletion(entry->GetPath())) {
       continue;
     }

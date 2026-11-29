@@ -32,6 +32,7 @@
 #include "components/constrained_window/constrained_window_views.h"
 #include "components/prefs/pref_service.h"
 #include "crypto/hash.h"
+#include "myarc/agent_profile.h"
 #include "myarc/glass_mac.h"
 #include "myarc/test_buildflags.h"
 #include "myarc/workspace_service.h"
@@ -320,6 +321,7 @@ base::FilePath FindProfile(const std::u16string& name) {
        manager->GetProfileAttributesStorage()
            .GetAllProfilesAttributesSortedForDisplay()) {
     if (!entry->IsOmitted() && !entry->IsEphemeral() &&
+        !IsAgentProfileDir(entry->GetPath().BaseName().AsUTF8Unsafe()) &&
         entry->GetLocalProfileName() == name &&
         !IsProfileDirectoryMarkedForDeletion(entry->GetPath())) {
       return entry->GetPath();

@@ -1,0 +1,17 @@
+diff --git a/chrome/browser/profiles/profile_list_desktop.cc b/chrome/browser/profiles/profile_list_desktop.cc
+index a971d15ba533c756b7f92e99d9831bfc2d4df2c9..bff16d35bfcbacaef5e370b7203a4d28c7c7a235 100644
+--- a/chrome/browser/profiles/profile_list_desktop.cc
++++ b/chrome/browser/profiles/profile_list_desktop.cc
+@@ -37,6 +37,12 @@ void ProfileListDesktop::RebuildMenu() {
+   for (ProfileAttributesEntry* entry : entries) {
+     if (entry->IsOmitted())
+       continue;
++    // myArc: browser control's Agent Profile (myarc::kAgentProfileDir) is no
++    // browsing Profile of the user's, so Profile menus leave it out.
++    if (entry->GetPath().BaseName() ==
++        base::FilePath(FILE_PATH_LITERAL("Agent Profile"))) {
++      continue;
++    }
+ 
+     gfx::Image icon = entry->GetAvatarIcon();
+     std::unique_ptr<AvatarMenu::Item> item(

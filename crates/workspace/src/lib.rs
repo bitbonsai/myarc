@@ -571,6 +571,49 @@ impl Workspace {
         Ok(id)
     }
 
+    /// The agent Space of the dedicated Agent Profile's workspace, made when
+    /// it has none. On the untouched default workspace it takes the default
+    /// Space's place and keeps its ID, so that Profile shows the agent Space
+    /// only; otherwise it works like `ensure_agent_space`. Idempotent.
+    pub fn ensure_agent_workspace(
+        &mut self,
+        profile_id: ProfileId,
+    ) -> Result<SpaceId, WorkspaceError> {
+        if let Some(id) = self.agent_space_of(profile_id) {
+            return Ok(id);
+        }
+        let id = self.create_first_space(
+            profile_id,
+            AGENT_SPACE_NAME,
+            Some(SpaceIcon::Named(AGENT_SPACE_ICON.to_owned())),
+            None,
+        )?;
+        if let Some(space) = self.state.spaces.iter_mut().find(|space| space.id == id) {
+            space.agent = true;
+        }
+        Ok(id)
+    }
+
+    /// Clears every agent mark, for a user Profile's workspace now that agents
+    /// work in their own Profile. The Spaces keep their names, tabs and
+    /// folders; one still showing the default bot icon falls back to the
+    /// default glyph, so it reads as an ordinary Space. Returns whether
+    /// anything changed.
+    pub fn release_agent_spaces(&mut self) -> bool {
+        let mut changed = false;
+        for space in &mut self.state.spaces {
+            if !space.agent {
+                continue;
+            }
+            space.agent = false;
+            if space.icon == Some(SpaceIcon::Named(AGENT_SPACE_ICON.to_owned())) {
+                space.icon = None;
+            }
+            changed = true;
+        }
+        changed
+    }
+
     /// Like `create_styled_space`, for a Space made in a new Profile from
     /// another Profile's window. While the workspace is still the untouched
     /// default (one Space named "Everyday" with no icon or theme, no items or

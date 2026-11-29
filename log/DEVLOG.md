@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-11-29: Agent Space in its own Agent Profile
+
+- Browser control now works only in the Agent Profile, a Chromium Profile in the `Agent Profile` directory with its own cookies, logins, storage and cache. `control_host.cc` creates or loads it on the first request and opens its window ordered out in the user window's group through `BrowserView::OpenMyarcAgentWindow`. Its workspace's untouched default Space becomes the agent Space (`ensure_agent_workspace`), and every other window's footer shows that Space as a standalone bot, with the control dot, after the other Profiles' pill.
+- A user Profile's agent Space from an older build loads as an ordinary Space with its tabs (`release_agent_spaces`), and loses the bot icon only when it still had the default one. The Agent Profile stays out of the Create a Space panel, Settings Profiles, Little Arc targets, Arc import matching and Chromium's Profile menu (`profile_list_desktop.cc`). `.gitignore` now lets that patch's `profiles/` directory in.
+- Verified on `out/MyarcRelease` with a disposable Profile and a loopback cookie fixture. With `who=user` set in `Default`, `myarc open /show` in the Agent Space read "Cookies seen: none", then read `who=agent` after `/set?who=agent`, and each Profile's `Cookies` file holds its own `who` row. Pressing the footer bot showed the Agent window with its three tabs and Stop, and pressing Personal brought back the untouched user window. After a relaunch the Agent window stayed ordered out. All gates pass.
+
 ## 2026-11-29: Directional split actions in Chromium
 
 - `bridge.rs` maps `SplitTop`, `SplitLeft`, `SplitRight` and `SplitBottom`. Add Right Split runs New Split. The other three call `chrome::NewSplitTab`, whose new `new_tab_first` flag inserts the blank pane before the current tab; Top and Bottom pass `kStacked`. Picking a Today tab from the pane's bar keeps the pane's side and layout.
