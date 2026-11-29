@@ -512,6 +512,58 @@ fn screenshot_is_scoped_and_bounded() {
 }
 
 #[test]
+fn hover_dblclick_focus_and_scroll_into_view_are_scoped_and_need_a_ref() {
+    use myarc_control::actions::{ActKind, PageAction};
+    let (mut workspace, agent_tab, user_tab) = seeded();
+    for (command, kind) in [
+        ("page.hover", ActKind::Hover),
+        ("page.dblclick", ActKind::DoubleClick),
+        ("page.focus", ActKind::Focus),
+        ("page.scroll_into_view", ActKind::ScrollIntoView),
+    ] {
+        assert_eq!(
+            action(
+                &mut workspace,
+                command,
+                json!({ "tab": tab_handle(agent_tab), "revision": "1.1", "ref": "e2" })
+            ),
+            TabAction::Act(PageAction {
+                item: agent_tab,
+                revision: String::from("1.1"),
+                element: Some(String::from("e2")),
+                kind,
+            })
+        );
+        match refused(
+            &mut workspace,
+            command,
+            json!({ "tab": tab_handle(user_tab), "revision": "1.1", "ref": "e2" }),
+        ) {
+            Outcome::Denied { reason } => {
+                assert!(reason.contains("outside the agent Space"), "{reason}")
+            }
+            other => panic!("{command} should be denied: {other:?}"),
+        }
+        assert!(matches!(
+            refused(
+                &mut workspace,
+                command,
+                json!({ "tab": tab_handle(agent_tab), "revision": "1.1" })
+            ),
+            Outcome::Invalid { .. }
+        ));
+        assert!(matches!(
+            refused(
+                &mut workspace,
+                command,
+                json!({ "tab": tab_handle(agent_tab), "revision": "1.1", "ref": "nope" })
+            ),
+            Outcome::Invalid { .. }
+        ));
+    }
+}
+
+#[test]
 fn scroll_and_wait_are_scoped_and_validated() {
     use myarc_control::actions::{ActKind, PageAction, ScrollDirection};
     let (mut workspace, agent_tab, user_tab) = seeded();

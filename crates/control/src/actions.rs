@@ -1,5 +1,6 @@
-//! `page.click`, `page.fill`, `page.select` and `page.press`: act on an
-//! element of the latest `page.snapshot` and answer with a fresh one.
+//! `page.click`, `page.dblclick`, `page.hover`, `page.focus`,
+//! `page.scroll_into_view`, `page.fill`, `page.select` and `page.press`: act
+//! on an element of the latest `page.snapshot` and answer with a fresh one.
 //!
 //! The core checks the parameters in [`parse`], before the browser runs
 //! anything. The browser then hands over the tab's current main document,
@@ -73,6 +74,10 @@ pub fn parse_direction(raw: &str) -> Result<ScrollDirection, String> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ActKind {
     Click,
+    DoubleClick,
+    Hover,
+    Focus,
+    ScrollIntoView,
     Fill { text: String },
     Select { value: String },
     Press { key: KeySpec },
@@ -339,10 +344,13 @@ pub fn prepare(
             )));
         }
         match &action.kind {
-            ActKind::Click if target.disabled => {
+            ActKind::Click | ActKind::DoubleClick if target.disabled => {
                 return Err(invalid(String::from("is disabled")));
             }
-            ActKind::Click => {}
+            ActKind::Click | ActKind::DoubleClick => {}
+            // Moving the pointer, focusing or scrolling a disabled element
+            // has no side effect, so they don't check its state.
+            ActKind::Hover | ActKind::Focus | ActKind::ScrollIntoView => {}
             ActKind::Fill { .. } => fillable(target).map_err(invalid)?,
             ActKind::Select { .. } => {
                 if !matches!(target.role.as_str(), "comboBoxSelect" | "listBox") {

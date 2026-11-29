@@ -122,6 +122,22 @@ fn short_commands_build_registry_requests() {
             json!({ "command": "page.click", "params": { "tab": "t12", "revision": "1.5", "ref": "e4" } }),
         ),
         (
+            &["dblclick", "@e4"][..],
+            json!({ "command": "page.dblclick", "params": { "tab": "t12", "revision": "1.5", "ref": "e4" } }),
+        ),
+        (
+            &["hover", "e2"][..],
+            json!({ "command": "page.hover", "params": { "tab": "t12", "revision": "1.5", "ref": "e2" } }),
+        ),
+        (
+            &["focus", "@e1"][..],
+            json!({ "command": "page.focus", "params": { "tab": "t12", "revision": "1.5", "ref": "e1" } }),
+        ),
+        (
+            &["scrollintoview", "@e4"][..],
+            json!({ "command": "page.scroll_into_view", "params": { "tab": "t12", "revision": "1.5", "ref": "e4" } }),
+        ),
+        (
             &["fill", "e1", "me@example.test"][..],
             json!({ "command": "page.fill", "params": { "tab": "t12", "revision": "1.5", "ref": "e1", "text": "me@example.test" } }),
         ),
@@ -206,6 +222,10 @@ fn usage_errors_send_nothing() {
         &["click", "@e4"][..],
         &["back"][..],
         &["click", "4"][..],
+        &["hover", "4"][..],
+        &["dblclick", "e4", "extra"][..],
+        &["focus"][..],
+        &["scrollintoview", "ref=e4"][..],
         &["click", "@e4", "extra"][..],
         &["use", "12"][..],
         &["snapshot", "--tab", "x"][..],

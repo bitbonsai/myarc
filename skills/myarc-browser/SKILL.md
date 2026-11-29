@@ -31,6 +31,10 @@ Actions and navigation print a fresh outline, so don't run `snapshot` after each
 myarc open [-i] [--no-wait] <url>   # open a tab, wait for load, print outline
 myarc snapshot [-i]                 # print the outline; -i keeps refs + context
 myarc click [-i] @e4
+myarc dblclick [-i] @e4             # double click
+myarc hover [-i] @e4                # show hover state, such as a toggle
+myarc focus [-i] @e4                # focus without clicking
+myarc scrollintoview [-i] @e4       # scroll a ref into view
 myarc fill [-i] @e1 "text"          # replaces the field's value
 myarc select [-i] @e3 "Pro"         # by value or visible text
 myarc press [-i] Enter [@e1]        # Enter, Tab, Escape, arrows, one character

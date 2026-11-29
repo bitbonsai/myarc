@@ -50,6 +50,10 @@ Short commands act on the current tab with the last outline's refs:
                               lines they sit under and the heading and
                               text just before them
   myarc click <ref>           Click a ref such as @e4 or e4
+  myarc dblclick <ref>        Double-click a ref
+  myarc hover <ref>           Move the pointer over a ref
+  myarc focus <ref>           Focus a ref without clicking it
+  myarc scrollintoview <ref>  Scroll a ref into view
   myarc fill <ref> <text>     Replace a text field's value
   myarc select <ref> <value>  Pick an option by value or visible text
   myarc press <key> [<ref>]   Send Enter, Tab, Escape or another key
