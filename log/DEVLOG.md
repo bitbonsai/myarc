@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-11-29: Private empty state as glass tubes
+
+- `private_canvas.cc` now draws the incognito hat and glasses as frosted glass tubes in the RSS logo's palette, with a soft shadow, a darker underside, a pink to cyan body and a highlight with a thin specular line along the top. The earlier square tile and flat glyph are gone. The 7 second ambient loop now sways the light and floats the glyph, and stays still under Reduce Motion.
+- The heading is about 24 pt and the note about 17 pt on 24 DIP lines, up to 520 DIP wide, so both read at a glance.
+- Verified with `cargo fmt`, `rustfmt`, `cargo clippy`, `cargo test --workspace`, `tools/check_docs.py` and an `out/MyarcRelease` `chrome` build under the build lock, plus fresh `/tmp/myarc-private-glass-open.png` and `/tmp/myarc-private-glass-empty.png` captures. No upstream file changed.
+
 ## 2026-11-28: Fix the Site Controls crash, split header overlap and narrow RSS hero
 
 - Opening Site Controls overflowed the stack and crashed the browser. In the 2026.11.28.2 crash report the two recursing frames are `SiteControlCenterView::CalculatePreferredSize` and `View::GetHeightForWidth`, each calling the other. The pane header's sliders button was the first way to reach it. The view now asks its BoxLayout for its height directly.
