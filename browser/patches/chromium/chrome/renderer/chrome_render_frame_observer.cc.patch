@@ -1,5 +1,5 @@
 diff --git a/chrome/renderer/chrome_render_frame_observer.cc b/chrome/renderer/chrome_render_frame_observer.cc
-index 0cd3d2a1fba35de50087e570209f74c04d33e0cc..2ef574f435371f292c1e2b04767b5eec923ef918 100644
+index 0cd3d2a1fba35de50087e570209f74c04d33e0cc..cf66cc6733655f5652a3bd4f9774c8a7b74d5186 100644
 --- a/chrome/renderer/chrome_render_frame_observer.cc
 +++ b/chrome/renderer/chrome_render_frame_observer.cc
 @@ -337,6 +337,7 @@ void ChromeRenderFrameObserver::DidFinishLoad() {
@@ -10,7 +10,7 @@ index 0cd3d2a1fba35de50087e570209f74c04d33e0cc..2ef574f435371f292c1e2b04767b5eec
  #if BUILDFLAG(ENABLE_OFFLINE_PAGES)
    DCHECK(render_frame());
    if (!render_frame()->IsMainFrame())
-@@ -783,6 +784,31 @@ void ChromeRenderFrameObserver::PdfPageCaptured(const std::u16string& contents,
+@@ -783,6 +784,48 @@ void ChromeRenderFrameObserver::PdfPageCaptured(const std::u16string& contents,
  }
  #endif
  
@@ -37,6 +37,23 @@ index 0cd3d2a1fba35de50087e570209f74c04d33e0cc..2ef574f435371f292c1e2b04767b5eec
 +                         blink::BackForwardCacheAware::kAllow);
 +    active_boost_keys_.insert(key);
 +  }
++}
++
++void ChromeRenderFrameObserver::FocusNode(int32_t dom_node_id,
++                                          FocusNodeCallback callback) {
++  blink::WebLocalFrame* frame =
++      render_frame() ? render_frame()->GetWebFrame() : nullptr;
++  blink::WebElement element =
++      blink::WebNode::FromDomNodeId(dom_node_id).DynamicTo<blink::WebElement>();
++  if (!frame || element.IsNull() || !element.GetDocument().GetFrame() ||
++      element.GetDocument().GetFrame()->LocalRoot() != frame->LocalRoot() ||
++      !element.IsFocusable()) {
++    std::move(callback).Run(false);
++    return;
++  }
++  element.Focus();
++  // Focus runs page script, which may move focus elsewhere.
++  std::move(callback).Run(element.Focused());
 +}
 +
  void ChromeRenderFrameObserver::OnRenderFrameObserverRequest(

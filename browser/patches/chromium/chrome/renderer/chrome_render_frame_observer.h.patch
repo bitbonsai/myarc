@@ -1,5 +1,5 @@
 diff --git a/chrome/renderer/chrome_render_frame_observer.h b/chrome/renderer/chrome_render_frame_observer.h
-index 6f06ca507e08db56876f31333f13fcb1bdce9d0a..ba7abd22917c82f3011b12c3fae08a84f37979b0 100644
+index 6f06ca507e08db56876f31333f13fcb1bdce9d0a..84a5b6a4bf72eef64112a1d5368298573d93513e 100644
 --- a/chrome/renderer/chrome_render_frame_observer.h
 +++ b/chrome/renderer/chrome_render_frame_observer.h
 @@ -6,6 +6,7 @@
@@ -10,16 +10,17 @@ index 6f06ca507e08db56876f31333f13fcb1bdce9d0a..ba7abd22917c82f3011b12c3fae08a84
  #include <string>
  #include <vector>
  
-@@ -165,6 +166,8 @@ class ChromeRenderFrameObserver : public content::RenderFrameObserver,
+@@ -165,6 +166,9 @@ class ChromeRenderFrameObserver : public content::RenderFrameObserver,
                         const std::string& pdf_lang,
                         const GURL& page_url) override;
  #endif
 +  void SetBoostStyleSheet(const std::string& key,
 +                          const std::string& css) override;
++  void FocusNode(int32_t dom_node_id, FocusNodeCallback callback) override;
  
    // Initialize a |phishing_classifier_delegate_|.
    void SetClientSidePhishingDetection();
-@@ -228,6 +231,9 @@ class ChromeRenderFrameObserver : public content::RenderFrameObserver,
+@@ -228,6 +232,9 @@ class ChromeRenderFrameObserver : public content::RenderFrameObserver,
    std::unique_ptr<page_content_annotations::PageStabilityMonitor>
        page_stability_monitor_;
  

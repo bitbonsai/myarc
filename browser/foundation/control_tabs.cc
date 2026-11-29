@@ -566,13 +566,16 @@ bool SelectOptionsOf(const blink::mojom::AIPageContent& content,
   return false;
 }
 
-// Runs page.click, page.fill, page.select or page.press on an element of the
-// latest snapshot, then waits for the page to settle and answers with a new
-// snapshot. The element is the DOM node the snapshot showed, acted on
+// Runs page.click, page.dblclick, page.hover, page.focus,
+// page.scroll_into_view, page.fill, page.select or page.press on an element
+// of the latest snapshot, then waits for the page to settle and answers with
+// a new snapshot. The element is the DOM node the snapshot showed, acted on
 // through the renderer's actor tools (chrome/renderer/actor) on the page's
 // main frame: they scroll the element into view, check it is still there,
-// enabled and not covered, and send real input events. Owns itself and
-// deletes itself after answering.
+// enabled and not covered, and send real input events. page.focus has no
+// actor tool, so after that check it focuses the element through
+// ChromeRenderFrame::FocusNode. Owns itself and deletes itself after
+// answering.
 //
 // The agent's tab is usually in the background. While the action runs it
 // counts as captured, as Chrome's own actor does, so the renderer treats the
@@ -609,7 +612,21 @@ class ActionRun final : public content::WebContentsObserver {
     using Kind = foundation::PageActKind;
     switch (start_.kind) {
       case Kind::Click:
-        Initialize(Click());
+        Initialize(Click(actor::mojom::ClickCount::kSingle));
+        return;
+      case Kind::DoubleClick:
+        Initialize(Click(actor::mojom::ClickCount::kDouble));
+        return;
+      case Kind::Hover:
+        Initialize(actor::mojom::ToolAction::NewMouseMove(
+            actor::mojom::MouseMoveAction::New()));
+        return;
+      case Kind::ScrollIntoView:
+      case Kind::Focus:
+        // Focus first checks the element and scrolls it into view, then
+        // focuses it in Acted() without sending pointer events.
+        Initialize(actor::mojom::ToolAction::NewScrollTo(
+            actor::mojom::ScrollToAction::New()));
         return;
       case Kind::Fill: {
         auto type = actor::mojom::TypeAction::New();
@@ -624,7 +641,7 @@ class ActionRun final : public content::WebContentsObserver {
         return;
       case Kind::Press:
         if (start_.focus_first) {
-          Initialize(Click());
+          Initialize(Click(actor::mojom::ClickCount::kSingle));
         } else {
           Acted();
         }
@@ -654,10 +671,10 @@ class ActionRun final : public content::WebContentsObserver {
  private:
   enum class Phase { kActing, kSettling, kSnapshot };
 
-  static actor::mojom::ToolActionPtr Click() {
+  static actor::mojom::ToolActionPtr Click(actor::mojom::ClickCount count) {
     auto click = actor::mojom::ClickAction::New();
     click->type = actor::mojom::ClickType::kLeft;
-    click->count = actor::mojom::ClickCount::kSingle;
+    click->count = count;
     return actor::mojom::ToolAction::NewClick(std::move(click));
   }
 
@@ -705,6 +722,11 @@ class ActionRun final : public content::WebContentsObserver {
   // goes to the focused frame, so it must be one the snapshot shows; a
   // cross-origin frame gets no keys from the agent.
   void Acted() {
+    if (start_.kind == foundation::PageActKind::Focus) {
+      frame_->FocusNode(start_.node, base::BindOnce(&ActionRun::OnFocused,
+                                                    weak_factory_.GetWeakPtr()));
+      return;
+    }
     if (start_.kind == foundation::PageActKind::Press) {
       content::RenderFrameHost* main = web_contents()->GetPrimaryMainFrame();
       content::RenderFrameHost* focused = web_contents()->GetFocusedFrame();
@@ -721,6 +743,18 @@ class ActionRun final : public content::WebContentsObserver {
         return;
       }
       PressKey(*widget, start_.key);
+    }
+    Settle();
+  }
+
+  void OnFocused(bool focused) {
+    if (phase_ != Phase::kActing || done_) {
+      return;
+    }
+    if (!focused) {
+      Finish(foundation::ActionStatus::Refused,
+             "The element can't take focus; take a new page.snapshot");
+      return;
     }
     Settle();
   }
