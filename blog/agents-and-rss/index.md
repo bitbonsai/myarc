@@ -6,19 +6,27 @@ HTML: https://myarc.dev/blog/agents-and-rss/
 
 November 28, 2026
 
-[Mauricio Wolff](https://github.com/bitbonsai)4 min read
+[Mauricio Wolff](https://github.com/bitbonsai)5 min read
 
-This morning I asked an agent to use the `myarc` CLI to open my blog, click into the latest post, and save a screenshot to Downloads. It worked, just slowly enough that I got annoyed watching it.
+This morning I asked Pi to use the `myarc` CLI to open my blog, click into the latest post, and save a screenshot to Downloads. It worked, just was damn slow...
 
-So I timed it. Turns out Chromium wasn't the slow part at all. `myarc tabs` took 50 ms, and taking a 1250x929 PNG screenshot of a background Agent Space tab took 60 ms. The delay was everything the agent had to do around the CLI: `open` returned while the page was still loading, `click` dumped 12.7 KB of full page prose instead of just the interactive refs, and there was no `myarc screenshot <path>` command, so the agent had to pipe base64 JSON through Python. Every missing shortcut cost another full LLM round-trip.
+So I timed it. Turns out Chromium wasn't the culprit. `myarc tabs` took `50 ms`, and taking a 1250x929 PNG screenshot of a background Agent Space tab took `60 ms`.
+
+The delay was on what the agent had to do around the CLI: `open` returned while the page was still loading, `click` dumped 12.7 KB of html instead of just the interactive refs, and there was no `myarc screenshot <path>` command, so the agent had to pipe `base64` JSON through Python. Everything cost another LLM round-trip.
 
 ## Agents in the browser you already use
 
-Most browser automation tools spin up a separate, blank headless Chromium. That's fine for CI, and annoying for real work.
+Most browser automation tools spin up a separate, blank headless Chromium. That's fine for CI, but annoying for real work. Why?
 
-The moment you need an agent to check something behind a login or test a local app with your extensions running, headless gets in the way. You end up copying cookies around, hitting auth walls, or guessing what's on screen from a terminal log.
+The moment you need an agent to check something behind a login or test a local app with your extensions running, headless gets in the way. You end up copying cookies around, or asking `agent-browser` to open a headed instance so you can login. Then you have to remember to save the session encrypted.
 
-With `myarc`, the agent works inside the browser you're already using, in its own isolated **Agent Space**. You can log in to a site normally and let the agent take over from there. Want to watch what it's doing? Click the bot icon in the sidebar footer and see the page live. Rather not watch? Leave it running in the background while you stay in your own Space, completely out of its reach. And if it starts doing something you didn't ask for, hit **Stop** and cut access on the spot.
+## Not here, not today
+
+With `myarc`, the agent works inside the browser you're already using, in its own **isolated** **Agent Space**. You can log in to a site normally and let the agent take over from there.
+
+Want to watch what it's doing? Click the bot icon in the sidebar footer and see the page live. Rather not watch? Leave it running in the background while you stay in your own Space, in your Profile, completely out of its reach.
+
+And if it starts doing something you didn't ask for, hit **Stop** and cut access on the spot.
 
 [![myArc sidebar showing the filled robot icon for the Agent Space in the Space header and sidebar footer](https://myarc.dev/blog/agents-and-rss/agent-space-icon.996b06bf264e.webp)](https://myarc.dev/blog/agents-and-rss/agent-space-icon.996b06bf264e.webp)
 
@@ -27,6 +35,8 @@ Click the bot icon in the sidebar footer to watch what an agent is doing live, o
 [![Agent Space header with the Stop button active beside an open agent tab](https://myarc.dev/blog/agents-and-rss/agent-space-stop.6bbea1fc55fd.webp)](https://myarc.dev/blog/agents-and-rss/agent-space-stop.6bbea1fc55fd.webp)
 
 When an agent is connected, Stop sits at the top of the Agent Space to cut access on the spot.
+
+## I love agent-browser, but I love myArc more ❤️
 
 In build `2026.11.28.1`, the CLI catches up to `agent-browser` on the day-to-day commands:
 
@@ -38,13 +48,15 @@ myarc wait [10000]                        # defaults to 10s
 myarc screenshot ~/Downloads/post.png     # writes PNG/JPEG straight to disk
 ```
 
-Re-running that same 5-step journey (`open -i`, `click -i`, `click -i`, `screenshot`, `close`) took **1.12 seconds** total. The `/blog` outline dropped from 12.7 KB to 5.9 KB, and the post outline went from roughly 4.5 KB down to 927 bytes.
+Re-running that same 5-step journey (`open -i`, `click -i`, `click -i`, `screenshot`, `close`) took **`1.12 seconds`** total. The `/blog` outline dropped from `12.7 KB` to `5.9 KB`, and the post outline went from roughly `4.5 KB` down to `927 bytes`. 😮
 
 ## No separate skill to maintain
 
-Shipping a separate skill file for `myarc` felt backwards once the CLI was working. External skill files go stale the moment you change a flag, and coding agents often run in sandboxes that can't fetch docs from GitHub anyway.
+To teach an agent to use it properly, you need a skill. Like [Vercel's agent-browser](https://www.skills.sh/vercel-labs/agent-browser/agent-browser) does.
 
-So the agent guide now lives inside the `myarc` binary itself:
+But shipping a separate skill file for `myarc` felt *backwards* once the CLI was working. External skill files go stale the moment you change a flag, and coding agents often run in sandboxes that can't fetch docs from GitHub anyway.
+
+So the agent guide now lives **inside** the `myarc` binary itself:
 
 ```
 myarc skill
@@ -56,9 +68,17 @@ myarc skill
 Use `myarc` for browser tasks; run `myarc skill` first.
 ```
 
+And since you can update the browser whenever you want, the skill gets updated with it.
+
 ## RSS without another app, extension, or account
 
-I still read a lot of personal blogs, and every few months I try to get back into RSS. Every time, the same thing stops me: picking an RSS app, installing an extension, or signing up for a sync service, and then forgetting to open that separate app two weeks later.
+Another big thing on this release is RSS. Yes, **good old RSS feeds**.
+
+I know, old stuff... but with RSS, the sites you follow decide what shows up, and you decide when to read it. Chronological, with nothing ranked or pushed to the top.
+
+And you can use it on YouTube channels, GitHub, Reddit, podcasts, Hacker News... The problem is how to read it. From time to time, I pick an RSS app, or install an extension, or sign up for a sync service, and then forget to open that separate app two weeks later.
+
+### In myArc, RSS is built in
 
 Having RSS built into the browser fixes that. Nothing extra to install, and no outside service to depend on. Open an RSS feed in a normal Chromium browser and you get a wall of raw XML; open the same feed in myArc and you get a reader you can actually use.
 
@@ -78,8 +98,8 @@ When a page advertises a feed, the RSS icon shows up right inside the URL pill. 
 
 ## Also in this week's builds
 
-A few other things landed since the [Boosts post](https://myarc.dev/blog/boosts/). Folders now nest up to 9 levels deep across the sidebar and Arc import/export, modal dialogs and popovers share the same dark frosted glass and red close dot, and Split View opens and closes instantly.
+A few other things landed since the [Boosts post](https://myarc.dev/blog/boosts/). Folders now nest up to 9 levels deep across the sidebar and Arc import/export, modal dialogs and popovers share the same dark frosted glass, and Split View now has a toolbar.
 
-On macOS, 1Password Touch ID now works out of the box via Chrome/Arc/Chromium native messaging fallback, and you can install or update via Homebrew (`brew install --cask bitbonsai/tap/myarc`).
+On macOS, 1Password Touch ID also works out of the box via Chrome/Arc/Chromium native messaging fallback, and you can install or update via Homebrew (`brew install --cask bitbonsai/tap/myarc`).
 
 Build `2026.11.28.1` is live on the [download page](https://myarc.dev/download/), on Homebrew, and via **myArc → Check for Updates…**.
