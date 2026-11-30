@@ -10,8 +10,6 @@
 
 Arc is being [sunsetted](https://arc.net/). myArc is an open-source browser that brings back the way Arc works: the sidebar, Spaces, pinned tabs and the command bar. It runs on Chromium, needs no account and keeps your workspace on your Mac.
 
-![myArc showing the sidebar with the Everyday Space, three tabs and the myarc.dev homepage](docs/images/myarc-nightly.jpg)
-
 ## Try it
 
 The [beta](https://myarc.dev/download/) runs on Apple silicon Macs with macOS 15 or later. Liquid Glass needs macOS 26; on macOS 15 the sidebar uses the standard frosted material. Builds are signed and notarized, and they update in place from myArc > Check for Updates. Recent tabs can still be lost after a crash, and Chromium security fixes wait for the next release. The download page lists every known limitation.
