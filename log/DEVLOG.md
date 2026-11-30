@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-11-30: Closing a split pane keeps the sibling pane in view
+
+- Clicking the X button in `SplitPaneHeader::ClosePane()` closed the focused pane directly, so closing an RSS article on the right let `TabStripModel` jump to the adjacent Today tab at the end of the strip instead of returning to the RSS feed on the left.
+- `SplitPaneHeader::ClosePane()` now activates the remaining sibling tab in the split before calling `CloseWebContents()`.
+- `out/MyarcRelease` `chrome` builds and all gates pass. Not exercised in a live click run.
+
 ## 2026-11-30: macOS 15 Sequoia fallback
 
 - `features::IsGlassFrameEnabled()` now enables on macOS 15+ under `--myarc-visual-parity`, and `BrowserNativeWidgetMac::UpdateGlassEligibility()` installs the `NSVisualEffectView` sidebar material and tint outside the macOS 26 availability block. That also turns `in_glass_mode()` on for macOS 15, so the sidebar background goes transparent and `BrowserViewTabbedLayoutImpl` keeps the page card inset with 6 pt corners matched to the 16 pt restored window radius, while Liquid Glass (`NSGlassEffectView`) and 20 pt continuous corners stay gated to macOS 26+ (Chromium `bed5261712`).
