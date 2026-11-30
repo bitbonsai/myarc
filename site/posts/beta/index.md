@@ -5,7 +5,11 @@ date: 2026-11-30
 draft: true
 ---
 
-**myArc** is now in β (beta) on Apple silicon Macs running macOS 26 or later. It's an open-source browser built on `ungoogled-chromium` that works the way Arc does, needs no account and keeps your workspace on your Mac. Get it from the [download page](https://myarc.dev/download/) or Homebrew. If you already run the α (alpha), it arrives as a signed update.
+![myArc with a violet Everyday Space in the sidebar and a top and bottom Split View, myarc.dev above mauriciowolff.com, shown as one row in the sidebar][hero]
+
+*The beta with a top and bottom split. Both panes share one sidebar row.*
+
+**myArc** is now in β (beta) on Apple silicon Macs running macOS 26 or later. It's an open-source browser built on the latest Chromium, with patches borrowed from [ungoogled-chromium](https://myarc.dev/blog/ungoogled-chromium/), that works the way Arc does, needs no account and keeps your workspace on your Mac. Get it from the [download page](https://myarc.dev/download/) or Homebrew. If you already run the α (alpha), it arrives as a signed update.
 
 ## Why now
 
@@ -28,9 +32,17 @@ Beta here means the list is done and the security audit's fixes are in the build
 - The RSS reader is built in, can lists only unread posts, that load in splits by default. When a site has RSS, you'll see in address bar.
 - Builds are notarized by Apple. Updates come through [Sparkle](https://sparkle-project.org/) with an EdDSA signature, and a tampered or older build is refused.
 
+![The myArc command bar with "split" typed, listing Add Split View, Add Top Split, Add Left Split, Add Right Split and Add Bottom Split][command-bar]
+
+*Type "split" in the command bar and pick where the new pane goes.*
+
 ## Agents get their own Profile
 
 The `myarc` CLI and `myarc mcp` let a coding agent drive tabs in an *Agent Space*. It's a dedicated Agent Profile, with its own cookies, logins, storage and cache.
+
+![The Agent Space in myArc with a Stop button beside its title, three tabs opened by the myarc CLI, and the bot icon with a blue dot in the sidebar footer][agent-space]
+
+*The Agent Space in its own Profile, with three tabs opened by the `myarc` CLI. Stop cuts access, and the footer bot shows an agent is connected.*
 
 If you need to login on a website so your agent can drive it, you can, let it do its thing, observe in the Agent Space or let it in the background, and logout when you're done. The `myarc` CLI is modeled after [Vercel's](https://www.skills.sh/vercel-labs/agent-browser/agent-browser) `agent-browser` and has the same API.
 
@@ -78,3 +90,7 @@ brew install --cask bitbonsai/tap/myarc
 If you already run myArc, it checks for updates once a day. To get the beta now, pick **myArc → Check for Updates…**.
 
 Bugs go to [GitHub issues](https://github.com/bitbonsai/myarc/issues). After a crash, the next launch offers to open a prefilled issue for you. "Split View feels off" is a fine report.
+
+[hero]: split-view-top-bottom.png
+[command-bar]: command-bar-split-actions.png
+[agent-space]: agent-space-profile.png
