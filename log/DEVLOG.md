@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-11-30: Tab into Actions mode, Cmd+Shift+P and shortcut pills
+
+- Tab after Cmd+T never reached Actions mode in a live run. On the Mac `NativeWidgetMac` hands keys to the focus manager before the field, and its Tab traversal moved focus to the rows. The bar's field now claims Tab through `SkipDefaultKeyEventProcessing` while Tab would toggle the mode, and `--myarc-test-palette-keys` routes keys the same way, which is why the earlier hook run passed. The chip is now a button that leaves the mode on click, and Cmd+Shift+P (`IDC_MYARC_COMMAND_BAR_ACTIONS`, a hidden shortcut) opens the bar straight in Actions mode.
+- The glow is now a tight blue rim, a blue body and a wider violet haze biased downward, swelling from 90% to about 108% over 600 ms and fading by 860 ms. Reduce Motion still skips it. Action rows show `Offer.shortcut` on a keycap pill (translucent white with white keys on the selected row, muted elsewhere) and get icons. `bridge.rs` maps `shortcut`, Favorite Tab, Rename Current Tab and the 17 new commands. Paste and Match Style runs on the page after the bar closes. Collapse All Folders is listed only while a folder is open.
+- `out/MyarcRelease` `chrome` builds. check_docs, cargo fmt, rustfmt on `bridge.rs`, clippy `-D warnings`, `cargo test --workspace`, `export_patches.py --check` and the onboarding node test pass. Nobody pressed the keys or saw the glow live: the release build strips the test hooks, and a background window can't take Tab or Cmd+Shift+P.
+
 ## 2026-11-30: Tab close keeps you in Today
 
 - Closing the Today tab on screen selects the next Today tab, else the one above it (`selection::row_after_closing`, now shared by single and multi-close). Closing the last one, or a Pin's or Favorite's page, selects nothing, and `ShowSelected` keeps the empty Space canvas instead of jumping to the first live row. A feed's post still hands off to its feed.

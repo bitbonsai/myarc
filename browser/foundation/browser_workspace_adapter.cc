@@ -1491,7 +1491,9 @@ void BrowserWorkspaceAdapter::ShowSelected() {
       sidebar.current_space.id;
   const bool had_selection =
       std::exchange(shown_selection_, sidebar.selected_item_id != 0);
+  const bool was_blank = blank_;
   blank_ = !sidebar.selected_item_id && same_space && (had_selection || blank_);
+  closed_to_blank_ = blank_ && (closed_to_blank_ || !was_blank);
   content::WebContents* page = LocalPage(*tabs_, sidebar.selected_item_id);
   // Selection is UI policy over Rust's supplied rows, never native tab order
   // or independently computed placement/Profile visibility. A dormant

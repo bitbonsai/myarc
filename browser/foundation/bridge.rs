@@ -280,6 +280,10 @@ mod ffi {
         ClearCache,
         TogglePinsCollapsed,
         ExpandSplit,
+        // Move the selected tab into the Space's Favorites.
+        FavoriteTab,
+        // Rename the selected Pin or Favorite.
+        RenameTab,
         // A browser command, named by the offer's `command`.
         Run,
     }
@@ -313,6 +317,23 @@ mod ffi {
         Downloads,
         Extensions,
         Settings,
+        OpenLibrary,
+        ViewArchive,
+        ViewMedia,
+        ViewBoosts,
+        StayOnTop,
+        CopyUrlMarkdown,
+        CopyUrlQuote,
+        ClearBrowsingData,
+        ReadingMode,
+        RemoveSplitView,
+        PasteAndMatchStyle,
+        ReleaseNotes,
+        SetDefaultBrowser,
+        ReportBug,
+        MuteTab,
+        CollapseAllFolders,
+        OpenTaskManager,
         PrivacyPolicy,
         ExportPins,
         DarkMode,
@@ -349,6 +370,8 @@ mod ffi {
         space: u64,
         command: CommandRun,
         title: String,
+        // The macOS keys the action answers to, such as "⇧⌘V", or empty.
+        shortcut: String,
         // The text plainly names this action, so web search suggestions
         // stay out of the list, as in Arc.
         strong: bool,
@@ -2373,6 +2396,8 @@ pub fn command_bar_offers(
                 Action::ClearCache => (ffi::CommandActionKind::ClearCache, 0),
                 Action::TogglePinsCollapsed => (ffi::CommandActionKind::TogglePinsCollapsed, 0),
                 Action::ExpandSplit => (ffi::CommandActionKind::ExpandSplit, 0),
+                Action::FavoriteTab => (ffi::CommandActionKind::FavoriteTab, 0),
+                Action::RenameTab => (ffi::CommandActionKind::RenameTab, 0),
                 Action::Run(run) => {
                     command = match run {
                         Command::NextSpace => ffi::CommandRun::NextSpace,
@@ -2400,6 +2425,23 @@ pub fn command_bar_offers(
                         Command::Downloads => ffi::CommandRun::Downloads,
                         Command::Extensions => ffi::CommandRun::Extensions,
                         Command::Settings => ffi::CommandRun::Settings,
+                        Command::OpenLibrary => ffi::CommandRun::OpenLibrary,
+                        Command::ViewArchive => ffi::CommandRun::ViewArchive,
+                        Command::ViewMedia => ffi::CommandRun::ViewMedia,
+                        Command::ViewBoosts => ffi::CommandRun::ViewBoosts,
+                        Command::StayOnTop => ffi::CommandRun::StayOnTop,
+                        Command::CopyUrlMarkdown => ffi::CommandRun::CopyUrlMarkdown,
+                        Command::CopyUrlQuote => ffi::CommandRun::CopyUrlQuote,
+                        Command::ClearBrowsingData => ffi::CommandRun::ClearBrowsingData,
+                        Command::ReadingMode => ffi::CommandRun::ReadingMode,
+                        Command::RemoveSplitView => ffi::CommandRun::RemoveSplitView,
+                        Command::PasteAndMatchStyle => ffi::CommandRun::PasteAndMatchStyle,
+                        Command::ReleaseNotes => ffi::CommandRun::ReleaseNotes,
+                        Command::SetDefaultBrowser => ffi::CommandRun::SetDefaultBrowser,
+                        Command::ReportBug => ffi::CommandRun::ReportBug,
+                        Command::MuteTab => ffi::CommandRun::MuteTab,
+                        Command::CollapseAllFolders => ffi::CommandRun::CollapseAllFolders,
+                        Command::OpenTaskManager => ffi::CommandRun::OpenTaskManager,
                         Command::PrivacyPolicy => ffi::CommandRun::PrivacyPolicy,
                         Command::ExportPins => ffi::CommandRun::ExportPins,
                         Command::DarkMode => ffi::CommandRun::DarkMode,
@@ -2414,6 +2456,7 @@ pub fn command_bar_offers(
                 space,
                 command,
                 title: offer.title,
+                shortcut: offer.shortcut.to_string(),
                 strong: offer.strong,
             }
         })
