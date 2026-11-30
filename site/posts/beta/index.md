@@ -5,7 +5,7 @@ date: 2026-11-30
 draft: true
 ---
 
-![myArc with a violet Everyday Space in the sidebar and a top and bottom Split View, myarc.dev above mauriciowolff.com, shown as one row in the sidebar][hero]
+![myArc with a violet Everyday Space in the sidebar and a top and bottom Split View, myarc.dev above sparkle-project.org, shown as one row in the sidebar][hero]
 
 *The beta with a top and bottom split. Both panes share one sidebar row.*
 
