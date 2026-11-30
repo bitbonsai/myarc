@@ -144,10 +144,12 @@ source_set("feed_viewer") {
   ]
   deps = [
     ":bridge",
+    ":feed_prefs",
     ":feeds_service",
     ":local_page_marker",
     "//chrome/browser/profiles:profile",
     "//chrome/common",
+    "//components/prefs",
     "//crypto",
     "//mojo/public/cpp/bindings",
     "//mojo/public/cpp/system",
@@ -155,6 +157,34 @@ source_set("feed_viewer") {
     "//services/network/public/cpp",
     "//services/network/public/mojom",
     "//third_party/blink/public/common",
+  ]
+}
+
+# Per-Profile pref behind the feed page's "Refuse cookie banners" item.
+source_set("feed_prefs") {
+  sources = [
+    "feed_prefs.cc",
+    "feed_prefs.h",
+  ]
+  deps = [
+    "//components/pref_registry",
+    "//components/prefs",
+  ]
+}
+
+# Clicks Reject on cookie banners in the pane a post from a feed opens in.
+source_set("feed_cookie_refuser") {
+  sources = [
+    "feed_cookie_refuser.cc",
+    "feed_cookie_refuser.h",
+  ]
+  public_deps = [ "//base" ]
+  deps = [
+    ":feed_prefs",
+    "//chrome/browser/profiles:profile",
+    "//chrome/common",
+    "//components/prefs",
+    "//content/public/browser",
   ]
 }
 
@@ -541,6 +571,7 @@ source_set("peek") {
     "//url",
   ]
   deps = [
+    ":feed_cookie_refuser",
     ":feed_viewer",
     ":feeds_service",
     ":little_arc_prefs",

@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-11-30: Feed posts refuse their cookie banner
+
+- A post opened from a feed now clicks Reject on its consent banner. `FeedCookieRefuser` (`feed_cookie_refuser.cc`) attaches to the split pane in `OpenFeedArticleInSplit` only, and runs an isolated-world script in every frame that loads there. The script covers OneTrust, Didomi, Cookiebot, Usercentrics, Quantcast, TrustArc and Sourcepoint. Normal tabs never get it.
+- The Profile pref `myarc.feeds.refuse_cookie_banners` (on by default) drives a "Refuse cookie banners" item in the feed's More menu, wired like the other viewer commands (`refuse-cookies:1` or `:0`).
+- Checked live on `out/MyarcRelease` with a disposable profile, one site per manager. Banners with no free Reject (Reject and Pay on Express and Standard, Agree only on Tom's Guide and Spiegel) stay. Gates pass.
+
 ## 2026-11-30: Closing a split pane keeps the sibling pane in view
 
 - Clicking the X button in `SplitPaneHeader::ClosePane()` closed the focused pane directly, so closing an RSS article on the right let `TabStripModel` jump to the adjacent Today tab at the end of the strip instead of returning to the RSS feed on the left.

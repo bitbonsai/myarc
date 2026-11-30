@@ -22,6 +22,7 @@
 #include "base/time/time.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/common/chrome_isolated_world_ids.h"
+#include "components/prefs/pref_service.h"
 #include "components/viz/common/frame_sinks/copy_output_result.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_handle.h"
@@ -32,6 +33,7 @@
 #include "content/public/browser/render_widget_host_view.h"
 #include "content/public/browser/web_contents.h"
 #include "crypto/random.h"
+#include "myarc/feed_prefs.h"
 #include "myarc/glass_mac.h"
 #include "mojo/public/cpp/bindings/pending_receiver.h"
 #include "mojo/public/cpp/bindings/pending_remote.h"
@@ -267,10 +269,13 @@ class FeedViewerURLLoaderThrottle final : public blink::URLLoaderThrottle,
       bool is_subscribed = false;
       rust::Vec<rust::String> read_ids;
       bool unread_only = false;
+      bool refuse_cookie_banners = true;
       if (wc_getter_) {
         if (content::WebContents* wc = wc_getter_.Run()) {
           if (Profile* profile =
                   Profile::FromBrowserContext(wc->GetBrowserContext())) {
+            refuse_cookie_banners =
+                profile->GetPrefs()->GetBoolean(kRefuseCookieBannersPref);
             FeedsService& feeds_service = FeedsService::ForProfile(*profile);
             if (!feeds_service.IsEphemeral()) {
               show_subscribe = true;
@@ -298,7 +303,8 @@ class FeedViewerURLLoaderThrottle final : public blink::URLLoaderThrottle,
       rust::Slice<const uint8_t> slice(buffer_.data(), buffer_.size());
       foundation::FeedRenderResult result = foundation::render_feed_viewer(
           original_mime_type_, response_url_.spec(), slice, show_subscribe,
-          is_subscribed, read_ids, unread_only, command_token);
+          is_subscribed, read_ids, unread_only, command_token,
+          refuse_cookie_banners);
       if (result.ok) {
         payload = std::string(result.html);
         rendered_title = std::string(result.title);
@@ -708,6 +714,15 @@ void FeedTabHelper::RunViewerCommand(
   // The viewer's eye button: "only-unread:1" or "only-unread:0".
   if (command == "only-unread:1" || command == "only-unread:0") {
     SetUnreadOnly(command == "only-unread:1");
+    return;
+  }
+  // The viewer's More menu item: "refuse-cookies:1" or "refuse-cookies:0".
+  if (command == "refuse-cookies:1" || command == "refuse-cookies:0") {
+    if (Profile* profile = Profile::FromBrowserContext(
+            web_contents()->GetBrowserContext())) {
+      profile->GetPrefs()->SetBoolean(kRefuseCookieBannersPref,
+                                      command == "refuse-cookies:1");
+    }
     return;
   }
   if (g_subscribe_handler) {
