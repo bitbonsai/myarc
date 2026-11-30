@@ -1222,7 +1222,10 @@ BrowserWorkspaceAdapter::Metadata(uint64_t item) const {
   metadata.audible = page->IsCurrentlyAudible();
   metadata.muted = page->IsAudioMuted();
   metadata.projections = Count(*profile_, item);
-  if (auto* entry = page->GetController().GetVisibleEntry())
+  // A tab that hasn't loaded holds Chromium's default globe, marked not
+  // valid; leave the icon empty so the saved favicon shows instead.
+  if (auto* entry = page->GetController().GetVisibleEntry();
+      entry && entry->GetFavicon().valid)
     metadata.icon = entry->GetFavicon().image;
   return metadata;
 }
@@ -1990,7 +1993,7 @@ void BrowserWorkspaceAdapter::RequestSavedIcons(
                                  row.canonical_url.size());
       if (auto* page = AnyPage(*profile_, row.id)) {
         auto* entry = page->GetController().GetVisibleEntry();
-        if (entry && !entry->GetFavicon().image.IsEmpty()) {
+        if (entry && entry->GetFavicon().valid) {
           // The live page may store a new favicon; look again once it closes.
           auto cached = saved_icons_.find(url);
           if (cached != saved_icons_.end() && cached->second.IsEmpty())
