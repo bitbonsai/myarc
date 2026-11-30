@@ -9,11 +9,11 @@ Arc's workflow on Chromium with ungoogled-chromium privacy patches and Chrome ex
 - Imports your Arc Spaces
 - GPL-3.0, data stays on your machine
 
-v2026.11.30.4November 30, 2026
+v2026.11.30.5November 30, 2026
 
-[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v2026.11.30.4/myArc-2026.11.30.4-arm64.dmg)
+[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v2026.11.30.5/myArc-2026.11.30.5-arm64.dmg)
 
-182.8 MB · Apple silicon · macOS 26\+ · Notarized
+182.8 MB · Apple silicon · macOS 15\+ · Notarized
 
 Or install with Homebrew
 
@@ -29,10 +29,10 @@ Verify download (SHA-256)
 
 SHA-256
 
-`8741c847c59041658fc07517dd347d960c02deeff873cc53e4ec2d11a0edcf78`
+`c4c6a3d0ed3f2bccbbfe8671dbb97aec6c834cbdda17a3fdde51cbb3f00a385a`
 
 ```
-shasum -a 256 ~/Downloads/myArc-2026.11.30.4-arm64.dmg
+shasum -a 256 ~/Downloads/myArc-2026.11.30.5-arm64.dmg
 ```
 
 Copy
@@ -43,7 +43,7 @@ Copy
 
 1. ### Download the DMG
 
-   Apple silicon Mac on macOS 26 or later. Intel Macs will not run it.
+   Apple silicon Mac on macOS 15 or later. Intel Macs will not run it.
 2. ### Drag to Applications
 
    Open the disk image and drop myArc into Applications.
@@ -77,7 +77,7 @@ Copy
 - [Report a problem](https://github.com/bitbonsai/myarc/issues)
 
   Include your myArc and OS versions, and leave out private pages.
-- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v2026.11.30.4)
+- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v2026.11.30.5)
 
   Every published build.
 - [Build from source](https://github.com/bitbonsai/myarc/blob/main/browser/README.md)

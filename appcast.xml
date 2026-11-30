@@ -4,13 +4,13 @@
     <title>myArc</title>
     <link>https://myarc.dev/appcast.xml</link>
     <item>
-      <title>myArc 2026.11.30.4</title>
+      <title>myArc 2026.11.30.5</title>
       <pubDate>Mon, 30 Nov 2026 00:00:00 +0000</pubDate>
-      <link>https://github.com/bitbonsai/myarc/releases/tag/v2026.11.30.4</link>
-      <sparkle:version>20261130.4</sparkle:version>
-      <sparkle:shortVersionString>2026.11.30.4</sparkle:shortVersionString>
-      <sparkle:minimumSystemVersion>26</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/bitbonsai/myarc/releases/download/v2026.11.30.4/myArc-2026.11.30.4-arm64.dmg" length="182777682" type="application/octet-stream" sparkle:edSignature="KB9HyA5RYj2cI2vQcmfaOCoT6/1y8kmv9AFaRHdqhXGw+lsLFUWthOSbnnD0eY/72rzLAMYzjE4VvDrecwWRDw=="/>
+      <link>https://github.com/bitbonsai/myarc/releases/tag/v2026.11.30.5</link>
+      <sparkle:version>20261130.5</sparkle:version>
+      <sparkle:shortVersionString>2026.11.30.5</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>15</sparkle:minimumSystemVersion>
+      <enclosure url="https://github.com/bitbonsai/myarc/releases/download/v2026.11.30.5/myArc-2026.11.30.5-arm64.dmg" length="182777349" type="application/octet-stream" sparkle:edSignature="W8zsiSVpmPW6+yi0AJabFdb6zWsnUSm+Z4KmTVPJuhdQdBOjCJazHOyq1jRqyROf5wsYBPaxGi8SuCWQX+DiAw=="/>
     </item>
   </channel>
 </rss>
