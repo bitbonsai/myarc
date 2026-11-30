@@ -6,6 +6,12 @@
 - About myArc shows a quiet `BETA` capsule after the name (9.5 pt semibold, tracked, white 10% fill with a 16% hairline), and the name and capsule center together. The version pill and the text it copies don't change.
 - `out/MyarcRelease` `chrome` builds and every gate passes. Background captures with seeded Favorites and nothing selected show the blank canvas: with the bar open when the tour is complete, and without it under `--myarc-skip-onboarding`. The About badge was checked in an offscreen render, not the live window, because opening About activates the app. Nobody pressed Esc in a live run.
 
+## 2026-11-30: Multi-selection rows in one atomic step
+
+- `Workspace::new_folder_with_items` creates a folder and pins and files the given Today tabs and Pins into it in one step, and `move_items_to_folder` files a selection into an existing folder; both take each Today tab's page URL (new `ItemPage`), check every item first and leave the workspace untouched on any error. A tab in a split rejects with `SplitNotPinnable`, as dropping it would.
+- `Workspace::move_items_to_space` moves a selection to another Space of the same Profile in one step, keeping the order given, appending rows to the target Space's sections, and dropping folder entries and splits the way a single move does. Favorites reject with `ItemNotVisible`. `create_split` already took two explicit Today tabs, so Open in Split View needed nothing new.
+- New tests in `crates/workspace/tests/multi_select.rs` (11) cover ordering, invalid and repeated items, cross-Space rejection without mutation and snapshot round trips. check_docs, cargo fmt, clippy `-D warnings` and `cargo test --workspace --locked` pass. `bridge.rs`, `sidebar_view.cc` and the Chromium checkout are untouched; the Chromium lane still needs the FFI and menu wiring.
+
 ## 2026-11-30: Double-click on the sidebar edge resets its width
 
 - A double-click on the sidebar's resize edge reset the width, then snapped back. `SidebarResizeArea` ate only the second press, so its drag and release still reached `views::ResizeArea`, which replayed the first click's offset. It now swallows that drag, release and capture loss too (Chromium `cb42bac888`).
