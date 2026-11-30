@@ -2,6 +2,10 @@
 
 One entry per alpha release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.11.30.1 (2026-11-30)
+
+First macOS Beta release. The Agent Space now runs in its own dedicated Agent Profile with separate cookies, logins, and storage. The command bar adds Add Top, Left, Right, and Bottom Split; Little Arc stays in front when a link from another app activates myArc; and RSS adds an unread-only filter that keeps your open post visible and closes blank panes cleanly. The `myarc` CLI adds `hover`, `dblclick`, `focus`, and `scrollintoview`, and this build ships our pre-beta security audit fixes.
+
 ## v2026.11.29.1 (2026-11-29)
 
 A focused address pill on a localhost page now shows a purple focus ring to match its tint, in place of the blue one.
