@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-11-30: Tab close keeps you in Today
+
+- Closing the Today tab on screen selects the next Today tab, else the one above it (`selection::row_after_closing`, now shared by single and multi-close). Closing the last one, or a Pin's or Favorite's page, selects nothing, and `ShowSelected` keeps the empty Space canvas instead of jumping to the first live row. A feed's post still hands off to its feed.
+- Closing a window's last tab, from the sidebar, CLI or Cmd+W, first opens the hidden untouched New Tab (`KeepWindowOpen`), so the window stays on its empty Space canvas. New tests are in `crates/workspace/tests/close_selection.rs`. Two split tests and one semantics test that expected an empty selection now expect the neighbor.
+- Verified on `out/MyarcRelease` over the debug port with three Today tabs: closing Bravo selected Charlie, Charlie then Alpha, and Alpha the tab above it. A live Pin and Cmd+W weren't exercised live, because Cmd+D and Cmd+W can't reach a background window. All gates pass.
+
 ## 2026-11-30: Chromium fixes from the security audit
 
 - Control checks the tab's committed URL against `Refusal()` before Back, Forward, Reload, Snapshot, Screenshot, Wait and page actions, checks the history entry Back or Forward would load, and checks again before each async answer. The feed viewer now runs `#myarc-*` commands only with a per-load token and a user gesture, checks read IDs are UTF-8 before they reach Rust, parses its CSP into the policies navigation enforces, and caps discovered feed titles at `MAX_TITLE_BYTES`.

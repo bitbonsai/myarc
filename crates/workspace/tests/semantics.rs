@@ -186,7 +186,12 @@ fn saved_close_reopen_keeps_identity_and_url_temporary_close_removes() {
     workspace.select_item(W1, saved).unwrap();
     let before = workspace.snapshot();
     workspace.live_tab_closed(saved).unwrap();
-    assert_eq!(workspace.snapshot(), before);
+    // The saved row stays; the window that showed its page selects nothing.
+    assert_eq!(workspace.snapshot().items, before.items);
+    assert_eq!(
+        workspace.sidebar_snapshot(W1).unwrap().selected_item_id,
+        None
+    );
     workspace.select_item(W1, saved).unwrap();
     assert_eq!(
         workspace.sidebar_snapshot(W1).unwrap().pins[0]
@@ -200,7 +205,7 @@ fn saved_close_reopen_keeps_identity_and_url_temporary_close_removes() {
     let before = workspace.snapshot();
     workspace.live_tab_closed(saved).unwrap();
     workspace.live_tab_closed(saved).unwrap();
-    assert_eq!(workspace.snapshot(), before);
+    assert_eq!(workspace.snapshot().items, before.items);
 
     let temporary = workspace.add_temporary_item(S1).unwrap();
     let w2 = workspace.create_window(S1).unwrap();

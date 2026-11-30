@@ -130,14 +130,20 @@ impl Selection {
     }
 }
 
-/// The row to show before `closing` all close, when the row on screen is one
-/// of them. `live` is the rows with a page in the window, in the order the
-/// window hands on the selection after a single close: Pins, Today, then
-/// Favorites. Picking it first keeps the result the same as closing the row
-/// on screen alone, whatever order the pages go in. `None` when every live
-/// row closes.
-pub fn row_after_closing(live: &[ItemId], closing: &[ItemId]) -> Option<ItemId> {
-    live.iter().copied().find(|id| !closing.contains(id))
+/// The Today tab to show once `closing` all close, when `shown`, the row on
+/// screen, is one of them. As in Arc, it is the nearest Today tab after
+/// `shown` that stays open, else the nearest one before it. `today` is the
+/// Space's Today tabs in sidebar order. `None` when `shown` is not a Today
+/// tab or no Today tab stays open: the window then shows its empty Space
+/// canvas, never its first Pin.
+pub fn row_after_closing(today: &[ItemId], shown: ItemId, closing: &[ItemId]) -> Option<ItemId> {
+    let at = today.iter().position(|&id| id == shown)?;
+    let open = |id: &&ItemId| !closing.contains(id);
+    today[at + 1..]
+        .iter()
+        .find(open)
+        .or_else(|| today[..at].iter().rev().find(open))
+        .copied()
 }
 
 #[cfg(test)]
@@ -272,12 +278,20 @@ mod tests {
     }
 
     #[test]
-    fn closing_a_selection_shows_the_first_live_row_outside_it() {
-        // The row on screen, 10, closes with 12; 11 and 14 stay.
-        assert_eq!(row_after_closing(&[10, 11, 12, 14], &[12, 10]), Some(11));
-        assert_eq!(row_after_closing(&[10, 11, 12, 14], &[10, 11]), Some(12));
-        // Closing the row on screen alone lands on the same first row.
-        assert_eq!(row_after_closing(&[10, 11, 12, 14], &[10]), Some(11));
-        assert_eq!(row_after_closing(&[10, 11], &[11, 10]), None);
+    fn closing_a_selection_shows_the_nearest_open_today_tab() {
+        // The row on screen, 11, closes with 12: 14 follows, then 10 before.
+        assert_eq!(
+            row_after_closing(&[10, 11, 12, 14], 11, &[12, 11]),
+            Some(14)
+        );
+        assert_eq!(
+            row_after_closing(&[10, 11, 12, 14], 14, &[14, 12]),
+            Some(11)
+        );
+        // Closing the row on screen alone lands on its next Today tab.
+        assert_eq!(row_after_closing(&[10, 11, 12, 14], 10, &[10]), Some(11));
+        assert_eq!(row_after_closing(&[10, 11], 11, &[11, 10]), None);
+        // A Pin on screen hands on nothing: the empty Space canvas shows.
+        assert_eq!(row_after_closing(&[10, 11], 3, &[3]), None);
     }
 }

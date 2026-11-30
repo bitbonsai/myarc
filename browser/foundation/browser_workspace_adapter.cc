@@ -1482,6 +1482,16 @@ void BrowserWorkspaceAdapter::ShowSelected() {
   auto sidebar = Sidebar();
   if (!sidebar.ok)
     return;
+  // A selection that ends in the Space on screen, such as its tab closing,
+  // leaves the empty Space canvas, as in Arc, until something is selected.
+  // Only a first pass or a Space switch with nothing selected opens the
+  // first live row.
+  const bool same_space =
+      std::exchange(shown_space_, sidebar.current_space.id) ==
+      sidebar.current_space.id;
+  const bool had_selection =
+      std::exchange(shown_selection_, sidebar.selected_item_id != 0);
+  blank_ = !sidebar.selected_item_id && same_space && (had_selection || blank_);
   content::WebContents* page = LocalPage(*tabs_, sidebar.selected_item_id);
   // Selection is UI policy over Rust's supplied rows, never native tab order
   // or independently computed placement/Profile visibility. A dormant
@@ -1508,7 +1518,7 @@ void BrowserWorkspaceAdapter::ShowSelected() {
     if (Remember(OpenDormantPage(*dormant, &page)).ok)
       PersistBindings();
   }
-  if (!page && dormant == sidebar.temporary.end()) {
+  if (!page && dormant == sidebar.temporary.end() && !blank_) {
     for (const auto* section :
          {&sidebar.pins, &sidebar.temporary, &sidebar.favorites}) {
       for (const auto& row : *section) {
@@ -2376,11 +2386,19 @@ foundation::MutationResult BrowserWorkspaceAdapter::CloseItem(uint64_t item) {
     return Remember(service_->ArchiveClosedTab(
         item, std::string(row->canonical_url), std::string(row->title)));
   }
+  KeepWindowOpen();
   tabs_->CloseWebContents(page,
                           CLOSE_USER_GESTURE | CLOSE_CREATE_HISTORICAL_TAB);
   // Native beforeunload may cancel. Binding destruction acknowledges actual
   // close.
   return Remember(Ok(item));
+}
+
+void BrowserWorkspaceAdapter::KeepWindowOpen() {
+  // A window whose last tab closes would close too. Like Arc, it stays on
+  // its empty Space canvas, an untouched New Tab the sidebar hides.
+  if (ready() && tabs_->count() == 1)
+    OpenInCurrentSpace(GURL("chrome://newtab/"));
 }
 
 foundation::MutationResult BrowserWorkspaceAdapter::ShowRowAfterClosing(
@@ -2390,17 +2408,12 @@ foundation::MutationResult BrowserWorkspaceAdapter::ShowRowAfterClosing(
   const auto sidebar = Sidebar();
   if (!sidebar.ok || !std::ranges::contains(items, sidebar.selected_item_id))
     return Ok();
-  // The rows ShowSelected hands the selection on to, in its order.
-  std::vector<uint64_t> live;
-  for (const auto* section :
-       {&sidebar.pins, &sidebar.temporary, &sidebar.favorites}) {
-    for (const auto& row : *section) {
-      if (LocalPage(*tabs_, row.id))
-        live.push_back(row.id);
-    }
-  }
+  std::vector<uint64_t> today;
+  for (const auto& row : sidebar.temporary)
+    today.push_back(row.id);
   const uint64_t next = foundation::row_after_closing(
-      rust::Slice<const uint64_t>(live.data(), live.size()),
+      rust::Slice<const uint64_t>(today.data(), today.size()),
+      sidebar.selected_item_id,
       rust::Slice<const uint64_t>(items.data(), items.size()));
   return next ? ActivateItem(next) : Ok();
 }
