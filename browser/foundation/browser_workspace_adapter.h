@@ -162,9 +162,12 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
                                  BrowserWorkspaceAdapter** owner) const;
   // Close this window's projection only. Dormant saved rows remain unchanged.
   foundation::MutationResult CloseItem(uint64_t item);
-  // Before `items` close together, shows the row closing the one on screen
-  // alone would hand on to, when it is one of them, so the pages' close
-  // order can't change what shows next.
+  // Before the window's last tab closes, opens the untouched New Tab behind
+  // the empty Space canvas, so the window stays open.
+  void KeepWindowOpen();
+  // Before `items` close together, shows the nearest Today tab that stays
+  // open when the row on screen is one of them, so the pages' close order
+  // can't change what shows next.
   foundation::MutationResult ShowRowAfterClosing(
       const std::vector<uint64_t>& items);
   foundation::MutationResult CreateSpace(std::string_view name);
@@ -418,6 +421,11 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   // The dormant selected row ShowSelected last opened, so a page that fails
   // to open isn't retried on every refresh.
   uint64_t dormant_opened_ = 0;
+  // What ShowSelected last saw: the Space on screen, whether a row was
+  // selected, and whether the window shows its empty Space canvas on purpose.
+  uint64_t shown_space_ = 0;
+  bool shown_selection_ = false;
+  bool blank_ = false;
   bool bindings_dirty_ = true;
   bool legacy_pending_ = false;
   bool reveal_active_ = false;

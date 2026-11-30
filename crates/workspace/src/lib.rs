@@ -1126,13 +1126,26 @@ impl Workspace {
             .map(|item| item.id)
     }
 
-    /// Temporary identity ends on close. Saved identity and selection survive;
-    /// live/dormant state is browser-owned and intentionally absent here.
+    /// Temporary identity ends on close. Saved identity survives, but a window
+    /// that showed its page now shows its empty Space canvas, not its first
+    /// Pin. Live/dormant state is browser-owned and intentionally absent here.
     pub fn live_tab_closed(&mut self, item_id: ItemId) -> Result<(), WorkspaceError> {
         if matches!(self.item(item_id)?.placement, Placement::Temporary { .. }) {
             self.remove_item(item_id);
+        } else {
+            self.saved_page_closed(item_id);
         }
         Ok(())
+    }
+
+    /// The last page of saved `item_id` closed: windows showing it select
+    /// nothing, as closing a Pin's page in Arc leaves the Space blank.
+    pub(crate) fn saved_page_closed(&mut self, item_id: ItemId) {
+        for window in &mut self.state.windows {
+            if window.selected_item_id == Some(item_id) {
+                window.selected_item_id = None;
+            }
+        }
     }
 
     pub fn remove_saved_item(&mut self, item_id: ItemId) -> Result<(), WorkspaceError> {
@@ -1493,16 +1506,39 @@ impl Workspace {
             .or(self.separated_feed.filter(|split| split.contains(item_id)))
             .map(|split| split.partner(item_id));
         self.separated_feed = None;
-        let selecting: Vec<WindowId> = self
+        // A Today tab closed on screen hands the selection to the next Today
+        // tab, else the one above it, else to nothing, so the window shows its
+        // empty Space canvas, never its first Pin.
+        let selecting: Vec<(WindowId, Option<ItemId>)> = self
             .state
             .windows
             .iter()
             .filter(|window| window.selected_item_id == Some(item_id))
-            .map(|window| window.id)
+            .map(|window| {
+                let today: Vec<ItemId> = self
+                    .state
+                    .items
+                    .iter()
+                    .filter(|item| {
+                        item.placement
+                            == Placement::Temporary {
+                                space_id: window.space_id,
+                            }
+                    })
+                    .map(|item| item.id)
+                    .collect();
+                let next = selection::row_after_closing(&today, item_id, &[item_id]);
+                (window.id, next)
+            })
             .collect();
         self.state.items.retain(|item| item.id != item_id);
         self.prune_folders();
         self.clear_hidden_selections();
+        for window in &mut self.state.windows {
+            if let Some(&(_, next)) = selecting.iter().find(|(id, _)| *id == window.id) {
+                window.selected_item_id = next;
+            }
+        }
         let Some(feed) = feed else {
             return;
         };
@@ -1513,7 +1549,7 @@ impl Workspace {
             .find(|item| item.id == feed)
             .map(|item| item.placement);
         for window in &mut self.state.windows {
-            if selecting.contains(&window.id)
+            if selecting.iter().any(|(id, _)| *id == window.id)
                 && placement.is_some_and(|placement| visible(placement, window.space_id))
             {
                 window.selected_item_id = Some(feed);

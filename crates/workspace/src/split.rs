@@ -1058,14 +1058,15 @@ mod tests {
     }
 
     #[test]
-    fn closing_a_pane_of_a_plain_split_still_clears_the_selection() {
-        // Only a feed's post hands the selection on; the window picks for the rest.
+    fn closing_a_pane_of_a_plain_split_selects_the_nearest_today_tab() {
+        // Only a feed's post hands the selection to its partner; a plain pane
+        // hands it on like any Today tab, here to the one above it.
         let mut workspace = Workspace::default();
         let ids = today(&mut workspace, 2);
         workspace.create_split(ids[0], ids[1]).unwrap();
         workspace.select_item(DEFAULT_WINDOW_ID, ids[1]).unwrap();
         workspace.live_tab_closed(ids[1]).unwrap();
-        assert_eq!(selected(&workspace), None);
+        assert_eq!(selected(&workspace), Some(ids[0]));
     }
 
     #[test]
@@ -1109,11 +1110,11 @@ mod tests {
         workspace.select_item(DEFAULT_WINDOW_ID, ids[0]).unwrap();
         workspace.separate_split(ids[0]).unwrap();
         // The selection moves to an unrelated tab, so closing the post later
-        // finds no feed to hand it to.
+        // finds no feed to hand it to and the next Today tab takes it.
         workspace.select_item(DEFAULT_WINDOW_ID, ids[1]).unwrap();
         workspace.select_item(DEFAULT_WINDOW_ID, ids[0]).unwrap();
         workspace.live_tab_closed(ids[0]).unwrap();
-        assert_eq!(selected(&workspace), None);
+        assert_eq!(selected(&workspace), Some(ids[1]));
         // Selecting the pair's own items keeps it.
         workspace.create_split(feed, ids[1]).unwrap();
         workspace.select_item(DEFAULT_WINDOW_ID, ids[1]).unwrap();

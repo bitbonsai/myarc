@@ -258,6 +258,7 @@ impl Workspace {
         now_secs: u64,
     ) -> Result<bool, WorkspaceError> {
         let Placement::Temporary { space_id } = self.item(item_id)?.placement else {
+            self.saved_page_closed(item_id);
             return Ok(false);
         };
         self.remove_item(item_id);

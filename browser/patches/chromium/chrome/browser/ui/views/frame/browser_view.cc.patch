@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 7b568f6de760af21d6e9d2aa44415a7cef617c51..676684b432f1df1bbd6e2e6ab59282e5eb2d2c44 100644
+index 7b568f6de760af21d6e9d2aa44415a7cef617c51..28e86785a5c7d4b2c5882b6345b2f99666e82fd8 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -10,7 +10,9 @@
@@ -2961,7 +2961,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..676684b432f1df1bbd6e2e6ab59282e5
  }
  
  void BrowserView::RemovedFromWidget() {
-@@ -5267,56 +7783,4089 @@ const views::View* BrowserView::GetViewByElementId(
+@@ -5267,56 +7783,4097 @@ const views::View* BrowserView::GetViewByElementId(
  ///////////////////////////////////////////////////////////////////////////////
  // BrowserView, ui::AcceleratorTarget overrides:
  
@@ -2972,41 +2972,39 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..676684b432f1df1bbd6e2e6ab59282e5
 -  NativeWebKeyboardEvent native_event(accelerator.ToKeyEvent());
 -  if (ExclusiveAccessManager::From(browser_)->HandleUserKeyEvent(
 -          native_event)) {
--    return true;
--  }
--#endif
 +myarc::BrowserWorkspaceAdapter* BrowserView::GetMyarcWorkspaceAdapter() {
 +  return myarc_workspace_adapter_.get();
++}
++
++std::u16string BrowserView::GetMyarcSelectedUrls() const {
++  return HasMyarcWorkspaceSidebar()
++             ? myarc_workspace_sidebar_->SelectedRowUrls()
++             : std::u16string();
++}
++
++bool BrowserView::CloseMyarcSelectedTabs() {
++  if (HasMyarcWorkspaceSidebar() &&
++      myarc_workspace_sidebar_->CloseSelectedRows()) {
+     return true;
+   }
+-#endif
++  // Cmd+W closes the active tab next; on the window's last tab the window
++  // stays open on its empty Space canvas.
++  if (myarc_workspace_adapter_) {
++    myarc_workspace_adapter_->KeepWindowOpen();
++  }
++  return false;
 +}
  
 -  int command_id;
 -  // Though AcceleratorManager should not send unknown |accelerator| to us, it's
 -  // still possible the command cannot be executed now.
 -  if (!FindCommandIdForAccelerator(accelerator, &command_id)) {
--    return false;
--  }
-+std::u16string BrowserView::GetMyarcSelectedUrls() const {
-+  return HasMyarcWorkspaceSidebar()
-+             ? myarc_workspace_sidebar_->SelectedRowUrls()
-+             : std::u16string();
-+}
- 
--  UpdateAcceleratorMetrics(accelerator, command_id);
-+bool BrowserView::CloseMyarcSelectedTabs() {
-+  return HasMyarcWorkspaceSidebar() &&
-+         myarc_workspace_sidebar_->CloseSelectedRows();
-+}
- 
--  if (command_id == IDC_CLEAR_BROWSING_DATA) {
--    views::ElementTrackerViews::GetInstance()->NotifyCustomEvent(
--        browsing_data_important_sites_util::
--            kOpenClearBrowsingDataDialogViaAcceleratorEventId,
--        this);
 +bool BrowserView::ShowMyarcCopiedUrlToast() {
 +  if (!base::CommandLine::ForCurrentProcess()->HasSwitch(
 +          "myarc-visual-parity") ||
 +      !GetWidget()) {
-+    return false;
+     return false;
    }
 +  if (!myarc_copied_url_toast_) {
 +    myarc_copied_url_toast_ =
@@ -3023,22 +3021,17 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..676684b432f1df1bbd6e2e6ab59282e5
 +  return true;
 +}
  
--  actions::ActionInvocationContext context;
--  context.SetProperty(chrome::kActionInvocationSourceKey,
--                      chrome::ActionInvocationSource::kKeyboardShortcut);
+-  UpdateAcceleratorMetrics(accelerator, command_id);
 -
--  if (command_id == IDC_SHOW_READING_MODE) {
--    context.SetProperty(
--        kSidePanelOpenTriggerKey,
--        static_cast<std::underlying_type_t<SidePanelOpenTrigger>>(
--            SidePanelOpenTrigger::kReadAnythingKeyboardShortcut));
+-  if (command_id == IDC_CLEAR_BROWSING_DATA) {
+-    views::ElementTrackerViews::GetInstance()->NotifyCustomEvent(
+-        browsing_data_important_sites_util::
+-            kOpenClearBrowsingDataDialogViaAcceleratorEventId,
+-        this);
 +void BrowserView::InitMyarcLittleArc() {
 +  if (myarc_little_arc_header_ || !myarc::IsLittleArc(*browser_)) {
 +    return;
    }
--
--  return chrome::ExecuteCommandWithContext(
--      browser_.get(), command_id, std::move(context), accelerator.time_stamp());
 +  myarc_little_arc_header_ =
 +      AddChildView(std::make_unique<myarc::LittleArcHeader>(
 +          *browser_, base::BindRepeating(
@@ -3050,10 +3043,17 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..676684b432f1df1bbd6e2e6ab59282e5
 +                         GetAsWeakPtr())));
 +  UpdateMyarcLittleArc();
 +  InvalidateLayout();
- }
++}
  
--///////////////////////////////////////////////////////////////////////////////
--// BrowserView, infobars::InfoBarContainer::Delegate overrides:
+-  actions::ActionInvocationContext context;
+-  context.SetProperty(chrome::kActionInvocationSourceKey,
+-                      chrome::ActionInvocationSource::kKeyboardShortcut);
+-
+-  if (command_id == IDC_SHOW_READING_MODE) {
+-    context.SetProperty(
+-        kSidePanelOpenTriggerKey,
+-        static_cast<std::underlying_type_t<SidePanelOpenTrigger>>(
+-            SidePanelOpenTrigger::kReadAnythingKeyboardShortcut));
 +void BrowserView::UpdateMyarcLittleArc() {
 +  if (!myarc_little_arc_header_) {
 +    return;
@@ -3062,9 +3062,15 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..676684b432f1df1bbd6e2e6ab59282e5
 +  const ui::ColorVariant color(myarc_little_arc_header_->FrameColor());
 +  if (!background() || background()->color() != color) {
 +    SetBackground(views::CreateSolidBackground(color));
-+  }
-+}
+   }
+-
+-  return chrome::ExecuteCommandWithContext(
+-      browser_.get(), command_id, std::move(context), accelerator.time_stamp());
+ }
  
+-///////////////////////////////////////////////////////////////////////////////
+-// BrowserView, infobars::InfoBarContainer::Delegate overrides:
+-
 -void BrowserView::InfoBarContainerStateChanged(bool is_animating) {
 -  ToolbarSizeChanged(is_animating);
 +void BrowserView::LayoutMyarcLittleArc() {
@@ -7090,7 +7096,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..676684b432f1df1bbd6e2e6ab59282e5
    LoadingAnimationCallback(base::TimeTicks::Now());
  }
  
-@@ -5342,7 +11891,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
+@@ -5342,7 +11899,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
      // GetActiveWebContents can return null for example under Purify when
      // the animations are running slowly and this function is called on a timer
      // through LoadingAnimationCallback.
@@ -7100,7 +7106,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..676684b432f1df1bbd6e2e6ab59282e5
    }
  }
  
-@@ -5471,6 +12021,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
+@@ -5471,6 +12029,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
  
  void BrowserView::UpdateUIForContents(WebContents* contents,
                                        bool should_layout_immediately) {
@@ -7111,7 +7117,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..676684b432f1df1bbd6e2e6ab59282e5
    TRACE_EVENT0("ui", "BrowserView::UpdateUIForContents");
    bool needs_layout = MaybeShowBookmarkBar(contents);
  
-@@ -5706,6 +12260,26 @@ void BrowserView::LoadAccelerators() {
+@@ -5706,6 +12268,26 @@ void BrowserView::LoadAccelerators() {
    }
  
  #if BUILDFLAG(IS_MAC)

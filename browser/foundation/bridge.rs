@@ -1423,9 +1423,10 @@ mod ffi {
         fn retain_row_selection(order: &[u64], selected: &[u64], anchor: u64) -> RowSelection;
         // The rows a command from `row`'s menu applies to.
         fn row_selection_menu_targets(selected: &[u64], row: u64) -> Vec<u64>;
-        // The row to show before `closing` all close: the first of `live`
-        // not closing, or 0. See workspace::selection::row_after_closing.
-        fn row_after_closing(live: &[u64], closing: &[u64]) -> u64;
+        // The Today tab to show before `closing` all close, when `shown` is
+        // one of them, or 0 for the empty Space canvas. See
+        // workspace::selection::row_after_closing.
+        fn row_after_closing(today: &[u64], shown: u64, closing: &[u64]) -> u64;
 
         // The one closed Peek a window can bring back with Cmd+Shift+T
         // (BC-005). See workspace::peek::PeekReopen.
@@ -1857,8 +1858,8 @@ pub fn row_selection_menu_targets(selected: &[u64], row: u64) -> Vec<u64> {
     workspace::selection::Selection::from_parts(selected, None).menu_targets(row)
 }
 
-pub fn row_after_closing(live: &[u64], closing: &[u64]) -> u64 {
-    workspace::selection::row_after_closing(live, closing).unwrap_or(0)
+pub fn row_after_closing(today: &[u64], shown: u64, closing: &[u64]) -> u64 {
+    workspace::selection::row_after_closing(today, shown, closing).unwrap_or(0)
 }
 
 fn arc_import_failure(error: &str) -> ffi::ArcImportPreview {
