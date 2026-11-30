@@ -2,6 +2,10 @@
 
 One entry per alpha release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.11.30.2 (2026-11-30)
+
+Press Tab in the command bar to switch to Actions, now marked by a pill and a short glow, or open Actions directly with Cmd+Shift+P. The command bar adds 19 actions, and each action with a keyboard shortcut shows it as a pill. Closing a tab in Today or on an empty Space canvas now keeps your selection there. Double-clicking the sidebar's resize edge resets its width, and the reset now sticks.
+
 ## v2026.11.30.1 (2026-11-30)
 
 First macOS Beta release. The Agent Space now runs in its own dedicated Agent Profile with separate cookies, logins, and storage. The command bar adds Add Top, Left, Right, and Bottom Split; Little Arc stays in front when a link from another app activates myArc; and RSS adds an unread-only filter that keeps your open post visible and closes blank panes cleanly. The `myarc` CLI adds `hover`, `dblclick`, `focus`, and `scrollintoview`, and this build ships our pre-beta security audit fixes.
