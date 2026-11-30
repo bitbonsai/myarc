@@ -2,6 +2,10 @@
 
 One entry per alpha release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.11.30.5 (2026-11-30)
+
+myArc now runs on macOS 15 Sequoia, with a frosted sidebar and a rounded page card. Closing the right pane of a split with its X keeps you on the left pane, such as an RSS feed, instead of jumping to the last tab.
+
 ## v2026.11.30.4 (2026-11-30)
 
 Favorites and Pins show their own icons again right after a restart or update, in place of a globe.
