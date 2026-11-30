@@ -1482,18 +1482,21 @@ void BrowserWorkspaceAdapter::ShowSelected() {
   auto sidebar = Sidebar();
   if (!sidebar.ok)
     return;
-  // A selection that ends in the Space on screen, such as its tab closing,
-  // leaves the empty Space canvas, as in Arc, until something is selected.
-  // Only a first pass or a Space switch with nothing selected opens the
-  // first live row.
+  // With nothing selected the window shows the empty Space canvas, as in
+  // Arc: on launch, on a Space switch, and when a selection ends in the
+  // Space on screen, such as its tab closing. Pins and Favorites stay
+  // dormant until clicked; a restored selection still opens.
+  const bool first_pass = !shown_space_;
   const bool same_space =
       std::exchange(shown_space_, sidebar.current_space.id) ==
       sidebar.current_space.id;
   const bool had_selection =
       std::exchange(shown_selection_, sidebar.selected_item_id != 0);
   const bool was_blank = blank_;
-  blank_ = !sidebar.selected_item_id && same_space && (had_selection || blank_);
-  closed_to_blank_ = blank_ && (closed_to_blank_ || !was_blank);
+  blank_ = !sidebar.selected_item_id;
+  closed_to_blank_ = blank_ && (closed_to_blank_ ||
+                                (!was_blank && same_space && had_selection));
+  launched_blank_ = blank_ && (launched_blank_ || first_pass);
   content::WebContents* page = LocalPage(*tabs_, sidebar.selected_item_id);
   // Selection is UI policy over Rust's supplied rows, never native tab order
   // or independently computed placement/Profile visibility. A dormant

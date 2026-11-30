@@ -308,6 +308,17 @@ void OnboardingController::Refresh() {
   CloseCoach();
 }
 
+bool OnboardingController::Active() const {
+  if (sheet_ || intro_ || coach_ || importing_ || recolouring_ ||
+      report_open_ || revealing_ || g_welcome_window || g_coach_window) {
+    return true;
+  }
+  PrefService* local_state = LocalState();
+  const auto tour =
+      local_state ? ReadOnboardingTour(*local_state) : std::nullopt;
+  return tour && std::string(tour->state) != "complete";
+}
+
 void OnboardingController::OnCommandBarOpenedPage() {
   PrefService* local_state = LocalState();
   if (!local_state || (g_coach_window && g_coach_window != this)) {
