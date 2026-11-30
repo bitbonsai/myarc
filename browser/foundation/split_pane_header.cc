@@ -642,16 +642,32 @@ void SplitPaneHeader::OnSplitMenuClosed() {
 }
 
 void SplitPaneHeader::ClosePane() {
-  if (!web_contents()) {
+  content::WebContents* const page = web_contents();
+  if (!page) {
     return;
   }
   TabStripModel* const model = browser_->GetTabStripModel();
-  if (model->GetIndexOfWebContents(web_contents()) == TabStripModel::kNoTab) {
+  const int index = model->GetIndexOfWebContents(page);
+  if (index == TabStripModel::kNoTab) {
     return;
   }
-  model->CloseWebContents(web_contents(),
-                          TabCloseTypes::CLOSE_USER_GESTURE |
-                              TabCloseTypes::CLOSE_CREATE_HISTORICAL_TAB);
+  // Keep the remaining pane in view when closing a split pane (for example,
+  // an RSS article split beside a pinned feed tab).
+  if (const auto split = model->GetSplitForTab(index)) {
+    if (split_tabs::SplitTabData* const data = model->GetSplitData(*split)) {
+      for (tabs::TabInterface* const pane : data->ListTabs()) {
+        if (pane && pane->GetContents() != page) {
+          const int other = model->GetIndexOfWebContents(pane->GetContents());
+          if (other != TabStripModel::kNoTab) {
+            model->ActivateTabAt(other);
+          }
+          break;
+        }
+      }
+    }
+  }
+  model->CloseWebContents(page, TabCloseTypes::CLOSE_USER_GESTURE |
+                                    TabCloseTypes::CLOSE_CREATE_HISTORICAL_TAB);
 }
 
 void SplitPaneHeader::Update() {
