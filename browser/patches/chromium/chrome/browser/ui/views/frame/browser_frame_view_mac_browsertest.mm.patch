@@ -26,7 +26,7 @@ index 067500b829459e8c86ad12f51c1ed51c3318e135..13e59a2c7943422e83f9382c5ef1a5b8
  #include "chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h"
  #include "chrome/browser/ui/views/test/vertical_tabs_browser_test_mixin.h"
  #include "chrome/browser/ui/views/web_apps/frame_toolbar/web_app_frame_toolbar_view.h"
-@@ -186,6 +190,93 @@ void OnTextChanged() {
+@@ -186,6 +190,93 @@ IN_PROC_BROWSER_TEST_F(BrowserFrameViewMacBrowserTest,
    EXPECT_TRUE(frame_view_test_api.needs_layout());
  }
  
