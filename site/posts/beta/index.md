@@ -2,7 +2,7 @@
 title: "myArc is in Beta 🎉"
 summary: "myArc for Apple silicon Macs moves from alpha to beta. Every required box on the alpha checklist is closed, agents get a Profile of their own, and a security audit ran before the label changed."
 date: 2026-11-30
-draft: true
+draft: false
 ---
 
 ![myArc with a violet Everyday Space in the sidebar and a top and bottom Split View, myarc.dev above sparkle-project.org, shown as one row in the sidebar][hero]
@@ -44,7 +44,7 @@ The `myarc` CLI and `myarc mcp` let a coding agent drive tabs in a dedicated *Ag
 
 *The Agent Space in its own Profile, with three tabs opened by the `myarc` CLI. Stop cuts access, and the footer bot shows an agent is connected.*
 
-If the agent needs a site you're signed in to, log in inside the Agent Space and let it work. Watch it there or leave it in the background, and log out when you're done. The `myarc` CLI is modeled after [Vercel's](https://www.skills.sh/vercel-labs/agent-browser/agent-browser) `agent-browser` and follows its day-to-day commands.
+If the agent needs a site you're signed in to, log in inside the Agent Space and let it work. Watch it there or leave it in the background, and log out when you're done. The `myarc` CLI is modeled after [Vercel's](https://www.skills.sh/vercel-labs/agent-browser/agent-browser) `agent-browser` and follows its day-to-day commands. Claude Code and `pi` have both run the full page journey over MCP against the packaged app, from `tab_open` through `page_wait`, `page_snapshot`, `page_click` and `page_screenshot` to `tab_close`.
 
 ## A security audit before the label
 
@@ -80,7 +80,7 @@ The full ranked list is in [GAPS.md](https://github.com/bitbonsai/myarc/blob/mai
 
 ## Get it and report bugs
 
-The beta is build [`2026.11.30.1`](https://github.com/bitbonsai/myarc/releases/tag/v2026.11.30.1). Download the DMG from the [download page](https://myarc.dev/download/), or install with Homebrew, which also links the `myarc` CLI onto your `PATH`:
+The beta is build [`2026.11.30.2`](https://github.com/bitbonsai/myarc/releases/tag/v2026.11.30.2). Download the DMG from the [download page](https://myarc.dev/download/), or install with Homebrew, which also links the `myarc` CLI onto your `PATH`:
 
 ```sh
 brew install --cask bitbonsai/tap/myarc
