@@ -5,7 +5,7 @@
 <h1 align="center">myArc, forever yours.</h1>
 
 <p align="center">
-  <a href="https://myarc.dev/download/"><b>Download alpha</b></a> · <a href="https://myarc.dev">Website</a> · <a href="https://myarc.dev/blog/">Blog</a>
+  <a href="https://myarc.dev/download/"><b>Download beta</b></a> · <a href="https://myarc.dev">Website</a> · <a href="https://myarc.dev/blog/">Blog</a>
 </p>
 
 Arc is being [sunsetted](https://arc.net/). myArc is an open-source browser that brings back the way Arc works: the sidebar, Spaces, pinned tabs and the command bar. It runs on Chromium, needs no account and keeps your workspace on your Mac.
@@ -14,7 +14,7 @@ Arc is being [sunsetted](https://arc.net/). myArc is an open-source browser that
 
 ## Try it
 
-The [alpha build](https://myarc.dev/download/) runs on Apple silicon Macs with macOS 26 or later. Builds are signed, notarized and update themselves in place. Recent tabs can still be lost after a crash, Chromium fixes arrive with the next release, and the download page lists every known limitation.
+The [beta](https://myarc.dev/download/) runs on Apple silicon Macs with macOS 15 or later. Liquid Glass needs macOS 26; on macOS 15 the sidebar uses the standard frosted material. Builds are signed and notarized, and they update in place from myArc > Check for Updates. Recent tabs can still be lost after a crash, and Chromium security fixes wait for the next release. The download page lists every known limitation.
 
 Or install with Homebrew (also links the `myarc` CLI onto your `PATH`):
 
@@ -24,21 +24,23 @@ brew install --cask bitbonsai/tap/myarc
 
 What works today:
 
-- Browsing with Chromium extensions and bundled ad and tracker blocking (uBlock Origin Lite)
-- A glass sidebar with Favorites, pinned tabs, folders and temporary tabs next to a rounded page card
-- Creating, switching, theming and renaming Spaces across multiple Profiles
-- Peek, two-pane Split View and Little Arc
-- One-click import from Arc (`StorableSidebar.json`) and Markdown export import
+- Chromium extensions, with ad and tracker blocking built in (uBlock Origin Lite)
+- A sidebar with Favorites, pinned tabs, nested folders and temporary tabs, next to a rounded page card
+- Spaces with their own themes, spread across Profiles that keep logins apart
+- Peek, Little Arc and Split View with panes on any side
+- Boosts that restyle any site with your own CSS
+- RSS feeds that you read in the browser and subscribe to from a Space folder
+- One-click import from Arc (`StorableSidebar.json`), and export of any Space to a file
 - The command bar (Cmd+L / Cmd+T) and Arc's shortcuts, such as Cmd+S to hide the sidebar and Cmd+Shift+C to copy the address
 - Opt-in CLI (`myarc`) and MCP (`myarc mcp`) browser control in a separate Agent Space
-- A native Settings window (Cmd+,) and animated welcome tour
+- A native Settings window (Cmd+,) and a welcome tour
 
 ## Where it's going
 
-- Nested folders, multi-pane Split View, Boosts and remaining Arc parity.
-- Workspace export and full migration coverage across Profiles.
-- Durability, accessibility, responsiveness and extension matrix gates for daily-use beta.
-- Optional AI, off by default, using models on your machine or your own API key.
+- The rest of Arc parity, tracked in [PARITY.md](docs/PARITY.md).
+- Windows and Linux builds.
+- Accessibility and durability checks, and testing against more extensions.
+- Optional AI, off by default, with a model on your Mac or your own API key.
 
 The [roadmap](ROADMAP.md) and [ranked gaps](docs/GAPS.md) track what comes next.
 
@@ -56,7 +58,7 @@ cargo test --workspace --locked
 python3 tools/export_patches.py --check   # needs the Chromium checkout
 ```
 
-More detail: [alpha checklist](docs/ALPHA.md), [architecture](docs/ARCHITECTURE.md), [Arc migration](docs/MIGRATION.md), [CLI and MCP control](docs/CONTROL-PROTOCOL.md), the [Claude Code skill](skills/myarc-browser/SKILL.md) for driving myArc through the `myarc` CLI, [AI](docs/AI.md) and the [development log](log/DEVLOG.md).
+More detail: [release checklist](docs/ALPHA.md), [architecture](docs/ARCHITECTURE.md), [Arc migration](docs/MIGRATION.md), [CLI and MCP control](docs/CONTROL-PROTOCOL.md), the [Claude Code skill](skills/myarc-browser/SKILL.md) for driving myArc through the `myarc` CLI, [AI](docs/AI.md) and the [development log](log/DEVLOG.md).
 
 ## License
 
