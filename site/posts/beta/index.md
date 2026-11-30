@@ -40,7 +40,7 @@ Beta here means the list is done and the security audit's fixes are in the build
 
 The `myarc` CLI and `myarc mcp` let a coding agent drive tabs in an *Agent Space*. It's a dedicated Agent Profile, with its own cookies, logins, storage and cache.
 
-![The Agent Space in myArc with a Stop button beside its title, three tabs opened by the myarc CLI, and the bot icon with a blue dot in the sidebar footer][agent-space]
+![The Agent Space in myArc with three tabs opened by the myarc CLI. Two enlarged callouts show the Stop button beside the Agent title and the bot icon with a blue dot in the sidebar footer][agent-space]
 
 *The Agent Space in its own Profile, with three tabs opened by the `myarc` CLI. Stop cuts access, and the footer bot shows an agent is connected.*
 
@@ -93,4 +93,4 @@ Bugs go to [GitHub issues](https://github.com/bitbonsai/myarc/issues). After a c
 
 [hero]: split-view-top-bottom.png
 [command-bar]: command-bar-split-actions.png
-[agent-space]: agent-space-profile.png
+[agent-space]: agent-space-callouts.png
