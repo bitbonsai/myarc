@@ -1,11 +1,11 @@
 ---
-title: "myArc is in beta"
+title: "myArc is in Beta 🎉"
 summary: "myArc for Apple silicon Macs moves from alpha to beta. Every required box on the alpha checklist is closed, agents get a Profile of their own, and a security audit ran before the label changed."
 date: 2026-11-30
 draft: true
 ---
 
-myArc is now in beta on Apple silicon Macs running macOS 26 or later. It's an open-source browser built on Chromium that works the way Arc does, needs no account and keeps your workspace on your Mac. The beta is on the [download page](https://myarc.dev/download/) and on Homebrew, and it arrives as a signed update if you already run the alpha.
+myArc is now in β (beta) on Apple silicon Macs running macOS 26 or later. It's an open-source browser built on Chromium that works the way Arc does, needs no account and keeps your workspace on your Mac. Check the [download page](https://myarc.dev/download/) and/or on Homebrew, and it arrives as a signed update if you already run the α (alpha).
 
 ## Why now
 
@@ -19,7 +19,7 @@ So beta means two things here. That list is done, and the security audit describ
 
 - Spaces and Profiles stay separate ideas. Several Spaces can share one Profile, and each Profile has its own cookies, history and extensions.
 - Split View puts two tabs side by side in one sidebar row. The command bar now has Add Top, Left, Right and Bottom Split, so the new pane opens where you ask. After a restart a directional split still comes back side by side.
-- Little Arc opens links from other apps in a small window, and Cmd+O moves the page into a Space. The main window could end up covering it when a link brought myArc forward, so it now raises itself again once the app is in front.
+- Little Arc opens links from other apps in a small window, and Cmd+O moves the page into a Space. It now stays in front when a link brings myArc forward, where the main window used to cover it.
 - Import from Arc is one click. myArc reads Arc's `StorableSidebar.json`, shows a preview of the Profiles, Spaces, folders and pinned tabs it found, and writes nothing until you confirm. Importing twice adds nothing.
 - An animated welcome has you try the basics on the real browser.
 - uBlock Origin Lite is bundled and on by default. Other extensions install from the Chrome Web Store.
@@ -38,17 +38,22 @@ I checked it with a cookie. With `who=user` set in a user Profile, the same page
 
 Before calling this a beta I ran a security audit of myArc's own code. It found no Critical issues, 6 High, 8 Medium and 5 Low. The weak spots were where myArc parses things it shouldn't trust, such as feeds, Boost CSS and Arc's sidebar file, and where a check ran only when an operation started.
 
-These are fixed in the beta:
+Build `2026.11.30.1` fixes 18 of the 19:
 
 - Malformed feed dates, JSON escapes and Boost CSS could abort the whole browser instead of failing to parse. A feed you subscribed to could have crashed myArc on every background poll.
+- Feed HTML built to make the sanitizer rescan the same bytes over and over now costs linear time, and deeply nested markup can no longer spill out of a post and wrap the reader's own controls.
 - A carriage return in Boost CSS got a rule past the sanitizer, which let a Boost load a remote URL the policy forbids.
 - Agent control checked that a page was HTTP or HTTPS only when opening or navigating. It now rechecks the live page before every read and action, and again before it answers.
-- The feed viewer's Content Security Policy was being cleared instead of installed, and another page could forge its subscribe and mark-as-read commands through a URL fragment. The policy is now enforced and the commands are authenticated.
+- Stop could miss an agent approved a moment earlier. Admission now rechecks for a revocation, so Stop reaches every client.
+- The feed viewer's Content Security Policy was being cleared instead of installed, and another page could forge its subscribe and mark-as-read commands through a URL fragment. The policy is now enforced, and a command needs a per-load token and a real click.
+- Little Arc showed a lock and "Connection is secure" on some pages that weren't. The lock now appears only when Chromium reports the connection as secure.
 - Keychain migration no longer creates a new encryption key when the old one can't be read, which would have left earlier cookies and passwords locked under a key myArc had stopped looking for.
 - Test and capture switches are stripped from release builds. One of them deleted a Space without asking.
 - The Arc importer bounds its recursion and memory, so a crafted sidebar file can't overflow the stack or eat gigabytes.
+- Crash reports replace your home path with `~`, and the prompt now says that Report sends the summary to GitHub.
+- Imported Boosts drop their revision history, and the agent's default screenshots are readable only by your user.
 
-Not every finding is closed. The power-loss one is still open, and it's in the list below.
+The one still open is a Medium about power loss, and it's in the list below.
 
 ## What beta doesn't cover yet
 
@@ -62,7 +67,7 @@ The full ranked list is in [GAPS.md](https://github.com/bitbonsai/myarc/blob/mai
 
 ## Get it and report bugs
 
-Download the DMG from the [download page](https://myarc.dev/download/), or install with Homebrew, which also links the `myarc` CLI onto your `PATH`:
+The beta is build [`2026.11.30.1`](https://github.com/bitbonsai/myarc/releases/tag/v2026.11.30.1). Download the DMG from the [download page](https://myarc.dev/download/), or install with Homebrew, which also links the `myarc` CLI onto your `PATH`:
 
 ```sh
 brew install --cask bitbonsai/tap/myarc
