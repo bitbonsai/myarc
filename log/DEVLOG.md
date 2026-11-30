@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-11-30: Styled installer DMG
+
+- `tools/make_dmg.sh` now builds the release DMG: a 660 by 420 window on the welcome window's midnight with its blue, violet and pink fields toned down, the ivory wordmark, an arc from myArc to Applications and the caption "Drag myArc to Applications". `tools/make_dmg_background.py` renders `tools/dmg/background.png` and `@2x`, which `tiffutil` joins into `.background/bg.tiff`. `tools/package_release.sh` calls it before signing and notarizing the DMG.
+- `tools/make_dmg_layout.py` writes the `.DS_Store` byte by byte with the standard library (window bounds, 128 px icon view, background alias, icon positions), so no Finder window opens. The volume icon is `.VolumeIcon.icns` with the custom-icon Finder flag on the root.
+- A dry run with a dummy app mounted with `-nobrowse`, showed every file with the right hidden and custom-icon flags, and detached cleanly. The `ds_store` and `mac_alias` packages read the store and alias back as written. check_docs, cargo fmt and `cargo test --workspace` pass. Nobody opened the DMG in Finder yet.
+
 ## 2026-11-30: Double-click on the sidebar edge resets its width
 
 - A double-click on the sidebar's resize edge reset the width, then snapped back. `SidebarResizeArea` ate only the second press, so its drag and release still reached `views::ResizeArea`, which replayed the first click's offset. It now swallows that drag, release and capture loss too (Chromium `cb42bac888`).

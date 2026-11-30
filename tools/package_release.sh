@@ -13,7 +13,7 @@
 # Embeds Sparkle 2 (tools/fetch_sparkle.sh) for in-app updates, sets
 # CFBundleVersion from VERSION so Sparkle can compare builds, and signs the
 # DMG with the EdDSA key that generate_keys keeps in the login keychain under
-# the account myarc-sparkle.
+# the account myarc-sparkle. tools/make_dmg.sh builds the styled DMG.
 # Usage: tools/package_release.sh
 #   env: APP_SRC=<built myArc.app> DATE=YYYY-MM-DD VERSION=<label> TAG=<release tag>
 #        OUT=<output dir, default ~/.cache/myarc-m0/release/DATE>
@@ -192,10 +192,8 @@ else
   echo "notarization skipped"
 fi
 
-ln -s /Applications "$STAGE/Applications"
-rm -f "$OUT/$NAME"
-hdiutil create -quiet -volname "myArc" -srcfolder "$STAGE" -format ULFO "$OUT/$NAME"
-rm "$STAGE/Applications"
+# The styled installer: background, icon layout and volume icon.
+"$ROOT/tools/make_dmg.sh" "$STAGE" "$OUT/$NAME" >/dev/null
 if [ "$NOTARIZE" = 1 ]; then
   sign "$OUT/$NAME"
   notarize "$OUT/$NAME"
