@@ -22,6 +22,11 @@ pub struct RenderOptions {
     pub read_ids: Vec<String>,
     /// List only the unread posts. Only a subscribed feed has the toggle.
     pub unread_only: bool,
+    /// Secret the browser mints for this load. The viewer's own buttons put
+    /// it in each command fragment they send, so the browser can tell them
+    /// from fragments a feed link or another page navigates to. Empty for
+    /// previews outside the browser.
+    pub command_token: String,
 }
 
 /// Renders a parsed `Feed` into a self-contained HTML5 document with automatic
@@ -58,6 +63,10 @@ pub fn render_viewer_html(feed: &Feed, raw_source: &str, options: &RenderOptions
     out.push_str("\" data-unread-only=\"");
     let unread_only = options.is_subscribed && options.unread_only;
     out.push_str(if unread_only { "true" } else { "false" });
+    if !options.command_token.is_empty() {
+        out.push_str("\" data-token=\"");
+        out.push_str(&escape_html(&options.command_token));
+    }
     out.push_str("\">\n");
 
     // Header: Back link above a hero glass masthead card
@@ -987,10 +996,12 @@ const showRead = (card, read) => {
 
 // The browser hears about a change through a same-document fragment, the way
 // Subscribe does, and the fragment is dropped again at once.
+// Each command carries the token the browser put on the shell for this load.
+const command = (message) => '#myarc-' + (shell.dataset.token || '') + '-' + message
 const tellBrowser = (message) => {
   if (window.location.protocol === 'file:') return
   const base = window.location.pathname + window.location.search
-  window.location.replace(base + '#myarc-' + message)
+  window.location.replace(base + command(message))
   history.replaceState(null, '', base)
 }
 
@@ -1018,7 +1029,7 @@ if (subscribeBtn) {
     if (!next) for (const card of document.querySelectorAll('.item')) showRead(card, false)
     applyFilters()
     if (window.location.protocol !== 'file:') {
-      window.location.hash = next ? '#myarc-subscribe' : '#myarc-unsubscribe'
+      window.location.hash = command(next ? 'subscribe' : 'unsubscribe')
       history.replaceState(null, '', window.location.pathname + window.location.search)
     }
   })
@@ -1169,7 +1180,7 @@ const backBtn = document.getElementById('back-to-page')
 if (backRow && backBtn && window.history.length > 1) {
   backRow.hidden = false
   backBtn.addEventListener('click', () => {
-    window.location.hash = 'myarc-feed-back'
+    window.location.hash = command('feed-back')
   })
 }
 
@@ -1468,6 +1479,7 @@ mod tests {
             is_subscribed: true,
             read_ids: vec!["p1".into(), "p\"2".into()],
             unread_only: false,
+            command_token: String::new(),
         });
         assert!(
             html.contains(
@@ -1505,6 +1517,18 @@ mod tests {
         assert_eq!(short_year("28 Nov 2026"), "28 Nov 26");
         assert_eq!(short_year("soon"), "soon");
         assert_eq!(short_year("Nov 20x6"), "Nov 20x6");
+    }
+
+    #[test]
+    fn the_command_token_goes_on_the_shell_and_into_every_command() {
+        let html = render(&RenderOptions {
+            command_token: "0123abcd".into(),
+            ..RenderOptions::default()
+        });
+        assert!(html.contains("data-unread-only=\"false\" data-token=\"0123abcd\">"));
+        assert!(html.contains("'#myarc-' + (shell.dataset.token || '') + '-' + message"));
+        assert!(!html.contains("'#myarc-subscribe'"));
+        assert!(!html.contains("'myarc-feed-back'"));
     }
 
     #[test]

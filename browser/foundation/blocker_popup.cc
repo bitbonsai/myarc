@@ -1,6 +1,7 @@
 #include "myarc/blocker_popup.h"
 
 #include <string>
+#include <string_view>
 
 #include "base/command_line.h"
 #include "base/containers/span.h"
@@ -53,6 +54,17 @@
 
 namespace myarc {
 namespace {
+
+// Capture and test switches drive the browser without the user: they hold UI
+// open, run commands and change the workspace. Only builds with test hooks
+// read them.
+bool HasMyarcTestSwitch(std::string_view name) {
+#if BUILDFLAG(MYARC_TEST_HOOKS)
+  return base::CommandLine::ForCurrentProcess()->HasSwitch(name);
+#else
+  return false;
+#endif
+}
 
 constexpr char kCaptureBlockerPopup[] = "myarc-capture-blocker-popup";
 
@@ -217,7 +229,7 @@ void MaybeScheduleBlockerPopupForCapture(BrowserWindowInterface& browser) {
   }
 #endif
   static bool scheduled = false;
-  if (scheduled || !command_line.HasSwitch(kCaptureBlockerPopup)) {
+  if (scheduled || !HasMyarcTestSwitch(kCaptureBlockerPopup)) {
     return;
   }
   scheduled = true;

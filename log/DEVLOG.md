@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-11-30: Chromium fixes from the security audit
+
+- Control checks the tab's committed URL against `Refusal()` before Back, Forward, Reload, Snapshot, Screenshot, Wait and page actions, checks the history entry Back or Forward would load, and checks again before each async answer. The feed viewer now runs `#myarc-*` commands only with a per-load token and a user gesture, checks read IDs are UTF-8 before they reach Rust, parses its CSP into the policies navigation enforces, and caps discovered feed titles at `MAX_TITLE_BYTES`.
+- Release builds ignore `--myarc-capture-*` switches and `--myarc-test-media-dir` (`HasMyarcTestSwitch`). Keychain migration makes a new key only when the Nightly item is missing. Little Arc shows the lock only for `SECURE`, shows a warning for `WARNING` and `DANGEROUS` on any scheme, and tail-elides host-less URLs. Crash reports replace the user's home path with ~, drop `procPath`, and their prompt says Report sends the summary to GitHub. Under test hooks, the control hook file must be a mode 0600 file in a mode 0700 directory, both owned by the user and neither a symlink.
+- Verified on `out/MyarcRelease` with a loopback RSS fixture. The viewer renders and `fetch()` is blocked by its CSP. Release ignored `--myarc-capture-open-palette`. Forged `#myarc-subscribe` and token fragments without a gesture left no feed store, and a real click on Subscribe saved the feed. Control rechecks weren't run live (approval needs a person on release builds). All gates pass.
+
 ## 2026-11-29: Agent Space in its own Agent Profile
 
 - Browser control now works only in the Agent Profile, a Chromium Profile in the `Agent Profile` directory with its own cookies, logins, storage and cache. `control_host.cc` creates or loads it on the first request and opens its window ordered out in the user window's group through `BrowserView::OpenMyarcAgentWindow`. Its workspace's untouched default Space becomes the agent Space (`ensure_agent_workspace`), and every other window's footer shows that Space as a standalone bot, with the control dot, after the other Profiles' pill.

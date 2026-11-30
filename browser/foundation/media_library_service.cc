@@ -24,6 +24,7 @@
 #include "components/prefs/pref_service.h"
 #include "myarc/media_library_mac.h"
 #include "myarc/media_prefs.h"
+#include "myarc/test_buildflags.h"
 
 namespace myarc {
 namespace {
@@ -32,6 +33,17 @@ const void* const kMediaLibraryServiceKey = &kMediaLibraryServiceKey;
 
 constexpr base::TimeDelta kWatcherDebounce = base::Milliseconds(300);
 constexpr char kTestMediaDirSwitch[] = "myarc-test-media-dir";
+
+// Capture and test switches drive the browser without the user: they hold UI
+// open, run commands and change the workspace. Only builds with test hooks
+// read them.
+bool HasMyarcTestSwitch(std::string_view name) {
+#if BUILDFLAG(MYARC_TEST_HOOKS)
+  return base::CommandLine::ForCurrentProcess()->HasSwitch(name);
+#else
+  return false;
+#endif
+}
 
 uint64_t ComputeMediaId(const base::FilePath& path, base::Time modified) {
   std::string key = path.AsUTF8Unsafe();
@@ -309,7 +321,7 @@ base::CallbackListSubscription MediaLibraryService::Subscribe(
 
 std::vector<base::FilePath> MediaLibraryService::ResolveDirectories() const {
   if (const base::CommandLine* cmd = base::CommandLine::ForCurrentProcess();
-      cmd && cmd->HasSwitch(kTestMediaDirSwitch)) {
+      cmd && HasMyarcTestSwitch(kTestMediaDirSwitch)) {
     base::FilePath dir = cmd->GetSwitchValuePath(kTestMediaDirSwitch);
     if (!dir.empty()) {
       return {dir};

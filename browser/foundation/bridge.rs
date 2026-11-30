@@ -1536,6 +1536,8 @@ mod ffi {
 
         type FeedStore;
         fn feed_max_bytes() -> usize;
+        // Most bytes of a feed title, such as one a page declares.
+        fn feed_max_title_bytes() -> usize;
         fn render_feed_viewer(
             content_type: &str,
             url: &str,
@@ -1544,6 +1546,7 @@ mod ffi {
             is_subscribed: bool,
             read_ids: &Vec<String>,
             unread_only: bool,
+            command_token: &str,
         ) -> FeedRenderResult;
         fn feed_store_new() -> Box<FeedStore>;
         fn feed_store_load_json(bytes: &[u8]) -> Box<FeedStore>;
@@ -4333,6 +4336,10 @@ pub fn feed_max_bytes() -> usize {
     feeds::MAX_FEED_BYTES
 }
 
+pub fn feed_max_title_bytes() -> usize {
+    feeds::MAX_TITLE_BYTES
+}
+
 pub fn render_feed_viewer(
     content_type: &str,
     url: &str,
@@ -4341,6 +4348,7 @@ pub fn render_feed_viewer(
     is_subscribed: bool,
     read_ids: &Vec<String>,
     unread_only: bool,
+    command_token: &str,
 ) -> ffi::FeedRenderResult {
     let prefix_len = body.len().min(4096);
     if feeds::looks_like_feed(content_type, &body[..prefix_len]).is_none() {
@@ -4367,6 +4375,7 @@ pub fn render_feed_viewer(
             is_subscribed,
             read_ids: read_ids.clone(),
             unread_only,
+            command_token: command_token.to_owned(),
         },
     );
     ffi::FeedRenderResult {

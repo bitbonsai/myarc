@@ -7,6 +7,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <string_view>
 #include <utility>
 
 #include "base/command_line.h"
@@ -35,6 +36,7 @@
 #include "myarc/space_icon_catalog.h"
 #include "myarc/space_icon_picker.h"
 #include "myarc/space_theme_picker.h"
+#include "myarc/test_buildflags.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "ui/base/clipboard/scoped_clipboard_writer.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
@@ -595,6 +597,17 @@ ui::ImageModel ActiveGlyph(const ui::ImageModel& glyph,
   return ui::ImageModel::FromImageSkia(
       gfx::CanvasImageSource::MakeImageSkia<ActiveGlyphSource>(
           std::move(image)));
+}
+
+// Capture and test switches drive the browser without the user: they hold UI
+// open, run commands and change the workspace. Only builds with test hooks
+// read them.
+bool HasMyarcTestSwitch(std::string_view name) {
+#if BUILDFLAG(MYARC_TEST_HOOKS)
+  return base::CommandLine::ForCurrentProcess()->HasSwitch(name);
+#else
+  return false;
+#endif
 }
 
 // Opens the creation menu once, held open, for background captures.
@@ -3582,7 +3595,7 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
             weak_factory_.GetWeakPtr(), *pending_space_picker_));
   }
   if (!capture_item_menu_scheduled_ && !tiles_.empty() &&
-      base::CommandLine::ForCurrentProcess()->HasSwitch(kCaptureItemMenu)) {
+      HasMyarcTestSwitch(kCaptureItemMenu)) {
     capture_item_menu_scheduled_ = true;
     base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
         FROM_HERE,
@@ -3590,8 +3603,7 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
                        weak_factory_.GetWeakPtr(), 30),
         base::Milliseconds(2000));
   }
-  if (!capture_drag_scheduled_ &&
-      base::CommandLine::ForCurrentProcess()->HasSwitch(kCaptureDrag)) {
+  if (!capture_drag_scheduled_ && HasMyarcTestSwitch(kCaptureDrag)) {
     capture_drag_scheduled_ = true;
     const std::vector<std::string> parts = base::SplitString(
         base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
@@ -3623,8 +3635,7 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
           base::Milliseconds(2000));
     }
   }
-  if (!capture_pin_scheduled_ &&
-      base::CommandLine::ForCurrentProcess()->HasSwitch(kCapturePin)) {
+  if (!capture_pin_scheduled_ && HasMyarcTestSwitch(kCapturePin)) {
     capture_pin_scheduled_ = true;
     const std::vector<std::string> parts = base::SplitString(
         base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
@@ -3640,8 +3651,7 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
           base::Milliseconds(5000));
     }
   }
-  if (!capture_activate_scheduled_ &&
-      base::CommandLine::ForCurrentProcess()->HasSwitch(kCaptureActivate)) {
+  if (!capture_activate_scheduled_ && HasMyarcTestSwitch(kCaptureActivate)) {
     capture_activate_scheduled_ = true;
     uint64_t id = 0;
     if (base::StringToUint64(
@@ -3662,7 +3672,7 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
   }
 
   if (!capture_select_scheduled_ && !selectable_rows_.empty() &&
-      base::CommandLine::ForCurrentProcess()->HasSwitch(kCaptureSelect)) {
+      HasMyarcTestSwitch(kCaptureSelect)) {
     capture_select_scheduled_ = true;
     const std::vector<std::string> clicks = base::SplitString(
         base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
@@ -3991,8 +4001,7 @@ void SidebarView::BuildFooter(const gfx::PointF& spaces_offset,
                           weak_factory_.GetWeakPtr())));
   create_menu_->SetProperty(views::kViewIgnoredByLayoutKey, true);
   create_menu_open_ = false;
-  if (!capture_menu_scheduled_ &&
-      base::CommandLine::ForCurrentProcess()->HasSwitch(kCaptureCreateMenu)) {
+  if (!capture_menu_scheduled_ && HasMyarcTestSwitch(kCaptureCreateMenu)) {
     capture_menu_scheduled_ = true;
     base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
         FROM_HERE,
@@ -4576,7 +4585,7 @@ void SidebarView::ClickItem(uint64_t id,
 }
 
 void SidebarView::UpdateRowSelection() {
-  if (base::CommandLine::ForCurrentProcess()->HasSwitch(kCaptureSelect)) {
+  if (HasMyarcTestSwitch(kCaptureSelect)) {
     std::vector<std::string> ids;
     for (const uint64_t id : selected_rows_) {
       ids.push_back(base::NumberToString(id));

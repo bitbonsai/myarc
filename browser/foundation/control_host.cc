@@ -1,5 +1,9 @@
 #include "myarc/control_host.h"
 
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
 #include <cstdint>
 #include <list>
 #include <memory>
@@ -14,11 +18,13 @@
 #include "base/environment.h"
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
+#include "base/files/scoped_file.h"
 #include "base/functional/bind.h"
 #include "base/location.h"
 #include "base/logging.h"
 #include "base/memory/raw_ptr.h"
 #include "base/no_destructor.h"
+#include "base/posix/eintr_wrapper.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
@@ -430,13 +436,37 @@ void OnControlPrefChanged() {
 // browser runs it and removes the file. "allow" and "decline" press the
 // prompt's buttons, "stop" stops the active client, and "control-on" and
 // "control-off" flip the Settings switch's pref.
+// Whether |info| is of |type|, owned by this user and has exactly |mode|.
+bool OwnStat(const struct stat& info, mode_t type, mode_t mode) {
+  return (info.st_mode & S_IFMT) == type && info.st_uid == geteuid() &&
+         (info.st_mode & 07777) == mode;
+}
+
+// Reads and removes the hook file only when its folder is this user's own
+// mode 0700 directory and the file this user's own mode 0600 regular file,
+// neither a symlink, as the control server requires of its own files.
 std::string TakeTestHook(const base::FilePath& path) {
-  std::string text;
-  if (!base::ReadFileToStringWithMaxSize(path, &text, 64)) {
+  struct stat info;
+  if (lstat(path.DirName().value().c_str(), &info) != 0 ||
+      !OwnStat(info, S_IFDIR, 0700)) {
+    return {};
+  }
+  base::ScopedFD fd(HANDLE_EINTR(
+      open(path.value().c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC)));
+  if (!fd.is_valid() || fstat(fd.get(), &info) != 0 ||
+      !OwnStat(info, S_IFREG, 0600)) {
+    return {};
+  }
+  char buffer[64];
+  const ssize_t read_bytes =
+      HANDLE_EINTR(read(fd.get(), buffer, sizeof(buffer)));
+  if (read_bytes < 0) {
     return {};
   }
   base::DeleteFile(path);
-  return std::string(base::TrimWhitespaceASCII(text, base::TRIM_ALL));
+  return std::string(base::TrimWhitespaceASCII(
+      std::string_view(buffer, static_cast<size_t>(read_bytes)),
+      base::TRIM_ALL));
 }
 
 void RunTestHook(const std::string& hook) {

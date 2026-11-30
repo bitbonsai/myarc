@@ -148,6 +148,7 @@ source_set("feed_viewer") {
     ":local_page_marker",
     "//chrome/browser/profiles:profile",
     "//chrome/common",
+    "//crypto",
     "//mojo/public/cpp/bindings",
     "//mojo/public/cpp/system",
     "//net",
@@ -599,6 +600,7 @@ source_set("media_library") {
   ]
   deps = [
     ":media_prefs",
+    ":test_buildflags",
     "//chrome/browser/profiles:profile",
     "//components/prefs",
   ]
@@ -890,6 +892,7 @@ source_set("sidebar_view") {
     ":glass",
     ":local_page_marker",
     ":private_glyph_page",
+    ":test_buildflags",
     "//base:i18n",
     "//cc/paint",
     "//components/vector_icons",
@@ -1011,6 +1014,7 @@ source_set("split_pane_header") {
     ":command_ids",
     ":icons",
     ":site_control_center",
+    ":test_buildflags",
     "//cc/paint",
     "//chrome/app:command_ids",
     "//chrome/browser/ui:browser_commands",
