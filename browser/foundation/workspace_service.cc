@@ -1390,6 +1390,75 @@ foundation::MutationResult WorkspaceService::DeleteFolder(uint64_t folder,
                                            archive && !ephemeral_, NowSecs()));
 }
 
+namespace {
+
+// Canonical page URLs for the FFI, empty where there is none, or nullopt when
+// one can't be pinned.
+std::optional<rust::Vec<rust::String>> PageUrls(
+    const std::vector<std::string>& page_urls) {
+  rust::Vec<rust::String> out;
+  out.reserve(page_urls.size());
+  for (const std::string& page_url : page_urls) {
+    if (page_url.empty()) {
+      out.push_back(rust::String());
+      continue;
+    }
+    const std::optional<std::string> url = CanonicalUrl(page_url);
+    if (!url) {
+      return std::nullopt;
+    }
+    out.push_back(rust::String(*url));
+  }
+  return out;
+}
+
+constexpr char kUnpinnableUrl[] =
+    "Pin a page with a valid HTTP(S) URL without credentials, or "
+    "about:blank.";
+
+}  // namespace
+
+foundation::MutationResult WorkspaceService::NewFolderWithItems(
+    uint64_t space,
+    std::string_view name,
+    const std::vector<uint64_t>& items,
+    const std::vector<std::string>& page_urls) {
+  if (!CanMutate())
+    return Failure("Workspace is not loaded. Check storage state.");
+  auto urls = PageUrls(page_urls);
+  if (!urls)
+    return Failure(kUnpinnableUrl);
+  return Changed(foundation::new_folder_with_items(
+      *workspace_, space, rust::Str(name.data(), name.size()),
+      rust::Slice<const uint64_t>(items.data(), items.size()),
+      std::move(*urls)));
+}
+
+foundation::MutationResult WorkspaceService::MoveItemsToFolder(
+    uint64_t folder,
+    const std::vector<uint64_t>& items,
+    const std::vector<std::string>& page_urls) {
+  if (!CanMutate())
+    return Failure("Workspace is not loaded. Check storage state.");
+  auto urls = PageUrls(page_urls);
+  if (!urls)
+    return Failure(kUnpinnableUrl);
+  return Changed(foundation::move_items_to_folder(
+      *workspace_, folder,
+      rust::Slice<const uint64_t>(items.data(), items.size()),
+      std::move(*urls)));
+}
+
+foundation::MutationResult WorkspaceService::MoveItemsToSpace(
+    uint64_t space,
+    const std::vector<uint64_t>& items) {
+  if (!CanMutate())
+    return Failure("Workspace is not loaded. Check storage state.");
+  return Changed(foundation::move_items_to_space(
+      *workspace_, space,
+      rust::Slice<const uint64_t>(items.data(), items.size())));
+}
+
 foundation::MutationResult WorkspaceService::CreateSplit(uint64_t left,
                                                          uint64_t right) {
   if (!CanMutate())

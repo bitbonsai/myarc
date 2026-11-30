@@ -527,8 +527,10 @@ enum ItemCommand {
   kEditPinnedPage,
   kResetToSaved,
   kReplaceSavedUrl,
-  // A selection's menu: every selected row's URL, and closing them all.
+  // A selection's menu: every selected row's URL, filing them all in a new
+  // folder, and closing them all.
   kCopyLinks,
+  kNewFolderWithItems,
   kCloseSelected,
   // Move to Folder's entries: this plus the folder's index in folders_.
   kMoveToFolderFirst = 1000,
@@ -1345,6 +1347,7 @@ void SidebarView::ShowContextMenuForViewImpl(
   menu_model_ = std::make_unique<ui::SimpleMenuModel>(this);
   folder_menu_model_.reset();
   edit_pin_menu_model_.reset();
+  space_menu_model_.reset();
   menu_folder_ids_.clear();
   menu_space_ids_.clear();
   menu_archive_below_ids_.clear();
@@ -1356,23 +1359,7 @@ void SidebarView::ShowContextMenuForViewImpl(
           target->id);
       targets.size() > 1) {
     menu_targets_.assign(targets.begin(), targets.end());
-    menu_model_->AddItem(kCopyLinks, u"Copy Links");
-    menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
-    folder_menu_model_ = std::make_unique<ui::SimpleMenuModel>(this);
-    for (const FolderEntry& folder : folders_) {
-      folder_menu_model_->AddItem(
-          kMoveToFolderFirst + static_cast<int>(menu_folder_ids_.size()),
-          IndentedFolderLabel(folder.depth, folder.name));
-      menu_folder_ids_.push_back(folder.id);
-    }
-    if (!menu_folder_ids_.empty()) {
-      menu_model_->AddSubMenu(kMoveToFolder, u"Move to Folder",
-                              folder_menu_model_.get());
-    }
-    menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
-    menu_model_->AddItem(
-        kCloseSelected,
-        u"Close " + base::NumberToString16(menu_targets_.size()) + u" Tabs");
+    BuildSelectionMenu();
     RunMenu(point, source_type);
     return;
   }
@@ -1504,6 +1491,85 @@ void SidebarView::ShowContextMenuForViewImpl(
     }
   }
   RunMenu(point, source_type);
+}
+
+void SidebarView::BuildSelectionMenu() {
+  // Arc's order: Copy Links, Mute, then Split / Duplicate / Move to / folders,
+  // and Archive last.
+  const std::u16string count = base::NumberToString16(menu_targets_.size());
+  menu_model_->AddItem(kCopyLinks, u"Copy Links");
+  menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
+  const std::optional<bool> mutes = SelectionMutes(menu_targets_);
+  menu_model_->AddItem(kToggleMute, mutes.value_or(true) ? u"Mute" : u"Unmute");
+  menu_model_->SetEnabledAt(menu_model_->GetItemCount() - 1,
+                            mutes.has_value());
+  menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
+  // Two Today tabs outside any split can open side by side.
+  const bool can_split =
+      menu_targets_.size() == 2 &&
+      std::ranges::all_of(menu_targets_, [this](uint64_t id) {
+        const ItemMenuState* state = RowMenuState(id);
+        return state && !state->is_pin && !state->is_favorite &&
+               !state->in_split;
+      });
+  if (can_split) {
+    menu_model_->AddItem(kOpenInSplitView, u"Open in Split View");
+  }
+  menu_model_->AddItem(kDuplicate, u"Duplicate");
+  // Private tabs stay in Today: nothing to file or move.
+  if (!private_window_) {
+    space_menu_model_ = std::make_unique<ui::SimpleMenuModel>(this);
+    for (const SpaceEntry& space : spaces_) {
+      if (space.agent) {
+        continue;
+      }
+      space_menu_model_->AddCheckItem(
+          kMoveToSpaceFirst + static_cast<int>(menu_space_ids_.size()),
+          space.name);
+      menu_space_ids_.push_back(space.id);
+    }
+    menu_model_->AddSubMenu(kMoveTo, u"Move to", space_menu_model_.get());
+    folder_menu_model_ = std::make_unique<ui::SimpleMenuModel>(this);
+    for (const FolderEntry& folder : folders_) {
+      folder_menu_model_->AddItem(
+          kMoveToFolderFirst + static_cast<int>(menu_folder_ids_.size()),
+          IndentedFolderLabel(folder.depth, folder.name));
+      menu_folder_ids_.push_back(folder.id);
+    }
+    if (!menu_folder_ids_.empty()) {
+      menu_model_->AddSubMenu(kMoveToFolder, u"Move to Folder",
+                              folder_menu_model_.get());
+    }
+    menu_model_->AddItem(kNewFolderWithItems,
+                         u"New Folder with " + count + u" Items");
+  }
+  menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
+  menu_model_->AddItem(kCloseSelected,
+                       private_window_ ? u"Close Tabs" : u"Archive Tabs");
+}
+
+std::optional<bool> SidebarView::SelectionMutes(
+    const std::vector<uint64_t>& ids) const {
+  bool any = false;
+  for (const uint64_t id : ids) {
+    const ItemMenuState* state = RowMenuState(id);
+    if (state && state->is_live && (state->audible || state->muted)) {
+      any = true;
+      if (!state->muted) {
+        return true;
+      }
+    }
+  }
+  return any ? std::optional(false) : std::nullopt;
+}
+
+bool SidebarView::IsCommandIdChecked(int command_id) const {
+  // A selection's Move to checks the current Space.
+  const size_t space = static_cast<size_t>(command_id - kMoveToSpaceFirst);
+  return command_id >= kMoveToSpaceFirst &&
+         command_id < kExportSpaceIntoFolderFirst &&
+         space < menu_space_ids_.size() &&
+         menu_space_ids_[space] == current_space_id_;
 }
 
 void SidebarView::AddSpaceCommands(bool folder) {
@@ -2080,17 +2146,7 @@ void SidebarView::ExecuteCommand(int command_id, int event_flags) {
   }
   if (std::vector<uint64_t> targets = std::exchange(menu_targets_, {});
       !targets.empty()) {
-    const size_t folder = static_cast<size_t>(command_id - kMoveToFolderFirst);
-    if (command_id == kCopyLinks) {
-      ui::ScopedClipboardWriter(ui::ClipboardBuffer::kCopyPaste)
-          .WriteText(RowUrls(targets));
-    } else if (command_id == kCloseSelected) {
-      ApplyToRowsLater(std::move(targets), /*move=*/false, 0);
-    } else if (command_id >= kMoveToFolderFirst &&
-               folder < menu_folder_ids_.size()) {
-      ApplyToRowsLater(std::move(targets), /*move=*/true,
-                       menu_folder_ids_[folder]);
-    }
+    ExecuteSelectionCommand(command_id, std::move(targets));
     return;
   }
   // Each call can synchronously rebuild or destroy the view. Touch no members
@@ -2133,7 +2189,7 @@ void SidebarView::ExecuteCommand(int command_id, int event_flags) {
       if (std::vector<uint64_t> below =
               std::exchange(menu_archive_below_ids_, {});
           !below.empty()) {
-        ApplyToRowsLater(std::move(below), /*move=*/false, 0);
+        CloseRowsLater(std::move(below));
       }
       return;
     case kResetToSaved:
@@ -2160,6 +2216,63 @@ void SidebarView::ExecuteCommand(int command_id, int event_flags) {
   const size_t index = static_cast<size_t>(command_id - kMoveToFolderFirst);
   if (command_id >= kMoveToFolderFirst && index < menu_folder_ids_.size()) {
     delegate_->MovePinToFolder(id, menu_folder_ids_[index]);
+  }
+}
+
+void SidebarView::ExecuteSelectionCommand(int command_id,
+                                          std::vector<uint64_t> targets) {
+  // Each call can rebuild the rows, so read every member first.
+  const size_t folder = static_cast<size_t>(command_id - kMoveToFolderFirst);
+  const size_t space = static_cast<size_t>(command_id - kMoveToSpaceFirst);
+  if (command_id == kCopyLinks) {
+    ui::ScopedClipboardWriter(ui::ClipboardBuffer::kCopyPaste)
+        .WriteText(RowUrls(targets));
+  } else if (command_id == kCloseSelected) {
+    CloseRowsLater(std::move(targets));
+  } else if (command_id == kNewFolderWithItems) {
+    delegate_->NewFolderWithItems(targets);
+  } else if (command_id == kOpenInSplitView && targets.size() == 2) {
+    delegate_->CreateSplit(targets[0], targets[1]);
+  } else if (command_id == kToggleMute || command_id == kDuplicate) {
+    std::vector<uint64_t> ids;
+    if (command_id == kDuplicate) {
+      // Rows without a page have nothing to copy.
+      for (const uint64_t id : targets) {
+        if (const ItemMenuState* state = RowMenuState(id);
+            state && !state->url.empty()) {
+          ids.push_back(id);
+        }
+      }
+    } else if (const std::optional<bool> mutes = SelectionMutes(targets)) {
+      // Mute the playing rows, or unmute the muted ones.
+      for (const uint64_t id : targets) {
+        const ItemMenuState* state = RowMenuState(id);
+        if (state && state->is_live && state->muted != *mutes &&
+            (state->audible || state->muted)) {
+          ids.push_back(id);
+        }
+      }
+    }
+    const base::WeakPtr<SidebarView> weak = weak_factory_.GetWeakPtr();
+    for (const uint64_t id : ids) {
+      if (!weak) {
+        return;
+      }
+      if (command_id == kDuplicate) {
+        delegate_->DuplicateItem(id);
+      } else {
+        delegate_->ToggleMuteItem(id);
+      }
+    }
+  } else if (command_id >= kMoveToFolderFirst &&
+             command_id < kMoveToSpaceFirst &&
+             folder < menu_folder_ids_.size()) {
+    delegate_->MoveItemsToFolder(targets, menu_folder_ids_[folder]);
+  } else if (command_id >= kMoveToSpaceFirst &&
+             command_id < kExportSpaceIntoFolderFirst &&
+             space < menu_space_ids_.size() &&
+             menu_space_ids_[space] != current_space_id_) {
+    delegate_->MoveItemsToSpace(targets, menu_space_ids_[space]);
   }
 }
 
@@ -4600,16 +4713,22 @@ void SidebarView::UpdateRowSelection() {
   UpdateFills();
 }
 
+const SidebarView::ItemMenuState* SidebarView::RowMenuState(
+    uint64_t id) const {
+  const auto target =
+      std::ranges::find_if(focus_targets_, [id](const FocusTarget& target) {
+        return target.action == FocusAction::kActivate && target.id == id &&
+               target.item_menu;
+      });
+  return target != focus_targets_.end() ? &*target->item_menu : nullptr;
+}
+
 std::u16string SidebarView::RowUrls(const std::vector<uint64_t>& ids) const {
   std::vector<std::u16string> urls;
   for (const uint64_t id : ids) {
-    const auto target =
-        std::ranges::find_if(focus_targets_, [id](const FocusTarget& target) {
-          return target.action == FocusAction::kActivate && target.id == id &&
-                 target.item_menu && !target.item_menu->url.empty();
-        });
-    if (target != focus_targets_.end()) {
-      urls.push_back(target->item_menu->url);
+    if (const ItemMenuState* state = RowMenuState(id);
+        state && !state->url.empty()) {
+      urls.push_back(state->url);
     }
   }
   return base::JoinString(urls, u"\n");
@@ -4627,7 +4746,7 @@ bool SidebarView::CloseSelectedRows() {
   std::vector<uint64_t> rows = std::exchange(selected_rows_, {});
   selection_anchor_ = 0;
   UpdateRowSelection();
-  ApplyToRowsLater(std::move(rows), /*move=*/false, 0);
+  CloseRowsLater(std::move(rows));
   return true;
 }
 
@@ -4642,31 +4761,24 @@ bool SidebarView::ClearRowSelection() {
   return true;
 }
 
-void SidebarView::ApplyToRowsLater(std::vector<uint64_t> ids,
-                                   bool move,
-                                   uint64_t folder) {
+void SidebarView::CloseRowsLater(std::vector<uint64_t> ids) {
   // Every change rebuilds the rows, and the last close can close the window.
   // Stop once the sidebar is gone.
   base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
       FROM_HERE,
       base::BindOnce(
-          [](base::WeakPtr<SidebarView> sidebar, std::vector<uint64_t> ids,
-             bool move, uint64_t folder) {
-            if (sidebar && !move) {
+          [](base::WeakPtr<SidebarView> sidebar, std::vector<uint64_t> ids) {
+            if (sidebar) {
               sidebar->delegate_->ShowRowAfterClosing(ids);
             }
             for (const uint64_t id : ids) {
               if (!sidebar) {
                 return;
               }
-              if (move) {
-                sidebar->delegate_->MovePinToFolder(id, folder);
-              } else {
-                sidebar->delegate_->CloseLiveItem(id);
-              }
+              sidebar->delegate_->CloseLiveItem(id);
             }
           },
-          weak_factory_.GetWeakPtr(), std::move(ids), move, folder));
+          weak_factory_.GetWeakPtr(), std::move(ids)));
 }
 
 void SidebarView::UpdateFills() {

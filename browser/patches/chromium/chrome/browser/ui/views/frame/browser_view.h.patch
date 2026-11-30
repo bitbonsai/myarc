@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
-index 750e46c97b64dccccf4268e912df5dbdb6516b3c..6980483b84ce59fca952e2294fee8049cf0b60fb 100644
+index 750e46c97b64dccccf4268e912df5dbdb6516b3c..c1d0dd38870298e17aaea5e6e95f572e7a01d685 100644
 --- a/chrome/browser/ui/views/frame/browser_view.h
 +++ b/chrome/browser/ui/views/frame/browser_view.h
 @@ -8,11 +8,13 @@
@@ -146,7 +146,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..6980483b84ce59fca952e2294fee8049
    base::WeakPtr<BrowserView> GetAsWeakPtr() {
      return weak_ptr_factory_.GetWeakPtr();
    }
-@@ -1253,12 +1333,320 @@ class BrowserView : public BrowserWindow,
+@@ -1253,12 +1333,325 @@ class BrowserView : public BrowserWindow,
  
    // Anchor point for help bubbles and other dialogs that want to reliably
    // anchor outside the content area of the window.
@@ -178,6 +178,11 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..6980483b84ce59fca952e2294fee8049
 +  void ToggleMuteItem(uint64_t item) override;
 +  void DuplicateItem(uint64_t item) override;
 +  void MoveItemToSpace(uint64_t item, uint64_t space) override;
++  void MoveItemsToFolder(const std::vector<uint64_t>& items,
++                         uint64_t folder) override;
++  void MoveItemsToSpace(const std::vector<uint64_t>& items,
++                        uint64_t space) override;
++  void NewFolderWithItems(const std::vector<uint64_t>& items) override;
 +  void ResetItem(uint64_t item) override;
 +  void ReplaceItemUrl(uint64_t item) override;
 +  void OpenInSplitView(uint64_t item) override;
@@ -467,7 +472,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..6980483b84ce59fca952e2294fee8049
  
    // A mapping between accelerators and command IDs.
    std::map<ui::Accelerator, int> accelerator_table_;
-@@ -1411,6 +1799,7 @@ class BrowserView : public BrowserWindow,
+@@ -1411,6 +1804,7 @@ class BrowserView : public BrowserWindow,
    base::EnumSet<TabStripAndWebAppViewsReparentedState>
        tab_strip_web_apps_reparented_state_;
  

@@ -1120,6 +1120,33 @@ mod ffi {
             archive: bool,
             now_secs: u64,
         ) -> MutationResult;
+        // Arc's multi-selection New Folder with Items: a new open folder in
+        // `space_id` holding `item_ids` in order. `page_urls` pairs with
+        // `item_ids`; a Today tab needs its live page's URL to become a Pin,
+        // and an empty one means none. `id` is the folder. An error changes
+        // nothing.
+        fn new_folder_with_items(
+            workspace: &mut Workspace,
+            space_id: u64,
+            name: &str,
+            item_ids: &[u64],
+            page_urls: Vec<String>,
+        ) -> MutationResult;
+        // Files `item_ids` into `folder_id` in order, pinning Today tabs as
+        // `new_folder_with_items` does. An error changes nothing.
+        fn move_items_to_folder(
+            workspace: &mut Workspace,
+            folder_id: u64,
+            item_ids: &[u64],
+            page_urls: Vec<String>,
+        ) -> MutationResult;
+        // Moves Today tabs and Pins into `space_id` of the same Profile in one
+        // step. An error changes nothing.
+        fn move_items_to_space(
+            workspace: &mut Workspace,
+            space_id: u64,
+            item_ids: &[u64],
+        ) -> MutationResult;
         // Shows two Today tabs of one Space side by side. `id` is 1 when the
         // split changed, else 0.
         fn create_split(workspace: &mut Workspace, left: u64, right: u64) -> MutationResult;
@@ -3059,6 +3086,65 @@ pub fn delete_folder(
             .0
             .delete_folder(folder_id, archive.then_some(now_secs))
             .map(|deletion| deletion.archived as u64),
+    )
+}
+
+fn item_pages<'a>(
+    item_ids: &[u64],
+    page_urls: &'a [String],
+) -> Option<Vec<workspace::ItemPage<'a>>> {
+    (item_ids.len() == page_urls.len()).then(|| {
+        item_ids
+            .iter()
+            .zip(page_urls)
+            .map(|(&item_id, url)| workspace::ItemPage {
+                item_id,
+                page_url: (!url.is_empty()).then_some(url.as_str()),
+            })
+            .collect()
+    })
+}
+
+pub fn new_folder_with_items(
+    workspace: &mut Workspace,
+    space_id: u64,
+    name: &str,
+    item_ids: &[u64],
+    page_urls: Vec<String>,
+) -> ffi::MutationResult {
+    let Some(items) = item_pages(item_ids, &page_urls) else {
+        return reject("Each item needs one page URL entry");
+    };
+    outcome(workspace.0.new_folder_with_items(space_id, name, &items))
+}
+
+pub fn move_items_to_folder(
+    workspace: &mut Workspace,
+    folder_id: u64,
+    item_ids: &[u64],
+    page_urls: Vec<String>,
+) -> ffi::MutationResult {
+    let Some(items) = item_pages(item_ids, &page_urls) else {
+        return reject("Each item needs one page URL entry");
+    };
+    outcome(
+        workspace
+            .0
+            .move_items_to_folder(folder_id, &items)
+            .map(|()| 0),
+    )
+}
+
+pub fn move_items_to_space(
+    workspace: &mut Workspace,
+    space_id: u64,
+    item_ids: &[u64],
+) -> ffi::MutationResult {
+    outcome(
+        workspace
+            .0
+            .move_items_to_space(space_id, item_ids)
+            .map(|()| 0),
     )
 }
 

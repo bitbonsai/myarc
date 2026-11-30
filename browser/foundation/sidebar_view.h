@@ -231,6 +231,14 @@ class SidebarView final : public views::View,
     virtual void DuplicateItem(uint64_t item_id) = 0;
     // Move to Space: moves a Today tab or Pin to another Space of this Profile.
     virtual void MoveItemToSpace(uint64_t item_id, uint64_t space_id) = 0;
+    // A selection's Move to Folder, Move to and New Folder with Items: the
+    // parent moves every row in one step and reports errors. A new folder
+    // starts with a placeholder name the user is asked to type over.
+    virtual void MoveItemsToFolder(const std::vector<uint64_t>& item_ids,
+                                   uint64_t folder_id) = 0;
+    virtual void MoveItemsToSpace(const std::vector<uint64_t>& item_ids,
+                                  uint64_t space_id) = 0;
+    virtual void NewFolderWithItems(const std::vector<uint64_t>& item_ids) = 0;
     // BC-003. Arc's back control on a Pin or Favorite that left its saved
     // URL: its page goes back there. Replace Pinned URL with Current saves
     // the page it shows instead. The parent reports errors.
@@ -593,11 +601,20 @@ class SidebarView final : public views::View,
   void ClickItem(uint64_t id, bool back, bool tile, const ui::Event& event);
   // Marks the selected rows and tiles after the selection changed.
   void UpdateRowSelection();
+  // Arc's menu for several selected rows, acting on menu_targets_, and its
+  // commands on `targets`.
+  void BuildSelectionMenu();
+  void ExecuteSelectionCommand(int command_id, std::vector<uint64_t> targets);
+  // Whether a selection's Mute mutes (true) or unmutes (false) the rows of
+  // `ids` that play or were muted, or nullopt when none did.
+  std::optional<bool> SelectionMutes(const std::vector<uint64_t>& ids) const;
+  // The menu state of row `id`, or null when it has none.
+  const ItemMenuState* RowMenuState(uint64_t id) const;
   // The URLs of `ids`, one per line, as Copy Link writes each.
   std::u16string RowUrls(const std::vector<uint64_t>& ids) const;
-  // Closes each of `ids`, or moves each to `folder` when `move`, after the
-  // caller unwinds, since each change rebuilds the rows.
-  void ApplyToRowsLater(std::vector<uint64_t> ids, bool move, uint64_t folder);
+  // Closes each of `ids` after the caller unwinds, since each change rebuilds
+  // the rows.
+  void CloseRowsLater(std::vector<uint64_t> ids);
   // views::View:
   void Layout(PassKey) override;
   void AddedToWidget() override;
@@ -656,6 +673,7 @@ class SidebarView final : public views::View,
   // Runs the creation menu's choice once its handlers have unwound.
   void ChooseCreateItem(int item);
   void ExecuteCommand(int command_id, int event_flags) override;
+  bool IsCommandIdChecked(int command_id) const override;
   // Runs the Stop of the active control client after the caller unwinds.
   void StopControl();
   // --myarc-capture-item-menu: opens the first tile's context menu, then
@@ -790,6 +808,8 @@ class SidebarView final : public views::View,
   // folder each of its entries names.
   std::unique_ptr<ui::SimpleMenuModel> folder_menu_model_;
   std::unique_ptr<ui::SimpleMenuModel> edit_pin_menu_model_;
+  // A selection's Move to: this Profile's Spaces.
+  std::unique_ptr<ui::SimpleMenuModel> space_menu_model_;
   std::unique_ptr<ui::SimpleMenuModel> export_space_menu_model_;
   std::vector<uint64_t> menu_folder_ids_;
   std::vector<uint64_t> menu_space_ids_;

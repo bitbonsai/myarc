@@ -266,6 +266,22 @@ class WorkspaceService final : public base::SupportsUserData::Data {
   // this Profile is off the record. `id` is how many were archived. The
   // caller confirms first and closes the Pins' live pages.
   foundation::MutationResult DeleteFolder(uint64_t folder, bool archive);
+  // Arc's multi-selection folder moves. `page_urls` pairs with `items`: a
+  // Today tab's live page URL, which it pins, or empty for none. New's `id`
+  // is the folder. An error changes nothing.
+  foundation::MutationResult NewFolderWithItems(
+      uint64_t space,
+      std::string_view name,
+      const std::vector<uint64_t>& items,
+      const std::vector<std::string>& page_urls);
+  foundation::MutationResult MoveItemsToFolder(
+      uint64_t folder,
+      const std::vector<uint64_t>& items,
+      const std::vector<std::string>& page_urls);
+  // Moves Today tabs and Pins into `space` of the same Profile in one step.
+  foundation::MutationResult MoveItemsToSpace(
+      uint64_t space,
+      const std::vector<uint64_t>& items);
   // Split View pairs of Today tabs. Create's `id` is 1 when the split
   // changed; Separate's is the other pane, or 0 when the item was in no
   // split. Neither saves when nothing changed.
