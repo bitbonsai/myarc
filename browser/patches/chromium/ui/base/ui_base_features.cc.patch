@@ -1,0 +1,17 @@
+diff --git a/ui/base/ui_base_features.cc b/ui/base/ui_base_features.cc
+index 34c3d92ea8678953dd40ec9e0554677626b88b81..b0ac402adf5a2796db76ea4b0551be69f47e561a 100644
+--- a/ui/base/ui_base_features.cc
++++ b/ui/base/ui_base_features.cc
+@@ -525,7 +525,11 @@ BASE_FEATURE(kColorIdCssStyleSheetOptimization,
+ 
+ bool IsGlassFrameEnabled() {
+ #if BUILDFLAG(IS_MAC)
+-  return base::mac::MacOSMajorVersion() >= 26 &&
++  const int min_major =
++      base::CommandLine::ForCurrentProcess()->HasSwitch("myarc-visual-parity")
++          ? 15
++          : 26;
++  return base::mac::MacOSMajorVersion() >= min_major &&
+          base::FeatureList::IsEnabled(kGlassFrame);
+ #else
+   return false;

@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-11-30: macOS 15 Sequoia fallback
+
+- `features::IsGlassFrameEnabled()` now enables on macOS 15+ under `--myarc-visual-parity`, and `BrowserNativeWidgetMac::UpdateGlassEligibility()` installs the `NSVisualEffectView` sidebar material and tint outside the macOS 26 availability block. That also turns `in_glass_mode()` on for macOS 15, so the sidebar background goes transparent and `BrowserViewTabbedLayoutImpl` keeps the page card inset with 6 pt corners matched to the 16 pt restored window radius, while Liquid Glass (`NSGlassEffectView`) and 20 pt continuous corners stay gated to macOS 26+ (Chromium `bed5261712`).
+- Minimum macOS moved from 26 to 15 in `browser/args-release.gn` (`mac_min_system_version = "15.0"`), `tools/package_release.sh` (`LSMinimumSystemVersion` and `min_macos`), `site/release.json`, the download and install pages, and the Homebrew cask sync scripts (`.github/workflows/homebrew.yml`, `tools/update_homebrew_cask.sh`).
+- `out/MyarcRelease` `chrome` builds with `LSMinimumSystemVersion = 15.0`, a background capture on macOS 26 shows no visual regression, and all repo and site gates pass. macOS 15 itself was not run here and waits on the Sequoia tester.
+
 ## 2026-11-30: Sidebar clicks stay in their window, the command bar closes, read posts leave the feed
 
 - Clicking a Today tab in the sidebar whose page is live in another window of the same Profile used to bring that window forward, so a fresh blank window sent you somewhere else. `ActivateItem` now detaches the page from the other window and inserts it into the window you clicked in. A page in a split stays with its split and its window comes forward as before.

@@ -29,6 +29,7 @@ jobs:
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
               out.write(f"version={data['version']}\n")
               out.write(f"sha256={data['sha256']}\n")
+              out.write(f"min_macos={data['min_macos']}\n")
           PY
 
       - name: Check out homebrew-tap
@@ -42,15 +43,20 @@ jobs:
         env:
           VERSION: ${{ steps.release.outputs.version }}
           SHA256: ${{ steps.release.outputs.sha256 }}
+          MIN_MACOS: ${{ steps.release.outputs.min_macos }}
         run: |
           python3 - <<'PY'
           import os, pathlib, re
+          MACOS_CODENAME = {'15': ':sequoia', '26': ':tahoe'}
           path = pathlib.Path('homebrew-tap/Casks/myarc.rb')
           text = path.read_text()
           text, n_ver = re.subn(r'^(\s*version\s+)"[^"]+"', rf'\1"{os.environ["VERSION"]}"', text, count=1, flags=re.M)
           text, n_sha = re.subn(r'^(\s*sha256\s+)"[^"]+"', rf'\1"{os.environ["SHA256"]}"', text, count=1, flags=re.M)
           if n_ver != 1 or n_sha != 1:
               raise SystemExit(f'unexpected cask format (version={n_ver}, sha256={n_sha})')
+          codename = MACOS_CODENAME.get(os.environ['MIN_MACOS'].split('.')[0])
+          if codename:
+              text = re.sub(r'^(\s*depends_on macos:\s*)"[^"]+"', rf'\1">= {codename}"', text, count=1, flags=re.M)
           path.write_text(text)
           PY
 
