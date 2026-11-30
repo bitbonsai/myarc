@@ -1,5 +1,12 @@
 # Development log
 
+## 2026-11-30: Styled installer DMG
+
+- `tools/make_dmg.sh` now builds the release DMG: a 660 by 420 window on the welcome window's midnight with its blue, violet and pink fields toned down, the ivory wordmark, an arc from myArc to Applications and the caption "Drag myArc to Applications". `tools/make_dmg_background.py` renders `tools/dmg/background.png` and `@2x`, which `tiffutil` joins into `.background/bg.tiff`. `tools/package_release.sh` calls it before signing and notarizing the DMG.
+- `tools/make_dmg_layout.py` writes the `.DS_Store` byte by byte with the standard library (window bounds, 128 px icon view, background alias, icon positions), so no Finder window opens. The volume icon is `.VolumeIcon.icns` with the custom-icon Finder flag on the root.
+- Finder labels are black in Light Mode and white in Dark Mode over one picture, so each sits on a frosted pill whose luminance is solved per pixel to 0.18 in linear light, with no grain under it. Both colours measure at least 4.5:1, and the generator fails below that.
+- A dry run with a dummy app mounted with `-nobrowse`, showed every file with the right hidden and custom-icon flags, and detached cleanly. The `ds_store` and `mac_alias` packages read the store and alias back as written. check_docs, cargo fmt and `cargo test --workspace` pass. In real Finder the first build cropped the caption and scrolled, because WindowBounds is the whole frame: it is now 660 by 448 (28 pt title bar), and the pills moved 6 pt down to center Finder's labels.
+
 ## 2026-11-30: Launch on the blank Space canvas with the command bar, Beta in About
 
 - `ShowSelected` no longer opens the first live Pin, Today tab or Favorite when nothing is selected. On launch and on Space switches the window stays on the empty Space canvas until something is clicked, and a restored selection still opens. A new `TakeLaunchedBlank` flag lets `BrowserView` open the centered command bar (`ShowMyarcCommandPalette(true)`) once when a normal window launches blank. It doesn't open while `OnboardingController::Active()` reports the tour is unfinished or showing, under `--myarc-skip-onboarding` or `--myarc-capture-open-palette`, or in Private and Little Arc windows (Chromium `e2e5587334`).
