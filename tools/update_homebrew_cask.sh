@@ -41,7 +41,7 @@ if n_ver != 1 or n_sha != 1:
     raise SystemExit(f'unexpected cask format (version={n_ver}, sha256={n_sha})')
 codename = MACOS_CODENAME.get(min_macos.split('.')[0])
 if codename:
-    text = re.sub(r'^(\s*depends_on macos:\s*)"[^"]+"', rf'\1">= {codename}"', text, count=1, flags=re.M)
+    text = re.sub(r'^(\s*depends_on macos:\s*)(?:"[^"]+"|:\w+)', rf'\1{codename}', text, count=1, flags=re.M)
 path.write_text(text)
 PY
 
