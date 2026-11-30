@@ -21,6 +21,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::{
     ArchivedTab, Item, ItemId, MAX_ARCHIVED_TABS, MAX_ITEMS, MAX_SPACE_NAME_BYTES, Placement,
     RenameError, SpaceId, Workspace, WorkspaceError, check_limit, next_id, validate_name,
+    validate_url,
 };
 
 pub type FolderId = u64;
@@ -44,6 +45,15 @@ pub struct Folder {
     pub open: bool,
     /// Pins of `space_id` in the folder's order.
     pub items: Vec<ItemId>,
+}
+
+/// A sidebar item to file into a folder, with the live page it may pin, as
+/// `drop_item` takes one. A Today tab needs `page_url` to become a Pin; a Pin
+/// keeps its saved URL and ignores it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ItemPage<'a> {
+    pub item_id: ItemId,
+    pub page_url: Option<&'a str>,
 }
 
 /// What `Workspace::delete_folder` removed, so adapters can close live pages.
@@ -188,6 +198,114 @@ impl Workspace {
         name: &str,
     ) -> Result<FolderId, WorkspaceError> {
         self.create_folder_in(space_id, None, name)
+    }
+
+    /// A new, empty, open folder inside `parent_id` (or top-level when `None`).
+    /// Creates a new open top-level folder in `space_id` and files `items` into
+    /// it, in the order given, as Arc's New Folder with Items does. Each item
+    /// must be a Today tab or a Pin of that Space; a Today tab needs its
+    /// `page_url` to become a Pin, and one in a split can't be pinned yet.
+    /// Every item is checked first, and an error leaves the workspace as it was.
+    /// Returns the new folder.
+    pub fn new_folder_with_items(
+        &mut self,
+        space_id: SpaceId,
+        name: &str,
+        items: &[ItemPage<'_>],
+    ) -> Result<FolderId, WorkspaceError> {
+        let saved = self.state.clone();
+        match self.apply_new_folder_with_items(space_id, name, items) {
+            Ok(folder) => Ok(folder),
+            Err(error) => {
+                self.state = saved;
+                Err(error)
+            }
+        }
+    }
+
+    fn apply_new_folder_with_items(
+        &mut self,
+        space_id: SpaceId,
+        name: &str,
+        items: &[ItemPage<'_>],
+    ) -> Result<FolderId, WorkspaceError> {
+        self.check_folder_items(space_id, items)?;
+        let folder = self.create_folder(space_id, name)?;
+        self.file_items_in_folder(folder, space_id, items)?;
+        Ok(folder)
+    }
+
+    /// Files several items into `folder_id`, in the order given, as Arc's
+    /// multi-selection Move to Folder does. Each item must be a Today tab or a
+    /// Pin of the folder's Space; a Today tab needs its `page_url` to become a
+    /// Pin. Every item is checked first, and an error leaves the workspace as
+    /// it was.
+    pub fn move_items_to_folder(
+        &mut self,
+        folder_id: FolderId,
+        items: &[ItemPage<'_>],
+    ) -> Result<(), WorkspaceError> {
+        let saved = self.state.clone();
+        match self.apply_move_items_to_folder(folder_id, items) {
+            Ok(()) => Ok(()),
+            Err(error) => {
+                self.state = saved;
+                Err(error)
+            }
+        }
+    }
+
+    fn apply_move_items_to_folder(
+        &mut self,
+        folder_id: FolderId,
+        items: &[ItemPage<'_>],
+    ) -> Result<(), WorkspaceError> {
+        let space_id = self.folder(folder_id)?.space_id;
+        self.check_folder_items(space_id, items)?;
+        self.file_items_in_folder(folder_id, space_id, items)
+    }
+
+    fn check_folder_items(
+        &self,
+        space_id: SpaceId,
+        items: &[ItemPage<'_>],
+    ) -> Result<(), WorkspaceError> {
+        self.space(space_id)?;
+        let mut seen = BTreeSet::new();
+        for item in items {
+            let id = item.item_id;
+            if !seen.insert(id) {
+                return Err(WorkspaceError::DuplicateItem(id));
+            }
+            match self.item(id)?.placement {
+                Placement::Temporary { space_id: owner } if owner == space_id => {
+                    if self.split_of(id).is_some() {
+                        return Err(WorkspaceError::SplitNotPinnable(id));
+                    }
+                    validate_url(item.page_url.ok_or(WorkspaceError::CanonicalUrlRequired)?)?;
+                }
+                Placement::Pin { space_id: owner } if owner == space_id => {}
+                _ => return Err(WorkspaceError::DifferentSection(id)),
+            }
+        }
+        Ok(())
+    }
+
+    /// Pins the Today tabs among `items` and appends each to `folder`, in order.
+    /// Call `check_folder_items` first.
+    fn file_items_in_folder(
+        &mut self,
+        folder: FolderId,
+        space_id: SpaceId,
+        items: &[ItemPage<'_>],
+    ) -> Result<(), WorkspaceError> {
+        for item in items {
+            if self.item(item.item_id)?.placement == (Placement::Temporary { space_id }) {
+                self.set_placement(item.item_id, Placement::Pin { space_id }, item.page_url)?;
+            }
+            self.move_pin_to_folder(item.item_id, Some(folder), None)?;
+        }
+        Ok(())
     }
 
     /// A new, empty, open folder inside `parent_id` (or top-level when `None`).
