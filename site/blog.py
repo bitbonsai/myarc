@@ -23,6 +23,12 @@ MAX_VIDEO_BYTES = 20 * 1024 * 1024
 MAX_TOTAL_IMAGE_BYTES = 256 * 1024 * 1024
 SLUG = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
 IMAGE_FORMATS = {'.png': 'PNG', '.jpg': 'JPEG', '.jpeg': 'JPEG', '.webp': 'WEBP'}
+# Raw HTML stays off. These two exact paragraph shapes are the only way to write a collapsed section.
+DETAILS_OPEN = re.compile(r'&lt;details&gt;\s*&lt;summary&gt;(.+)&lt;/summary&gt;', re.S)
+DETAILS_CLOSE = '&lt;/details&gt;'
+# Lucide chevron-right (ISC), see ATTRIBUTION.md.
+CHEVRON = {'xmlns': 'http://www.w3.org/2000/svg', 'viewBox': '0 0 24 24', 'fill': 'none', 'stroke': 'currentColor', 'stroke-width': '2',
+           'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true'}
 
 BLOG_CSS = '''
     .journal { max-width: 68ch; margin-inline: auto; padding: 4rem 0 6rem }
@@ -83,6 +89,15 @@ BLOG_CSS = '''
       .post-body figure img, .post-body figcaption, .lightbox-content, .image-lightbox img, .image-lightbox p { transition: none }
     }
     .post-body blockquote { margin: 2rem 0; padding-left: 1.5rem; color: var(--quiet) }
+    .post-body details > * + * { margin-top: 1.5rem }
+    .post-body summary { display: flex; align-items: center; gap: .5rem; cursor: pointer; list-style: none }
+    .post-body summary::marker { content: '' }
+    .post-body summary::-webkit-details-marker { display: none }
+    .post-body summary svg { flex: none; width: 1.25rem; height: 1.25rem; color: var(--quiet); transition: transform .15s ease }
+    .post-body details[open] > summary svg { transform: rotate(90deg) }
+    @media (prefers-reduced-motion: reduce) {
+      .post-body summary svg { transition: none }
+    }
     .post-body pre { font-family: inherit; padding: 1.25rem; overflow-x: auto; background: var(--panel); color: var(--ivory); border-radius: 1rem }
     .post-body code { font-family: inherit; font-size: 1rem; overflow-wrap: anywhere }
     .post-body :not(pre) > code { padding: .05em .4em; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-bottom-width: 2px; border-radius: .375rem; background: color-mix(in srgb, currentColor 6%, transparent); font-size: 1rem; font-weight: 500; white-space: nowrap }
@@ -318,6 +333,30 @@ def load_post(path):
             if child.type == 'link_open' and child.attrGet('href') in replacements:
                 child.attrSet('href', replacements[child.attrGet('href')])
     rendered = BeautifulSoup(MD.renderer.render(tokens, MD.options, {}), 'html.parser')
+    for paragraph in list(rendered.find_all('p', recursive=False)):
+        opening = DETAILS_OPEN.fullmatch(paragraph.decode_contents().strip())
+        if not opening:
+            continue
+        details = rendered.new_tag('details')
+        summary = rendered.new_tag('summary')
+        chevron = rendered.new_tag('svg', attrs=CHEVRON)
+        chevron.append(rendered.new_tag('path', d='m9 18 6-6-6-6'))
+        summary.append(chevron)
+        label = rendered.new_tag('span')
+        label.append(BeautifulSoup(opening.group(1).strip(), 'html.parser'))
+        summary.append(label)
+        details.append(summary)
+        following = paragraph.find_next_sibling()
+        while following is not None and not (following.name == 'p' and following.decode_contents().strip() == DETAILS_CLOSE):
+            if following.name == 'p' and DETAILS_OPEN.fullmatch(following.decode_contents().strip()):
+                raise ValueError(f'Collapsed sections cannot nest: {path}')
+            after = following.find_next_sibling()
+            details.append(following.extract())
+            following = after
+        if following is None:
+            raise ValueError(f'Collapsed section needs a closing </details> line: {path}')
+        following.decompose()
+        paragraph.replace_with(details)
     for image in rendered.find_all('img', src=lambda src: src in videos):
         poster, width, height = videos[image['src']]
         player = rendered.new_tag('video', attrs={'controls': '', 'autoplay': '', 'muted': '', 'loop': '', 'playsinline': '', 'preload': 'metadata', 'poster': poster,
