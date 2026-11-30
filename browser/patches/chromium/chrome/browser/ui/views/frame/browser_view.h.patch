@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
-index 750e46c97b64dccccf4268e912df5dbdb6516b3c..67a2a34a90c14db9f391d00902762b18e61bb347 100644
+index 750e46c97b64dccccf4268e912df5dbdb6516b3c..6980483b84ce59fca952e2294fee8049cf0b60fb 100644
 --- a/chrome/browser/ui/views/frame/browser_view.h
 +++ b/chrome/browser/ui/views/frame/browser_view.h
 @@ -8,11 +8,13 @@
@@ -85,7 +85,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..67a2a34a90c14db9f391d00902762b18
    std::optional<int> theme_background_y_offset() const {
      return theme_background_y_offset_;
    }
-@@ -311,6 +337,58 @@ class BrowserView : public BrowserWindow,
+@@ -311,6 +337,60 @@ class BrowserView : public BrowserWindow,
  
    ScrimView* window_scrim_view() { return window_scrim_view_; }
  
@@ -95,6 +95,8 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..67a2a34a90c14db9f391d00902762b18
 +  // a URL or search loads in it, and a Today tab of this Space replaces it.
 +  bool ShowMyarcCommandPalette(bool new_tab = true,
 +                               content::WebContents* split_pane = nullptr);
++  // Cmd+Shift+P: the bar for a new tab, straight in Actions mode.
++  bool ShowMyarcCommandBarActions();
 +  // Replaces New Split's blank `pane`, if still open, with the tab of `item`
 +  // beside the pane's partner, opening the tab's page if it hasn't loaded.
 +  void MyarcSplitWith(content::WebContents* pane, uint64_t item);
@@ -144,7 +146,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..67a2a34a90c14db9f391d00902762b18
    base::WeakPtr<BrowserView> GetAsWeakPtr() {
      return weak_ptr_factory_.GetWeakPtr();
    }
-@@ -1253,12 +1331,320 @@ class BrowserView : public BrowserWindow,
+@@ -1253,12 +1333,320 @@ class BrowserView : public BrowserWindow,
  
    // Anchor point for help bubbles and other dialogs that want to reliably
    // anchor outside the content area of the window.
@@ -465,7 +467,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..67a2a34a90c14db9f391d00902762b18
  
    // A mapping between accelerators and command IDs.
    std::map<ui::Accelerator, int> accelerator_table_;
-@@ -1411,6 +1797,7 @@ class BrowserView : public BrowserWindow,
+@@ -1411,6 +1799,7 @@ class BrowserView : public BrowserWindow,
    base::EnumSet<TabStripAndWebAppViewsReparentedState>
        tab_strip_web_apps_reparented_state_;
  

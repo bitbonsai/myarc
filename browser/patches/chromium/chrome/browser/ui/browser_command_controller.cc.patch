@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
-index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..80aa00c10a1e8eee06dd68ca971abbb826911d42 100644
+index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..6ae2defeb7a3f152e90eae27641516dedffed933 100644
 --- a/chrome/browser/ui/browser_command_controller.cc
 +++ b/chrome/browser/ui/browser_command_controller.cc
 @@ -15,6 +15,8 @@
@@ -334,7 +334,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..80aa00c10a1e8eee06dd68ca971abbb8
        ShowSettings(webui::GetBrowserForOpeningWebUi(browser_));
        break;
      case IDC_EDIT_SEARCH_ENGINES:
-@@ -2195,6 +2450,83 @@ void BrowserCommandController::UpdateCommandsForIncognitoAvailability() {
+@@ -2195,6 +2450,85 @@ void BrowserCommandController::UpdateCommandsForIncognitoAvailability() {
  
    UpdateSharedCommandsForIncognitoAvailability(command_updater_.get(),
                                                 profile());
@@ -404,6 +404,8 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..80aa00c10a1e8eee06dd68ca971abbb8
 +                                         myarc_workspace);
 +  command_updater_->UpdateCommandEnabled(IDC_MYARC_OPEN_LIBRARY,
 +                                         myarc_workspace);
++  command_updater_->UpdateCommandEnabled(IDC_MYARC_COMMAND_BAR_ACTIONS,
++                                         myarc_workspace);
 +  command_updater_->UpdateCommandEnabled(IDC_MYARC_VIEW_MEDIA, myarc_workspace);
 +  command_updater_->UpdateCommandEnabled(IDC_MYARC_VIEW_BOOSTS,
 +                                         myarc_workspace);
@@ -418,7 +420,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..80aa00c10a1e8eee06dd68ca971abbb8
    // Update the new incognito window ActionItem enabled state. Note, this cannot
    // be done in UpdateSharedCommandsForIncognitoAvailability as the method is
    // static to also handle states for NSApplication where no browser window are
-@@ -2234,6 +2566,51 @@ void BrowserCommandController::UpdateCommandsForExtensionsMenu() {
+@@ -2234,6 +2568,51 @@ void BrowserCommandController::UpdateCommandsForExtensionsMenu() {
                                           /*state=*/true);
  }
  
@@ -470,7 +472,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..80aa00c10a1e8eee06dd68ca971abbb8
  void BrowserCommandController::UpdateCommandsForTabState() {
    // Keep commands disabled when in locked fullscreen so users cannot exit this
    // mode. Only update navigation ones when the webapp is locked for OnTask
-@@ -2260,6 +2637,31 @@ void BrowserCommandController::UpdateCommandsForTabState() {
+@@ -2260,6 +2639,31 @@ void BrowserCommandController::UpdateCommandsForTabState() {
    command_updater_->UpdateCommandEnabled(IDC_RELOAD_BYPASSING_CACHE,
                                           can_reload);
    command_updater_->UpdateCommandEnabled(IDC_RELOAD_CLEARING_CACHE, can_reload);
@@ -502,7 +504,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..80aa00c10a1e8eee06dd68ca971abbb8
    if (IsInLockedFullscreenMode(/*allow_ontask=*/false)) {
      // Skip other command updates.
      // NOTE: If new commands are being added, please add them after this
-@@ -2974,8 +3376,10 @@ void BrowserCommandController::UpdateActionsForSharingHubPolicy() {
+@@ -2974,8 +3378,10 @@ void BrowserCommandController::UpdateActionsForSharingHubPolicy() {
  }
  
  void BrowserCommandController::UpdateQRCodeGeneratorActionEnabledState() {
@@ -515,7 +517,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..80aa00c10a1e8eee06dd68ca971abbb8
    if (auto* qr_code_action_item =
            FindAction(kActionQrCodeGenerator, browser_)) {
      qr_code_action_item->SetEnabled(qr_code_generator_enabled);
-@@ -2989,7 +3393,8 @@ void BrowserCommandController::UpdateCommandAndActionEnabled(
+@@ -2989,7 +3395,8 @@ void BrowserCommandController::UpdateCommandAndActionEnabled(
    command_updater_->UpdateCommandEnabled(command_id, enabled);
    if (!features::ShouldUseActionsForBrowserCommands()) {
      if (auto* const action = FindAction(action_id, browser_)) {
@@ -525,7 +527,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..80aa00c10a1e8eee06dd68ca971abbb8
      }
    }
  }
-@@ -3010,10 +3415,12 @@ bool BrowserCommandController::IsInLockedFullscreenMode(
+@@ -3010,10 +3417,12 @@ bool BrowserCommandController::IsInLockedFullscreenMode(
  std::unique_ptr<CommandUpdater>
  BrowserCommandController::CreateCommandUpdater() {
    if (features::ShouldUseActionsForBrowserCommands()) {
