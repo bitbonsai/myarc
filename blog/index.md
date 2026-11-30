@@ -4,6 +4,12 @@ HTML: https://myarc.dev/blog/
 
 November 2026
 
+## [myArc is in Beta 🎉](https://myarc.dev/blog/beta/)
+
+November 30, 2026
+
+myArc for Apple silicon Macs moves from alpha to beta. Every required box on the alpha checklist is closed, agents get a Profile of their own, and a security audit ran before the label changed.
+
 ## [Agents in the browser, and RSS](https://myarc.dev/blog/agents-and-rss/)
 
 November 28, 2026

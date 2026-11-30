@@ -484,6 +484,15 @@
       .post-body figure img, .post-body figcaption, .lightbox-content, .image-lightbox img, .image-lightbox p { transition: none }
     }
     .post-body blockquote { margin: 2rem 0; padding-left: 1.5rem; color: var(--quiet) }
+    .post-body details > * + * { margin-top: 1.5rem }
+    .post-body summary { display: flex; align-items: center; gap: .5rem; cursor: pointer; list-style: none }
+    .post-body summary::marker { content: '' }
+    .post-body summary::-webkit-details-marker { display: none }
+    .post-body summary svg { flex: none; width: 1.25rem; height: 1.25rem; color: var(--quiet); transition: transform .15s ease }
+    .post-body details[open] > summary svg { transform: rotate(90deg) }
+    @media (prefers-reduced-motion: reduce) {
+      .post-body summary svg { transition: none }
+    }
     .post-body pre { font-family: inherit; padding: 1.25rem; overflow-x: auto; background: var(--panel); color: var(--ivory); border-radius: 1rem }
     .post-body code { font-family: inherit; font-size: 1rem; overflow-wrap: anywhere }
     .post-body :not(pre) > code { padding: .05em .4em; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-bottom-width: 2px; border-radius: .375rem; background: color-mix(in srgb, currentColor 6%, transparent); font-size: 1rem; font-weight: 500; white-space: nowrap }

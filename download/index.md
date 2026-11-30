@@ -9,9 +9,9 @@ Arc's workflow on Chromium with ungoogled-chromium privacy patches and Chrome ex
 - Imports your Arc Spaces
 - GPL-3.0, data stays on your machine
 
-v2026.11.29.1November 29, 2026
+v2026.11.30.2November 30, 2026
 
-[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v2026.11.29.1/myArc-2026.11.29.1-arm64.dmg)
+[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v2026.11.30.2/myArc-2026.11.30.2-arm64.dmg)
 
 185.4 MB · Apple silicon · macOS 26\+ · Notarized
 
@@ -29,10 +29,10 @@ Verify download (SHA-256)
 
 SHA-256
 
-`5681f2dd2cbd5ccfa3d7a9337a0253408d104c5230f5a1d35759ec2bb8aa1c3c`
+`84305b2c0a6f1b77378a5f52533c496e2f4fe20ac69e672257d9314df16357e0`
 
 ```
-shasum -a 256 ~/Downloads/myArc-2026.11.29.1-arm64.dmg
+shasum -a 256 ~/Downloads/myArc-2026.11.30.2-arm64.dmg
 ```
 
 Copy
@@ -77,7 +77,7 @@ Copy
 - [Report a problem](https://github.com/bitbonsai/myarc/issues)
 
   Include your myArc and OS versions, and leave out private pages.
-- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v2026.11.29.1)
+- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v2026.11.30.2)
 
   Every published build.
 - [Build from source](https://github.com/bitbonsai/myarc/blob/main/browser/README.md)
