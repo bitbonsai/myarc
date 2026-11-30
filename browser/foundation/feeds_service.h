@@ -2,6 +2,7 @@
 #define MYARC_FEEDS_SERVICE_H_
 
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -53,6 +54,9 @@ class FeedsService final : public base::SupportsUserData::Data {
 
   // Unread items of the subscription at `feed_url`, or 0 when there is none.
   uint32_t UnreadCount(std::string_view feed_url) const;
+  // The item IDs the last fetch of `feed_url` found, or null before one.
+  const std::vector<std::string>* LatestItemIds(
+      std::string_view feed_url) const;
   // Records the fetched `body` of a subscribed feed. Not ok when the feed
   // isn't subscribed or doesn't parse.
   foundation::FeedFetchRecord RecordFetch(std::string_view feed_url,
@@ -90,6 +94,8 @@ class FeedsService final : public base::SupportsUserData::Data {
   base::OneShotTimer startup_poll_;
   base::RepeatingTimer poll_timer_;
   base::circular_deque<std::string> poll_queue_;
+  std::map<std::string, std::vector<std::string>, std::less<>>
+      latest_item_ids_;
   std::unique_ptr<network::SimpleURLLoader> loader_;
   base::WeakPtrFactory<FeedsService> weak_factory_{this};
 

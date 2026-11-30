@@ -99,6 +99,9 @@ class FeedTabHelper final : public content::WebContentsObserver,
   void OnFeedsDiscovered(const GURL& page_url, base::Value result);
   // Runs a "myarc-<token>-<command>" fragment the viewer's own buttons sent.
   void RunViewerCommand(content::NavigationHandle& navigation_handle);
+  // Whether the last background fetch of the active feed found a post this
+  // page didn't render.
+  bool HasPostsNotShown() const;
 
   bool keep_in_view_ = false;
   std::optional<GURL> pending_feed_url_;

@@ -1,5 +1,16 @@
 # Development log
 
+## 2026-11-30: Sidebar clicks stay in their window, the command bar closes, read posts leave the feed
+
+- Clicking a Today tab in the sidebar whose page is live in another window of the same Profile used to bring that window forward, so a fresh blank window sent you somewhere else. `ActivateItem` now detaches the page from the other window and inserts it into the window you clicked in. A page in a split stays with its split and its window comes forward as before.
+- The binding lives on the page, so the row keeps its identity through the move. A window left with no tabs closes as Chromium closes any empty window.
+- The command bar that the empty canvas opens now closes once a page shows, such as after a sidebar click (Chromium `e94fcf66ac`).
+- Marking a post read in the feed viewer now fades and collapses its card at once, with or without the unread-only eye, and focus moves to the next card's button. Read posts no longer show the button, so one click always clears a card. Turning the eye to show all posts brings those cards back. When the eye or the text filter changes more than 6 cards, the list fades out, changes and fades back in instead of closing every card's height at once, and the scrollbar stays so the column doesn't shift.
+- The unread-only list's empty state shows "All caught up" and "No new posts in this feed." under a glass check mark drawn with WebGL2. It floats while the list is empty, and each click plays the next of three moves: a spin, a pop, a flip. The header's RSS mark and the check now share one glass-tube renderer (`glassScene`). Reduced motion shows the check still, and an SVG check stands in without WebGL2.
+- A Favorite or Pin restored as a live tab that hasn't loaded yet showed the globe, because the saved-icon lookup skipped any row with a live page. It now shows the icon history saved until the page brings its own.
+- A feed tab already open kept the posts it first rendered, so new posts from the background poll showed only as a sidebar badge until a reload. `FeedsService` now keeps the item IDs of each feed's last fetch, and when a feed tab shows again with a post it didn't render, `FeedTabHelper` reloads it.
+- `out/MyarcRelease` `chrome` builds, the `myarc-feeds` tests and check_docs pass. None of these changes was exercised in a live run.
+
 ## 2026-11-30: Arc's full menu for several selected sidebar rows
 
 - With several rows selected, the menu now lists Copy Links, Mute (Unmute when every playing row is muted, off when none plays), Open in Split View for two Today tabs outside a split, Duplicate, Move to (this Profile's Spaces, current one checked), Move to Folder, New Folder with N Items and Archive Tabs. Private windows show Close Tabs and nothing to file or move.

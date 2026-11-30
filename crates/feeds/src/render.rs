@@ -272,7 +272,15 @@ pub fn render_viewer_html(feed: &Feed, raw_source: &str, options: &RenderOptions
             out.push_str("</article>\n</li>\n");
         }
         out.push_str("</ol>\n");
-        out.push_str("<p class=\"empty\" id=\"no-unread\" hidden>No unread posts.</p>\n");
+        out.push_str("<div class=\"empty caught-up\" id=\"no-unread\" hidden>");
+        out.push_str("<button id=\"caught-up-art\" class=\"caught-up-art\" type=\"button\" aria-label=\"Animate the check mark\" title=\"Click to animate\">");
+        out.push_str("<span class=\"caught-up-fallback\" aria-hidden=\"true\">");
+        out.push_str(CAUGHT_UP_ART);
+        out.push_str(
+            "</span><canvas id=\"caught-up-canvas\" aria-hidden=\"true\"></canvas></button>",
+        );
+        out.push_str("<p class=\"caught-up-title\">All caught up</p>");
+        out.push_str("<p class=\"caught-up-note\">No new posts in this feed.</p></div>\n");
     }
     out.push_str("</main>\n");
 
@@ -304,6 +312,10 @@ const CHECK_ICON_SVG: &str = r##"<svg viewBox="0 0 16 16" width="16" height="16"
 const EYE_ICON_SVG: &str = r##"<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8s-2.4 4.5-6.5 4.5S1.5 8 1.5 8z"/><circle cx="8" cy="8" r="2"/><path class="eye-slash" d="M2.8 13.2L13.2 2.8"/></svg>"##;
 
 const SPLIT_ICON_SVG: &str = r##"<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><line x1="10" y1="3.5" x2="10" y2="16.5"/></svg>"##;
+
+/// The check above the empty unread-only list when WebGL2 can't draw the
+/// glass one.
+const CAUGHT_UP_ART: &str = r##"<svg viewBox="0 0 64 64" width="64" height="64" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 33l11 11 25-26"/></svg>"##;
 
 const VIEWER_CSS: &str = r#"
 :root {
@@ -340,6 +352,9 @@ const VIEWER_CSS: &str = r#"
   }
 }
 * { box-sizing: border-box; }
+/* The scrollbar stays, so the column doesn't jump sideways as the list grows
+   and shrinks. */
+html { overflow-y: scroll; }
 body {
   margin: 0;
   background: var(--page);
@@ -818,6 +833,8 @@ h1 {
   color: var(--link-solid);
 }
 .item { position: relative; }
+.item-list { transition: opacity 140ms ease; }
+.item-list.swapping { opacity: 0; }
 .read-toggle { display: none; }
 .shell[data-subscribed="true"] .read-toggle {
   display: inline-flex;
@@ -857,6 +874,10 @@ h1 {
 .shell[data-subscribed="true"] .item[data-read="true"]:not(:hover):not(:focus-within) {
   opacity: 0.55;
 }
+/* A read post has nothing left to mark, so its card shows no button, and the
+   split icon moves into the button's place. */
+.shell[data-subscribed="true"] .item[data-read="true"] .read-toggle { display: none; }
+.shell[data-subscribed="true"] .item[data-read="true"] .item-title-row { padding-right: 0; }
 @media (hover: none) {
   .shell[data-subscribed="true"] .read-toggle { opacity: 1; }
 }
@@ -969,6 +990,37 @@ h1 {
   word-break: break-word;
 }
 .empty { color: var(--quiet); text-align: center; padding: 48px 0; }
+.caught-up { padding: 64px 0; }
+.caught-up-art {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  margin: 0 auto 12px;
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  background: transparent;
+  color: var(--link-solid);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.caught-up-art:focus-visible {
+  outline: 0.1875rem solid var(--link-solid);
+  outline-offset: 2px;
+}
+.caught-up-art.is-live .caught-up-fallback { display: none; }
+.caught-up-art canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+.caught-up-title { margin: 0; color: var(--text); font-size: 17px; font-weight: 600; }
+.caught-up-note { margin: 4px 0 0; }
 @media (prefers-reduced-motion: reduce) {
   .shell, .empty:not([hidden]) { animation: none; }
   .btn, .item, .split-hint, .read-toggle, .unread-toggle { transition: none; }
@@ -1009,11 +1061,23 @@ for (const toggle of document.querySelectorAll('.read-toggle')) {
   toggle.addEventListener('click', (event) => {
     event.stopPropagation()
     const card = toggle.closest('.item')
-    const read = card.dataset.read !== 'true'
-    showRead(card, read)
-    if (card.dataset.id) tellBrowser((read ? 'read:' : 'unread:') + encodeURIComponent(card.dataset.id))
+    // Only unread posts show the button. One click marks the post read and
+    // clears its card from the list, as an inbox does. Focus moves to the
+    // next card's button so the keyboard keeps its place.
+    if (card.dataset.read === 'true') return
+    showRead(card, true)
+    if (card.dataset.id) tellBrowser('read:' + encodeURIComponent(card.dataset.id))
     const title = card.querySelector('h2')
-    if (readStatus) readStatus.textContent = (read ? 'Marked as read: ' : 'Marked as unread: ') + (title ? title.textContent : '')
+    if (readStatus) readStatus.textContent = 'Marked as read: ' + (title ? title.textContent : '')
+    if (card !== openCard) {
+      card._dismissed = true
+      const rows = filterRows.filter((row) => !row.hidden && !row.classList.contains('leaving'))
+      const at = rows.indexOf(card)
+      const next = rows[at + 1] || rows[at - 1]
+      const nextToggle = next && next.querySelector('.read-toggle')
+      if (nextToggle) nextToggle.focus()
+      applyFilters()
+    }
   })
 }
 
@@ -1097,17 +1161,42 @@ const setRowHidden = (row, hide, animate) => {
   row._end = onEnd
   row.addEventListener('transitionend', onEnd)
 }
+// When many cards change at once, closing each one's height redoes the page
+// layout every frame and stutters. The list fades out, changes and fades back
+// in instead; a few cards still close one by one.
+const itemList = document.querySelector('.item-list')
+// The empty state's check, once mounted at the end of the script.
+let caughtUp = null
+const FEW_CHANGES = 6
+let swapTimer = 0
 const applyFilters = (animate = true) => {
   const q = filterInput ? filterInput.value.trim().toLowerCase() : ''
   const unreadOnly = shell.dataset.subscribed === 'true' && shell.dataset.unreadOnly === 'true'
-  let shown = 0
-  for (const row of filterRows) {
-    const hiddenAsRead = unreadOnly && row.dataset.read === 'true' && row !== openCard
-    const match = (!q || row.textContent.toLowerCase().includes(q)) && !hiddenAsRead
-    setRowHidden(row, !match, animate)
-    if (match) shown++
+  const wanted = filterRows.map((row) => {
+    const hiddenAsRead = (unreadOnly || row._dismissed) && row.dataset.read === 'true' && row !== openCard
+    return (!q || row.textContent.toLowerCase().includes(q)) && !hiddenAsRead
+  })
+  const changes = filterRows.filter((row, i) =>
+    wanted[i] === (row.hidden || row.classList.contains('leaving'))).length
+  if (animate && itemList && !reduceMotion.matches && changes > FEW_CHANGES) {
+    clearTimeout(swapTimer)
+    itemList.classList.add('swapping')
+    swapTimer = setTimeout(() => {
+      applyFilters(false)
+      requestAnimationFrame(() => itemList.classList.remove('swapping'))
+    }, 140)
+    return
   }
-  if (noUnread) noUnread.hidden = !(unreadOnly && shown === 0)
+  let shown = 0
+  filterRows.forEach((row, i) => {
+    setRowHidden(row, !wanted[i], animate)
+    if (wanted[i]) shown++
+  })
+  if (noUnread) {
+    const empty = unreadOnly && shown === 0
+    if (empty && noUnread.hidden && caughtUp) caughtUp.start()
+    noUnread.hidden = !empty
+  }
 }
 if (filterInput) filterInput.addEventListener('input', () => applyFilters())
 // The list comes back into view: the browser says its tab shows again after
@@ -1130,6 +1219,8 @@ if (unreadToggle) {
   unreadToggle.addEventListener('click', () => {
     const next = shell.dataset.unreadOnly !== 'true'
     shell.dataset.unreadOnly = String(next)
+    // Showing all posts brings back the ones just marked read.
+    if (!next) for (const row of filterRows) row._dismissed = false
     unreadToggle.setAttribute('aria-pressed', String(next))
     unreadToggle.title = next ? 'Showing unread posts only' : 'Showing all posts'
     tellBrowser('only-unread:' + (next ? '1' : '0'))
@@ -1239,100 +1330,103 @@ if (copyUrl) {
   })
 }
 
-const mountRssLogo = (button, canvas) => {
+// Glass tubes and spheres drawn with WebGL2, shared by the header's RSS mark
+// and the caught-up check. A part draws only up to `reveal` along its length.
+const vAdd = (a, b, s = 1) => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s]
+const vSub = (a, b) => vAdd(a, b, -1)
+const vNorm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l] }
+const vCross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+const brandPal = [[1, .40, .70], [.90, .36, .86], [.70, .36, .98], [.46, .40, 1], [.28, .52, 1], [.12, .72, 1], [.35, .84, .98], [.75, .90, 1]]
+
+const glassTube = (pts, a, b, closed, scales, face, pal, kind, tmin = 0, tmax = 1) => {
+  const rings = [], n = pts.length
+  const frame = (i) => {
+    const p0 = pts[closed ? (i + n - 1) % n : Math.max(0, i - 1)]
+    const p1 = pts[closed ? (i + 1) % n : Math.min(n - 1, i + 1)]
+    const t = vNorm(vSub(p1, p0)), B = vNorm(vCross(t, face)), N = vCross(B, t)
+    return {
+      t, B, N, c: pts[i],
+      a: a * (scales?.[i]?.[0] ?? 1),
+      b: b * (scales?.[i]?.[1] ?? 1),
+      s: 1, k: 0,
+      u: tmin + (tmax - tmin) * (i / Math.max(1, n - 1)),
+    }
+  }
+  const cap = (i, sign, u) => Array.from({ length: 10 }, (_, j) => {
+    const f = frame(i), q = (j + 1) * Math.PI / 20
+    return { ...f, u, c: vAdd(f.c, f.t, sign * f.a * Math.sin(q)), s: Math.cos(q), k: sign * Math.sin(q) }
+  })
+  if (!closed) rings.push(...cap(0, -1, tmin).reverse())
+  for (let i = 0; i < n + (closed ? 1 : 0); i++) rings.push(frame(i % n))
+  if (!closed) rings.push(...cap(n - 1, 1, tmax))
+  const v = [], idx = []
+  rings.forEach((r, i) => {
+    for (let j = 0; j <= 36; j++) {
+      const q = j * Math.PI / 18, cs = Math.cos(q), sn = Math.sin(q)
+      const p = vAdd(vAdd(r.c, r.N, r.a * cs * r.s), r.B, r.b * sn * r.s)
+      const nr = vNorm(vAdd(vNorm(vAdd(r.N.map((x) => x * r.b * cs), r.B, r.a * sn)).map((x) => x * Math.sqrt(1 - r.k * r.k)), r.t, r.k))
+      v.push(...p, ...nr, r.u)
+      if (i < rings.length - 1 && j < 36) {
+        const k = i * 37 + j
+        idx.push(k, k + 1, k + 37, k + 37, k + 1, k + 38)
+      }
+    }
+  })
+  return { v, idx, pal, kind }
+}
+
+const glassSphere = (c, r, pal, kind, t = .05) => {
+  const v = [], idx = []
+  for (let i = 0; i <= 28; i++) for (let j = 0; j <= 40; j++) {
+    const a = i * Math.PI / 28, b = j * Math.PI / 20
+    const n = [Math.sin(a) * Math.cos(b), Math.cos(a), Math.sin(a) * Math.sin(b)]
+    v.push(...vAdd(c, n, r), ...n, t)
+    if (i < 28 && j < 40) {
+      const k = i * 41 + j
+      idx.push(k, k + 1, k + 41, k + 41, k + 1, k + 42)
+    }
+  }
+  return { v, idx, pal, kind }
+}
+
+const arcPoints = (radius, start, end, cx, cy, z, segments = 72) =>
+  Array.from({ length: segments + 1 }, (_, i) => {
+    const t = start + (end - start) * (i / segments)
+    return [cx + radius * Math.cos(t), cy + radius * Math.sin(t), z]
+  })
+
+const GLASS_VS = '#version 300 es\n' +
+  'in vec3 p,n;in float u;uniform mat3 rot;uniform float scale;out vec3 P,N,O;out float U;' +
+  'void main(){O=p;U=u;P=rot*(p*scale);N=rot*n;float d=5.-P.z;gl_Position=vec4(P.xy*2.85,(d-3.)/6.*d,d);}'
+const GLASS_FS = '#version 300 es\nprecision highp float;\n' +
+  'in vec3 P,N,O;in float U;uniform vec3 pal[8];uniform float kind;uniform float alphaMul;uniform float reveal;out vec4 outColor;' +
+  'vec3 palSample(float t){t=clamp(t,0.,1.)*7.;int i=int(min(floor(t),6.));return mix(pal[i],pal[i+1],smoothstep(0.,1.,t-float(i)));}' +
+  'void main(){' +
+  '  if(U>reveal)discard;' +
+  '  vec3 base=palSample(U);' +
+  '  vec3 n=normalize(N),v=normalize(vec3(0,0,5)-P),L=normalize(vec3(-.45,.8,.65));' +
+  '  float nv=max(dot(n,v),0.),d=dot(n,L)*.5+.5,fr=pow(1.-nv,2.2);' +
+  '  vec3 col=base*(.56+.58*d*d);' +
+  '  col=mix(col,base*base*1.1,(1.-d)*.35);' +
+  '  col=mix(col,mix(base,vec3(1),.74),fr*.64);' +
+  '  col+=pow(max(dot(n,normalize(L+v)),0.),28.)*.16;' +
+  '  if(kind>.5){' +
+  '    float edge=pow(1.-abs(dot(n,v)),2.4);' +
+  '    float spec=pow(max(dot(n,normalize(L+v)),0.),56.);' +
+  '    vec3 glass=mix(base,vec3(.98,.985,1.),.34+edge*.22);' +
+  '    outColor=vec4(glass+spec*.35, clamp(alphaMul*(.20+edge*.42+spec*.24),0.,.96));' +
+  '  } else {' +
+  '    outColor=vec4(col,1.);' +
+  '  }' +
+  '}'
+
+
+const glassScene = (canvas, objects) => {
   const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, preserveDrawingBuffer: true })
   if (!gl) return null
 
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches
-  const add = (a, b, s = 1) => [a[0] + b[0] * s, a[1] + b[1] * s, a[2] + b[2] * s]
-  const sub = (a, b) => add(a, b, -1)
-  const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l] }
-  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
-  const brandPal = [[1, .40, .70], [.90, .36, .86], [.70, .36, .98], [.46, .40, 1], [.28, .52, 1], [.12, .72, 1], [.35, .84, .98], [.75, .90, 1]]
-
-  const tube = (pts, a, b, closed, scales, face, pal, kind, tmin = 0, tmax = 1) => {
-    const rings = [], n = pts.length
-    const frame = (i) => {
-      const p0 = pts[closed ? (i + n - 1) % n : Math.max(0, i - 1)]
-      const p1 = pts[closed ? (i + 1) % n : Math.min(n - 1, i + 1)]
-      const t = norm(sub(p1, p0)), B = norm(cross(t, face)), N = cross(B, t)
-      return {
-        t, B, N, c: pts[i],
-        a: a * (scales?.[i]?.[0] ?? 1),
-        b: b * (scales?.[i]?.[1] ?? 1),
-        s: 1, k: 0,
-        u: tmin + (tmax - tmin) * (i / Math.max(1, n - 1)),
-      }
-    }
-    const cap = (i, sign, u) => Array.from({ length: 10 }, (_, j) => {
-      const f = frame(i), q = (j + 1) * Math.PI / 20
-      return { ...f, u, c: add(f.c, f.t, sign * f.a * Math.sin(q)), s: Math.cos(q), k: sign * Math.sin(q) }
-    })
-    if (!closed) rings.push(...cap(0, -1, tmin).reverse())
-    for (let i = 0; i < n + (closed ? 1 : 0); i++) rings.push(frame(i % n))
-    if (!closed) rings.push(...cap(n - 1, 1, tmax))
-    const v = [], idx = []
-    rings.forEach((r, i) => {
-      for (let j = 0; j <= 36; j++) {
-        const q = j * Math.PI / 18, cs = Math.cos(q), sn = Math.sin(q)
-        const p = add(add(r.c, r.N, r.a * cs * r.s), r.B, r.b * sn * r.s)
-        const nr = norm(add(norm(add(r.N.map((x) => x * r.b * cs), r.B, r.a * sn)).map((x) => x * Math.sqrt(1 - r.k * r.k)), r.t, r.k))
-        v.push(...p, ...nr, r.u)
-        if (i < rings.length - 1 && j < 36) {
-          const k = i * 37 + j
-          idx.push(k, k + 1, k + 37, k + 37, k + 1, k + 38)
-        }
-      }
-    })
-    return { v, idx, pal, kind }
-  }
-
-  const sphere = (c, r, pal, kind, t = .05) => {
-    const v = [], idx = []
-    for (let i = 0; i <= 28; i++) for (let j = 0; j <= 40; j++) {
-      const a = i * Math.PI / 28, b = j * Math.PI / 20
-      const n = [Math.sin(a) * Math.cos(b), Math.cos(a), Math.sin(a) * Math.sin(b)]
-      v.push(...add(c, n, r), ...n, t)
-      if (i < 28 && j < 40) {
-        const k = i * 41 + j
-        idx.push(k, k + 1, k + 41, k + 41, k + 1, k + 42)
-      }
-    }
-    return { v, idx, pal, kind }
-  }
-
-  const arcPoints = (radius, start, end, cx, cy, z, segments = 72) =>
-    Array.from({ length: segments + 1 }, (_, i) => {
-      const t = start + (end - start) * (i / segments)
-      return [cx + radius * Math.cos(t), cy + radius * Math.sin(t), z]
-    })
-
-  const VS = '#version 300 es\n' +
-    'in vec3 p,n;in float u;uniform mat3 rot;uniform float scale;out vec3 P,N,O;out float U;' +
-    'void main(){O=p;U=u;P=rot*(p*scale);N=rot*n;float d=5.-P.z;gl_Position=vec4(P.xy*2.85,(d-3.)/6.*d,d);}'
-  const FS = '#version 300 es\nprecision highp float;\n' +
-    'in vec3 P,N,O;in float U;uniform vec3 pal[8];uniform float kind;uniform float alphaMul;out vec4 outColor;' +
-    'vec3 palSample(float t){t=clamp(t,0.,1.)*7.;int i=int(min(floor(t),6.));return mix(pal[i],pal[i+1],smoothstep(0.,1.,t-float(i)));}' +
-    'void main(){' +
-    '  vec3 base=palSample(U);' +
-    '  vec3 n=normalize(N),v=normalize(vec3(0,0,5)-P),L=normalize(vec3(-.45,.8,.65));' +
-    '  float nv=max(dot(n,v),0.),d=dot(n,L)*.5+.5,fr=pow(1.-nv,2.2);' +
-    '  vec3 col=base*(.56+.58*d*d);' +
-    '  col=mix(col,base*base*1.1,(1.-d)*.35);' +
-    '  col=mix(col,mix(base,vec3(1),.74),fr*.64);' +
-    '  col+=pow(max(dot(n,normalize(L+v)),0.),28.)*.16;' +
-    '  if(kind>.5){' +
-    '    float edge=pow(1.-abs(dot(n,v)),2.4);' +
-    '    float spec=pow(max(dot(n,normalize(L+v)),0.),56.);' +
-    '    vec3 glass=mix(base,vec3(.98,.985,1.),.34+edge*.22);' +
-    '    outColor=vec4(glass+spec*.35, clamp(alphaMul*(.20+edge*.42+spec*.24),0.,.96));' +
-    '  } else {' +
-    '    outColor=vec4(col,1.);' +
-    '  }' +
-    '}'
-
   const program = gl.createProgram()
-  for (const [type, src] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]]) {
+  for (const [type, src] of [[gl.VERTEX_SHADER, GLASS_VS], [gl.FRAGMENT_SHADER, GLASS_FS]]) {
     const s = gl.createShader(type)
     gl.shaderSource(s, src)
     gl.compileShader(s)
@@ -1342,16 +1436,6 @@ const mountRssLogo = (button, canvas) => {
   gl.linkProgram(program)
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null
   gl.useProgram(program)
-
-  const center = [-.55, -.58, 0]
-  const innerPts = arcPoints(.76, 0, Math.PI / 2, center[0], center[1], 0, 64)
-  const outerPts = arcPoints(1.42, 0, Math.PI / 2, center[0], center[1], 0, 72)
-
-  const objects = [
-    sphere(center, .24, brandPal, 1, .02),
-    tube(innerPts, .18, .18, false, null, [0, 0, 1], brandPal, 1, .12, .55),
-    tube(outerPts, .20, .20, false, null, [0, 0, 1], brandPal, 1, .36, 1.0),
-  ]
 
   const meshes = objects.map((m) => {
     const vao = gl.createVertexArray()
@@ -1373,12 +1457,10 @@ const mountRssLogo = (button, canvas) => {
   const up = gl.getUniformLocation(program, 'pal[0]')
   const uk = gl.getUniformLocation(program, 'kind')
   const ua = gl.getUniformLocation(program, 'alphaMul')
+  const ur = gl.getUniformLocation(program, 'reveal')
   const palData = new Float32Array(brandPal.flat())
 
-  const restX = 0, restY = 0, alpha = .90
-  let curX = restX, curY = restY, curScale = 1, raf = 0, anim = null, mode = 0
-
-  const render = () => {
+  const render = ({ x = 0, y = 0, scale = 1, reveal = 2 } = {}) => {
     const dpr = Math.min((devicePixelRatio || 1) * 2, 4)
     const size = Math.round(canvas.clientWidth * dpr)
     if (!size) return
@@ -1387,12 +1469,13 @@ const mountRssLogo = (button, canvas) => {
     gl.clearColor(0, 0, 0, 0)
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     gl.enable(gl.DEPTH_TEST)
-    const c = Math.cos(curY), s = Math.sin(curY), a = Math.cos(curX), b = Math.sin(curX)
+    const c = Math.cos(y), s = Math.sin(y), a = Math.cos(x), b = Math.sin(x)
     gl.useProgram(program)
     gl.uniformMatrix3fv(ux, false, [c, b * s, -a * s, 0, a, b, s, -b * c, a * c])
-    gl.uniform1f(us, curScale)
+    gl.uniform1f(us, scale)
     gl.uniform3fv(up, palData)
-    gl.uniform1f(ua, alpha)
+    gl.uniform1f(ua, .90)
+    gl.uniform1f(ur, reveal)
     gl.enable(gl.BLEND)
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
     gl.depthMask(false)
@@ -1409,6 +1492,22 @@ const mountRssLogo = (button, canvas) => {
     gl.depthMask(true)
   }
 
+  return render
+}
+
+const mountRssLogo = (button, canvas) => {
+  const center = [-.55, -.58, 0]
+  const render = glassScene(canvas, [
+    glassSphere(center, .24, brandPal, 1, .02),
+    glassTube(arcPoints(.76, 0, Math.PI / 2, center[0], center[1], 0, 64), .18, .18, false, null, [0, 0, 1], brandPal, 1, .12, .55),
+    glassTube(arcPoints(1.42, 0, Math.PI / 2, center[0], center[1], 0, 72), .20, .20, false, null, [0, 0, 1], brandPal, 1, .36, 1.0),
+  ])
+  if (!render) return null
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const pose = { x: 0, y: 0, scale: 1 }
+  let raf = 0, anim = null, mode = 0
+  const draw = () => render(pose)
+
   const easeOutBack = (t) => 1 + 2.1 * Math.pow(t - 1, 3) + 1.1 * Math.pow(t - 1, 2)
   const easeInOut = (t) => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
 
@@ -1417,23 +1516,23 @@ const mountRssLogo = (button, canvas) => {
     if (!anim) return
     const p = Math.min((now - anim.t0) / anim.dur, 1)
     if (anim.kind === 0) {
-      curY = restY + Math.PI * 2 * easeOutBack(p)
-      curX = restX + .28 * Math.sin(Math.PI * p)
-      curScale = 1 + .08 * Math.sin(Math.PI * p)
+      pose.y = Math.PI * 2 * easeOutBack(p)
+      pose.x = .28 * Math.sin(Math.PI * p)
+      pose.scale = 1 + .08 * Math.sin(Math.PI * p)
     } else {
-      curY = restY - Math.PI * 2 * easeInOut(p)
-      curX = restX + Math.PI * 2 * easeInOut(p) * .25 * Math.sin(Math.PI * p)
-      curScale = 1 + .12 * Math.sin(Math.PI * 2 * p) * (1 - p)
+      pose.y = -Math.PI * 2 * easeInOut(p)
+      pose.x = Math.PI * 2 * easeInOut(p) * .25 * Math.sin(Math.PI * p)
+      pose.scale = 1 + .12 * Math.sin(Math.PI * 2 * p) * (1 - p)
     }
-    render()
+    draw()
     if (p < 1) {
       raf = requestAnimationFrame(tick)
     } else {
       anim = null
-      curX = restX
-      curY = restY
-      curScale = 1
-      render()
+      pose.x = 0
+      pose.y = 0
+      pose.scale = 1
+      draw()
     }
   }
 
@@ -1444,9 +1543,109 @@ const mountRssLogo = (button, canvas) => {
   }
 
   button.addEventListener('click', play)
-  new ResizeObserver(render).observe(canvas)
-  render()
+  new ResizeObserver(draw).observe(canvas)
+  draw()
   return { play }
+}
+
+// The check as one tube: a short stroke down, a rounded corner, a long stroke
+// up, sampled evenly so it draws at an even speed.
+const checkPoints = () => {
+  const a = [-.95, .02], c = [-.32, -.62], b = [1.02, .78], r = .34
+  const lerp = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]
+  const p1 = lerp(c, a, r / Math.hypot(a[0] - c[0], a[1] - c[1]))
+  const p2 = lerp(c, b, r / Math.hypot(b[0] - c[0], b[1] - c[1]))
+  const pts = []
+  const push = (p) => pts.push([(p[0] - .035) * 1.2, (p[1] - .08) * 1.2, 0])
+  const line = (p, q) => {
+    const n = Math.max(1, Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) / .03))
+    for (let i = 0; i < n; i++) push(lerp(p, q, i / n))
+  }
+  line(a, p1)
+  for (let i = 0; i < 16; i++) {
+    const t = i / 16
+    push(lerp(lerp(p1, c, t), lerp(c, p2, t), t))
+  }
+  line(p2, b)
+  push(b)
+  return pts
+}
+
+// The caught-up check floats while the empty list shows. Each click plays the
+// next of three moves: a spin, a pop, a flip.
+const mountCaughtUp = (button, canvas) => {
+  const render = glassScene(canvas, [
+    glassTube(checkPoints(), .2, .2, false, null, [0, 0, 1], brandPal, 1, 0, 1),
+  ])
+  if (!render) return null
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const pose = { x: 0, y: 0, scale: 1, reveal: 2 }
+  const easeOut = (t) => 1 - Math.pow(1 - t, 3)
+  const easeOutBack = (t) => 1 + 2.1 * Math.pow(t - 1, 3) + 1.1 * Math.pow(t - 1, 2)
+  let raf = 0, anim = null, mode = 0, floatFrom = 0
+
+  const tick = (now) => {
+    raf = 0
+    // Stop while the empty state is hidden; start() wakes it again.
+    if (!canvas.clientWidth) return
+    const f = (now - floatFrom) / 1000
+    // A small tilt and a slow bob.
+    pose.x = .06 * Math.sin(f * 1.3)
+    pose.y = .12 * Math.sin(f * .9)
+    pose.scale = 1
+    canvas.style.transform = `translateY(${(-4 * Math.sin(f * 1.6)).toFixed(2)}px)`
+    pose.reveal = 2
+    if (anim) {
+      const p = Math.min((now - anim.t0) / anim.dur, 1)
+      if (anim.kind === 'pop') {
+        pose.scale = 1 + .18 * Math.sin(Math.PI * p) * (1 - p * .4)
+        pose.x += .25 * Math.sin(Math.PI * 2 * p) * (1 - p)
+      } else if (anim.kind === 'spin') {
+        pose.y += Math.PI * 2 * easeOutBack(p)
+      } else {
+        pose.x += Math.PI * 2 * easeOut(p)
+        pose.scale = 1 + .2 * Math.sin(Math.PI * p)
+      }
+      if (p >= 1) anim = null
+    }
+    render(pose)
+    raf = requestAnimationFrame(tick)
+  }
+
+  const run = (kind, dur) => {
+    if (still) {
+      render(pose)
+      return
+    }
+    anim = { kind, t0: performance.now(), dur }
+    if (!raf) raf = requestAnimationFrame(tick)
+  }
+  const start = () => {
+    floatFrom = performance.now()
+    if (still) {
+      render(pose)
+      return
+    }
+    if (!raf) raf = requestAnimationFrame(tick)
+  }
+  const moves = [['spin', 1000], ['pop', 700], ['flip', 900]]
+  button.addEventListener('click', () => run(...moves[mode++ % moves.length]))
+  new ResizeObserver(() => render(pose)).observe(canvas)
+  return { start }
+}
+
+const caughtUpBtn = document.getElementById('caught-up-art')
+const caughtUpCanvas = document.getElementById('caught-up-canvas')
+if (caughtUpBtn && caughtUpCanvas) {
+  try {
+    caughtUp = mountCaughtUp(caughtUpBtn, caughtUpCanvas)
+    if (caughtUp) {
+      caughtUpBtn.classList.add('is-live')
+      if (noUnread && !noUnread.hidden) caughtUp.start()
+    }
+  } catch {
+    // Keep the SVG check when WebGL2 is unavailable.
+  }
 }
 
 const logoBtn = document.getElementById('rss-logo')
