@@ -264,6 +264,20 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   foundation::MutationResult DuplicateItem(uint64_t item);
   // Moves a Today tab or Pin into `space` of the same Profile.
   foundation::MutationResult MoveItemToSpace(uint64_t item, uint64_t space);
+  // Arc's multi-selection menu. New Folder with Items files `items` into a
+  // new open folder of the current Space; `id` is the folder. Move to Folder
+  // files them into `folder`. Both pin Today tabs at the page they show, or
+  // the one a dormant tab remembers. Move to moves them into `space` of the
+  // same Profile. Each is one step: an error changes nothing.
+  foundation::MutationResult NewFolderWithItems(
+      std::string_view name,
+      const std::vector<uint64_t>& items);
+  foundation::MutationResult MoveItemsToFolder(
+      uint64_t folder,
+      const std::vector<uint64_t>& items);
+  foundation::MutationResult MoveItemsToSpace(
+      uint64_t space,
+      const std::vector<uint64_t>& items);
   // A sidebar drag's drop in this window's Space; see WorkspaceService. A
   // live Today tab pins the page it shows now.
   foundation::MutationResult DropItem(uint64_t item,
@@ -357,6 +371,12 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   foundation::MutationResult OpenDormantPage(
       const foundation::ItemRecord& row,
       content::WebContents** page);
+  // For filing `items` into a folder: each Today tab's live page URL, or the
+  // one a dormant tab remembers; empty for Pins.
+  std::vector<std::string> FolderPageUrls(
+      const std::vector<uint64_t>& items) const;
+  // Saves the titles of the live pages among `items` once they are Pins.
+  void SaveFiledTitles(const std::vector<uint64_t>& items);
   foundation::MutationResult Save(uint64_t item,
                                   foundation::PlacementKind kind);
   foundation::MutationResult Open(const GURL& url,

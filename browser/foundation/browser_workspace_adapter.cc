@@ -3028,6 +3028,72 @@ foundation::MutationResult BrowserWorkspaceAdapter::RenameItem(
     std::string_view name) {
   return Remember(ready() ? service_->RenameItem(item, name) : Fail(error()));
 }
+std::vector<std::string> BrowserWorkspaceAdapter::FolderPageUrls(
+    const std::vector<uint64_t>& items) const {
+  auto state = service_->ExportSnapshot();
+  std::vector<std::string> urls;
+  urls.reserve(items.size());
+  for (const uint64_t item : items) {
+    const auto* row = state ? FindItem(*state, item) : nullptr;
+    auto* page = tabs_ ? LocalPage(*tabs_, item) : nullptr;
+    if (!row || row->placement != foundation::PlacementKind::Temporary) {
+      urls.emplace_back();
+    } else if (page) {
+      urls.push_back(page->GetLastCommittedURL().spec());
+    } else if (row->has_url) {
+      urls.emplace_back(row->canonical_url);
+    } else {
+      urls.emplace_back();
+    }
+  }
+  return urls;
+}
+
+void BrowserWorkspaceAdapter::SaveFiledTitles(
+    const std::vector<uint64_t>& items) {
+  // A page pinned after it loaded has no later DidStopLoading.
+  for (const uint64_t item : items) {
+    if (auto* page = tabs_ ? LocalPage(*tabs_, item) : nullptr) {
+      SaveTitle(*profile_, *page, item);
+    }
+  }
+}
+
+foundation::MutationResult BrowserWorkspaceAdapter::NewFolderWithItems(
+    std::string_view name,
+    const std::vector<uint64_t>& items) {
+  if (!ready())
+    return Fail(error());
+  const auto sidebar = Sidebar();
+  if (!sidebar.ok)
+    return Fail("Workspace window is not ready.");
+  auto result = service_->NewFolderWithItems(sidebar.current_space.id, name,
+                                             items, FolderPageUrls(items));
+  if (result.ok)
+    SaveFiledTitles(items);
+  return Remember(std::move(result));
+}
+
+foundation::MutationResult BrowserWorkspaceAdapter::MoveItemsToFolder(
+    uint64_t folder,
+    const std::vector<uint64_t>& items) {
+  if (!ready())
+    return Fail(error());
+  auto result =
+      service_->MoveItemsToFolder(folder, items, FolderPageUrls(items));
+  if (result.ok)
+    SaveFiledTitles(items);
+  return Remember(std::move(result));
+}
+
+foundation::MutationResult BrowserWorkspaceAdapter::MoveItemsToSpace(
+    uint64_t space,
+    const std::vector<uint64_t>& items) {
+  if (!ready())
+    return Fail(error());
+  return Remember(service_->MoveItemsToSpace(space, items));
+}
+
 foundation::MutationResult BrowserWorkspaceAdapter::DropItem(
     uint64_t item,
     foundation::DropTargetKind target,

@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-11-30: Arc's full menu for several selected sidebar rows
+
+- With several rows selected, the menu now lists Copy Links, Mute (Unmute when every playing row is muted, off when none plays), Open in Split View for two Today tabs outside a split, Duplicate, Move to (this Profile's Spaces, current one checked), Move to Folder, New Folder with N Items and Archive Tabs. Private windows show Close Tabs and nothing to file or move.
+- Move to, Move to Folder and New Folder with N Items call the atomic `move_items_to_space`, `move_items_to_folder` and `new_folder_with_items` through `bridge.rs`, `WorkspaceService` and `BrowserWorkspaceAdapter`, which pins each Today tab at its live page or the one a dormant tab remembers. The new folder opens and asks for its name, as New Folder does (Chromium `0d5dc1ac89`). Arc's New Space… in Move to is left out, since nothing yet moves rows into a Space created from the panel.
+- `out/MyarcRelease` `chrome` builds and every gate passes. The menu was not exercised in a live run.
+
 ## 2026-11-30: Styled installer DMG
 
 - `tools/make_dmg.sh` now builds the release DMG: a 660 by 420 window on the welcome window's midnight with its blue, violet and pink fields toned down, the ivory wordmark, an arc from myArc to Applications and the caption "Drag myArc to Applications". `tools/make_dmg_background.py` renders `tools/dmg/background.png` and `@2x`, which `tiffutil` joins into `.background/bg.tiff`. `tools/package_release.sh` calls it before signing and notarizing the DMG.
