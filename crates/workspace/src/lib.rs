@@ -42,7 +42,8 @@ pub mod store;
 
 pub use drag::DropTarget;
 pub use folder::{
-    Folder, FolderDeletion, FolderId, MAX_FOLDER_DEPTH, MAX_FOLDER_NAME_BYTES, MAX_FOLDERS,
+    Folder, FolderDeletion, FolderId, ItemPage, MAX_FOLDER_DEPTH, MAX_FOLDER_NAME_BYTES,
+    MAX_FOLDERS,
 };
 pub use split::{MAX_SPLITS, Split};
 
@@ -143,6 +144,8 @@ pub enum WorkspaceError {
     /// Only the window's Pins and Today tabs can be dragged.
     NotDraggable(ItemId),
     DuplicateLiveItem(ItemId),
+    /// The same item appears more than once in one request.
+    DuplicateItem(ItemId),
     ItemNotVisible(ItemId),
     /// Split View holds Today tabs only.
     SplitNeedsTemporary(ItemId),
@@ -192,6 +195,7 @@ impl fmt::Display for WorkspaceError {
             Self::NotPinned(id) => write!(formatter, "Item {id} is not a Space Pin; pin it before putting it in a folder"),
             Self::NotDraggable(id) => write!(formatter, "Item {id} is not a Pin or Today tab of this window's Space"),
             Self::DuplicateLiveItem(id) => write!(formatter, "Live item {id} is listed more than once"),
+            Self::DuplicateItem(id) => write!(formatter, "Item {id} is listed more than once"),
             Self::ItemNotVisible(id) => write!(formatter, "Item {id} does not belong to this window's selected Space or Profile"),
             Self::SplitNeedsTemporary(id) => write!(formatter, "Item {id} is pinned or a Favorite; Split View holds Today tabs, or a subscribed feed beside one"),
             Self::SplitAcrossSpaces(id) => write!(formatter, "Item {id} belongs to another Space or Profile; a split holds tabs of one Space"),
@@ -982,6 +986,90 @@ impl Workspace {
         }
         self.prune_folders();
         self.clear_hidden_selections();
+        Ok(())
+    }
+
+    /// Moves several items to `target_space_id` in one atomic step, as Arc's
+    /// multi-selection Move to does. Each must be a Today tab or a Pin whose
+    /// Space shares the target's Profile; Favorites belong to the Profile and
+    /// stay. Moved items keep the order given, arrive after the target Space's
+    /// other tabs of their kind, and leave their folders and splits as a single
+    /// move does. Items already in the target Space stay where they are. Every
+    /// item is checked first, and an error leaves the workspace as it was.
+    pub fn move_items_to_space(
+        &mut self,
+        target_space_id: SpaceId,
+        item_ids: &[ItemId],
+    ) -> Result<(), WorkspaceError> {
+        let saved = self.state.clone();
+        match self.apply_move_items_to_space(target_space_id, item_ids) {
+            Ok(()) => Ok(()),
+            Err(error) => {
+                self.state = saved;
+                Err(error)
+            }
+        }
+    }
+
+    fn apply_move_items_to_space(
+        &mut self,
+        target_space_id: SpaceId,
+        item_ids: &[ItemId],
+    ) -> Result<(), WorkspaceError> {
+        let profile_id = self.space(target_space_id)?.profile_id;
+        let mut seen = BTreeSet::new();
+        for &item_id in item_ids {
+            if !seen.insert(item_id) {
+                return Err(WorkspaceError::DuplicateItem(item_id));
+            }
+            let owner = match self.item(item_id)?.placement {
+                Placement::Temporary { space_id } | Placement::Pin { space_id } => space_id,
+                Placement::Favorite { .. } => {
+                    return Err(WorkspaceError::ItemNotVisible(item_id));
+                }
+            };
+            if self.space(owner)?.profile_id != profile_id {
+                return Err(WorkspaceError::ItemNotVisible(item_id));
+            }
+        }
+        let mut moved = Vec::with_capacity(item_ids.len());
+        for &item_id in item_ids {
+            let placement = match self.item(item_id)?.placement {
+                Placement::Temporary { space_id } if space_id != target_space_id => {
+                    Placement::Temporary {
+                        space_id: target_space_id,
+                    }
+                }
+                Placement::Pin { space_id } if space_id != target_space_id => Placement::Pin {
+                    space_id: target_space_id,
+                },
+                // Already in the target Space: leave it where it is.
+                _ => continue,
+            };
+            self.set_placement(item_id, placement, None)?;
+            moved.push(item_id);
+        }
+        for item_id in moved {
+            self.append_to_section(item_id)?;
+        }
+        Ok(())
+    }
+
+    /// Puts `item_id` after the last item of its placement, so a moved row
+    /// lands at the end of its Space's section. Other rows keep their order.
+    fn append_to_section(&mut self, item_id: ItemId) -> Result<(), WorkspaceError> {
+        let placement = self.item(item_id)?.placement;
+        let items = &mut self.state.items;
+        let from = items
+            .iter()
+            .position(|item| item.id == item_id)
+            .ok_or(WorkspaceError::UnknownItem(item_id))?;
+        let item = items.remove(from);
+        let to = items
+            .iter()
+            .rposition(|each| each.placement == placement)
+            .map_or(items.len(), |at| at + 1);
+        items.insert(to, item);
         Ok(())
     }
 
