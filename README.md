@@ -8,6 +8,10 @@
   <a href="https://myarc.dev/download/"><b>Download beta</b></a> · <a href="https://myarc.dev">Website</a> · <a href="https://myarc.dev/blog/">Blog</a>
 </p>
 
+<p align="center">
+  <a href="https://app.slirc.org/g/myarc"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fapp.slirc.org%2Fapi%2Fgroups%2Fmyarc%2Fbadge" alt="Chat on Slirc"></a>
+</p>
+
 Arc is being [sunsetted](https://arc.net/). myArc is an open-source browser that brings back the way Arc works: the sidebar, Spaces, pinned tabs and the command bar. It runs on Chromium, needs no account and keeps your workspace on your Mac.
 
 ## Try it
