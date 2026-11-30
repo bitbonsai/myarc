@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-11-30: Rust security audit fixes
+
+- Parsers no longer abort on malformed input: feed dates, JSON Feed, feed-store and Boost snapshots parse `\uXXXX` on bytes, and `consume_balanced_parens` clamps a trailing backslash instead of slicing past the input.
+- Feed HTML stays linear: entity `;` search is bounded to 13 bytes, blocked-tag skips remember there is no `>` left, the 32-tag cap drops opening tags instead of emitting untracked ones, and image `alt` is capped before decoding; JSON Feed gained a 65,536-node budget. Boost CSS now normalizes CR/CRLF to LF before scanning, closing the string-escape bypass.
+- Arc sidebar: Split chains cost a depth level, `parentID` children come from a once-built index, and a per-file budget (50,000 entries, 4,096 roots) stops repeated roots from cloning the same subtree. Control admission reads a per-client revocation generation before approval and rechecks it under the clients lock, so Stop cannot miss a client.
+
 ## 2026-11-29: Agent Space in its own Agent Profile
 
 - Browser control now works only in the Agent Profile, a Chromium Profile in the `Agent Profile` directory with its own cookies, logins, storage and cache. `control_host.cc` creates or loads it on the first request and opens its window ordered out in the user window's group through `BrowserView::OpenMyarcAgentWindow`. Its workspace's untouched default Space becomes the agent Space (`ensure_agent_workspace`), and every other window's footer shows that Space as a standalone bot, with the control dot, after the other Profiles' pill.

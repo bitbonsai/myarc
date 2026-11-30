@@ -708,7 +708,9 @@ impl<'a> SnapshotParser<'a> {
                     b'r' => out.push('\r'),
                     b't' => out.push('\t'),
                     b'u' if self.pos + 4 <= self.b.len() => {
-                        let code = u16::from_str_radix(&self.s[self.pos..self.pos + 4], 16)
+                        let hex = std::str::from_utf8(&self.b[self.pos..self.pos + 4])
+                            .map_err(|_| StoreError::InvalidSnapshot("bad \\u escape"))?;
+                        let code = u16::from_str_radix(hex, 16)
                             .map_err(|_| StoreError::InvalidSnapshot("bad \\u escape"))?;
                         self.pos += 4;
                         if let Some(ch) = char::from_u32(u32::from(code)) {

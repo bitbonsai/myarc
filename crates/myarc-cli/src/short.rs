@@ -994,8 +994,19 @@ fn save_screenshot(data: &Value, path: Option<&Path>) -> Result<String, String> 
             std::env::temp_dir().join(format!("myarc-screenshot-{suffix}.{ext}"))
         }
     };
-    fs::write(&target, &bytes)
-        .map_err(|error| format!("can't write {}: {error}", target.display()))?;
+    // A default file lands in a shared temp directory: create it new and
+    // private instead of following a symlink or trusting the umask. An
+    // explicit path is the user's choice and keeps plain overwrite.
+    let written = match path {
+        Some(path) => fs::write(path, &bytes),
+        None => OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&target)
+            .and_then(|mut file| file.write_all(&bytes)),
+    };
+    written.map_err(|error| format!("can't write {}: {error}", target.display()))?;
     let w = data["width"].as_u64().unwrap_or(0);
     let h = data["height"].as_u64().unwrap_or(0);
     Ok(format!(
@@ -1672,6 +1683,22 @@ form
         assert!(summary.contains("10x20"));
         assert_eq!(fs::read(&out).unwrap(), b"Hello");
         let _ = fs::remove_file(&out);
+    }
+
+    #[test]
+    fn default_screenshot_file_is_private() {
+        let data = json!({
+            "tab": "t12",
+            "mime_type": "image/png",
+            "width": 1,
+            "height": 1,
+            "data_base64": "SGVsbG8="
+        });
+        let summary = save_screenshot(&data, None).unwrap();
+        let path = PathBuf::from(summary.split_whitespace().nth(2).unwrap());
+        let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "default screenshot mode is {mode:o}");
+        let _ = fs::remove_file(&path);
     }
 
     #[test]

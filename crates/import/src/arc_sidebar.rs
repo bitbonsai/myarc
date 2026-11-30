@@ -37,8 +37,10 @@
 //! `profile.info_cache.<directory>.name`. [`profile_names`] reads that, and
 //! [`name_profiles`] gives each [`ProfileReport`] its name.
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::rc::Rc;
 
 use serde_json::Value;
 
@@ -57,6 +59,11 @@ pub const MAX_PROFILES: usize = 16;
 pub const MAX_PROFILE_NAME_BYTES: usize = 64;
 /// Largest `Local State` file read for profile names, in bytes.
 pub const MAX_LOCAL_STATE_BYTES: usize = 4 * 1024 * 1024;
+/// Most entries placed into reports from one sidebar file. Repeated roots
+/// would otherwise clone the same subtree into memory over and over.
+pub const MAX_WALKED_ENTRIES: usize = 50_000;
+/// Most roots walked from one sidebar file.
+pub const MAX_ROOT_REFERENCES: usize = 4_096;
 
 /// One Arc profile, from its marker.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -209,13 +216,14 @@ pub fn parse_profiles(input: &[u8]) -> Result<Vec<ProfileReport>, SidebarError> 
         report: Report::default(),
     }];
     let mut found = false;
+    let budget = Rc::new(Budget::default());
     for pair in containers.chunks_exact(2) {
         let (kind, container) = (&pair[0], &pair[1]);
         if kind.get("global").is_some() {
             found = true;
-            Reader::new(container).global(container, &mut profiles);
+            Reader::new(container, Rc::clone(&budget)).global(container, &mut profiles);
         } else if kind.get("littleBrowser").is_some() {
-            Reader::new(container).little_arc(&mut profiles[0].report);
+            Reader::new(container, Rc::clone(&budget)).little_arc(&mut profiles[0].report);
         } else {
             omit(&mut profiles[0].report, Omission::UnknownContainer, 1);
         }
@@ -277,11 +285,21 @@ fn kind(item: &Value) -> ItemKind<'_> {
 /// The items of one container, plus what reading them left out.
 struct Reader<'a> {
     items: BTreeMap<&'a str, &'a Value>,
-    /// Item ids in file order, for children found by `parentID`.
-    order: Vec<&'a str>,
+    /// `parentID` -> items naming that parent, in file order, built once so
+    /// empty containers don't rescan every item.
+    by_parent: BTreeMap<&'a str, Vec<&'a Value>>,
+    /// Work spent walking the whole file, shared with the other containers.
+    budget: Rc<Budget>,
     /// Omissions and unreadable URLs met so far. They join the main
     /// profile's report.
     counts: Report,
+}
+
+/// Work spent walking one sidebar file.
+#[derive(Default)]
+struct Budget {
+    walked: Cell<usize>,
+    roots: Cell<usize>,
 }
 
 /// Where the tabs of a walk go.
@@ -293,7 +311,7 @@ struct Walk {
 }
 
 impl<'a> Reader<'a> {
-    fn new(container: &'a Value) -> Self {
+    fn new(container: &'a Value, budget: Rc<Budget>) -> Self {
         let mut items = BTreeMap::new();
         let mut order = Vec::new();
         // Arc writes `[id, item, id, item]`; take every object with an id.
@@ -309,9 +327,18 @@ impl<'a> Reader<'a> {
                 }
             }
         }
+        let mut by_parent: BTreeMap<&'a str, Vec<&'a Value>> = BTreeMap::new();
+        for id in &order {
+            if let Some(item) = items.get(id)
+                && let Some(parent) = item.get("parentID").and_then(Value::as_str)
+            {
+                by_parent.entry(parent).or_default().push(item);
+            }
+        }
         Self {
             items,
-            order,
+            by_parent,
+            budget,
             counts: Report::default(),
         }
     }
@@ -391,6 +418,10 @@ impl<'a> Reader<'a> {
     /// otherwise their tabs join the list.
     fn walk(&mut self, root: &str, folders: bool) -> Walk {
         let mut walk = Walk::default();
+        if !charge(&self.budget.roots, MAX_ROOT_REFERENCES) {
+            omit(&mut self.counts, Omission::UnknownContainer, 1);
+            return walk;
+        }
         let mut visited = BTreeSet::from([root.to_owned()]);
         for child in self.children(root) {
             let id = child.get("id").and_then(Value::as_str).unwrap_or_default();
@@ -398,8 +429,9 @@ impl<'a> Reader<'a> {
                 continue;
             }
             if folders && matches!(kind(child), ItemKind::Folder) {
-                let group = self.collect_folder(child, id, 0, &mut visited);
-                walk.folders.push(group);
+                if let Some(group) = self.collect_folder(child, id, 0, &mut visited) {
+                    walk.folders.push(group);
+                }
             } else {
                 self.place(child, 0, &mut visited, &mut walk.tabs);
             }
@@ -409,13 +441,18 @@ impl<'a> Reader<'a> {
 
     /// Builds a `Group` for folder `item` at nesting `depth` (0 = top-level),
     /// preserving nested folders up to `myarc_workspace::MAX_FOLDER_DEPTH`.
+    /// `None` once the file's work budget is spent.
     fn collect_folder(
         &mut self,
         item: &'a Value,
         id: &str,
         depth: usize,
         visited: &mut BTreeSet<String>,
-    ) -> Group {
+    ) -> Option<Group> {
+        if !charge(&self.budget.walked, MAX_WALKED_ENTRIES) {
+            omit(&mut self.counts, Omission::UnknownContainer, 1);
+            return None;
+        }
         let label = clean(item.get("title").and_then(Value::as_str))
             .unwrap_or_else(|| "Untitled folder".to_owned());
         let mut entries = Vec::new();
@@ -427,19 +464,21 @@ impl<'a> Reader<'a> {
             }
             match kind(child) {
                 ItemKind::Folder if depth + 1 < myarc_workspace::MAX_FOLDER_DEPTH => {
-                    children.push(self.collect_folder(child, child_id, depth + 1, visited));
+                    if let Some(group) = self.collect_folder(child, child_id, depth + 1, visited) {
+                        children.push(group);
+                    }
                 }
                 _ => {
                     self.place(child, depth + 1, visited, &mut entries);
                 }
             }
         }
-        Group {
+        Some(Group {
             label,
             line: 0,
             entries,
             children,
-        }
+        })
     }
 
     /// Adds the tabs under item `id` to `out`.
@@ -467,6 +506,10 @@ impl<'a> Reader<'a> {
         visited: &mut BTreeSet<String>,
         out: &mut Vec<Entry>,
     ) {
+        if !charge(&self.budget.walked, MAX_WALKED_ENTRIES) {
+            omit(&mut self.counts, Omission::UnknownContainer, 1);
+            return;
+        }
         let id = item.get("id").and_then(Value::as_str).unwrap_or_default();
         match kind(item) {
             ItemKind::Tab(tab) => self.tab(item, tab, out),
@@ -477,7 +520,8 @@ impl<'a> Reader<'a> {
                 }
                 self.collect(id, depth + 1, visited, out);
             }
-            ItemKind::Split => self.collect(id, depth, visited, out),
+            // Split Views nest like folders, so they cost a level too.
+            ItemKind::Split => self.collect(id, depth + 1, visited, out),
             ItemKind::Unknown => omit(&mut self.counts, Omission::UnknownContainer, 1),
         }
     }
@@ -516,12 +560,18 @@ impl<'a> Reader<'a> {
         if !listed.is_empty() {
             return listed;
         }
-        self.order
-            .iter()
-            .map(|child| self.items[child])
-            .filter(|item| item.get("parentID").and_then(Value::as_str) == Some(id))
-            .collect()
+        self.by_parent.get(id).cloned().unwrap_or_default()
     }
+}
+
+/// Charges one unit to `counter`; `false` once it would pass `max`.
+fn charge(counter: &Cell<usize>, max: usize) -> bool {
+    let next = counter.get() + 1;
+    if next > max {
+        return false;
+    }
+    counter.set(next);
+    true
 }
 
 /// `[key, value, key, value]` as pairs. A trailing key is dropped.

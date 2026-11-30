@@ -25,6 +25,7 @@
 //!
 //! The token never appears in logs, errors or `Debug` output.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::fs::{self, DirBuilder, File, OpenOptions, Permissions};
 use std::io::{self, ErrorKind, Read, Write};
@@ -179,6 +180,7 @@ const DENIED: &str = "denied";
 pub const DECLINED: &str = "the user declined";
 pub const APPROVAL_TIMED_OUT: &str = "waiting for approval timed out";
 const APPROVAL_CLOSED: &str = "myArc closed the approval prompt";
+const REVOKED: &str = "browser control was stopped during approval";
 const HOST_STOPPED: &str = "myArc stopped serving browser control";
 
 /// `text` as the browser may show it: control and invisible format
@@ -494,7 +496,16 @@ impl Approval {
 /// The admitted connections of a host, kept while open and for
 /// [`ACTIVE_WINDOW`] after their latest request.
 #[derive(Debug, Default)]
-struct Clients(Mutex<Vec<Live>>);
+struct Clients(Mutex<ClientState>);
+
+#[derive(Debug, Default)]
+struct ClientState {
+    live: Vec<Live>,
+    /// Bumped by [`Host::revoke`] per client name. An admission that read the
+    /// count before approval and finds it changed is refused, so a Stop that
+    /// lands between approval and registration still wins.
+    revoked: BTreeMap<String, u64>,
+}
 
 #[derive(Debug)]
 struct Live {
@@ -504,14 +515,45 @@ struct Live {
 }
 
 impl Clients {
-    fn list(&self) -> std::sync::MutexGuard<'_, Vec<Live>> {
+    fn list(&self) -> std::sync::MutexGuard<'_, ClientState> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn generation(&self, name: &str) -> u64 {
+        self.list().revoked.get(name).copied().unwrap_or(0)
+    }
+
+    /// Reads the current revocation count, waits for approval, then admits.
+    /// A revocation during the wait refuses the client.
+    fn admit_after(
+        &self,
+        session: &Arc<Session>,
+        wait: impl FnOnce() -> Result<(), String>,
+    ) -> Result<(), String> {
+        let generation = self.generation(&session.name);
+        wait()?;
+        self.admit(session, generation)
+    }
+
+    fn admit(&self, session: &Arc<Session>, generation: u64) -> Result<(), String> {
+        let mut state = self.list();
+        if state.revoked.get(&session.name).copied().unwrap_or(0) != generation {
+            session.revoked.store(true, Ordering::Release);
+            return Err(String::from(REVOKED));
+        }
+        state.live.push(Live {
+            session: Arc::clone(session),
+            open: true,
+            last: Instant::now(),
+        });
+        Ok(())
+    }
+
     fn update(&self, session: &Arc<Session>, open: bool) {
-        let mut list = self.list();
+        let mut state = self.list();
         let now = Instant::now();
-        match list
+        match state
+            .live
             .iter_mut()
             .find(|live| Arc::ptr_eq(&live.session, session))
         {
@@ -521,14 +563,33 @@ impl Clients {
                     live.last = now;
                 }
             }
-            None if open && !session.revoked.load(Ordering::Acquire) => list.push(Live {
+            None if open && !session.revoked.load(Ordering::Acquire) => state.live.push(Live {
                 session: Arc::clone(session),
                 open,
                 last: now,
             }),
             None => {}
         }
-        list.retain(|live| live.open || now.duration_since(live.last) < ACTIVE_WINDOW);
+        state
+            .live
+            .retain(|live| live.open || now.duration_since(live.last) < ACTIVE_WINDOW);
+    }
+
+    /// Bumps the revocation count for `name` and disconnects its open
+    /// connections. Returns how many open connections it closed.
+    fn revoke(&self, name: &str) -> usize {
+        let mut state = self.list();
+        *state.revoked.entry(name.to_owned()).or_insert(0) += 1;
+        let mut closed = 0;
+        state.live.retain(|live| {
+            if live.session.name != name {
+                return true;
+            }
+            live.session.revoked.store(true, Ordering::Release);
+            closed += usize::from(live.open);
+            false
+        });
+        closed
     }
 }
 
@@ -543,11 +604,11 @@ struct HostGate {
 
 impl Gate for HostGate {
     fn admit(&self, session: &Arc<Session>, version: &str) -> Result<(), String> {
-        if let Some(timeout) = self.approval_timeout {
-            ask(&self.queue, session, version, timeout, &self.stop)?;
-        }
-        self.clients.update(session, true);
-        Ok(())
+        self.clients
+            .admit_after(session, || match self.approval_timeout {
+                Some(timeout) => ask(&self.queue, session, version, timeout, &self.stop),
+                None => Ok(()),
+            })
     }
 
     fn handle(&self, session: &Arc<Session>, request: Request) -> Response {
@@ -653,8 +714,10 @@ impl Host {
     /// within [`ACTIVE_WINDOW`], the most recent one when there are several.
     pub fn active_client(&self) -> Option<String> {
         let now = Instant::now();
-        let list = self.clients.list();
-        list.iter()
+        let state = self.clients.list();
+        state
+            .live
+            .iter()
             .filter(|live| live.open || now.duration_since(live.last) < ACTIVE_WINDOW)
             .max_by_key(|live| live.last)
             .map(|live| live.session.name.clone())
@@ -663,19 +726,10 @@ impl Host {
     /// Disconnects every connection of the client called `name`. A request
     /// of theirs still waiting answers `cancelled`, the browser sees it as
     /// abandoned, and the client no longer counts as active. Returns how many
-    /// connections it closed.
+    /// connections it closed. A hello of theirs still waiting for approval is
+    /// refused too, because its admission read the older revocation count.
     pub fn revoke(&self, name: &str) -> usize {
-        let mut list = self.clients.list();
-        let mut closed = 0;
-        list.retain(|live| {
-            if live.session.name != name {
-                return true;
-            }
-            live.session.revoked.store(true, Ordering::Release);
-            closed += usize::from(live.open);
-            false
-        });
-        closed
+        self.clients.revoke(name)
     }
 
     /// Stops serving, answers waiting requests with `cancelled` and returns
@@ -2267,6 +2321,33 @@ mod tests {
             again.join().unwrap(),
             Some(ConnectError::Denied { .. })
         ));
+    }
+
+    #[test]
+    fn a_revocation_during_approval_refuses_the_admission() {
+        let clients = Clients::default();
+        let session = Arc::new(Session {
+            name: String::from("agent"),
+            revoked: AtomicBool::new(false),
+        });
+
+        // Stop lands while the hello waits for the user's approval.
+        let refused = clients.admit_after(&session, || {
+            clients.revoke("agent");
+            Ok(())
+        });
+        assert!(refused.is_err(), "{refused:?}");
+        assert!(session.revoked.load(Ordering::Acquire));
+        assert!(clients.list().live.is_empty());
+        assert_eq!(clients.list().revoked.get("agent"), Some(&1));
+
+        // The same client can still be approved by a later hello.
+        let next = Arc::new(Session {
+            name: String::from("agent"),
+            revoked: AtomicBool::new(false),
+        });
+        clients.admit_after(&next, || Ok(())).unwrap();
+        assert_eq!(clients.list().live.len(), 1);
     }
 
     #[test]
