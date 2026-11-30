@@ -1988,11 +1988,18 @@ void BrowserWorkspaceAdapter::RequestSavedIcons(
         continue;
       const std::string_view url(row.canonical_url.data(),
                                  row.canonical_url.size());
-      if (AnyPage(*profile_, row.id)) {
-        // The live page may store a new favicon; look again once it closes.
-        auto cached = saved_icons_.find(url);
-        if (cached != saved_icons_.end() && cached->second.IsEmpty())
-          saved_icons_.erase(cached);
+      if (auto* page = AnyPage(*profile_, row.id)) {
+        auto* entry = page->GetController().GetVisibleEntry();
+        if (entry && !entry->GetFavicon().image.IsEmpty()) {
+          // The live page may store a new favicon; look again once it closes.
+          auto cached = saved_icons_.find(url);
+          if (cached != saved_icons_.end() && cached->second.IsEmpty())
+            saved_icons_.erase(cached);
+          continue;
+        }
+        // A restored tab that hasn't loaded has no favicon yet: show the one
+        // history saved until the page brings its own.
+        RequestIcon(*favicons, url, /*fetch=*/false);
         continue;
       }
       RequestIcon(*favicons, url, fetch);
@@ -2145,33 +2152,53 @@ foundation::MutationResult BrowserWorkspaceAdapter::ActivateItem(
   if (!page) {
     if (row->placement == foundation::PlacementKind::Temporary) {
       // If this temporary tab is still open in another window of the same
-      // Profile, focus that window and tab instead of showing an error.
+      // Profile, move its page into this window, as Arc does. A page in a
+      // split stays with its split, so that window comes forward instead.
       for (const auto& adapter : ForProfile(*profile_).adapters) {
-        if (adapter == this) {
+        if (adapter == this || !adapter->tabs_) {
           continue;
         }
-        if (auto* other_page = LocalPage(*adapter->tabs_, item)) {
-          adapter->tabs_->ActivateTabAt(
-              adapter->tabs_->GetIndexOfWebContents(other_page));
+        auto* other_page = LocalPage(*adapter->tabs_, item);
+        if (!other_page) {
+          continue;
+        }
+        const int index = adapter->tabs_->GetIndexOfWebContents(other_page);
+        const auto* tab = adapter->tabs_->GetTabAtIndex(index);
+        if (tab && tab->IsSplit()) {
+          adapter->tabs_->ActivateTabAt(index);
           if (auto* window = adapter->browser_->GetWindow()) {
             window->Activate();
           }
           other_page->Focus();
           return Remember(Ok(item));
         }
+        std::unique_ptr<content::WebContents> moved =
+            adapter->tabs_->DetachWebContentsAtForInsertion(index);
+        if (!moved) {
+          return Fail("The tab could not move to this window.");
+        }
+        moved->SetDelegate(nullptr);
+        page = moved.get();
+        tabs_->InsertWebContentsAt(tabs_->count(), std::move(moved), ADD_NONE);
+        if (tabs_->GetIndexOfWebContents(page) < 0) {
+          return Fail("The tab could not move to this window.");
+        }
+        break;
       }
       // A dormant temporary row with no restorable URL (e.g. a file:// tab
       // whose page was closed) cannot be reopened; remove it cleanly from the
       // sidebar instead of leaving a dead row and an error banner.
-      if (!row->has_url) {
+      if (!page && !row->has_url) {
         service_->LiveTabClosed(item);
         OnServiceChanged();
         return Remember(Ok(0));
       }
     }
-    auto opened = OpenDormantPage(*row, &page);
-    if (!opened.ok)
-      return opened;
+    if (!page) {
+      auto opened = OpenDormantPage(*row, &page);
+      if (!opened.ok)
+        return opened;
+    }
   }
   auto result = service_->RevealItem(window_id_, item);
   if (!result.ok)

@@ -563,9 +563,38 @@ void FeedTabHelper::KeepListInView() {
 
 void FeedTabHelper::OnVisibilityChanged(content::Visibility visibility) {
   // The feed's tab shows again after another tab, Space or window state.
-  if (visibility == content::Visibility::VISIBLE && !keep_in_view_) {
-    ListBackInView();
+  if (visibility != content::Visibility::VISIBLE || keep_in_view_) {
+    return;
   }
+  // A background fetch found posts this page didn't render: load it again so
+  // they show, instead of only refiltering the old list.
+  if (HasPostsNotShown()) {
+    web_contents()->GetController().Reload(content::ReloadType::NORMAL,
+                                           /*check_for_repost=*/false);
+    return;
+  }
+  ListBackInView();
+}
+
+bool FeedTabHelper::HasPostsNotShown() const {
+  if (!active_feed_url_.has_value() || active_feed_items_.empty()) {
+    return false;
+  }
+  Profile* profile =
+      Profile::FromBrowserContext(web_contents()->GetBrowserContext());
+  const std::vector<std::string>* latest =
+      profile ? FeedsService::ForProfile(*profile).LatestItemIds(
+                    active_feed_url_->spec())
+              : nullptr;
+  if (!latest) {
+    return false;
+  }
+  return std::ranges::any_of(*latest, [this](const std::string& id) {
+    return std::ranges::none_of(active_feed_items_,
+                                [&id](const auto& item) {
+                                  return item.second == id;
+                                });
+  });
 }
 
 void FeedTabHelper::PostPaneClosed() {

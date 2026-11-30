@@ -146,6 +146,13 @@ uint32_t FeedsService::UnreadCount(std::string_view feed_url) const {
   return foundation::feed_store_unread_count(*store_, std::string(feed_url));
 }
 
+const std::vector<std::string>* FeedsService::LatestItemIds(
+    std::string_view feed_url) const {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  auto it = latest_item_ids_.find(feed_url);
+  return it == latest_item_ids_.end() ? nullptr : &it->second;
+}
+
 foundation::FeedFetchRecord FeedsService::RecordFetch(
     std::string_view feed_url,
     base::span<const uint8_t> body) {
@@ -156,6 +163,11 @@ foundation::FeedFetchRecord FeedsService::RecordFetch(
   foundation::FeedFetchRecord record =
       foundation::feed_store_record_fetch(*store_, url, slice, NowUnixSecs());
   if (record.ok) {
+    auto& ids = latest_item_ids_[url];
+    ids.clear();
+    for (const rust::String& id : record.item_ids) {
+      ids.emplace_back(id);
+    }
     SaveNow();
     if (record.unread != before) {
       NotifyUnreadChanged();

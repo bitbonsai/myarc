@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 7b568f6de760af21d6e9d2aa44415a7cef617c51..5dd246cd2bbcbb5b7d56cfde61ee7b18c1aa6264 100644
+index 7b568f6de760af21d6e9d2aa44415a7cef617c51..ccb56037dbd21ecdb43a26d91d6f8e23babdef43 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -10,7 +10,9 @@
@@ -290,7 +290,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..5dd246cd2bbcbb5b7d56cfde61ee7b18
  
  #if BUILDFLAG(IS_CHROMEOS)
  #include "ash/constants/ash_switches.h"
-@@ -659,4613 +771,11379 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
+@@ -659,4613 +771,11385 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
    return dst->HitTestPoint(*point);
  }
  
@@ -14765,6 +14765,12 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..5dd246cd2bbcbb5b7d56cfde61ee7b18
 +      controller->MyarcWorkspaceStateChanged();
 +    }
 +  }
++  // The command bar the empty canvas opened belongs to it: once a page shows,
++  // such as a sidebar click, the bar closes, as in Arc.
++  if (!blank && commands_were_blank && myarc_command_palette_widget_ &&
++      !myarc_command_palette_widget_->IsClosed()) {
++    myarc_command_palette_widget_->Close();
++  }
 +  if (blank) {
 +    if (!was_blank && GetFocusManager()) {
 +      GetFocusManager()->ClearFocus();
@@ -15294,7 +15300,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..5dd246cd2bbcbb5b7d56cfde61ee7b18
  
  bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
  #if BUILDFLAG(IS_MAC)
-@@ -5342,7 +12220,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
+@@ -5342,7 +12226,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
      // GetActiveWebContents can return null for example under Purify when
      // the animations are running slowly and this function is called on a timer
      // through LoadingAnimationCallback.
@@ -15304,7 +15310,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..5dd246cd2bbcbb5b7d56cfde61ee7b18
    }
  }
  
-@@ -5471,6 +12350,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
+@@ -5471,6 +12356,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
  
  void BrowserView::UpdateUIForContents(WebContents* contents,
                                        bool should_layout_immediately) {
@@ -15315,7 +15321,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..5dd246cd2bbcbb5b7d56cfde61ee7b18
    TRACE_EVENT0("ui", "BrowserView::UpdateUIForContents");
    bool needs_layout = MaybeShowBookmarkBar(contents);
  
-@@ -5706,6 +12589,26 @@ void BrowserView::LoadAccelerators() {
+@@ -5706,6 +12595,26 @@ void BrowserView::LoadAccelerators() {
    }
  
  #if BUILDFLAG(IS_MAC)
