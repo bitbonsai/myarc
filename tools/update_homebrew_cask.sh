@@ -12,12 +12,12 @@ if [ "${1:-}" = "--dry-run" ]; then
   DRY_RUN=1
 fi
 
-read -r VERSION SHA256 < <(python3 - "$RELEASE_JSON" <<'PY'
+read -r VERSION SHA256 MIN_MACOS < <(python3 - "$RELEASE_JSON" <<'PY'
 import json, sys
 data = json.load(open(sys.argv[1]))
 if not data.get('published'):
     raise SystemExit('site/release.json is not published')
-print(data['version'], data['sha256'])
+print(data['version'], data['sha256'], data['min_macos'])
 PY
 )
 
@@ -28,16 +28,20 @@ git clone --depth 1 "$TAP_REPO" "$TMP/tap"
 CASK="$TMP/tap/Casks/myarc.rb"
 [ -f "$CASK" ] || { echo "missing $CASK" >&2; exit 1; }
 
-python3 - "$CASK" "$VERSION" "$SHA256" <<'PY'
+python3 - "$CASK" "$VERSION" "$SHA256" "$MIN_MACOS" <<'PY'
 from pathlib import Path
 import re, sys
 
-path, version, sha256 = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+MACOS_CODENAME = {'15': ':sequoia', '26': ':tahoe'}
+path, version, sha256, min_macos = Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
 text = path.read_text()
 text, n_ver = re.subn(r'^(\s*version\s+)"[^"]+"', rf'\1"{version}"', text, count=1, flags=re.M)
 text, n_sha = re.subn(r'^(\s*sha256\s+)"[^"]+"', rf'\1"{sha256}"', text, count=1, flags=re.M)
 if n_ver != 1 or n_sha != 1:
     raise SystemExit(f'unexpected cask format (version={n_ver}, sha256={n_sha})')
+codename = MACOS_CODENAME.get(min_macos.split('.')[0])
+if codename:
+    text = re.sub(r'^(\s*depends_on macos:\s*)"[^"]+"', rf'\1">= {codename}"', text, count=1, flags=re.M)
 path.write_text(text)
 PY
 

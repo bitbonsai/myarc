@@ -10,7 +10,7 @@ myArc ships as an alpha build, made from the latest code and published without r
 ## What you need
 
 - A Mac with Apple silicon. Intel Macs aren't supported.
-- macOS 26 or later. The glass window frame needs macOS 26, and myArc has only been tested on macOS 26.7.
+- macOS 15 or later. Liquid Glass and continuous window corners need macOS 26; macOS 15 uses the standard sidebar material.
 
 ## Install the app
 

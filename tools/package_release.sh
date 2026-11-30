@@ -91,6 +91,7 @@ set_plist() {
 }
 set_plist MyarcVersion string "$VERSION"
 set_plist CFBundleVersion string "$BUNDLE_VERSION"
+set_plist LSMinimumSystemVersion string 15.0
 set_plist SUFeedURL string https://myarc.dev/appcast.xml
 set_plist SUPublicEDKey string "$SPARKLE_PUBLIC_KEY"
 set_plist SUEnableAutomaticChecks bool true
@@ -226,7 +227,7 @@ cat <<EOF
   "size_bytes": $SIZE,
   "sha256": "$SHA",
   "release_url": "$REPO/releases/tag/$TAG",
-  "min_macos": "26",
+  "min_macos": "15",
   "proprietary_codecs": true,
   "ed_signature": "$ED_SIGNATURE"
 }

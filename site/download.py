@@ -15,7 +15,7 @@ KEYS = {'published', 'version', 'date', 'dmg_url', 'size_bytes', 'sha256', 'rele
 # Present from the first release with Sparkle, whose appcast needs the DMG's
 # EdDSA signature from tools/package_release.sh.
 OPTIONAL = {'ed_signature'}
-DEFAULTS = {'release_url': REPO + '/releases', 'min_macos': '26', 'proprietary_codecs': False}
+DEFAULTS = {'release_url': REPO + '/releases', 'min_macos': '15', 'proprietary_codecs': False}
 TITLE = 'myArc Alpha'
 STATUS = 'Alpha build on Chromium 158 dev. Expect rough edges, and Chromium security fixes arrive with the next release.'
 LEDE = "Arc's workflow on Chromium with ungoogled-chromium privacy patches and Chrome extensions intact."
@@ -144,7 +144,7 @@ def facts(release):
 def requirements(release):
     minimum = (release or DEFAULTS)['min_macos']
     return ['An Apple silicon Mac. Intel Macs are not supported.',
-            f'macOS {minimum} or later. The glass frame requires macOS 26. It has been tested only on macOS 26.7.']
+            f'macOS {minimum} or later. Liquid Glass and continuous window corners require macOS 26; macOS 15 uses the standard sidebar material.']
 
 
 def codecs(release):
