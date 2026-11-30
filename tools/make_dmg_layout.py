@@ -29,6 +29,8 @@ from pathlib import Path
 WINDOW = (660, 420)
 # Finder's WindowBounds is the whole window frame, so the title bar's height
 # goes on top of the 420 pt background, or Finder crops it and scrolls.
+# A Mac with View > Show Tab Bar on (NSWindowTabbingShoudShowTabBarKey) adds
+# about 40 pt more and scrolls anyway; bwsp's ShowTabView can't override it.
 TITLEBAR = 28
 ORIGIN = (200, 120)
 ICON_SIZE = 128
