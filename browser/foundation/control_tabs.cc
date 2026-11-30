@@ -32,6 +32,7 @@
 #include "content/public/browser/browser_thread.h"
 #include "content/public/browser/document_user_data.h"
 #include "content/public/browser/navigation_controller.h"
+#include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/reload_type.h"
 #include "content/public/browser/render_frame_host.h"
@@ -116,6 +117,33 @@ std::string Refusal(const GURL& url) {
   return {};
 }
 
+// Why control may not look at or act on |entry|, or empty when it may. The
+// virtual URL counts too, so view-source: and similar wrappers stay out.
+std::string EntryRefusal(const content::NavigationEntry* entry) {
+  if (!entry) {
+    return "The tab has no page";
+  }
+  if (std::string refusal = Refusal(entry->GetURL()); !refusal.empty()) {
+    return refusal;
+  }
+  return Refusal(entry->GetVirtualURL());
+}
+
+// Why control may not look at or act on the page |page| shows now, or empty
+// when it may. Every observation and action checks this before it starts
+// and again before it answers, since the page can change in between.
+std::string PageRefusal(content::WebContents& page) {
+  std::string refusal = Refusal(page.GetLastCommittedURL());
+  if (refusal.empty()) {
+    refusal = EntryRefusal(page.GetController().GetLastCommittedEntry());
+  }
+  if (refusal.empty()) {
+    return {};
+  }
+  return base::StrCat({"The tab shows a page control can't use (", refusal,
+                       "); open an http or https page with tab.navigate"});
+}
+
 // Answers a navigating command once the tab's primary main frame commits a
 // navigation, or with not-committed when that navigation ends without
 // committing or the wait runs out. Owns itself and deletes itself after
@@ -191,7 +219,12 @@ class CommitWait final : public content::WebContentsObserver {
   void AnswerAndDelete(TabStatus status, std::string reason) {
     rust::Vec<foundation::TabStateRecord> tabs;
     if (auto* page = web_contents()) {
-      tabs.push_back(StateOf(item_, *page));
+      if (std::string refusal = PageRefusal(*page); !refusal.empty()) {
+        status = TabStatus::Denied;
+        reason = std::move(refusal);
+      } else {
+        tabs.push_back(StateOf(item_, *page));
+      }
     }
     Answer(*reply_, status, reason, std::move(tabs));
     delete this;
@@ -421,6 +454,12 @@ void AnswerSnapshot(base::WeakPtr<content::WebContents> page,
   foundation::TabStateRecord tab{};
   tab.item = item;
   if (page) {
+    if (std::string refusal = PageRefusal(*page); !refusal.empty()) {
+      foundation::answer_snapshot_request(
+          *reply, TabStatus::Denied, rust::Str(refusal.data(), refusal.size()),
+          std::move(tab), 0, 0, 0, false, {});
+      return;
+    }
     tab = StateOf(item, *page);
   }
   foundation::answer_snapshot_request(
@@ -728,6 +767,13 @@ class ActionRun final : public content::WebContentsObserver {
       return;
     }
     if (start_.kind == foundation::PageActKind::Press) {
+      if (std::string refusal = PageRefusal(*web_contents());
+          !refusal.empty()) {
+        Finish(start_.focus_first ? foundation::ActionStatus::Unknown
+                                  : foundation::ActionStatus::Refused,
+               std::move(refusal));
+        return;
+      }
       content::RenderFrameHost* main = web_contents()->GetPrimaryMainFrame();
       content::RenderFrameHost* focused = web_contents()->GetFocusedFrame();
       if (focused && !SnapshotShows(*focused, *main)) {
@@ -932,6 +978,11 @@ class ActionRun final : public content::WebContentsObserver {
                            collected.reason, "); take page.snapshot"}));
       return;
     }
+    if (std::string refusal = PageRefusal(*web_contents()); !refusal.empty()) {
+      Finish(foundation::ActionStatus::Unknown,
+             base::StrCat({"The action ran, but ", refusal}));
+      return;
+    }
     done_ = true;
     foundation::answer_action_request(
         *reply_, foundation::ActionStatus::Done, {},
@@ -998,7 +1049,7 @@ class ActionRun final : public content::WebContentsObserver {
   void AnswerAndDelete(foundation::ActionStatus status, std::string reason) {
     foundation::TabStateRecord tab{};
     tab.item = item_;
-    if (auto* page = web_contents()) {
+    if (auto* page = web_contents(); page && PageRefusal(*page).empty()) {
       tab = StateOf(item_, *page);
     }
     foundation::answer_action_request(
@@ -1122,6 +1173,10 @@ class ScreenshotTaker final : public content::WebContentsObserver {
                   "The tab did not produce a screenshot frame");
       return;
     }
+    if (std::string refusal = PageRefusal(*web_contents()); !refusal.empty()) {
+      FinishError(TabStatus::Denied, std::move(refusal));
+      return;
+    }
     url_ = web_contents()->GetLastCommittedURL().spec();
     title_ = base::UTF16ToUTF8(web_contents()->GetTitle());
     base::ThreadPool::PostTaskAndReplyWithResult(
@@ -1223,7 +1278,11 @@ class LoadWait final : public content::WebContentsObserver {
     timer_.Stop();
     content::WebContents* page = web_contents();
     Observe(nullptr);
-    AnswerWith(*reply_, item_, *page);
+    if (std::string refusal = PageRefusal(*page); !refusal.empty()) {
+      Answer(*reply_, TabStatus::Denied, refusal);
+    } else {
+      AnswerWith(*reply_, item_, *page);
+    }
     base::SingleThreadTaskRunner::GetCurrentDefault()->DeleteSoon(FROM_HERE,
                                                                   this);
   }
@@ -1292,6 +1351,23 @@ void RunTabAction(BrowserWorkspaceAdapter& target,
   }
   auto& controller = page->GetController();
   switch (plan.action) {
+    case TabActionKind::Back:
+    case TabActionKind::Forward:
+    case TabActionKind::Reload:
+    case TabActionKind::Snapshot:
+    case TabActionKind::Screenshot:
+    case TabActionKind::Wait:
+    case TabActionKind::Act:
+      if (const std::string refusal = PageRefusal(*page); !refusal.empty()) {
+        foundation::refuse_control_request(
+            *reply, rust::Str(refusal.data(), refusal.size()));
+        return;
+      }
+      break;
+    default:
+      break;
+  }
+  switch (plan.action) {
     case TabActionKind::Activate:
     case TabActionKind::Close: {
       if (!owner) {
@@ -1326,6 +1402,17 @@ void RunTabAction(BrowserWorkspaceAdapter& target,
         Answer(*reply, TabStatus::Invalid,
                back ? "The tab has no earlier page; check can_go_back"
                     : "The tab has no later page; check can_go_forward");
+        return;
+      }
+      // The commit is checked again when it answers, in case the history
+      // skips entries or changes before then.
+      if (const std::string refusal =
+              EntryRefusal(controller.GetEntryAtOffset(back ? -1 : 1));
+          !refusal.empty()) {
+        Answer(
+            *reply, TabStatus::Denied,
+            base::StrCat({"The ", back ? "earlier" : "later",
+                          " page is one control can't use (", refusal, ")"}));
         return;
       }
       auto* wait = new CommitWait(*page, plan.item, std::move(reply), false);

@@ -161,6 +161,7 @@ class LittleArcHeader final : public views::View,
   std::u16string last_host_;
   bool last_blank_ = false;
   raw_ptr<const gfx::VectorIcon> last_security_icon_ = nullptr;
+  std::u16string last_security_name_;
   base::WeakPtrFactory<LittleArcHeader> weak_factory_{this};
 };
 

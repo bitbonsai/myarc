@@ -72,7 +72,7 @@ constexpr base::TimeDelta kRetryDelay = base::Seconds(1);
 constexpr const char* kDroppedKeys[] = {
     "\"crashReporterKey\"", "\"deviceIdentifierForVendor\"",
     "\"userID\"",           "\"incident\"",
-    "\"storeInfo\"",
+    "\"storeInfo\"",        "\"procPath\"",
 };
 
 #if BUILDFLAG(MYARC_TEST_HOOKS)
@@ -133,9 +133,31 @@ std::optional<base::FileEnumerator::FileInfo> Newest(
   return newest;
 }
 
-// One line of the issue's code block: bounded, and unable to end the block.
+// Replaces the user's home folder with ~ and any other /Users/<name> with
+// /Users/…, so paths in assertion and log lines don't name the account.
+void RedactUserPaths(std::string& text) {
+  static const base::NoDestructor<std::string> home(base::GetHomeDir().value());
+  if (home->size() > 1) {
+    base::ReplaceSubstringsAfterOffset(&text, 0, *home, "~");
+  }
+  constexpr std::string_view kUsers = "/Users/";
+  for (size_t at = text.find(kUsers); at != std::string::npos;
+       at = text.find(kUsers, at + kUsers.size())) {
+    const size_t start = at + kUsers.size();
+    const size_t end = text.find_first_of("/\"' \n", start);
+    const size_t length =
+        (end == std::string::npos ? text.size() : end) - start;
+    if (length && text.compare(start, length, "Shared") != 0) {
+      text.replace(start, length, "…");
+    }
+  }
+}
+
+// One line of the issue's code block: bounded, without the user's name in
+// paths, and unable to end the block.
 std::string Clean(std::string_view line, size_t max = kLineBytes) {
   std::string clean(line.substr(0, max));
+  RedactUserPaths(clean);
   base::ReplaceSubstringsAfterOffset(&clean, 0, "```", "'''");
   return clean + "\n";
 }
@@ -424,9 +446,10 @@ void ShowPrompt(GURL url, int attempt) {
       *widget,
       ControlPrompt::Copy{
           .title = u"myArc quit unexpectedly. Report it?",
-          .body = u"Report opens a new GitHub issue with the myArc and macOS "
-                  u"versions and the top of the crash log. You read it there "
-                  u"before anything is sent.",
+          .body = u"Report opens a GitHub issue form filled in with the "
+                  u"myArc and macOS versions and the top of the crash log. "
+                  u"Opening it sends that text to GitHub; you can edit it "
+                  u"there before you submit the issue.",
           .decline = u"Not Now",
           .accept = u"Report…",
           .centered = true,

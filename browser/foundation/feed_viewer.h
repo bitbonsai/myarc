@@ -48,8 +48,10 @@ class FeedTabHelper final : public content::WebContentsObserver,
   // Records that the next committing navigation to `url` was rendered by the
   // built-in feed viewer, snapshots the outgoing page (if any) before the feed
   // commits, starts the X-axis slide transition, and invokes `on_ready`.
+  // `command_token` is the secret the viewer puts in its command fragments.
   void PreparePendingFeedTransition(const GURL& url,
                                     std::string title,
+                                    std::string command_token,
                                     base::OnceClosure on_ready);
 
   // Returns the active feed URL if the currently committed primary main-frame
@@ -95,12 +97,16 @@ class FeedTabHelper final : public content::WebContentsObserver,
 
   explicit FeedTabHelper(content::WebContents* web_contents);
   void OnFeedsDiscovered(const GURL& page_url, base::Value result);
+  // Runs a "myarc-<token>-<command>" fragment the viewer's own buttons sent.
+  void RunViewerCommand(content::NavigationHandle& navigation_handle);
 
   bool keep_in_view_ = false;
   std::optional<GURL> pending_feed_url_;
   std::string pending_feed_title_;
+  std::string pending_feed_token_;
   std::optional<GURL> active_feed_url_;
   std::string active_feed_title_;
+  std::string active_feed_token_;
   std::vector<std::pair<GURL, std::string>> pending_feed_items_;
   std::vector<std::pair<GURL, std::string>> active_feed_items_;
   std::vector<DiscoveredFeed> discovered_feeds_;

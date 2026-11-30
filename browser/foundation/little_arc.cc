@@ -476,9 +476,12 @@ class LittleArcAddressPill final : public views::Button {
     host_->SetElideBehavior(gfx::ELIDE_HEAD);
   }
 
+  // A host-less address, such as a file: or data: URL, elides at its tail so
+  // its scheme stays visible.
   void Set(const Palette& palette,
            const TargetSpace& space,
            const std::u16string& host,
+           bool host_less,
            bool blank,
            const gfx::VectorIcon* security_icon,
            const std::u16string& security_name) {
@@ -494,6 +497,8 @@ class LittleArcAddressPill final : public views::Button {
       chip_name_->SetText(space.name);
       chip_name_->SetEnabledColor(palette.ink);
     }
+    host_->SetElideBehavior(host_less && !blank ? gfx::ELIDE_TAIL
+                                                : gfx::ELIDE_HEAD);
     host_->SetText(blank ? u"Search or Enter URL…" : host);
     host_->SetEnabledColor(blank ? palette.muted : palette.ink);
     security_->SetVisible(security_icon != nullptr);
@@ -1152,22 +1157,31 @@ void LittleArcHeader::Update() {
     const security_state::SecurityLevel level =
         chrome_security_state::GetSecurityLevel(contents);
     const bool web = url.SchemeIsHTTPOrHTTPS();
-    // Avoid flashing a warning triangle on HTTPS URLs while TLS is connecting
-    // (security_state::NONE before the first response commits).
-    const bool secure =
-        level == security_state::SECURE ||
-        (level == security_state::NONE && url.SchemeIsCryptographic());
-    security_icon =
-        secure ? &kPeekLockIcon : (web ? &kPeekNotSecureIcon : &kInfoIcon);
-    security_name = secure ? u"Connection is secure"
-                           : (web ? u"Not secure" : u"Browser page");
+    if (level == security_state::SECURE) {
+      security_icon = &kPeekLockIcon;
+      security_name = u"Connection is secure";
+    } else if (level == security_state::WARNING ||
+               level == security_state::DANGEROUS ||
+               (web && !url.SchemeIsCryptographic())) {
+      security_icon = &kPeekNotSecureIcon;
+      security_name = u"Not secure";
+    } else if (web) {
+      // NONE on HTTPS: TLS may still be connecting, or Chromium found
+      // nothing to vouch for. Neither earns the lock, and a warning
+      // triangle would flash on every load.
+      security_icon = &kInfoIcon;
+      security_name = u"Connection not verified";
+    } else {
+      security_icon = &kInfoIcon;
+      security_name = u"Browser page";
+    }
   }
-  if (has_rendered_ && last_dark_ == dark &&
-      last_space_found_ == space.found &&
+  if (has_rendered_ && last_dark_ == dark && last_space_found_ == space.found &&
       last_picker_available_ == picker_available &&
-      last_space_name_ == space.name &&
-      last_space_icon_ == space.icon.value && last_host_ == host &&
-      last_blank_ == blank && last_security_icon_ == security_icon) {
+      last_space_name_ == space.name && last_space_icon_ == space.icon.value &&
+      last_host_ == host && last_blank_ == blank &&
+      last_security_icon_ == security_icon &&
+      last_security_name_ == security_name) {
     return;
   }
   has_rendered_ = true;
@@ -1179,8 +1193,10 @@ void LittleArcHeader::Update() {
   last_host_ = host;
   last_blank_ = blank;
   last_security_icon_ = security_icon;
+  last_security_name_ = security_name;
 
-  address_->Set(palette, space, host, blank, security_icon, security_name);
+  address_->Set(palette, space, host, !url.has_host(), blank, security_icon,
+                security_name);
   open_in_->Set(palette, space, picker_available);
   InvalidateLayout();
 }

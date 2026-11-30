@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <string_view>
 #include <utility>
 
 #include "base/command_line.h"
@@ -18,6 +19,7 @@
 #include "myarc/icons.h"
 #include "myarc/space_icon_picker.h"
 #include "myarc/space_theme_picker.h"
+#include "myarc/test_buildflags.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/base/mojom/menu_source_type.mojom.h"
@@ -62,6 +64,17 @@ constexpr int kRowRadius = 7;
 constexpr int kRowGap = 8;
 constexpr int kRowIconSize = 16;
 constexpr int kArtSize = 48;
+
+// Capture and test switches drive the browser without the user: they hold UI
+// open, run commands and change the workspace. Only builds with test hooks
+// read them.
+bool HasMyarcTestSwitch(std::string_view name) {
+#if BUILDFLAG(MYARC_TEST_HOOKS)
+  return base::CommandLine::ForCurrentProcess()->HasSwitch(name);
+#else
+  return false;
+#endif
+}
 
 // The switch that opens the panel for captures; "emoji" or "icon" also opens
 // the icon picker on that tab and holds it open, "profile" opens the Profile
@@ -569,8 +582,10 @@ void CreateSpacePanel::UpdateIconButton() {
 void CreateSpacePanel::AddedToWidget() {
   views::View::AddedToWidget();
   const std::string capture =
-      base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
-          kCaptureCreateSpace);
+      HasMyarcTestSwitch(kCaptureCreateSpace)
+          ? base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
+                kCaptureCreateSpace)
+          : std::string();
   if (capture_scheduled_ ||
       (capture != "emoji" && capture != "icon" && capture != "profile" &&
        capture != "profile-new" && capture != "theme")) {

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -31,6 +32,7 @@
 #include "myarc/command_ids.h"
 #include "myarc/icons.h"
 #include "myarc/site_control_center_view.h"
+#include "myarc/test_buildflags.h"
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
@@ -80,6 +82,17 @@ constexpr SkAlpha kInactiveAlpha = 0x73;
 constexpr int kTopSampleStripHeight = 4;
 constexpr int kTopSampleWidth = 16;
 constexpr base::TimeDelta kTopSampleTimeout = base::Milliseconds(500);
+
+// Capture and test switches drive the browser without the user: they hold UI
+// open, run commands and change the workspace. Only builds with test hooks
+// read them.
+bool HasMyarcTestSwitch(std::string_view name) {
+#if BUILDFLAG(MYARC_TEST_HOOKS)
+  return base::CommandLine::ForCurrentProcess()->HasSwitch(name);
+#else
+  return false;
+#endif
+}
 
 // Runs one split menu row (left, right, separate or layout) on the first
 // focused pane a few seconds in, once, for background captures.
@@ -284,7 +297,7 @@ void SplitPaneHeader::SetActive(bool active) {
   static bool capture_ran = false;
   const base::CommandLine& command_line =
       *base::CommandLine::ForCurrentProcess();
-  if (active_ && !capture_ran && command_line.HasSwitch(kCaptureSplitMenu)) {
+  if (active_ && !capture_ran && HasMyarcTestSwitch(kCaptureSplitMenu)) {
     capture_ran = true;
     const std::string row = command_line.GetSwitchValueASCII(kCaptureSplitMenu);
     const int command = row == "left"       ? kMoveLeft

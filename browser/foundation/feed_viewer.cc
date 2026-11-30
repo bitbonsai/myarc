@@ -15,6 +15,7 @@
 #include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
 #include "base/strings/escape.h"
+#include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/sequenced_task_runner.h"
@@ -30,6 +31,7 @@
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/render_widget_host_view.h"
 #include "content/public/browser/web_contents.h"
+#include "crypto/random.h"
 #include "myarc/glass_mac.h"
 #include "mojo/public/cpp/bindings/pending_receiver.h"
 #include "mojo/public/cpp/bindings/pending_remote.h"
@@ -46,6 +48,7 @@
 #include "net/http/http_content_disposition.h"
 #include "net/http/http_response_headers.h"
 #include "services/network/public/cpp/content_decoding_interceptor.h"
+#include "services/network/public/cpp/content_security_policy/content_security_policy.h"
 #include "services/network/public/cpp/resource_request.h"
 #include "services/network/public/cpp/url_loader_completion_status.h"
 #include "services/network/public/mojom/fetch_api.mojom.h"
@@ -254,6 +257,9 @@ class FeedViewerURLLoaderThrottle final : public blink::URLLoaderThrottle,
     std::string payload;
     std::string rendered_title;
     bool rendered_feed = false;
+    // A fresh secret for this load; see FeedTabHelper::RunViewerCommand.
+    const std::string command_token =
+        base::HexEncodeLower(crypto::RandBytesAsArray<16>());
 
     if (!overflowed_ && upstream_status_.error_code == net::OK &&
         !buffer_.empty()) {
@@ -292,7 +298,7 @@ class FeedViewerURLLoaderThrottle final : public blink::URLLoaderThrottle,
       rust::Slice<const uint8_t> slice(buffer_.data(), buffer_.size());
       foundation::FeedRenderResult result = foundation::render_feed_viewer(
           original_mime_type_, response_url_.spec(), slice, show_subscribe,
-          is_subscribed, read_ids, unread_only);
+          is_subscribed, read_ids, unread_only, command_token);
       if (result.ok) {
         payload = std::string(result.html);
         rendered_title = std::string(result.title);
@@ -316,8 +322,16 @@ class FeedViewerURLLoaderThrottle final : public blink::URLLoaderThrottle,
         response_head_->headers->RemoveHeader("content-length");
         response_head_->headers->RemoveHeader("content-encoding");
       }
+      // Navigation enforces the parsed policies, not the raw header, so
+      // parse the viewer's own policy in place of the feed's.
       if (response_head_->parsed_headers) {
-        response_head_->parsed_headers->content_security_policy.clear();
+        auto& policies =
+            response_head_->parsed_headers->content_security_policy;
+        policies.clear();
+        if (response_head_->headers) {
+          network::AddContentSecurityPolicyFromHeaders(
+              *response_head_->headers, response_url_, &policies);
+        }
       }
     } else if (!overflowed_) {
       payload.assign(reinterpret_cast<const char*>(buffer_.data()),
@@ -367,9 +381,10 @@ class FeedViewerURLLoaderThrottle final : public blink::URLLoaderThrottle,
         if (auto* helper = FeedTabHelper::FromWebContents(wc)) {
           helper->SetPendingFeedItems(std::move(feed_items_));
           helper->PreparePendingFeedTransition(
-              response_url_, std::move(rendered_title),
-              base::BindOnce(&FeedViewerURLLoaderThrottle::ResumeAfterTransition,
-                             weak_factory_.GetWeakPtr()));
+              response_url_, std::move(rendered_title), command_token,
+              base::BindOnce(
+                  &FeedViewerURLLoaderThrottle::ResumeAfterTransition,
+                  weak_factory_.GetWeakPtr()));
           return;
         }
       }
@@ -452,9 +467,11 @@ FeedTabHelper::~FeedTabHelper() = default;
 
 void FeedTabHelper::PreparePendingFeedTransition(const GURL& url,
                                                  std::string title,
+                                                 std::string command_token,
                                                  base::OnceClosure on_ready) {
   pending_feed_url_ = url;
   pending_feed_title_ = std::move(title);
+  pending_feed_token_ = std::move(command_token);
 
   const GURL current_url = web_contents()->GetLastCommittedURL();
   content::RenderWidgetHostView* rwhv =
@@ -584,6 +601,97 @@ bool FeedTabHelper::IsShowingFeed(content::WebContents* web_contents) {
   return helper && helper->active_feed_url().has_value();
 }
 
+void FeedTabHelper::RunViewerCommand(
+    content::NavigationHandle& navigation_handle) {
+  // Only the viewer's own buttons know this load's token, and they send
+  // commands from a click. A link in the feed, or another page navigating
+  // this one to a fragment, has neither.
+  constexpr std::string_view kCommandPrefix = "myarc-";
+  std::string_view command = navigation_handle.GetURL().ref();  if (active_feed_token_.empty() || !navigation_handle.HasUserGesture() ||
+      !base::StartsWith(command, kCommandPrefix)) {
+    return;
+  }
+  command.remove_prefix(kCommandPrefix.size());
+  if (!base::StartsWith(command, active_feed_token_) ||
+      command.size() <= active_feed_token_.size() ||
+      command[active_feed_token_.size()] != '-') {
+    return;
+  }
+  command.remove_prefix(active_feed_token_.size() + 1);
+  if (command == "feed-back") {
+    base::WeakPtr<content::WebContents> weak_contents =
+        web_contents()->GetWeakPtr();
+    auto go_back = [](base::WeakPtr<content::WebContents> contents) {
+      if (!contents) {
+        return;
+      }
+      content::NavigationController& nav = contents->GetController();
+      const int current = nav.GetCurrentEntryIndex();
+      if (current >= 2) {
+        nav.GoToIndex(current - 2);
+      } else if (nav.CanGoBack()) {
+        nav.GoBack();
+      }
+    };
+    if (content::RenderWidgetHostView* rwhv =
+            web_contents()->GetRenderWidgetHostView()) {
+      rwhv->CopyFromSurface(
+          gfx::Rect(), gfx::Size(), base::Milliseconds(250),
+          base::BindOnce(
+              [](base::WeakPtr<content::WebContents> contents,
+                 const content::CopyFromSurfaceResult& result) {
+                if (!contents) {
+                  return;
+                }
+                if (result.has_value()) {
+                  myarc::AnimateCardShuffle(contents->GetNativeView(),
+                                            result->bitmap,
+                                            /*reverse=*/true);
+                }
+                content::NavigationController& nav = contents->GetController();
+                const int current = nav.GetCurrentEntryIndex();
+                if (current >= 2) {
+                  nav.GoToIndex(current - 2);
+                } else if (nav.CanGoBack()) {
+                  nav.GoBack();
+                }
+              },
+              weak_contents));
+    } else {
+      go_back(weak_contents);
+    }
+    return;
+  }
+  // The viewer's check button: "read:<escaped item ID>" or
+  // "unread:<escaped item ID>". The ID goes to Rust as a str, so it must be
+  // UTF-8.
+  constexpr std::string_view kReadPrefix = "read:";
+  constexpr std::string_view kUnreadPrefix = "unread:";
+  const bool read = base::StartsWith(command, kReadPrefix);
+  if (read || base::StartsWith(command, kUnreadPrefix)) {
+    const std::string item_id = base::UnescapeBinaryURLComponent(
+        command.substr(read ? kReadPrefix.size() : kUnreadPrefix.size()));
+    if (base::IsStringUTF8(item_id)) {
+      SetItemRead(item_id, read);
+    }
+    return;
+  }
+  // The viewer's eye button: "only-unread:1" or "only-unread:0".
+  if (command == "only-unread:1" || command == "only-unread:0") {
+    SetUnreadOnly(command == "only-unread:1");
+    return;
+  }
+  if (g_subscribe_handler) {
+    if (command == "subscribe") {
+      g_subscribe_handler(web_contents(), *active_feed_url_, active_feed_title_,
+                          true);
+    } else if (command == "unsubscribe") {
+      g_subscribe_handler(web_contents(), *active_feed_url_, active_feed_title_,
+                          false);
+    }
+  }
+}
+
 void FeedTabHelper::DidFinishNavigation(
     content::NavigationHandle* navigation_handle) {
   if (!navigation_handle || !navigation_handle->IsInPrimaryMainFrame() ||
@@ -592,82 +700,7 @@ void FeedTabHelper::DidFinishNavigation(
   }
   if (navigation_handle->IsSameDocument()) {
     if (active_feed_url_.has_value()) {
-      std::string_view ref = navigation_handle->GetURL().ref();
-      if (ref == "myarc-feed-back") {
-        base::WeakPtr<content::WebContents> weak_contents =
-            web_contents()->GetWeakPtr();
-        auto go_back = [](base::WeakPtr<content::WebContents> contents) {
-          if (!contents) {
-            return;
-          }
-          content::NavigationController& nav = contents->GetController();
-          const int current = nav.GetCurrentEntryIndex();
-          if (current >= 2) {
-            nav.GoToIndex(current - 2);
-          } else if (nav.CanGoBack()) {
-            nav.GoBack();
-          }
-        };
-        if (content::RenderWidgetHostView* rwhv =
-                web_contents()->GetRenderWidgetHostView()) {
-          rwhv->CopyFromSurface(
-              gfx::Rect(), gfx::Size(), base::Milliseconds(250),
-              base::BindOnce(
-                  [](base::WeakPtr<content::WebContents> contents,
-                     const content::CopyFromSurfaceResult& result) {
-                    if (!contents) {
-                      return;
-                    }
-                    if (result.has_value()) {
-                      myarc::AnimateCardShuffle(contents->GetNativeView(),
-                                                result->bitmap,
-                                                /*reverse=*/true);
-                    }
-                    content::NavigationController& nav =
-                        contents->GetController();
-                    const int current = nav.GetCurrentEntryIndex();
-                    if (current >= 2) {
-                      nav.GoToIndex(current - 2);
-                    } else if (nav.CanGoBack()) {
-                      nav.GoBack();
-                    }
-                  },
-                  weak_contents));
-        } else {
-          go_back(weak_contents);
-        }
-        return;
-      }
-      // The viewer's check button: "myarc-read:<escaped item ID>" or
-      // "myarc-unread:<escaped item ID>".
-      constexpr std::string_view kReadPrefix = "myarc-read:";
-      constexpr std::string_view kUnreadPrefix = "myarc-unread:";
-      if (base::StartsWith(ref, kReadPrefix)) {
-        SetItemRead(base::UnescapeBinaryURLComponent(
-                        ref.substr(kReadPrefix.size())),
-                    /*read=*/true);
-        return;
-      }
-      if (base::StartsWith(ref, kUnreadPrefix)) {
-        SetItemRead(base::UnescapeBinaryURLComponent(
-                        ref.substr(kUnreadPrefix.size())),
-                    /*read=*/false);
-        return;
-      }
-      // The viewer's eye button: "myarc-only-unread:1" or "myarc-only-unread:0".
-      if (ref == "myarc-only-unread:1" || ref == "myarc-only-unread:0") {
-        SetUnreadOnly(ref == "myarc-only-unread:1");
-        return;
-      }
-      if (g_subscribe_handler) {
-        if (ref == "myarc-subscribe") {
-          g_subscribe_handler(web_contents(), *active_feed_url_,
-                              active_feed_title_, true);
-        } else if (ref == "myarc-unsubscribe") {
-          g_subscribe_handler(web_contents(), *active_feed_url_,
-                              active_feed_title_, false);
-        }
-      }
+      RunViewerCommand(*navigation_handle);
     }
     return;
   }
@@ -675,16 +708,20 @@ void FeedTabHelper::DidFinishNavigation(
       navigation_handle->GetURL() == *pending_feed_url_) {
     active_feed_url_ = pending_feed_url_;
     active_feed_title_ = std::move(pending_feed_title_);
+    active_feed_token_ = std::move(pending_feed_token_);
     active_feed_items_ = std::move(pending_feed_items_);
     pending_feed_url_.reset();
     pending_feed_title_.clear();
+    pending_feed_token_.clear();
     pending_feed_items_.clear();
   } else {
     pending_feed_url_.reset();
     pending_feed_title_.clear();
+    pending_feed_token_.clear();
     pending_feed_items_.clear();
     active_feed_url_.reset();
     active_feed_title_.clear();
+    active_feed_token_.clear();
     active_feed_items_.clear();
   }
   if (!discovered_feeds_.empty()) {
@@ -777,7 +814,8 @@ void FeedTabHelper::OnFeedsDiscovered(const GURL& page_url,
     }
     DiscoveredFeed item;
     item.url = std::move(feed_url);
-    item.title = pair[1].GetString();
+    base::TruncateUTF8ToByteSize(
+        pair[1].GetString(), foundation::feed_max_title_bytes(), &item.title);
     item.mime_type = pair[2].GetString();
     feeds.push_back(std::move(item));
     if (feeds.size() >= 8) {
