@@ -9,7 +9,7 @@ draft: true
 
 *The beta with a top and bottom split. Both panes share one sidebar row.*
 
-**myArc** is now in β (beta) on Apple silicon Macs running macOS 26 or later. It's an open-source browser built on the latest Chromium, with patches borrowed from [ungoogled-chromium](https://myarc.dev/blog/ungoogled-chromium/), that works the way Arc does, needs no account and keeps your workspace on your Mac. Get it from the [download page](https://myarc.dev/download/) or Homebrew. If you already run the α (alpha), it arrives as a signed update.
+**myArc** is now in β (beta) on Apple silicon Macs running macOS 26 or later. It's an open-source browser that works the way Arc does, needs no account and keeps your workspace on your Mac. It's built on Chromium's main branch, with a few patches borrowed from [ungoogled-chromium](https://myarc.dev/blog/ungoogled-chromium/). Get it from the [download page](https://myarc.dev/download/) or Homebrew. If you already run the α (alpha), it arrives as a signed update.
 
 ## Why now
 
@@ -24,12 +24,12 @@ Beta here means the list is done and the security audit's fixes are in the build
 - Spaces and Profiles stay separate ideas. Several Spaces can share one Profile, and each Profile has its own cookies, history and extensions.
 - Split View puts two tabs side by side in one sidebar row. The command bar now has Add Top, Left, Right and Bottom Split, so the new pane opens where you ask. After a restart a directional split still comes back side by side.
 - Little Arc opens links from other apps in a small window, and Cmd+O moves the page into a Space.
-- Import from Arc is one click. myArc reads Arc's `StorableSidebar.json`, shows a preview of the Profiles, Spaces, folders and pinned tabs it found, and writes nothing until you confirm. Importing twice adds nothing (idempotent).
+- Import from Arc is one click. myArc reads Arc's `StorableSidebar.json`, shows a preview of the Profiles, Spaces, folders and pinned tabs it found, and writes nothing until you confirm. Importing twice adds nothing.
 - An animated welcome has you try the basics on the real browser, custom sound and all.
 - [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home) is bundled and on by default. Other extensions install from the Chrome Web Store.
 - Private windows keep their workspace in memory, so no title or address from one reaches the workspace file.
-- Boosts restyle a site with CSS. There is no JS in myArc boosts.
-- The RSS reader is built in, can lists only unread posts, that load in splits by default. When a site has RSS, you'll see in address bar.
+- Boosts restyle a site with CSS. They don't run JavaScript.
+- The RSS reader is built in. It can list only unread posts, and a post opens in a split by default. When a site has a feed, an RSS icon shows in the address bar.
 - Builds are notarized by Apple. Updates come through [Sparkle](https://sparkle-project.org/) with an EdDSA signature, and a tampered or older build is refused.
 
 ![The myArc command bar in Actions mode, with a blue Actions pill and "split" typed, listing Add Split View, Add Top Split, Add Left Split, Add Right Split and Add Bottom Split][command-bar]
@@ -38,17 +38,17 @@ Beta here means the list is done and the security audit's fixes are in the build
 
 ## Agents get their own Profile
 
-The `myarc` CLI and `myarc mcp` let a coding agent drive tabs in an *Agent Space*. It's a dedicated Agent Profile, with its own cookies, logins, storage and cache.
+The `myarc` CLI and `myarc mcp` let a coding agent drive tabs in a dedicated *Agent Space*. That Space now has a dedicated Agent Profile too, with its own cookies, logins, storage and cache. A Stop button beside its title cuts the agent's access.
 
 ![The Agent Space in myArc with three tabs opened by the myarc CLI. Two enlarged callouts show the Stop button beside the Agent title and the bot icon with a blue dot in the sidebar footer][agent-space]
 
 *The Agent Space in its own Profile, with three tabs opened by the `myarc` CLI. Stop cuts access, and the footer bot shows an agent is connected.*
 
-If you need to login on a website so your agent can drive it, you can, let it do its thing, observe in the Agent Space or let it in the background, and logout when you're done. The `myarc` CLI is modeled after [Vercel's](https://www.skills.sh/vercel-labs/agent-browser/agent-browser) `agent-browser` and has the same API.
+If the agent needs a site you're signed in to, log in inside the Agent Space and let it work. Watch it there or leave it in the background, and log out when you're done. The `myarc` CLI is modeled after [Vercel's](https://www.skills.sh/vercel-labs/agent-browser/agent-browser) `agent-browser` and follows its day-to-day commands.
 
 ## A security audit before the label
 
-Before calling this a beta I ran security audits of myArc's own code, using GPT Sol 6.1 and Kimi 3.1. It found no Critical issues, 6 High, 8 Medium and 5 Low. The weak spots were in two places. One is parsing input myArc shouldn't trust, such as feeds, Boost CSS and Arc's sidebar file. The other is checks that ran only once, when an operation started.
+Before calling this a beta I ran security audits of myArc's own code, using GPT Sol 6.1 and Kimi 3.1. They found no Critical issues, 6 High, 8 Medium and 5 Low. The weak spots were in two places. One is parsing input myArc shouldn't trust, such as feeds, Boost CSS and Arc's sidebar file. The other is checks that ran only once, when an operation started.
 
 <details>
 <summary>Build `2026.11.30.1` fixes 18 of the 19</summary>
@@ -72,9 +72,8 @@ The one still open is a Medium about power loss. It's the last item in the next 
 
 ## What beta doesn't cover yet
 
-- There are no Intel, Windows or Linux builds. Yet. Linux is the next on list.
+- There are no Intel, Windows or Linux builds yet. Linux is next on the list.
 - VoiceOver hasn't had a proper review.
-- Claude Code is the only outside MCP client that has run the full page journey.
 - Two saves in quick succession can leave the backup pointing at data that never reached the disk. A crash or a force quit is covered by tests. A power cut at the wrong moment isn't.
 
 The full ranked list is in [GAPS.md](https://github.com/bitbonsai/myarc/blob/main/docs/GAPS.md).
