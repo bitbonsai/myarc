@@ -329,6 +329,22 @@ class BlogTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     load_post(self.source)
 
+    def test_details_block_collapses_and_other_html_stays_text(self):
+        self.post('Before.\n\n<details>\n<summary>Build `1.2` fixes</summary>\n\n- One\n- Two\n\n</details>\n\nAfter <b>bold</b>.\n\n<details open>')
+        self.build()
+        html = (self.root / 'blog' / self.folder.name / 'index.html').read_text()
+        body = html[html.index('Before.'):]
+        self.assertIn('<details><summary><svg', body)
+        self.assertIn('<span>Build <code>1.2</code> fixes</span></summary>', body)
+        self.assertLess(body.index('<li>Two</li>'), body.index('</details>'))
+        self.assertLess(body.index('</details>'), body.index('After'))
+        self.assertNotIn('<details open', body)
+        self.assertIn('&lt;b&gt;bold&lt;/b&gt;', body)
+        self.assertIn('&lt;details open&gt;', body)
+        self.post('<details>\n<summary>Open</summary>\n\nNever closed.')
+        with self.assertRaises(ValueError):
+            load_post(self.source)
+
     def test_rejects_svg_and_fake_image_extension(self):
         (self.folder / 'fake.png').write_text('<svg/>')
         for body in ('![Vector](image.svg)', '![Fake](fake.png)'):
