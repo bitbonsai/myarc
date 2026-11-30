@@ -325,4 +325,28 @@ mod tests {
         assert!(html.contains("Raw source"));
         assert!(!html.contains("<script>alert(1)</script>"));
     }
+
+    #[test]
+    fn hex_escapes_that_split_a_character_are_rejected() {
+        let feed = r#"{"version":"https://jsonfeed.org/version/1.1","title":"\u00€"}"#;
+        assert!(matches!(
+            parse_feed(feed.as_bytes(), None),
+            Err(FeedError::MalformedJson(_))
+        ));
+        let snapshot = r#"{"version":1,"next_id":2,"subscriptions":[{"id":1,"feed_url":"https://example.test/feed","title":"\u00€"}]}"#;
+        assert!(matches!(
+            FeedStore::decode_snapshot(snapshot.as_bytes()),
+            Err(StoreError::InvalidSnapshot(_))
+        ));
+    }
+
+    #[test]
+    fn json_feed_has_a_total_node_budget() {
+        let junk = "0,".repeat(70_000);
+        let input = format!(r#"{{"version":"https://jsonfeed.org/version/1.1","junk":[{junk}0]}}"#);
+        assert_eq!(
+            parse_feed(input.as_bytes(), None).unwrap_err(),
+            FeedError::TooManyNodes
+        );
+    }
 }

@@ -3,6 +3,11 @@
 
 use crate::url::safe_http_url;
 
+/// Most non-void tags tracked as open. Beyond it, opening tags are dropped.
+const MAX_OPEN_TAGS: usize = 32;
+/// Longest image `alt` kept, in bytes, before entity decoding and escaping.
+const MAX_ALT_BYTES: usize = 512;
+
 /// Escapes text for safe insertion into HTML text nodes or double-quoted attributes.
 pub fn escape_html(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
@@ -46,8 +51,14 @@ pub fn decode_entities(input: &str) -> String {
 
 fn decode_one_entity(input: &str, start: usize) -> Option<(String, usize)> {
     let rest = &input[start + 1..];
-    let semi = rest.find(';')?;
-    if semi == 0 || semi > 12 {
+    // Entities are at most 12 bytes, so only the next 13 bytes can hold the
+    // `;`. Searching the rest of the input makes repeated `&` bytes quadratic.
+    let semi = rest
+        .as_bytes()
+        .get(..rest.len().min(13))?
+        .iter()
+        .position(|&b| b == b';')?;
+    if semi == 0 {
         return None;
     }
     let name = &rest[..semi];
@@ -94,9 +105,11 @@ pub fn html_to_plain_text(input: &str, max_bytes: usize) -> String {
     let mut i = 0;
     let bytes = input.as_bytes();
     let mut skip_until_tag: Option<&'static str> = None;
+    // Set once no `>` is left in the input, so repeated `<` don't rescan to EOF.
+    let mut no_more_tag_close = false;
 
     while i < bytes.len() {
-        if bytes[i] == b'<' {
+        if bytes[i] == b'<' && !no_more_tag_close {
             if let Some(close_rel) = input[i..].find('>') {
                 let tag_inner = &input[i + 1..i + close_rel];
                 let tag_name = extract_tag_name(tag_inner);
@@ -118,6 +131,7 @@ pub fn html_to_plain_text(input: &str, max_bytes: usize) -> String {
                 i += close_rel + 1;
                 continue;
             }
+            no_more_tag_close = true;
         }
         if skip_until_tag.is_some() {
             i += 1;
@@ -143,9 +157,11 @@ pub fn sanitize_html(input: &str, base_url: Option<&str>, max_bytes: usize) -> S
     let mut i = 0;
     let mut skip_until_tag: Option<&'static str> = None;
     let mut open_tags: Vec<&'static str> = Vec::new();
+    // Set once no `>` is left in the input, so repeated `<` don't rescan to EOF.
+    let mut no_more_tag_close = false;
 
     while i < bytes.len() && out.len() < max_bytes {
-        if bytes[i] == b'<' {
+        if bytes[i] == b'<' && !no_more_tag_close {
             // Skip HTML comments.
             if input[i..].starts_with("<!--") {
                 if let Some(end_rel) = input[i + 4..].find("-->") {
@@ -188,16 +204,20 @@ pub fn sanitize_html(input: &str, base_url: Option<&str>, max_bytes: usize) -> S
                         }
                     } else if is_void_tag(allowed) {
                         write_opening_tag(&mut out, allowed, tag_inner, base_url);
-                    } else {
+                    } else if open_tags.len() < MAX_OPEN_TAGS {
+                        // Past the cap an opening tag would never be tracked or
+                        // closed, so the sanitized HTML could escape its region.
                         write_opening_tag(&mut out, allowed, tag_inner, base_url);
-                        if !is_self_closing && open_tags.len() < 32 {
-                            open_tags.push(allowed);
-                        }
+                        open_tags.push(allowed);
                     }
                 }
                 i += close_rel + 1;
+                if out.len() >= max_bytes {
+                    break;
+                }
                 continue;
             }
+            no_more_tag_close = true;
         }
 
         if skip_until_tag.is_some() {
@@ -252,7 +272,10 @@ fn write_opening_tag(out: &mut String, tag: &'static str, tag_inner: &str, base_
                 out.push('"');
                 if let Some(alt) = extract_attr(tag_inner, "alt") {
                     out.push_str(" alt=\"");
-                    out.push_str(&escape_html(&decode_entities(&alt)));
+                    out.push_str(&escape_html(&decode_entities(truncate_utf8(
+                        &alt,
+                        MAX_ALT_BYTES,
+                    ))));
                     out.push('"');
                 }
                 out.push_str(" loading=\"lazy\">");
@@ -397,6 +420,14 @@ fn is_block_tag(tag: &str) -> bool {
     )
 }
 
+fn truncate_utf8(s: &str, max_bytes: usize) -> &str {
+    let mut end = s.len().min(max_bytes);
+    while !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
+}
+
 fn collapse_whitespace(input: &str, max_bytes: usize) -> String {
     let mut out = String::with_capacity(input.len().min(max_bytes));
     let mut last_was_space = true;
@@ -451,5 +482,49 @@ mod tests {
     fn plain_text_strips_tags_and_collapses_whitespace() {
         let html = "<p>First line</p><p>Second &amp; <b>bold</b></p><script>x()</script>";
         assert_eq!(html_to_plain_text(html, 256), "First line Second & bold");
+    }
+
+    #[test]
+    fn tag_depth_cap_never_emits_untracked_open_tags() {
+        let input = format!(
+            "{}<table><tr><td><a href=\"https://example.test/\">x{}",
+            "<b>".repeat(40),
+            "</b>".repeat(40)
+        );
+        let clean = sanitize_html(&input, None, 4096);
+        assert_eq!(clean.matches("<b>").count(), 32);
+        assert_eq!(clean.matches("</b>").count(), 32);
+        assert!(!clean.contains("<table"), "untracked table: {clean}");
+        assert!(!clean.contains("<a"), "untracked anchor: {clean}");
+    }
+
+    #[test]
+    fn image_alt_is_capped_before_decoding() {
+        for alt in ["A".repeat(100_000), "&amp;".repeat(20_000)] {
+            let input = format!("<img src=\"https://example.test/a.png\" alt=\"{alt}\">");
+            let clean = sanitize_html(&input, None, 4096);
+            assert!(clean.contains("alt=\""), "alt was dropped");
+            assert!(
+                clean.len() < 2048,
+                "alt expanded the output to {} bytes",
+                clean.len()
+            );
+        }
+    }
+
+    #[test]
+    fn repeated_ampersands_and_unclosed_tags_stay_linear() {
+        let start = std::time::Instant::now();
+        let ampersands = sanitize_html(&"&".repeat(1_000_000), None, 4096);
+        assert!(ampersands.len() <= 4100, "{}", ampersands.len());
+        let unclosed = sanitize_html(&format!("<script>{}", "<".repeat(1_000_000)), None, 4096);
+        assert!(unclosed.is_empty(), "blocked body leaked: {unclosed}");
+        let plain = html_to_plain_text(&"&".repeat(1_000_000), 4096);
+        assert_eq!(plain.len(), 4096);
+        let elapsed = start.elapsed();
+        assert!(
+            elapsed < std::time::Duration::from_secs(5),
+            "quadratic scans took {elapsed:?}"
+        );
     }
 }

@@ -9,6 +9,9 @@ use crate::{
 };
 
 const MAX_JSON_DEPTH: usize = 32;
+/// Most values a JSON Feed may contain, so many small values can't turn a
+/// bounded input into unbounded allocations.
+const MAX_JSON_NODES: usize = 65_536;
 
 #[derive(Debug)]
 enum JsonValue {
@@ -211,6 +214,7 @@ struct JsonParser<'a> {
     s: &'a str,
     bytes: &'a [u8],
     pos: usize,
+    nodes: usize,
 }
 
 impl<'a> JsonParser<'a> {
@@ -219,6 +223,7 @@ impl<'a> JsonParser<'a> {
             s,
             bytes: s.as_bytes(),
             pos: 0,
+            nodes: 0,
         }
     }
 
@@ -231,6 +236,10 @@ impl<'a> JsonParser<'a> {
     fn parse_value(&mut self, depth: usize) -> Result<JsonValue, FeedError> {
         if depth > MAX_JSON_DEPTH {
             return Err(FeedError::NestingTooDeep);
+        }
+        self.nodes += 1;
+        if self.nodes > MAX_JSON_NODES {
+            return Err(FeedError::TooManyNodes);
         }
         self.skip_ws();
         let b = *self
@@ -336,10 +345,11 @@ impl<'a> JsonParser<'a> {
     }
 
     fn parse_hex4(&mut self) -> Result<u16, FeedError> {
-        if self.pos + 4 > self.bytes.len() {
+        let Some(hex) = self.bytes.get(self.pos..self.pos + 4) else {
             return Err(FeedError::MalformedJson("truncated \\u escape"));
-        }
-        let hex = &self.s[self.pos..self.pos + 4];
+        };
+        let hex = std::str::from_utf8(hex)
+            .map_err(|_| FeedError::MalformedJson("invalid hex in \\u escape"))?;
         self.pos += 4;
         u16::from_str_radix(hex, 16)
             .map_err(|_| FeedError::MalformedJson("invalid hex in \\u escape"))

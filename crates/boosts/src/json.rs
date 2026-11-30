@@ -446,10 +446,11 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_hex4(&mut self) -> Result<u16, BoostsError> {
-        if self.pos + 4 > self.bytes.len() {
+        let Some(bytes) = self.bytes.get(self.pos..self.pos + 4) else {
             return Err(BoostsError::InvalidSnapshot("truncated \\uXXXX escape"));
-        }
-        let slice = &self.src[self.pos..self.pos + 4];
+        };
+        let slice = std::str::from_utf8(bytes)
+            .map_err(|_| BoostsError::InvalidSnapshot("invalid \\uXXXX escape"))?;
         if !slice.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(BoostsError::InvalidSnapshot("invalid \\uXXXX escape"));
         }
