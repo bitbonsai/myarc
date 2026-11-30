@@ -26,9 +26,9 @@ fn parse_iso8601_date(s: &str) -> Option<(u16, u8, u8)> {
     if bytes.len() < 10 || bytes[4] != b'-' || bytes[7] != b'-' {
         return None;
     }
-    let y: u16 = s[0..4].parse().ok()?;
-    let m: u8 = s[5..7].parse().ok()?;
-    let d: u8 = s[8..10].parse().ok()?;
+    let y = parse_digits(&bytes[0..4])?;
+    let m = u8::try_from(parse_digits(&bytes[5..7])?).ok()?;
+    let d = u8::try_from(parse_digits(&bytes[8..10])?).ok()?;
     if (1900..=2999).contains(&y) && (1..=12).contains(&m) && (1..=31).contains(&d) {
         Some((y, m, d))
     } else {
@@ -61,16 +61,20 @@ fn parse_rfc2822_date(s: &str) -> Option<(u16, u8, u8)> {
 }
 
 fn parse_month_name(s: &str) -> Option<u8> {
-    if s.len() < 3 {
+    let prefix = s.as_bytes().get(..3)?;
+    MONTHS
+        .iter()
+        .position(|name| prefix.eq_ignore_ascii_case(name.as_bytes()))
+        .map(|idx| (idx + 1) as u8)
+}
+
+/// Parses a byte slice of ASCII digits. Refuses anything else, so a slice that
+/// lands inside a multi-byte character never reaches `parse`.
+fn parse_digits(bytes: &[u8]) -> Option<u16> {
+    if !bytes.iter().all(u8::is_ascii_digit) {
         return None;
     }
-    let prefix = &s[..3];
-    for (idx, name) in MONTHS.iter().enumerate() {
-        if prefix.eq_ignore_ascii_case(name) {
-            return Some((idx + 1) as u8);
-        }
-    }
-    None
+    std::str::from_utf8(bytes).ok()?.parse().ok()
 }
 
 #[cfg(test)]
@@ -98,6 +102,24 @@ mod tests {
         assert_eq!(
             format_display_date("2025-02-19").as_deref(),
             Some("19 Feb 2025")
+        );
+    }
+
+    #[test]
+    fn malformed_multibyte_dates_fall_back_without_panicking() {
+        // The byte at offset 8 is not ASCII and offset 9 lands inside `€`.
+        assert_eq!(
+            format_display_date("2026-11-a€").as_deref(),
+            Some("2026-11-a€")
+        );
+        // A month name whose first three bytes split a character.
+        assert_eq!(
+            format_display_date("1 a€ 2026").as_deref(),
+            Some("1 a€ 2026")
+        );
+        assert_eq!(
+            format_display_date("5 €€ 2026").as_deref(),
+            Some("5 €€ 2026")
         );
     }
 }
