@@ -1,9 +1,13 @@
 # Index
 
-Tracker for active work. Release evidence lives in docs/SCORECARD.md; ranked blockers in docs/GAPS.md. Updated 2026-11-24 against `main` `abca90c` / release `v2026.11.24.2`.
+Tracker for active work. Release evidence lives in docs/SCORECARD.md; ranked blockers in docs/GAPS.md. Updated 2026-11-30 against `main` `c5de1bc` / release `v2026.11.30.5`.
 
 ## Active
 
+- [Linux build on bb8](2026-11-30-linux-build.md): first Linux x86_64 feasibility build, running on bb8 under pi; errors go to `~/myarc-linux/errors.md` on bb8.
+- [macOS 15 fallback](2026-11-30-sequoia-fallback.md): shipped in `v2026.11.30.5` with minimum macOS 15; a tester on Sequoia still has to check it.
+- [Refuse cookie banners in RSS panes](2026-11-30-rss-cookie-refuse.md): clicks Reject on common consent managers in posts opened from a feed, with a More menu toggle.
+- Trailer: 60 s, 16:9, beat-synced to `~/Downloads/myArc-Connected_Future.mp3`; v3 needs fresh full-bleed captures from the `out/MyarcHooks` build (see `.plans/next.md`).
 - Core verification still open in [ALPHA.md](../docs/ALPHA.md): Restore from Archived Tabs to the original Space.
 - [Next steps after alpha](2026-11-23-next-steps.md): beta-readiness verification gaps and housekeeping.
 
@@ -21,14 +25,8 @@ Tracker for active work. Release evidence lives in docs/SCORECARD.md; ranked blo
 
 ## Recently shipped
 
+- Releases `v2026.11.30.3` and `v2026.11.30.4`: sidebar clicks stay in their window, the launch command bar closes when a page shows, multi-select menu, styled DMG, RSS read cards clear, feed tabs reload with new posts, glass caught-up check, saved favicons for unloaded tabs.
 - Release `v2026.11.24.2`: retired Nightly naming (`myArc.app`, `dev.myarc.browser`, first-launch profile + Keychain migration), Arc-aligned tab context menu (`Mute`, `Duplicate`, unified `Move to`, `Archive Tabs Below`), empty-sidebar Space menu, URL-pill icon background suppression, neutral sidebar port chips, and myArc + Chromium versions in the Sparkle up-to-date sheet ([DEVLOG](../log/DEVLOG.md)).
 - `page.screenshot`, `page.scroll`, and `page.wait` control commands across `crates/control`, `browser/foundation`, and `myarc mcp` (`2026.11.23.1`).
 - Native core smoke (`tools/check_core_smoke.sh`: permissions, history, find in page, DevTools), offline / no-account NetLog audit (`tools/check_offline_audit.sh`), and 1,000-tab responsiveness benchmark (`tools/check_responsiveness.sh`).
 - MA-011 CLI + MCP + Claude Code (`2.1.330`) page journey, adversarial checks, Allow card, and Stop revocation verified on packaged `2026.11.22.2` via `tools/check_control.sh` ([SCORECARD.md](../docs/SCORECARD.md)).
-- Alpha checklist closed in [ALPHA.md](../docs/ALPHA.md) (live pass on `2026.11.22.2`, URL-pill extension icon glass tooltips, modal `ScrollView` glass fix `7a5ed0d`).
-- One-click Arc sidebar import (`StorableSidebar.json`), Favorites, multi-Profile mapping, and zero-duplicate re-import.
-- Welcome tour with Replay (`⌃⌥⌘A`), quick-start page, crash-report card, signed in-app updates.
-- Little Arc (links from other apps, promote, setting), Peek, two-pane Split View, Spaces/Profiles Settings.
-- CLI `myarc` + `myarc mcp` in the release Helpers; Agent Space approval and Stop.
-- Per-file Chromium patch exports via `tools/export_patches.py`.
-- Scripted native/Arc capture comparison via `tools/capture_*.sh`.

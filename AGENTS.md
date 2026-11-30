@@ -50,3 +50,7 @@ No proprietary source, brand assets, browsing screenshots, real profiles, export
 - Release builds (`myarc_release = true`) strip `MYARC_TEST_HOOKS` (`--myarc-test-onboarding`); pass `--myarc-skip-onboarding` on short-lived captures/checks so onboarding + desktop dim never flash over the desktop.
 - `SplitPaneHeader` sits above `WebView` (`y = 0..34`), not over it: translucent fill bleeds window frame, not page content; floating it covers fixed navbars (`ft.com`, `iana.org`).
 - `autoninja` via siso can leave untracked `siso_result.json` in repo root; remove before committing.
+- `HasMyarcTestSwitch` is false in release builds: every `--myarc-capture-*` switch and `capture_native.sh` ACTIVATE/PALETTE/LITTLE_ARC/AGENT_SPACE need a test-hooks build (`out/MyarcHooks`: release args with `myarc_release = false`, `myarc_test_hooks = true`). Release also keeps restored Favorites dormant, so a seeded `windows[].selected_item_id` shows the blank canvas.
+- `bgcapture.swift key` posts to the PID, but a background app has no key window: menu shortcuts (Cmd+number) never fire. Stage state with capture switches instead.
+- Unloaded Chromium tab: `FaviconStatus.image` is the default globe with `valid = false`. Test `.valid`, never `image.IsEmpty()`.
+- `site/changelog.md` entry must be one paragraph of at most 600 characters, or `site/build.py` fails.
