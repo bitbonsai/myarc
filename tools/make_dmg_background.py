@@ -53,9 +53,9 @@ FIELD_MID, FIELD_MID_STOP = 0.45, 0.45
 
 CAPTION = 'Drag myArc to Applications'
 
-# Label pills, in window points: Finder's 13 pt label starts just under the
-# 128 pt icon. The pill is taller than the text to absorb Finder's offset.
-PILL_W, PILL_H, PILL_TOP = 112, 26, 267
+# Label pills, in window points, centred on where Finder draws the 13 pt
+# label under a 128 pt icon (checked against a Finder screenshot).
+PILL_W, PILL_H, PILL_TOP = 112, 26, 273
 PILL_TINT = 0xC9D3E6  # frosted ivory-blue
 PILL_LUM = 0.18  # equal contrast for black and white text
 

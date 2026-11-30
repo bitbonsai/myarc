@@ -7,7 +7,8 @@ The volume must already hold myArc.app, the Applications link and
 .background/bg.tiff. The file is a Finder buddy-allocator store ("Bud1") with
 one B-tree leaf, holding these records:
 
-- `.` bwsp: window bounds with the toolbar, sidebar, path and status bars off.
+- `.` bwsp: window bounds (the background plus the title bar) with the
+  toolbar, tab bar, sidebar, path and status bars off.
 - `.` icvp: icon view, 128 px icons, labels below, no grid snapping, and the
   background picture as an alias record pointing at .background/bg.tiff.
 - `.` vSrn: view version 1, which makes Finder read icvp.
@@ -26,6 +27,9 @@ import sys
 from pathlib import Path
 
 WINDOW = (660, 420)
+# Finder's WindowBounds is the whole window frame, so the title bar's height
+# goes on top of the 420 pt background, or Finder crops it and scrolls.
+TITLEBAR = 28
 ORIGIN = (200, 120)
 ICON_SIZE = 128
 APP_SLOT = (170, 200)
@@ -117,7 +121,7 @@ def records(volume):
         'ShowTabView': False,
         'ShowToolbar': False,
         'SidebarWidth': 0,
-        'WindowBounds': f'{{{{{ORIGIN[0]}, {ORIGIN[1]}}}, {{{w}, {h}}}}}',
+        'WindowBounds': f'{{{{{ORIGIN[0]}, {ORIGIN[1]}}}, {{{w}, {h + TITLEBAR}}}}}',
     }, fmt=plistlib.FMT_BINARY)
     icvp = plistlib.dumps({
         'arrangeBy': 'none',
