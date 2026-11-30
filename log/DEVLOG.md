@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-11-30: Double-click on the sidebar edge resets its width
+
+- A double-click on the sidebar's resize edge reset the width, then snapped back. `SidebarResizeArea` ate only the second press, so its drag and release still reached `views::ResizeArea`, which replayed the first click's offset. It now swallows that drag, release and capture loss too (Chromium `cb42bac888`).
+- The reset target stays `kMyarcSidebarDefaultWidth` (228 DIP), the width a fresh profile launches with under `--myarc-visual-parity`.
+- `out/MyarcRelease` `chrome` builds and every gate passes. Nobody double-clicked the edge in a live run.
+
 ## 2026-11-30: Tab into Actions mode, Cmd+Shift+P and shortcut pills
 
 - Tab after Cmd+T never reached Actions mode in a live run. On the Mac `NativeWidgetMac` hands keys to the focus manager before the field, and its Tab traversal moved focus to the rows. The bar's field now claims Tab through `SkipDefaultKeyEventProcessing` while Tab would toggle the mode, and `--myarc-test-palette-keys` routes keys the same way, which is why the earlier hook run passed. The chip is now a button that leaves the mode on click, and Cmd+Shift+P (`IDC_MYARC_COMMAND_BAR_ACTIONS`, a hidden shortcut) opens the bar straight in Actions mode.
