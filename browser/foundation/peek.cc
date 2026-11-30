@@ -31,6 +31,7 @@
 #include "content/public/browser/web_contents_user_data.h"
 #include "content/public/common/url_constants.h"
 #include "myarc/browser_workspace_adapter.h"
+#include "myarc/feed_cookie_refuser.h"
 #include "myarc/feed_viewer.h"
 #include "myarc/feeds_service.h"
 #include "myarc/icons.h"
@@ -548,6 +549,7 @@ void PeekController::OpenFeedArticleInSplit(content::WebContents* feed_contents,
               return;
             }
             FeedArticleWatcher::CreateForWebContents(pane->GetContents());
+            AttachFeedCookieRefuser(pane->GetContents());
             content::NavigationController::LoadURLParams load(article_url);
             load.transition_type = ui::PAGE_TRANSITION_LINK;
             pane->GetContents()->GetController().LoadURLWithParams(load);
@@ -566,6 +568,7 @@ void PeekController::OpenFeedArticleInSplit(content::WebContents* feed_contents,
         content::WebContents::Create(create_params);
     content::WebContents* article_raw = article.get();
     FeedArticleWatcher::CreateForWebContents(article_raw);
+    AttachFeedCookieRefuser(article_raw);
     content::NavigationController::LoadURLParams load(article_url);
     load.transition_type = ui::PAGE_TRANSITION_LINK;
     article->GetController().LoadURLWithParams(load);

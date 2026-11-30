@@ -1598,6 +1598,7 @@ mod ffi {
             read_ids: &Vec<String>,
             unread_only: bool,
             command_token: &str,
+            refuse_cookie_banners: bool,
         ) -> FeedRenderResult;
         fn feed_store_new() -> Box<FeedStore>;
         fn feed_store_load_json(bytes: &[u8]) -> Box<FeedStore>;
@@ -4479,6 +4480,7 @@ pub fn render_feed_viewer(
     read_ids: &Vec<String>,
     unread_only: bool,
     command_token: &str,
+    refuse_cookie_banners: bool,
 ) -> ffi::FeedRenderResult {
     let prefix_len = body.len().min(4096);
     if feeds::looks_like_feed(content_type, &body[..prefix_len]).is_none() {
@@ -4506,6 +4508,7 @@ pub fn render_feed_viewer(
             read_ids: read_ids.clone(),
             unread_only,
             command_token: command_token.to_owned(),
+            refuse_cookie_banners,
         },
     );
     ffi::FeedRenderResult {

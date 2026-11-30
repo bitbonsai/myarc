@@ -27,6 +27,9 @@ pub struct RenderOptions {
     /// from fragments a feed link or another page navigates to. Empty for
     /// previews outside the browser.
     pub command_token: String,
+    /// Reflects the Profile pref that makes a post opened from the feed
+    /// refuse its cookie banner. Drives the More menu item's pressed state.
+    pub refuse_cookie_banners: bool,
 }
 
 /// Renders a parsed `Feed` into a self-contained HTML5 document with automatic
@@ -115,6 +118,13 @@ pub fn render_viewer_html(feed: &Feed, raw_source: &str, options: &RenderOptions
         out.push_str("\">Copy feed URL</button>\n");
     }
     out.push_str("<button id=\"toggle-raw\" class=\"menu-item\" type=\"button\" role=\"menuitem\" aria-pressed=\"false\">Raw source</button>\n");
+    out.push_str("<button id=\"toggle-cookies\" class=\"menu-item\" type=\"button\" role=\"menuitem\" aria-pressed=\"");
+    out.push_str(if options.refuse_cookie_banners {
+        "true"
+    } else {
+        "false"
+    });
+    out.push_str("\">Refuse cookie banners</button>\n");
     out.push_str("</div>\n</div>\n</div>\n</div>\n");
 
     // Footer strip inside the hero card: metadata left, search box with icon right
@@ -1033,6 +1043,7 @@ const filterInput = document.getElementById('filter')
 const feedView = document.getElementById('feed-view')
 const rawView = document.getElementById('raw-view')
 const toggleRaw = document.getElementById('toggle-raw')
+const toggleCookies = document.getElementById('toggle-cookies')
 const copyUrl = document.getElementById('copy-url')
 const subscribeBtn = document.getElementById('subscribe-btn')
 const shell = document.querySelector('.shell')
@@ -1309,6 +1320,15 @@ if (toggleRaw && feedView && rawView) {
     rawView.hidden = showingRaw
     feedView.hidden = !showingRaw
     toggleRaw.setAttribute('aria-pressed', String(!showingRaw))
+    closeMoreMenu()
+  })
+}
+
+if (toggleCookies) {
+  toggleCookies.addEventListener('click', () => {
+    const next = toggleCookies.getAttribute('aria-pressed') !== 'true'
+    toggleCookies.setAttribute('aria-pressed', String(next))
+    tellBrowser('refuse-cookies:' + (next ? '1' : '0'))
     closeMoreMenu()
   })
 }
@@ -1679,6 +1699,7 @@ mod tests {
             read_ids: vec!["p1".into(), "p\"2".into()],
             unread_only: false,
             command_token: String::new(),
+            refuse_cookie_banners: false,
         });
         assert!(
             html.contains(
@@ -1766,6 +1787,19 @@ mod tests {
             ..RenderOptions::default()
         });
         assert!(html.contains("data-unread-only=\"false\""));
+    }
+
+    #[test]
+    fn the_more_menu_holds_a_cookie_banner_toggle_that_starts_as_stored() {
+        let html = render(&RenderOptions {
+            refuse_cookie_banners: true,
+            ..RenderOptions::default()
+        });
+        assert!(html.contains("id=\"toggle-cookies\""));
+        assert!(html.contains("aria-pressed=\"true\">Refuse cookie banners</button>"));
+        assert!(html.contains("tellBrowser('refuse-cookies:' + (next ? '1' : '0'))"));
+        let html = render(&RenderOptions::default());
+        assert!(html.contains("aria-pressed=\"false\">Refuse cookie banners</button>"));
     }
 
     #[test]

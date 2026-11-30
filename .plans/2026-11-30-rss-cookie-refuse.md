@@ -24,3 +24,4 @@ Goal: a post opened from a feed loads with its cookie banner already refused. No
 ## Status
 
 - 2026-11-30: planned. Waits for the `out/MyarcHooks` trailer build to free `/tmp/myarc-build.lock`.
+- 2026-11-30: built and checked on `out/MyarcRelease`. Refused in a feed pane while a normal tab kept its banner: OneTrust (theverge.com), Didomi (euronews.com), Cookiebot (cookiebot.com), Usercentrics (usercentrics.com), Quantcast (techspot.com, via More options), TrustArc (sap.com), Sourcepoint (weather.com). The More menu item flips the pref and a reload shows it. Banners that offer no free Reject stay, by design.
