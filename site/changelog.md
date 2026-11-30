@@ -2,6 +2,10 @@
 
 One entry per alpha release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.11.30.3 (2026-11-30)
+
+myArc opens on an empty Space canvas with the command bar ready, and the bar closes once a page shows. Select several sidebar rows to copy links, mute, split, duplicate, move, file in a new folder or archive them. A Today tab open in another window moves to the one you clicked, and Favorites keep their icons after a restart. In RSS, marking a post read clears its card, an open feed picks up new posts, and an empty unread list says you're all caught up. The DMG has a new look, and About shows a Beta badge.
+
 ## v2026.11.30.2 (2026-11-30)
 
 Press Tab in the command bar to switch to Actions, now marked by a pill and a short glow, or open Actions directly with Cmd+Shift+P. The command bar adds 19 actions, and each action with a keyboard shortcut shows it as a pill. Closing a tab in Today or on an empty Space canvas now keeps your selection there. Double-clicking the sidebar's resize edge resets its width, and the reset now sticks.
