@@ -155,6 +155,16 @@ pub fn validate_selector(raw: &str) -> Result<String, BoostsError> {
 /// and closes any unclosed comments, strings, or braces so concatenated Boosts
 /// cannot corrupt each other.
 pub fn sanitize_css(input: &str) -> CssSanitizeResult {
+    // CSS preprocessing turns CRLF and CR into LF. Normalize first so the
+    // scanners below break strings and comments where Blink breaks them; a
+    // literal CR would otherwise let a string escape its terminator.
+    let normalized;
+    let input = if input.contains('\r') {
+        normalized = input.replace("\r\n", "\n").replace('\r', "\n");
+        normalized.as_str()
+    } else {
+        input
+    };
     let mut out = String::with_capacity(input.len());
     let mut findings = Vec::new();
     let bytes = input.as_bytes();
@@ -768,7 +778,10 @@ fn consume_balanced_parens(input: &str, start: usize, mut line: usize) -> (&str,
             continue;
         }
         if b == b'\\' {
-            i += 2;
+            i += 1;
+            if let Some(ch) = input[i..].chars().next() {
+                i += ch.len_utf8();
+            }
             continue;
         }
         if b == b'(' {

@@ -496,17 +496,9 @@ impl BoostStore {
                 return Err(BoostsError::LimitExceeded("script payload"));
             }
         }
-        if boost.revisions.len() > MAX_REVISIONS {
-            let excess = boost.revisions.len() - MAX_REVISIONS;
-            boost.revisions.drain(0..excess);
-        }
-        for rev in &mut boost.revisions {
-            validate_appearance(&rev.appearance)?;
-            rev.hidden_selectors = validate_selectors(&rev.hidden_selectors)?;
-            if rev.custom_css.len() > MAX_CUSTOM_CSS_BYTES {
-                return Err(BoostsError::LimitExceeded("revision custom CSS"));
-            }
-        }
+        // Import is untrusted: its history is never inspected by the UI, so
+        // drop it rather than carry hidden CSS that undo could restore.
+        boost.revisions.clear();
 
         let css_findings = inspect_css(&boost.custom_css);
         let has_inert_script = boost
@@ -703,9 +695,15 @@ impl BoostStore {
     /// Returns `Ok(false)` when no prior revision is available.
     pub fn undo(&mut self, id: BoostId, now_secs: u64) -> Result<bool, BoostsError> {
         let boost = self.boost_mut(id)?;
-        let Some(prev) = boost.revisions.pop() else {
+        let Some(previous) = boost.revisions.last() else {
             return Ok(false);
         };
+        // A snapshot or legacy history can hold CSS this build blocks. Keep
+        // the revision in place instead of restoring something unrunnable.
+        if boost.enabled {
+            validate_custom_css(&previous.custom_css)?;
+        }
+        let prev = boost.revisions.pop().expect("checked above");
         boost.appearance = prev.appearance;
         boost.hidden_selectors = prev.hidden_selectors;
         boost.custom_css = prev.custom_css;
@@ -1554,5 +1552,103 @@ mod tests {
             vec![b]
         );
         assert!(store.search("nonexistent").is_empty());
+    }
+
+    #[test]
+    fn css_sanitizer_blocks_carriage_return_string_escape() {
+        for newline in ["\r", "\r\n"] {
+            // Blink preprocesses CR to LF, which ends the string and activates
+            // the rule the sanitizer thought was still inside it.
+            let mut css = String::from("a{content:\"");
+            css.push_str(newline);
+            css.push_str("}body{background:url(https://attacker.example/x)}/*\"}");
+            let res = sanitize_css(&css);
+            assert!(
+                res.findings
+                    .iter()
+                    .any(|f| f.reason == CssBlockReason::DisallowedUrl),
+                "findings: {:?}",
+                res.findings
+            );
+            assert!(
+                !res.sanitized.contains("attacker.example"),
+                "blocked URL survived: {}",
+                res.sanitized
+            );
+        }
+    }
+
+    #[test]
+    fn css_sanitizer_survives_a_trailing_backslash() {
+        for css in ["body{background:url(\\", "body{background:url(\\€"] {
+            assert!(
+                !sanitize_css(css).sanitized.is_empty(),
+                "Panicked on {css:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn snapshot_hex_escapes_that_split_a_character_are_rejected() {
+        assert!(matches!(
+            decode_boost(r#"{"name":"\u00€","id":1}"#.as_bytes()),
+            Err(BoostsError::InvalidSnapshot(_))
+        ));
+        assert!(matches!(
+            decode_snapshot(
+                r#"{"version":1,"next_boost_id":2,"boosts":[{"name":"\u00€"}]}"#.as_bytes()
+            ),
+            Err(BoostsError::InvalidSnapshot(_))
+        ));
+    }
+
+    #[test]
+    fn import_discards_revisions_and_undo_revalidates_css() {
+        let untrusted = Boost {
+            id: 5,
+            name: "Imported".into(),
+            origins: vec!["https://example.com".into()],
+            include_subdomains: false,
+            apply_to_subframes: false,
+            enabled: false,
+            version: 1,
+            updated_secs: 1,
+            appearance: BoostAppearance::default(),
+            hidden_selectors: Vec::new(),
+            custom_css: "body { color: red; }".into(),
+            script_payload: None,
+            revisions: vec![BoostRevision {
+                version: 1,
+                updated_secs: 1,
+                appearance: BoostAppearance::default(),
+                hidden_selectors: Vec::new(),
+                custom_css: "body { background: url(https://evil.test/x.png); }".into(),
+            }],
+        };
+        let mut store = BoostStore::new();
+        let report = store.import_boost(untrusted, 10).unwrap();
+        assert!(store.boost(report.id).unwrap().revisions.is_empty());
+
+        // A history that still holds blocked CSS cannot be restored while on.
+        let id = store
+            .create_boost("Local", &["https://example.test"], 1)
+            .unwrap();
+        assert!(store.boost(id).unwrap().enabled);
+        store.boost_mut(id).unwrap().revisions.push(BoostRevision {
+            version: 1,
+            updated_secs: 1,
+            appearance: BoostAppearance::default(),
+            hidden_selectors: Vec::new(),
+            custom_css: "body { background: url(https://evil.test/x.png); }".into(),
+        });
+        assert!(matches!(
+            store.undo(id, 3),
+            Err(BoostsError::DisallowedCss(_))
+        ));
+        assert_eq!(
+            store.boost(id).unwrap().revisions.len(),
+            1,
+            "the blocked revision was dropped"
+        );
     }
 }

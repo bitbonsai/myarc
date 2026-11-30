@@ -546,3 +546,56 @@ fn two_arc_profiles_with_one_name_keep_their_directories() {
         ]
     );
 }
+
+#[test]
+fn a_split_chain_stops_at_max_depth() {
+    let mut items = vec![r#"{"id":"p","childrenIds":["s0"]}"#.to_owned()];
+    for depth in 0..100 {
+        items.push(format!(
+            r#"{{"id":"s{depth}","childrenIds":["s{}"],"data":{{"splitView":{{}}}}}}"#,
+            depth + 1
+        ));
+    }
+    items.push(
+        r#"{"id":"s100","data":{"tab":{"savedURL":"https://example.test/deep"}}}"#.to_owned(),
+    );
+    let json = format!(
+        r#"{{"sidebar":{{"containers":[{{"global":{{}}}},{{
+            "spaces":[{{"title":"S","containerIDs":["pinned","p"]}}],
+            "items":[{}]}}]}}}}"#,
+        items.join(",")
+    );
+    let report = parse(json.as_bytes()).unwrap();
+    assert!(report.spaces[0].pins.is_empty(), "walked past MAX_DEPTH");
+    assert!(report.omitted[&Omission::UnknownContainer] >= 1);
+}
+
+#[test]
+fn repeated_roots_stop_at_the_walk_budget() {
+    use myarc_import::arc_sidebar::MAX_WALKED_ENTRIES;
+
+    let children: Vec<String> = (0..50).map(|i| format!("t{i}")).collect();
+    let mut items: Vec<String> = children
+        .iter()
+        .enumerate()
+        .map(|(i, id)| {
+            format!(r#"{{"id":"{id}","data":{{"tab":{{"savedURL":"https://example.test/{i}"}}}}}}"#)
+        })
+        .collect();
+    let listed = children
+        .iter()
+        .map(|id| format!("\"{id}\""))
+        .collect::<Vec<_>>()
+        .join(",");
+    items.push(format!(r#"{{"id":"fav","childrenIds":[{listed}]}}"#));
+    let roots = r#"{"default":{}},"fav","#.repeat(2_000);
+    let json = format!(
+        r#"{{"sidebar":{{"containers":[{{"global":{{}}}},{{
+            "topAppsContainerIDs":[{roots}"fav"],
+            "items":[{}]}}]}}}}"#,
+        items.join(",")
+    );
+    let report = parse(json.as_bytes()).unwrap();
+    assert_eq!(report.favorites.len(), MAX_WALKED_ENTRIES);
+    assert!(report.omitted[&Omission::UnknownContainer] > 0);
+}
