@@ -9,7 +9,7 @@ myArc is now in beta on Apple silicon Macs running macOS 26 or later. It's an op
 
 ## Why now
 
-A month ago I wrote an [alpha checklist](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md) instead of picking a date. Each item says what done looks like, and every required one is now closed with a check script or a live run recorded next to it.
+A month ago I wrote an [alpha checklist](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md) instead of picking a date. Each item says what done looks like, and every required one is now closed, with the check script, capture or live run that closed it recorded next to it.
 
 Speed held up too. In the last recorded run, switching Spaces with 1,000 tabs open took 83.1 ms at the 95th percentile.
 
@@ -19,7 +19,7 @@ So beta means two things here. That list is done, and the security audit describ
 
 - Spaces and Profiles stay separate ideas. Several Spaces can share one Profile, and each Profile has its own cookies, history and extensions.
 - Split View puts two tabs side by side in one sidebar row. The command bar now has Add Top, Left, Right and Bottom Split, so the new pane opens where you ask. After a restart a directional split still comes back side by side.
-- Little Arc opens links from other apps in a small window, and Cmd+O moves the page into a Space. It now raises itself again when a link brings myArc forward, so the main window no longer covers it.
+- Little Arc opens links from other apps in a small window, and Cmd+O moves the page into a Space. The main window could end up covering it when a link brought myArc forward, so it now raises itself again once the app is in front.
 - Import from Arc is one click. myArc reads Arc's `StorableSidebar.json`, shows a preview of the Profiles, Spaces, folders and pinned tabs it found, and writes nothing until you confirm. Importing twice adds nothing.
 - An animated welcome has you try the basics on the real browser.
 - uBlock Origin Lite is bundled and on by default. Other extensions install from the Chrome Web Store.
@@ -36,7 +36,7 @@ I checked it with a cookie. With `who=user` set in a user Profile, the same page
 
 ## A security audit before the label
 
-Before calling this a beta I ran a security audit of myArc's own code. It found no Critical issues, 6 High, 8 Medium and 5 Low. Most sat where myArc parses things it shouldn't trust, such as feeds, Boost CSS and Arc's sidebar file.
+Before calling this a beta I ran a security audit of myArc's own code. It found no Critical issues, 6 High, 8 Medium and 5 Low. The weak spots were where myArc parses things it shouldn't trust, such as feeds, Boost CSS and Arc's sidebar file, and where a check ran only when an operation started.
 
 These are fixed in the beta:
 
@@ -48,11 +48,11 @@ These are fixed in the beta:
 - Test and capture switches are stripped from release builds. One of them deleted a Space without asking.
 - The Arc importer bounds its recursion and memory, so a crafted sidebar file can't overflow the stack or eat gigabytes.
 
-One finding stays open, and it's in the list below.
+Not every finding is closed. The power-loss one is still open, and it's in the list below.
 
 ## What beta doesn't cover yet
 
-- myArc runs on Apple silicon Macs only.
+- There are no Intel, Windows or Linux builds.
 - VoiceOver hasn't had a proper review.
 - The onboarding reveal hasn't been traced frame by frame at 60 Hz.
 - Extension testing so far covers Bitwarden from the store and the bundled blocker. A wider compatibility matrix is still to do, and the same goes for MCP clients, where Claude Code is the only outside one that has run the full page journey.
