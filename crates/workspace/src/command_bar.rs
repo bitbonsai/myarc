@@ -22,6 +22,10 @@ pub enum Action {
     NewFolder,
     ArchiveTab,
     CopyUrl,
+    /// Move the selected tab into the Space's Favorites.
+    FavoriteTab,
+    /// Rename a Pin or Favorite, asking for the name.
+    RenameTab,
     SplitView,
     /// Arc's directional splits: the new pane goes above, left, right or
     /// below the selected page.
@@ -75,6 +79,26 @@ pub enum Command {
     Downloads,
     Extensions,
     Settings,
+    /// The Library: Spaces, media, downloads, Boosts and the archive.
+    OpenLibrary,
+    ViewArchive,
+    ViewMedia,
+    ViewBoosts,
+    StayOnTop,
+    CopyUrlMarkdown,
+    CopyUrlQuote,
+    ClearBrowsingData,
+    ReadingMode,
+    /// Arc's Separate All Tabs: end the split and keep both tabs.
+    RemoveSplitView,
+    PasteAndMatchStyle,
+    ReleaseNotes,
+    SetDefaultBrowser,
+    /// myarc.dev's issue tracker, for bugs and feedback.
+    ReportBug,
+    MuteTab,
+    CollapseAllFolders,
+    OpenTaskManager,
     /// Opens myarc.dev's page on what myArc keeps and sends.
     PrivacyPolicy,
     /// Export Pins and Favorites…: saves them as a bookmarks file other
@@ -162,6 +186,108 @@ const COMMANDS: &[(Command, &str, bool, &[&str])] = &[
         false,
         &["bookmarks", "backup", "save"],
     ),
+    (
+        Command::OpenLibrary,
+        "Open Library",
+        false,
+        &["spaces", "media", "downloads", "boosts", "archive"],
+    ),
+    (
+        Command::ViewArchive,
+        "View Archive…",
+        false,
+        &["archived", "closed", "tabs"],
+    ),
+    (
+        Command::ViewMedia,
+        "View Media",
+        false,
+        &["screenshots", "downloads", "images"],
+    ),
+    (
+        Command::ViewBoosts,
+        "View Boosts",
+        false,
+        &["styles", "css", "customize"],
+    ),
+    (
+        Command::StayOnTop,
+        "Stay on Top",
+        false,
+        &["float", "pin window"],
+    ),
+    (
+        Command::CopyUrlMarkdown,
+        "Copy URL as Markdown",
+        true,
+        &["link", "md"],
+    ),
+    (
+        Command::CopyUrlQuote,
+        "Copy URL as Quote",
+        true,
+        &["link", "cite"],
+    ),
+    (
+        Command::ClearBrowsingData,
+        "Clear Browsing Data…",
+        false,
+        &["history", "cookies", "cache", "privacy"],
+    ),
+    (
+        Command::ReadingMode,
+        "Reading Mode",
+        true,
+        &["reader", "article"],
+    ),
+    (
+        Command::RemoveSplitView,
+        "Remove Split View",
+        true,
+        &["separate", "unsplit", "close split"],
+    ),
+    (
+        Command::PasteAndMatchStyle,
+        "Paste and Match Style",
+        true,
+        &["plain", "text", "clipboard"],
+    ),
+    (
+        Command::ReleaseNotes,
+        "Release Notes",
+        false,
+        &["changelog", "updates", "whats new"],
+    ),
+    (
+        Command::SetDefaultBrowser,
+        "Set as Default Browser",
+        false,
+        &["default"],
+    ),
+    (
+        Command::ReportBug,
+        "Report Bug or Feedback",
+        false,
+        &["issue", "github", "feedback"],
+    ),
+    (
+        Command::MuteTab,
+        "Mute Tab",
+        true,
+        &["audio", "sound", "silence"],
+    ),
+    (
+        Command::CollapseAllFolders,
+        "Collapse All Folders",
+        false,
+        &["folders"],
+    ),
+    (
+        Command::OpenTaskManager,
+        "Open Task Manager",
+        false,
+        &["processes", "cpu", "memory"],
+    ),
     (Command::Quit, "Quit myArc", false, &["exit"]),
 ];
 
@@ -196,6 +322,9 @@ pub struct Context {
 pub struct Offer {
     pub action: Action,
     pub title: String,
+    /// The macOS keys the action answers to, as its row shows them, or ""
+    /// when it has no binding: "⌘D", "⇧⌘V", "⌃⇧=".
+    pub shortcut: &'static str,
     /// The text plainly names this action: its whole title, or the start of
     /// it in two or more words. Arc then shows the action without web search
     /// suggestions.
@@ -250,6 +379,18 @@ fn entries(context: &Context, spaces: &[(SpaceId, &str)], current: SpaceId) -> V
     );
     add(page, Action::ArchiveTab, "Archive Tab", &["close", "tab"]);
     add(page, Action::CopyUrl, "Copy URL", &["link", "address"]);
+    add(
+        page && context.selected != Selected::Favorite,
+        Action::FavoriteTab,
+        "Favorite Tab",
+        &["favorites", "top"],
+    );
+    add(
+        saved && context.has_page,
+        Action::RenameTab,
+        "Rename Current Tab…",
+        &["title", "edit"],
+    );
     add(
         page && context.selected == Selected::Today && !context.in_split,
         Action::SplitView,
@@ -330,7 +471,12 @@ fn entries(context: &Context, spaces: &[(SpaceId, &str)], current: SpaceId) -> V
             Command::DarkMode if context.dark => (Command::LightMode, "Switch to Light Mode"),
             _ => (command, title),
         };
-        add(!needs_page || page, Action::Run(command), title, aliases);
+        // Remove Split View only applies to a page in a split.
+        let applies = match command {
+            Command::RemoveSplitView => page && context.in_split,
+            _ => !needs_page || page,
+        };
+        add(applies, Action::Run(command), title, aliases);
     }
     entries
 }
@@ -446,8 +592,53 @@ pub fn offers(
             action: entry.action,
             strong: !listing && names_strongly(&entry.title, &typed),
             title: entry.title,
+            shortcut: shortcut(entry.action),
         })
         .collect()
+}
+
+/// The macOS keys an action's row shows, or "" when it has no binding.
+fn shortcut(action: Action) -> &'static str {
+    match action {
+        Action::PinTab | Action::UnpinTab => "⌘D",
+        Action::ArchiveTab => "⌘W",
+        Action::CopyUrl => "⇧⌘C",
+        Action::SplitView => "⌃⇧=",
+        Action::Run(command) => command_shortcut(command),
+        _ => "",
+    }
+}
+
+fn command_shortcut(command: Command) -> &'static str {
+    match command {
+        Command::PreviousSpace => "⌥⌘←",
+        Command::NextSpace => "⌥⌘→",
+        Command::ReopenTab => "⇧⌘T",
+        Command::Reload => "⌘R",
+        Command::Back => "⌘[",
+        Command::Forward => "⌘]",
+        Command::Find => "⌘F",
+        Command::Print => "⌘P",
+        Command::ZoomIn => "⌘+",
+        Command::ZoomOut => "⌘-",
+        Command::ZoomReset => "⌘0",
+        Command::DevTools => "⌥⌘I",
+        Command::ToggleSidebar => "⌘S",
+        Command::FullScreen => "⌃⌘F",
+        Command::NewWindow => "⌘N",
+        Command::NewPrivateWindow => "⇧⌘N",
+        Command::LittleArc => "⌥⌘N",
+        Command::MinimizeWindow => "⌘M",
+        Command::CloseWindow => "⇧⌘W",
+        Command::History => "⌘Y",
+        Command::Downloads => "⌥⌘L",
+        Command::Settings => "⌘,",
+        Command::RemoveSplitView => "⌃⇧-",
+        Command::PasteAndMatchStyle => "⇧⌘V",
+        Command::ClearBrowsingData => "⇧⌘⌫",
+        Command::Quit => "⌘Q",
+        _ => "",
+    }
 }
 
 #[cfg(test)]
@@ -475,11 +666,12 @@ mod tests {
     fn slash_lists_every_action_that_applies() {
         // The window's actions come first, then the browser commands.
         assert_eq!(
-            titles("/", &TODAY)[..18],
+            titles("/", &TODAY)[..19],
             [
                 "Pin Tab",
                 "Archive Tab",
                 "Copy URL",
+                "Favorite Tab",
                 "Add Split View",
                 "Add Top Split",
                 "Add Left Split",
@@ -516,9 +708,13 @@ mod tests {
                 "Switch to Home",
                 "Select Next Space",
                 "Select Previous Space",
+                "Open Library",
             ]
         );
-        assert_eq!(titles("/copy", &TODAY), ["Copy URL"]);
+        assert_eq!(
+            titles("/copy", &TODAY),
+            ["Copy URL", "Copy URL as Markdown", "Copy URL as Quote"]
+        );
         assert!(titles("/zzz", &TODAY).is_empty());
     }
 
@@ -529,21 +725,36 @@ mod tests {
             [
                 "Pin Tab",
                 "Collapse Pinned Tabs",
+                "Stay on Top",
                 "Export Pins and Favorites…"
             ]
         );
         assert_eq!(titles("new space", &TODAY), ["New Space"]);
-        assert_eq!(titles("folder", &TODAY), ["New Folder…"]);
+        assert_eq!(
+            titles("folder", &TODAY),
+            ["New Folder…", "Collapse All Folders"]
+        );
         assert_eq!(
             offers("new folder", &TODAY, SPACES, 1)[0].action,
             Action::NewFolder
         );
-        assert_eq!(titles("archive", &TODAY), ["Archive Tab"]);
+        assert_eq!(
+            titles("archive", &TODAY),
+            ["Archive Tab", "Open Library", "View Archive…"]
+        );
         assert_eq!(
             titles("close", &TODAY),
-            ["Close Window", "Archive Tab", "Reopen Last Closed Tab"]
+            [
+                "Close Window",
+                "Archive Tab",
+                "Reopen Last Closed Tab",
+                "View Archive…"
+            ]
         );
-        assert_eq!(titles("copy url", &TODAY), ["Copy URL"]);
+        assert_eq!(
+            titles("copy url", &TODAY),
+            ["Copy URL", "Copy URL as Markdown", "Copy URL as Quote"]
+        );
         assert_eq!(
             titles("split", &TODAY),
             [
@@ -554,7 +765,10 @@ mod tests {
                 "Add Bottom Split",
             ]
         );
-        assert_eq!(titles("Reading", &TODAY), ["Switch to Reading"]);
+        assert_eq!(
+            titles("Reading", &TODAY),
+            ["Reading Mode", "Switch to Reading"]
+        );
         assert_eq!(titles("export", &TODAY), ["Export Pins and Favorites…"]);
         assert_eq!(titles("bookmarks", &TODAY), ["Export Pins and Favorites…"]);
         assert_eq!(titles("  HOME ", &TODAY), ["Switch to Home"]);
@@ -584,14 +798,23 @@ mod tests {
             titles("horizontal", &TODAY),
             ["Add Top Split", "Add Bottom Split"][..]
         );
-        // A split already open offers only Expand Current Split.
+        // A split already open offers Expand and Remove, not another pane.
         let in_split = Context {
             in_split: true,
             ..TODAY
         };
-        for query in ["top", "left", "right", "bottom"] {
+        assert_eq!(
+            titles("split", &in_split),
+            ["Expand Current Split", "Remove Split View"]
+        );
+        for query in ["left", "right", "bottom"] {
             assert!(titles(query, &in_split).is_empty(), "{query}");
         }
+        // Favorite Tab answers to "top", as Stay on Top does.
+        assert_eq!(
+            titles("top", &in_split),
+            ["Favorite Tab", "Stay on Top"][..]
+        );
     }
 
     #[test]
@@ -661,6 +884,7 @@ mod tests {
             [
                 "Unpin Tab",
                 "Collapse Pinned Tabs",
+                "Stay on Top",
                 "Export Pins and Favorites…"
             ]
         );
@@ -675,7 +899,10 @@ mod tests {
             in_split: true,
             ..TODAY
         };
-        assert_eq!(titles("split", &split), ["Expand Current Split"]);
+        assert_eq!(
+            titles("split", &split),
+            ["Expand Current Split", "Remove Split View"]
+        );
         let empty = Context {
             selected: Selected::Nothing,
             has_page: false,
@@ -732,24 +959,37 @@ mod tests {
     fn page_menu_extras_follow_the_page_and_window() {
         assert_eq!(
             titles("clear", &TODAY),
-            ["Clear Cookies and Refresh", "Clear Cache and Refresh"]
+            [
+                "Clear Cookies and Refresh",
+                "Clear Cache and Refresh",
+                "Clear Browsing Data…"
+            ]
         );
-        assert_eq!(titles("cookies", &TODAY), ["Clear Cookies and Refresh"]);
-        assert_eq!(titles("cache", &TODAY), ["Clear Cache and Refresh"]);
-        assert_eq!(titles("collapse", &TODAY), ["Collapse Pinned Tabs"]);
+        assert_eq!(
+            titles("cookies", &TODAY),
+            ["Clear Cookies and Refresh", "Clear Browsing Data…"]
+        );
+        assert_eq!(
+            titles("cache", &TODAY),
+            ["Clear Cache and Refresh", "Clear Browsing Data…"]
+        );
+        assert_eq!(
+            titles("collapse", &TODAY),
+            ["Collapse Pinned Tabs", "Collapse All Folders"]
+        );
         let collapsed = Context {
             pins_collapsed: true,
             ..TODAY
         };
         assert_eq!(titles("expand", &collapsed), ["Expand Pinned Tabs"]);
-        assert!(titles("collapse", &collapsed).is_empty());
+        assert_eq!(titles("collapse", &collapsed), ["Collapse All Folders"]);
         // No split, no Expand Current Split; no page, nothing to clear.
         assert!(titles("expand current", &TODAY).is_empty());
         let blank = Context {
             has_page: false,
             ..TODAY
         };
-        assert!(titles("clear", &blank).is_empty());
+        assert_eq!(titles("clear", &blank), ["Clear Browsing Data…"][..]);
         let split = Context {
             in_split: true,
             ..TODAY
@@ -759,7 +999,10 @@ mod tests {
 
     #[test]
     fn browser_commands_go_by_arc_names() {
-        assert_eq!(titles("privacy", &TODAY), ["Privacy Policy"]);
+        assert_eq!(
+            titles("privacy", &TODAY),
+            ["Privacy Policy", "Clear Browsing Data…"]
+        );
         assert_eq!(titles("preferences", &TODAY), ["Search Settings"]);
         assert_eq!(titles("open settings", &TODAY), ["Search Settings"]);
         assert_eq!(titles("reload", &TODAY)[0], "Reload Page");
@@ -822,7 +1065,10 @@ mod tests {
             ]
         );
         assert_eq!(strong("switch to light mode "), ["Switch to Light Mode"]);
-        assert_eq!(strong("copy url"), ["Copy URL"]);
+        assert_eq!(
+            strong("copy url"),
+            ["Copy URL", "Copy URL as Markdown", "Copy URL as Quote"]
+        );
         assert_eq!(strong("new folder"), ["New Folder…"]);
         assert_eq!(strong("New Folder…"), ["New Folder…"]);
         assert_eq!(strong("reload page"), ["Reload Page"]);
@@ -846,6 +1092,91 @@ mod tests {
                 "{query}"
             );
         }
+    }
+
+    #[test]
+    fn arc_actions_reach_the_bar() {
+        let found = |query: &str, title: &str| {
+            offers(query, &TODAY, SPACES, 1)
+                .into_iter()
+                .any(|offer| offer.title == title)
+        };
+        for (query, title) in [
+            ("task", "Open Task Manager"),
+            ("ar", "View Archive…"),
+            ("library", "Open Library"),
+            ("media", "View Media"),
+            ("boosts", "View Boosts"),
+            ("stay", "Stay on Top"),
+            ("markdown", "Copy URL as Markdown"),
+            ("quote", "Copy URL as Quote"),
+            ("browsing data", "Clear Browsing Data…"),
+            ("reading mode", "Reading Mode"),
+            ("match style", "Paste and Match Style"),
+            ("release", "Release Notes"),
+            ("default browser", "Set as Default Browser"),
+            ("bug", "Report Bug or Feedback"),
+            ("mute", "Mute Tab"),
+            ("folders", "Collapse All Folders"),
+        ] {
+            assert!(found(query, title), "{query}: {title}");
+        }
+        assert_eq!(titles("task", &TODAY), ["Open Task Manager"]);
+        // A Favorite is already one, so it is not offered as one.
+        let favorite = Context {
+            selected: Selected::Favorite,
+            ..TODAY
+        };
+        assert!(!titles("favorite", &favorite).contains(&"Favorite Tab".to_owned()));
+        assert_eq!(titles("rename", &favorite), ["Rename Current Tab…"]);
+        // A Today tab has no title to rename.
+        assert!(titles("rename", &TODAY).is_empty());
+        // No page, nothing to mute.
+        let blank = Context {
+            has_page: false,
+            ..TODAY
+        };
+        assert!(titles("mute", &blank).is_empty());
+    }
+
+    #[test]
+    fn shortcut_rows_show_the_real_keys() {
+        let keys = |query: &str, title: &str| {
+            offers(query, &TODAY, SPACES, 1)
+                .into_iter()
+                .find(|offer| offer.title == title)
+                .map(|offer| offer.shortcut)
+        };
+        for (query, title, shortcut) in [
+            ("pin", "Pin Tab", "⌘D"),
+            ("archive", "Archive Tab", "⌘W"),
+            ("copy url", "Copy URL", "⇧⌘C"),
+            ("split", "Add Split View", "⌃⇧="),
+            ("paste", "Paste and Match Style", "⇧⌘V"),
+            ("settings", "Search Settings", "⌘,"),
+            ("reload", "Reload Page", "⌘R"),
+            ("find", "Find…", "⌘F"),
+            ("new window", "New Window", "⌘N"),
+            ("private", "New Private Window", "⇧⌘N"),
+            ("little", "New Little Arc", "⌥⌘N"),
+            ("developer", "Developer Tools", "⌥⌘I"),
+            ("reopen", "Reopen Last Closed Tab", "⇧⌘T"),
+            ("history", "View History", "⌘Y"),
+            ("downloads", "Downloads", "⌥⌘L"),
+            ("sidebar", "Toggle Sidebar", "⌘S"),
+            ("task", "Open Task Manager", ""),
+            ("top split", "Add Top Split", ""),
+        ] {
+            assert_eq!(keys(query, title), Some(shortcut), "{title}");
+        }
+        // A split already open shows Separate's keys on Remove Split View.
+        let split = Context {
+            in_split: true,
+            ..TODAY
+        };
+        let remove = offers("remove split", &split, SPACES, 1);
+        assert_eq!(remove[0].action, Action::Run(Command::RemoveSplitView));
+        assert_eq!(remove[0].shortcut, "⌃⇧-");
     }
 
     #[test]
