@@ -32,9 +32,9 @@ Beta here means the list is done and the security audit's fixes are in the build
 - The RSS reader is built in, can lists only unread posts, that load in splits by default. When a site has RSS, you'll see in address bar.
 - Builds are notarized by Apple. Updates come through [Sparkle](https://sparkle-project.org/) with an EdDSA signature, and a tampered or older build is refused.
 
-![The myArc command bar with "split" typed, listing Add Split View, Add Top Split, Add Left Split, Add Right Split and Add Bottom Split][command-bar]
+![The myArc command bar in Actions mode, with a blue Actions pill and "split" typed, listing Add Split View, Add Top Split, Add Left Split, Add Right Split and Add Bottom Split][command-bar]
 
-*Type "split" in the command bar and pick where the new pane goes.*
+*Press Tab in the command bar for Actions mode, type "split" and pick where the new pane goes.*
 
 ## Agents get their own Profile
 
