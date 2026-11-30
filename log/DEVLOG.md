@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-11-30: Launch on the blank Space canvas with the command bar, Beta in About
+
+- `ShowSelected` no longer opens the first live Pin, Today tab or Favorite when nothing is selected. On launch and on Space switches the window stays on the empty Space canvas until something is clicked, and a restored selection still opens. A new `TakeLaunchedBlank` flag lets `BrowserView` open the centered command bar (`ShowMyarcCommandPalette(true)`) once when a normal window launches blank. It doesn't open while `OnboardingController::Active()` reports the tour is unfinished or showing, under `--myarc-skip-onboarding` or `--myarc-capture-open-palette`, or in Private and Little Arc windows (Chromium `e2e5587334`).
+- About myArc shows a quiet `BETA` capsule after the name (9.5 pt semibold, tracked, white 10% fill with a 16% hairline), and the name and capsule center together. The version pill and the text it copies don't change.
+- `out/MyarcRelease` `chrome` builds and every gate passes. Background captures with seeded Favorites and nothing selected show the blank canvas: with the bar open when the tour is complete, and without it under `--myarc-skip-onboarding`. The About badge was checked in an offscreen render, not the live window, because opening About activates the app. Nobody pressed Esc in a live run.
+
 ## 2026-11-30: Double-click on the sidebar edge resets its width
 
 - A double-click on the sidebar's resize edge reset the width, then snapped back. `SidebarResizeArea` ate only the second press, so its drag and release still reached `views::ResizeArea`, which replayed the first click's offset. It now swallows that drag, release and capture loss too (Chromium `cb42bac888`).

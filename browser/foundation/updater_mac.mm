@@ -1948,9 +1948,46 @@ NSImage* AboutGitHubIcon() {
   NSTextField* title = [NSTextField labelWithString:@"myArc"];
   title.font = [NSFont systemFontOfSize:22 weight:NSFontWeightBold];
   title.textColor = primary_ink;
-  title.alignment = NSTextAlignmentCenter;
-  title.frame = NSMakeRect(kPadX, y, kInnerW, 28.0);
+  [title sizeToFit];
+
+  // A quiet Beta capsule after the name; the two center as one group.
+  NSTextField* beta = [NSTextField labelWithString:@"BETA"];
+  beta.attributedStringValue = [[NSAttributedString alloc]
+      initWithString:@"BETA"
+          attributes:@{
+            NSFontAttributeName : [NSFont systemFontOfSize:9.5
+                                                    weight:NSFontWeightSemibold],
+            NSForegroundColorAttributeName : [NSColor colorWithWhite:1.0
+                                                               alpha:0.72],
+            NSKernAttributeName : @0.8,
+          }];
+  [beta sizeToFit];
+  constexpr CGFloat kBadgeH = 17.0;
+  constexpr CGFloat kBadgeGap = 7.0;
+  const CGFloat badge_w = std::ceil(NSWidth(beta.frame)) + 12.0;
+  const CGFloat title_w = std::ceil(NSWidth(title.frame));
+  const CGFloat group_x =
+      std::round((kWidth - title_w - kBadgeGap - badge_w) / 2.0);
+  title.frame = NSMakeRect(group_x, y, title_w, 28.0);
   [canvas addSubview:title];
+
+  NSView* badge = [[NSView alloc]
+      initWithFrame:NSMakeRect(group_x + title_w + kBadgeGap,
+                               y + std::round((28.0 - kBadgeH) / 2.0) + 1.0,
+                               badge_w, kBadgeH)];
+  badge.wantsLayer = YES;
+  badge.layer.cornerRadius = kBadgeH / 2.0;
+  badge.layer.backgroundColor =
+      [NSColor colorWithWhite:1.0 alpha:0.10].CGColor;
+  badge.layer.borderColor = [NSColor colorWithWhite:1.0 alpha:0.16].CGColor;
+  badge.layer.borderWidth = 0.5;
+  beta.frame = NSMakeRect(
+      std::round((badge_w - NSWidth(beta.frame)) / 2.0) + 0.4,
+      std::round((kBadgeH - NSHeight(beta.frame)) / 2.0), NSWidth(beta.frame),
+      NSHeight(beta.frame));
+  [badge addSubview:beta];
+  badge.toolTip = @"myArc is in beta";
+  [canvas addSubview:badge];
   y += 28.0 + 10.0;
 
   NSBundle* bundle = base::apple::OuterBundle();

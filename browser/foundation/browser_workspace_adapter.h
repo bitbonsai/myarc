@@ -168,6 +168,9 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   // True once after a selection ended in the Space on screen, such as its
   // tab closing, and left the empty Space canvas.
   bool TakeClosedToBlank() { return std::exchange(closed_to_blank_, false); }
+  // True once after the window's first pass showed the empty Space canvas,
+  // with no restored selection.
+  bool TakeLaunchedBlank() { return std::exchange(launched_blank_, false); }
   // Before `items` close together, shows the nearest Today tab that stays
   // open when the row on screen is one of them, so the pages' close order
   // can't change what shows next.
@@ -430,6 +433,7 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   bool shown_selection_ = false;
   bool blank_ = false;
   bool closed_to_blank_ = false;
+  bool launched_blank_ = false;
   bool bindings_dirty_ = true;
   bool legacy_pending_ = false;
   bool reveal_active_ = false;

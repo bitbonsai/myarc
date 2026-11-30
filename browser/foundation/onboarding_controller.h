@@ -133,6 +133,10 @@ class OnboardingController final : public views::ViewObserver {
   // when no part of the tour is showing.
   void PlayIntro();
 
+  // True while any part of the welcome or tour shows, or the saved tour
+  // hasn't finished, so launch leaves the command bar to the tour.
+  bool Active() const;
+
   // views::ViewObserver:
   void OnViewBoundsChanged(views::View* observed_view) override;
   void OnViewIsDeleting(views::View* observed_view) override;
