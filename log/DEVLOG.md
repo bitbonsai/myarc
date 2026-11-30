@@ -6,6 +6,12 @@
 - Closing a window's last tab, from the sidebar, CLI or Cmd+W, first opens the hidden untouched New Tab (`KeepWindowOpen`), so the window stays on its empty Space canvas. New tests are in `crates/workspace/tests/close_selection.rs`. Two split tests and one semantics test that expected an empty selection now expect the neighbor.
 - Verified on `out/MyarcRelease` over the debug port with three Today tabs: closing Bravo selected Charlie, Charlie then Alpha, and Alpha the tab above it. A live Pin and Cmd+W weren't exercised live, because Cmd+D and Cmd+W can't reach a background window. All gates pass.
 
+## 2026-11-30: Arc actions and shortcut hints in the command bar
+
+- `command_bar.rs` offers the rest of Arc's Actions rows: Task Manager, Library, Archive, Media, Boosts, Stay on Top, Copy URL as Markdown or Quote, Clear Browsing Data, Reading Mode, Remove Split View, Paste and Match Style, Release Notes, Set as Default Browser, Report Bug, Mute Tab and Collapse All Folders, plus Favorite Tab and Rename Current Tab as window actions. Remove Split View shows only inside a split.
+- `Offer` gained `shortcut`, the macOS keys the row shows or empty when the action has none, filled from the bindings the menus and `accelerators_cocoa.mm` already use (`⌘D` pin, `⌘W` archive, `⇧⌘C` copy URL, `⌃⇧=` split, `⌃⇧-` remove split, `⇧⌘V` paste and match, `⌘,` settings and the rest).
+- Tests cover the new titles, their aliases, the context gates and the shortcut strings. `cargo fmt --all -- --check`, clippy with `-D warnings`, `cargo test --workspace --locked` and `tools/check_docs.py` pass. Wiring `shortcut` into the FFI offer and `AddResultRow` is the next Chromium-lane step.
+
 ## 2026-11-30: Chromium fixes from the security audit
 
 - Control checks the tab's committed URL against `Refusal()` before Back, Forward, Reload, Snapshot, Screenshot, Wait and page actions, checks the history entry Back or Forward would load, and checks again before each async answer. The feed viewer now runs `#myarc-*` commands only with a per-load token and a user gesture, checks read IDs are UTF-8 before they reach Rust, parses its CSP into the policies navigation enforces, and caps discovered feed titles at `MAX_TITLE_BYTES`.
