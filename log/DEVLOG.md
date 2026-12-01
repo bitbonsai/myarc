@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-01: A Profile swap hands over in one frame
+
+- A beta tester on AeroSpace saw a Profile switch show a second window, then the old one leave about a second later, so the tiles reflowed twice. The incoming window showed over a copy of the old one, but the old window was ordered out only once the new page was ready, which waits up to 30 frames or 1 s, and then shrank and faded for another 250 ms.
+- The old window now goes as soon as the cover's first frame is on screen (`OnMyarcSwapFrame`), and `HideMyarcGroupWindow` orders it out with visibility animations off. The new window still opens at the old one's frame. Chromium can't move a window to another Profile, so the swap stays two windows with a single-frame handover (Chromium `707e26f63e`).
+- Measured on `out/MyarcRelease` with two seeded Profiles, a footer Space pressed through the accessibility API and `CGWindowList` polled every 2 ms: before, both windows were on screen for 291 ms, 250 ms of it the old one fading. After, the first swap overlaps 24 ms with the new window still at alpha 0, and the swap back 8 ms. No sample showed both windows visible. AeroSpace itself wasn't run here.
+
 ## 2026-12-01: Sidebar focus rings show whole
 
 - With keyboard focus on the sidebar's New Tab row, its blue ring was cut off at the left and right. Chromium's refresh style draws the ring 2 to 4 DIP outside the button, and the rows fill the rows' `ScrollView` edge to edge, so its viewport clipped the sides.

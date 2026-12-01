@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
-index 750e46c97b64dccccf4268e912df5dbdb6516b3c..4c7a25aa06ec8c100633798484aef230991609d3 100644
+index 750e46c97b64dccccf4268e912df5dbdb6516b3c..b87b2a56986852e3b1f5efd834b16bab430deabf 100644
 --- a/chrome/browser/ui/views/frame/browser_view.h
 +++ b/chrome/browser/ui/views/frame/browser_view.h
 @@ -8,11 +8,13 @@
@@ -143,7 +143,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..4c7a25aa06ec8c100633798484aef230
    base::WeakPtr<BrowserView> GetAsWeakPtr() {
      return weak_ptr_factory_.GetWeakPtr();
    }
-@@ -1253,12 +1330,325 @@ class BrowserView : public BrowserWindow,
+@@ -1253,12 +1330,329 @@ class BrowserView : public BrowserWindow,
  
    // Anchor point for help bubbles and other dialogs that want to reliably
    // anchor outside the content area of the window.
@@ -243,6 +243,10 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..4c7a25aa06ec8c100633798484aef230
 +  void OnMyarcSwapFrame(int frame);
 +  bool IsMyarcSwapContentReady();
 +  void DropMyarcSwapCover();
++  // Orders out the window the swap cover stands in for, once.
++  void OrderOutMyarcSwapOutgoing();
++  // Orders this group window out at once, without the close animation.
++  void HideMyarcGroupWindow();
 +  // Profile window group: shows this ordered-out window at the shown
 +  // window's frame and orders that one out, so the group stays one window.
 +  // Returns false, doing nothing, when this window isn't ordered out.
@@ -433,8 +437,8 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..4c7a25aa06ec8c100633798484aef230
 +  // Space to select once the workspace is ready, or 0.
 +  uint64_t myarc_pending_space_ = 0;
 +  // While a Profile swap slide covers this window: the cover, the outgoing
-+  // rows to slide and where they showed, the window to order out when the
-+  // cover drops, and a limit on the wait.
++  // rows to slide and where they showed, the window to order out once the
++  // cover is on screen, and a limit on the wait.
 +  std::unique_ptr<myarc::ProfileSwapCover> myarc_swap_cover_;
 +  gfx::ImageSkia myarc_swap_rows_;
 +  gfx::Point myarc_swap_rows_origin_;
@@ -469,7 +473,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..4c7a25aa06ec8c100633798484aef230
  
    // A mapping between accelerators and command IDs.
    std::map<ui::Accelerator, int> accelerator_table_;
-@@ -1411,6 +1801,7 @@ class BrowserView : public BrowserWindow,
+@@ -1411,6 +1805,7 @@ class BrowserView : public BrowserWindow,
    base::EnumSet<TabStripAndWebAppViewsReparentedState>
        tab_strip_web_apps_reparented_state_;
  
