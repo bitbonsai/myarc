@@ -51,23 +51,20 @@
 #   Pair it with SCRIPT to capture the Little Arc window by its title.
 #   SETTINGS=1 (or general/profiles/links/advanced/more/replay) opens the native Settings window via
 #   --myarc-capture-open-settings and captures only that window; "more" presses
-#   More Settings… and "replay" presses Advanced > Replay welcome tour, and
+#   More Settings… and "replay" presses More > Welcome > Replay, and
 #   both capture the browser window instead.
 #   CONTROL=<dir> passes --myarc-enable-control and serves the control
 #   endpoint in <dir> (MYARC_CONTROL_DIR) for myarc. CONTROL_SWITCH=0 sets
 #   only the directory, so the Settings switch decides; test-hook builds then
 #   take "control-on", "allow", "decline" or "stop" written to <dir>/test-hook.
-#   ONBOARDING=<state> seeds the welcome tour record at that state via
-#   --myarc-test-onboarding=<state> (welcome, reveal, practice1…3, handoff,
-#   complete) and logs each decision; ONBOARDING=1 only logs.
-#   ONBOARDING_EVENT=skip_tour (or start_browsing, import) presses that
-#   welcome button a second after the sheet shows; back, next or skip_tour
-#   presses that coach mark button a second after a coach mark shows, and
-#   do does what each card asks (Cmd+D, Ctrl+number, or Create a Space and
-#   then Create in its panel).
+#   ONBOARDING=<state> seeds the welcome record at that state via
+#   --myarc-test-onboarding=<state> (welcome, reveal, complete) and logs each
+#   decision; ONBOARDING=1 only logs.
+#   ONBOARDING_EVENT=start_browsing (or import, or skip_tour for Esc) presses
+#   that welcome button a second after the sheet shows.
 #   ONBOARDING_IMPORT=<file>
 #   makes Import from Arc… read that export instead of asking, and press
-#   Import in its preview. ONBOARDING_HOLD=1 keeps the tour at the reveal
+#   Import in its preview. ONBOARDING_HOLD=1 keeps the welcome at the reveal
 #   after the import's crossfade. The welcome's sound is muted with
 #   --myarc-test-mute-sound unless SOUND=1. All need myarc_test_hooks.
 #   SCREEN_BURST=<seconds> records the whole main display, every app's

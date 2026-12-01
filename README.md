@@ -35,7 +35,7 @@ What works today:
 - One-click import from Arc (`StorableSidebar.json`), and export of any Space to a file
 - The command bar (Cmd+L / Cmd+T) and Arc's shortcuts, such as Cmd+S to hide the sidebar and Cmd+Shift+C to copy the address
 - Opt-in CLI (`myarc`) and MCP (`myarc mcp`) browser control in a separate Agent Space
-- A native Settings window (Cmd+,) and a welcome tour
+- A native Settings window (Cmd+,) and an animated welcome
 
 ## Where it's going
 

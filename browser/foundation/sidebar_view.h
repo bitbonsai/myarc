@@ -404,16 +404,6 @@ class SidebarView final : public views::View,
   // The current Space's rows in widget coordinates, cut to the part that
   // shows. Empty while the Library or the Create a Space panel shows.
   gfx::Rect GetSpaceRowsBoundsInWidget() const;
-  // What the welcome tour's coach marks point at: `item`'s row or tile, the
-  // footer's Space icons or its "+" button.
-  enum class TourAnchor { kItem, kSpaces, kCreate };
-  // That target's bounds in widget coordinates, cut to the part that shows,
-  // or empty while it doesn't show.
-  gfx::Rect GetTourAnchorInWidget(TourAnchor anchor, uint64_t item) const;
-  // Moves focus to the current row or tile, or to the New Tab row when no
-  // tab is current, as the welcome tour's handoff does. False when it
-  // doesn't show.
-  bool FocusCurrentRow();
   // Scrolls the active item's sidebar row into view without moving focus.
   void RevealCurrentRow();
   // Runs the Space switch slide with `outgoing`, a picture of another
@@ -422,7 +412,7 @@ class SidebarView final : public views::View,
   void SlideInSpace(const gfx::ImageSkia& outgoing,
                     const gfx::Point& origin,
                     int shift);
-  // The welcome tour's reveal. Hides up to eight of the current Space's rows
+  // The welcome's reveal. Hides up to eight of the current Space's rows
   // that show, then settles them in from 12 DIP below, 35 ms apart, each in
   // 300 ms, the first after `delay`. Rows past those eight stay as they are.
   // Returns how long until the last row lands: zero when no row shows, and
@@ -458,9 +448,6 @@ class SidebarView final : public views::View,
   void SetCreateSpaceProfiles(std::vector<ProfileChoice> profiles,
                               const std::string& selected_id);
   bool create_space_open() const { return !!create_panel_; }
-  // Types `name` in the open Create a Space panel and presses Create, for
-  // background captures.
-  void CreateSpaceForCapture(const std::u16string& name);
   // Shows the footer tooltip of "library", "space" (the current one) or
   // "create" without hover and keeps it up, for background captures.
   void ShowFooterTooltipForCapture(std::string_view target);

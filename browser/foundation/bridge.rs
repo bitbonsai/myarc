@@ -170,9 +170,8 @@ mod ffi {
         workspace_ready: bool,
     }
 
-    // A welcome tour event (onboarding.rs). StepDone and SkipStep carry
-    // `step`; ImportCommitted carries the receipt in `content_hash` and
-    // `space_ids`.
+    // A welcome event (onboarding.rs). ImportCommitted carries the receipt in
+    // `content_hash` and `space_ids`.
     enum OnboardingEventKind {
         StartBrowsing,
         ImportStarted,
@@ -180,25 +179,20 @@ mod ffi {
         ImportCancelled,
         ImportFailed,
         RevealDone,
-        StepDone,
-        SkipStep,
-        Back,
         SkipTour,
-        Finish,
         Replay,
         WindowClosed,
     }
 
     struct OnboardingEvent {
         kind: OnboardingEventKind,
-        step: u8,
         content_hash: String,
         space_ids: Vec<u64>,
     }
 
     // What the browser runs after it saved the new record. Show shows the
-    // tour's state, animated or not; Handoff fades out a skipped tour once.
-    // Imported crossfades the welcome to the theme of the tour's
+    // welcome's state, animated or not; Handoff closes a skipped welcome.
+    // Imported crossfades the welcome to the theme of the record's
     // `theme_space`, then shows the reveal.
     enum OnboardingEffect {
         None,
@@ -208,7 +202,7 @@ mod ffi {
         Imported,
     }
 
-    // What a tour transition does about the quick start page
+    // What a welcome transition does about the quick start page
     // (onboarding::QuickStart): Open it as the first Today tab, or Drop it
     // after an import. Both clear the workspace's pending flag.
     enum OnboardingQuickStart {
@@ -217,37 +211,13 @@ mod ffi {
         Drop,
     }
 
-    // A decoded tour record. `state` is "welcome", "importing", "reveal",
-    // "practice", "handoff" or "complete"; `step` is the practice step, 0
-    // outside practice.
+    // A decoded welcome record. `state` is "welcome", "importing", "reveal"
+    // or "complete".
     struct OnboardingTour {
         state: String,
-        step: u8,
-        done: Vec<u8>,
-        skipped: Vec<u8>,
         offers_import: bool,
-        // The first Space the tour's import committed, or 0.
+        // The first Space the welcome's import committed, or 0.
         theme_space: u64,
-        // Back changes the tour, so its coach mark shows Back.
-        offers_back: bool,
-    }
-
-    // The tab practice 2 points at (onboarding.rs `PinTab`).
-    enum OnboardingPinTab {
-        Missing,
-        Other,
-        Today,
-        Saved,
-    }
-
-    // What practice 2 shows, or the event it feeds instead: Done feeds
-    // StepDone(2), Skip feeds SkipStep(2) and Back feeds Back.
-    enum OnboardingPin {
-        Pin,
-        Pinned,
-        Done,
-        Skip,
-        Back,
     }
 
     // The record to save, before running `effect`, and what it decodes to.
@@ -1347,7 +1317,7 @@ mod ffi {
         // The index in `windows`, most recently used first, of the main
         // window "Open in" moves a Little Arc page to, or -1 for none.
         fn little_arc_move_target(windows: &[LittleArcMainWindow]) -> i64;
-        // The welcome tour once a Profile's workspace loaded. `record` is the
+        // The welcome once a Profile's workspace loaded. `record` is the
         // saved pref, read only when `has_record`; `first_run` means the load
         // found no workspace file and no backup.
         fn onboarding_on_load(
@@ -1355,7 +1325,7 @@ mod ffi {
             record: &str,
             first_run: bool,
         ) -> OnboardingTransition;
-        // The tour after `event`, from the saved `record`.
+        // The welcome after `event`, from the saved `record`.
         fn onboarding_event(record: &str, event: &OnboardingEvent) -> OnboardingTransition;
         // The saved `record` decoded. An unreadable one reads as complete.
         fn onboarding_decode(record: &str) -> OnboardingTour;
@@ -1363,26 +1333,6 @@ mod ffi {
         // record `after`, with the workspace's `pending` flag.
         fn onboarding_quick_start(before: &str, after: &str, pending: bool)
         -> OnboardingQuickStart;
-        // Practice 2 for `tab`. `shown` is what its card shows, unless
-        // `starting`, as the step shows; `by_back` says Back brought the tour
-        // there.
-        fn onboarding_pin_practice(
-            starting: bool,
-            shown: OnboardingPin,
-            tab: OnboardingPinTab,
-            by_back: bool,
-        ) -> OnboardingPin;
-        // The Ctrl+number key practice 3 teaches for `space_count` Spaces, the
-        // current one at `current`, or 0 for Create a Space.
-        fn onboarding_space_key(space_count: usize, current: usize) -> u8;
-        // True once the window shows another Space, or there are more Spaces,
-        // than when practice 3 showed.
-        fn onboarding_space_done(
-            start_space: u64,
-            start_count: usize,
-            space: u64,
-            count: usize,
-        ) -> bool;
 
         type ArcExport;
         // Largest export accepted, in bytes.
@@ -2131,23 +2081,10 @@ pub fn route_link_from_other_app(
 }
 
 fn onboarding_tour(record: &workspace::onboarding::TourRecord) -> ffi::OnboardingTour {
-    use workspace::onboarding::{PRACTICE_STEPS, TourState, state_name};
-    let steps = |of: fn(&workspace::onboarding::TourRecord, u8) -> bool| {
-        (1..=PRACTICE_STEPS)
-            .filter(|step| of(record, *step))
-            .collect()
-    };
     ffi::OnboardingTour {
-        state: state_name(record.state).to_owned(),
-        step: match record.state {
-            TourState::Practice(step) => step,
-            _ => 0,
-        },
-        done: steps(workspace::onboarding::TourRecord::is_done),
-        skipped: steps(workspace::onboarding::TourRecord::is_skipped),
+        state: workspace::onboarding::state_name(record.state).to_owned(),
         offers_import: record.offers_import(),
         theme_space: record.theme_space().unwrap_or(0),
-        offers_back: record.offers_back(),
     }
 }
 
@@ -2193,11 +2130,7 @@ pub fn onboarding_event(record: &str, event: &ffi::OnboardingEvent) -> ffi::Onbo
         ffi::OnboardingEventKind::ImportCancelled => TourEvent::ImportCancelled,
         ffi::OnboardingEventKind::ImportFailed => TourEvent::ImportFailed,
         ffi::OnboardingEventKind::RevealDone => TourEvent::RevealDone,
-        ffi::OnboardingEventKind::StepDone => TourEvent::StepDone(event.step),
-        ffi::OnboardingEventKind::SkipStep => TourEvent::SkipStep(event.step),
-        ffi::OnboardingEventKind::Back => TourEvent::Back,
         ffi::OnboardingEventKind::SkipTour => TourEvent::SkipTour,
-        ffi::OnboardingEventKind::Finish => TourEvent::Finish,
         ffi::OnboardingEventKind::Replay => TourEvent::Replay,
         // WindowClosed, and any value C++ should never send, changes at most
         // an open import back to the welcome.
@@ -2221,53 +2154,6 @@ pub fn onboarding_quick_start(
         QuickStart::Open => ffi::OnboardingQuickStart::Open,
         QuickStart::Drop => ffi::OnboardingQuickStart::Drop,
     }
-}
-
-pub fn onboarding_pin_practice(
-    starting: bool,
-    shown: ffi::OnboardingPin,
-    tab: ffi::OnboardingPinTab,
-    by_back: bool,
-) -> ffi::OnboardingPin {
-    use workspace::onboarding::{PinPractice, PinTab, pin_practice};
-    let shown = match shown {
-        _ if starting => None,
-        ffi::OnboardingPin::Pinned => Some(PinPractice::Pinned),
-        ffi::OnboardingPin::Done => Some(PinPractice::Done),
-        ffi::OnboardingPin::Skip => Some(PinPractice::Skip),
-        ffi::OnboardingPin::Back => Some(PinPractice::Back),
-        _ => Some(PinPractice::Pin),
-    };
-    let tab = match tab {
-        ffi::OnboardingPinTab::Other => PinTab::Other,
-        ffi::OnboardingPinTab::Today => PinTab::Today,
-        ffi::OnboardingPinTab::Saved => PinTab::Saved,
-        _ => PinTab::Missing,
-    };
-    match pin_practice(shown, tab, by_back) {
-        PinPractice::Pin => ffi::OnboardingPin::Pin,
-        PinPractice::Pinned => ffi::OnboardingPin::Pinned,
-        PinPractice::Done => ffi::OnboardingPin::Done,
-        PinPractice::Skip => ffi::OnboardingPin::Skip,
-        PinPractice::Back => ffi::OnboardingPin::Back,
-    }
-}
-
-pub fn onboarding_space_key(space_count: usize, current: usize) -> u8 {
-    use workspace::onboarding::{SpacePractice, space_practice};
-    match space_practice(space_count, current) {
-        SpacePractice::Switch { key } => key,
-        SpacePractice::Create => 0,
-    }
-}
-
-pub fn onboarding_space_done(
-    start_space: u64,
-    start_count: usize,
-    space: u64,
-    count: usize,
-) -> bool {
-    workspace::onboarding::space_step_done((start_space, start_count), (space, count))
 }
 
 pub fn little_arc_move_target(windows: &[ffi::LittleArcMainWindow]) -> i64 {

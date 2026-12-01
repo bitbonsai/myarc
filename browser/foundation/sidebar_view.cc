@@ -4457,40 +4457,6 @@ gfx::Rect SidebarView::GetSpaceRowsBoundsInWidget() const {
   return space_rows_->ConvertRectToWidget(space_rows_->GetVisibleBounds());
 }
 
-void SidebarView::CreateSpaceForCapture(const std::u16string& name) {
-  if (create_panel_) {
-    create_panel_->CreateForCapture(name);
-  }
-}
-
-gfx::Rect SidebarView::GetTourAnchorInWidget(TourAnchor anchor,
-                                             uint64_t item) const {
-  if (library_ || !GetWidget()) {
-    return gfx::Rect();
-  }
-  const views::View* view = nullptr;
-  switch (anchor) {
-    case TourAnchor::kItem:
-      if (!create_panel_) {
-        const auto row =
-            std::ranges::find(selectable_rows_, item,
-                              [](const auto& entry) { return entry.first; });
-        view = row != selectable_rows_.end() ? row->second.get() : nullptr;
-      }
-      break;
-    case TourAnchor::kSpaces:
-      view = spaces_scroll_;
-      break;
-    case TourAnchor::kCreate:
-      view = create_button_;
-      break;
-  }
-  if (!view || !view->IsDrawn()) {
-    return gfx::Rect();
-  }
-  return view->ConvertRectToWidget(view->GetVisibleBounds());
-}
-
 bool SidebarView::IsPositionInWindowCaption(const gfx::Point& point) {
   // Anything that takes a click, paints a fill of its own like a selected
   // row, or holds the Favorites' tiles, gaps included, keeps the press. The
@@ -4512,26 +4478,6 @@ bool SidebarView::IsPositionInWindowCaption(const gfx::Point& point) {
     }
   }
   return true;
-}
-
-bool SidebarView::FocusCurrentRow() {
-  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  if (library_ || create_panel_) {
-    return false;
-  }
-  // With no tab current, as in a Space just switched to, the New Tab row.
-  const auto current =
-      std::ranges::find_if(focus_targets_, [this](const FocusTarget& target) {
-        return active_item_id_ ? target.action == FocusAction::kActivate &&
-                                     target.id == active_item_id_
-                               : target.action == FocusAction::kNewTab;
-      });
-  if (current == focus_targets_.end() || !current->view ||
-      !current->view->IsDrawn()) {
-    return false;
-  }
-  current->view->RequestFocus();
-  return current->view->HasFocus();
 }
 
 void SidebarView::RevealCurrentRow() {

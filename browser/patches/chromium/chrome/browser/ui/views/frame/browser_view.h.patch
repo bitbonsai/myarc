@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
-index 750e46c97b64dccccf4268e912df5dbdb6516b3c..c1d0dd38870298e17aaea5e6e95f572e7a01d685 100644
+index 750e46c97b64dccccf4268e912df5dbdb6516b3c..4c7a25aa06ec8c100633798484aef230991609d3 100644
 --- a/chrome/browser/ui/views/frame/browser_view.h
 +++ b/chrome/browser/ui/views/frame/browser_view.h
 @@ -8,11 +8,13 @@
@@ -85,11 +85,11 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..c1d0dd38870298e17aaea5e6e95f572e
    std::optional<int> theme_background_y_offset() const {
      return theme_background_y_offset_;
    }
-@@ -311,6 +337,60 @@ class BrowserView : public BrowserWindow,
+@@ -311,6 +337,57 @@ class BrowserView : public BrowserWindow,
  
    ScrimView* window_scrim_view() { return window_scrim_view_; }
  
-+  // Ctrl-Option-Cmd-A: the welcome's arrival again, outside the tour.
++  // Ctrl-Option-Cmd-A: the welcome's arrival again, outside its record.
 +  void PlayMyarcIntro();
 +  // With `split_pane`, New Split's blank pane, the pick goes to that pane:
 +  // a URL or search loads in it, and a Today tab of this Space replaces it.
@@ -106,9 +106,6 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..c1d0dd38870298e17aaea5e6e95f572e
 +  void RunMyarcCommandAction(myarc::foundation::CommandActionKind kind,
 +                             uint64_t space,
 +                             myarc::foundation::CommandRun command);
-+  // The command bar opened a page in this window, as a typed address, a
-+  // search or a suggestion.
-+  void OnMyarcCommandBarOpenedPage();
 +
 +  // Nullable outside the separate workspace-sidebar + visual-parity opt-in.
 +  // Parent owns session binding/restore barriers and shutdown/resume hooks.
@@ -146,7 +143,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..c1d0dd38870298e17aaea5e6e95f572e
    base::WeakPtr<BrowserView> GetAsWeakPtr() {
      return weak_ptr_factory_.GetWeakPtr();
    }
-@@ -1253,12 +1333,325 @@ class BrowserView : public BrowserWindow,
+@@ -1253,12 +1330,325 @@ class BrowserView : public BrowserWindow,
  
    // Anchor point for help bubbles and other dialogs that want to reliably
    // anchor outside the content area of the window.
@@ -365,7 +362,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..c1d0dd38870298e17aaea5e6e95f572e
 +  std::unique_ptr<myarc::BrowserWorkspaceAdapter> myarc_workspace_adapter_;
 +  // Peek's card over the page area. Destroyed before the adapter.
 +  std::unique_ptr<myarc::PeekController> myarc_peek_;
-+  // The welcome tour in this window, over the page area.
++  // The welcome in this window, over the page area.
 +  std::unique_ptr<myarc::OnboardingController> myarc_onboarding_;
 +  // Little Arc's header, in Little Arc windows only. The page card sits
 +  // beneath it, inset from the window edges.
@@ -472,7 +469,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..c1d0dd38870298e17aaea5e6e95f572e
  
    // A mapping between accelerators and command IDs.
    std::map<ui::Accelerator, int> accelerator_table_;
-@@ -1411,6 +1804,7 @@ class BrowserView : public BrowserWindow,
+@@ -1411,6 +1801,7 @@ class BrowserView : public BrowserWindow,
    base::EnumSet<TabStripAndWebAppViewsReparentedState>
        tab_strip_web_apps_reparented_state_;
  

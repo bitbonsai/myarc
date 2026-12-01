@@ -37,6 +37,6 @@ Press Tab in the empty command bar to switch to Actions mode, which lists only a
 
 Cmd+Shift+C opens the element inspector in Chrome. myArc follows Arc and copies the address instead.
 
-Ctrl+Option+Cmd+A is a hidden extra that plays the welcome's arrival again, sound included, without restarting the tour. Esc or a click closes it. To take the whole tour again, open Settings, go to Advanced and click Replay welcome tour.
+Ctrl+Option+Cmd+A is a hidden extra that plays the welcome's arrival again, sound included. Esc or a click closes it. To replay the whole welcome, open Settings, go to More and click Replay next to Welcome.
 
 You can't change shortcuts yet. The Shortcuts tab in Settings is greyed out until it's built.

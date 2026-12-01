@@ -22,7 +22,7 @@ class LabelButton;
 
 namespace myarc {
 
-// The welcome tour's first screen: it covers the whole browser window, so
+// The welcome screen: it covers the whole browser window, so
 // the sidebar and toolbar stay hidden until the reveal. Its background is
 // myarc.dev's midnight with large blurred fields of the ribbon logo's
 // colours and the site blue, drifting on 20 to 30 s loops.
@@ -36,7 +36,7 @@ namespace myarc {
 // and 0.4 s later the choice fades in under it: Import from Arc (only when
 // Arc is detected on this Mac) and Let's go. Return presses the focused
 // button, which starts on the primary one, Tab and Shift+Tab cycle them and
-// Esc skips the tour. Under Reduce Motion nothing moves: Play() fades the
+// Esc closes it. Under Reduce Motion nothing moves: Play() fades the
 // logo, the headline and the choice in over 150 ms.
 //
 // Every change is a layer animation, so the compositor runs it at the
@@ -87,7 +87,7 @@ class WelcomeView : public views::AccessiblePaneView {
   // caller removes the view after it.
   base::TimeDelta Exit();
 
-  // A click anywhere then means Skip tour, for the intro's replay.
+  // A click anywhere then closes it, as Esc does, for the intro's replay.
   void SetClosesOnClick() { closes_on_click_ = true; }
 
   // views::AccessiblePaneView:

@@ -651,7 +651,7 @@ source_set("media_library") {
   }
 }
 
-# The welcome tour's Local State record and its first-run decision.
+# The welcome's Local State record and its first-run decision.
 source_set("onboarding_prefs") {
   sources = [
     "onboarding_prefs.cc",
@@ -702,11 +702,9 @@ bundle_data("welcome_sound") {
   outputs = [ "{{bundle_resources_dir}}/{{source_file_part}}" ]
 }
 
-# The welcome tour's per-window controller and its welcome window.
+# The welcome's per-window controller and its welcome window.
 source_set("onboarding") {
   sources = [
-    "coach_mark.cc",
-    "coach_mark.h",
     "onboarding_controller.cc",
     "onboarding_controller.h",
     "welcome_intro.h",
