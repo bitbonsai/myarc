@@ -108,6 +108,7 @@ std::optional<SpaceTheme> ThemeOf(Profile& profile, uint64_t space) {
   return std::nullopt;
 }
 
+#if BUILDFLAG(IS_MAC)
 // The welcome window's frame in `work`, a display's visible area: 16:10,
 // as wide as three quarters of the area allows, at most 1440 pt, centred.
 gfx::Rect WelcomeFrame(const gfx::Rect& work) {
@@ -117,6 +118,7 @@ gfx::Rect WelcomeFrame(const gfx::Rect& work) {
   frame.ClampToCenteredSize(gfx::Size(width, width * 10 / 16));
   return frame;
 }
+#endif  // BUILDFLAG(IS_MAC)
 
 }  // namespace
 
@@ -288,8 +290,9 @@ void OnboardingController::ShowWelcome(bool offers_import) {
     gfx::Animation::SetPrefersReducedMotionForTesting(true);
   }
 #endif  // BUILDFLAG(MYARC_TEST_HOOKS)
-  // Replay keeps the window where it is and as big as it is.
-  const bool replay = std::exchange(replaying_, false);
+  // Replay keeps the window where it is and as big as it is. Only the macOS
+  // welcome path below reads it.
+  [[maybe_unused]] const bool replay = std::exchange(replaying_, false);
   sheet_ = host_->AddChildView(std::make_unique<WelcomeView>(
       base::BindRepeating(
           [](base::WeakPtr<OnboardingController> controller,

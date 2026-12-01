@@ -4,6 +4,7 @@
 #include <memory>
 
 #include "base/time/time.h"
+#include "build/build_config.h"
 
 namespace myarc {
 
@@ -28,7 +29,12 @@ class WelcomeSound {
   ~WelcomeSound();
 
  private:
+#if BUILDFLAG(IS_MAC)
   struct Cocoa;
+#else
+  // Nothing to hold off the Mac: welcome_linux.cc makes this a no-op.
+  struct Cocoa {};
+#endif
   WelcomeSound(std::unique_ptr<Cocoa> cocoa, bool log);
 
   std::unique_ptr<Cocoa> cocoa_;

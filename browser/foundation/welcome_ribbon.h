@@ -4,6 +4,7 @@
 #include <memory>
 
 #include "base/time/time.h"
+#include "build/build_config.h"
 #include "ui/gfx/image/image_skia.h"
 
 namespace myarc {
@@ -29,7 +30,12 @@ class WelcomeRibbon {
   static base::TimeDelta FrameInterval() { return base::Hertz(60); }
 
  private:
+#if BUILDFLAG(IS_MAC)
   struct Cocoa;
+#else
+  // Nothing to hold off the Mac: welcome_linux.cc makes this a no-op.
+  struct Cocoa {};
+#endif
   explicit WelcomeRibbon(std::unique_ptr<Cocoa> cocoa);
   std::unique_ptr<Cocoa> cocoa_;
 };
