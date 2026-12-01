@@ -67,12 +67,12 @@ CSS = '''
        text and shade go first, then the tracks move. One tile always has focus. */
     .welcome-cards { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr 1.1fr; grid-template-rows: 22rem 22rem; gap: 1rem; margin: 1.5rem 0 0; padding: 0; list-style: none }
     .welcome-cards.is-live { transition: grid-template-columns .55s var(--ease) .22s, grid-template-rows .55s var(--ease) .22s }
-    .welcome-cards.is-live[data-focus="0"] { grid-template-columns: 1.3fr 1.3fr .8fr .8fr .8fr; grid-template-rows: 25rem 19.5rem }
-    .welcome-cards.is-live[data-focus="1"] { grid-template-columns: .8fr .8fr 1.3fr 1.3fr .8fr; grid-template-rows: 25rem 19.5rem }
-    .welcome-cards.is-live[data-focus="2"] { grid-template-columns: 1.3fr 1.3fr .8fr .8fr .8fr; grid-template-rows: 19.5rem 25rem }
-    .welcome-cards.is-live[data-focus="3"] { grid-template-columns: .8fr .8fr 1.3fr 1.3fr .8fr; grid-template-rows: 19.5rem 25rem }
-    .welcome-cards.is-live[data-focus="4"] { grid-template-columns: .7fr .7fr .7fr .7fr 1.9fr; grid-template-rows: 25rem 19.5rem }
-    .welcome-cards.is-live[data-focus="5"] { grid-template-columns: .7fr .7fr .7fr .7fr 1.9fr; grid-template-rows: 19.5rem 25rem }
+    .welcome-cards.is-live[data-focus="0"] { grid-template-columns: 1.3fr 1.3fr .8fr .8fr .8fr; grid-template-rows: 27rem 18rem }
+    .welcome-cards.is-live[data-focus="1"] { grid-template-columns: .8fr .8fr 1.3fr 1.3fr .8fr; grid-template-rows: 27rem 18rem }
+    .welcome-cards.is-live[data-focus="2"] { grid-template-columns: 1.3fr 1.3fr .8fr .8fr .8fr; grid-template-rows: 18rem 27rem }
+    .welcome-cards.is-live[data-focus="3"] { grid-template-columns: .8fr .8fr 1.3fr 1.3fr .8fr; grid-template-rows: 18rem 27rem }
+    .welcome-cards.is-live[data-focus="4"] { grid-template-columns: .7fr .7fr .7fr .7fr 1.9fr; grid-template-rows: 27rem 18rem }
+    .welcome-cards.is-live[data-focus="5"] { grid-template-columns: .7fr .7fr .7fr .7fr 1.9fr; grid-template-rows: 18rem 27rem }
     .welcome-cards > li { min-width: 0; min-height: 0; animation: rise .9s var(--ease) both; animation-delay: calc(.35s + var(--i) * .07s) }
     .welcome-cards > .wide { grid-column: span 2 }
     .welcome-cards > .side { grid-area: 1 / 5 }
@@ -98,6 +98,8 @@ CSS = '''
        layer instead of redrawing the SVG every frame. It is a layer only while the grid moves. */
     .welcome-cards.is-sized .ui { left: 50%; width: 640px; height: 416px; transform-origin: 50% 0; transform: translateX(-50%) scale(.4) }
     .welcome-cards.is-moving .ui { will-change: transform }
+    /* An open tile's art moves up into the space above its copy, and back down as it closes. */
+    .welcome-cards.is-sized .ui { transition: transform .45s var(--ease) }
     /* The copy sits on the art's lower edge. Without script every tile shows all of it over the shade. */
     .tile-copy { position: absolute; z-index: 1; right: 0; bottom: 0; left: 0; padding: 0 1.25rem 1.125rem }
     /* The shade blurs the art behind the copy and tints it with 72% of the tile's base. A mask fades both in over the 3rem above the copy. */
@@ -265,18 +267,21 @@ CSS = '''
     .welcome-links a { font-weight: 600 }
     .welcome-links p { margin-top: .25rem; color: var(--quiet); font-size: 1rem }
 
-    /* Below 75rem five columns get too narrow for the shrunk tiles, so two columns. A focused tile just gets
-       taller. Without the growth (no script or reduced motion) every tile is tall enough for all its text. */
+    /* Below 75rem five columns get too narrow for the shrunk tiles, so two columns. A focused tile takes about
+       70% of the width, so its text wraps to fewer lines, and gets taller. Without the growth (no script or
+       reduced motion) every tile is tall enough for all its text. */
     @media (max-width: 75rem) {
       .welcome-cards, .welcome-cards.is-live[data-focus] { grid-template-columns: 1fr 1fr; grid-template-rows: none }
       .welcome-cards > .wide, .welcome-cards > .side, .welcome-cards > .side + .side { grid-area: auto }
       .tile { height: 21rem }
       .welcome-cards.is-live .tile { height: 14rem; transition: height .45s var(--ease) .22s }
       .welcome-cards.is-live .tile.is-focus { height: 23rem }
+      .welcome-cards.is-live:is([data-focus="0"], [data-focus="2"], [data-focus="4"]) { grid-template-columns: 1.45fr .55fr }
+      .welcome-cards.is-live:is([data-focus="1"], [data-focus="3"], [data-focus="5"]) { grid-template-columns: .55fr 1.45fr }
     }
     /* Phones: one column. */
     @media (max-width: 40rem) {
-      .welcome-cards, .welcome-cards.is-live[data-focus] { grid-template-columns: minmax(0, 1fr) }
+      .welcome-cards, .welcome-cards.is-live[data-focus] { grid-template-columns: minmax(0, 1fr) !important }
       .welcome-cards.is-live .tile { height: 13rem }
       .welcome-cards.is-live .tile.is-focus { height: 27rem }
     }
@@ -289,7 +294,7 @@ CSS = '''
     }
     @media (prefers-reduced-motion: reduce) {
       .welcome-cards > li { animation: none }
-      .tile-art, .tile::after, .is-js .tile-detail, .is-js h3::before { transition: none !important }
+      .tile-art, .tile-art .ui, .tile::after, .is-js .tile-detail, .is-js h3::before { transition: none !important }
       /* No movement: the title jumps and the shade and detail only fade. */
       .is-js .tile-copy::before, .is-js .tile-more > * { transform: none !important; transition: opacity .2s ease-in-out !important }
       .tile.is-focus { outline: .1875rem solid var(--link-solid); outline-offset: .25rem }
@@ -311,6 +316,7 @@ SCRIPT = """<script>
         tile.classList.toggle('is-playing', !still && !document.hidden && seen.has(tile) && i === focus)
       })
       grid.dataset.focus = String(focus)
+      if (grid.classList.contains('is-sized')) tiles.forEach(fitArt)
     }
     // A lock after each change, as long as the out, move and in take, keeps a resting cursor from flipping focus
     // while the grid reflows under it.
@@ -342,12 +348,22 @@ SCRIPT = """<script>
     })
     tiles.forEach((tile) => io.observe(tile))
     // Fit each 640 x 416 drawing to its box, the same contain-fit the SVG does on its own without script. Spare
-    // height centres it in the space above a resting title.
-    const fit = new ResizeObserver((entries) => entries.forEach(({ target, contentRect: { width, height } }) => {
-      const scale = Math.max(.1, Math.min((width - 32) / 640, (height - 14) / 416))
-      const y = Math.max(0, (height - 70 - 416 * scale) / 2)
-      target.firstElementChild.style.transform = 'translate(-50%, ' + y.toFixed(1) + 'px) scale(' + scale.toFixed(4) + ')'
-    }))
+    // height centres it in the space above a resting title. An open tile's copy covers its lower part, so there
+    // the drawing fits the space above the copy as it reads once open, and the shade never hides it.
+    function fitArt (tile) {
+      const art = tile.querySelector('.tile-art')
+      const width = art.clientWidth, height = art.clientHeight
+      let room = height - 14, below = 70
+      if (tile.classList.contains('is-focus')) {
+        const copy = tile.querySelector('.tile-copy')
+        below = copy.querySelector('h3').offsetHeight + copy.querySelector('.tile-more').scrollHeight + 30
+        room = height - below
+      }
+      const scale = Math.max(.1, Math.min((width - 32) / 640, room / 416))
+      const y = Math.max(0, (height - below - 416 * scale) / 2)
+      art.firstElementChild.style.transform = 'translate(-50%, ' + y.toFixed(1) + 'px) scale(' + scale.toFixed(4) + ')'
+    }
+    const fit = new ResizeObserver((entries) => entries.forEach(({ target }) => fitArt(target.closest('.tile'))))
     tiles.forEach((tile) => fit.observe(tile.querySelector('.tile-art')))
     grid.classList.add('is-sized')
     let moving = 0

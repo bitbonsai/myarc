@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-01: Welcome page cards show their art when open
+
+- On myarc.dev/welcome/ an open card's text panel covered most of its drawing, because the drawing was still fitted to the whole card. `fitArt` in `site/welcome.py` now fits an open card's drawing into the space above its text as it reads once open, and the drawing eases there over 450 ms (instantly under reduced motion).
+- In the two-column layout, below 75rem, the open card now takes about 70% of its row instead of half, so its text wraps to two lines, and its neighbour shrinks. In the five-column layout the open row grows to 27rem and the other row shrinks to 18rem.
+- `site/build.py` and `site/check.py` pass. Headless screenshots at 1100 px showed Spaces and Profiles, then Pinned tabs and Favorites, open with their whole drawing visible.
+
 ## 2026-12-01: A toast offers to make myArc the default browser
 
 - With the coach-mark tour gone, onboarding had no default browser offer left. When the welcome opens the quick start page and then closes, `OnboardingController` checks the default with `DefaultBrowserWorker` and, unless myArc is the default already, shows `DefaultBrowserToast` at the window's top-right: "Make myArc your default browser?", Make Default and a close button.
