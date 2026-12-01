@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-01: A toast offers to make myArc the default browser
+
+- With the coach-mark tour gone, onboarding had no default browser offer left. When the welcome opens the quick start page and then closes, `OnboardingController` checks the default with `DefaultBrowserWorker` and, unless myArc is the default already, shows `DefaultBrowserToast` at the window's top-right: "Make myArc your default browser?", Make Default and a close button.
+- The toast uses the copied URL toast's pill. Its button is sized from its text, so a larger system text size doesn't elide it. Make Default runs Chromium's own request, as Settings > General does. Either button, or 15 s, fades it out. After an Arc import the page doesn't open, so the toast doesn't show.
+- A background capture of `out/MyarcRelease`, with a temporary hook that showed the toast 3 s after launch, showed the pill, and pressing its close button through the accessibility API hid it. Make Default wasn't pressed, since a capture must not change the Mac's default. The trigger after the welcome wasn't run live, because the welcome dims the desktop and plays sound in a release build.
+
 ## 2026-12-01: A Profile swap hands over in one frame
 
 - A beta tester on AeroSpace saw a Profile switch show a second window, then the old one leave about a second later, so the tiles reflowed twice. The incoming window showed over a copy of the old one, but the old window was ordered out only once the new page was ready, which waits up to 30 frames or 1 s, and then shrank and faded for another 250 ms.

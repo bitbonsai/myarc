@@ -22,6 +22,7 @@ class Profile;
 namespace myarc {
 
 struct ArcImportOutcome;
+class DefaultBrowserToast;
 class RevealFrames;
 
 // The welcome in one browser window, owned by BrowserView next to the
@@ -31,15 +32,17 @@ class RevealFrames;
 // the first imported Space's theme. The reveal follows Let's go, or a
 // committed import once its report closes: the window switches to the first
 // imported Space, the welcome fades away and the sidebar's rows settle in,
-// then `reveal_done` ends the welcome. Replay, from Settings > More, starts
-// the welcome again in this window. Unless Reduce Motion is on, the welcome
-// arrives through WelcomeIntro with WelcomeSound: the window becomes a
-// centred 16:10 frame, three quarters of the visible area where that fits
-// and at most 1440 pt wide, on the main display on first run and on its own
-// on Replay. The sound, the desktop dim and a blob start together, the blob
-// grows into the window and the welcome plays, all on welcome_timeline.h's
-// times. The sound and the dim stay under the welcome and fade out together
-// once a button is pressed or the welcome closes. UI sequence only.
+// then `reveal_done` ends the welcome. When that opened the quick start
+// page and myArc isn't the default browser, a toast offers to make it so.
+// Replay, from Settings > More, starts the welcome again in this window. Unless
+// Reduce Motion is on, the welcome arrives through WelcomeIntro with
+// WelcomeSound: the window becomes a centred 16:10 frame, three quarters of the
+// visible area where that fits and at most 1440 pt wide, on the main display on
+// first run and on its own on Replay. The sound, the desktop dim and a blob
+// start together, the blob grows into the window and the welcome plays, all on
+// welcome_timeline.h's times. The sound and the dim stay under the welcome and
+// fade out together once a button is pressed or the welcome closes. UI sequence
+// only.
 //
 // With test hooks, --myarc-test-onboarding-event=skip_tour, start_browsing
 // or import presses that button (Esc for skip_tour) a second after the
@@ -124,6 +127,8 @@ class OnboardingController final : public views::ViewObserver {
       const foundation::OnboardingEvent& event);
   // Runs the effect of a saved transition.
   void Run(const foundation::OnboardingTransition& transition);
+  // Shows the default browser toast unless myArc is the default already.
+  void OnDefaultState(bool is_default);
   void PressForTest();
   // Ends PlayIntro()'s welcome: the dim and the sound fade out at once and
   // the screen fades before the view goes.
@@ -155,6 +160,10 @@ class OnboardingController final : public views::ViewObserver {
   base::TimeTicks reveal_start_;
   // Counts the reveal's frames for the test log.
   std::unique_ptr<RevealFrames> reveal_frames_;
+  // The quick start page opened: the toast offers to make myArc the default
+  // once the welcome has gone.
+  bool offer_default_ = false;
+  std::unique_ptr<DefaultBrowserToast> default_toast_;
   [[maybe_unused]] bool test_event_scheduled_ = false;
   [[maybe_unused]] bool test_show_delayed_ = false;
   base::ScopedObservation<views::View, views::ViewObserver> area_observation_{
