@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-01: Welcome page cards, second pass
+
+- The rows now read Spaces and Profiles, Command bar, a slim Split View, then a slim Little Arc, Pinned tabs and Favorites, Peek, so the basics come first in reading and tab order. An open slim card takes 2.6 of its row's 5 parts, as a wide one does.
+- A slim card's drawing grows up to 1.3 times past its width and crops toward the card's subject (`LOOKS` in `site/welcome.py`), so it no longer floats small in a tall blur. Each card's background leads with its own hue. Each card's text is one line plus its docs link.
+- Below 75rem the cards pair up in a wrapping flex line: an open card takes 72% of its pair, and its partner gets the rest at the same height, so the other pairs keep their halves. `site/build.py` and `site/check.py` pass, and headless screenshots at 1600, 1100 and 420 px showed each layout.
+
 ## 2026-12-01: Welcome page cards show their art when open
 
 - On myarc.dev/welcome/ an open card's text panel covered most of its drawing, because the drawing was still fitted to the whole card. `fitArt` in `site/welcome.py` now fits an open card's drawing into the space above its text as it reads once open, and the drawing eases there over 450 ms (instantly under reduced motion).
