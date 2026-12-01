@@ -12,15 +12,15 @@ TITLE = 'Welcome to myArc'
 INTRO = "myArc is an open-source browser that keeps Arc's way of browsing, with no account to sign up for. Here's where to start."
 SUMMARY = 'Quick start for myArc: Spaces, pinned tabs, the command bar, Peek, Split View, Little Arc and the shortcuts to learn first.'
 
-# (title, text, a second line of detail, docs link or None, art).
+# (title, text, docs link or None, art).
 # Only features with their own docs page or section link out.
 CARDS = [
-    ('Spaces and Profiles', 'A Space holds the tabs for one part of your life, like Work or Travel. A Profile keeps your logins apart, and several Spaces can share one.', '⌃1 to ⌃9 jump to a Space, and ⌥⌘→ moves to the next one.', '/docs/spaces-and-profiles/', 'spaces'),
-    ('Pinned tabs and Favorites', 'Press ⌘D to pin a tab to its Space. Favorites show in every Space of a Profile, and closing either one keeps its tile.', 'Press ⌘D again to unpin it. To remove a Favorite, use its right-click menu.', '/docs/spaces-and-profiles/#pinned-tabs-and-favorites', 'pinned'),
-    ('Command bar', '⌘T opens it for a new tab and ⌘L on the current address. Type an action like pin or split to run it, or press Tab to list only actions.', 'Tab again leaves the actions list. The arrow keys move through suggestions, Enter opens one and Esc closes the bar.', None, 'command'),
-    ('Peek', 'A link from a pinned tab or Favorite to another site opens in a card over the page. Press ⌘O to keep it as a tab.', 'Esc or a click outside closes it, and ⇧⌘T brings it back.', '/docs/peek/', 'peek'),
-    ('Split View', 'Press ⌃⇧= to put two tabs side by side. The pair shows as one row in the sidebar and comes back after a restart.', '⌃⇧- separates the pair again and keeps both tabs.', None, 'split'),
-    ('Little Arc', 'Links from other apps open in a small window, and ⌥⌘N opens one from anywhere. Press ⌘O to move the page into your current Space.', '⌥⌘O lets you pick another Space instead.', None, 'little'),
+    ('Spaces and Profiles', 'A Space holds the tabs for one part of your life, and a Profile keeps your logins apart. ⌃1 to ⌃9 jump between Spaces.', '/docs/spaces-and-profiles/', 'spaces'),
+    ('Pinned tabs and Favorites', 'Press ⌘D to pin a tab to its Space. Favorites show in every Space of a Profile, and closing either one keeps its tile.', '/docs/spaces-and-profiles/#pinned-tabs-and-favorites', 'pinned'),
+    ('Command bar', '⌘T opens it for a new tab and ⌘L for the current address. Type an action like pin or split to run it.', None, 'command'),
+    ('Peek', 'A link from a pinned tab or Favorite to another site opens in a card over the page. ⌘O keeps it as a tab.', '/docs/peek/', 'peek'),
+    ('Split View', 'Press ⌃⇧= to put two tabs side by side and ⌃⇧- to separate them. The pair comes back after a restart.', None, 'split'),
+    ('Little Arc', 'Links from other apps open in a small window, and ⌥⌘N opens one from anywhere. ⌘O moves the page into your Space.', None, 'little'),
 ]
 
 KEYS = [
@@ -76,8 +76,8 @@ CSS = '''
     .welcome-cards.is-live:is([data-focus="3"], [data-focus="4"], [data-focus="5"]) { grid-template-rows: 18rem 27rem }
     .welcome-cards.is-live[data-focus="0"] .welcome-row:first-child { grid-template-columns: 2.6fr 1.6fr .8fr }
     .welcome-cards.is-live[data-focus="1"] .welcome-row:first-child { grid-template-columns: 1.6fr 2.6fr .8fr }
-    .welcome-cards.is-live[data-focus="2"] .welcome-row:first-child { grid-template-columns: 1.4fr 1.4fr 1.9fr }
-    .welcome-cards.is-live[data-focus="3"] .welcome-row + .welcome-row { grid-template-columns: 1.9fr 1.4fr 1.4fr }
+    .welcome-cards.is-live[data-focus="2"] .welcome-row:first-child { grid-template-columns: 1.2fr 1.2fr 2.6fr }
+    .welcome-cards.is-live[data-focus="3"] .welcome-row + .welcome-row { grid-template-columns: 2.6fr 1.2fr 1.2fr }
     .welcome-cards.is-live[data-focus="4"] .welcome-row + .welcome-row { grid-template-columns: .8fr 2.6fr 1.6fr }
     .welcome-cards.is-live[data-focus="5"] .welcome-row + .welcome-row { grid-template-columns: .8fr 1.6fr 2.6fr }
     .welcome-cards li { min-width: 0; min-height: 0; animation: rise .9s var(--ease) both; animation-delay: calc(.35s + var(--i) * .07s) }
@@ -85,9 +85,9 @@ CSS = '''
       --base: color-mix(in srgb, var(--page) 95%, rgb(var(--link-rgb))); --scrim: 65%;
       background: var(--base); box-shadow: inset 0 0 0 .0625rem rgb(255 255 255 / .35), 0 1.25rem 2.5rem -1.75rem rgb(16 28 43 / .4) }
     .tile:focus-visible { outline: .1875rem solid var(--link-solid); outline-offset: .25rem }
-    /* The mesh is painted once and never moves. The spotlight is a fixed-size glow that only translates. */
+    /* The mesh is painted once and never moves. Each card's own hue (--tint) leads it. The spotlight is a fixed-size glow that only translates. */
     .tile::before { content: ''; position: absolute; z-index: -2; inset: 0; pointer-events: none;
-      background: radial-gradient(55% 60% at var(--m1, 14% 18%), rgb(26 133 255 / .55), transparent 70%), radial-gradient(50% 55% at var(--m2, 88% 12%), rgb(124 108 255 / .45), transparent 70%), radial-gradient(55% 60% at var(--m3, 80% 70%), rgb(255 122 92 / .45), transparent 70%), radial-gradient(50% 55% at var(--m4, 18% 66%), rgb(242 92 191 / .4), transparent 70%) }
+      background: radial-gradient(75% 80% at var(--m1, 14% 18%), rgb(var(--tint, 26 133 255) / .6), transparent 72%), radial-gradient(60% 65% at var(--m3, 80% 70%), rgb(var(--tint, 26 133 255) / .4), transparent 70%), radial-gradient(45% 50% at var(--m2, 88% 12%), rgb(124 108 255 / .22), transparent 70%), radial-gradient(45% 50% at var(--m4, 18% 66%), rgb(242 92 191 / .18), transparent 70%) }
     .welcome-row > li:nth-child(2) .tile { --m1: 84% 16%; --m2: 12% 60%; --m3: 66% 72%; --m4: 36% 8% }
     .welcome-row > li:nth-child(3) .tile { --m1: 50% 70%; --m2: 8% 12%; --m3: 96% 30%; --m4: 60% 6% }
     .welcome-row + .welcome-row > li:first-child .tile { --m1: 90% 60%; --m2: 30% 10%; --m3: 10% 70% }
@@ -271,22 +271,26 @@ CSS = '''
     .welcome-links a { font-weight: 600 }
     .welcome-links p { margin-top: .25rem; color: var(--quiet); font-size: 1rem }
 
-    /* Below 75rem five columns get too narrow for the shrunk tiles, so two columns. A focused tile takes about
-       70% of the width, so its text wraps to fewer lines, and gets taller. Without the growth (no script or
-       reduced motion) every tile is tall enough for all its text. */
+    /* Below 75rem the rows get too narrow for three tiles, so pairs. Without the growth (no script or reduced
+       motion) every tile is tall enough for all its text. */
     @media (max-width: 75rem) {
-      .welcome-cards, .welcome-cards.is-live[data-focus] { grid-template-columns: 1fr 1fr; grid-template-rows: none }
-      /* The rows hand their tiles to the outer grid, which pairs them two by two. */
+      /* The rows hand their tiles to one wrapping line of pairs. An open tile takes 72% of its pair and its partner
+         the rest, at the same height, so the other pairs keep their halves. */
+      .welcome-cards, .welcome-cards.is-live[data-focus] { display: flex; flex-wrap: wrap; gap: 1rem }
       .welcome-row { display: contents }
+      .welcome-cards li { flex: 0 0 calc(50% - .5rem) }
+      .welcome-cards.is-live li { transition: flex-basis .55s var(--ease) .22s }
+      .welcome-cards.is-live li.is-open { flex-basis: calc(72% - .5rem) }
+      .welcome-cards.is-live li.is-partner { flex-basis: calc(28% - .5rem) }
+      .welcome-cards.is-live li.is-partner .tile { height: 23rem }
       .tile { height: 21rem }
       .welcome-cards.is-live .tile { height: 14rem; transition: height .45s var(--ease) .22s }
       .welcome-cards.is-live .tile.is-focus { height: 23rem }
-      .welcome-cards.is-live:is([data-focus="0"], [data-focus="2"], [data-focus="4"]) { grid-template-columns: 1.45fr .55fr }
-      .welcome-cards.is-live:is([data-focus="1"], [data-focus="3"], [data-focus="5"]) { grid-template-columns: .55fr 1.45fr }
     }
     /* Phones: one column. */
     @media (max-width: 40rem) {
-      .welcome-cards, .welcome-cards.is-live[data-focus] { grid-template-columns: minmax(0, 1fr) !important }
+      .welcome-cards li, .welcome-cards.is-live li.is-open, .welcome-cards.is-live li.is-partner { flex-basis: 100% }
+      .welcome-cards.is-live li.is-partner .tile { height: 13rem }
       .welcome-cards.is-live .tile { height: 13rem }
       .welcome-cards.is-live .tile.is-focus { height: 27rem }
     }
@@ -318,6 +322,9 @@ SCRIPT = """<script>
     const sync = () => {
       tiles.forEach((tile, i) => {
         tile.classList.toggle('is-focus', i === focus)
+        // In pairs, tiles 0 and 1 share a line, then 2 and 3, then 4 and 5.
+        tile.parentElement.classList.toggle('is-open', i === focus)
+        tile.parentElement.classList.toggle('is-partner', i === (focus ^ 1))
         tile.classList.toggle('is-playing', !still && !document.hidden && seen.has(tile) && i === focus)
       })
       grid.dataset.focus = String(focus)
@@ -364,15 +371,20 @@ SCRIPT = """<script>
         below = copy.querySelector('h3').offsetHeight + copy.querySelector('.tile-more').scrollHeight + 30
         room = height - below
       }
-      const scale = Math.max(.1, Math.min((width - 32) / 640, room / 416))
+      // A slim tile, under 0.8 of its height wide, would leave the drawing a stamp in a field of colour, so the
+      // drawing grows up to 1.3 times past the width and crops toward the card's subject, which the tile clips.
+      const fitWidth = (width - 32) / 640
+      const scale = Math.max(.1, Math.min(room / 416, width < height * .8 ? fitWidth * 1.3 : fitWidth))
       const y = Math.max(0, (height - below - 416 * scale) / 2)
-      art.firstElementChild.style.transform = 'translate(-50%, ' + y.toFixed(1) + 'px) scale(' + scale.toFixed(4) + ')'
+      const spare = Math.max(0, (640 * scale - (width - 32)) / 2)
+      const x = Math.max(-spare, Math.min(spare, (.5 - Number(tile.dataset.focal || .5)) * 640 * scale))
+      art.firstElementChild.style.transform = 'translate(calc(-50% + ' + x.toFixed(1) + 'px), ' + y.toFixed(1) + 'px) scale(' + scale.toFixed(4) + ')'
     }
     const fit = new ResizeObserver((entries) => entries.forEach(({ target }) => fitArt(target.closest('.tile'))))
     tiles.forEach((tile) => fit.observe(tile.querySelector('.tile-art')))
     grid.classList.add('is-sized')
     let moving = 0
-    const layout = (event) => !event.pseudoElement && (event.target === grid || event.target.classList.contains('welcome-row') || event.target.classList.contains('tile'))
+    const layout = (event) => !event.pseudoElement && (event.target === grid || event.target.matches('.welcome-row, .welcome-row > li, .tile'))
     grid.addEventListener('transitionrun', (event) => { if (layout(event)) { clearTimeout(moving); grid.classList.add('is-moving') } })
     grid.addEventListener('transitionend', (event) => { if (layout(event)) moving = setTimeout(() => grid.classList.remove('is-moving'), 100) })
     // The first focus lands without animating, then transitions turn on.
@@ -511,9 +523,16 @@ def keys(text):
     return re.sub(r'[⌘⌃⌥⇧]+[A-Z0-9=–→-]+', lambda match: f'<kbd>{match[0]}</kbd>', escape(text))
 
 
-# CARDS indexes in reading order, one list per row. The rows mirror each other: wide, wide, slim, then slim,
-# wide, wide.
-ROWS = [[0, 1, 4], [5, 2, 3]]
+# CARDS indexes in reading order, one list per row: the basics first. The rows mirror each other: wide, wide,
+# slim, then slim, wide, wide.
+ROWS = [[0, 2, 4], [5, 1, 3]]
+
+# Each card's own hue for its background, and where its drawing's subject sits across the 640-wide drawing, so a
+# slim card can crop toward it.
+LOOKS = {
+    'spaces': ('26 133 255', .4), 'command': ('124 108 255', .55), 'split': ('40 190 170', .5),
+    'little': ('255 122 92', .62), 'pinned': ('255 176 64', .4), 'peek': ('242 92 191', .55),
+}
 
 
 def content():
@@ -529,11 +548,12 @@ def content():
 
 
 def _card(n, i):
-    title, text, more, link, art = CARDS[n]
+    title, text, link, art = CARDS[n]
+    tint, focal = LOOKS[art]
     docs = f'<a class="tile-docs" href="{escape(link, quote=True)}">How it works<span class="visually-hidden">: {escape(title)}</span></a>' if link else ''
-    return (f'<li style="--i: {i}"><article class="tile" tabindex="0" aria-labelledby="tile-{art}">'
+    return (f'<li style="--i: {i}"><article class="tile" tabindex="0" aria-labelledby="tile-{art}" data-focal="{focal}" style="--tint: {tint}">'
             f'<div class="tile-art" aria-hidden="true">{_art(art, n)}</div>'
-            f'<div class="tile-copy"><h3 id="tile-{art}">{escape(title)}</h3><div class="tile-detail"><div class="tile-more"><p>{keys(text)}</p><p>{keys(more)}</p>{docs}</div></div></div></article></li>')
+            f'<div class="tile-copy"><h3 id="tile-{art}">{escape(title)}</h3><div class="tile-detail"><div class="tile-more"><p>{keys(text)}</p>{docs}</div></div></div></article></li>')
 
 
 def _layout(cards):
