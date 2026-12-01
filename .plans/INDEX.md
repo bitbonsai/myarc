@@ -7,7 +7,6 @@ Tracker for active work. Release evidence lives in docs/SCORECARD.md; ranked blo
 - [Linux build on bb8](2026-11-30-linux-build.md): first Linux x86_64 feasibility build, running on bb8 under pi; errors go to `~/myarc-linux/errors.md` on bb8.
 - [macOS 15 fallback](2026-11-30-sequoia-fallback.md): shipped in `v2026.11.30.5` with minimum macOS 15; a tester on Sequoia still has to check it.
 - [Refuse cookie banners in RSS panes](2026-11-30-rss-cookie-refuse.md): clicks Reject on common consent managers in posts opened from a feed, with a More menu toggle.
-- Trailer: 60 s, 16:9, beat-synced to `~/Downloads/myArc-Connected_Future.mp3`; v3 needs fresh full-bleed captures from the `out/MyarcHooks` build (see `.plans/next.md`).
 - Core verification still open in [ALPHA.md](../docs/ALPHA.md): Restore from Archived Tabs to the original Space.
 - [Next steps after alpha](2026-11-23-next-steps.md): beta-readiness verification gaps and housekeeping.
 
