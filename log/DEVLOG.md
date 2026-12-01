@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-01: Welcome page cards open the one the mouse stops on
+
+- Moving fast across the cards sometimes opened the wrong one. Any mouse move past the 800 ms lock opened the tile under it, so a sweep opened a tile passed on the way, and a mouse that came to rest during the lock never fired again.
+- Hover intent in `site/welcome.py`: a tile opens after the mouse stays on it for 120 ms, and `open` picks the tile under the mouse at that moment. A move during the lock waits for it to end, then opens the tile under the mouse. A resting mouse still never flips focus while the grid reflows.
+- In a headless browser, a sweep from Spaces and Profiles across Command bar to Split View opened only Split View, and a move from Little Arc to Peek during the lock opened Peek once the lock ended. Site gates pass.
+
 ## 2026-12-01: Welcome page cards, second pass
 
 - The rows now read Spaces and Profiles, Command bar, a slim Split View, then a slim Little Arc, Pinned tabs and Favorites, Peek, so the basics come first in reading and tab order. An open slim card takes 2.6 of its row's 5 parts, as a wide one does.

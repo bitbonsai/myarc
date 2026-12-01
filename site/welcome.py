@@ -334,12 +334,34 @@ SCRIPT = """<script>
     // while the grid reflows under it.
     const set = (index) => { if (index !== focus) { focus = index; lock = performance.now() + 800; sync() } }
     const aim = (tile, x, y) => { tile.style.setProperty('--x', x + 'px'); tile.style.setProperty('--y', y + 'px') }
+    // Hover intent: the mouse has to stay on a tile for 120 ms before it opens, so a fast sweep opens only the
+    // tile it stops on. Whatever opens is the tile under the mouse at that moment. Moving during the lock waits
+    // for the lock to end, then opens the tile under the mouse, so a quick move never strands focus on a tile
+    // passed on the way.
+    let hover = -1, dwell = 0, lastX = 0, lastY = 0
+    const open = () => {
+      dwell = 0
+      const i = tiles.indexOf(document.elementFromPoint(lastX, lastY)?.closest('.tile'))
+      if (i < 0 || i === focus) return
+      const wait = lock - performance.now()
+      if (wait > 0) { dwell = setTimeout(open, wait); return }
+      set(i)
+    }
+    grid.addEventListener('pointerleave', () => { clearTimeout(dwell); dwell = 0; hover = -1 })
     tiles.forEach((tile, i) => {
       tile.addEventListener('pointermove', (event) => {
         if (event.pointerType !== 'mouse') return
         const box = tile.getBoundingClientRect()
         aim(tile, event.clientX - box.left, event.clientY - box.top)
-        if (i !== focus && performance.now() > lock) set(i)
+        lastX = event.clientX
+        lastY = event.clientY
+        if (i !== hover) {
+          hover = i
+          clearTimeout(dwell)
+          dwell = i === focus ? 0 : setTimeout(open, 120)
+        } else if (!dwell && i !== focus) {
+          dwell = setTimeout(open, 120)
+        }
       })
       tile.addEventListener('pointerdown', (event) => { tapped = event.pointerType === 'mouse' ? -2 : focus })
       tile.addEventListener('pointerup', (event) => {
