@@ -1,5 +1,6 @@
 import("//build/buildflag_header.gni")
 import("//build/config/chrome_build.gni")
+import("//build/config/ui.gni")
 import("//build/rust/rust_static_library.gni")
 import("//myarc/release.gni")
 
@@ -445,6 +446,11 @@ source_set("arc_import") {
     "//ui/shell_dialogs",
     "//ui/views",
   ]
+  if (use_aura) {
+    # gfx::NativeWindow is aura::Window* off the Mac, and these sources bind it,
+    # so they need the complete type.
+    deps += [ "//ui/aura" ]
+  }
 }
 
 source_set("agent_profile") {
@@ -639,6 +645,22 @@ source_set("media_library") {
     "//chrome/browser/profiles:profile",
     "//components/prefs",
   ]
+
+  # Stays Linux-only, unlike the non-Mac no-op guards below: the body relies on
+  # Linux's unused-Profile platform_util implementation and Pictures/Screenshots
+  # convention.
+  if (is_linux) {
+    # Skia decoders plus Chromium's desktop open/reveal helpers.
+    sources += [ "media_library_linux.cc" ]
+    deps += [
+      "//chrome/browser:primitives",
+      "//chrome/common:constants",
+      "//skia",
+      "//ui/base",
+      "//ui/base/clipboard",
+      "//ui/base/clipboard:clipboard_types",
+    ]
+  }
   if (is_mac) {
     sources += [
       "media_library_mac.h",
@@ -719,6 +741,13 @@ source_set("onboarding") {
     "welcome_view.cc",
     "welcome_view.h",
   ]
+
+  # Matches the #if BUILDFLAG(IS_MAC) / #else in welcome_intro.h,
+  # welcome_ribbon.h and welcome_sound.h: the Linux file is a no-op, so any
+  # non-Mac platform can use it.
+  if (!is_mac) {
+    sources += [ "welcome_linux.cc" ]
+  }
   if (is_mac) {
     sources += [
       "welcome_intro_mac.mm",
@@ -854,10 +883,16 @@ source_set("control_prompt") {
 }
 
 source_set("crash_report") {
-  sources = [
-    "crash_report.h",
-    "crash_report_mac.mm",
-  ]
+  sources = [ "crash_report.h" ]
+
+  # Matches crash_report.h's non-Mac path: the Linux file is an empty stub.
+  if (!is_mac) {
+    sources += [ "crash_report_linux.cc" ]
+  }
+  if (is_mac) {
+    sources += [ "crash_report_mac.mm" ]
+    frameworks = [ "Foundation.framework" ]
+  }
   deps = [
     ":control_prompt",
     ":test_buildflags",
@@ -872,7 +907,6 @@ source_set("crash_report") {
     "//ui/views",
     "//url",
   ]
-  frameworks = [ "Foundation.framework" ]
 }
 
 source_set("library_logic") {

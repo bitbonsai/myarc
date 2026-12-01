@@ -36,6 +36,11 @@
 #include "myarc/glass_mac.h"
 #include "myarc/test_buildflags.h"
 #include "myarc/workspace_service.h"
+#if defined(USE_AURA)
+// gfx::NativeWindow is aura::Window* here, not NSWindow*: base::BindOnce needs
+// the complete type to decide on unretained storage.
+#include "ui/aura/window.h"
+#endif
 #include "ui/base/models/dialog_model.h"
 #include "ui/color/color_id.h"
 #include "ui/color/color_provider.h"

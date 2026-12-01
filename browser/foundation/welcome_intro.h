@@ -7,6 +7,7 @@
 #include "base/memory/weak_ptr.h"
 #include "base/time/time.h"
 #include "base/timer/timer.h"
+#include "build/build_config.h"
 #include "ui/gfx/native_ui_types.h"
 
 namespace myarc {
@@ -57,7 +58,12 @@ class WelcomeIntro {
   base::TimeTicks start() const { return start_; }
 
  private:
+#if BUILDFLAG(IS_MAC)
   struct Cocoa;
+#else
+  // Nothing to hold off the Mac: welcome_linux.cc makes this a no-op.
+  struct Cocoa {};
+#endif
 
   void Grow();
   void Land();

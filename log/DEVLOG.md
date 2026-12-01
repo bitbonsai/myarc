@@ -42,6 +42,12 @@
 - `EmojiImageSource` draws the emoji at twice the size off-screen and fits its inked pixels to the square. At `--force-device-scale-factor=2` the footer emoji had been 14 px and nearly 2 px left of center. It now matches 1x: 16 px, with the same centroid. The tinted `ProfileGroup` capsule moves from other Profiles' Spaces to this Profile's, and each other Profile gets an untinted group with its name as the tooltip.
 - `autoninja -C out/MyarcRelease chrome`, `check_docs.py` and `export_patches.py --check` pass. Background captures at 1x and 2x and with a seeded second Profile showed each change. The picker and Library weren't captured, since their capture switches need a test-hooks build. The own group's tooltip says "This Profile" until `SetOtherSpaces` gets the Profile's name from `browser_view.cc`.
 
+## 2026-12-01: Linux foundation port, media library, and non-Mac guards
+
+- Added Linux implementations and non-Mac stubs for `browser/foundation`: `media_library_linux.cc` (Skia N32Premul decoding, post-decode resize, EXIF orientation, bounded preview reads, `platform_util::OpenItem`/`ShowItemInFolder`, `chrome::DIR_USER_PICTURES`), `welcome_linux.cc`, and `crash_report_linux.cc`, plus `tools/check_media_library_linux.py`.
+- Guarded `ui/aura/window.h` (`USE_AURA`) in `arc_import.cc` and `bookmarks_export.cc`, guarded `WelcomeFrame` and `replay` in `onboarding_controller.cc`, added non-Mac `struct Cocoa {};` stubs in `welcome_{intro,ribbon,sound}.h`, and wired `is_linux`/`!is_mac`/`use_aura` branches in `browser/foundation/BUILD.gn`.
+- Rebased onto `origin/main` (`2346224`, which already removed coach marks and added `default_browser_toast`), verified `check_media_library_linux.py`, `gn gen`, and full `out/MyarcLinux/chrome` build on Arch Linux.
+
 ## 2026-12-01: Site shortcuts read as Ctrl and Alt outside the Mac
 
 - Every page's head (`site/index.template.html`) has a small script that, on anything but macOS or iOS, rewrites shortcuts in page text, `aria-label` and `title`: ⌘ and Cmd become Ctrl, ⌥ and Option Alt, ⇧ Shift, and ⌃ and Ctrl Alt, so ⌃1 (a Space) stays apart from ⌘1 (a tab). Control+Tab stays Ctrl+Tab, since Alt+Tab switches windows. Word runs count only when a key or "click" ends them, so Opt-in and Command bar stay. Drawings keep their Mac key chips, and the Markdown exports stay Mac.
