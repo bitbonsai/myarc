@@ -513,6 +513,58 @@
     }
 
   </style>
+  <script>
+    // Shortcuts are written with Mac glyphs. Elsewhere they read as Ctrl, Alt and Shift: ⌘ is Ctrl, ⌥ Alt, ⇧ Shift,
+    // and ⌃ Alt too, so ⌃1 (a Space) stays apart from ⌘1 (a tab). Drawings keep their Mac key chips.
+    (() => {
+      const platform = navigator.userAgentData?.platform || navigator.platform || ''
+      if (/mac|iphone|ipad|ipod/i.test(platform)) return
+      // Mac modifier to its name elsewhere. Control+Tab stays Ctrl+Tab, as Alt+Tab switches windows.
+      const names = { '⌘': 'Ctrl', Cmd: 'Ctrl', Command: 'Ctrl', '⌥': 'Alt', Option: 'Alt', Opt: 'Alt', Alt: 'Alt',
+        '⇧': 'Shift', Shift: 'Shift', '⌃': 'Alt', Ctrl: 'Alt', Control: 'Alt' }
+      const combo = (mods, key) => {
+        const set = new Set(mods.map((mod) => key === 'Tab' && /^(⌃|Ctrl|Control)$/.test(mod) ? 'Ctrl' : names[mod]))
+        const held = ['Ctrl', 'Alt', 'Shift'].filter((name) => set.has(name))
+        return key === 'click' ? held.join('-') + '-click' : held.concat(key ? [key] : []).join('+')
+      }
+      // Glyphs (⌥⌘N) and words (Option+Cmd+N, Cmd-click). A word run counts only when a key or "click" ends it,
+      // so Opt-in and Command bar stay as they are.
+      const word = /\b((?:(?:Cmd|Command|Option|Opt|Ctrl|Control|Shift|Alt)[+-])+)(Left|Right|Up|Down|Tab|click|[A-Za-z0-9](?![A-Za-z0-9])|[=,\-\/.\[\]])/g
+      // Words first: the glyph pass writes words (Ctrl+T) the word pass would read again.
+      const swap = (text) => text
+        .replace(word, (all, mods, key) => combo(mods.split(/[+-]/).filter(Boolean), key))
+        .replace(/([⌘⌃⌥⇧]+)([^\s⌘⌃⌥⇧]*)/g, (all, glyphs, key) => combo([...glyphs], key))
+      const glyph = /[⌘⌃⌥⇧]|\b(Cmd|Command|Option|Opt|Ctrl|Control)[+-]/
+      // Text already rewritten, so a node moved in the page isn't rewritten twice.
+      const done = new WeakSet()
+      const fix = (root) => {
+        if (root.nodeType === Node.TEXT_NODE) root = root.parentNode
+        if (!root || root.nodeType !== Node.ELEMENT_NODE || root.closest('script, style, svg')) return
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+        for (let node; (node = walker.nextNode());) {
+          if (done.has(node) || !glyph.test(node.data) || node.parentElement.closest('script, style, svg')) continue
+          node.data = swap(node.data)
+          done.add(node)
+        }
+        for (const el of [root, ...root.querySelectorAll('[aria-label], [title]')]) {
+          for (const name of ['aria-label', 'title']) {
+            const value = el.getAttribute(name)
+            if (value && glyph.test(value) && !el.hasAttribute('data-keys-' + name)) {
+              el.setAttribute(name, swap(value))
+              el.setAttribute('data-keys-' + name, '')
+            }
+          }
+        }
+      }
+      const start = () => {
+        fix(document.body)
+        // Search results and dialogs that fill in later.
+        new MutationObserver((records) => records.forEach((record) => record.addedNodes.forEach(fix)))
+          .observe(document.body, { childList: true, subtree: true })
+      }
+      document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', start) : start()
+    })()
+  </script>
 <link rel="alternate" type="text/markdown" href="https://myarc.dev/blog/agents-use-myarc/index.md" title="Markdown">
 <link rel="alternate" type="text/plain" href="https://myarc.dev/llms.txt" title="Site context">
 <meta name="author" content="Mauricio Wolff">
