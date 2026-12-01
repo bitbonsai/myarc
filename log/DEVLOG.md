@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-01: Site shortcuts read as Ctrl and Alt outside the Mac
+
+- Every page's head (`site/index.template.html`) has a small script that, on anything but macOS or iOS, rewrites shortcuts in page text, `aria-label` and `title`: ⌘ and Cmd become Ctrl, ⌥ and Option Alt, ⇧ Shift, and ⌃ and Ctrl Alt, so ⌃1 (a Space) stays apart from ⌘1 (a tab). Control+Tab stays Ctrl+Tab, since Alt+Tab switches windows. Word runs count only when a key or "click" ends them, so Opt-in and Command bar stay. Drawings keep their Mac key chips, and the Markdown exports stay Mac.
+- A MutationObserver covers text added later, such as search results, and a WeakSet keeps a moved node from being rewritten twice. ⌃⌥ together collapse to one Alt (only the hidden ⌃⌥⌘A intro replay).
+- With the platform faked as Linux in a headless browser, the welcome cards, the shortcut list, the docs search button and the docs shortcuts table read Ctrl+T, Ctrl+Alt+N, Alt+1–9, Alt+Shift+= and Ctrl+Tab, and on the Mac they kept their glyphs. Site build, checks, SEO check and 47 unit tests pass.
+
 ## 2026-12-01: Welcome page cards open the one the mouse stops on
 
 - Moving fast across the cards sometimes opened the wrong one. Any mouse move past the 800 ms lock opened the tile under it, so a sweep opened a tile passed on the way, and a mouse that came to rest during the lock never fired again.
