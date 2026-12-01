@@ -17,11 +17,13 @@
 #include "build/build_config.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/shell_integration.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
 #include "components/prefs/pref_service.h"
 #include "myarc/arc_import.h"
 #include "myarc/browser_workspace_adapter.h"
+#include "myarc/default_browser_toast.h"
 #include "myarc/onboarding_prefs.h"
 #include "myarc/sidebar_tint.h"
 #include "myarc/test_buildflags.h"
@@ -672,6 +674,8 @@ foundation::OnboardingTransition OnboardingController::Feed(
                 : foundation::MutationResult{false, 0, "No workspace window."};
     LOG_IF(ERROR, !opened.ok)
         << "Quick start page not opened: " << std::string(opened.error);
+    // Once the welcome has gone, the page gets the default browser toast.
+    offer_default_ = opened.ok;
   }
   return transition;
 }
@@ -696,6 +700,34 @@ void OnboardingController::Run(
     return;
   }
   CloseWelcome();
+  if (std::exchange(offer_default_, false)) {
+    // Only reads the default; asking to change it waits for a press.
+    base::MakeRefCounted<shell_integration::DefaultBrowserWorker>()
+        ->StartCheckIsDefault(base::BindOnce(
+            [](base::WeakPtr<OnboardingController> controller,
+               shell_integration::DefaultWebClientState state) {
+              if (controller) {
+                controller->OnDefaultState(state ==
+                                           shell_integration::IS_DEFAULT);
+              }
+            },
+            weak_factory_.GetWeakPtr()));
+  }
+}
+
+void OnboardingController::OnDefaultState(bool is_default) {
+  if (is_default || !host_ || !host_->GetWidget()) {
+    return;
+  }
+  if (!default_toast_) {
+    default_toast_ = std::make_unique<DefaultBrowserToast>(
+        host_->GetWidget(), base::BindOnce([] {
+          // Chromium's own request, as Settings > General makes it.
+          base::MakeRefCounted<shell_integration::DefaultBrowserWorker>()
+              ->StartSetAsDefault(base::DoNothing());
+        }));
+  }
+  default_toast_->Show();
 }
 
 void OnboardingController::PressForTest() {

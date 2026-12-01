@@ -47,7 +47,7 @@ Earlier builds shipped as `myArc Nightly.app` with a separate bundle ID, so they
 
 The first time myArc opens, a welcome window plays with sound. Choose Import from Arc… to bring your Spaces over, as [Import from Arc](../import-from-arc/) describes, or Let's go to begin without an import. Esc closes it too.
 
-Without an import, myArc then seeds a `myArc Basics` folder and opens the quick start page, [myarc.dev/welcome](https://myarc.dev/welcome/), which walks through the basics. It does this once, and skips it after an Arc import. To see the welcome again, open Settings, go to More and click Replay next to Welcome.
+Without an import, myArc then seeds a `myArc Basics` folder and opens the quick start page, [myarc.dev/welcome](https://myarc.dev/welcome/), which walks through the basics, with a toast that offers to make myArc your default browser. It does this once, and skips it after an Arc import. To see the welcome again, open Settings, go to More and click Replay next to Welcome.
 
 ## 1Password with Touch ID
 

@@ -740,6 +740,7 @@ source_set("onboarding") {
   deps = [
     ":arc_import",
     ":browser_workspace_adapter",
+    ":default_browser_toast",
     ":glass",
     ":onboarding_prefs",
     ":test_buildflags",
@@ -1003,6 +1004,26 @@ source_set("sidebar_tint") {
   deps = [
     "//ui/color",
     "//ui/gfx",
+    "//ui/views",
+  ]
+}
+
+source_set("default_browser_toast") {
+  sources = [
+    "default_browser_toast.cc",
+    "default_browser_toast.h",
+  ]
+  public_deps = [ "//base" ]
+  deps = [
+    ":glass",
+    "//cc/paint",
+    "//components/vector_icons",
+    "//skia",
+    "//ui/accessibility",
+    "//ui/base",
+    "//ui/compositor",
+    "//ui/gfx",
+    "//ui/gfx/geometry",
     "//ui/views",
   ]
 }
