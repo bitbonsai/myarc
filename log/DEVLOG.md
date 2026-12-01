@@ -4,7 +4,8 @@
 
 - On myarc.dev/welcome/ an open card's text panel covered most of its drawing, because the drawing was still fitted to the whole card. `fitArt` in `site/welcome.py` now fits an open card's drawing into the space above its text as it reads once open, and the drawing eases there over 450 ms (instantly under reduced motion).
 - In the two-column layout, below 75rem, the open card now takes about 70% of its row instead of half, so its text wraps to two lines, and its neighbour shrinks. In the five-column layout the open row grows to 27rem and the other row shrinks to 18rem.
-- `site/build.py` and `site/check.py` pass. Headless screenshots at 1100 px showed Spaces and Profiles, then Pinned tabs and Favorites, open with their whole drawing visible.
+- The five-column layout is now two mirrored rows, each its own grid: Spaces and Profiles, Pinned tabs and Favorites, then a slim Split View, and below a slim Little Arc, then Command bar and Peek. Opening a tile only shifts the widths in its own row.
+- `site/build.py` and `site/check.py` pass. Headless screenshots at 1600 px and 1100 px showed each open tile with its whole drawing visible.
 
 ## 2026-12-01: A toast offers to make myArc the default browser
 
