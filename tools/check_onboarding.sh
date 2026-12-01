@@ -1,33 +1,26 @@
 #!/bin/bash
-# Welcome tour interruption check (step 10 of .plans/2026-11-19-welcome-tour.md):
-# a kill at any tour state relaunches where the Rust relaunch rules say, with
-# no duplicate import and no lost choice. Each case starts the native build in
-# the background on a fresh synthetic /tmp profile, drives the tour to one
-# state through the test hooks, waits for the log line that state writes and
-# kills the browser with SIGKILL. It then checks the tour record in Local
-# State and the workspace file, relaunches the profile with logging only,
-# checks the decision the load made, quits and checks both files again.
+# Welcome interruption check (step 10 of .plans/2026-11-19-welcome-tour.md):
+# a kill at any welcome state relaunches where the Rust relaunch rules say,
+# with no duplicate import and no lost choice. Each case starts the native
+# build in the background on a fresh synthetic /tmp profile, drives the
+# welcome to one state through the test hooks, waits for the log line that
+# state writes and kills the browser with SIGKILL. It then checks the record
+# in Local State and the workspace file, relaunches the profile with logging
+# only, checks the decision the load made, quits and checks both files again.
 #
 # Cases and what the relaunch must show (crates/workspace/src/onboarding.rs):
 #   welcome    killed at the finished welcome sheet  -> welcome, no intro
 #   intro      killed about 500 ms into the intro    -> welcome, no intro
-#   import     killed once the import's receipt is   -> practice 1, receipt
+#   import     killed once the import's receipt is   -> complete, receipt
 #              saved, before the reveal                 kept, nothing imported twice
-#   reveal     killed as Start browsing starts it    -> practice 1
-#   practice1  killed once the reveal ends           -> practice 1
-#   practice2  killed once practice 1 is done        -> practice 2, done [1]; or
-#                                                       practice 3 with 2 skipped
-#                                                       when no page is left to pin
-#   practice3  killed once practice 2's pin is done  -> practice 3, done [2], pin kept
-#   handoff    killed once practice 3's switch is    -> handoff, done [3]
-#              done
-#   skip       Skip tour on the welcome, which closes -> complete
-#              the sheet; the browser must outlive it
-#   retire     Skip tour on practice 1's card, which  -> complete
-#              fades it out; the browser must outlive it
+#   reveal     killed as Let's go starts it          -> complete
+#   skip       Esc on the welcome, which closes the  -> complete
+#              sheet; the browser must outlive it
+#   legacy     a record the removed coach-mark tour  -> complete, no card
+#              left at practice 2
 #   foreground launched the way a user launches it, not in the background,
 #              so the app may activate: once the intro is done the welcome
-#              window must be fully opaque over the dim, and once Skip tour
+#              window must be fully opaque over the dim, and once Esc
 #              closes it the dim must be gone. No relaunch.
 # Needs a build with the GN arg myarc_test_hooks = true, as browser/args.gn sets.
 # Usage: tools/check_onboarding.sh [build]   build is an out dir or a .app
@@ -45,25 +38,17 @@ BIN="$APP/Contents/MacOS/$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable
 EXPORT="$ROOT/tests/fixtures/arc-markdown/workspace.md"
 TWO_SPACES="$ROOT/tests/fixtures/durability/workspace.json"
 FILE=myarc-workspace-v1.json
-PORT=8796
-PAGE="http://127.0.0.1:$PORT/"
 
 if [ "${2:-}" = "--inner" ]; then
   [ -x "$BIN" ] || { echo "native binary missing: $BIN" >&2; exit 1; }
-  CASES=${CASES:-"welcome intro import reveal practice1 practice2 practice3 handoff skip retire foreground"}
+  CASES=${CASES:-"welcome intro import reveal skip legacy foreground"}
   OUTDIR=${OUTDIR:-$ROOT/research-private/captures/onboarding-$(date -u +%Y%m%dT%H%M%SZ)}
   mkdir -p "$OUTDIR"
   PID=""
   # Every profile lives under WORK, which carries the test marker.
   WORK=$(mktemp -d /tmp/myarc-onboarding.XXXXXX)
   printf 'Owned synthetic M0 browser test profiles\n' > "$WORK/.myarc-m0-test-profile"
-  # A synthetic page for the practice steps, on loopback only.
-  mkdir -p "$WORK/site"
-  printf '<!doctype html><title>Field notes</title><h1>Field notes</h1><p>Synthetic page.</p>\n' > "$WORK/site/index.html"
-  /usr/bin/python3 -I -m http.server "$PORT" --bind 127.0.0.1 --directory "$WORK/site" > /dev/null 2>&1 &
-  SERVER=$!
   cleanup() {
-    kill "$SERVER" 2>/dev/null || true
     pkill -KILL -f -- "--user-data-dir=$WORK/" 2>/dev/null || true
     if [ -z "${KEEP:-}" ] && [ -f "$WORK/.myarc-m0-test-profile" ]; then rm -rf "$WORK"
     else echo "kept $WORK"; fi
@@ -153,9 +138,9 @@ try:
     with open(os.path.join(p, "Local State")) as f:
         record = json.load(f)["myarc"]["onboarding"]["tour"]
 except Exception as error:
-    sys.exit(f"{stage}: no tour record in Local State: {error!r}")
+    sys.exit(f"{stage}: no welcome record in Local State: {error!r}")
 if record != expected:
-    sys.exit(f"{stage}: tour record is {record}, expected {expected}")
+    sys.exit(f"{stage}: welcome record is {record}, expected {expected}")
 path = os.path.join(p, "Default", "myarc-workspace-v1.json")
 state = None
 if os.path.exists(path):
@@ -186,9 +171,6 @@ elif ws_check.startswith("imported"):
         need(sorted(s["id"] for s in state["spaces"]) == sorted(s["id"] for s in before["spaces"]), "Spaces changed on relaunch")
     else:
         need(len(urls) > 0, "no imported rows")
-elif ws_check == "pinned":
-    need(state is not None, "no workspace file")
-    need(any(i.get("canonical_url", "").startswith("http://127.0.0.1:8796") and i["placement"] != 0 for i in state["items"]), "practice 2's pin is missing")
 else:
     sys.exit(f"unknown check {ws_check}")
 PY
@@ -201,10 +183,9 @@ PY
     mv "$p/chrome.log" "$OUTDIR/$name-killed-log.txt"
     cp "$p/Local State" "$OUTDIR/$name-local-state-killed.json"
     [ -f "$p/Default/$FILE" ] && cp "$p/Default/$FILE" "$OUTDIR/$name-workspace-killed.json"
-    launch "$p" --myarc-test-onboarding "$@" "$PAGE"
+    launch "$p" --myarc-test-onboarding "$@" about:blank
     wait_log "$p" "Test onboarding: profile=.* had_record=1 $decision" 20
-    # Long enough for a coach mark or the sheet to show, and for practice 2
-    # to judge the page.
+    # Long enough for the sheet to show.
     sleep 6
     swift "$ROOT/tools/bgcapture.swift" shot "$PID" "$OUTDIR/$name-relaunched.png" > /dev/null 2>&1 || echo "  no shot of $name" >&2
     kill -TERM "$PID"
@@ -215,16 +196,14 @@ PY
       echo "the relaunch offered or ran an import" >&2; return 1
     fi
     cp "$p/Local State" "$OUTDIR/$name-local-state-relaunched.json"
-    # Only FALLBACK, a step's own rule after the resume, may change the record.
-    if grep "Test onboarding: event state=" "$p/chrome.log" | grep -v -F -- "record=${FALLBACK:-none}" | grep . >&2; then
+    if grep "Test onboarding: event state=" "$p/chrome.log" >&2; then
       echo "the relaunch changed the record" >&2; return 1
     fi
-    grep -q -F -- "record=${FALLBACK:-none}" "$p/chrome.log" && expected=$FALLBACK
     check "$p" "after relaunch" "$expected" "$ws_check" "$OUTDIR/$name-workspace-killed.json"
   }
 
-  rec() {  # rec <state> <step> <done> [import]
-    printf '{"v":1,"state":"%s","step":%s,"done":[%s],"skipped":[],"import":%s}' "$1" "$2" "$3" "${4:-null}"
+  rec() {  # rec <state> [import]
+    printf '{"v":2,"state":"%s","import":%s}' "$1" "${2:-null}"
   }
 
   case_welcome() {
@@ -234,8 +213,8 @@ PY
     # The arrival ends with the choice at about 5.1 s.
     sleep 6
     kill_now
-    check "$p" "after kill" "$(rec welcome 0 '')" any
-    relaunch welcome "$p" "$(rec welcome 0 '')" saved "state=welcome step=0 effect=show animate=0"
+    check "$p" "after kill" "$(rec welcome)" any
+    relaunch welcome "$p" "$(rec welcome)" saved "state=welcome effect=show animate=0"
   }
 
   case_intro() {
@@ -248,8 +227,8 @@ PY
     sleep 4.5
     kill_now
     wait "$burst" 2>/dev/null || true
-    check "$p" "after kill" "$(rec welcome 0 '')" any
-    relaunch intro "$p" "$(rec welcome 0 '')" saved "state=welcome step=0 effect=show animate=0"
+    check "$p" "after kill" "$(rec welcome)" any
+    relaunch intro "$p" "$(rec welcome)" saved "state=welcome effect=show animate=0"
   }
 
   case_import() {
@@ -259,9 +238,9 @@ PY
     wait_log "$p" "event state=reveal effect=imported" 40
     kill_now
     receipt=$(grep -E 'event state=reveal effect=imported' "$p/chrome.log" | sed -E 's/.*"import":(.*)\}$/\1/')
-    check "$p" "after kill" "$(rec reveal 0 '' "$receipt")" imported
+    check "$p" "after kill" "$(rec reveal "$receipt")" imported
     # The import hook stays armed: a welcome that showed would import again.
-    relaunch import "$p" "$(rec practice 1 '' "$receipt")" imported "state=practice step=1 effect=show animate=0" \
+    relaunch import "$p" "$(rec complete "$receipt")" imported "state=complete effect=show animate=0" \
       --myarc-test-onboarding-event=import "--myarc-test-onboarding-import=$EXPORT"
   }
 
@@ -270,50 +249,8 @@ PY
     launch "$p" --myarc-test-onboarding --myarc-test-onboarding-event=start_browsing about:blank
     wait_log "$p" 'event state=reveal effect=show' 30
     kill_now
-    check "$p" "after kill" "$(rec reveal 0 '')" any
-    relaunch reveal "$p" "$(rec practice 1 '')" saved "state=practice step=1 effect=show animate=0"
-  }
-
-  case_practice1() {
-    local p; p=$(fresh)
-    launch "$p" --myarc-test-onboarding --myarc-test-onboarding-event=start_browsing about:blank
-    wait_log "$p" 'event state=practice effect=show record=.*"step":1' 30
-    kill_now
-    check "$p" "after kill" "$(rec practice 1 '')" any
-    relaunch practice1 "$p" "$(rec practice 1 '')" saved "state=practice step=1 effect=show animate=0"
-  }
-
-  case_practice2() {
-    local p; p=$(fresh)
-    # The command bar opens the synthetic page, which finishes practice 1.
-    launch "$p" --myarc-test-onboarding=practice1 --myarc-capture-open-palette=3000 \
-      "--myarc-capture-palette-text=$PAGE" --myarc-capture-palette-enter about:blank
-    wait_log "$p" 'event state=practice effect=show record=.*"step":2' 30
-    kill_now
-    check "$p" "after kill" "$(rec practice 2 1)" any
-    # A kill this soon can beat the save of the new tab's address, and then
-    # practice 2 finds no page to pin and skips itself, keeping done [1].
-    FALLBACK='{"v":1,"state":"practice","step":3,"done":[1],"skipped":[2],"import":null}'
-    relaunch practice2 "$p" "$(rec practice 2 1)" saved "state=practice step=2 effect=show animate=0"
-  }
-
-  case_practice3() {
-    local p; p=$(fresh)
-    launch "$p" --myarc-test-onboarding=practice2 --myarc-test-onboarding-event=do "$PAGE"
-    wait_log "$p" 'event state=practice effect=show record=.*"step":3' 30
-    kill_now
-    check "$p" "after kill" "$(rec practice 3 2)" pinned
-    relaunch practice3 "$p" "$(rec practice 3 2)" pinned "state=practice step=3 effect=show animate=0"
-  }
-
-  case_handoff() {
-    local p; p=$(fresh)
-    cp "$TWO_SPACES" "$p/Default/$FILE"
-    launch "$p" --myarc-test-onboarding=practice3 --myarc-test-onboarding-event=do about:blank
-    wait_log "$p" 'event state=handoff' 30
-    kill_now
-    check "$p" "after kill" "$(rec handoff 0 3)" saved
-    relaunch handoff "$p" "$(rec handoff 0 3)" saved "state=handoff step=0 effect=show animate=0"
+    check "$p" "after kill" "$(rec reveal)" any
+    relaunch reveal "$p" "$(rec complete)" saved "state=complete effect=show animate=0"
   }
 
   case_skip() {
@@ -322,19 +259,28 @@ PY
     wait_log "$p" 'event state=complete' 30
     alive "$p" 3
     kill_now
-    check "$p" "after kill" "$(rec complete 0 '')" any
-    relaunch skip "$p" "$(rec complete 0 '')" saved "state=complete step=0 effect=none"
+    check "$p" "after kill" "$(rec complete)" any
+    relaunch skip "$p" "$(rec complete)" saved "state=complete effect=none"
   }
 
-  case_retire() {
+  case_legacy() {
     local p; p=$(fresh)
-    launch "$p" --myarc-test-onboarding=practice1 --myarc-test-onboarding-event=skip_tour about:blank
-    wait_log "$p" 'event state=complete' 30
-    # The card fades out over 120 ms, then goes.
-    alive "$p" 3
-    kill_now
-    check "$p" "after kill" "$(rec complete 0 '')" any
-    relaunch retire "$p" "$(rec complete 0 '')" saved "state=complete step=0 effect=none"
+    cp "$TWO_SPACES" "$p/Default/$FILE"
+    # The coach-mark tour's own record, mid-way through practice 2.
+    printf '{"myarc":{"onboarding":{"tour":"{\\"v\\":1,\\"state\\":\\"practice\\",\\"step\\":2,\\"done\\":[1],\\"skipped\\":[],\\"import\\":null}"}}}\n' > "$p/Local State"
+    launch "$p" --myarc-test-onboarding about:blank
+    wait_log "$p" "Test onboarding: profile=.* had_record=1 state=complete effect=none" 20
+    sleep 6
+    swift "$ROOT/tools/bgcapture.swift" shot "$PID" "$OUTDIR/legacy-relaunched.png" > /dev/null 2>&1 || echo "  no shot of legacy" >&2
+    if grep "Test onboarding: event state=" "$p/chrome.log" >&2; then
+      echo "the legacy record fed an event" >&2; return 1
+    fi
+    alive "$p" 1
+    kill -TERM "$PID"
+    wait_exit 20 || { echo "browser did not quit" >&2; return 1; }
+    PID=""
+    cp "$p/chrome.log" "$OUTDIR/legacy-log.txt"
+    check "$p" "after quit" "$(rec complete)" saved
   }
 
   # windows <name>: the browser's on-screen windows, front to back, also kept
@@ -369,7 +315,7 @@ PY
     fi
     alive "$p" 1
     kill_now
-    check "$p" "after kill" "$(rec complete 0 '')" any
+    check "$p" "after kill" "$(rec complete)" any
     cp "$p/chrome.log" "$OUTDIR/foreground-log.txt"
   }
 

@@ -1036,8 +1036,7 @@ class AdvancedPage : public views::View {
         u"Chromium Settings",
         u"Privacy, passwords, extensions and site permissions",
         MakeActionButton(std::move(more_settings), u"Open…"));
-    more_group_->AddRow(u"Welcome tour",
-                        u"Replay the intro and quick-start steps",
+    more_group_->AddRow(u"Welcome", u"Replay the welcome and its animation",
                         MakeActionButton(std::move(replay_tour), u"Replay"));
 
     if (local_state_) {

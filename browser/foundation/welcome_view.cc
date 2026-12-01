@@ -13,7 +13,6 @@
 #include "build/build_config.h"
 #include "cc/paint/paint_flags.h"
 #include "cc/paint/paint_shader.h"
-#include "myarc/coach_mark.h"
 #include "myarc/welcome_mark.h"
 #include "myarc/welcome_palette.h"
 #include "myarc/welcome_ribbon.h"
@@ -54,6 +53,8 @@
 #include "ui/views/controls/highlight_path_generator.h"
 #include "ui/views/controls/image_view.h"
 #include "ui/views/controls/label.h"
+#include "ui/views/controls/textfield/textfield.h"
+#include "ui/views/controls/webview/webview.h"
 #include "ui/views/focus/focus_manager.h"
 #include "ui/views/view_utils.h"
 
@@ -303,6 +304,20 @@ class Theme : public views::View {
 
 BEGIN_METADATA(Theme)
 END_METADATA
+
+// Whether Esc in `view`'s window closes the welcome: only when focus isn't in
+// an editable field or in the page, where Esc keeps its own meaning.
+bool EscSkipsTour(const views::View& view) {
+  const views::FocusManager* focus = view.GetFocusManager();
+  for (const views::View* focused = focus ? focus->GetFocusedView() : nullptr;
+       focused; focused = focused->parent()) {
+    if (views::IsViewClass<views::Textfield>(focused) ||
+        views::IsViewClass<views::WebView>(focused)) {
+      return false;
+    }
+  }
+  return true;
+}
 
 }  // namespace
 

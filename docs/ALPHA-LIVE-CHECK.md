@@ -26,20 +26,16 @@ Closes: **Arc import**
 4. Run **Settings → Advanced → Import** a second time on the same Arc data.
    - **Expected:** Zero duplicates are added, and Arc's `StorableSidebar.json` is untouched.
 
-## 3. Welcome tour, Back, and Reduce Motion
+## 3. Welcome, handoff, and Reduce Motion
 
 Closes: **Animated onboarding in the native browser** and **Skip, Back and restart in onboarding**
 
-1. Press `⌃⌥⌘A` (or **Settings → Advanced → Replay**).
+1. Press `⌃⌥⌘A` (or **Settings → More → Welcome → Replay**).
    - **Expected:** The desktop dims, the color blob expands into the welcome window, the 3D ribbon plays once with sound (if macOS UI sound effects are on), and **Import from Arc** + **Let's go** appear.
-2. Click **Let's go** and step through the coach marks with real keys:
-   - Press `⌘T` and open a site.
-   - Press `⌘D` to pin it.
-   - Click **Back** on a coach mark, confirm it returns to the previous step cleanly, then continue forward.
-   - Press `⌃2` to switch Spaces and complete the handoff.
-   - **Expected:** Keys reach the browser without coach marks stealing focus; the tour finishes cleanly without opening a second quick-start tab on a replay.
+2. Click **Let's go**.
+   - **Expected:** The welcome fades, the sidebar rows settle in and no card shows. A replay doesn't open a second quick-start tab.
 3. Turn on **System Settings → Accessibility → Display → Reduce Motion**, then press `⌃⌥⌘A` again.
-   - **Expected:** The welcome fades in without motion scaling; press `Esc` or **Skip tour** to dismiss cleanly.
+   - **Expected:** The welcome fades in without motion scaling; press `Esc` to dismiss cleanly.
 
 ## 4. Chrome Web Store extension install and restart
 

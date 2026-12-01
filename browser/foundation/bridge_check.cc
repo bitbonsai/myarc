@@ -1474,9 +1474,9 @@ bool CheckSpacesIndex() {
          myarc::kMaxIndexedProfiles + 1;
 }
 
-// The welcome tour record round trip across the bridge: a fresh workspace
-// starts at the welcome, an existing one gets a finished tour, an event's
-// record decodes to the same tour, Back shows where it applies, and a
+// The welcome record round trip across the bridge: a fresh workspace starts
+// at the welcome, an existing one gets a finished welcome, an event's record
+// decodes to the same state, a relaunch mid-reveal or mid-tour ends it, and a
 // damaged record reads as finished.
 bool CheckOnboarding() {
   using namespace myarc::foundation;
@@ -1503,54 +1503,26 @@ bool CheckOnboarding() {
   auto revealed = onboarding_event(std::string(importing.record), event);
   if (std::string(revealed.tour.state) != "reveal" ||
       revealed.effect != OnboardingEffect::Imported ||
-      revealed.tour.theme_space != 5 || revealed.tour.offers_import ||
-      revealed.tour.offers_back) {
+      revealed.tour.theme_space != 5 || revealed.tour.offers_import) {
     return false;
   }
-  // A relaunch mid-reveal resumes at practice 1, without animation.
+  auto decoded = onboarding_decode(std::string(revealed.record));
+  if (decoded.state != revealed.tour.state || decoded.theme_space != 5) {
+    return false;
+  }
+  // A relaunch mid-reveal ends the welcome, without animation.
   auto resumed = onboarding_on_load(true, std::string(revealed.record), false);
-  if (std::string(resumed.tour.state) != "practice" ||
-      resumed.tour.step != 1 || resumed.animate || !resumed.tour.offers_back) {
+  if (std::string(resumed.tour.state) != "complete" || resumed.animate) {
     return false;
   }
-  // Back from practice 1 shows the reveal's end state, without animation.
-  OnboardingEvent back;
-  back.kind = OnboardingEventKind::Back;
-  auto backed = onboarding_event(std::string(resumed.record), back);
-  if (std::string(backed.tour.state) != "reveal" ||
-      backed.effect != OnboardingEffect::Show || backed.animate) {
-    return false;
-  }
-  OnboardingEvent skip;
-  skip.kind = OnboardingEventKind::SkipStep;
-  skip.step = 1;
-  auto skipped = onboarding_event(std::string(resumed.record), skip);
-  auto decoded = onboarding_decode(std::string(skipped.record));
-  if (decoded.state != skipped.tour.state || decoded.step != 2 ||
-      decoded.skipped.size() != 1 || decoded.skipped[0] != 1 ||
-      !decoded.done.empty() || decoded.offers_import) {
-    return false;
-  }
-  // Practice 2 points at a Today tab and finishes on its pin; Back into it
-  // with nothing to pin carries on to practice 1, and another web tab keeps
-  // the step going.
-  if (onboarding_pin_practice(true, OnboardingPin::Pin, OnboardingPinTab::Today,
-                              false) != OnboardingPin::Pin ||
-      onboarding_pin_practice(false, OnboardingPin::Pin,
-                              OnboardingPinTab::Saved,
-                              false) != OnboardingPin::Done ||
-      onboarding_pin_practice(true, OnboardingPin::Pin,
-                              OnboardingPinTab::Missing,
-                              true) != OnboardingPin::Back ||
-      onboarding_pin_practice(true, OnboardingPin::Pin,
-                              OnboardingPinTab::Other,
-                              false) != OnboardingPin::Pin) {
-    return false;
-  }
-  // Practice 3 teaches a key for another Space, or Create a Space.
-  if (onboarding_space_key(1, 0) != 0 || onboarding_space_key(3, 0) != 2 ||
-      onboarding_space_key(3, 1) != 1 || !onboarding_space_done(1, 1, 1, 2) ||
-      onboarding_space_done(1, 3, 1, 3)) {
+  // The coach-mark tour's record, caught mid-way, ends with no card.
+  auto legacy = onboarding_on_load(
+      true,
+      "{\"v\":1,\"state\":\"practice\",\"step\":2,\"done\":[1],"
+      "\"skipped\":[],\"import\":null}",
+      false);
+  if (std::string(legacy.tour.state) != "complete" ||
+      legacy.effect != OnboardingEffect::None) {
     return false;
   }
   return std::string(onboarding_decode("{broken").state) == "complete" &&

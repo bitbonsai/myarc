@@ -1,6 +1,6 @@
 ---
 title: Install myArc
-summary: "What your Mac needs, what macOS asks on first launch, the welcome tour, and how myArc updates."
+summary: "What your Mac needs, what macOS asks on first launch, the welcome, and how myArc updates."
 area: Getting started
 order: 1
 ---
@@ -43,11 +43,11 @@ macOS may then ask for your login password so myArc can read the key that protec
 
 Earlier builds shipped as `myArc Nightly.app` with a separate bundle ID, so they won't auto-update to `myArc.app`. Install `myArc.app` from the DMG once, then remove `myArc Nightly.app` from Applications. On first launch, myArc moves your profile from `~/Library/Application Support/myArc Nightly/` to `~/Library/Application Support/myArc/` and migrates your Keychain encryption key automatically.
 
-## The welcome tour
+## The welcome
 
-The first time myArc opens, a welcome window plays with sound. Choose Import from Arc… to bring your Spaces over, as [Import from Arc](../import-from-arc/) describes, Start fresh to begin without an import, or Skip tour. Three short practice steps follow: open a site from the command bar, pin a tab with Cmd+D, and switch to another Space or make one.
+The first time myArc opens, a welcome window plays with sound. Choose Import from Arc… to bring your Spaces over, as [Import from Arc](../import-from-arc/) describes, or Let's go to begin without an import. Esc closes it too.
 
-When you choose Start fresh or Skip tour, myArc seeds a `myArc Basics` folder and opens the quick start page, [myarc.dev/welcome](https://myarc.dev/welcome/), before the practice steps begin. It does this once, and skips it after an Arc import. To take the tour again, open Settings, go to Advanced and click Replay welcome tour.
+Without an import, myArc then seeds a `myArc Basics` folder and opens the quick start page, [myarc.dev/welcome](https://myarc.dev/welcome/), which walks through the basics. It does this once, and skips it after an Arc import. To see the welcome again, open Settings, go to More and click Replay next to Welcome.
 
 ## 1Password with Touch ID
 

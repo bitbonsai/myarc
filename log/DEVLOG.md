@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-01: The coach-mark tour is gone
+
+- The welcome no longer hands off to the step-by-step tour of floating cards. `coach_mark.{h,cc}` are deleted, `onboarding.rs` drops the practice and handoff states, Back and the pin and Space practice rules, and the reveal now ends the welcome. The animated welcome, its reveal and the quick start page with myArc Basics stay. This also fixes the beta report where the card's primary button read "Create a Spa…" at a larger system text size.
+- The record moves to version 2 (`{"v":2,"state":…,"import":…}`). A version 1 record still decodes, keeping its import receipt, and one left at a practice step or the handoff reads as complete, so a Profile caught mid-tour opens with no card. `docs/ONBOARDING.md`, the install and shortcuts pages, `tools/check_onboarding.sh` (new `legacy` case) and the Settings row ("Welcome", under More) match (Chromium `bd5aa54d10`).
+- Rust gates pass, the bridge's onboarding check passes, and a background capture of `out/MyarcRelease` with a version 1 practice record shows the normal window with no card and the record rewritten as complete. `check_onboarding.sh` needs a test-hooks build and wasn't run.
+
 ## 2026-11-30: Feed posts refuse their cookie banner
 
 - A post opened from a feed now clicks Reject on its consent banner. `FeedCookieRefuser` (`feed_cookie_refuser.cc`) attaches to the split pane in `OpenFeedArticleInSplit` only, and runs an isolated-world script in every frame that loads there. The script covers OneTrust, Didomi, Cookiebot, Usercentrics, Quantcast, TrustArc and Sourcepoint. Normal tabs never get it.

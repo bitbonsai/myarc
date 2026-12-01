@@ -13,31 +13,23 @@ namespace {
 
 bool g_decided = false;
 
-// Suppresses the welcome tour, desktop dim and coach marks for automated
+// Suppresses the welcome and its desktop dim for automated
 // captures and short-lived test runs in both release and dev builds.
 constexpr char kMyarcSkipOnboarding[] = "myarc-skip-onboarding";
 
 #if BUILDFLAG(MYARC_TEST_HOOKS)
-// Logs the tour decided at the first workspace load, for captures of a fresh
+// Logs the welcome decided at the first workspace load, for captures of a fresh
 // Profile and an existing workspace. With a state, seeds the record first.
 constexpr char kMyarcTestOnboarding[] = "myarc-test-onboarding";
 
 // A fresh record at `state`, as onboarding.rs encodes it, or empty for an
 // unknown state.
 std::string SeedRecord(const std::string& state) {
-  std::string name = state;
-  int step = 0;
-  if (state.size() == 9 && state.starts_with("practice") && state[8] >= '1' &&
-      state[8] <= '3') {
-    name = "practice";
-    step = state[8] - '0';
-  } else if (state != "welcome" && state != "importing" && state != "reveal" &&
-             state != "handoff" && state != "complete") {
+  if (state != "welcome" && state != "importing" && state != "reveal" &&
+      state != "complete") {
     return std::string();
   }
-  return "{\"v\":1,\"state\":\"" + name +
-         "\",\"step\":" + std::to_string(step) +
-         ",\"done\":[],\"skipped\":[],\"import\":null}";
+  return "{\"v\":2,\"state\":\"" + state + "\",\"import\":null}";
 }
 
 const char* EffectName(foundation::OnboardingEffect effect) {
@@ -96,7 +88,6 @@ void DecideOnboardingOnLoad(PrefService* local_state,
     LOG(WARNING) << "Test onboarding: profile=" << profile_dir
                  << " first_run=" << first_run << " had_record=" << had_record
                  << " state=" << std::string(decided.tour.state)
-                 << " step=" << static_cast<int>(decided.tour.step)
                  << " effect=" << EffectName(decided.effect)
                  << " animate=" << decided.animate << " record=" << record;
   }

@@ -39,7 +39,7 @@ index f251259f8293dfda0bae845202d0f4776020a618..a269faf126ec8d69a4f089637b21734b
  BrowserWindowInterface* ActivateBrowser(Profile* profile) {
    ProfileBrowserCollection* collection =
        ProfileBrowserCollection::GetForProfile(
-@@ -356,6 +372,32 @@ NSSet<NSWindow*>* GetBrowserWindows() {
+@@ -356,6 +372,32 @@ void ConfigureNSAppForKioskMode() {
    return result;
  }
  
@@ -72,7 +72,7 @@ index f251259f8293dfda0bae845202d0f4776020a618..a269faf126ec8d69a4f089637b21734b
  void FocusWindowSetOnCurrentSpace(NSSet<NSWindow*>* windows) {
    // This callback runs before AppKit picks its own window to
    // deminiaturize, so we get to pick one from the right set. Limit to
-@@ -435,6 +477,8 @@ base::FilePath GetStartupProfilePathMac() {
+@@ -435,6 +477,8 @@ void FocusWindowSetOnCurrentSpace(NSSet<NSWindow*>* windows) {
  
  void OpenStartupTabsInBrowserWithProfile(const StartupTabs& tabs,
                                           Profile* profile);
@@ -81,7 +81,7 @@ index f251259f8293dfda0bae845202d0f4776020a618..a269faf126ec8d69a4f089637b21734b
  
  void OpenStartupTabsInBrowser(StartupTabs tabs) {
    StartupTabs regular_tabs;
-@@ -1135,10 +1179,13 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
+@@ -1135,10 +1179,13 @@ - (void)windowDidBecomeMain:(NSNotification*)notify {
  
    if (browser->GetType() == BrowserWindowInterface::Type::TYPE_NORMAL) {
      if (!_tabMenuBridge) {
@@ -98,7 +98,7 @@ index f251259f8293dfda0bae845202d0f4776020a618..a269faf126ec8d69a4f089637b21734b
  
      if (auto* vertical_tab_strip_state_controller =
              tabs::VerticalTabStripStateController::From(browser)) {
-@@ -1857,6 +1904,13 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
+@@ -1857,6 +1904,13 @@ - (BOOL)applicationShouldHandleReopen:(NSApplication*)theApplication
    if (browser_shutdown::IsTryingToQuit())
      return NO;
  
@@ -112,7 +112,7 @@ index f251259f8293dfda0bae845202d0f4776020a618..a269faf126ec8d69a4f089637b21734b
    // Bring all browser windows to the front. Specifically, this brings them in
    // front of any app windows. FocusWindowSet will also unminimize the most
    // recently minimized window if no windows in the set are visible.
-@@ -1960,6 +2014,9 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
+@@ -1960,6 +2014,9 @@ - (void)initMenuState {
  - (void)initProfileMenu {
    NSMenu* mainMenu = [NSApp mainMenu];
    NSMenuItem* profileMenu = [mainMenu itemWithTag:IDC_PROFILE_MAIN_MENU];
@@ -122,7 +122,7 @@ index f251259f8293dfda0bae845202d0f4776020a618..a269faf126ec8d69a4f089637b21734b
  
    if (!profiles::IsMultipleProfilesEnabled()) {
      [mainMenu removeItem:profileMenu];
-@@ -2099,6 +2156,9 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
+@@ -2099,6 +2156,9 @@ - (IBAction)showPreferencesForProfile:(Profile*)profile {
      // Failed to load profile, show Profile Picker instead.
      return;
    }
@@ -132,7 +132,7 @@ index f251259f8293dfda0bae845202d0f4776020a618..a269faf126ec8d69a4f089637b21734b
    // Re-use an existing browser, or create a new one.
    if (BrowserWindowInterface* browser = ActivateBrowser(profile)) {
      chrome::ShowSettings(browser);
-@@ -2298,30 +2358,34 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
+@@ -2298,30 +2358,34 @@ - (void)setLastProfile:(Profile*)profile {
    if (_lastProfile == nullptr)
      return;
  

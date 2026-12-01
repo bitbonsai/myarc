@@ -17,7 +17,6 @@
 #include "build/build_config.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/profiles/profile.h"
-#include "chrome/browser/shell_integration.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
 #include "components/prefs/pref_service.h"
@@ -44,62 +43,19 @@ namespace myarc {
 
 namespace {
 
-// The quick start page the tour's end opens on a fresh workspace.
+// The quick start page the welcome's end opens on a fresh workspace.
 constexpr char kQuickStartUrl[] = "https://myarc.dev/welcome/";
 
 using EventKind = foundation::OnboardingEventKind;
 
 // The window showing the welcome, so a second window doesn't show it too.
 OnboardingController* g_welcome_window = nullptr;
-// The window showing a coach mark, likewise.
-OnboardingController* g_coach_window = nullptr;
 
 // The sidebar's rows start to settle this long into the sheet's exit, once
 // the dim has mostly lifted.
 constexpr base::TimeDelta kRowsDelay = base::Milliseconds(200);
-// The first coach mark shows this long after the reveal's last row lands.
-constexpr base::TimeDelta kCoachDelay = base::Milliseconds(200);
-// The window's tabs can trail the tour, for example a page still loading,
-// so practice 2 waits up to this long for a page before it skips itself;
-// a workspace refresh that shows one ends the wait.
-constexpr base::TimeDelta kPinSettle = base::Milliseconds(3000);
 
-// The reveal's end state, which Back from practice 1 shows.
-constexpr char16_t kRevealTitle[] = u"Your sidebar";
-constexpr char16_t kRevealBody[] =
-    u"Your Spaces, pinned tabs and today's tabs live here.";
-// Practice 1: open a site from the command bar.
-constexpr char16_t kCommandBarTitle[] = u"Open a site";
-constexpr char16_t kCommandBarBody[] =
-    u"Type an address or a search in the command bar.";
-constexpr char16_t kCommandBarHint[] = u"Press \u2318T";
-// Practice 2: pin the tab.
-constexpr char16_t kPinTitle[] = u"Pin this tab";
-constexpr char16_t kPinBody[] =
-    u"Pinned tabs stay in your sidebar, even after you close them.";
-constexpr char16_t kPinHint[] = u"Press \u2318D";
-// Back into practice 2 once the tab is pinned.
-constexpr char16_t kPinnedTitle[] = u"Pinned";
-constexpr char16_t kPinnedBody[] = u"This tab stays in your sidebar now.";
-// Practice 3: switch Space, or make one when there's only one.
-constexpr char16_t kSwitchTitle[] = u"Switch Spaces";
-constexpr char16_t kSwitchBody[] =
-    u"Each Space keeps its own tabs. Hop over to another one.";
-constexpr char16_t kCreateTitle[] = u"Make a Space";
-constexpr char16_t kCreateBody[] =
-    u"Give work, home or a project its own set of tabs.";
-constexpr char16_t kCreateButton[] = u"Create a Space";
-// The handoff: the tour is over.
-constexpr char16_t kHandoffTitle[] = u"You\u2019re ready";
-constexpr char16_t kHandoffBody[] =
-    u"That\u2019s the tour. You can replay it from Settings, under Advanced.";
-constexpr char16_t kHandoffDefault[] = u"Make myArc your default browser";
-constexpr char16_t kHandoffDone[] = u"Done";
-// The handoff card fades out slower than a card between steps.
-constexpr base::TimeDelta kHandoffFade = base::Milliseconds(180);
 #if BUILDFLAG(MYARC_TEST_HOOKS)
-// The panel's Create follows Create a Space this long later in test hooks.
-constexpr base::TimeDelta kTestCreateDelay = base::Milliseconds(1500);
 constexpr char kMyarcTestOnboarding[] = "myarc-test-onboarding";
 constexpr char kMyarcTestOnboardingEvent[] = "myarc-test-onboarding-event";
 constexpr char kMyarcTestOnboardingEventDelay[] =
@@ -130,39 +86,7 @@ PrefService* LocalState() {
 }
 
 foundation::OnboardingEvent Event(EventKind kind) {
-  return foundation::OnboardingEvent{kind, 0, {}, {}};
-}
-
-// A Today tab practice 2 can pin: one with a web page.
-bool IsWebPage(const foundation::ItemRecord& item) {
-  const std::string url(item.canonical_url);
-  return item.has_url &&
-         (url.starts_with("https://") || url.starts_with("http://"));
-}
-
-// How `item` looks to practice 2, or nothing when the window doesn't show
-// it.
-std::optional<foundation::OnboardingPinTab> PinTabOf(
-    const foundation::SidebarResult& model,
-    uint64_t item,
-    bool shown_page_is_web) {
-  const auto has = [item](const auto& rows) {
-    return item && std::ranges::any_of(rows, [item](const auto& row) {
-             return row.id == item;
-           });
-  };
-  if (has(model.favorites) || has(model.pins)) {
-    return foundation::OnboardingPinTab::Saved;
-  }
-  for (const auto& row : model.temporary) {
-    if (item && row.id == item) {
-      return IsWebPage(row) ||
-                     (item == model.selected_item_id && shown_page_is_web)
-                 ? foundation::OnboardingPinTab::Today
-                 : foundation::OnboardingPinTab::Missing;
-    }
-  }
-  return std::nullopt;
+  return foundation::OnboardingEvent{kind, {}, {}};
 }
 
 // `space`'s theme in `profile`'s workspace; none for an unthemed Space, which
@@ -231,17 +155,13 @@ OnboardingController::OnboardingController(Profile& profile,
                                            views::View& area,
                                            base::RepeatingClosure restore_focus,
                                            SettleRowsCallback settle_rows,
-                                           SelectSpaceCallback select_space,
-                                           AnchorCallback anchor,
-                                           Window window)
+                                           SelectSpaceCallback select_space)
     : profile_(&profile),
       host_(&host),
       area_(&area),
       restore_focus_(std::move(restore_focus)),
       settle_rows_(std::move(settle_rows)),
-      select_space_(std::move(select_space)),
-      anchor_(std::move(anchor)),
-      window_(std::move(window)) {
+      select_space_(std::move(select_space)) {
   area_observation_.Observe(&area);
 #if BUILDFLAG(MYARC_TEST_HOOKS)
   if (base::CommandLine::ForCurrentProcess()->HasSwitch(
@@ -258,26 +178,20 @@ OnboardingController::OnboardingController(Profile& profile,
 OnboardingController::~OnboardingController() {
   weak_factory_.InvalidateWeakPtrs();
   // The import dialog closes with the window, and its Cancel changes
-  // nothing, so the tour goes back to the welcome.
+  // nothing, so the record goes back to the welcome.
   if (importing_) {
     if (PrefService* local_state = LocalState()) {
       FeedOnboardingEvent(*local_state, Event(EventKind::WindowClosed));
     }
   }
   CloseWelcome();
-  CloseCoach(/*fade=*/false);
-  RemoveLeavingCoach();
 }
 
 void OnboardingController::Refresh() {
   PrefService* local_state = LocalState();
-  // PlayIntro()'s welcome isn't the tour's, so a refresh leaves it be.
+  // PlayIntro()'s welcome isn't the record's, so a refresh leaves it be.
   if (showcase_ || importing_ || recolouring_ || report_open_ || revealing_ ||
       !local_state) {
-    return;
-  }
-  // Another window shows the tour's coach mark.
-  if (g_coach_window && g_coach_window != this) {
     return;
   }
   const auto tour = ReadOnboardingTour(*local_state);
@@ -286,31 +200,22 @@ void OnboardingController::Refresh() {
   }
   const std::string state(tour->state);
   if (state == "welcome") {
-    CloseCoach();
     if (!sheet_ && !g_welcome_window) {
       ShowWelcome(tour->offers_import);
     }
     return;
   }
   if (state == "reveal") {
-    // Back from practice 1 shows the reveal's end state, which stays.
-    if (coach_state_ != "reveal") {
-      StartReveal();
-    }
+    StartReveal();
     return;
   }
-  // Another window may have ended the tour.
+  // Another window may have ended the welcome.
   CloseWelcome();
-  if (state == "practice" || state == "handoff") {
-    ShowCoach(*tour, base::TimeDelta());
-    return;
-  }
-  CloseCoach();
 }
 
 bool OnboardingController::Active() const {
-  if (sheet_ || intro_ || coach_ || importing_ || recolouring_ ||
-      report_open_ || revealing_ || g_welcome_window || g_coach_window) {
+  if (sheet_ || intro_ || importing_ || recolouring_ || report_open_ ||
+      revealing_ || g_welcome_window) {
     return true;
   }
   PrefService* local_state = LocalState();
@@ -319,36 +224,16 @@ bool OnboardingController::Active() const {
   return tour && std::string(tour->state) != "complete";
 }
 
-void OnboardingController::OnCommandBarOpenedPage() {
-  PrefService* local_state = LocalState();
-  if (!local_state || (g_coach_window && g_coach_window != this)) {
-    return;
-  }
-  const auto tour = ReadOnboardingTour(*local_state);
-  if (!tour || std::string(tour->state) != "practice" || tour->step != 1) {
-    return;
-  }
-  auto event = Event(EventKind::StepDone);
-  event.step = 1;
-  by_back_ = false;
-  Run(Feed(*local_state, event));
-}
-
 void OnboardingController::Replay() {
   PrefService* local_state = LocalState();
   if (!local_state || importing_ || recolouring_ || report_open_) {
     return;
   }
-  // The tour may show in another window: this one takes it over.
-  if (g_coach_window && g_coach_window != this) {
-    g_coach_window->CloseCoach(/*fade=*/false);
-  }
+  // The welcome may show in another window: this one takes it over.
   if (g_welcome_window && g_welcome_window != this) {
     g_welcome_window->CloseWelcome();
   }
   CloseWelcome();
-  CloseCoach(/*fade=*/false);
-  by_back_ = false;
   replaying_ = true;
   Run(Feed(*local_state, Event(EventKind::Replay)));
   replaying_ = false;
@@ -357,7 +242,7 @@ void OnboardingController::Replay() {
 // static
 void OnboardingController::ReplayRecord() {
   if (PrefService* local_state = LocalState()) {
-    // A replay never ends the tour, so it never opens the quick start page.
+    // A replay never ends the welcome, so it never opens the quick start page.
     FeedOnboardingEvent(*local_state, Event(EventKind::Replay));
   }
 }
@@ -367,13 +252,10 @@ void OnboardingController::OnViewBoundsChanged(views::View* observed_view) {
   if (sheet_ && host_) {
     sheet_->SetBoundsRect(host_->GetLocalBounds());
   }
-  PlaceCoach();
 }
 
 void OnboardingController::OnViewIsDeleting(views::View* observed_view) {
   CloseWelcome();
-  CloseCoach(/*fade=*/false);
-  RemoveLeavingCoach();
   area_observation_.Reset();
   area_ = nullptr;
 }
@@ -494,8 +376,8 @@ void OnboardingController::ShowWelcome(bool offers_import) {
 }
 
 void OnboardingController::PlayIntro() {
-  if (sheet_ || coach_ || g_welcome_window || g_coach_window || importing_ ||
-      recolouring_ || report_open_ || revealing_ || !host_ || !area_) {
+  if (sheet_ || g_welcome_window || importing_ || recolouring_ ||
+      report_open_ || revealing_ || !host_ || !area_) {
     return;
   }
   showcase_ = true;
@@ -648,7 +530,7 @@ void OnboardingController::ShowImported(uint64_t space) {
               return;
             }
 #if BUILDFLAG(MYARC_TEST_HOOKS)
-            // Holds the tour at the reveal, so a capture can kill it there.
+            // Holds the welcome at the reveal, so a capture can kill it there.
             if (base::CommandLine::ForCurrentProcess()->HasSwitch(
                     kMyarcTestOnboardingHold)) {
               return;
@@ -677,7 +559,7 @@ void OnboardingController::StartReveal() {
     return;
   }
   if (!sheet_) {
-    // Nothing to reveal from, for example another window's tour.
+    // Nothing to reveal from, for example another window's welcome.
     FinishReveal();
     return;
   }
@@ -763,7 +645,7 @@ foundation::OnboardingTransition OnboardingController::Feed(
         << "Quick start flag not cleared: " << std::string(cleared.error);
     return transition;
   }
-  // The tour's window is the most recently used one of this Profile.
+  // The welcome's window is the most recently used one of this Profile.
   BrowserWorkspaceAdapter* adapter = nullptr;
   ForEachCurrentBrowserWindowInterfaceOrderedByActivation(
       [&](BrowserWindowInterface* browser) {
@@ -806,569 +688,14 @@ void OnboardingController::Run(
     return;
   }
   if (state == "welcome") {
-    CloseCoach();
     ShowWelcome(transition.tour.offers_import);
     return;
   }
   if (state == "reveal") {
-    // Back from practice 1: the reveal as it ended, with its own card.
-    if (!transition.animate && !sheet_) {
-      ShowCoach(transition.tour, base::TimeDelta());
-      return;
-    }
-    CloseCoach();
     StartReveal();
     return;
   }
   CloseWelcome();
-  if (state == "practice" || state == "handoff") {
-    // The first card waits for the reveal's rows to land; the others come
-    // in as the last one fades out.
-    ShowCoach(transition.tour, transition.animate && state == "practice" &&
-                                       transition.tour.step == 1
-                                   ? kCoachDelay
-                                   : base::TimeDelta());
-    return;
-  }
-  CloseCoach();
-}
-
-void OnboardingController::ShowCoach(const foundation::OnboardingTour& tour,
-                                     base::TimeDelta delay) {
-  if (feed_pending_) {
-    return;
-  }
-  const std::string state(tour.state);
-  if (state == coach_state_ && tour.step == coach_step_ &&
-      (coach_ || coach_timer_.IsRunning())) {
-    // Practice 2 waiting for a page: show the card once one is there.
-    if (!coach_ && pin_settled_) {
-      const Card card = PracticeCard(/*starting=*/true, /*peek=*/true);
-      if (card != Card::kNone) {
-        coach_timer_.Stop();
-        AddCard(card);
-      }
-      return;
-    }
-    CheckProgress();
-    return;
-  }
-  if (!host_ || !area_ || (g_coach_window && g_coach_window != this)) {
-    return;
-  }
-  CloseCoach();
-  pin_settled_ = false;
-  g_coach_window = this;
-  coach_state_ = state;
-  coach_step_ = tour.step;
-  coach_offers_back_ = tour.offers_back;
-  if (delay.is_positive()) {
-    coach_timer_.Start(FROM_HERE, delay,
-                       base::BindOnce(&OnboardingController::OpenCoach,
-                                      weak_factory_.GetWeakPtr()));
-    return;
-  }
-  OpenCoach();
-}
-
-void OnboardingController::OpenCoach() {
-  if (!host_ || coach_ || coach_state_.empty()) {
-    return;
-  }
-  const Card card = coach_state_ == "reveal"    ? Card::kReveal
-                    : coach_state_ == "handoff" ? Card::kHandoff
-                    : coach_step_ == 1 ? Card::kCommandBar
-                                       : PracticeCard(/*starting=*/true);
-  if (card == Card::kNone) {
-    return;
-  }
-  AddCard(card);
-}
-
-void OnboardingController::AddCard(Card card) {
-#if BUILDFLAG(MYARC_TEST_HOOKS)
-  if (base::CommandLine::ForCurrentProcess()->HasSwitch(
-          kMyarcTestReduceMotion)) {
-    gfx::Animation::SetPrefersReducedMotionForTesting(true);
-  }
-#endif  // BUILDFLAG(MYARC_TEST_HOOKS)
-  card_ = card;
-  CoachMark::Content content{.offers_back = coach_offers_back_};
-  switch (card) {
-    case Card::kNone:
-      return;
-    case Card::kReveal:
-      content.title = kRevealTitle;
-      content.body = kRevealBody;
-      content.offers_next = true;
-      break;
-    case Card::kCommandBar:
-      content.title = kCommandBarTitle;
-      content.body = kCommandBarBody;
-      content.hint = kCommandBarHint;
-      break;
-    case Card::kPin:
-      content.title = kPinTitle;
-      content.body = kPinBody;
-      content.hint = kPinHint;
-      break;
-    case Card::kPinned:
-      content.title = kPinnedTitle;
-      content.body = kPinnedBody;
-      content.offers_next = true;
-      break;
-    case Card::kSwitch:
-      content.title = kSwitchTitle;
-      content.body = kSwitchBody;
-      content.hint = u"Press \u2303" + base::NumberToString16(space_key_);
-      break;
-    case Card::kCreate:
-      content.title = kCreateTitle;
-      content.body = kCreateBody;
-      content.offers_next = true;
-      content.next_label = kCreateButton;
-      break;
-    case Card::kHandoff:
-      content.title = kHandoffTitle;
-      content.body = kHandoffBody;
-      content.offers_skip = false;
-      content.offers_next = true;
-      content.next_label = kHandoffDone;
-      content.extra_label = kHandoffDefault;
-      // The card never takes focus, so the row keeps it.
-      if (window_.focus_current_row) {
-        window_.focus_current_row.Run();
-      }
-      break;
-  }
-  coach_ = host_->AddChildView(std::make_unique<CoachMark>(
-      content,
-      base::BindRepeating(
-          [](base::WeakPtr<OnboardingController> controller,
-             CoachMark::Action action) {
-            // Posted: the press runs inside the card, which the next step
-            // removes.
-            base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
-                FROM_HERE, base::BindOnce(&OnboardingController::OnCoachAction,
-                                          controller, action));
-          },
-          weak_factory_.GetWeakPtr())));
-  PlaceCoach();
-  coach_->Show();
-  if (card == Card::kHandoff) {
-    // Only reads the default; asking to change it waits for a press.
-    base::MakeRefCounted<shell_integration::DefaultBrowserWorker>()
-        ->StartCheckIsDefault(base::BindOnce(
-            [](base::WeakPtr<OnboardingController> controller,
-               shell_integration::DefaultWebClientState state) {
-              if (controller) {
-                controller->OnDefaultState(state ==
-                                           shell_integration::IS_DEFAULT);
-              }
-            },
-            weak_factory_.GetWeakPtr()));
-  }
-#if BUILDFLAG(MYARC_TEST_HOOKS)
-  if (base::CommandLine::ForCurrentProcess()->HasSwitch(kMyarcTestOnboarding)) {
-    LOG(WARNING) << "Test onboarding: coach mark state=" << coach_state_
-                 << " step=" << static_cast<int>(coach_step_)
-                 << " card=" << static_cast<int>(card)
-                 << " back=" << coach_offers_back_ << " item=" << pin_item_
-                 << " key=" << static_cast<int>(space_key_)
-                 << " bounds=" << coach_->bounds().ToString();
-  }
-  const std::string event =
-      base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
-          kMyarcTestOnboardingEvent);
-  // do acts on every card, so one run walks several steps.
-  if ((!test_coach_event_scheduled_ &&
-       (event == "back" || event == "next" || event == "skip_tour")) ||
-      event == "do") {
-    test_coach_event_scheduled_ = true;
-    base::SingleThreadTaskRunner::GetCurrentDefault()->PostDelayedTask(
-        FROM_HERE,
-        base::BindOnce(&OnboardingController::PressCoachForTest,
-                       weak_factory_.GetWeakPtr()),
-        SwitchDelay(kMyarcTestOnboardingEventDelay, 1000));
-  }
-#endif  // BUILDFLAG(MYARC_TEST_HOOKS)
-}
-
-OnboardingController::Card OnboardingController::PracticeCard(bool starting,
-                                                              bool peek) {
-  if (!window_.model) {
-    return Card::kNone;
-  }
-  const foundation::SidebarResult model = window_.model.Run();
-  if (!model.ok) {
-    return starting ? Card::kNone : card_;
-  }
-  if (coach_step_ == 2) {
-    // Going forward, the step points at the tab showing as it starts: the
-    // one practice 1 just opened, or the current tab when practice 1 was
-    // skipped or the tour resumed.
-    if (starting && !by_back_) {
-      pin_item_ = 0;
-    }
-    const bool shown_web =
-        window_.shown_page_is_web && window_.shown_page_is_web.Run();
-    std::optional<foundation::OnboardingPinTab> tab =
-        PinTabOf(model, pin_item_, shown_web);
-    if (!tab || *tab == foundation::OnboardingPinTab::Missing) {
-      // That tab closed: point at the current one if it's a page to pin. A
-      // current tab pinned already counts only as the step starts.
-      const auto current = PinTabOf(model, model.selected_item_id, shown_web);
-      if (current &&
-          (*current == foundation::OnboardingPinTab::Today ||
-           (starting && *current == foundation::OnboardingPinTab::Saved))) {
-        pin_item_ = model.selected_item_id;
-        tab = current;
-      }
-    }
-    if (!tab || *tab == foundation::OnboardingPinTab::Missing) {
-      // Nor is the current tab a page: point at another Today tab's row
-      // when one has a web page. The step skips only with no web tab open.
-      for (const auto& row : model.temporary) {
-        if (IsWebPage(row)) {
-          pin_item_ = row.id;
-          tab = foundation::OnboardingPinTab::Other;
-          break;
-        }
-      }
-    }
-#if BUILDFLAG(MYARC_TEST_HOOKS)
-    if (base::CommandLine::ForCurrentProcess()->HasSwitch(
-            kMyarcTestOnboarding)) {
-      LOG(WARNING) << "Test onboarding: pin starting=" << starting
-                   << " back=" << by_back_ << " item=" << pin_item_
-                   << " selected=" << model.selected_item_id
-                   << " web=" << shown_web << " tab="
-                   << static_cast<int>(
-                          tab.value_or(foundation::OnboardingPinTab::Missing));
-    }
-#endif  // BUILDFLAG(MYARC_TEST_HOOKS)
-    const auto shown = card_ == Card::kPinned
-                           ? foundation::OnboardingPin::Pinned
-                           : foundation::OnboardingPin::Pin;
-    switch (foundation::onboarding_pin_practice(
-        starting, shown, tab.value_or(foundation::OnboardingPinTab::Missing),
-        by_back_)) {
-      case foundation::OnboardingPin::Pin:
-        return Card::kPin;
-      case foundation::OnboardingPin::Pinned:
-        return Card::kPinned;
-      case foundation::OnboardingPin::Done:
-        FeedLater(EventKind::StepDone, 2);
-        return Card::kNone;
-      case foundation::OnboardingPin::Skip:
-        if (peek) {
-          return Card::kNone;
-        }
-        if (starting && !pin_settled_) {
-          pin_settled_ = true;
-          coach_timer_.Start(FROM_HERE, kPinSettle,
-                             base::BindOnce(&OnboardingController::OpenCoach,
-                                            weak_factory_.GetWeakPtr()));
-          return Card::kNone;
-        }
-        FeedLater(EventKind::SkipStep, 2);
-        return Card::kNone;
-      default:
-        FeedLater(EventKind::Back, 2);
-        return Card::kNone;
-    }
-  }
-  const size_t count = model.spaces.size();
-  size_t current = 0;
-  for (size_t i = 0; i < count; ++i) {
-    if (model.spaces[i].id == model.current_space.id) {
-      current = i;
-    }
-  }
-  if (starting) {
-    start_space_ = model.current_space.id;
-    start_space_count_ = count;
-  } else if (foundation::onboarding_space_done(start_space_, start_space_count_,
-                                               model.current_space.id, count)) {
-    FeedLater(EventKind::StepDone, 3);
-    return Card::kNone;
-  }
-  space_key_ = foundation::onboarding_space_key(count, current);
-  return space_key_ ? Card::kSwitch : Card::kCreate;
-}
-
-void OnboardingController::CheckProgress() {
-  if (!coach_ || coach_state_ != "practice" || coach_step_ < 2) {
-    return;
-  }
-  const Card card = PracticeCard(/*starting=*/false);
-  if (card == Card::kNone) {
-    CloseCoach();
-    return;
-  }
-  if (card != card_) {
-    RetireCard(/*fade=*/true);
-    AddCard(card);
-    return;
-  }
-  // A rebuilt row may have moved what the card points at.
-  PlaceCoach();
-}
-
-void OnboardingController::FeedLater(EventKind kind, uint8_t step) {
-  feed_pending_ = true;
-  base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
-      FROM_HERE,
-      base::BindOnce(
-          [](base::WeakPtr<OnboardingController> controller, EventKind kind,
-             uint8_t step) {
-            if (!controller) {
-              return;
-            }
-            controller->feed_pending_ = false;
-            PrefService* local_state = LocalState();
-            const auto tour =
-                local_state ? ReadOnboardingTour(*local_state) : std::nullopt;
-            // The tour moved on meanwhile, for example in another window.
-            if (!tour || std::string(tour->state) != "practice" ||
-                tour->step != step) {
-              return;
-            }
-            auto event = Event(kind);
-            event.step = step;
-            controller->by_back_ = kind == EventKind::Back;
-            controller->Run(controller->Feed(*local_state, event));
-          },
-          weak_factory_.GetWeakPtr(), kind, step));
-}
-
-void OnboardingController::CloseCoach(bool fade) {
-  coach_timer_.Stop();
-  coach_state_.clear();
-  coach_step_ = 0;
-  if (g_coach_window == this) {
-    g_coach_window = nullptr;
-  }
-  RetireCard(fade);
-}
-
-void OnboardingController::RetireCard(bool fade) {
-  const base::TimeDelta duration =
-      card_ == Card::kHandoff ? kHandoffFade : base::Milliseconds(120);
-  card_ = Card::kNone;
-  if (!coach_ || !host_) {
-    coach_ = nullptr;
-    return;
-  }
-  if (!fade) {
-    CoachMark* const coach = std::exchange(coach_, nullptr);
-    host_->RemoveChildViewT(coach);
-    return;
-  }
-  // One card leaves at a time; an older one still fading goes at once.
-  RemoveLeavingCoach();
-  leaving_coach_ = std::exchange(coach_, nullptr);
-  leaving_coach_->FadeOut(
-      base::BindOnce(
-          [](base::WeakPtr<OnboardingController> controller) {
-            // Posted: the fade's end runs inside the card's layer animation.
-            base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
-                FROM_HERE,
-                base::BindOnce(&OnboardingController::RemoveLeavingCoach,
-                               controller));
-          },
-          weak_factory_.GetWeakPtr()),
-      duration);
-}
-
-void OnboardingController::RemoveLeavingCoach() {
-  CoachMark* const leaving = std::exchange(leaving_coach_, nullptr);
-  if (leaving && host_) {
-    host_->RemoveChildViewT(leaving);
-  }
-}
-
-void OnboardingController::PlaceCoach() {
-  if (!coach_ || !host_ || !area_ || !area_->parent()) {
-    return;
-  }
-  const gfx::Rect bounds =
-      views::View::ConvertRectToTarget(area_->parent(), host_, area_->bounds());
-  Target target = Target::kAddress;
-  uint64_t item = pin_item_;
-  switch (card_) {
-    case Card::kPin:
-    case Card::kPinned:
-      target = Target::kItem;
-      break;
-    case Card::kHandoff:
-      // Beside the current row, which has focus.
-      target = Target::kItem;
-      item = window_.model ? window_.model.Run().selected_item_id : 0;
-      break;
-    case Card::kSwitch:
-      target = Target::kSpaces;
-      break;
-    case Card::kCreate:
-      target = Target::kCreate;
-      break;
-    default:
-      break;
-  }
-  const gfx::Rect anchor = anchor_ ? anchor_.Run(target, item) : gfx::Rect();
-  // A row mid-rebuild has no bounds yet: the card stays where it was.
-  if (anchor.IsEmpty() && target != Target::kAddress &&
-      !coach_->bounds().IsEmpty()) {
-    return;
-  }
-  coach_->Place(anchor, bounds);
-}
-
-void OnboardingController::OnCoachAction(CoachMark::Action action) {
-  PrefService* local_state = LocalState();
-  if (!local_state || !coach_) {
-    return;
-  }
-  if (card_ == Card::kHandoff) {
-    switch (action) {
-      case CoachMark::Action::kExtra:
-        // Chromium's own request, as Settings > General makes it. The card
-        // stays for Done.
-        coach_->Rearm();
-        base::MakeRefCounted<shell_integration::DefaultBrowserWorker>()
-            ->StartSetAsDefault(base::BindOnce(
-                [](base::WeakPtr<OnboardingController> controller,
-                   shell_integration::DefaultWebClientState state) {
-                  if (controller) {
-                    controller->OnDefaultState(state ==
-                                               shell_integration::IS_DEFAULT);
-                  }
-                },
-                weak_factory_.GetWeakPtr()));
-        return;
-      case CoachMark::Action::kBack:
-        break;
-      case CoachMark::Action::kNext:
-      case CoachMark::Action::kSkipTour:
-        // Done, or Esc.
-        FinishHandoff();
-        return;
-    }
-  }
-  switch (action) {
-    case CoachMark::Action::kExtra:
-      break;
-    case CoachMark::Action::kBack:
-      by_back_ = true;
-      Run(Feed(*local_state, Event(EventKind::Back)));
-      break;
-    case CoachMark::Action::kNext:
-      if (card_ == Card::kCreate) {
-        // Opens the panel; its Create finishes the step. The card stays.
-        coach_->Rearm();
-        if (window_.create_space) {
-          window_.create_space.Run();
-        }
-        break;
-      }
-      by_back_ = false;
-      if (card_ == Card::kPinned) {
-        auto event = Event(EventKind::StepDone);
-        event.step = 2;
-        Run(Feed(*local_state, event));
-      } else {
-        Run(Feed(*local_state, Event(EventKind::RevealDone)));
-      }
-      break;
-    case CoachMark::Action::kSkipTour:
-      Run(Feed(*local_state, Event(EventKind::SkipTour)));
-      break;
-  }
-}
-
-void OnboardingController::FinishHandoff() {
-  PrefService* local_state = LocalState();
-  if (!local_state) {
-    return;
-  }
-  // Finish keeps the steps done and skipped; the card fades as it closes.
-  Run(Feed(*local_state, Event(EventKind::Finish)));
-  [[maybe_unused]] const bool focused =
-      window_.focus_current_row && window_.focus_current_row.Run();
-#if BUILDFLAG(MYARC_TEST_HOOKS)
-  if (base::CommandLine::ForCurrentProcess()->HasSwitch(kMyarcTestOnboarding)) {
-    LOG(WARNING) << "Test onboarding: handoff done, row focused=" << focused;
-  }
-#endif  // BUILDFLAG(MYARC_TEST_HOOKS)
-}
-
-void OnboardingController::OnDefaultState(bool is_default) {
-#if BUILDFLAG(MYARC_TEST_HOOKS)
-  if (base::CommandLine::ForCurrentProcess()->HasSwitch(kMyarcTestOnboarding)) {
-    LOG(WARNING) << "Test onboarding: handoff default=" << is_default;
-  }
-#endif  // BUILDFLAG(MYARC_TEST_HOOKS)
-  if (is_default && coach_ && card_ == Card::kHandoff) {
-    coach_->HideExtra();
-    PlaceCoach();
-  }
-}
-
-void OnboardingController::PressCoachForTest() {
-#if BUILDFLAG(MYARC_TEST_HOOKS)
-  const std::string event =
-      base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
-          kMyarcTestOnboardingEvent);
-  if (!coach_) {
-    return;
-  }
-  if (event == "do") {
-    ActForTest();
-  } else if (event == "back") {
-    coach_->Press(CoachMark::Action::kBack);
-  } else if (event == "next") {
-    coach_->Press(CoachMark::Action::kNext);
-  } else if (event == "skip_tour") {
-    coach_->Press(CoachMark::Action::kSkipTour);
-  }
-#endif  // BUILDFLAG(MYARC_TEST_HOOKS)
-}
-
-void OnboardingController::ActForTest() {
-#if BUILDFLAG(MYARC_TEST_HOOKS)
-  if (!coach_ || !window_.act_for_test) {
-    return;
-  }
-  LOG(WARNING) << "Test onboarding: do card=" << static_cast<int>(card_);
-  switch (card_) {
-    case Card::kPin:
-      window_.act_for_test.Run("pin");
-      break;
-    case Card::kSwitch:
-      window_.act_for_test.Run("space:" + base::NumberToString(space_key_));
-      break;
-    case Card::kCreate:
-      coach_->Press(CoachMark::Action::kNext);
-      base::SingleThreadTaskRunner::GetCurrentDefault()->PostDelayedTask(
-          FROM_HERE,
-          base::BindOnce(
-              [](base::WeakPtr<OnboardingController> controller) {
-                if (controller && controller->window_.act_for_test) {
-                  controller->window_.act_for_test.Run("create");
-                }
-              },
-              weak_factory_.GetWeakPtr()),
-          kTestCreateDelay);
-      break;
-    case Card::kReveal:
-    case Card::kPinned:
-    case Card::kHandoff:
-      coach_->Press(CoachMark::Action::kNext);
-      break;
-    default:
-      break;
-  }
-#endif  // BUILDFLAG(MYARC_TEST_HOOKS)
 }
 
 void OnboardingController::PressForTest() {
