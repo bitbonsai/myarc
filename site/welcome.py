@@ -65,18 +65,22 @@ CSS = '''
        card: its looping scene fills it and only the title sits on top. Hover, focus or a tap grows a tile, the
        grid reflows, and then a shade rises over the lower art with the rest of the text. Leaving runs it backwards:
        text and shade go first, then the tracks move. One tile always has focus. */
-    .welcome-cards { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr 1.1fr; grid-template-rows: 22rem 22rem; gap: 1rem; margin: 1.5rem 0 0; padding: 0; list-style: none }
-    .welcome-cards.is-live { transition: grid-template-columns .55s var(--ease) .22s, grid-template-rows .55s var(--ease) .22s }
-    .welcome-cards.is-live[data-focus="0"] { grid-template-columns: 1.3fr 1.3fr .8fr .8fr .8fr; grid-template-rows: 27rem 18rem }
-    .welcome-cards.is-live[data-focus="1"] { grid-template-columns: .8fr .8fr 1.3fr 1.3fr .8fr; grid-template-rows: 27rem 18rem }
-    .welcome-cards.is-live[data-focus="2"] { grid-template-columns: 1.3fr 1.3fr .8fr .8fr .8fr; grid-template-rows: 18rem 27rem }
-    .welcome-cards.is-live[data-focus="3"] { grid-template-columns: .8fr .8fr 1.3fr 1.3fr .8fr; grid-template-rows: 18rem 27rem }
-    .welcome-cards.is-live[data-focus="4"] { grid-template-columns: .7fr .7fr .7fr .7fr 1.9fr; grid-template-rows: 27rem 18rem }
-    .welcome-cards.is-live[data-focus="5"] { grid-template-columns: .7fr .7fr .7fr .7fr 1.9fr; grid-template-rows: 18rem 27rem }
-    .welcome-cards > li { min-width: 0; min-height: 0; animation: rise .9s var(--ease) both; animation-delay: calc(.35s + var(--i) * .07s) }
-    .welcome-cards > .wide { grid-column: span 2 }
-    .welcome-cards > .side { grid-area: 1 / 5 }
-    .welcome-cards > .side + .side { grid-area: 2 / 5 }
+    /* Two rows that mirror each other: two wide tiles then a slim one, then a slim one and two wide. Each row has
+       its own columns, so opening a tile only shifts the widths in its own row. Tiles count 0 to 5 in reading order. */
+    .welcome-cards { display: grid; grid-template-rows: 22rem 22rem; gap: 1rem; margin: 1.5rem 0 0 }
+    .welcome-row { display: grid; gap: 1rem; min-height: 0; margin: 0; padding: 0; list-style: none; grid-template-columns: 2fr 2fr 1.1fr }
+    .welcome-row + .welcome-row { grid-template-columns: 1.1fr 2fr 2fr }
+    .welcome-cards.is-live { transition: grid-template-rows .55s var(--ease) .22s }
+    .welcome-cards.is-live .welcome-row { transition: grid-template-columns .55s var(--ease) .22s }
+    .welcome-cards.is-live:is([data-focus="0"], [data-focus="1"], [data-focus="2"]) { grid-template-rows: 27rem 18rem }
+    .welcome-cards.is-live:is([data-focus="3"], [data-focus="4"], [data-focus="5"]) { grid-template-rows: 18rem 27rem }
+    .welcome-cards.is-live[data-focus="0"] .welcome-row:first-child { grid-template-columns: 2.6fr 1.6fr .8fr }
+    .welcome-cards.is-live[data-focus="1"] .welcome-row:first-child { grid-template-columns: 1.6fr 2.6fr .8fr }
+    .welcome-cards.is-live[data-focus="2"] .welcome-row:first-child { grid-template-columns: 1.4fr 1.4fr 1.9fr }
+    .welcome-cards.is-live[data-focus="3"] .welcome-row + .welcome-row { grid-template-columns: 1.9fr 1.4fr 1.4fr }
+    .welcome-cards.is-live[data-focus="4"] .welcome-row + .welcome-row { grid-template-columns: .8fr 2.6fr 1.6fr }
+    .welcome-cards.is-live[data-focus="5"] .welcome-row + .welcome-row { grid-template-columns: .8fr 1.6fr 2.6fr }
+    .welcome-cards li { min-width: 0; min-height: 0; animation: rise .9s var(--ease) both; animation-delay: calc(.35s + var(--i) * .07s) }
     .tile { position: relative; isolation: isolate; contain: layout paint; display: block; height: 100%; overflow: hidden; border-radius: 1.5rem; outline: 0;
       --base: color-mix(in srgb, var(--page) 95%, rgb(var(--link-rgb))); --scrim: 65%;
       background: var(--base); box-shadow: inset 0 0 0 .0625rem rgb(255 255 255 / .35), 0 1.25rem 2.5rem -1.75rem rgb(16 28 43 / .4) }
@@ -84,9 +88,9 @@ CSS = '''
     /* The mesh is painted once and never moves. The spotlight is a fixed-size glow that only translates. */
     .tile::before { content: ''; position: absolute; z-index: -2; inset: 0; pointer-events: none;
       background: radial-gradient(55% 60% at var(--m1, 14% 18%), rgb(26 133 255 / .55), transparent 70%), radial-gradient(50% 55% at var(--m2, 88% 12%), rgb(124 108 255 / .45), transparent 70%), radial-gradient(55% 60% at var(--m3, 80% 70%), rgb(255 122 92 / .45), transparent 70%), radial-gradient(50% 55% at var(--m4, 18% 66%), rgb(242 92 191 / .4), transparent 70%) }
-    .welcome-cards > li:nth-child(2) .tile { --m1: 84% 16%; --m2: 12% 60%; --m3: 66% 72%; --m4: 36% 8% }
-    .welcome-cards > li:nth-child(3n) .tile { --m1: 50% 70%; --m2: 8% 12%; --m3: 96% 30%; --m4: 60% 6% }
-    .welcome-cards > li:nth-child(3n + 4) .tile { --m1: 90% 60%; --m2: 30% 10%; --m3: 10% 70% }
+    .welcome-row > li:nth-child(2) .tile { --m1: 84% 16%; --m2: 12% 60%; --m3: 66% 72%; --m4: 36% 8% }
+    .welcome-row > li:nth-child(3) .tile { --m1: 50% 70%; --m2: 8% 12%; --m3: 96% 30%; --m4: 60% 6% }
+    .welcome-row + .welcome-row > li:first-child .tile { --m1: 90% 60%; --m2: 30% 10%; --m3: 10% 70% }
     .tile::after { content: ''; position: absolute; z-index: -1; top: -11rem; left: -11rem; width: 22rem; height: 22rem; border-radius: 50%; pointer-events: none; opacity: 0;
       background: radial-gradient(closest-side, rgb(255 255 255 / .45), transparent); transform: translate3d(var(--x, 50%), var(--y, 40%), 0); transition: opacity .3s ease-in-out }
     .tile.is-focus::after { opacity: 1; will-change: transform }
@@ -272,7 +276,8 @@ CSS = '''
        reduced motion) every tile is tall enough for all its text. */
     @media (max-width: 75rem) {
       .welcome-cards, .welcome-cards.is-live[data-focus] { grid-template-columns: 1fr 1fr; grid-template-rows: none }
-      .welcome-cards > .wide, .welcome-cards > .side, .welcome-cards > .side + .side { grid-area: auto }
+      /* The rows hand their tiles to the outer grid, which pairs them two by two. */
+      .welcome-row { display: contents }
       .tile { height: 21rem }
       .welcome-cards.is-live .tile { height: 14rem; transition: height .45s var(--ease) .22s }
       .welcome-cards.is-live .tile.is-focus { height: 23rem }
@@ -293,7 +298,7 @@ CSS = '''
       .welcome h1 { font-size: 3rem }
     }
     @media (prefers-reduced-motion: reduce) {
-      .welcome-cards > li { animation: none }
+      .welcome-cards li { animation: none }
       .tile-art, .tile-art .ui, .tile::after, .is-js .tile-detail, .is-js h3::before { transition: none !important }
       /* No movement: the title jumps and the shade and detail only fade. */
       .is-js .tile-copy::before, .is-js .tile-more > * { transform: none !important; transition: opacity .2s ease-in-out !important }
@@ -367,7 +372,7 @@ SCRIPT = """<script>
     tiles.forEach((tile) => fit.observe(tile.querySelector('.tile-art')))
     grid.classList.add('is-sized')
     let moving = 0
-    const layout = (event) => !event.pseudoElement && (event.target === grid || event.target.classList.contains('tile'))
+    const layout = (event) => !event.pseudoElement && (event.target === grid || event.target.classList.contains('welcome-row') || event.target.classList.contains('tile'))
     grid.addEventListener('transitionrun', (event) => { if (layout(event)) { clearTimeout(moving); grid.classList.add('is-moving') } })
     grid.addEventListener('transitionend', (event) => { if (layout(event)) moving = setTimeout(() => grid.classList.remove('is-moving'), 100) })
     // The first focus lands without animating, then transitions turn on.
@@ -506,20 +511,38 @@ def keys(text):
     return re.sub(r'[⌘⌃⌥⇧]+[A-Z0-9=–→-]+', lambda match: f'<kbd>{match[0]}</kbd>', escape(text))
 
 
+# CARDS indexes in reading order, one list per row. The rows mirror each other: wide, wide, slim, then slim,
+# wide, wide.
+ROWS = [[0, 1, 4], [5, 2, 3]]
+
+
 def content():
-    cards = ''
-    for n, (title, text, more, link, art) in enumerate(CARDS):
-        docs = f'<a class="tile-docs" href="{escape(link, quote=True)}">How it works<span class="visually-hidden">: {escape(title)}</span></a>' if link else ''
-        size = 'wide' if n < 4 else 'side'
-        cards += (f'<li class="{size}" style="--i: {n}"><article class="tile" tabindex="0" aria-labelledby="tile-{art}">'
-                  f'<div class="tile-art" aria-hidden="true">{_art(art, n)}</div>'
-                  f'<div class="tile-copy"><h3 id="tile-{art}">{escape(title)}</h3><div class="tile-detail"><div class="tile-more"><p>{keys(text)}</p><p>{keys(more)}</p>{docs}</div></div></div></article></li>')
+    rows = ''
+    i = 0
+    for row in ROWS:
+        cards = ''
+        for n in row:
+            cards += _card(n, i)
+            i += 1
+        rows += f'<ul class="welcome-row">{cards}</ul>'
+    return _layout(rows)
+
+
+def _card(n, i):
+    title, text, more, link, art = CARDS[n]
+    docs = f'<a class="tile-docs" href="{escape(link, quote=True)}">How it works<span class="visually-hidden">: {escape(title)}</span></a>' if link else ''
+    return (f'<li style="--i: {i}"><article class="tile" tabindex="0" aria-labelledby="tile-{art}">'
+            f'<div class="tile-art" aria-hidden="true">{_art(art, n)}</div>'
+            f'<div class="tile-copy"><h3 id="tile-{art}">{escape(title)}</h3><div class="tile-detail"><div class="tile-more"><p>{keys(text)}</p><p>{keys(more)}</p>{docs}</div></div></div></article></li>')
+
+
+def _layout(cards):
     shortcuts = ''.join(f'<li><kbd>{key}</kbd><span>{escape(label)}</span></li>' for key, label in KEYS)
     links = ''.join(f'<li><a href="{escape(href, quote=True)}">{escape(label)}</a><p>{escape(text)}</p></li>' for label, href, text in LINKS)
     # @@RIBBON@@ is the homepage hero ribbon; embed() inlines the one shared copy.
     return (f'<header class="post-header welcome-hero"><div class="welcome-hero-copy"><h1 class="rise">{TITLE}</h1><p class="welcome-intro rise">{escape(INTRO)}</p></div>@@RIBBON@@</header>'
             '<div class="welcome-body">'
-            f'<h2 class="visually-hidden">The basics</h2><ul class="welcome-cards">{cards}</ul>{SCRIPT}'
+            f'<h2 class="visually-hidden">The basics</h2><div class="welcome-cards">{cards}</div>{SCRIPT}'
             f'<h2>Shortcuts to learn first</h2><ul class="welcome-keys">{shortcuts}</ul>'
             '<p class="welcome-more"><a href="/docs/shortcuts/">All shortcuts</a></p>'
             f'<h2>Keep going</h2><ul class="welcome-links">{links}</ul>'
