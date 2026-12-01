@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-01: Sidebar focus rings show whole
+
+- With keyboard focus on the sidebar's New Tab row, its blue ring was cut off at the left and right. Chromium's refresh style draws the ring 2 to 4 DIP outside the button, and the rows fill the rows' `ScrollView` edge to edge, so its viewport clipped the sides.
+- `SidebarView::TrackFocus`, which every focusable row, tile, title and footer button goes through, now sets the ring's halo inset to 0, so it's drawn just inside the control. Tabs, Pins, folders and the Space title share the fix.
+- A background capture of `out/MyarcRelease`, with focus set through the accessibility API, showed the clipped ring before and the whole ring after on New Tab, a Today tab and the Space title. Folder rows weren't in the fixture. Gates pass.
+
 ## 2026-12-01: The coach-mark tour is gone
 
 - The welcome no longer hands off to the step-by-step tour of floating cards. `coach_mark.{h,cc}` are deleted, `onboarding.rs` drops the practice and handoff states, Back and the pin and Space practice rules, and the reveal now ends the welcome. The animated welcome, its reveal and the quick start page with myArc Basics stay. This also fixes the beta report where the card's primary button read "Create a Spa…" at a larger system text size.

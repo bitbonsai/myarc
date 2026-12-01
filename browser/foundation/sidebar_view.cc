@@ -76,6 +76,7 @@
 #include "ui/views/controls/button/button.h"
 #include "ui/views/controls/button/label_button.h"
 #include "ui/views/controls/button/md_text_button.h"
+#include "ui/views/controls/focus_ring.h"
 #include "ui/views/controls/highlight_path_generator.h"
 #include "ui/views/controls/image_view.h"
 #include "ui/views/controls/label.h"
@@ -2679,6 +2680,12 @@ void SidebarView::TrackFocus(views::View* view,
                              uint64_t id,
                              std::optional<ItemMenuState> item_menu) {
   focus_targets_.push_back({action, id, view, item_menu});
+  // Rows and tiles fill the rows' scroll view edge to edge, and its viewport
+  // clips a ring drawn outside them, as the default ring is. Drawn just
+  // inside instead, the whole ring shows.
+  if (views::FocusRing* ring = views::FocusRing::Get(view)) {
+    ring->SetHaloInset(0);
+  }
   if (item_menu) {
     view->set_context_menu_controller(this);
     view->GetViewAccessibility().SetHasPopup(ax::mojom::HasPopup::kMenu);
