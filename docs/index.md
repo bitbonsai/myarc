@@ -8,7 +8,7 @@ How to move from Arc to myArc: install myArc, import your Spaces, learn the shor
 
 - [Install myArc](https://myarc.dev/docs/install/)
 
-  What your Mac needs, what macOS asks on first launch, the welcome tour, and how myArc updates.
+  What your Mac needs, what macOS asks on first launch, the welcome, and how myArc updates.
 - [Import from Arc](https://myarc.dev/docs/import-from-arc/)
 
   Import your Spaces, folders, pinned tabs and Favorites from Arc's sidebar file or its export, preview what myArc will add, and import again without duplicates.
