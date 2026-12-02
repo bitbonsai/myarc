@@ -306,7 +306,7 @@ def content(release):
     sections += (
         '<section class="dl-section dl-footer-bar">'
         '<ul class="dl-links">'
-        '<li><a href="https://myarc.slirc.app">Feedback and chat</a><p>Join myarc.slirc.app to share what works or feels rough.</p></li>'
+        '<li><a href="https://app.slirc.org/g/myarc">Feedback and chat</a><p>Read #general on Slirc without an account, and sign in when you want to post.</p></li>'
         f'<li><a href="{REPO}/issues">Report a problem</a><p>Include your myArc and OS versions, and leave out private pages.</p></li>'
         f'<li><a href="{escape(shown_releases, quote=True)}">GitHub releases</a><p>Every published build.</p></li>'
         f'<li><a href="{REPO}/blob/main/browser/README.md">Build from source</a><p>Clone <a href="{REPO}">bitbonsai/myarc</a> and compile it yourself.</p></li>'
