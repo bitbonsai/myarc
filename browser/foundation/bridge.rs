@@ -340,7 +340,8 @@ mod ffi {
         space: u64,
         command: CommandRun,
         title: String,
-        // The macOS keys the action answers to, such as "⇧⌘V", or empty.
+        // The keys the action answers to, such as "⇧⌘V" on the Mac or
+        // "Ctrl+Shift+V" elsewhere, or empty.
         shortcut: String,
         // The text plainly names this action, so web search suggestions
         // stay out of the list, as in Arc.
@@ -2372,7 +2373,7 @@ pub fn command_bar_offers(
                 space,
                 command,
                 title: offer.title,
-                shortcut: offer.shortcut.to_string(),
+                shortcut: workspace::command_bar::shortcut_label(offer.shortcut),
                 strong: offer.strong,
             }
         })

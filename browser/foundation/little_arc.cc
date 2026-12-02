@@ -45,6 +45,7 @@
 #include "myarc/browser_workspace_adapter.h"
 #include "myarc/icons.h"
 #include "myarc/little_arc_prefs.h"
+#include "myarc/shortcut_labels.h"
 #include "myarc/space_icon_catalog.h"
 #include "myarc/spaces_index.h"
 #include "myarc/test_buildflags.h"
@@ -467,7 +468,8 @@ class LittleArcAddressPill final : public views::Button {
   explicit LittleArcAddressPill(PressedCallback callback)
       : views::Button(std::move(callback)) {
     SetAccessibleName(u"Address");
-    SetTooltipText(u"Edit the address (⌘L)");
+    SetTooltipText(u"Edit the address (" +
+                   ShortcutLabel(u"⌘L", u"Ctrl+L") + u")");
     SetFocusBehavior(FocusBehavior::ACCESSIBLE_ONLY);
     chip_icon_ = AddChildView(std::make_unique<views::ImageView>());
     chip_icon_->SetCanProcessEventsWithinSubtree(false);
@@ -581,7 +583,7 @@ class LittleArcOpenInPrimaryButton final : public views::Button {
     prefix_->SetText(u"Open in");
     name_ = AddLabel(this, 12, gfx::Font::Weight::MEDIUM);
     key_ = AddLabel(this, 10, gfx::Font::Weight::MEDIUM);
-    key_->SetText(u"⌘O");
+    key_->SetText(ShortcutLabel(u"⌘O", u"Ctrl+O"));
     key_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
   }
 
@@ -600,7 +602,8 @@ class LittleArcOpenInPrimaryButton final : public views::Button {
         space.found ? u"Open in " + space.name
                     : u"Open a myArc window to move this page into a Space";
     SetAccessibleName(space.found ? action : u"Open in Space");
-    SetTooltipText(space.found ? action + u" (⌘O)" : action);
+    const std::u16string open = ShortcutLabel(u"⌘O", u"Ctrl+O");
+    SetTooltipText(space.found ? action + u" (" + open + u")" : action);
     PreferredSizeChanged();
     SchedulePaint();
   }
@@ -666,7 +669,8 @@ class LittleArcOpenInMenuButton final : public views::Button {
       : views::Button(std::move(callback)) {
     SetFocusBehavior(FocusBehavior::ACCESSIBLE_ONLY);
     SetAccessibleName(u"Choose Space or Profile");
-    SetTooltipText(u"Choose Space or Profile (⌥⌘O)");
+    SetTooltipText(u"Choose Space or Profile (" +
+                   ShortcutLabel(u"⌥⌘O", u"Ctrl+Alt+O") + u")");
     chevron_ = AddChildView(std::make_unique<views::ImageView>());
     chevron_->SetCanProcessEventsWithinSubtree(false);
   }
@@ -707,7 +711,7 @@ END_METADATA
 
 }  // namespace
 
-// Split button: "Open in <Space> ⌘O" moves the page into that Space and closes
+// Split button: "Open in <Space>" and its key moves the page into that Space and closes
 // the window; the trailing chevron opens a menu of Spaces grouped by Profile.
 class LittleArcOpenInButton final : public views::View {
   METADATA_HEADER(LittleArcOpenInButton, views::View)
