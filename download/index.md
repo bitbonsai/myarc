@@ -1,6 +1,6 @@
 HTML: https://myarc.dev/download/
 
-# myArc Alpha
+# myArc Beta
 
 Arc's workflow on Chromium with ungoogled-chromium privacy patches and Chrome extensions intact.
 
@@ -66,12 +66,12 @@ Copy
 
 [All limitations →](https://myarc.dev/docs/known-limitations/)
 
-- **Chromium 158 dev.** Checks for new alpha builds daily, with no separate security patches.
+- **Chromium 158 dev.** Checks for new beta builds daily, with no separate security patches.
 - **Media playback.** No Widevine, so Netflix, Spotify and Disney\+ will not play. H.264 and AAC are included, so most other web video plays.
 - **Crashes.** Pins, folders and Spaces survive a force quit. Recent tabs can still be lost.
 - **Early guarantees.** Saved-password and credential checks are not verified yet.
 
-- [Feedback and chat](https://app.slirc.org/g/myarc)
+- [Feedback and chat](https://app.slirc.org/#myarc-general)
 
   Read #general on Slirc without an account, and sign in when you want to post.
 - [Report a problem](https://github.com/bitbonsai/myarc/issues)

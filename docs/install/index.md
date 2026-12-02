@@ -4,7 +4,7 @@ HTML: https://myarc.dev/docs/install/
 
 What your Mac needs, what macOS asks on first launch, the welcome, and how myArc updates.
 
-myArc ships as an alpha build, made from the latest code and published without release testing. Each build is a disk image (DMG) on the [download page](https://myarc.dev/download/).
+myArc ships as a beta build, made from the latest code. Each build is a disk image (DMG) on the [download page](https://myarc.dev/download/).
 
 ## What you need
 

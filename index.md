@@ -32,15 +32,15 @@ An open-source browser bringing back Arc, with no account required and optional 
 
 - ### Works now
 
-  Spaces across isolated Profiles, Favorites, pinned tabs and folders, Split View, Peek, Little Arc, one-click Arc import, built-in ad blocking, Chromium extensions, and opt-in CLI and MCP agent control.
-- ### Next, for beta
+  Spaces across isolated Profiles, Favorites, pinned tabs and nested folders, Split View, Peek, Little Arc, CSS Boosts, built-in RSS, one-click Arc import and Space export, built-in ad blocking, Chromium extensions, and opt-in CLI and MCP agent control.
+- ### Next
 
-  Nested folders, multi-pane Split View, workspace export, Boosts, and durability, accessibility and memory gates.
+  Linux builds, multi-pane Split View, custom shortcuts, and durability, accessibility and memory gates.
 - ### Later
 
-  Windows and Linux builds, plus optional AI with a local model, your own API key, or a hosted option.
+  Windows builds, plus optional AI with a local model, your own API key, or a hosted option.
 
-[Download myArc Alpha 2026.11.30.5 →](https://myarc.dev/download/) [Full alpha checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
+[Download myArc Beta 2026.11.30.5 →](https://myarc.dev/download/) [Full alpha checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
 
 ## Read along
 
@@ -56,7 +56,7 @@ An open-source browser bringing back Arc, with no account required and optional 
 - [CLI and MCP control](https://myarc.dev/docs/cli-and-mcp/)
 
   How the terminal and AI agents drive the browser, and what you let them do.
-- [Feedback and chat](https://app.slirc.org/g/myarc)
+- [Feedback and chat](https://app.slirc.org/#myarc-general)
 
   Read #general on Slirc without an account, and sign in when you want to post.
 - [Contributing](https://github.com/bitbonsai/myarc/blob/main/CONTRIBUTING.md)

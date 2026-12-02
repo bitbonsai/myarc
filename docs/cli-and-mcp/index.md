@@ -6,7 +6,7 @@ Drive myArc from a script or an AI agent with the bundled myarc command and its 
 
 myArc comes with a command-line tool, `myarc`, that drives tabs in the browser. The same tool runs an MCP server, so AI agents such as Claude Code can use the browser too. MCP, the Model Context Protocol, is the standard way AI tools discover and call outside tools.
 
-Agents work in the Agent Space, a Space myArc keeps for them, with a bot icon. They can't see or touch tabs in your other Spaces.
+Agents work in the Agent Space, a Space myArc keeps for them in a dedicated Agent Profile with its own cookies, logins, storage and cache. They can't see or touch tabs in your other Spaces.
 
 ## Turn it on
 
@@ -43,27 +43,36 @@ link "Docs" [ref=e5] -> /docs.html
 The short commands act on the current tab and use the element references from the last outline they printed.
 
 ```
-myarc open <url>             # open a tab in the Agent Space and print its outline
-myarc snapshot [-i]          # print the outline; -i keeps only lines you can act on, with context
-myarc click @e4              # click an element
-myarc fill @e1 "text"        # replace a text field's value
-myarc select @e3 "Pro"       # pick an option by value or visible text
-myarc press Enter [@e1]      # send Enter, Tab, Escape, an arrow or one character
-myarc back | forward | reload
-myarc close                  # close the current tab
-myarc tabs                   # list Agent Space tabs; * marks the current one
-myarc use t12                # make another tab current
+myarc open [-i] [--no-wait] <url>   # open a tab in the Agent Space, wait for load and print its outline
+myarc snapshot [-i]                 # print the outline; -i keeps only lines you can act on, with context
+myarc click [-i] @e4                # click an element
+myarc dblclick [-i] @e4             # double-click an element
+myarc hover [-i] @e4                # hover an element to reveal menus or toggles
+myarc focus [-i] @e4                # focus an element without clicking
+myarc scrollintoview [-i] @e4       # scroll an element into view
+myarc fill [-i] @e1 "text"          # replace a text field's value
+myarc select [-i] @e3 "Pro"         # pick an option by value or visible text
+myarc press [-i] Enter [@e1]        # send Enter, Tab, Escape, an arrow or one character
+myarc scroll [-i] down [@e4]        # up, down, left, right, top or bottom
+myarc wait [<ms>]                   # wait for loading to finish (default 10000 ms)
+myarc screenshot [<path>]           # save a PNG or JPEG screenshot to disk
+myarc back | forward | reload [-i]
+myarc close                         # close the current tab
+myarc tabs                          # list Agent Space tabs; * marks the current one
+myarc use t12                       # make another tab current
+myarc skill                         # print the bundled agent guide
 ```
 
-Every action prints a status line, what changed and the new outline, so you rarely need `snapshot` after a step. After a page navigates, references start again at `e1`, so always take them from the latest outline.
+Every action prints a status line, what changed and the new outline, so you rarely need `snapshot` after a step. `open`, `back`, `forward` and `reload` wait up to 10 seconds for the page to finish loading before printing the outline (`--no-wait` skips the wait). After a page navigates, references start again at `e1`, so always take them from the latest outline.
 
 Options that work with every short command:
 
+- `-i` prints a compact interactive outline on any outline command.
 - `--tab t12` and `--rev 1.2` act on another tab or outline revision for one call.
 - `--json` prints the raw response.
 - Put `--` before text that starts with a dash, as in `myarc fill @e1 -- "-5"`.
 
-Only http and https pages open. For screenshots, scrolling and waiting for a page to finish loading, use `myarc run` with `page.screenshot`, `page.scroll` and `page.wait` (or their MCP tools `page_screenshot`, `page_scroll` and `page_wait`). `click` also scrolls its target into view first.
+Only http and https pages open. `click` scrolls its target into view first.
 
 ## Exit codes
 
@@ -91,7 +100,7 @@ These commands work today:
 
 - Spaces: `space.list`, `space.create`, `space.select`, `space.rename` and `space.ensure_agent`, which creates the Agent Space if it's missing.
 - Tabs in the Agent Space: `tabs.list`, `tab.open`, `tab.activate`, `tab.close`, `tab.navigate`, `tab.back`, `tab.forward` and `tab.reload`.
-- Pages: `page.snapshot`, `page.screenshot`, `page.click`, `page.fill`, `page.select`, `page.press`, `page.scroll` and `page.wait`.
+- Pages: `page.snapshot`, `page.screenshot`, `page.click`, `page.dblclick`, `page.hover`, `page.focus`, `page.scroll_into_view`, `page.fill`, `page.select`, `page.press`, `page.scroll` and `page.wait`.
 
 The Space commands reach all your Spaces in that Profile, so `space.rename` can rename one of yours. The first command runs in the window you used last. Later commands stay in that window's Profile until you turn control off or quit myArc.
 

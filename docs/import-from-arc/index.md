@@ -20,7 +20,7 @@ The preview counts the Profiles, Favorites, Spaces and pinned tabs the import ad
 ## What comes over
 
 - Each Space becomes a Space with the same name, in Arc's order. If a Space with that name already exists, its links go there.
-- Each folder in a Space becomes a folder with the same name, and its links become pinned tabs inside it, in Arc's order. myArc folders don't nest, so in the sidebar file the links of a folder inside a folder go into the outer one.
+- Each folder in a Space becomes a folder with the same name, and its links become pinned tabs inside it, in Arc's order. Nested folders from the sidebar file keep their structure up to 9 levels deep.
 - From the sidebar file, Arc's main profile goes into the Profile you're using, and each other Arc profile maps to a myArc Profile with its Arc name (read from Arc's `User Data/Local State`, or named `Arc Profile 1`, `Arc Profile 2` and so on if no name is found), creating that Profile if needed. Favorites of Arc's main profile become Favorites of the Profile you're using; other Arc profiles' Favorites are counted in the report. Each tab keeps its custom name and saved page title.
 - From the export, Arc Favorites become pinned tabs at the top of their Space, and every imported Space joins the Profile you're using, because the Markdown export doesn't record Favorites, Profiles or tab titles.
 - Only http and https links come over. Anything else shows up under the links left out.

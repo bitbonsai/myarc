@@ -2,9 +2,9 @@ HTML: https://myarc.dev/docs/known-limitations/
 
 # Known limitations
 
-What myArc Alpha can't do yet, and what to do after a crash or when something breaks.
+What myArc Beta can't do yet, and what to do after a crash or when something breaks.
 
-myArc is an alpha build on Chromium 158 dev. Expect rough edges, and Chromium security fixes arrive with the next release.
+myArc is a beta build on Chromium 158 dev. Expect rough edges, and Chromium security fixes arrive with the next release.
 
 ## Safety and updates
 
@@ -22,11 +22,10 @@ myArc is an alpha build on Chromium 158 dev. Expect rough edges, and Chromium se
 ## What doesn't work yet
 
 - Arc Favorites imported from Arc's Markdown export arrive as pinned tabs in their Space, because the export doesn't mark them. Import Arc's sidebar file instead, as [Import from Arc](https://myarc.dev/docs/import-from-arc/) describes.
-- Folders inside folders.
 - Split View holds two tabs at most, and a split can't be pinned or put in a folder. The one exception is a subscribed feed: the post you open from it splits with it, and the two show as one row in the RSS folder.
 - Peek's split button splits a copy of the pinned page, because a split can't hold a pinned tab yet. Cmd\+Z doesn't bring back a closed Peek, so use Cmd\+Shift\+T.
 - Little Arc windows don't come back after a relaunch. Option-Cmd-N works from any app while Links from other apps open in Little Arc is on in Settings \> Links, unless another app such as Raycast already uses that key.
-- Boosts and the Mini Player.
+- Boosts are CSS only (no JavaScript Boosts), and there is no Mini Player yet.
 - The Shortcuts tab in Settings.
 - Only the dark appearance has been compared with Arc. Light mode, Reduce Transparency and full-screen layouts haven't been checked.
 

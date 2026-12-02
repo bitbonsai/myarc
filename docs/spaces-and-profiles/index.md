@@ -11,7 +11,7 @@ myArc keeps Arc's model. A Space sorts your tabs by topic, and a Profile keeps y
 A Space is a set of tabs for one part of your life, such as Work, Reading or Travel. Each Space has its own pinned tabs and temporary tabs, and a name, an icon and a color.
 
 - To create a Space, click \+ at the bottom of the sidebar. Give it a name, pick an emoji or icon, choose its Profile and pick a theme color.
-- To switch Spaces, click the Space's dot at the bottom of the sidebar.
+- To switch Spaces, click the Space's icon at the bottom of the sidebar.
 - To rename the current Space, click its name at the top of the sidebar.
 - To change a Space's color or icon, right-click its name and choose Edit Theme… or Change Icon….
 - To delete a Space, right-click its name and choose Delete Space…. Its tabs move to Archived Tabs in the Library for 30 days. You can't delete your last Space.
@@ -48,16 +48,12 @@ Closing a pinned tab or a Favorite keeps its tile. The page closes, and clicking
 
 ## Folders
 
-A folder groups pinned tabs inside a Space. To make one, choose New Folder from the \+ menu at the bottom of the sidebar, right-click the Space name or empty space in the sidebar, or type "new folder" in the command bar. Right-click a folder to rename or delete it, and click it to open or close it. To file a tab, right-click it and choose Move to, then pick the folder. Remove from Folder takes it out again. Folders don't nest.
+A folder groups pinned tabs inside a Space, and folders nest up to 9 levels deep. To make one, choose New Folder from the \+ menu at the bottom of the sidebar, right-click the Space name or empty space in the sidebar, or type "new folder" in the command bar. Right-click a folder to add a subfolder, rename or delete it, and click it to open or close it. To file a tab or folder, drag it onto a folder or right-click it and choose Move to. Remove from Folder takes a tab out again.
 
 ## Temporary tabs
 
 Every other tab is a temporary tab. Temporary tabs sit in a list below the Space name and the New Tab row. They come back after you quit and reopen myArc.
 
-When you close a temporary tab, it moves to Archived Tabs in the Library. So does a temporary tab you haven't looked at for 12 hours. Only time with myArc open counts. To wait 24 hours, 7 days or 30 days instead, change Archive tabs after in Settings \> Profiles. Open the Library with the archive icon at the bottom left of the sidebar. It also lists your Spaces and recent downloads.
-
-## Not in myArc yet
-
-Folders inside folders don't work yet. [Known limitations](https://myarc.dev/docs/known-limitations/) has the full list.
+When you close a temporary tab, it moves to Archived Tabs in the Library. So does a temporary tab you haven't looked at for 12 hours. Only time with myArc open counts. To wait 24 hours, 7 days or 30 days instead, change Archive tabs after in Settings \> Profiles. Open the Library with the archive icon at the bottom left of the sidebar. It also lists your Media, recent downloads, Spaces and Boosts.
 
 [Next: Peek →](https://myarc.dev/docs/peek/)

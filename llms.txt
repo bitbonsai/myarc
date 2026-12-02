@@ -2,13 +2,13 @@
 
 > An open-source browser bringing back Arc, built on Chromium with a Rust-owned workspace core.
 
-Signed, notarized macOS Apple silicon alpha builds are available now (macOS 15+). One-click Arc import brings over Favorites, Spaces, folders, pinned tabs and multiple Profiles. Built-in ad blocking (uBlock Origin Lite), Chromium extensions, Split View, Peek, Little Arc, animated onboarding and opt-in CLI/MCP agent control ship in the alpha. Windows and Linux builds, Boosts, workspace export and optional AI are still ahead.
+Signed, notarized macOS Apple silicon beta builds are available now (macOS 15+). One-click Arc import brings over Favorites, Spaces, nested folders, pinned tabs and multiple Profiles. Built-in ad blocking (uBlock Origin Lite), Chromium extensions, Split View, Peek, Little Arc, CSS Boosts, an RSS reader, workspace export, an animated welcome and opt-in CLI/MCP agent control in a dedicated Agent Profile ship in the beta. Windows and Linux builds, multi-pane Split View and optional AI are still ahead.
 
 ## Project
 
 - [Overview](https://myarc.dev/index.md): Markdown equivalent of the homepage.
 - [Progress journal](https://myarc.dev/blog/index.md): Published development updates.
-- [Download](https://myarc.dev/download/index.md): Alpha build status, requirements and known limitations.
+- [Download](https://myarc.dev/download/index.md): Beta build status, requirements and known limitations.
 - [Repository](https://github.com/bitbonsai/myarc): Public source and plans.
 
 ## Docs
@@ -22,7 +22,7 @@ Signed, notarized macOS Apple silicon alpha builds are available now (macOS 15+)
 - [Your data](https://myarc.dev/docs/your-data/index.md): Where myArc keeps your workspace on disk, how to back it up, and what it sends over the network. There is no account.
 - [Ad blocking](https://myarc.dev/docs/ad-blocking/index.md): How myArc blocks ads and trackers, and how to turn blocking off or on for one site.
 - [CLI and MCP](https://myarc.dev/docs/cli-and-mcp/index.md): Drive myArc from a script or an AI agent with the bundled myarc command and its MCP server. It's off by default, and tab commands reach only the Agent Space.
-- [Known limitations](https://myarc.dev/docs/known-limitations/index.md): What myArc Alpha can't do yet, and what to do after a crash or when something breaks.
+- [Known limitations](https://myarc.dev/docs/known-limitations/index.md): What myArc Beta can't do yet, and what to do after a crash or when something breaks.
 - [Design system](https://myarc.dev/docs/design-system/index.md): Brand identity, color tokens, typography, layout, components, native glass surfaces and the product decisions behind them.
 
 ## Posts

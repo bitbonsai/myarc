@@ -12,7 +12,7 @@ These shortcuts work in the current build. Standard Chromium shortcuts, such as 
 | Cmd\+L | Opens the command bar on the current address | Same |
 | Cmd\+S | Hides or shows the sidebar | Same |
 | Cmd\+D | Pins the current tab to its Space, or unpins it if it's pinned. A Favorite stays: remove it from its right-click menu | Same |
-| Ctrl\+1 to Ctrl\+8 | Switches to the first to eighth Space of the current Profile. Ctrl\+9 switches to the last | Same |
+| Ctrl\+1 to Ctrl\+8 | Switches to the first to eighth Space across your Profiles. Ctrl\+9 switches to the last | Same |
 | Cmd\+Option\+Left, Cmd\+Option\+Right | Switches to the previous or next Space | Same |
 | Cmd\+Option\+Up, Cmd\+Option\+Down | Opens the previous or next row of the sidebar | Same |
 | Cmd\+Shift\+C | Copies the current address and shows a Copied Current URL message | Same |
@@ -32,7 +32,7 @@ Cmd\+1 to Cmd\+8 open the first eight rows of the sidebar, Favorites first, and 
 
 The command bar is the box for addresses and searches. Inside it, the arrow keys move through suggestions, Enter opens the selected one and Escape closes the bar. Type an action, such as pin, archive, split or a Space's name, to run it, or type / to list the actions.
 
-Press Tab in the empty command bar to switch to Actions mode, which lists only actions, as Arc does. Press Tab again, or Backspace in the empty field, to go back.
+Press Tab in the empty command bar, or Cmd\+Shift\+P anywhere, to switch to Actions mode, which lists only actions, as Arc does. Press Tab again, or Backspace in the empty field, to go back.
 
 Cmd\+Shift\+C opens the element inspector in Chrome. myArc follows Arc and copies the address instead.
 

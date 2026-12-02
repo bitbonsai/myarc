@@ -34,15 +34,15 @@ An open-source browser bringing back Arc, with no account required and optional 
 
 - ### Works now
 
-  Spaces across isolated Profiles, Favorites, pinned tabs and folders, Split View, Peek, Little Arc, one-click Arc import, built-in ad blocking, Chromium extensions, and opt-in CLI and MCP agent control.
-- ### Next, for beta
+  Spaces across isolated Profiles, Favorites, pinned tabs and nested folders, Split View, Peek, Little Arc, CSS Boosts, built-in RSS, one-click Arc import and Space export, built-in ad blocking, Chromium extensions, and opt-in CLI and MCP agent control.
+- ### Next
 
-  Nested folders, multi-pane Split View, workspace export, Boosts, and durability, accessibility and memory gates.
+  Linux builds, multi-pane Split View, custom shortcuts, and durability, accessibility and memory gates.
 - ### Later
 
-  Windows and Linux builds, plus optional AI with a local model, your own API key, or a hosted option.
+  Windows builds, plus optional AI with a local model, your own API key, or a hosted option.
 
-[Download myArc Alpha 2026.11.30.5 →](https://myarc.dev/download/) [Full alpha checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
+[Download myArc Beta 2026.11.30.5 →](https://myarc.dev/download/) [Full alpha checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
 
 ## Read along
 
@@ -58,7 +58,7 @@ An open-source browser bringing back Arc, with no account required and optional 
 - [CLI and MCP control](https://myarc.dev/docs/cli-and-mcp/)
 
   How the terminal and AI agents drive the browser, and what you let them do.
-- [Feedback and chat](https://app.slirc.org/g/myarc)
+- [Feedback and chat](https://app.slirc.org/#myarc-general)
 
   Read #general on Slirc without an account, and sign in when you want to post.
 - [Contributing](https://github.com/bitbonsai/myarc/blob/main/CONTRIBUTING.md)
@@ -159,7 +159,7 @@ Why I'm building myArc after Arc's sunset announcement, with account-free browsi
 
 HTML: https://myarc.dev/download/
 
-# myArc Alpha
+# myArc Beta
 
 Arc's workflow on Chromium with ungoogled-chromium privacy patches and Chrome extensions intact.
 
@@ -225,12 +225,12 @@ Copy
 
 [All limitations →](https://myarc.dev/docs/known-limitations/)
 
-- **Chromium 158 dev.** Checks for new alpha builds daily, with no separate security patches.
+- **Chromium 158 dev.** Checks for new beta builds daily, with no separate security patches.
 - **Media playback.** No Widevine, so Netflix, Spotify and Disney\+ will not play. H.264 and AAC are included, so most other web video plays.
 - **Crashes.** Pins, folders and Spaces survive a force quit. Recent tabs can still be lost.
 - **Early guarantees.** Saved-password and credential checks are not verified yet.
 
-- [Feedback and chat](https://app.slirc.org/g/myarc)
+- [Feedback and chat](https://app.slirc.org/#myarc-general)
 
   Read #general on Slirc without an account, and sign in when you want to post.
 - [Report a problem](https://github.com/bitbonsai/myarc/issues)
@@ -291,7 +291,7 @@ How to move from Arc to myArc: install myArc, import your Spaces, learn the shor
 
 - [Known limitations](https://myarc.dev/docs/known-limitations/)
 
-  What myArc Alpha can't do yet, and what to do after a crash or when something breaks.
+  What myArc Beta can't do yet, and what to do after a crash or when something breaks.
 
 ## Brand and design
 
@@ -312,7 +312,7 @@ HTML: https://myarc.dev/docs/install/
 
 What your Mac needs, what macOS asks on first launch, the welcome, and how myArc updates.
 
-myArc ships as an alpha build, made from the latest code and published without release testing. Each build is a disk image (DMG) on the [download page](https://myarc.dev/download/).
+myArc ships as a beta build, made from the latest code. Each build is a disk image (DMG) on the [download page](https://myarc.dev/download/).
 
 ## What you need
 
@@ -406,7 +406,7 @@ The preview counts the Profiles, Favorites, Spaces and pinned tabs the import ad
 ## What comes over
 
 - Each Space becomes a Space with the same name, in Arc's order. If a Space with that name already exists, its links go there.
-- Each folder in a Space becomes a folder with the same name, and its links become pinned tabs inside it, in Arc's order. myArc folders don't nest, so in the sidebar file the links of a folder inside a folder go into the outer one.
+- Each folder in a Space becomes a folder with the same name, and its links become pinned tabs inside it, in Arc's order. Nested folders from the sidebar file keep their structure up to 9 levels deep.
 - From the sidebar file, Arc's main profile goes into the Profile you're using, and each other Arc profile maps to a myArc Profile with its Arc name (read from Arc's `User Data/Local State`, or named `Arc Profile 1`, `Arc Profile 2` and so on if no name is found), creating that Profile if needed. Favorites of Arc's main profile become Favorites of the Profile you're using; other Arc profiles' Favorites are counted in the report. Each tab keeps its custom name and saved page title.
 - From the export, Arc Favorites become pinned tabs at the top of their Space, and every imported Space joins the Profile you're using, because the Markdown export doesn't record Favorites, Profiles or tab titles.
 - Only http and https links come over. Anything else shows up under the links left out.
@@ -439,7 +439,7 @@ myArc keeps Arc's model. A Space sorts your tabs by topic, and a Profile keeps y
 A Space is a set of tabs for one part of your life, such as Work, Reading or Travel. Each Space has its own pinned tabs and temporary tabs, and a name, an icon and a color.
 
 - To create a Space, click \+ at the bottom of the sidebar. Give it a name, pick an emoji or icon, choose its Profile and pick a theme color.
-- To switch Spaces, click the Space's dot at the bottom of the sidebar.
+- To switch Spaces, click the Space's icon at the bottom of the sidebar.
 - To rename the current Space, click its name at the top of the sidebar.
 - To change a Space's color or icon, right-click its name and choose Edit Theme… or Change Icon….
 - To delete a Space, right-click its name and choose Delete Space…. Its tabs move to Archived Tabs in the Library for 30 days. You can't delete your last Space.
@@ -476,17 +476,13 @@ Closing a pinned tab or a Favorite keeps its tile. The page closes, and clicking
 
 ## Folders
 
-A folder groups pinned tabs inside a Space. To make one, choose New Folder from the \+ menu at the bottom of the sidebar, right-click the Space name or empty space in the sidebar, or type "new folder" in the command bar. Right-click a folder to rename or delete it, and click it to open or close it. To file a tab, right-click it and choose Move to, then pick the folder. Remove from Folder takes it out again. Folders don't nest.
+A folder groups pinned tabs inside a Space, and folders nest up to 9 levels deep. To make one, choose New Folder from the \+ menu at the bottom of the sidebar, right-click the Space name or empty space in the sidebar, or type "new folder" in the command bar. Right-click a folder to add a subfolder, rename or delete it, and click it to open or close it. To file a tab or folder, drag it onto a folder or right-click it and choose Move to. Remove from Folder takes a tab out again.
 
 ## Temporary tabs
 
 Every other tab is a temporary tab. Temporary tabs sit in a list below the Space name and the New Tab row. They come back after you quit and reopen myArc.
 
-When you close a temporary tab, it moves to Archived Tabs in the Library. So does a temporary tab you haven't looked at for 12 hours. Only time with myArc open counts. To wait 24 hours, 7 days or 30 days instead, change Archive tabs after in Settings \> Profiles. Open the Library with the archive icon at the bottom left of the sidebar. It also lists your Spaces and recent downloads.
-
-## Not in myArc yet
-
-Folders inside folders don't work yet. [Known limitations](https://myarc.dev/docs/known-limitations/) has the full list.
+When you close a temporary tab, it moves to Archived Tabs in the Library. So does a temporary tab you haven't looked at for 12 hours. Only time with myArc open counts. To wait 24 hours, 7 days or 30 days instead, change Archive tabs after in Settings \> Profiles. Open the Library with the archive icon at the bottom left of the sidebar. It also lists your Media, recent downloads, Spaces and Boosts.
 
 [Next: Peek →](https://myarc.dev/docs/peek/)
 
@@ -538,7 +534,7 @@ These shortcuts work in the current build. Standard Chromium shortcuts, such as 
 | Cmd\+L | Opens the command bar on the current address | Same |
 | Cmd\+S | Hides or shows the sidebar | Same |
 | Cmd\+D | Pins the current tab to its Space, or unpins it if it's pinned. A Favorite stays: remove it from its right-click menu | Same |
-| Ctrl\+1 to Ctrl\+8 | Switches to the first to eighth Space of the current Profile. Ctrl\+9 switches to the last | Same |
+| Ctrl\+1 to Ctrl\+8 | Switches to the first to eighth Space across your Profiles. Ctrl\+9 switches to the last | Same |
 | Cmd\+Option\+Left, Cmd\+Option\+Right | Switches to the previous or next Space | Same |
 | Cmd\+Option\+Up, Cmd\+Option\+Down | Opens the previous or next row of the sidebar | Same |
 | Cmd\+Shift\+C | Copies the current address and shows a Copied Current URL message | Same |
@@ -558,7 +554,7 @@ Cmd\+1 to Cmd\+8 open the first eight rows of the sidebar, Favorites first, and 
 
 The command bar is the box for addresses and searches. Inside it, the arrow keys move through suggestions, Enter opens the selected one and Escape closes the bar. Type an action, such as pin, archive, split or a Space's name, to run it, or type / to list the actions.
 
-Press Tab in the empty command bar to switch to Actions mode, which lists only actions, as Arc does. Press Tab again, or Backspace in the empty field, to go back.
+Press Tab in the empty command bar, or Cmd\+Shift\+P anywhere, to switch to Actions mode, which lists only actions, as Arc does. Press Tab again, or Backspace in the empty field, to go back.
 
 Cmd\+Shift\+C opens the element inspector in Chrome. myArc follows Arc and copies the address instead.
 
@@ -657,7 +653,7 @@ Drive myArc from a script or an AI agent with the bundled myarc command and its 
 
 myArc comes with a command-line tool, `myarc`, that drives tabs in the browser. The same tool runs an MCP server, so AI agents such as Claude Code can use the browser too. MCP, the Model Context Protocol, is the standard way AI tools discover and call outside tools.
 
-Agents work in the Agent Space, a Space myArc keeps for them, with a bot icon. They can't see or touch tabs in your other Spaces.
+Agents work in the Agent Space, a Space myArc keeps for them in a dedicated Agent Profile with its own cookies, logins, storage and cache. They can't see or touch tabs in your other Spaces.
 
 ## Turn it on
 
@@ -694,27 +690,36 @@ link "Docs" [ref=e5] -> /docs.html
 The short commands act on the current tab and use the element references from the last outline they printed.
 
 ```
-myarc open <url>             # open a tab in the Agent Space and print its outline
-myarc snapshot [-i]          # print the outline; -i keeps only lines you can act on, with context
-myarc click @e4              # click an element
-myarc fill @e1 "text"        # replace a text field's value
-myarc select @e3 "Pro"       # pick an option by value or visible text
-myarc press Enter [@e1]      # send Enter, Tab, Escape, an arrow or one character
-myarc back | forward | reload
-myarc close                  # close the current tab
-myarc tabs                   # list Agent Space tabs; * marks the current one
-myarc use t12                # make another tab current
+myarc open [-i] [--no-wait] <url>   # open a tab in the Agent Space, wait for load and print its outline
+myarc snapshot [-i]                 # print the outline; -i keeps only lines you can act on, with context
+myarc click [-i] @e4                # click an element
+myarc dblclick [-i] @e4             # double-click an element
+myarc hover [-i] @e4                # hover an element to reveal menus or toggles
+myarc focus [-i] @e4                # focus an element without clicking
+myarc scrollintoview [-i] @e4       # scroll an element into view
+myarc fill [-i] @e1 "text"          # replace a text field's value
+myarc select [-i] @e3 "Pro"         # pick an option by value or visible text
+myarc press [-i] Enter [@e1]        # send Enter, Tab, Escape, an arrow or one character
+myarc scroll [-i] down [@e4]        # up, down, left, right, top or bottom
+myarc wait [<ms>]                   # wait for loading to finish (default 10000 ms)
+myarc screenshot [<path>]           # save a PNG or JPEG screenshot to disk
+myarc back | forward | reload [-i]
+myarc close                         # close the current tab
+myarc tabs                          # list Agent Space tabs; * marks the current one
+myarc use t12                       # make another tab current
+myarc skill                         # print the bundled agent guide
 ```
 
-Every action prints a status line, what changed and the new outline, so you rarely need `snapshot` after a step. After a page navigates, references start again at `e1`, so always take them from the latest outline.
+Every action prints a status line, what changed and the new outline, so you rarely need `snapshot` after a step. `open`, `back`, `forward` and `reload` wait up to 10 seconds for the page to finish loading before printing the outline (`--no-wait` skips the wait). After a page navigates, references start again at `e1`, so always take them from the latest outline.
 
 Options that work with every short command:
 
+- `-i` prints a compact interactive outline on any outline command.
 - `--tab t12` and `--rev 1.2` act on another tab or outline revision for one call.
 - `--json` prints the raw response.
 - Put `--` before text that starts with a dash, as in `myarc fill @e1 -- "-5"`.
 
-Only http and https pages open. For screenshots, scrolling and waiting for a page to finish loading, use `myarc run` with `page.screenshot`, `page.scroll` and `page.wait` (or their MCP tools `page_screenshot`, `page_scroll` and `page_wait`). `click` also scrolls its target into view first.
+Only http and https pages open. `click` scrolls its target into view first.
 
 ## Exit codes
 
@@ -742,7 +747,7 @@ These commands work today:
 
 - Spaces: `space.list`, `space.create`, `space.select`, `space.rename` and `space.ensure_agent`, which creates the Agent Space if it's missing.
 - Tabs in the Agent Space: `tabs.list`, `tab.open`, `tab.activate`, `tab.close`, `tab.navigate`, `tab.back`, `tab.forward` and `tab.reload`.
-- Pages: `page.snapshot`, `page.screenshot`, `page.click`, `page.fill`, `page.select`, `page.press`, `page.scroll` and `page.wait`.
+- Pages: `page.snapshot`, `page.screenshot`, `page.click`, `page.dblclick`, `page.hover`, `page.focus`, `page.scroll_into_view`, `page.fill`, `page.select`, `page.press`, `page.scroll` and `page.wait`.
 
 The Space commands reach all your Spaces in that Profile, so `space.rename` can rename one of yours. The first command runs in the window you used last. Later commands stay in that window's Profile until you turn control off or quit myArc.
 
@@ -777,9 +782,9 @@ HTML: https://myarc.dev/docs/known-limitations/
 
 # Known limitations
 
-What myArc Alpha can't do yet, and what to do after a crash or when something breaks.
+What myArc Beta can't do yet, and what to do after a crash or when something breaks.
 
-myArc is an alpha build on Chromium 158 dev. Expect rough edges, and Chromium security fixes arrive with the next release.
+myArc is a beta build on Chromium 158 dev. Expect rough edges, and Chromium security fixes arrive with the next release.
 
 ## Safety and updates
 
@@ -797,11 +802,10 @@ myArc is an alpha build on Chromium 158 dev. Expect rough edges, and Chromium se
 ## What doesn't work yet
 
 - Arc Favorites imported from Arc's Markdown export arrive as pinned tabs in their Space, because the export doesn't mark them. Import Arc's sidebar file instead, as [Import from Arc](https://myarc.dev/docs/import-from-arc/) describes.
-- Folders inside folders.
 - Split View holds two tabs at most, and a split can't be pinned or put in a folder. The one exception is a subscribed feed: the post you open from it splits with it, and the two show as one row in the RSS folder.
 - Peek's split button splits a copy of the pinned page, because a split can't hold a pinned tab yet. Cmd\+Z doesn't bring back a closed Peek, so use Cmd\+Shift\+T.
 - Little Arc windows don't come back after a relaunch. Option-Cmd-N works from any app while Links from other apps open in Little Arc is on in Settings \> Links, unless another app such as Raycast already uses that key.
-- Boosts and the Mini Player.
+- Boosts are CSS only (no JavaScript Boosts), and there is no Mini Player yet.
 - The Shortcuts tab in Settings.
 - Only the dark appearance has been compared with Arc. Light mode, Reduce Transparency and full-screen layouts haven't been checked.
 
@@ -1487,7 +1491,7 @@ We also tested macOS's Reduce Motion setting. I forgot I'd left it on, and when 
 
 I started this round wanting to put myArc through a real test and see what broke. Nothing major did, and that was enough. **I'm making myArc my default browser**. Current Chromium with ungoogled-chromium and extra privacy patches, plus Arc's way of organizing tabs, is what I've been trying to get back to from the start.
 
-I also spun up a [myArc chat on Slirc](https://app.slirc.org/g/myarc) so there's a place to share feedback and talk through what comes next. If you're trying the alpha, come say hi and tell me what works or what still feels rough.
+I also spun up a [myArc chat on Slirc](https://app.slirc.org/#myarc-general) so there's a place to share feedback and talk through what comes next. If you're trying the alpha, come say hi and tell me what works or what still feels rough.
 
 Already using it? Open myArc → Check for Updates… to get `2026.11.23.1`. Fresh installs are on the [download page](https://myarc.dev/download/).
 
