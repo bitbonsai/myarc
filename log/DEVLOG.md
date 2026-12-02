@@ -2508,3 +2508,9 @@ Keep significant outcomes, failures and next actions reproducible. Newest entry 
 - Verification scope: documentation link/consistency checks and workflow configuration review. Browser tests, Rust checks, benchmarks, visual recordings and generated scorecards remain unavailable.
 - Source limitation: raw retrieval of some reference documents failed; the public GitHub file interface supplied the development guide and scorecard. No private shared standards were accessed.
 - Next action: execute a bounded MA-001, MA-002 or MA-003 slice with actual motion, build or export evidence. For core work, follow the behavior contracts and corrected MA-004 dependencies. Avoid adding another broad planning layer before gathering that evidence.
+
+## 2026-12-01 — Media Library JPEG decoding
+
+- Root cause: Chromium's Skia config sets `SK_DISABLE_LEGACY_INIT_DECODERS` and startup registers only the PNG decoder, so `SkCodec::MakeFromData` with the global list found no codec for JPEG (or WebP) and every JPEG thumbnail and preview came back blank.
+- Fix: `DecodeImage` hands the non-deprecated `SkCodec::MakeFromData` overload an explicit `SkCodecs::Decoder` list (PNG-Rust, JPEG, WebP); `codec->getOrigin()` still comes from the JPEG codec, so EXIF-rotated images stay oriented. No BUILD.gn change, all three codecs live in `//skia`.
+- Verified: `tools/check_media_library_linux.py`, `clang-format --dry-run` (only HEAD's pre-existing include-order warning), and a `-fsyntax-only` compile with the real `out/MyarcLinux` flags. Live decode needs a smoke test.

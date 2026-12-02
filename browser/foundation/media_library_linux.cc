@@ -2,10 +2,10 @@
 // media_library_mac.mm. The API keeps its `_mac` header name because both
 // platforms share it; only the bodies are platform specific.
 //
-// Decoding is Skia's image codec: PNG, JPEG, WebP and the rest of what Chromium
-// already ships a decoder for. There is no video poster frame here — Linux
-// thumbnails and previews of videos stay empty, which the caller already treats
-// as "no preview".
+// Decoding is Skia's image codec: PNG, JPEG and WebP, named explicitly in
+// DecodeImage. There is no video poster frame here — Linux thumbnails and
+// previews of videos stay empty, which the caller already treats as
+// "no preview".
 
 #include "myarc/media_library_mac.h"
 
@@ -28,7 +28,10 @@
 #include "skia/ext/image_operations.h"
 #include "third_party/skia/include/codec/SkCodec.h"
 #include "third_party/skia/include/codec/SkEncodedOrigin.h"
+#include "third_party/skia/include/codec/SkJpegDecoder.h"
 #include "third_party/skia/include/codec/SkPixmapUtils.h"
+#include "third_party/skia/include/codec/SkPngRustDecoder.h"
+#include "third_party/skia/include/codec/SkWebpDecoder.h"
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "third_party/skia/include/core/SkData.h"
 #include "third_party/skia/include/core/SkImageInfo.h"
@@ -58,8 +61,18 @@ gfx::ImageSkia DecodeImage(const base::FilePath& path,
   if (!read_ok || data.empty()) {
     return gfx::ImageSkia();
   }
-  std::unique_ptr<SkCodec> codec =
-      SkCodec::MakeFromData(SkData::MakeWithCopy(data.data(), data.size()));
+  // Chromium's Skia build compiles the codecs but registers no decoders
+  // (SK_DISABLE_LEGACY_INIT_DECODERS) and startup only registers PNG, so
+  // SkCodec::MakeFromData with the global list decodes PNG and nothing else.
+  // Name the decoders here instead of mutating that list from a pool thread,
+  // which would race with any concurrent decode.
+  constexpr SkCodecs::Decoder kDecoders[] = {
+      SkPngRustDecoder::Decoder(),
+      SkJpegDecoder::Decoder(),
+      SkWebpDecoder::Decoder(),
+  };
+  std::unique_ptr<SkCodec> codec = SkCodec::MakeFromData(
+      SkData::MakeWithCopy(data.data(), data.size()), kDecoders);
   if (!codec) {
     return gfx::ImageSkia();
   }
