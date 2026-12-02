@@ -11,6 +11,11 @@
 #import <Cocoa/Cocoa.h>
 #endif
 
+namespace gfx {
+class Canvas;
+class RectF;
+}  // namespace gfx
+
 namespace views {
 class Widget;
 }  // namespace views
@@ -59,6 +64,13 @@ enum class GlassMaterial {
 // True when macOS "Reduce transparency" is enabled.
 bool ShouldReduceTransparency();
 
+// Paints the canonical myArc dark frosted-glass surface (ambient blue/violet
+// glow, top sheen, and 1px specular hairline rim, or solid dark fill when
+// Reduce Transparency is on) matching MyarcSparkleUserDriver.
+void PaintDarkGlassSurface(gfx::Canvas* canvas,
+                           const gfx::RectF& bounds,
+                           float corner_radius);
+
 // Installs or updates an NSVisualEffectView behind `widget`'s compositor view
 // with behind-window blending, a rounded mask matching `corner_radius` (0 for
 // unmasked), and Dark/Light appearance. Removes any installed backdrop and
@@ -106,6 +118,10 @@ NSVisualEffectView* ApplyNSWindowGlass(NSWindow* window,
 inline bool ShouldReduceTransparency() {
   return true;
 }
+
+void PaintDarkGlassSurface(gfx::Canvas* canvas,
+                           const gfx::RectF& bounds,
+                           float corner_radius);
 
 inline bool ApplyWidgetGlass(views::Widget& widget,
                              GlassMaterial material,

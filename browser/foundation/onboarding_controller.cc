@@ -23,10 +23,10 @@
 #include "components/prefs/pref_service.h"
 #include "myarc/arc_import.h"
 #include "myarc/browser_workspace_adapter.h"
-#include "myarc/default_browser_toast.h"
 #include "myarc/onboarding_prefs.h"
 #include "myarc/sidebar_tint.h"
 #include "myarc/test_buildflags.h"
+#include "myarc/toast.h"
 #include "myarc/workspace_service.h"
 #include "ui/color/color_id.h"
 #include "ui/color/color_provider.h"
@@ -719,15 +719,18 @@ void OnboardingController::OnDefaultState(bool is_default) {
   if (is_default || !host_ || !host_->GetWidget()) {
     return;
   }
-  if (!default_toast_) {
-    default_toast_ = std::make_unique<DefaultBrowserToast>(
-        host_->GetWidget(), base::BindOnce([] {
-          // Chromium's own request, as Settings > General makes it.
-          base::MakeRefCounted<shell_integration::DefaultBrowserWorker>()
-              ->StartSetAsDefault(base::DoNothing());
-        }));
-  }
-  default_toast_->Show();
+  ToastSpec spec;
+  spec.id = "default_browser";
+  spec.title = u"Make myArc your default browser?";
+  spec.primary_label = u"Make Default";
+  spec.on_primary = base::BindOnce([] {
+    // Chromium's own request, as Settings > General makes it.
+    base::MakeRefCounted<shell_integration::DefaultBrowserWorker>()
+        ->StartSetAsDefault(base::DoNothing());
+  });
+  spec.show_close = true;
+  spec.duration = base::Seconds(15);
+  ShowToast(host_->GetWidget(), std::move(spec));
 }
 
 void OnboardingController::PressForTest() {

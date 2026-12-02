@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 7b568f6de760af21d6e9d2aa44415a7cef617c51..4517a44b5e80b18d2eefa2d0bf78b0efb46d6a85 100644
+index 7b568f6de760af21d6e9d2aa44415a7cef617c51..d2e754e49ca51af41750be7646b72c3cabe532d9 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -10,7 +10,9 @@
@@ -188,7 +188,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..4517a44b5e80b18d2eefa2d0bf78b0ef
 +#include "myarc/content_card.h"
 +#include "myarc/feeds_service.h"
 +#include "myarc/control_host.h"
-+#include "myarc/copied_url_toast.h"
++#include "myarc/toast.h"
 +#include "myarc/glass_mac.h"
 +#include "myarc/icons.h"
 +#include "myarc/library_logic.h"
@@ -290,7 +290,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..4517a44b5e80b18d2eefa2d0bf78b0ef
  
  #if BUILDFLAG(IS_CHROMEOS)
  #include "ash/constants/ash_switches.h"
-@@ -659,4613 +771,11409 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
+@@ -659,4613 +771,11405 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
    return dst->HitTestPoint(*point);
  }
  
@@ -10216,18 +10216,14 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..4517a44b5e80b18d2eefa2d0bf78b0ef
 +      !GetWidget()) {
 +    return false;
 +  }
-+  if (!myarc_copied_url_toast_) {
-+    myarc_copied_url_toast_ =
-+        std::make_unique<myarc::CopiedUrlToast>(GetWidget());
-+  }
 +  // Copy URL just wrote the selected rows' URLs, one per line, if any.
 +  const std::u16string selected = GetMyarcSelectedUrls();
 +  const int links =
 +      selected.empty()
 +          ? 1
 +          : static_cast<int>(std::ranges::count(selected, u'\n')) + 1;
-+  myarc_copied_url_toast_->Show(HasMyarcTestSwitch(kMyarcCaptureCopyUrl),
-+                                links);
++  myarc::ShowCopiedUrlToast(GetWidget(),
++                            HasMyarcTestSwitch(kMyarcCaptureCopyUrl), links);
 +  return true;
  }
 -#endif  // IS_MAC
@@ -15334,7 +15330,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..4517a44b5e80b18d2eefa2d0bf78b0ef
  
  bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
  #if BUILDFLAG(IS_MAC)
-@@ -5342,7 +12250,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
+@@ -5342,7 +12246,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
      // GetActiveWebContents can return null for example under Purify when
      // the animations are running slowly and this function is called on a timer
      // through LoadingAnimationCallback.
@@ -15344,7 +15340,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..4517a44b5e80b18d2eefa2d0bf78b0ef
    }
  }
  
-@@ -5471,6 +12380,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
+@@ -5471,6 +12376,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
  
  void BrowserView::UpdateUIForContents(WebContents* contents,
                                        bool should_layout_immediately) {
@@ -15355,7 +15351,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..4517a44b5e80b18d2eefa2d0bf78b0ef
    TRACE_EVENT0("ui", "BrowserView::UpdateUIForContents");
    bool needs_layout = MaybeShowBookmarkBar(contents);
  
-@@ -5706,6 +12619,26 @@ void BrowserView::LoadAccelerators() {
+@@ -5706,6 +12615,26 @@ void BrowserView::LoadAccelerators() {
    }
  
  #if BUILDFLAG(IS_MAC)

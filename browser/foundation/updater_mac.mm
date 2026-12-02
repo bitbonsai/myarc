@@ -10,12 +10,17 @@
 #include "base/apple/bundle_locations.h"
 #include "base/apple/foundation_util.h"
 #include "base/command_line.h"
+#include "base/functional/bind.h"
 #include "base/logging.h"
 #include "base/strings/sys_string_conversions.h"
+#include "base/time/time.h"
 #include "myarc/glass_mac.h"
 #include "myarc/release_buildflags.h"
 #include "myarc/test_buildflags.h"
+#include "myarc/toast.h"
 #include "myarc/welcome_mark.h"
+#include "ui/gfx/native_ui_types.h"
+#include "ui/views/widget/widget.h"
 
 // Sparkle.framework is embedded by tools/package_release.sh, not by the build,
 // so it is loaded at runtime and only these parts of its API are declared.
@@ -128,6 +133,28 @@ NSString* UpToDateSubtitle() {
   }
   return [NSString
       stringWithFormat:@"myArc %@ is the newest version available.", version];
+}
+
+constexpr char kUpdateReadyToastId[] = "update_ready";
+
+views::Widget* FrontmostBrowserWidget() {
+  auto widget_for = [](NSWindow* win) -> views::Widget* {
+    if (!win || !win.visible || !(win.styleMask & NSWindowStyleMaskTitled)) {
+      return nullptr;
+    }
+    views::Widget* widget =
+        views::Widget::GetWidgetForNativeWindow(gfx::NativeWindow(win));
+    return (widget && widget->IsVisible()) ? widget : nullptr;
+  };
+  if (views::Widget* main_widget = widget_for(NSApp.mainWindow)) {
+    return main_widget;
+  }
+  for (NSWindow* win in NSApp.orderedWindows) {
+    if (views::Widget* widget = widget_for(win)) {
+      return widget;
+    }
+  }
+  return nullptr;
 }
 
 NSString* FormatUpdateVersion(id<MyarcSparkleAppcastItem> item) {
@@ -1092,9 +1119,46 @@ typedef NS_ENUM(NSInteger, MyarcUpdaterButtonStyle) {
   reply(response);
 }
 
+- (void)replyChoice:(MyarcSparkleUpdateChoice)choice {
+  auto reply = _choiceReply;
+  [self clearCallbacks];
+  if (reply) {
+    reply(choice);
+  }
+}
+
+- (BOOL)presentReadyToastWithVersion:(NSString*)version {
+  views::Widget* parent = myarc::FrontmostBrowserWidget();
+  if (!parent) {
+    return NO;
+  }
+  myarc::ToastSpec spec;
+  spec.id = myarc::kUpdateReadyToastId;
+  spec.title = u"Update Ready";
+  if (version.length) {
+    spec.subtitle = base::SysNSStringToUTF16(version);
+  }
+  spec.secondary_label = u"Later";
+  spec.primary_label = u"Relaunch";
+  spec.duration = base::TimeDelta::Max();
+  __weak MyarcSparkleUserDriver* weakSelf = self;
+  spec.on_primary = base::BindOnce(^{
+    [weakSelf replyChoice:MyarcSparkleUpdateChoiceInstall];
+  });
+  spec.on_secondary = base::BindOnce(^{
+    [weakSelf replyChoice:MyarcSparkleUpdateChoiceDismiss];
+  });
+  spec.on_dismiss = base::BindOnce(^{
+    [weakSelf replyChoice:MyarcSparkleUpdateChoiceDismiss];
+  });
+  myarc::ShowToast(parent, std::move(spec));
+  return YES;
+}
+
 - (void)showUserInitiatedUpdateCheckWithCancellation:
     (void (^)(void))cancellation {
   [self clearCallbacks];
+  myarc::DismissToastById(myarc::kUpdateReadyToastId);
   _cancellation = [cancellation copy];
   _expectedBytes = 0;
   _receivedBytes = 0;
@@ -1145,6 +1209,11 @@ typedef NS_ENUM(NSInteger, MyarcUpdaterButtonStyle) {
   _releaseNotesSummary = myarc::SanitizeReleaseNotes(appcastItem.itemDescription);
 
   const BOOL ready = (stage == MyarcSparkleUpdateStageInstalling);
+  if (!userInitiated && ready && !_infoOnlyUpdate &&
+      [self presentReadyToastWithVersion:_pendingVersionLabel]) {
+    return;
+  }
+
   NSString* title =
       ready ? @"Update Ready to Install"
             : [NSString stringWithFormat:@"%@ is available",
@@ -1334,6 +1403,10 @@ typedef NS_ENUM(NSInteger, MyarcUpdaterButtonStyle) {
   }
   [self clearCallbacks];
   _choiceReply = [reply copy];
+  if ((!_window || !_window.visible) &&
+      [self presentReadyToastWithVersion:_pendingVersionLabel]) {
+    return;
+  }
   NSString* version = _pendingVersionLabel.length ? _pendingVersionLabel
                                                   : @"The new version of myArc";
   [self configureTitle:@"Ready to Install"
@@ -1377,6 +1450,8 @@ typedef NS_ENUM(NSInteger, MyarcUpdaterButtonStyle) {
 
 - (void)showUpdateInstalledAndRelaunched:(BOOL)relaunched
                          acknowledgement:(void (^)(void))acknowledgement {
+  [self clearCallbacks];
+  myarc::DismissToastById(myarc::kUpdateReadyToastId);
   [self closeWindowSilently];
   if (acknowledgement) {
     acknowledgement();
@@ -1384,6 +1459,8 @@ typedef NS_ENUM(NSInteger, MyarcUpdaterButtonStyle) {
 }
 
 - (void)dismissUpdateInstallation {
+  [self clearCallbacks];
+  myarc::DismissToastById(myarc::kUpdateReadyToastId);
   [self closeWindowSilently];
 }
 
