@@ -1,6 +1,6 @@
 # Behavioral parity register
 
-Updated: 2026-10-24. **Production implementation remains unstarted.** UX-01 has a synthetic web study, separate from native acceptance. This is a scope/evidence register, not a claim of product completeness. Each implementation needs commands, behavioral checks, and end-to-end evidence. Screenshots alone cannot prove behavior.
+Updated: 2026-12-02. myArc is in macOS Apple silicon beta (`v2026.11.30.5`). All required alpha items in [ALPHA.md](ALPHA.md) are closed; measured release gates live in [SCORECARD.md](SCORECARD.md) and open blockers in [GAPS.md](GAPS.md). This is a scope and evidence register, not a claim of full Arc parity. Each implementation needs commands, behavioral checks, and end-to-end evidence. Screenshots alone cannot prove behavior.
 
 Legend: `DOC` = public documentation/index evidence; `BRIEF` = project requirement; `UNKNOWN` = needs source/sample/observation. Historical docs may be stale; see [research](RESEARCH.md).
 
@@ -17,7 +17,7 @@ Legend: `DOC` = public documentation/index evidence; `BRIEF` = project requireme
 | PRV-01 | Ad and tracker blocking enabled by default | P0 | BRIEF; R18 documents Arc bundling uBlock Origin, not current-build behavior | Fresh-Profile first-load blocking, synthetic blocked/allowed requests, a per-site off switch and restore, and a second Profile pass `tools/check_blocker.sh` with bundled uBlock Origin Lite; filter updates, update failures, an exception list and site recovery remain open |
 | CORE-01 | Permissions, downloads, history, private browsing, DevTools | P0 | Inherit platform; integration UNKNOWN | Native integration smoke tests and private-data non-persistence |
 | REL-01 | Crash recovery, versioned export, secure updates | P0 | BRIEF; project release standard | Fault injection and signed-update rehearsal |
-| AUTO-01 | CLI and MCP for scoped tab/Space and real-page control | P0 | BRIEF; [control contract](CONTROL-PROTOCOL.md) | Both-interface journey and external client evidence; grants, stale references, cancellation, Stop control; not implemented |
+| AUTO-01 | CLI and MCP for scoped tab/Space and real-page control | P0 | BRIEF; [control contract](CONTROL-PROTOCOL.md); CLI + MCP + Claude Code journey passed on `2026.11.22.2`, dedicated Agent Profile and `hover`/`dblclick`/`focus`/`scroll_into_view` shipped in `v2026.11.30.1` | Broader third-party MCP client matrix and remaining workspace/session commands |
 | FIND-01 | Find in page floats at the page's top right as one pill, never over the sidebar | P1 | Private Arc screenshot: a dark pill about 370 pt wide, 12 pt from the page's top and right edges, with a magnifier, "Find in page…" and a close button | Native placement next to the sidebar, with it hidden and in Split View, in light and dark |
 | VIEW-01 | Peek and two-pane Split View | P1; Split View required for [alpha](ALPHA.md) | DOC: Split View index; details UNKNOWN | Navigation/focus, reopen, drag, dismiss, persistence |
 | BST-01 | Appearance/CSS/hiding Boosts | P1 | DOC: Boosts index; BRIEF | Scope, reversibility, SPA/iframe rules, unsafe input checks |
@@ -35,12 +35,12 @@ Arc's help pages on the command bar and shortcuts returned 403 on 2026-11-20 and
 | Privacy Policy | Wired: opens myarc.dev's your-data page |
 | Search Settings | Wired: opens Settings, without focusing a search field |
 | Switch to Dark Mode / Switch to Light Mode | Wired: the row offers the other appearance and sets the browser's color scheme |
-| Add Top Split, Add Left Split, Add Right Split, Add Bottom Split | Partial: the bar offers all four beside Add Split View, and the browser doesn't place the new pane yet |
+| Add Top Split, Add Left Split, Add Right Split, Add Bottom Split | Wired: shipped in `v2026.11.30.1` beside Add Split View (directional splits restore side by side after a restart) |
 | Add Extension… | Partial: myArc offers Manage Extensions… |
 | New Folder… | Wired: adds a folder to the current Space and opens its rename field |
-| Check for Updates… | Not wired: in the app menu of nightlies only |
+| Check for Updates… | Not wired: in the app menu of release builds only |
 | New Repl, Export Arc Notes, Share Arc | Skipped: Arc-only |
-| View Boosts… | Skipped: Boosts aren't built |
+| View Boosts… | Partial: CSS Boosts shipped in `v2026.11.25.2` (Library -> Boosts, View -> New Boost, Site Control Center) |
 | View Easels… | Skipped: Easels are out of scope |
 
 myArc's list also has the window actions it already offered, such as Pin Tab and Switch to a Space, and browser commands under Arc-style names: Select Next Space, Select Previous Space, Duplicate Current Tab, Reopen Last Closed Tab, Reload Page, Go Back and Go Forward in History, Find…, Print…, Save Page As…, Zoom In, Zoom Out, Zoom to Actual Size, Developer Tools, Toggle Sidebar, Enter Full Screen, New Window, New Private Window, New Little Arc, Minimize Window, Close Window, View History, Downloads, Manage Extensions… and Quit myArc. A command the window has disabled, such as Go Back with no history, isn't listed.
@@ -49,4 +49,4 @@ myArc's list also has the window actions it already offered, such as Pin Tab and
 
 For each feature, track these independently: specified, implemented, exercised by automated checks, verified in an end-to-end journey, and observed in daily use. Report breadth and reliability separately. An implemented button does not establish workflow parity.
 
-Do not publish a weighted overall score until the denominator, weights, evidence links, supported platforms, and unsupported behavior are documented. Initially report counts of verified journeys and open blockers. The current state is **zero demonstrated browser journeys**, not an invented percentage.
+Do not publish a weighted overall score until the denominator, weights, evidence links, supported platforms, and unsupported behavior are documented. Report counts of verified journeys and open blockers from [SCORECARD.md](SCORECARD.md) and [GAPS.md](GAPS.md), not an invented percentage.

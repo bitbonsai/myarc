@@ -22,7 +22,6 @@ class Profile;
 namespace myarc {
 
 struct ArcImportOutcome;
-class DefaultBrowserToast;
 class RevealFrames;
 
 // The welcome in one browser window, owned by BrowserView next to the
@@ -163,7 +162,6 @@ class OnboardingController final : public views::ViewObserver {
   // The quick start page opened: the toast offers to make myArc the default
   // once the welcome has gone.
   bool offer_default_ = false;
-  std::unique_ptr<DefaultBrowserToast> default_toast_;
   [[maybe_unused]] bool test_event_scheduled_ = false;
   [[maybe_unused]] bool test_show_delayed_ = false;
   base::ScopedObservation<views::View, views::ViewObserver> area_observation_{

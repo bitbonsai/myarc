@@ -50,11 +50,6 @@ constexpr int kButtonPad = 16;
 constexpr int kAnchorGap = 10;
 constexpr int kWindowMargin = 14;
 constexpr int kTopMargin = 19;
-constexpr SkColor kFill = SkColorSetRGB(0x25, 0x25, 0x26);
-constexpr SkColor kGlassFill = dialog::kDarkGlassTint;
-constexpr SkColor kStroke = SkColorSetRGB(0x3A, 0x3A, 0x3B);
-constexpr SkColor kRim =
-    SkColorSetA(SK_ColorWHITE, static_cast<U8CPU>(dialog::kDarkRimAlpha * 255));
 constexpr SkColor kTitle = SkColorSetRGB(0xF5, 0xF5, 0xF7);
 constexpr SkColor kBody = SkColorSetRGB(0xD0, 0xD0, 0xD4);
 constexpr SkColor kBlueButton = SkColorSetRGB(0x0A, 0x84, 0xFF);
@@ -206,18 +201,7 @@ class PromptView : public views::BoxLayoutView {
   }
 
   void OnPaint(gfx::Canvas* canvas) override {
-    const bool glass = !ShouldReduceTransparency();
-    cc::PaintFlags flags;
-    flags.setAntiAlias(true);
-    flags.setColor(glass ? kGlassFill : kFill);
-    const gfx::RectF bounds(GetLocalBounds());
-    canvas->DrawRoundRect(bounds, kRadius, flags);
-    flags.setStyle(cc::PaintFlags::kStroke_Style);
-    flags.setStrokeWidth(1);
-    flags.setColor(glass ? kRim : kStroke);
-    gfx::RectF stroke = bounds;
-    stroke.Inset(0.5f);
-    canvas->DrawRoundRect(stroke, kRadius - 0.5f, flags);
+    PaintDarkGlassSurface(canvas, gfx::RectF(GetLocalBounds()), kRadius);
   }
 
  private:

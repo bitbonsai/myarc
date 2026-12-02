@@ -71,7 +71,7 @@ index 8615eb60acaf1a7a9a23a08b505577c8eefb700b..f614ed19df46bbf8eefcfdc9ddc508bd
  FullscreenToolbarStyle GetUserPreferredToolbarStyle(bool always_show) {
    // In Kiosk mode, we don't show top Chrome UI.
    if (base::CommandLine::ForCurrentProcess()->HasSwitch(switches::kKioskMode)) {
-@@ -469,6 +516,11 @@ FullscreenToolbarStyle GetUserPreferredToolbarStyle(bool always_show) {
+@@ -469,6 +516,11 @@ BrowserFrameViewMac::BoundsAndMargins
  BrowserFrameViewMac::GetCaptionButtonBounds() const {
    BoundsAndMargins result;
  
@@ -83,7 +83,7 @@ index 8615eb60acaf1a7a9a23a08b505577c8eefb700b..f614ed19df46bbf8eefcfdc9ddc508bd
    // In popups, the titlebar is system-drawn and the caption buttons aren't part
    // of the client area.
    if (GetBrowserView()->browser()->GetType() ==
-@@ -527,6 +579,20 @@ FullscreenToolbarStyle GetUserPreferredToolbarStyle(bool always_show) {
+@@ -527,6 +579,20 @@ void BrowserFrameViewMac::OnPaint(gfx::Canvas* canvas) {
  }
  
  void BrowserFrameViewMac::Layout(PassKey) {

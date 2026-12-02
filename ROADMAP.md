@@ -1,10 +1,10 @@
 # Roadmap
 
-Updated: 2026-10-24. Stage: M0 feasibility. Synthetic onboarding runs locally. Chromium builds and passes a Rust/native bridge experiment on two revisions. Extension lifecycle, export evidence and maintenance acceptance remain open; the complete browser is unimplemented.
+Updated: 2026-12-02. Stage: M3 macOS beta (`v2026.11.30.5`). All **Required for alpha** gates in [ALPHA.md](docs/ALPHA.md) are closed, a pre-beta security audit ran before `v2026.11.30.1`, and signed, notarized macOS Apple silicon beta builds (macOS 15+) ship with Sparkle updates and Homebrew. Linux build feasibility is underway; accessibility review, onboarding reveal frame trace, upstream memory baseline and power-loss durability remain open for M4.
 
 ## Delivery strategy
 
-Current implementation priority, 2026-10-25: [MA-007.a native visual parity](.plans/EXECUTION.md#ma-007a-native-visual-parity-first-state), beginning with the empty/new-tab window. Export work and expanded foundation testing follow this visible slice. Existing safety and distribution release gates remain open.
+Current implementation priority: close M3/M4 beta gates in [GAPS.md](docs/GAPS.md) and [INDEX.md](.plans/INDEX.md), continue Linux feasibility, and finish remaining Arc parity items. Safety, privacy and distribution release gates stay in force.
 
 Run two coordinated tracks: **preserve people's setups** and **build a dependable browser**. An export/conversion tool can be useful before the browser is ready; it must never be marketed as a browser replacement. Animated onboarding is in the launch scope, with its design explored immediately and its final quality validated in the real browser.
 
