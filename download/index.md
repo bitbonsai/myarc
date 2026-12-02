@@ -71,9 +71,9 @@ Copy
 - **Crashes.** Pins, folders and Spaces survive a force quit. Recent tabs can still be lost.
 - **Early guarantees.** Saved-password and credential checks are not verified yet.
 
-- [Feedback and chat](https://myarc.slirc.app)
+- [Feedback and chat](https://app.slirc.org/g/myarc)
 
-  Join myarc.slirc.app to share what works or feels rough.
+  Read #general on Slirc without an account, and sign in when you want to post.
 - [Report a problem](https://github.com/bitbonsai/myarc/issues)
 
   Include your myArc and OS versions, and leave out private pages.

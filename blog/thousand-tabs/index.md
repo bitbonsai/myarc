@@ -62,6 +62,6 @@ We also tested macOS's Reduce Motion setting. I forgot I'd left it on, and when 
 
 I started this round wanting to put myArc through a real test and see what broke. Nothing major did, and that was enough. **I'm making myArc my default browser**. Current Chromium with ungoogled-chromium and extra privacy patches, plus Arc's way of organizing tabs, is what I've been trying to get back to from the start.
 
-I also spun up [myarc.slirc.app](https://myarc.slirc.app) so there's a place to share feedback and talk through what comes next. If you're trying the alpha, come say hi and tell me what works or what still feels rough.
+I also spun up a [myArc chat on Slirc](https://app.slirc.org/g/myarc) so there's a place to share feedback and talk through what comes next. If you're trying the alpha, come say hi and tell me what works or what still feels rough.
 
 Already using it? Open myArc → Check for Updates… to get `2026.11.23.1`. Fresh installs are on the [download page](https://myarc.dev/download/).

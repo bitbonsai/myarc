@@ -58,9 +58,9 @@ An open-source browser bringing back Arc, with no account required and optional 
 - [CLI and MCP control](https://myarc.dev/docs/cli-and-mcp/)
 
   How the terminal and AI agents drive the browser, and what you let them do.
-- [Feedback and chat](https://myarc.slirc.app)
+- [Feedback and chat](https://app.slirc.org/g/myarc)
 
-  Share what works or feels rough at myarc.slirc.app.
+  Read #general on Slirc without an account, and sign in when you want to post.
 - [Contributing](https://github.com/bitbonsai/myarc/blob/main/CONTRIBUTING.md)
 
   How to help without drifting from the product.
@@ -230,9 +230,9 @@ Copy
 - **Crashes.** Pins, folders and Spaces survive a force quit. Recent tabs can still be lost.
 - **Early guarantees.** Saved-password and credential checks are not verified yet.
 
-- [Feedback and chat](https://myarc.slirc.app)
+- [Feedback and chat](https://app.slirc.org/g/myarc)
 
-  Join myarc.slirc.app to share what works or feels rough.
+  Read #general on Slirc without an account, and sign in when you want to post.
 - [Report a problem](https://github.com/bitbonsai/myarc/issues)
 
   Include your myArc and OS versions, and leave out private pages.
@@ -1487,7 +1487,7 @@ We also tested macOS's Reduce Motion setting. I forgot I'd left it on, and when 
 
 I started this round wanting to put myArc through a real test and see what broke. Nothing major did, and that was enough. **I'm making myArc my default browser**. Current Chromium with ungoogled-chromium and extra privacy patches, plus Arc's way of organizing tabs, is what I've been trying to get back to from the start.
 
-I also spun up [myarc.slirc.app](https://myarc.slirc.app) so there's a place to share feedback and talk through what comes next. If you're trying the alpha, come say hi and tell me what works or what still feels rough.
+I also spun up a [myArc chat on Slirc](https://app.slirc.org/g/myarc) so there's a place to share feedback and talk through what comes next. If you're trying the alpha, come say hi and tell me what works or what still feels rough.
 
 Already using it? Open myArc → Check for Updates… to get `2026.11.23.1`. Fresh installs are on the [download page](https://myarc.dev/download/).
 

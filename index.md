@@ -56,9 +56,9 @@ An open-source browser bringing back Arc, with no account required and optional 
 - [CLI and MCP control](https://myarc.dev/docs/cli-and-mcp/)
 
   How the terminal and AI agents drive the browser, and what you let them do.
-- [Feedback and chat](https://myarc.slirc.app)
+- [Feedback and chat](https://app.slirc.org/g/myarc)
 
-  Share what works or feels rough at myarc.slirc.app.
+  Read #general on Slirc without an account, and sign in when you want to post.
 - [Contributing](https://github.com/bitbonsai/myarc/blob/main/CONTRIBUTING.md)
 
   How to help without drifting from the product.
