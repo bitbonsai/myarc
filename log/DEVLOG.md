@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-02: Every myArc menu uses the native macOS menu
+
+- The split pane header's menu, the Boost editor's title menu, Little Arc's Space picker and Settings' pop-ups ran without `CONTEXT_MENU`, so Chromium drew flat, opaque menus. On macOS only `CONTEXT_MENU` gets `MenuRunnerImplCocoa`, the native, translucent menu Arc and the sidebar use.
+- The native menu opens at the center of the rect it gets, about 6 DIP right of and 8 DIP above it. Each menu, the Library card's too, now gets a point that far from its button's bottom-left corner, so it opens just under the button.
+- Release `chrome` builds. Not captured: each menu needs a click.
+
 ## 2026-12-02: Library card menu matches the Space menu and goes native
 
 - The Library card's "…" menu adds New Folder (shows the Space, closes the Library, then makes the folder) and Export "<Space>" into Folder, as Arc's Manage Spaces menu has. Its Delete Space follows the sidebar: a Profile's last Space can go while another Profile has a Space (`LibraryView::SetSpaces` now takes `other_profile_spaces`).

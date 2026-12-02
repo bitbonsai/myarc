@@ -70,6 +70,8 @@
 #include "ui/gfx/font_list.h"
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/rect.h"
+#include "ui/gfx/geometry/size.h"
+#include "ui/gfx/geometry/vector2d.h"
 #include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/controls/button/button.h"
 #include "ui/views/controls/image_view.h"
@@ -1274,10 +1276,17 @@ void LittleArcHeader::ShowSpacePickerWithSource(
   if (picker_targets_.empty()) {
     return;
   }
-  picker_runner_ = std::make_unique<views::MenuRunner>(picker_model_.get(),
-                                                       /*run_types=*/0);
-  picker_runner_->RunMenuAt(GetWidget(), nullptr, open_in_->GetBoundsInScreen(),
-                            views::MenuAnchorPosition::kTopRight, source_type);
+  // CONTEXT_MENU gets the native, translucent macOS menu, as in Arc. macOS
+  // opens it about 6 DIP right of and 8 DIP above the point it gets, so the
+  // point sits that far from the button's bottom-left corner.
+  picker_runner_ = std::make_unique<views::MenuRunner>(
+      picker_model_.get(), views::MenuRunner::CONTEXT_MENU);
+  picker_runner_->RunMenuAt(
+      GetWidget(), nullptr,
+      gfx::Rect(open_in_->GetBoundsInScreen().bottom_left() +
+                    gfx::Vector2d(-6, 10),
+                gfx::Size()),
+      views::MenuAnchorPosition::kTopLeft, source_type);
 }
 
 void LittleArcHeader::PickSpaceForTesting(size_t index) {

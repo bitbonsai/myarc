@@ -53,6 +53,7 @@
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/size.h"
 #include "ui/gfx/geometry/transform.h"
+#include "ui/gfx/geometry/vector2d.h"
 #include "ui/gfx/skia_paint_util.h"
 #include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/animation/ink_drop.h"
@@ -2453,10 +2454,16 @@ void LibraryView::ShowSpaceMenu(uint64_t space,
   menu_model_->SetEnabledAt(menu_model_->GetItemCount() - 1,
                             spaces_.size() > 1 || other_profile_spaces_);
   // CONTEXT_MENU gets the native, translucent menu on macOS, as in Arc.
+  // macOS opens it about 6 DIP right of and 8 DIP above the point it gets,
+  // so the point sits that far from the button's bottom-left corner.
   menu_runner_ = std::make_unique<views::MenuRunner>(
       menu_model_.get(), views::MenuRunner::CONTEXT_MENU);
-  menu_runner_->RunMenuAt(GetWidget(), nullptr, anchor->GetBoundsInScreen(),
-                          views::MenuAnchorPosition::kTopRight, source_type);
+  menu_runner_->RunMenuAt(
+      GetWidget(), nullptr,
+      gfx::Rect(anchor->GetBoundsInScreen().bottom_left() +
+                    gfx::Vector2d(-6, 10),
+                gfx::Size()),
+      views::MenuAnchorPosition::kTopLeft, source_type);
 }
 
 void LibraryView::ShowContextMenuForViewImpl(

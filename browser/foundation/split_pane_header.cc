@@ -46,7 +46,10 @@
 #include "ui/gfx/color_utils.h"
 #include "ui/gfx/font_list.h"
 #include "ui/gfx/geometry/insets.h"
+#include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/rounded_corners_f.h"
+#include "ui/gfx/geometry/size.h"
+#include "ui/gfx/geometry/vector2d.h"
 #include "ui/gfx/image/image_skia.h"
 #include "ui/gfx/paint_vector_icon.h"
 #include "ui/gfx/text_elider.h"
@@ -627,13 +630,20 @@ void SplitPaneHeader::ShowSplitMenu() {
       icon(stacked ? kPeekSplitIcon : kSplitRowsIcon));
   split_menu_open_ = true;
   SchedulePaint();
+  // CONTEXT_MENU gets the native, translucent macOS menu, as in Arc. macOS
+  // opens it about 6 DIP right of and 8 DIP above the point it gets, so the
+  // point sits that far from the button's bottom-left corner.
   menu_runner_ = std::make_unique<views::MenuRunner>(
-      menu_model_.get(), views::MenuRunner::HAS_MNEMONICS,
+      menu_model_.get(),
+      views::MenuRunner::CONTEXT_MENU | views::MenuRunner::HAS_MNEMONICS,
       base::BindRepeating(&SplitPaneHeader::OnSplitMenuClosed,
                           base::Unretained(this)));
   menu_runner_->RunMenuAt(
-      GetWidget(), nullptr, split_menu_->GetAnchorBoundsInScreen(),
-      views::MenuAnchorPosition::kTopRight, ui::mojom::MenuSourceType::kMouse);
+      GetWidget(), nullptr,
+      gfx::Rect(split_menu_->GetAnchorBoundsInScreen().bottom_left() +
+                    gfx::Vector2d(-6, 10),
+                gfx::Size()),
+      views::MenuAnchorPosition::kTopLeft, ui::mojom::MenuSourceType::kMouse);
 }
 
 void SplitPaneHeader::OnSplitMenuClosed() {
