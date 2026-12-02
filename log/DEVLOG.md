@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-02: Launches never open the Agent Profile
+
+- `myarc-dev` opened in the Agent Profile, because Chromium's `profile.last_used` follows the last active window, and the agent's window had been last. `ProfileManager` no longer records the Agent Profile as last used, as it already skips ephemeral Profiles, and `GetLastUsedProfileBaseName` ignores a stored one and falls back to `Default`.
+- Matches the folder name by literal, as `profile_list_desktop.cc` does, so `chrome/browser/profiles` needs no myarc dependency.
+- Release `chrome` builds. A background capture seeded with `last_used: "Agent Profile"` opened Default's Everyday and made no Agent Profile folder. Seeds listing two Profiles bring up Chromium's Profile picker over other apps; keep capture seeds to one Profile or pass `--profile-directory`.
+
 ## 2026-12-02: Every myArc menu uses the native macOS menu
 
 - The split pane header's menu, the Boost editor's title menu, Little Arc's Space picker and Settings' pop-ups ran without `CONTEXT_MENU`, so Chromium drew flat, opaque menus. On macOS only `CONTEXT_MENU` gets `MenuRunnerImplCocoa`, the native, translucent menu Arc and the sidebar use.
