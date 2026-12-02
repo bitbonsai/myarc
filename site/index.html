@@ -540,7 +540,7 @@
     // myArc ribbon, drawn in WebGL2 with no dependencies.
     // mountRibbon(canvas) returns { sheen, play, destroy }, or null when WebGL2 is missing.
     const mountRibbon = (canvas) => {
-      const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true })
+      const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true, depth: true, stencil: false, powerPreference: 'low-power' })
       if (!gl) return null
 
       const still = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -557,7 +557,7 @@
       // Sweeps an ellipse (half-sizes a across, b along "up") down a path. Open paths get round caps.
       // Optional: per-point scale [across, along], and "face", an axis the wide side turns toward like a flat stroke.
       const tube = (pts, up, a, b, closed, scale, face) => {
-        const SEG = 36, CAP = 10, n = pts.length, rings = []
+        const SEG = 24, CAP = 8, n = pts.length, rings = []
         const frame = (i) => {
           const p0 = pts[closed ? (i - 1 + n) % n : Math.max(i - 1, 0)]
           const p1 = pts[closed ? (i + 1) % n : Math.min(i + 1, n - 1)]
@@ -601,12 +601,12 @@
         const LEAN = 0.43, R = 0.36, cy = 0.46, pts = []
         const tx = -R * Math.cos(LEAN), ty = cy + R * Math.sin(LEAN)
         const foot = [tx - (ty + 0.82) * Math.tan(LEAN), -0.82, 0]
-        for (let i = 0; i < 48; i++) pts.push(mad(foot, sub([tx, ty, 0], foot), i / 48))
-        for (let i = 0; i <= 28; i++) {
-          const al = Math.PI - LEAN - (i / 28) * (Math.PI - 2 * LEAN)
+        for (let i = 0; i < 32; i++) pts.push(mad(foot, sub([tx, ty, 0], foot), i / 32))
+        for (let i = 0; i <= 20; i++) {
+          const al = Math.PI - LEAN - (i / 20) * (Math.PI - 2 * LEAN)
           pts.push([R * Math.cos(al), cy + R * Math.sin(al), 0])
         }
-        for (let i = 1; i <= 48; i++) pts.push(mad([-tx, ty, 0], sub([-foot[0], -0.82, 0], [-tx, ty, 0]), i / 48))
+        for (let i = 1; i <= 32; i++) pts.push(mad([-tx, ty, 0], sub([-foot[0], -0.82, 0], [-tx, ty, 0]), i / 32))
         return pts
       }
 
@@ -616,8 +616,8 @@
       const tilt = (p) => [p[0], p[1] * Math.cos(TILT) - p[2] * Math.sin(TILT) - 0.14, p[1] * Math.sin(TILT) + p[2] * Math.cos(TILT)]
       const loopPath = () => {
         const pts = [], scale = []
-        for (let i = 0; i < 200; i++) {
-          const th = -Math.PI * 0.735 + (i / 200) * Math.PI * 2 // starts behind the left leg, so the seam and the growing tip stay hidden
+        for (let i = 0; i < 128; i++) {
+          const th = -Math.PI * 0.735 + (i / 128) * Math.PI * 2 // starts behind the left leg, so the seam and the growing tip stay hidden
           const right = 0.5 + 0.5 * Math.cos(th), left = 1 - right // 1 at that turn, 0 at the other
           const d = Math.atan2(Math.sin(th - Math.PI), Math.cos(th - Math.PI)) // angle from the left turn
           pts.push(tilt([
@@ -705,7 +705,10 @@
         return p
       }
       const prog = program(VS, FS)
-      const U = (p, name) => gl.getUniformLocation(p, name)
+      const loc = Object.fromEntries(
+        ['uRot', 'uScale', 'uAsp', 'uShift', 'uStretch', 'uSheen', 'uTime', 'uPal', 'uUseU', 'uAlpha', 'uGrow', 'uLocal', 'uSeam']
+          .map((name) => [name, gl.getUniformLocation(prog, name)])
+      )
 
       const mesh = ({ data, index }, pal, useU, alpha) => {
         const vao = gl.createVertexArray()
@@ -713,28 +716,36 @@
         gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
         gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW)
         ;[['aCenter', 3, 0], ['aOffset', 3, 12], ['aNormal', 3, 24], ['aU', 1, 36]].forEach(([name, size, at]) => {
-          const loc = gl.getAttribLocation(prog, name)
-          gl.enableVertexAttribArray(loc)
-          gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 40, at)
+          const a = gl.getAttribLocation(prog, name)
+          gl.enableVertexAttribArray(a)
+          gl.vertexAttribPointer(a, size, gl.FLOAT, false, 40, at)
         })
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer())
         gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW)
-        return { vao, count: index.length, pal: new Float32Array(pal.flat()), useU, alpha, grow: 0, local: [1, 0, 0, 0, 1, 0, 0, 0, 1] }
+        return { vao, count: index.length, pal: new Float32Array(pal.flat()), useU, alpha, grow: 0, local: new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]) }
       }
       const lp = loopPath()
       const arch = mesh(tube(archPath(), [0, 0, 1], 0.27, 0.19, false),
         [[.58, .30, 1], [.31, .23, .97], [.45, .29, .96], [.81, .40, .89], [.97, .32, .51], [1, .25, .42], [1, .30, .39], [1, .50, .36]], 1, 1)
       const loop = mesh(tube(lp.pts, [0, 1, 0], 0.07, 0.27, true, lp.scale, [0, 0, 1]),
         [[.05, .68, 1], [.10, .52, 1], [.20, .40, 1], [.50, .44, 1], [.80, .40, .95], [.95, .36, .82], [1, .58, .60], [1, .80, .70]], 0, 0.84)
+      const meshes = [arch, loop]
+
+      gl.clearColor(0, 0, 0, 0)
+      gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.enable(gl.BLEND)
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+      gl.useProgram(prog)
 
       // ---- motion ---------------------------------------------------------
       const spring = (x, k, c) => ({ x, v: 0, to: x, k, c })
       const step = (s, dt) => { s.v += (s.k * (s.to - s.x) - s.c * s.v) * dt; s.x += s.v * dt }
       const rotX = spring(0, 70, 6.5), rotY = spring(0, 70, 6.5)
       const scale = spring(1, 120, 9), shiftX = spring(0, 50, 9), shiftY = spring(0, 50, 9), stretch = spring(1, 170, 9)
+      const springs = [rotX, rotY, scale, shiftX, shiftY, stretch]
       const ease = (t) => { t = Math.min(Math.max(t, 0), 1); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2 }
 
-      let spin = 0, nod = 0, hop = 0, roll = 0, grown = 1, sheenAt = -10, nextSheen = 2.5, time = 0, last = 0, raf = 0, visible = true, mouse = [0, 0], seen = false
+      let spin = 0, nod = 0, hop = 0, roll = 0, grown = 1, sheenAt = -10, nextSheen = 2.5, time = 0, last = 0, raf = 0, visible = true, asp = 1
+      const mouse = [0, 0]
       const sheen = (kick = 0) => { sheenAt = time; nextSheen = time + 7 + Math.random() * 5; scale.v += kick }
 
       // Showpieces. One plays every so often, and on a click.
@@ -746,32 +757,53 @@
       //   rebuild    the whole mark undraws, then redraws through a full turn
       //   heartbeat  two quick pulses
       const ACTS = ['spin', 'halo', 'hop', 'redraw', 'swing', 'rebuild', 'heartbeat']
-      // 3x3 matrices, column-major.
-      const mul = (a, b) => [0, 1, 2].flatMap((c) => [0, 1, 2].map((r) => a[r] * b[c * 3] + a[3 + r] * b[c * 3 + 1] + a[6 + r] * b[c * 3 + 2]))
-      const turnX = (a) => [1, 0, 0, 0, Math.cos(a), Math.sin(a), 0, -Math.sin(a), Math.cos(a)]
-      const turnY = (a) => [Math.cos(a), 0, -Math.sin(a), 0, 1, 0, Math.sin(a), 0, Math.cos(a)]
-      const turnZ = (a) => [Math.cos(a), Math.sin(a), 0, -Math.sin(a), Math.cos(a), 0, 0, 0, 1]
+      // 3x3 matrices, column-major, reused across frames to avoid GC churn.
+      const mY = new Float32Array(9), mX = new Float32Array(9), mZ = new Float32Array(9), mTmp = new Float32Array(9), mRot = new Float32Array(9)
+      const setIdentity = (m) => { m[0] = 1; m[1] = 0; m[2] = 0; m[3] = 0; m[4] = 1; m[5] = 0; m[6] = 0; m[7] = 0; m[8] = 1 }
+      const setTurnX = (m, a) => { const c = Math.cos(a), s = Math.sin(a); m[0] = 1; m[1] = 0; m[2] = 0; m[3] = 0; m[4] = c; m[5] = s; m[6] = 0; m[7] = -s; m[8] = c }
+      const setTurnY = (m, a, k = 1) => { const c = Math.cos(a) * k, s = Math.sin(a) * k; m[0] = c; m[1] = 0; m[2] = -s; m[3] = 0; m[4] = k; m[5] = 0; m[6] = s; m[7] = 0; m[8] = c }
+      const setTurnZ = (m, a) => { const c = Math.cos(a), s = Math.sin(a); m[0] = c; m[1] = s; m[2] = 0; m[3] = -s; m[4] = c; m[5] = 0; m[6] = 0; m[7] = 0; m[8] = 1 }
+      const mul = (out, a, b) => {
+        for (let c = 0; c < 3; c++) {
+          const b0 = b[c * 3], b1 = b[c * 3 + 1], b2 = b[c * 3 + 2]
+          out[c * 3] = a[0] * b0 + a[3] * b1 + a[6] * b2
+          out[c * 3 + 1] = a[1] * b0 + a[4] * b1 + a[7] * b2
+          out[c * 3 + 2] = a[2] * b0 + a[5] * b1 + a[8] * b2
+        }
+      }
       let act = null, actN = 0, nextAct = 6.5
       const play = (kind) => { act = { kind: kind || ACTS[actN++ % ACTS.length], t0: time, lit: false, landed: false }; nextAct = time + 9 + Math.random() * 5 }
       const back = (k) => 1 + 2.70158 * Math.pow(k - 1, 3) + 1.70158 * Math.pow(k - 1, 2) // ease out with an overshoot
 
+      let rect = null, rectDirty = true
+      const markRect = () => { rectDirty = true }
+      const readRect = () => {
+        if (rectDirty || !rect) { rect = canvas.getBoundingClientRect(); rectDirty = false }
+        return rect
+      }
       const onMove = (e) => {
-        const r = canvas.getBoundingClientRect()
-        mouse = [(e.clientX - (r.left + r.width / 2)) / (innerWidth / 2), (e.clientY - (r.top + r.height / 2)) / (innerHeight / 2)]
-          .map((m) => Math.min(Math.max(m, -1), 1))
-        seen = true
+        if (!visible) return
+        const r = readRect()
+        mouse[0] = Math.min(Math.max((e.clientX - (r.left + r.width / 2)) / (innerWidth / 2), -1), 1)
+        mouse[1] = Math.min(Math.max((e.clientY - (r.top + r.height / 2)) / (innerHeight / 2), -1), 1)
       }
       const onDown = (e) => {
-        const r = canvas.getBoundingClientRect()
+        if (!visible) return
+        const r = readRect()
         const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2)
         if (Math.hypot(dx, dy) > r.width * 0.3) return
         if (time > 2.8 && !act) play()
       }
 
       const resize = () => {
-        const dpr = Math.min(devicePixelRatio || 1, 2)
+        const dpr = Math.min(devicePixelRatio || 1, 1.5)
         const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr)
-        if (w && h && (canvas.width !== w || canvas.height !== h)) { canvas.width = w; canvas.height = h }
+        if (w && h && (canvas.width !== w || canvas.height !== h)) {
+          canvas.width = w; canvas.height = h
+          gl.viewport(0, 0, w, h)
+          asp = w / h
+        }
+        rectDirty = true
       }
 
       // Offscreen or in a hidden tab the loop stops outright, and wake() restarts it.
@@ -781,7 +813,6 @@
         if (!still) raf = requestAnimationFrame(draw)
         const dt = last ? Math.min((now - last) / 1000, 1 / 30) : 1 / 60
         last = now; time += dt
-        resize()
 
         if (still) { arch.grow = loop.grow = 1 } else {
           arch.grow = ease((time - 0.15) / 1.15)
@@ -796,7 +827,7 @@
           shiftX.to = live * mouse[0] * 0.04
           shiftY.to = live * (-mouse[1] * 0.03 + Math.sin(time * 1.1) * 0.03)
           scale.to = 1; stretch.to = 1; spin = -1.5 * intro; nod = 0.5 * intro; hop = 0; roll = 0; grown = 1 - 0.28 * intro
-          loop.local = turnY(0)
+          setIdentity(loop.local)
           if (formed && !act && time > nextAct) play()
           if (act) {
             const t = time - act.t0
@@ -809,7 +840,7 @@
               spin = 0.45 * Math.sin(Math.PI * Math.min(t / 2, 1)); lightAt = 1.85; end = 2.1
             } else if (act.kind === 'halo') {
               const puff = 1 + 0.28 * ease(t / 0.35) * (1 - ease((t - 1.45) / 0.35))
-              loop.local = turnY(Math.PI * 2 * ease((t - 0.15) / 1.5)).map((m) => m * puff)
+              setTurnY(loop.local, Math.PI * 2 * ease((t - 0.15) / 1.5), puff)
               nod = 0.22 * Math.sin(Math.PI * Math.min(t / 1.8, 1)); lightAt = 1.5; end = 1.9
             } else if (act.kind === 'swing') {
               roll = 0.45 * Math.sin(t * 7) * Math.exp(-t * 1.6)
@@ -832,58 +863,58 @@
             if (t > lightAt && !act.lit) { act.lit = true; sheen(0.5) }
             if (t > end) act = null
           }
-          ;[rotX, rotY, scale, shiftX, shiftY, stretch].forEach((s) => step(s, dt))
+          for (let i = 0; i < springs.length; i++) step(springs[i], dt)
           if (time > nextSheen && !act) sheen()
         }
 
-        const rot = mul(mul(turnY(rotY.x + spin), turnX(rotX.x + nod)), turnZ(roll))
-        const asp = canvas.width / canvas.height
+        setTurnY(mY, rotY.x + spin)
+        setTurnX(mX, rotX.x + nod)
+        setTurnZ(mZ, roll)
+        mul(mTmp, mY, mX)
+        mul(mRot, mTmp, mZ)
         const sheenPos = still ? -9 : -2.4 + (time - sheenAt) * 2.4
 
-        gl.viewport(0, 0, canvas.width, canvas.height)
-        gl.clearColor(0, 0, 0, 0)
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
-        gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.enable(gl.BLEND)
-        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
-
-        gl.useProgram(prog)
-        gl.uniformMatrix3fv(U(prog, 'uRot'), false, rot)
-        gl.uniform1f(U(prog, 'uScale'), scale.x * grown * 0.82)
-        gl.uniform1f(U(prog, 'uAsp'), asp)
-        gl.uniform2f(U(prog, 'uShift'), shiftX.x, shiftY.x + hop)
-        gl.uniform2f(U(prog, 'uStretch'), 1 / Math.sqrt(stretch.x), stretch.x)
-        gl.uniform1f(U(prog, 'uSheen'), sheenPos)
-        gl.uniform1f(U(prog, 'uTime'), time)
+        gl.uniformMatrix3fv(loc.uRot, false, mRot)
+        gl.uniform1f(loc.uScale, scale.x * grown * 0.82)
+        gl.uniform1f(loc.uAsp, asp)
+        gl.uniform2f(loc.uShift, shiftX.x, shiftY.x + hop)
+        gl.uniform2f(loc.uStretch, 1 / Math.sqrt(stretch.x), stretch.x)
+        gl.uniform1f(loc.uSheen, sheenPos)
+        gl.uniform1f(loc.uTime, time)
         // The A is opaque; the loop goes on top slightly see-through, so the A shows through where they cross.
-        for (const m of [arch, loop]) {
-          gl.uniform3fv(U(prog, 'uPal'), m.pal)
-          gl.uniform1f(U(prog, 'uUseU'), m.useU)
-          gl.uniform1f(U(prog, 'uAlpha'), m.alpha)
-          gl.uniform1f(U(prog, 'uGrow'), m.grow)
-          gl.uniformMatrix3fv(U(prog, 'uLocal'), false, m.local)
-          gl.uniform1f(U(prog, 'uSeam'), m === loop ? 1 : 0)
+        for (let i = 0; i < meshes.length; i++) {
+          const m = meshes[i]
+          gl.uniform3fv(loc.uPal, m.pal)
+          gl.uniform1f(loc.uUseU, m.useU)
+          gl.uniform1f(loc.uAlpha, m.alpha)
+          gl.uniform1f(loc.uGrow, m.grow)
+          gl.uniformMatrix3fv(loc.uLocal, false, m.local)
+          gl.uniform1f(loc.uSeam, m === loop ? 1 : 0)
           gl.bindVertexArray(m.vao)
           gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0)
         }
       }
 
       const wake = () => { if (!raf && !still && visible && !document.hidden) raf = requestAnimationFrame(draw) }
-      const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; wake() })
+      const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; rectDirty = true; wake() })
       document.addEventListener('visibilitychange', wake)
       io.observe(canvas)
       if (!still) {
         addEventListener('pointermove', onMove, { passive: true })
         addEventListener('pointerdown', onDown, { passive: true })
+        addEventListener('scroll', markRect, { passive: true })
       }
-      const ro = new ResizeObserver(() => { if (still) draw(0) })
+      const ro = new ResizeObserver(() => { resize(); if (still) draw(0) })
       ro.observe(canvas)
+      resize()
       raf = requestAnimationFrame(draw)
 
       return {
         sheen, play,
         destroy: () => {
           cancelAnimationFrame(raf); io.disconnect(); ro.disconnect(); document.removeEventListener('visibilitychange', wake)
-          removeEventListener('pointermove', onMove); removeEventListener('pointerdown', onDown)
+          removeEventListener('pointermove', onMove); removeEventListener('pointerdown', onDown); removeEventListener('scroll', markRect)
         },
       }
     }
@@ -935,18 +966,18 @@
         <ul class="grid stands">
           <li>
             <h3>Works now</h3>
-            <p>Spaces across isolated Profiles, Favorites, pinned tabs and folders, Split View, Peek, Little Arc, one-click Arc import, built-in ad blocking, Chromium extensions, and opt-in CLI and MCP agent control.</p>
+            <p>Spaces across isolated Profiles, Favorites, pinned tabs and nested folders, Split View, Peek, Little Arc, CSS Boosts, built-in RSS, one-click Arc import and Space export, built-in ad blocking, Chromium extensions, and opt-in CLI and MCP agent control.</p>
           </li>
           <li>
-            <h3>Next, for beta</h3>
-            <p>Nested folders, multi-pane Split View, workspace export, Boosts, and durability, accessibility and memory gates.</p>
+            <h3>Next</h3>
+            <p>Linux builds, multi-pane Split View, custom shortcuts, and durability, accessibility and memory gates.</p>
           </li>
           <li>
             <h3>Later</h3>
-            <p>Windows and Linux builds, plus optional AI with a local model, your own API key, or a hosted option.</p>
+            <p>Windows builds, plus optional AI with a local model, your own API key, or a hosted option.</p>
           </li>
         </ul>
-        <p class="stands-links"><a href="/download/">Download myArc Alpha 2026.11.30.5 &rarr;</a> <a class="alpha-link" href="https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md">Full alpha checklist &rarr;</a></p>
+        <p class="stands-links"><a href="/download/">Download myArc Beta 2026.11.30.5 &rarr;</a> <a class="alpha-link" href="https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md">Full alpha checklist &rarr;</a></p>
       </section>
 
       <section class="block" aria-labelledby="docs-title">
@@ -969,7 +1000,7 @@
             <p>How the terminal and AI agents drive the browser, and what you let them do.</p>
           </li>
           <li>
-            <a href="https://app.slirc.org/g/myarc">Feedback and chat</a>
+            <a href="https://app.slirc.org/#myarc-general">Feedback and chat</a>
             <p>Read #general on Slirc without an account, and sign in when you want to post.</p>
           </li>
           <li>
@@ -1007,16 +1038,17 @@
     <ul>
       <li>Browsing with Chromium extensions and bundled ad and tracker blocking (uBlock Origin Lite)</li>
       <li>Spaces across multiple isolated Profiles, with custom themes and icons</li>
-      <li>Favorites, pinned tabs and folders, kept across restarts and force quits</li>
+      <li>Favorites, pinned tabs and nested folders, kept across restarts and force quits</li>
       <li>Two-pane Split View and Peek overlays for links from pinned tabs</li>
       <li>Little Arc (<kbd>Cmd+Opt+N</kbd>) for quick lookups and links from other apps</li>
-      <li>One-click import from Arc (Favorites, Spaces, folders, pins and Profiles)</li>
-      <li>Command bar <kbd>Cmd+L</kbd> and Arc's shortcuts, including <kbd>Cmd+S</kbd> to hide the sidebar</li>
-      <li>The Library (Downloads, Archived Tabs, Spaces) and Private windows</li>
-      <li>Opt-in CLI (<code>myarc</code>) and MCP (<code>myarc mcp</code>) agent control in an Agent Space</li>
-      <li>Animated welcome tour and signed, notarized in-app updates</li>
+      <li>CSS Boosts and a built-in RSS reader with Space subscriptions</li>
+      <li>One-click import from Arc (Favorites, Spaces, nested folders, pins and Profiles) and Space export</li>
+      <li>Command bar (<kbd>Cmd+L</kbd>) and Arc's shortcuts, including <kbd>Cmd+S</kbd> to hide the sidebar</li>
+      <li>The Library (Media, Downloads, Spaces, Boosts, Archived Tabs) and Private windows</li>
+      <li>Opt-in CLI (<code>myarc</code>) and MCP (<code>myarc mcp</code>) agent control in a dedicated Agent Profile</li>
+      <li>Animated welcome, quick start page and signed, notarized in-app updates</li>
     </ul>
-    <p class="works-later">Not yet: nested folders, multi-pane Split View, Boosts, workspace export, Mini Player, Windows and Linux.</p>
+    <p class="works-later">Not yet: multi-pane Split View, Mini Player, custom shortcuts, Windows and Linux.</p>
     <div class="works-actions"><a class="button" href="/download/">Download</a><a href="https://github.com/bitbonsai/myarc#try-it">Full list on GitHub →</a></div>
   </dialog>
   <dialog id="alpha-checklist" class="works alpha" aria-labelledby="alpha-title">
