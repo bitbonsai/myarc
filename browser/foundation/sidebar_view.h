@@ -794,6 +794,8 @@ class SidebarView final : public views::View,
   };
   bool IsFolderDescendant(uint64_t ancestor, uint64_t candidate) const;
   bool IsRssFolderId(uint64_t folder_id) const;
+  // Whether another Profile has a Space this window could switch to.
+  bool OtherProfilesHaveSpaces() const;
   // Feed rows and RSS folders on screen with unread items, for Mark as Read.
   std::set<uint64_t> unread_feed_items_;
   std::set<uint64_t> unread_feed_folders_;
