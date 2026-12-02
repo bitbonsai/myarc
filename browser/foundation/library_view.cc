@@ -107,7 +107,12 @@ enum Command {
   kMediaOpenPreview,
   kMediaCopy,
   kMediaRevealFinder,
+  kNewFolder,
+  kExportIntoFolder,
   kFilterSpaceBase = 1000,
+  // Export "<Space>" into Folder's entries: this plus the target's index in
+  // menu_export_space_ids_.
+  kExportIntoFolderBase = 2000,
 };
 
 // The other cards slide aside this fast while a card is dragged.
@@ -1103,7 +1108,10 @@ LibraryView::~LibraryView() {
   }
 }
 
-void LibraryView::SetSpaces(Spaces spaces, uint64_t current) {
+void LibraryView::SetSpaces(Spaces spaces,
+                            uint64_t current,
+                            bool other_profile_spaces) {
+  other_profile_spaces_ = other_profile_spaces;
   if (spaces == spaces_ && current == current_space_) {
     return;
   }
@@ -2400,8 +2408,8 @@ void LibraryView::ShowSpaceMenu(uint64_t space,
   if (!anchor || !GetWidget() || (menu_runner_ && menu_runner_->IsRunning())) {
     return;
   }
-  // Theme, icon, rename, switching and Delete are the Space actions the
-  // sidebar has too.
+  // Arc's Space menu, as the sidebar has it, plus switching and the handle's
+  // drag for the keyboard.
   menu_space_ = space;
   menu_runner_.reset();
   menu_model_ = std::make_unique<ui::SimpleMenuModel>(this);
@@ -2411,7 +2419,6 @@ void LibraryView::ShowSpaceMenu(uint64_t space,
   menu_model_->AddItem(kChangeIcon, u"Change Space Icon\u2026");
   menu_model_->AddItem(kRenameSpace, u"Rename Space\u2026");
   menu_model_->AddItem(kEditTheme, u"Edit Theme Color\u2026");
-  // The handle's drag, for the keyboard.
   const auto it =
       std::ranges::find(spaces_, space, &SidebarView::LibrarySpace::id);
   if (it != spaces_.begin() && it != spaces_.end()) {
@@ -2420,13 +2427,34 @@ void LibraryView::ShowSpaceMenu(uint64_t space,
   if (it != spaces_.end() && std::next(it) != spaces_.end()) {
     menu_model_->AddItem(kMoveSpaceRight, u"Move Right");
   }
-  // As in the sidebar, the last Space can't be deleted.
+  menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
+  menu_model_->AddItem(kNewFolder, u"New Folder");
+  export_menu_model_ = std::make_unique<ui::SimpleMenuModel>(this);
+  menu_export_space_ids_.clear();
+  for (const auto& target : spaces_) {
+    if (target.id != space) {
+      export_menu_model_->AddItem(
+          kExportIntoFolderBase +
+              static_cast<int>(menu_export_space_ids_.size()),
+          target.name);
+      menu_export_space_ids_.push_back(target.id);
+    }
+  }
+  if (!menu_export_space_ids_.empty() && it != spaces_.end()) {
+    menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
+    menu_model_->AddSubMenu(kExportIntoFolder,
+                            u"Export \u201C" + it->name + u"\u201D into Folder",
+                            export_menu_model_.get());
+  }
+  // A Profile's last Space can go while another Profile has a Space for the
+  // window to show.
   menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
   menu_model_->AddItem(kDeleteSpace, u"Delete Space");
   menu_model_->SetEnabledAt(menu_model_->GetItemCount() - 1,
-                            spaces_.size() > 1);
-  menu_runner_ =
-      std::make_unique<views::MenuRunner>(menu_model_.get(), /*run_types=*/0);
+                            spaces_.size() > 1 || other_profile_spaces_);
+  // CONTEXT_MENU gets the native, translucent menu on macOS, as in Arc.
+  menu_runner_ = std::make_unique<views::MenuRunner>(
+      menu_model_.get(), views::MenuRunner::CONTEXT_MENU);
   menu_runner_->RunMenuAt(GetWidget(), nullptr, anchor->GetBoundsInScreen(),
                           views::MenuAnchorPosition::kTopRight, source_type);
 }
@@ -2589,6 +2617,18 @@ void LibraryView::ExecuteCommand(int command_id, int event_flags) {
                                    : &SidebarView::Delegate::ChangeSpaceIcon,
           base::Unretained(&delegate_.get()), menu_space_));
       break;
+    case kNewFolder:
+      // The folder goes in the Space the sidebar shows, so it shows this one
+      // first.
+      PostAction(base::BindOnce(
+          [](SidebarView::Delegate* delegate, uint64_t space,
+             const base::RepeatingClosure& close) {
+            delegate->SelectSpace(space);
+            close.Run();
+            delegate->CreateFolder();
+          },
+          base::Unretained(&delegate_.get()), menu_space_, close_));
+      break;
     case kDeleteSpace:
       // The confirmation runs first; the Library stays open and rebuilds
       // its cards once the Space is gone.
@@ -2699,7 +2739,16 @@ void LibraryView::ExecuteCommand(int command_id, int event_flags) {
                                 menu_media_));
       break;
     default:
-      if (command_id >= kFilterSpaceBase) {
+      if (command_id >= kExportIntoFolderBase) {
+        const size_t idx =
+            static_cast<size_t>(command_id - kExportIntoFolderBase);
+        if (idx < menu_export_space_ids_.size()) {
+          PostAction(base::BindOnce(
+              &SidebarView::Delegate::ExportSpaceIntoFolder,
+              base::Unretained(&delegate_.get()), menu_space_,
+              menu_export_space_ids_[idx]));
+        }
+      } else if (command_id >= kFilterSpaceBase) {
         const size_t idx = static_cast<size_t>(command_id - kFilterSpaceBase);
         if (idx < filter_space_ids_.size()) {
           archive_filter_.space_id = filter_space_ids_[idx];

@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-02: Library card menu matches the Space menu and goes native
+
+- The Library card's "…" menu adds New Folder (shows the Space, closes the Library, then makes the folder) and Export "<Space>" into Folder, as Arc's Manage Spaces menu has. Its Delete Space follows the sidebar: a Profile's last Space can go while another Profile has a Space (`LibraryView::SetSpaces` now takes `other_profile_spaces`).
+- The menu ran with `run_types = 0`, so Chromium drew a flat, opaque menu. It now passes `CONTEXT_MENU`, which gets the native, translucent macOS menu the sidebar's menus and Arc use. The Boost editor, Little Arc's Space picker, the split pane header and Settings' pop-up still draw their own.
+- Release `chrome` builds. Not captured: the menu needs a click.
+
 ## 2026-12-02: Space menu matches Arc, works on other Profiles' Spaces, and can delete a Profile's last Space
 
 - The Space menu now reads Change Space Icon…, Rename Space…, Edit Theme Color…, (New Folder), Export, Manage Spaces… (opens the Library) and Delete Space, as Arc's does. Other Profiles' footer Spaces get the menu too: `RunSpaceCommandInProfile` carries the command through the Profile swap (`SwapToMyarcProfile`, `FinishMyarcProfileSwap`), and the target window runs it once its slide-in ends.

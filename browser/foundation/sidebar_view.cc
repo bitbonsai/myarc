@@ -1639,10 +1639,7 @@ void SidebarView::AddSpaceCommands(bool folder) {
   menu_model_->AddItem(kDeleteSpace, u"Delete Space");
   menu_model_->SetEnabledAt(
       menu_model_->GetItemCount() - 1,
-      spaces_.size() > 1 ||
-          std::ranges::any_of(other_spaces_, [](const OtherSpaceEntry& other) {
-            return !other.agent;
-          }));
+      spaces_.size() > 1 || OtherProfilesHaveSpaces());
 }
 
 void SidebarView::RunMenu(const gfx::Point& point,
@@ -1696,7 +1693,8 @@ void SidebarView::OpenLibrary(LibrarySection section) {
                           weak_factory_.GetWeakPtr()),
       section, footer_tooltip_->GetWeakPtr()));
   layout->SetFlexForView(library_, 1);
-  library_->SetSpaces(library_spaces_, current_space_id_);
+  library_->SetSpaces(library_spaces_, current_space_id_,
+                      OtherProfilesHaveSpaces());
   delegate_->SetLibraryOpen(true);
   library_keyboard_ = had_focus;
   if (had_focus) {
@@ -2345,6 +2343,12 @@ void SidebarView::ExecuteSelectionCommand(int command_id,
              menu_space_ids_[space] != current_space_id_) {
     delegate_->MoveItemsToSpace(targets, menu_space_ids_[space]);
   }
+}
+
+bool SidebarView::OtherProfilesHaveSpaces() const {
+  return std::ranges::any_of(other_spaces_, [](const OtherSpaceEntry& other) {
+    return !other.agent;
+  });
 }
 
 bool SidebarView::IsRssFolderId(uint64_t folder_id) const {
@@ -3172,7 +3176,8 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
   if (library_) {
     // The Library shows Spaces and the archive; rows rebuild when it closes.
     current_space_id_ = model.current_space.id;
-    library_->SetSpaces(library_spaces_, current_space_id_);
+    library_->SetSpaces(library_spaces_, current_space_id_,
+                        OtherProfilesHaveSpaces());
     // Closing a tab or a favicon lookup changes the archive.
     library_->RefreshArchive();
     return;

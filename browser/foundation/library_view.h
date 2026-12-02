@@ -63,8 +63,9 @@ class LibraryView final : public views::View,
   ~LibraryView() override;
 
   // Rebuilds the Spaces section only when its Spaces, their Pins or the
-  // current one changed.
-  void SetSpaces(Spaces spaces, uint64_t current);
+  // current one changed. `other_profile_spaces` says whether another Profile
+  // has a Space, which lets the last Space here be deleted.
+  void SetSpaces(Spaces spaces, uint64_t current, bool other_profile_spaces);
   void SelectSection(Section section);
   void FocusSection();
   // A click leaves no focus ring, so a click-opened Library holds focus itself
@@ -210,10 +211,15 @@ class LibraryView final : public views::View,
   std::vector<uint64_t> filter_space_ids_;
   // Surface and text colors the pane was last built with.
   std::optional<std::pair<SkColor, SkColor>> theme_colors_;
+  // A card menu's Export "<Space>" into Folder submenu, which outlives the
+  // menu, and the Space each entry names.
+  std::unique_ptr<ui::SimpleMenuModel> export_menu_model_;
+  std::vector<uint64_t> menu_export_space_ids_;
   std::unique_ptr<ui::SimpleMenuModel> menu_model_;
   std::unique_ptr<views::MenuRunner> menu_runner_;
   // The Space a card's "..." menu acts on.
   uint64_t menu_space_ = 0;
+  bool other_profile_spaces_ = false;
   // The Boost a row's context menu acts on.
   uint64_t menu_boost_ = 0;
   bool menu_boost_enabled_ = true;
