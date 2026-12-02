@@ -64,6 +64,7 @@ base::span<const NamedSpaceIcon> BundledSpaceIcons();
 const gfx::VectorIcon& EmojiCategoryIcon(EmojiCategory category);
 std::u16string_view EmojiCategoryName(EmojiCategory category);
 
+// Ignores U+FE0F, so U+2764 alone finds the bundled U+2764 U+FE0F.
 const EmojiEntry* FindBundledEmoji(std::string_view emoji);
 const NamedSpaceIcon* FindBundledSpaceIcon(std::string_view name);
 // True for no icon, or an emoji or name from the bundled sets.

@@ -327,7 +327,7 @@ SpaceIconPickerView::SpaceIconPickerView(const SpaceIconChoice& current,
   GetViewAccessibility().SetRole(ax::mojom::Role::kGroup);
   GetViewAccessibility().SetName(u"Space icon");
 
-  // Emoji | Icon, centred.
+  // Icon | Emoji, centred.
   auto* segments_row = AddChildView(Row(gfx::Insets(), 0));
   static_cast<views::BoxLayout*>(segments_row->GetLayoutManager())
       ->set_main_axis_alignment(MainAxis::kCenter);
@@ -346,8 +346,8 @@ SpaceIconPickerView::SpaceIconPickerView(const SpaceIconChoice& current,
     button->GetViewAccessibility().SetRole(ax::mojom::Role::kTab);
     return segments_->AddChildView(std::move(button));
   };
-  emoji_tab_ = add_segment(u"Emoji", SpaceIconChoice::Kind::kEmoji);
   icon_tab_ = add_segment(u"Icon", SpaceIconChoice::Kind::kNamed);
+  emoji_tab_ = add_segment(u"Emoji", SpaceIconChoice::Kind::kEmoji);
 
   // Search: the magnifier 9 DIP in, inside a ringed field.
   search_row_ = AddChildView(Row(gfx::Insets::TLBR(0, 9, 0, 8), 6));
@@ -404,9 +404,9 @@ SpaceIconPickerView::SpaceIconPickerView(const SpaceIconChoice& current,
     category_tabs_[index] = categories_->AddChildView(std::move(button));
   }
 
-  SetTab(current.kind == SpaceIconChoice::Kind::kNamed
-             ? SpaceIconChoice::Kind::kNamed
-             : SpaceIconChoice::Kind::kEmoji);
+  SetTab(current.kind == SpaceIconChoice::Kind::kEmoji
+             ? SpaceIconChoice::Kind::kEmoji
+             : SpaceIconChoice::Kind::kNamed);
 }
 
 SpaceIconPickerView::~SpaceIconPickerView() = default;
