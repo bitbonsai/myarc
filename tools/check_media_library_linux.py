@@ -13,6 +13,18 @@ build = (root / 'browser/foundation/BUILD.gn').read_text()
 assert 'base::GetFileSize' not in source
 assert 'base::ReadFileToStringWithMaxSize( path, &data, kMaxMediaPreviewBytes)' in source
 assert 'if (!read_ok || data.empty())' in source
+
+# Chromium's Skia build starts with no registered decoders outside the ones
+# startup adds (PNG), so MakeFromData needs an explicit list or JPEGs (and WebP)
+# come back blank. SkJpegDecoder carries EXIF orientation into getOrigin().
+assert '#include "third_party/skia/include/codec/SkJpegDecoder.h"' in source
+assert '#include "third_party/skia/include/codec/SkPngRustDecoder.h"' in source
+assert '#include "third_party/skia/include/codec/SkWebpDecoder.h"' in source
+assert 'SkJpegDecoder::Decoder(),' in source
+assert 'SkPngRustDecoder::Decoder(),' in source
+assert 'SkWebpDecoder::Decoder(),' in source
+assert 'SkCodec::MakeFromData( SkData::MakeWithCopy(data.data(), data.size()), kDecoders)' in source
+assert source.count('SkCodec::MakeFromData(') == 1
 assert 'if (max_px <= 0)' in source
 assert 'SkImageInfo::MakeN32Premul(dimensions.width(), dimensions.height())' in source
 assert 'source.makeDimensions' not in source
