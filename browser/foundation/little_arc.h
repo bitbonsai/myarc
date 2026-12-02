@@ -92,7 +92,8 @@ bool MoveLittleArcToSpaceInProfile(BrowserWindowInterface& little_arc,
 void ShowLittleArcSpacePicker(BrowserWindowInterface& little_arc);
 
 // The Little Arc header, level with the traffic lights: an address pill with
-// the target Space and the page's host, and the "Open in <Space> ⌘O" button.
+// the target Space and the page's host, and the "Open in <Space>" button
+// with its shortcut key.
 // BrowserView owns it and lays the page card out beneath it.
 class LittleArcHeader final : public views::View,
                               public ui::SimpleMenuModel::Delegate {

@@ -19,6 +19,7 @@
 #include "cc/paint/paint_shader.h"
 #include "myarc/glass_mac.h"
 #include "myarc/icons.h"
+#include "myarc/shortcut_labels.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "third_party/skia/include/core/SkPath.h"
 #include "third_party/skia/include/core/SkRRect.h"
@@ -191,6 +192,8 @@ constexpr int kKeysGap = 10;
 constexpr int kKeySize = 18;
 constexpr int kKeyGap = 4;
 constexpr int kKeyLip = 2;
+// Padding around a keycap's text; a single glyph still gets kKeySize.
+constexpr int kKeyPad = 4;
 constexpr float kKeyRadius = 5;
 constexpr int kKeysInset = (kTooltipHeight - kKeySize) / 2;
 constexpr int kLabelSize = 13;
@@ -277,7 +280,8 @@ class TooltipView : public views::View {
         gfx::Rect(kTooltipInset, 0, LabelWidth(), height()), kTextFlags);
     int x = kTooltipInset + LabelWidth() + kKeysGap;
     for (const auto& key : content_.keys) {
-      const gfx::RectF cap(x, kKeysInset, kKeySize, kKeySize);
+      const int width = KeyWidth(key);
+      const gfx::RectF cap(x, kKeysInset, width, kKeySize);
       gfx::RectF face = cap;
       face.set_height(kKeySize - kKeyLip);
       // The lip shows only below the face, so translucent caps don't stack.
@@ -297,7 +301,7 @@ class TooltipView : public views::View {
       canvas->DrawStringRectWithFlags(
           key, key_font_, colors_.key_label, gfx::ToEnclosingRect(face),
           kTextFlags | gfx::Canvas::TEXT_ALIGN_CENTER);
-      x += kKeySize + kKeyGap;
+      x += width + kKeyGap;
     }
   }
 
@@ -306,9 +310,18 @@ class TooltipView : public views::View {
     return gfx::GetStringWidth(content_.label, label_font_);
   }
 
+  // A cap is a square around one glyph, and wider for a spelled-out key such
+  // as Ctrl, which non-Mac platforms show in place of ⌃.
+  int KeyWidth(const std::u16string& key) const {
+    return std::max(kKeySize, gfx::GetStringWidth(key, key_font_) + 2 * kKeyPad);
+  }
+
   int KeysWidth() const {
-    const int count = static_cast<int>(content_.keys.size());
-    return count * kKeySize + (count - 1) * kKeyGap;
+    int width = 0;
+    for (const auto& key : content_.keys) {
+      width += KeyWidth(key) + kKeyGap;
+    }
+    return width - kKeyGap;
   }
 
   const FooterTooltip::Content content_;
@@ -642,7 +655,7 @@ void FooterButton::SetFooterTooltip(base::WeakPtr<FooterTooltip> tooltip,
     if (!shortcuts.empty()) {
       shortcuts += '+';
     }
-    shortcuts += key == u"\u2303" ? "Control" : base::UTF16ToUTF8(key);
+    shortcuts += key == kControlKey ? "Control" : base::UTF16ToUTF8(key);
   }
   if (shortcuts.empty()) {
     GetViewAccessibility().RemoveKeyShortcuts();

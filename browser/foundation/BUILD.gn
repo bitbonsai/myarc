@@ -814,6 +814,7 @@ source_set("little_arc") {
   sources = [
     "little_arc.cc",
     "little_arc.h",
+    "shortcut_labels.h",
   ]
   public_deps = [
     "//base",
@@ -937,6 +938,7 @@ source_set("sidebar_view") {
     "private_canvas.h",
     "profile_swap_cover.cc",
     "profile_swap_cover.h",
+    "shortcut_labels.h",
     "sidebar_view.cc",
     "sidebar_view.h",
     "space_icon_catalog.cc",
@@ -1113,6 +1115,7 @@ source_set("settings_window") {
     "app_activation.h",
     "settings_window.cc",
     "settings_window.h",
+    "shortcut_labels.h",
   ]
   public_deps = [
     ":arc_import",

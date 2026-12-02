@@ -32,6 +32,7 @@
 #include "myarc/control_prefs.h"
 #include "myarc/glass_mac.h"
 #include "myarc/little_arc_prefs.h"
+#include "myarc/shortcut_labels.h"
 #include "myarc/test_buildflags.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "third_party/skia/include/core/SkPoint.h"
@@ -1238,8 +1239,10 @@ class LinksPage : public views::View {
     intro_ = AddLabel(
         this,
         u"Little Arc is a smaller, simpler window for quick lookups and for "
-        u"links from other apps. Press ⌥⌘N to open one, and ⌘O to move its "
-        u"page into a Space.",
+        u"links from other apps. Press " +
+            ShortcutLabel(u"⌥⌘N", u"Ctrl+Alt+N") + u" to open one, and " +
+            ShortcutLabel(u"⌘O", u"Ctrl+O") +
+            u" to move its page into a Space.",
         13, gfx::Font::Weight::NORMAL, kCardText);
     intro_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
     intro_->SetMultiLine(true);
@@ -1749,7 +1752,11 @@ class ProfilesPage : public views::View,
     status_->SetEnabledColor(kCardText);
     status_->SetText(u"Delete " + row->name +
                      u"? Its history, logins, cookies and extensions are "
+#if BUILDFLAG(IS_MAC)
                      u"removed from this Mac.");
+#else
+                     u"removed from this computer.");
+#endif
     cancel_->SetVisible(true);
     confirm_->SetVisible(true);
     InvalidateLayout();

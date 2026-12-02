@@ -597,7 +597,8 @@ pub fn offers(
         .collect()
 }
 
-/// The macOS keys an action's row shows, or "" when it has no binding.
+/// The macOS keys an action has bound, or "" when it has none. The rows show
+/// them through `shortcut_label`.
 fn shortcut(action: Action) -> &'static str {
     match action {
         Action::PinTab | Action::UnpinTab => "⌘D",
@@ -639,6 +640,36 @@ fn command_shortcut(command: Command) -> &'static str {
         Command::Quit => "⌘Q",
         _ => "",
     }
+}
+
+/// A shortcut string such as "⇧⌘V", as an action's row shows it on this
+/// platform: the same glyphs on the Mac, and Ctrl, Alt and Shift spelled out
+/// elsewhere, in that order.
+pub fn shortcut_label(mac: &str) -> String {
+    if cfg!(target_os = "macos") {
+        return mac.to_string();
+    }
+    let (mut control, mut alt, mut shift) = (false, false, false);
+    let mut key = String::new();
+    for symbol in mac.chars() {
+        match symbol {
+            '⌃' => control = true,
+            '⌥' => alt = true,
+            '⇧' => shift = true,
+            // Command answers to Control off the Mac.
+            '⌘' => control = true,
+            _ => key.push(symbol),
+        }
+    }
+    let mut label = String::new();
+    for (held, name) in [(control, "Ctrl"), (alt, "Alt"), (shift, "Shift")] {
+        if held {
+            label.push_str(name);
+            label.push('+');
+        }
+    }
+    label.push_str(&key);
+    label
 }
 
 #[cfg(test)]
@@ -1177,6 +1208,25 @@ mod tests {
         let remove = offers("remove split", &split, SPACES, 1);
         assert_eq!(remove[0].action, Action::Run(Command::RemoveSplitView));
         assert_eq!(remove[0].shortcut, "⌃⇧-");
+    }
+
+    #[test]
+    fn shortcut_rows_spell_out_the_keys_off_the_mac() {
+        if cfg!(target_os = "macos") {
+            assert_eq!(shortcut_label("⇧⌘V"), "⇧⌘V");
+            assert_eq!(shortcut_label(""), "");
+            return;
+        }
+        for (mac, label) in [
+            ("⇧⌘V", "Ctrl+Shift+V"),
+            ("⌥⌘←", "Ctrl+Alt+←"),
+            ("⌃⇧=", "Ctrl+Shift+="),
+            ("⌃⇧⌫", "Ctrl+Shift+⌫"),
+            ("⌘,", "Ctrl+,"),
+            ("", ""),
+        ] {
+            assert_eq!(shortcut_label(mac), label, "{mac}");
+        }
     }
 
     #[test]

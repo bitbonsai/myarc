@@ -57,7 +57,8 @@ class FooterTooltip : public views::ViewObserver,
  public:
   struct Content {
     std::u16string label;
-    // Keycap glyphs, for example u"⌃" and u"1". Only shortcuts that work.
+    // Keycap text, such as u"⌃" and u"1" on the Mac, or u"Ctrl" and u"1"
+    // elsewhere. Only shortcuts that work.
     std::vector<std::u16string> keys;
     // Right of the button after a shorter delay, as Arc's Library tooltip,
     // clear of the downloads stack above it.

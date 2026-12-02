@@ -32,6 +32,7 @@
 #include "myarc/icons.h"
 #include "myarc/library_view.h"
 #include "myarc/local_page_marker.h"
+#include "myarc/shortcut_labels.h"
 #include "myarc/sidebar_tint.h"
 #include "myarc/space_icon_catalog.h"
 #include "myarc/space_icon_picker.h"
@@ -4049,9 +4050,9 @@ void SidebarView::BuildFooter(const gfx::PointF& spaces_offset,
     const size_t total_spaces =
         std::max(total_keyboard_spaces_, own_shortcut_offset_ + keyboard_spaces);
     if (!agent && global_position < 8) {
-      tooltip.keys = {u"\u2303", base::NumberToString16(global_position + 1)};
+      tooltip.keys = {kControlKey, base::NumberToString16(global_position + 1)};
     } else if (!agent && global_position + 1 == total_spaces) {
-      tooltip.keys = {u"\u2303", u"9"};
+      tooltip.keys = {kControlKey, u"9"};
     }
     choice->SetFooterTooltip(footer_tooltip_->GetWeakPtr(), std::move(tooltip));
     choice->GetViewAccessibility().SetName(
@@ -4093,7 +4094,7 @@ void SidebarView::BuildFooter(const gfx::PointF& spaces_offset,
                       : other.name + u" \u00B7 " + other.profile_name,
         {}};
     if (other.shortcut_number > 0) {
-      tooltip.keys = {u"\u2303",
+      tooltip.keys = {kControlKey,
                       base::NumberToString16(other.shortcut_number)};
     }
     choice->SetFooterTooltip(footer_tooltip_->GetWeakPtr(), std::move(tooltip));

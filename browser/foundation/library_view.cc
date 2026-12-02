@@ -15,6 +15,7 @@
 #include "base/notreached.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/time/time.h"
+#include "build/build_config.h"
 #include "cc/paint/paint_flags.h"
 #include "cc/paint/paint_shader.h"
 #include "components/vector_icons/vector_icons.h"
@@ -1916,8 +1917,13 @@ void LibraryView::UpdateList(bool keep_scroll) {
       case Section::kMedia:
         title = query_.empty() ? u"No media found" : u"No matches";
         body = query_.empty()
+#if BUILDFLAG(IS_MAC)
                    ? u"Screenshots and recent downloads on this Mac will "
                      u"appear here."
+#else
+                   ? u"Screenshots and recent downloads on this computer "
+                     u"will appear here."
+#endif
                    : u"No media files match your search.";
         break;
       case Section::kSpaces:

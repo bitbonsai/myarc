@@ -9,9 +9,11 @@
 #include "base/location.h"
 #include "base/memory/raw_ptr_exclusion.h"
 #include "base/time/time.h"
+#include "build/build_config.h"
 #include "cc/paint/paint_flags.h"
 #include "myarc/glass_mac.h"
 #include "myarc/icons.h"
+#include "myarc/shortcut_labels.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "third_party/skia/include/core/SkPath.h"
 #include "third_party/skia/include/pathops/SkPathOps.h"
@@ -135,6 +137,15 @@ struct RowSpec {
 
 // myArc's own shortcuts: Cmd+T opens the New Tab palette and Ctrl+Shift+=
 // adds a split pane, as Arc's Add Split View does.
+constexpr std::array<const char16_t*, 3> kNewSplitKeys = {
+    kControlKey, kShiftKey, u"="};
+constexpr std::array<const char16_t*, 3> kNewTabKeys = {kCommandKey, u"T"};
+// As ARIA spells it: Meta is Command on the Mac.
+#if BUILDFLAG(IS_MAC)
+constexpr char kNewTabShortcut[] = "Meta+T";
+#else
+constexpr char kNewTabShortcut[] = "Control+T";
+#endif
 constexpr auto kRows = std::to_array<RowSpec>({
     {CreateMenu::Item::kNewSpace, u"New Space", &kNewSpaceIcon, 24, {},
      nullptr, true, nullptr, kPad},
@@ -148,7 +159,7 @@ constexpr auto kRows = std::to_array<RowSpec>({
      u"New Split",
      &kNewSplitIcon,
      18,
-     {u"⌃", u"⇧", u"="},
+     kNewSplitKeys,
      "Control+Shift+=",
      true,
      nullptr,
@@ -157,8 +168,8 @@ constexpr auto kRows = std::to_array<RowSpec>({
      u"New Tab",
      &kNewTabIcon,
      18,
-     {u"⌘", u"T"},
-     "Meta+T",
+     kNewTabKeys,
+     kNewTabShortcut,
      true,
      nullptr,
      kPad + (kRowsAboveSeparator + 1) * kRowHeight + kSeparatorBand},
