@@ -79,6 +79,7 @@
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/size.h"
+#include "ui/gfx/geometry/vector2d.h"
 #include "ui/menus/simple_menu_model.h"
 #include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/animation/ink_drop.h"
@@ -4008,12 +4009,17 @@ class BoostEditorView final : public views::View,
     menu_model_->AddCheckItem(kCmdToggleSubdomains, u"Include Subdomains");
     menu_model_->AddCheckItem(kCmdToggleSubframes, u"Apply to Subframes");
     menu_model_->AddItem(kCmdUndo, u"Undo Last Change");
-    menu_runner_ =
-        std::make_unique<views::MenuRunner>(menu_model_.get(), /*run_types=*/0);
-    menu_runner_->RunMenuAt(GetWidget(), nullptr,
-                            title_button_->GetBoundsInScreen(),
-                            views::MenuAnchorPosition::kTopLeft,
-                            ui::mojom::MenuSourceType::kMouse);
+    // CONTEXT_MENU gets the native, translucent macOS menu, as in Arc. macOS
+    // opens it about 6 DIP right of and 8 DIP above the point it gets, so
+    // the point sits that far from the title's bottom-left corner.
+    menu_runner_ = std::make_unique<views::MenuRunner>(
+        menu_model_.get(), views::MenuRunner::CONTEXT_MENU);
+    menu_runner_->RunMenuAt(
+        GetWidget(), nullptr,
+        gfx::Rect(title_button_->GetBoundsInScreen().bottom_left() +
+                      gfx::Vector2d(-6, 10),
+                  gfx::Size()),
+        views::MenuAnchorPosition::kTopLeft, ui::mojom::MenuSourceType::kMouse);
   }
 
   void BeginInlineRename() {

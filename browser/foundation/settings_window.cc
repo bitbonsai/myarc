@@ -52,6 +52,7 @@
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/size.h"
+#include "ui/gfx/geometry/vector2d.h"
 #include "ui/gfx/image/image_skia.h"
 #include "ui/gfx/paint_vector_icon.h"
 #include "ui/gfx/scoped_canvas.h"
@@ -1799,11 +1800,17 @@ class ProfilesPage : public views::View,
   }
 
   void RunMenu(views::View* anchor) {
-    runner_ = std::make_unique<views::MenuRunner>(model_.get(),
-                                                  views::MenuRunner::NO_FLAGS);
-    runner_->RunMenuAt(GetWidget(), nullptr, anchor->GetBoundsInScreen(),
-                       views::MenuAnchorPosition::kTopLeft,
-                       ui::mojom::MenuSourceType::kNone);
+    // CONTEXT_MENU gets the native, translucent macOS menu. macOS opens it
+    // about 6 DIP right of and 8 DIP above the point it gets, so the point
+    // sits that far from the anchor's bottom-left corner.
+    runner_ = std::make_unique<views::MenuRunner>(
+        model_.get(), views::MenuRunner::CONTEXT_MENU);
+    runner_->RunMenuAt(
+        GetWidget(), nullptr,
+        gfx::Rect(anchor->GetBoundsInScreen().bottom_left() +
+                      gfx::Vector2d(-6, 10),
+                  gfx::Size()),
+        views::MenuAnchorPosition::kTopLeft, ui::mojom::MenuSourceType::kNone);
   }
 
 #if BUILDFLAG(MYARC_TEST_HOOKS)
