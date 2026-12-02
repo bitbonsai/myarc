@@ -1,0 +1,5 @@
+#!/bin/sh
+# Keep Chromium's sandbox enabled; Linux needs unprivileged user namespaces.
+HERE=$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")" && pwd)
+export CHROME_DESKTOP=myarc.desktop
+exec "$HERE/chrome" --class=myarc --myarc-visual-parity --myarc-workspace-sidebar "$@"

@@ -1,0 +1,29 @@
+# Maintainer: bitbonsai <44185+bitbonsai@users.noreply.github.com>
+pkgname=myarc-bin
+pkgver=2026.11.30.4
+pkgrel=1
+pkgdesc='myArc browser: Spaces, Profiles and Boosts on Chromium'
+arch=('x86_64')
+url='https://github.com/bitbonsai/myarc'
+license=('GPL-3.0-only' 'BSD-3-Clause')
+depends=('gtk3' 'nss' 'alsa-lib' 'libcups' 'libdrm' 'mesa' 'libxkbcommon'
+         'libxkbcommon-x11' 'pango' 'cairo' 'expat' 'libxcomposite'
+         'libxdamage' 'libxrandr' 'libxfixes' 'libxext' 'libx11' 'libxcb'
+         'libxshmfence' 'libpipewire' 'libsecret' 'harfbuzz' 'fontconfig'
+         'dbus' 'libva')
+provides=('myarc')
+conflicts=('myarc')
+options=('!strip' '!debug')
+source=("https://github.com/bitbonsai/myarc/releases/download/v2026.11.30.4-linux.1/myArc-${pkgver}-linux-x86_64.tar.xz")
+sha256sums=('102bcf541e2b1b44a20fdbdf3a2805f144b6643b738715b977475df5848a7cf5')
+
+package() {
+  local bundle="$srcdir/myArc-${pkgver}-linux-x86_64"
+  install -dm755 "$pkgdir/opt/myarc" "$pkgdir/usr/bin"
+  cp -a "$bundle/." "$pkgdir/opt/myarc/"
+  ln -s /opt/myarc/myarc "$pkgdir/usr/bin/myarc"
+  install -Dm644 "$bundle/myarc.desktop" "$pkgdir/usr/share/applications/myarc.desktop"
+  install -Dm644 "$bundle/myarc.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/myarc.png"
+  install -dm755 "$pkgdir/usr/share/licenses/myarc-bin"
+  cp -a "$bundle/licenses/." "$pkgdir/usr/share/licenses/myarc-bin/"
+}
