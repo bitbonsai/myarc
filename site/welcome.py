@@ -37,7 +37,7 @@ LINKS = [
     ('Docs', '/docs/', 'How everything works, and what is still missing.'),
     ('Release notes', '/download/', 'What works in this build, and the latest download.'),
     ('GitHub', REPO, 'The code, the plans and the roadmap.'),
-    ('Feedback and chat', 'https://myarc.slirc.app', 'Share what works or feels rough at myarc.slirc.app.'),
+    ('Feedback and chat', 'https://app.slirc.org/g/myarc', 'Read #general on Slirc without an account, and sign in when you want to post.'),
     ('Report an issue', REPO + '/issues', 'Found a bug? Tell me what happened.'),
 ]
 
