@@ -1,4 +1,4 @@
-"""Build the alpha downloads page and release notes from site/release.json."""
+"""Build the beta downloads page and release notes from site/release.json."""
 from datetime import date, datetime, timezone
 from email.utils import format_datetime
 from html import escape
@@ -16,10 +16,10 @@ KEYS = {'published', 'version', 'date', 'dmg_url', 'size_bytes', 'sha256', 'rele
 # EdDSA signature from tools/package_release.sh.
 OPTIONAL = {'ed_signature'}
 DEFAULTS = {'release_url': REPO + '/releases', 'min_macos': '15', 'proprietary_codecs': False}
-TITLE = 'myArc Alpha'
-STATUS = 'Alpha build on Chromium 158 dev. Expect rough edges, and Chromium security fixes arrive with the next release.'
+TITLE = 'myArc Beta'
+STATUS = 'Beta build on Chromium 158 dev. Expect rough edges, and Chromium security fixes arrive with the next release.'
 LEDE = "Arc's workflow on Chromium with ungoogled-chromium privacy patches and Chrome extensions intact."
-SUMMARY = 'Download myArc Alpha: Arc-style browsing on Chromium with ungoogled-chromium privacy patches. macOS available now, Linux and Windows coming soon.'
+SUMMARY = 'Download myArc Beta: Arc-style browsing on Chromium with ungoogled-chromium privacy patches. macOS available now, Linux and Windows coming soon.'
 APP = '/Applications/myArc.app'
 
 PROMISES = [
@@ -155,7 +155,7 @@ def codecs(release):
 
 def limitations(release):
     return ['Built from a Chromium 158 development revision, not a stable release.',
-            'myArc checks for a new alpha build once a day and asks before installing it, and Check for Updates… in the myArc menu checks right away. Alpha builds get no separate security updates.' if 'ed_signature' in (release or {}) else 'No automatic updates and no security updates. Install each new build by hand.',
+            'myArc checks for a new beta build once a day and asks before installing it, and Check for Updates… in the myArc menu checks right away. Beta builds get no separate security updates.' if 'ed_signature' in (release or {}) else 'No automatic updates and no security updates. Install each new build by hand.',
             'Builds are signed with an Apple Developer ID that later builds keep. macOS may ask once for your login password so it can read the saved-data key; choose Always Allow, and newer builds stop asking.',
             'Recent tabs and navigation can be lost after a crash or force quit.',
             'Saved-password and credential guarantees are not verified yet.',
@@ -175,7 +175,7 @@ def first_launch(release):
 def release_notes(release):
     name = release['dmg_url'].rsplit('/', 1)[1]
     shown = facts(release)
-    out = [f'# myArc Alpha {release["version"]}', '', STATUS, '', '## Download', '',
+    out = [f'# myArc Beta {release["version"]}', '', STATUS, '', '## Download', '',
            f'- File: `{name}` ({shown["Size"]})',
            f'- Released: {shown["Date"]}',
            f'- SHA-256: `{release["sha256"]}`', '']
@@ -196,7 +196,7 @@ def _keys(text):
 
 def _caveats(release):
     updates = (
-        'Checks for new alpha builds daily, with no separate security patches.'
+        'Checks for new beta builds daily, with no separate security patches.'
         if release and release.get('ed_signature')
         else 'Install each new build by hand, with no automatic or security updates.'
     )
@@ -255,7 +255,7 @@ def content(release):
     else:
         card = (
             '<div class="download-box dl-coming rise">'
-            '<h2>First alpha build coming soon</h2>'
+            '<h2>First beta build coming soon</h2>'
             f'<p>There is no download yet. The <a href="{escape(DEFAULTS["release_url"], quote=True)}">releases page</a> will list each build when it exists.</p>'
             f'{upcoming}'
             '</div>'
@@ -306,7 +306,7 @@ def content(release):
     sections += (
         '<section class="dl-section dl-footer-bar">'
         '<ul class="dl-links">'
-        '<li><a href="https://app.slirc.org/g/myarc">Feedback and chat</a><p>Read #general on Slirc without an account, and sign in when you want to post.</p></li>'
+        '<li><a href="https://app.slirc.org/#myarc-general">Feedback and chat</a><p>Read #general on Slirc without an account, and sign in when you want to post.</p></li>'
         f'<li><a href="{REPO}/issues">Report a problem</a><p>Include your myArc and OS versions, and leave out private pages.</p></li>'
         f'<li><a href="{escape(shown_releases, quote=True)}">GitHub releases</a><p>Every published build.</p></li>'
         f'<li><a href="{REPO}/blob/main/browser/README.md">Build from source</a><p>Clone <a href="{REPO}">bitbonsai/myarc</a> and compile it yourself.</p></li>'
@@ -460,7 +460,7 @@ def apply_release(template, release, changelog=''):
     template = template.replace('<!--download-nav-->', link)
     big = '<a class="button" href="/download/">Download</a>' if release else ''
     template = template.replace('<!--works-download-->', big)
-    latest = f'<a href="/download/">Download myArc Alpha {release["version"]} &rarr;</a> ' if release else ''
+    latest = f'<a href="/download/">Download myArc Beta {release["version"]} &rarr;</a> ' if release else ''
     template = template.replace('<!--latest-release-->', latest)
     if release:
         template = re.sub(r'<!--cta-->.*?<!--/cta-->', lambda _: big, template, count=1, flags=re.S)

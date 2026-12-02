@@ -5,7 +5,7 @@ area: Getting started
 order: 1
 ---
 
-myArc ships as an alpha build, made from the latest code and published without release testing. Each build is a disk image (DMG) on the [download page](https://myarc.dev/download/).
+myArc ships as a beta build, made from the latest code. Each build is a disk image (DMG) on the [download page](https://myarc.dev/download/).
 
 ## What you need
 

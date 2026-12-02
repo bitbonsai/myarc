@@ -27,7 +27,7 @@ class DownloadTests(unittest.TestCase):
         self.assertIsNone(load(None))
         self.assertIsNone(load({**SAMPLE, 'published': False, 'sha256': '', 'size_bytes': 0}))
         html = content(None)
-        self.assertIn('First alpha build coming soon', html)
+        self.assertIn('First beta build coming soon', html)
         self.assertNotIn('.dmg', html)
         self.assertNotIn('brew install --cask', html)
         self.assertNotIn('class="button"', html)
@@ -85,7 +85,7 @@ class DownloadTests(unittest.TestCase):
         self.assertIn('See what works', off)
         self.assertNotIn('<!--', off.split('<body>')[1])
         self.assertEqual(on.count('href="/download/"'), 4)
-        self.assertIn(f"Download myArc Alpha {SAMPLE['version']}", on)
+        self.assertIn(f"Download myArc Beta {SAMPLE['version']}", on)
         self.assertIn('>Download</a>', on)
         self.assertIn(f">v{SAMPLE['version']}</a>", on)
         self.assertNotIn('See what works', on)
@@ -98,7 +98,7 @@ class DownloadTests(unittest.TestCase):
         self.assertIn('"@type": "WebPage"', page)
         self.assertIn('class="button download-link" aria-current="page"', page)
         self.assertNotIn('class="blog-link" aria-current', page)
-        self.assertIn('>myArc Alpha</h1>', page)
+        self.assertIn('>myArc Beta</h1>', page)
 
 
 if __name__ == '__main__':
