@@ -309,6 +309,7 @@ class ToastHost : public views::WidgetObserver {
         pending.push_back(std::move(entry->on_dismiss));
       }
       entry->timer.Stop();
+      entry->contents = nullptr;
       entry->widget.reset();
     }
     entries_.clear();
@@ -340,6 +341,7 @@ class ToastHost : public views::WidgetObserver {
       target->on_primary.Reset();
       target->on_secondary.Reset();
       if (target->interactive != interactive) {
+        target->contents = nullptr;
         target->widget.reset();
       }
     } else {
@@ -564,6 +566,7 @@ class ToastHost : public views::WidgetObserver {
     entry->timer.Stop();
     base::OnceClosure dismiss_cb =
         run_dismiss ? std::move(entry->on_dismiss) : base::OnceClosure();
+    entry->contents = nullptr;
     entry->widget.reset();
     LayoutEntries();
     if (dismiss_cb) {
