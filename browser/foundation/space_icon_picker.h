@@ -26,7 +26,7 @@ namespace myarc {
 
 class IconGrid;
 
-// Contents of Arc's Space icon popover: an Emoji | Icon switch, a search
+// Contents of Arc's Space icon popover: an Icon | Emoji switch, a search
 // field, an 8-column grid and, on the Emoji tab, category tabs that scroll the
 // grid. Only bundled emoji and icons are offered. Clicking an item, or Return
 // on it, runs `pick` once; the owner closes the bubble.
@@ -37,7 +37,7 @@ class SpaceIconPickerView final : public views::View,
  public:
   using PickCallback = base::OnceCallback<void(SpaceIconChoice)>;
 
-  // Opens on the Icon tab for a named icon, else on Emoji.
+  // Opens on the Emoji tab for an emoji, else on Icon.
   SpaceIconPickerView(const SpaceIconChoice& current, PickCallback pick);
   ~SpaceIconPickerView() override;
 
@@ -60,7 +60,7 @@ class SpaceIconPickerView final : public views::View,
   void Pick(size_t index);
 
   PickCallback pick_;
-  SpaceIconChoice::Kind tab_ = SpaceIconChoice::Kind::kEmoji;
+  SpaceIconChoice::Kind tab_ = SpaceIconChoice::Kind::kNamed;
   raw_ptr<views::View> segments_ = nullptr;
   raw_ptr<views::LabelButton> emoji_tab_ = nullptr;
   raw_ptr<views::LabelButton> icon_tab_ = nullptr;

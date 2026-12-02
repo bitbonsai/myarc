@@ -23,6 +23,7 @@
 #include "myarc/library_logic.h"
 #include "myarc/media_lightbox.h"
 #include "myarc/sidebar_tint.h"
+#include "myarc/space_icon_catalog.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "third_party/skia/include/core/SkPath.h"
 #include "third_party/skia/include/core/SkPathBuilder.h"
@@ -1438,9 +1439,13 @@ void LibraryView::BuildSpaces(const std::map<uint64_t, gfx::PointF>& offsets) {
         label->SetFontList(title_font);
       }
     }
-    header->SetImageModel(
-        views::Button::STATE_NORMAL,
-        ui::ImageModel::FromVectorIcon(kSaturnIcon, colors.muted, 16));
+    // The Space's icon as the sidebar shows it, else the bot or the planet.
+    ui::ImageModel icon = SpaceIconImage(space.icon, colors.muted, 16);
+    if (icon.IsEmpty()) {
+      icon = ui::ImageModel::FromVectorIcon(
+          space.agent ? kBotIcon : kSaturnIcon, colors.muted, 16);
+    }
+    header->SetImageModel(views::Button::STATE_NORMAL, icon);
     // Arc lines the name up with the Pin titles below it.
     header->SetImageLabelSpacing(12);
     if (!current) {

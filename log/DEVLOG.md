@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-02: Space icons stop turning into dots, and the Profile in use gets the capsule
+
+- A tester found Spaces and Profiles confusing. Every Space without an icon now shows the planet in the footer, the title and the Library (`SpaceGlyph`, `SpaceIcon`, `library_view.cc`), so a glyph no longer changes when Spaces move or when another Profile's window shows them. Emoji match with or without U+FE0F, so a heart without the selector draws instead of falling back. The picker opens on Icon, and its switch reads Icon | Emoji.
+- `EmojiImageSource` draws the emoji at twice the size off-screen and fits its inked pixels to the square. At `--force-device-scale-factor=2` the footer emoji had been 14 px and nearly 2 px left of center. It now matches 1x: 16 px, with the same centroid. The tinted `ProfileGroup` capsule moves from other Profiles' Spaces to this Profile's, and each other Profile gets an untinted group with its name as the tooltip.
+- `autoninja -C out/MyarcRelease chrome`, `check_docs.py` and `export_patches.py --check` pass. Background captures at 1x and 2x and with a seeded second Profile showed each change. The picker and Library weren't captured, since their capture switches need a test-hooks build. The own group's tooltip says "This Profile" until `SetOtherSpaces` gets the Profile's name from `browser_view.cc`.
+
 ## 2026-12-01: Site shortcuts read as Ctrl and Alt outside the Mac
 
 - Every page's head (`site/index.template.html`) has a small script that, on anything but macOS or iOS, rewrites shortcuts in page text, `aria-label` and `title`: ⌘ and Cmd become Ctrl, ⌥ and Option Alt, ⇧ Shift, and ⌃ and Ctrl Alt, so ⌃1 (a Space) stays apart from ⌘1 (a tab). Control+Tab stays Ctrl+Tab, since Alt+Tab switches windows. Word runs count only when a key or "click" ends them, so Opt-in and Command bar stay. Drawings keep their Mac key chips, and the Markdown exports stay Mac.

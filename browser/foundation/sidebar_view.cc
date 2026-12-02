@@ -114,12 +114,6 @@ constexpr double kLibraryExitSpeed = 2.2;
 // Arc's Space switch slides the rows for ~6 frames at 30 fps, easing out.
 constexpr base::TimeDelta kSpaceSlide = base::Milliseconds(200);
 
-// Lucide "circle" filled to the canvas edge: Arc's Space dot is 8 DIP across.
-constexpr gfx::PathElement kDotPath[] = {gfx::CANVAS_DIMENSIONS, 24,
-                                         gfx::CIRCLE, 12, 12, 12};
-constexpr gfx::VectorIconRep kDotRep[] = {{kDotPath}};
-constexpr gfx::VectorIcon kDotIcon(kDotRep, std::size(kDotRep), "myarc_dot");
-
 struct Fills {
   SkColor tile;
   // White on a dark sidebar, black on a light one: the selected and hovered
@@ -171,26 +165,19 @@ SpaceIconChoice SpaceIconOf(const foundation::SpaceRecord& space) {
 }
 
 // The Space title's icon: the Space's emoji or icon, else the footer's
-// fallback, so both show the same glyph: the bot for the agent Space, the
-// planet for the first Space and a dot for the rest. 18 DIP, as Arc's title
-// glyph is a size up from the rows' 16 DIP favicons; the dot is padded to it.
+// fallback, so both show the same glyph: the bot for the agent Space and the
+// planet for the rest. 18 DIP, as Arc's title glyph is a size up from the
+// rows' 16 DIP favicons.
 constexpr int kSpaceIconSize = 18;
 ui::ImageModel SpaceIcon(const SpaceIconChoice& icon,
                          SkColor color,
-                         bool agent,
-                         bool first) {
+                         bool agent) {
   ui::ImageModel image = SpaceIconImage(icon, color, kSpaceIconSize);
   if (!image.IsEmpty()) {
     return image;
   }
-  if (agent || first) {
-    return ui::ImageModel::FromVectorIcon(agent ? kBotIcon : kSaturnIcon,
-                                          color, kSpaceIconSize);
-  }
-  constexpr int kDot = 8;
-  return ui::ImageModel::FromImageSkia(gfx::CanvasImageSource::CreatePadded(
-      gfx::CreateVectorIcon(kDotIcon, kDot, color),
-      gfx::Insets((kSpaceIconSize - kDot) / 2)));
+  return ui::ImageModel::FromVectorIcon(agent ? kBotIcon : kSaturnIcon, color,
+                                        kSpaceIconSize);
 }
 
 // Arc centres every row icon 18 DIP into the row, on New Tab's plus, and starts
@@ -319,10 +306,11 @@ void SetWeight(views::LabelButton& button, gfx::Font::Weight weight) {
 }
 
 // A Space's footer glyph, brighter for the current Space: its emoji or icon,
-// else the bot for the agent Space, Arc's default planet for the footer's
-// first Space and a dot for the rest. Other Spaces' emoji fade to half.
-ui::ImageModel SpaceGlyph(bool first,
-                          const SpaceIconChoice& icon,
+// else the bot for the agent Space and Arc's default planet for the rest.
+// Arc gives only its first Space the planet and the rest a dot, but then a
+// Space's glyph changes as Spaces move or as another Profile's window shows
+// it. Other Spaces' emoji fade to half.
+ui::ImageModel SpaceGlyph(const SpaceIconChoice& icon,
                           bool current,
                           const Fills& fills,
                           bool agent = false) {
@@ -332,11 +320,8 @@ ui::ImageModel SpaceGlyph(bool first,
   if (!image.IsEmpty()) {
     return image;
   }
-  if (agent) {
-    return ui::ImageModel::FromVectorIcon(kBotIcon, color, 16);
-  }
-  return first ? ui::ImageModel::FromVectorIcon(kSaturnIcon, color, 16)
-               : ui::ImageModel::FromVectorIcon(kDotIcon, color, 8);
+  return ui::ImageModel::FromVectorIcon(agent ? kBotIcon : kSaturnIcon, color,
+                                        16);
 }
 
 // Arc packs the Space glyphs left, 6 DIP after the Library button: the
@@ -351,18 +336,22 @@ constexpr int kSpacesMinPitch = 20;
 constexpr int kGroupGap = 4;
 constexpr int kGroupInset = 2;
 
-// A light capsule behind the other Profiles' Space glyphs. It hugs the glyph
-// row with 4 DIP to spare on each side and fills with the other Spaces' glyph
-// color at a quarter of its alpha. Its padding shows the Profiles' names as a
-// footer tooltip.
+// One Profile's Space glyphs, set apart from the glyphs before them. The
+// current Profile's group is `tinted`: a light capsule hugs its glyph row with
+// 4 DIP to spare on each side, filled with the other Spaces' glyph color at
+// half its alpha, so the Profile in use reads as the highlighted one. The
+// group's padding shows its Profile's name as a footer tooltip.
 class ProfileGroup final : public views::View {
   METADATA_HEADER(ProfileGroup, views::View)
 
  public:
   ProfileGroup(base::WeakPtr<FooterTooltip> tooltip,
                std::u16string name,
-               std::u16string names)
-      : tooltip_(std::move(tooltip)), names_(std::move(names)) {
+               std::u16string names,
+               bool tinted)
+      : tooltip_(std::move(tooltip)),
+        names_(std::move(names)),
+        tinted_(tinted) {
     GetViewAccessibility().SetRole(ax::mojom::Role::kGroup);
     GetViewAccessibility().SetName(std::move(name));
   }
@@ -381,8 +370,11 @@ class ProfileGroup final : public views::View {
   }
 
   void OnPaint(gfx::Canvas* canvas) override {
+    if (!tinted_) {
+      return;
+    }
     // Each glyph sits centered in its button; use a uniform 16x16 slot so
-    // dots and icons get symmetric capsule end-caps matching the 24 DIP hover
+    // every glyph gets symmetric capsule end-caps matching the 24 DIP hover
     // circle.
     gfx::RectF glyphs;
     for (const views::View* child : children()) {
@@ -401,7 +393,7 @@ class ProfileGroup final : public views::View {
     const SkColor dot = GetFills(GetColorProvider()).space_dot;
     cc::PaintFlags flags;
     flags.setAntiAlias(true);
-    flags.setColor(SkColorSetA(dot, SkColorGetA(dot) / 4));
+    flags.setColor(SkColorSetA(dot, SkColorGetA(dot) / 2));
     canvas->DrawRoundRect(glyphs, glyphs.height() / 2, flags);
   }
 
@@ -425,15 +417,16 @@ class ProfileGroup final : public views::View {
  private:
   base::WeakPtr<FooterTooltip> tooltip_;
   std::u16string names_;
+  const bool tinted_;
 };
 
 BEGIN_METADATA(ProfileGroup)
 END_METADATA
 
-// The footer's Space glyphs, packed left after kSpacesLead with the
-// other-Profiles group last. When the strip is too short for them at Arc's
-// pitch, the pitch closes up so the group still shows whole; only below
-// kSpacesMinPitch do the glyphs overflow and scroll.
+// The footer's Space glyphs, packed left after kSpacesLead, with each Profile
+// group kGroupGap from what comes before it. When the strip is too short for
+// them at Arc's pitch, the pitch closes up so the groups still show whole;
+// only below kSpacesMinPitch do the glyphs overflow and scroll.
 class SpaceStrip final : public views::View {
   METADATA_HEADER(SpaceStrip, views::View)
 
@@ -2277,11 +2270,6 @@ void SidebarView::ExecuteSelectionCommand(int command_id,
   }
 }
 
-uint64_t SidebarView::FirstSpaceId() const {
-  const auto first = std::ranges::find(spaces_, false, &SpaceEntry::agent);
-  return first == spaces_.end() ? 0 : first->id;
-}
-
 bool SidebarView::IsRssFolderId(uint64_t folder_id) const {
   if (!folder_id) {
     return false;
@@ -3072,7 +3060,10 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
                        .name = base::UTF8ToUTF16(std::string(space.name)),
                        .icon = SpaceIconOf(space),
                        .agent = space.agent});
-    library_spaces_.push_back({.id = space.id, .name = spaces_.back().name});
+    library_spaces_.push_back({.id = space.id,
+                               .name = spaces_.back().name,
+                               .icon = spaces_.back().icon,
+                               .agent = space.agent});
   }
   for (const auto& pin : model.space_pins) {
     const auto space =
@@ -3339,8 +3330,7 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
     const bool agent = model.current_space.agent;
     heading->SetImageModel(
         views::Button::STATE_NORMAL,
-        SpaceIcon(SpaceIconOf(model.current_space), fills.title, agent,
-                  !agent && model.current_space.id == FirstSpaceId()));
+        SpaceIcon(SpaceIconOf(model.current_space), fills.title, agent));
     AlignRowContents(*heading, kSpaceIconSize);
     heading->SetEnabledTextColors(fills.title);
     if (!tile_items.empty()) {
@@ -3921,12 +3911,22 @@ void SidebarView::BuildFooter(const gfx::PointF& spaces_offset,
   auto* spaces = spaces_scroll_->SetContents(std::make_unique<SpaceStrip>());
   spaces->GetViewAccessibility().SetRole(ax::mojom::Role::kGroup);
   spaces->GetViewAccessibility().SetName(u"Spaces");
-  std::optional<size_t> current_space_index;
+  views::View* current_button = nullptr;
   // With one Space, Arc's footer shows no Space glyph. Other Profiles'
   // Spaces count too.
   // Private windows have one Space and switch to none.
   const bool show_spaces =
       !private_window_ && (spaces_.size() > 1 || !other_spaces_.empty());
+  // Beside other Profiles' Spaces, this Profile's sit in the tinted group.
+  ProfileGroup* own_group = nullptr;
+  if (show_spaces && std::ranges::any_of(other_spaces_,
+                                         [](const OtherSpaceEntry& other) {
+                                           return !other.agent;
+                                         })) {
+    own_group = spaces->AddChildView(std::make_unique<ProfileGroup>(
+        footer_tooltip_->GetWeakPtr(), u"This Profile's Spaces",
+        u"This Profile", /*tinted=*/true));
+  }
   // The agent Space follows this Profile's other Spaces, wherever it sits in
   // the Spaces' order.
   std::vector<size_t> order;
@@ -3955,9 +3955,8 @@ void SidebarView::BuildFooter(const gfx::PointF& spaces_offset,
                             base::Unretained(&delegate_.get()), space_id),
         nullptr);
     const bool controlled = agent && !control_client_.empty();
-    ui::ImageModel glyph =
-        SpaceGlyph(position == 0 && !agent, spaces_[index].icon, current,
-                   GetFills(GetColorProvider()), agent);
+    ui::ImageModel glyph = SpaceGlyph(spaces_[index].icon, current,
+                                      GetFills(GetColorProvider()), agent);
     choice->SetImageModel(views::Button::STATE_NORMAL,
                           controlled ? ActiveGlyph(glyph, GetColorProvider())
                                      : glyph);
@@ -3966,7 +3965,7 @@ void SidebarView::BuildFooter(const gfx::PointF& spaces_offset,
     choice->SetMaxSize(gfx::Size(34, 32));
     choice->SetPreferredSize(gfx::Size(34, 32));
     if (current) {
-      current_space_index = spaces->children().size();
+      current_button = choice.get();
     }
     // Ctrl-1 to Ctrl-8 select those Spaces and Ctrl-9 the last one, in global
     // Profile + Space order. The agent Space takes no number.
@@ -3996,43 +3995,33 @@ void SidebarView::BuildFooter(const gfx::PointF& spaces_offset,
         current ? ax::mojom::CheckedState::kTrue
                 : ax::mojom::CheckedState::kFalse);
     TrackFocus(choice.get(), FocusAction::kSpaces, space_id);
-    spaces->AddChildView(std::move(choice));
+    if (own_group && !agent) {
+      // A smaller hover tile, inside the capsule.
+      choice->SetTileStyle(24.0f, 12.0f);
+      own_group->AddChildView(std::move(choice));
+    } else {
+      spaces->AddChildView(std::move(choice));
+    }
   }
-  // Then other Profiles' Spaces, all in one pill. They aren't numbered.
-  // The Agent Profile's agent Space follows the pill on its own.
+  // Then other Profiles' Spaces, a group per Profile. They aren't numbered.
+  // The Agent Profile's agent Space follows them on its own.
   ProfileGroup* group = nullptr;
-  if (show_spaces) {
-    std::u16string names;
-    size_t profiles = 0;
-    const OtherSpaceEntry* previous = nullptr;
-    for (const OtherSpaceEntry& other : other_spaces_) {
-      if (other.agent) {
-        continue;
-      }
-      if (!previous || other.profile_dir != previous->profile_dir) {
-        names += (profiles++ ? u", " : u"") + other.profile_name;
-      }
-      previous = &other;
-    }
-    if (profiles) {
-      group = spaces->AddChildView(std::make_unique<ProfileGroup>(
-          footer_tooltip_->GetWeakPtr(),
-          profiles == 1 ? names : u"Other Profiles' Spaces", names));
-    }
-  }
   for (size_t index = 0; show_spaces && index < other_spaces_.size();
        ++index) {
     const OtherSpaceEntry& other = other_spaces_[index];
-    if (!other.agent && !group) {
-      continue;
+    if (!other.agent &&
+        (!group || other.profile_dir != other_spaces_[index - 1].profile_dir)) {
+      group = spaces->AddChildView(std::make_unique<ProfileGroup>(
+          footer_tooltip_->GetWeakPtr(), other.profile_name,
+          other.profile_name, /*tinted=*/false));
     }
     auto choice = IconButton<FooterButton>(
         base::BindRepeating(&Delegate::SwitchToSpaceInProfile,
                             base::Unretained(&delegate_.get()),
                             other.profile_dir, other.space_id),
         nullptr);
-    ui::ImageModel glyph = SpaceGlyph(
-        false, other.icon, false, GetFills(GetColorProvider()), other.agent);
+    ui::ImageModel glyph = SpaceGlyph(other.icon, false,
+                                      GetFills(GetColorProvider()), other.agent);
     if (other.agent && !control_client_.empty()) {
       glyph = ActiveGlyph(glyph, GetColorProvider());
     }
@@ -4040,7 +4029,6 @@ void SidebarView::BuildFooter(const gfx::PointF& spaces_offset,
     choice->SetMinSize(gfx::Size(34, 32));
     choice->SetMaxSize(gfx::Size(34, 32));
     choice->SetPreferredSize(gfx::Size(34, 32));
-    choice->SetTileStyle(24.0f, 12.0f);
     const bool controlled = other.agent && !control_client_.empty();
     FooterTooltip::Content tooltip = {
         controlled  ? control_client_ + u" is controlling the Agent Space"
@@ -4072,16 +4060,17 @@ void SidebarView::BuildFooter(const gfx::PointF& spaces_offset,
       ->SetFlexForView(spaces_scroll_, 1);
   spaces_scroll_->RegisterPostLayoutCallback(base::BindRepeating(
       [](std::optional<gfx::PointF>& offset, bool reveal_current,
-         std::optional<size_t> current, views::ScrollView* scroll) {
+         views::View* current, views::ScrollView* scroll) {
         if (auto saved = std::exchange(offset, std::nullopt)) {
           scroll->ScrollToOffset(*saved);
           if (reveal_current && current) {
-            scroll->contents()->children()[*current]->ScrollViewToVisible();
+            current->ScrollViewToVisible();
           }
         }
       },
       base::OwnedRef(std::optional(spaces_offset)), space_changed,
-      current_space_index));
+      // The button is in the scroll view's contents, which go with it.
+      base::Unretained(current_button)));
 
   // The button draws its plus and turns it into a cross with the menu. In a
   // private window it opens a new tab instead.
@@ -4804,16 +4793,13 @@ void SidebarView::UpdateFills() {
     heading->SetImageModel(
         views::Button::STATE_NORMAL,
         SpaceIcon(space != spaces_.end() ? space->icon : SpaceIconChoice(),
-                  fills.title, space != spaces_.end() && space->agent,
-                  space != spaces_.end() && !space->agent &&
-                      space->id == FirstSpaceId()));
+                  fills.title, space != spaces_.end() && space->agent));
   }
   for (const auto& target : focus_targets_) {
     if (target.action == FocusAction::kOtherSpace &&
         target.id < footer_other_spaces_.size()) {
       const OtherSpaceEntry& other = footer_other_spaces_[target.id];
-      ui::ImageModel glyph =
-          SpaceGlyph(false, other.icon, false, fills, other.agent);
+      ui::ImageModel glyph = SpaceGlyph(other.icon, false, fills, other.agent);
       if (other.agent && !footer_control_client_.empty()) {
         glyph = ActiveGlyph(glyph, GetColorProvider());
       }
@@ -4825,11 +4811,8 @@ void SidebarView::UpdateFills() {
       if (space == spaces_.end()) {
         continue;
       }
-      const auto first =
-          std::ranges::find(spaces_, false, &SpaceEntry::agent);
-      ui::ImageModel glyph =
-          SpaceGlyph(space == first, space->icon,
-                     target.id == footer_space_id_, fills, space->agent);
+      ui::ImageModel glyph = SpaceGlyph(
+          space->icon, target.id == footer_space_id_, fills, space->agent);
       if (space->agent && !footer_control_client_.empty()) {
         glyph = ActiveGlyph(glyph, GetColorProvider());
       }
