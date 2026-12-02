@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.02 (2026-12-02)
+
+Space icons hold steady: Spaces without one show the planet, emoji sit centered, and the icon picker opens on Icons. The footer keeps every Profile's Spaces in one fixed order and outlines the Profile you're in. Space menus follow Arc's, work on other Profiles' Spaces and can delete a Profile's last Space, and all menus use the native macOS look. Toasts share one style, myArc can offer to become your default browser, posts opened from a feed refuse cookie banners, and launches no longer open the Agent Profile.
+
 ## v2026.11.30.5 (2026-11-30)
 
 myArc now runs on macOS 15 Sequoia, with a frosted sidebar and a rounded page card. Closing the right pane of a split with its X keeps you on the left pane, such as an RSS feed, instead of jumping to the last tab.
