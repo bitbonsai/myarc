@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-02: Feed panes refuse cookie banners of unknown consent managers
+
+- gamemaker.io's own banner (YoYo Games, `yoyocookieconsent_*`) offers only Accept and Manage, so the refuser, which knew seven consent managers by their element IDs, left it up. Its script now falls back on any banner it doesn't know: inside an element under 4,000 characters that mentions cookies or consent, it clicks a labelled Reject, Decline or "Only necessary"; failing that, it opens "Manage cookie preferences" (labels count, since some banners open from a hidden checkbox), turns optional toggles off and clicks Save.
+- It saves only in preferences it opened, once no optional toggle is on. It skips the checkbox behind the label it clicked and toggles whose row says essential, necessary, required or strictly. A misread page is left alone rather than accepted. Best effort: many banners will still get past it.
+- Running the script on gamemaker.io in headless Chrome removed the banner and set functional, performance and marketing consent to false. Release `chrome` builds.
+
 ## 2026-12-02: Launches never open the Agent Profile
 
 - `myarc-dev` opened in the Agent Profile, because Chromium's `profile.last_used` follows the last active window, and the agent's window had been last. `ProfileManager` no longer records the Agent Profile as last used, as it already skips ephemeral Profiles, and `GetLastUsedProfileBaseName` ignores a stored one and falls back to `Default`.
