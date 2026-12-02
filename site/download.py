@@ -14,12 +14,12 @@ REPO = 'https://github.com/bitbonsai/myarc'
 KEYS = {'published', 'version', 'date', 'dmg_url', 'size_bytes', 'sha256', 'release_url', 'min_macos', 'proprietary_codecs'}
 # Present from the first release with Sparkle, whose appcast needs the DMG's
 # EdDSA signature from tools/package_release.sh.
-OPTIONAL = {'ed_signature'}
+OPTIONAL = {'ed_signature', 'linux'}
 DEFAULTS = {'release_url': REPO + '/releases', 'min_macos': '15', 'proprietary_codecs': False}
 TITLE = 'myArc Beta'
 STATUS = 'Beta build on Chromium 158 dev. Expect rough edges, and Chromium security fixes arrive with the next release.'
 LEDE = "Arc's workflow on Chromium with ungoogled-chromium privacy patches and Chrome extensions intact."
-SUMMARY = 'Download myArc Beta: Arc-style browsing on Chromium with ungoogled-chromium privacy patches. macOS available now, Linux and Windows coming soon.'
+SUMMARY = 'Download myArc Beta: Arc-style browsing on Chromium with ungoogled-chromium privacy patches. macOS downloads and Linux preview packaging. Windows coming soon.'
 APP = '/Applications/myArc.app'
 
 PROMISES = [
@@ -67,7 +67,7 @@ def read_release(root):
     except json.JSONDecodeError:
         raise ValueError('release.json is not valid JSON') from None
     if not isinstance(data, dict) or not KEYS <= set(data) <= KEYS | OPTIONAL:
-        raise ValueError('release.json needs exactly: ' + ', '.join(sorted(KEYS)) + ', and optionally ed_signature')
+        raise ValueError('release.json needs exactly: ' + ', '.join(sorted(KEYS)) + ', and optionally ed_signature or linux')
     if type(data['published']) is not bool:
         raise ValueError('release.json: published must be true or false')
     if not data['published']:
@@ -96,6 +96,17 @@ def validate(data):
         raise ValueError('release.json: min_macos must look like 26 or 26.1')
     if type(data['proprietary_codecs']) is not bool:
         raise ValueError('release.json: proprietary_codecs must be true or false')
+    if 'linux' in data:
+        linux = data['linux']
+        if not isinstance(linux, dict) or set(linux) != {'tarball_url', 'sha256', 'aur_published'}:
+            raise ValueError('release.json: linux needs tarball_url, sha256 and aur_published')
+        if not isinstance(linux['tarball_url'], str) or not re.fullmatch(
+                re.escape(REPO) + r'/releases/download/[A-Za-z0-9._-]+/myArc-[0-9.]+-linux-x86_64\.tar\.xz', linux['tarball_url']):
+            raise ValueError('release.json: linux.tarball_url must be a Linux GitHub release tarball')
+        if not isinstance(linux['sha256'], str) or not re.fullmatch(r'[0-9a-f]{64}', linux['sha256']):
+            raise ValueError('release.json: linux.sha256 must be 64 lowercase hex characters')
+        if type(linux['aur_published']) is not bool:
+            raise ValueError('release.json: linux.aur_published must be true or false')
     if 'ed_signature' in data:
         if not re.fullmatch(r'[A-Za-z0-9+/]{86}==', str(data['ed_signature'])):
             raise ValueError('release.json: ed_signature must be the 88-character output of sign_update -p')
@@ -219,8 +230,8 @@ def content(release):
         '</div>'
     )
     upcoming = (
-        '<div class="dl-upcoming" aria-label="Upcoming platforms">'
-        '<button type="button" class="dl-os-btn" disabled><span>Linux</span><span class="dl-soon">Soon</span></button>'
+        '<div class="dl-upcoming" aria-label="Other platforms">'
+        '<a class="dl-os-btn dl-linux-link" href="#linux"><span>Linux</span><span class="dl-soon">Preview</span></a>'
         '<button type="button" class="dl-os-btn" disabled><span>Windows</span><span class="dl-soon">Soon</span></button>'
         '</div>'
     )
@@ -280,6 +291,28 @@ def content(release):
             f'<ol class="dl-steps">{step_items}</ol>'
             '</section>'
         )
+
+    linux = (release or {}).get('linux')
+    linux_url = linux['tarball_url'] if linux else REPO + '/releases?q=linux'
+    linux_status = ('Download the x86_64 tarball, extract it and run ./myarc.' if linux else
+                    'Linux packaging is ready for testing. Binaries have not been published yet; check GitHub for Linux releases.')
+    aur_status = ('Install on Arch Linux from the AUR:' if linux and linux['aur_published'] else
+                  'After myarc-bin is published to the AUR, install on Arch Linux with:')
+    linux_hash = f'<p>SHA-256: <code class="dl-hash">{escape(linux["sha256"])}</code></p>' if linux else ''
+    sections += (
+        '<section class="dl-section dl-panel" id="linux" aria-labelledby="linux-title">'
+        '<h2 id="linux-title">Linux preview</h2>'
+        f'<p>{linux_status}</p>'
+        f'<a class="button" href="{escape(linux_url, quote=True)}">{DOWNLOAD_ICON}'
+        f'{"Download for Linux" if linux else "Linux releases on GitHub"}</a>'
+        f'{linux_hash}<p>{aur_status}</p>'
+        '<div class="dl-cmd"><pre><code>yay -S myarc-bin</code></pre>'
+        '<button type="button" class="dl-copy" data-copy="yay -S myarc-bin">Copy</button></div>'
+        '<p>x86_64 only. No automatic updates. Tarball and AppImage need system GTK3, NSS and Mesa libraries. '
+        'Chromium needs unprivileged user namespaces; do not disable its sandbox. '
+        'Linux compatibility and feature parity are still being tested.</p>'
+        '</section>'
+    )
 
     works_items = ''.join(
         f'<li><strong>{escape(title)}.</strong> {_keys(desc)}</li>'
@@ -369,6 +402,9 @@ CSS = '''
     .dl-submeta { margin-top: .75rem; text-align: center; color: var(--quiet); font-size: .9375rem }
     .dl-upcoming { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .625rem; margin-top: 1rem }
     .dl-os-btn { display: flex; align-items: center; justify-content: space-between; gap: .5rem; width: 100%; padding: .6875rem 1rem; border-radius: .75rem; border: 1px dashed color-mix(in srgb, currentColor 28%, transparent); background: color-mix(in srgb, currentColor 4%, transparent); color: var(--quiet); font: inherit; font-size: .9375rem; font-weight: 500; cursor: not-allowed }
+    .dl-linux-link { cursor: pointer; border-style: solid; color: var(--link-solid); text-decoration: none }
+    #linux { scroll-margin-top: 2rem }
+    #linux p, #linux > .button { margin-top: 1rem }
     .dl-soon { font-size: .875rem; font-weight: 500; opacity: .72 }
 
     /* Homebrew install option */
@@ -479,7 +515,7 @@ def build_download(root, template, embed, release):
     page = page.replace('</style>', CSS + '  </style>', 1)
     if release:
         page = page.replace('class="button download-link"', 'class="button download-link" aria-current="page"')
-        page = page.replace('</body>', COPY_SCRIPT + '</body>', 1)
+    page = page.replace('</body>', COPY_SCRIPT + '</body>', 1)
     folder = Path(root) / 'download'
     folder.mkdir(exist_ok=True)
     # Shared hashed assets live with the blog, which the build always creates first.

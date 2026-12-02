@@ -121,6 +121,12 @@
 - Minimum macOS moved from 26 to 15 in `browser/args-release.gn` (`mac_min_system_version = "15.0"`), `tools/package_release.sh` (`LSMinimumSystemVersion` and `min_macos`), `site/release.json`, the download and install pages, and the Homebrew cask sync scripts (`.github/workflows/homebrew.yml`, `tools/update_homebrew_cask.sh`).
 - `out/MyarcRelease` `chrome` builds with `LSMinimumSystemVersion = 15.0`, a background capture on macOS 26 shows no visual regression, and all repo and site gates pass. macOS 15 itself was not run here and waits on the Sequoia tester.
 
+## 2026-12-01: Linux release packaging and site preview links
+
+- Added read-only `out/MyarcLinux` tarball/Debian packaging, opt-in AppImage, checksum-pinned `myarc-bin` PKGBUILD and generated `.SRCINFO`; engineering artifacts stay outside the repo, and missing Chromium credits block final packaging unless explicitly overridden for local testing.
+- Enabled homepage/download Linux preview links, validated independent Linux asset/checksum/AUR metadata without changing Sparkle, and excluded Linux-only tags from the Homebrew release job. GitHub auth works; AUR SSH stops at missing trusted host key. Nothing was pushed or published.
+- Passed 49 site unit tests, 6 gallery tests, site build/HTML/SEO checks, packaging artifact/launcher/metadata checks, local `makepkg --nodeps`, shell syntax, desktop validation and docs links. AppImage execution, distro installs, browser runtime, full license notices and AUR account access remain unverified.
+
 ## 2026-11-30: Sidebar clicks stay in their window, the command bar closes, read posts leave the feed
 
 - Clicking a Today tab in the sidebar whose page is live in another window of the same Profile used to bring that window forward, so a fresh blank window sent you somewhere else. `ActivateItem` now detaches the page from the other window and inserts it into the window you clicked in. A page in a split stays with its split and its window comes forward as before.
