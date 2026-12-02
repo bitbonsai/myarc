@@ -20,7 +20,10 @@ namespace {
 // Runs in an isolated world, so it can't see or change the page's own
 // scripts. It clicks the Reject button of OneTrust, Didomi, Cookiebot,
 // Usercentrics, Quantcast, TrustArc and Sourcepoint, and watches for a late
-// banner for 10 seconds before it stops.
+// banner for 10 seconds before it stops. A banner of none of these gets a
+// labelled Reject, or else its preferences open, every optional toggle goes
+// off and the choice saves. That saves only in preferences this opened, once
+// no toggle is left on, so a misread page is left alone rather than accepted.
 constexpr char kRefuseScript[] = R"MYARC_JS((() => {
   // Clicks the Reject button of the common consent managers, then stops.
   // It reads the page only to find buttons and calls no page globals.
@@ -68,14 +71,87 @@ constexpr char kRefuseScript[] = R"MYARC_JS((() => {
   ]
   const done = new WeakSet()
   const visible = (el) => el.getClientRects().length > 0
+  const clickable = (el) => el && !done.has(el) && !el.disabled && visible(el)
+  const click = (el) => {
+    done.add(el)
+    el.click()
+  }
+
+  // Banners of no known consent manager. A control counts only inside an
+  // element of under 4,000 characters that talks about cookies or consent.
+  const known = '#onetrust-banner-sdk, #didomi-host, #CybotCookiebotDialog, ' +
+    '#usercentrics-root, #usercentrics-cmp-ui, #qc-cmp2-ui, #truste-consent-track'
+  const rejectLabel = /^(reject|decline|deny|refuse)( all)?( cookies)?$|^(only|use only) (the )?(necessary|essential|required)( cookies)?$|^(necessary|essential|required)( cookies)? only$|^continue without (accepting|agreeing)$/i
+  const manageLabel = /^(manage|customi[sz]e|change|adjust|set)( my| your)?( cookie| privacy)? (preferences|settings|options|choices)$|^(cookie|privacy) (preferences|settings)$/i
+  const saveLabel = /^(save|confirm|apply|submit)( (and|&) (close|exit|continue))?( my)?( cookie)?( (preferences|settings|choices|selection))?( (and|&) (close|exit))?$/i
+  const cookieUi = (el) => {
+    for (let node = el.parentElement, depth = 0; node && depth < 8;
+         node = node.parentElement, ++depth) {
+      const text = node.textContent || ''
+      if (text.length > 4000) return null
+      if (/cookie|consent/i.test(text)) return node
+    }
+    return null
+  }
+  // Some banners open their preferences from a label for a hidden checkbox.
+  const controls = () =>
+    [...document.querySelectorAll('button, [role="button"], a, label, input[type="button"], input[type="submit"]')]
+      .filter((el) => visible(el) && !el.disabled)
+  const text = (el) => (el.value || label(el)).replace(/\s+/g, ' ')
+  const findControl = (pattern) =>
+    controls().find((el) => pattern.test(text(el)) && cookieUi(el))
+  // Toggles left on, except the checkbox that keeps the preferences open
+  // and the essential cookies', which can't go off even when not disabled.
+  let opener = null
+  const essential = (toggle) => {
+    for (let node = toggle.parentElement; node; node = node.parentElement) {
+      const text = node.textContent || ''
+      if (text.length > 600) return false
+      if (/[a-z]{4}/i.test(text)) {
+        return /essential|necessary|required|strictly/i.test(text)
+      }
+    }
+    return false
+  }
+  const optionalToggles = (root) =>
+    [...root.querySelectorAll(
+      'input[type="checkbox"]:checked:not(:disabled), ' +
+      '[role="switch"][aria-checked="true"]:not([aria-disabled="true"])')]
+      .filter((toggle) => toggle !== opener && !essential(toggle))
+  let opened = false
+  const fallback = () => {
+    if (q(known)) return
+    const reject = findControl(rejectLabel)
+    if (reject) {
+      if (clickable(reject)) click(reject)
+      return
+    }
+    const save = opened && findControl(saveLabel)
+    if (save) {
+      const root = cookieUi(save)
+      const on = optionalToggles(root)
+      // Turn them off now; the next sweep saves once none is left on.
+      if (on.length) {
+        on.forEach((toggle) => toggle.click())
+        return
+      }
+      if (clickable(save)) click(save)
+      return
+    }
+    const manage = !opened && findControl(manageLabel)
+    if (manage && clickable(manage)) {
+      opened = true
+      opener = manage.control || null
+      click(manage)
+    }
+  }
+
   const sweep = () => {
     for (const find of finders) {
       const el = find()
-      if (el && !done.has(el) && !el.disabled && visible(el)) {
-        done.add(el)
-        el.click()
-      }
+      if (clickable(el)) click(el)
     }
+    fallback()
   }
   let queued = false
   const observer = new MutationObserver(() => {
