@@ -5,7 +5,7 @@ HTML: https://myarc.dev/
 An open-source browser bringing back Arc, with no account required and optional AI.
 
 [Download](https://myarc.dev/download/)
-[v2026.11.30.5](https://github.com/bitbonsai/myarc/releases)
+[v2026.12.02](https://github.com/bitbonsai/myarc/releases)
 
 ## How you browse is part of how you work. It should outlast the company behind your browser.
 
@@ -40,7 +40,7 @@ An open-source browser bringing back Arc, with no account required and optional 
 
   Windows builds, plus optional AI with a local model, your own API key, or a hosted option.
 
-[Download myArc Beta 2026.11.30.5 →](https://myarc.dev/download/) [Full alpha checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
+[Download myArc Beta 2026.12.02 →](https://myarc.dev/download/) [Full alpha checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
 
 ## Read along
 
