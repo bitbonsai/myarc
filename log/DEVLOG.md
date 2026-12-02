@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-02: Space menu matches Arc, works on other Profiles' Spaces, and can delete a Profile's last Space
+
+- The Space menu now reads Change Space Icon…, Rename Space…, Edit Theme Color…, (New Folder), Export, Manage Spaces… (opens the Library) and Delete Space, as Arc's does. Other Profiles' footer Spaces get the menu too: `RunSpaceCommandInProfile` carries the command through the Profile swap (`SwapToMyarcProfile`, `FinishMyarcProfileSwap`), and the target window runs it once its slide-in ends.
+- `Workspace::delete_space` no longer refuses a Profile's last Space. It gives way to a new empty Everyday, and `is_unused` (plain Everyday with no Pins, folders, icon, theme or Today tab remembering a page) keeps that Profile out of the Spaces index, so other footers skip it. `create_first_space` replaces such a Space, and the delete dialog switches the window to the nearest other Profile's Space. Fixed a stale `CheckSpacesIndex` expectation left by `IndexedSpace::agent`.
+- `cargo test`, `clippy`, `fmt`, release `chrome` and `bridge_check` pass. The menus and the delete flow weren't captured: they need clicks or a test-hooks build.
+
 ## 2026-12-02: Footer Spaces keep their places across Profiles
 
 - Each window put its own Profile's Spaces first, so switching Profiles reshuffled the footer. `BuildFooter` now lays every window out in the global Profile + Space order that Ctrl+number uses: a group per Profile, then the agent Spaces in the same order. The Profiles before this one are the ones holding the first `own_shortcut_offset_` other Spaces.

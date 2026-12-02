@@ -350,6 +350,8 @@ class WorkspaceService final : public base::SupportsUserData::Data {
   StorageState storage_state_;
   std::string storage_error_;
   bool dirty_ = false;
+  // Whether the Spaces index last saw this Profile unused.
+  bool indexed_unused_ = false;
   // Open ScopedBatches, and whether one held back a save or a notification.
   int batch_depth_ = 0;
   bool batch_save_ = false;

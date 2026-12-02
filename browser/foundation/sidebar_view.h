@@ -175,6 +175,16 @@ class SidebarView final : public views::View,
     bool operator==(const OtherSpaceEntry&) const = default;
   };
 
+  // A Space menu command, for a Space the window may not show yet.
+  enum class SpaceCommand {
+    kChangeIcon,
+    kRename,
+    kEditTheme,
+    kExport,
+    kManageSpaces,
+    kDelete,
+  };
+
   class Delegate {
    public:
     virtual ~Delegate() = default;
@@ -270,6 +280,11 @@ class SidebarView final : public views::View,
     // A footer glyph of another Profile's Space was pressed.
     virtual void SwitchToSpaceInProfile(const std::string& profile_dir,
                                         uint64_t space_id) = 0;
+    // Its menu's `command`: the parent switches to the Space, then runs it
+    // there as this window's Space menu would.
+    virtual void RunSpaceCommandInProfile(const std::string& profile_dir,
+                                          uint64_t space_id,
+                                          SpaceCommand command) = 0;
     // Asks the parent to open the Create a Space panel with OpenCreateSpace.
     virtual void CreateSpace() = 0;
     // The panel's Create: adds and selects the Space with `icon` (Kind::kNone
@@ -286,9 +301,10 @@ class SidebarView final : public views::View,
     // The panel closed; the parent supplies the rows' model with SetModel.
     virtual void CreateSpacePanelClosed() = 0;
     virtual void RenameSpace(uint64_t space_id) = 0;
-    // Delete Space…: the parent asks for confirmation, then deletes the Space
-    // of this Profile, closes its pages and reports errors. The last Space
-    // stays.
+    // Delete Space: the parent asks for confirmation, then deletes the Space
+    // of this Profile, closes its pages and reports errors. Deleting the
+    // Profile's last Space leaves it unused and switches the window to a
+    // Space of another Profile.
     virtual void DeleteSpace(uint64_t space_id) = 0;
     // Export "<Space>" into Folder: copies `source_space_id`'s Pins and folder
     // items into a new folder named after it in `target_space_id`.
@@ -753,6 +769,8 @@ class SidebarView final : public views::View,
   // Create a Space panel previews another.
   std::optional<SpaceTheme> space_theme_;
   uint64_t menu_space_id_ = 0;
+  // The open menu's other Profile's Space, an index in footer_other_spaces_.
+  std::optional<size_t> menu_other_space_;
   uint64_t menu_item_id_ = 0;
   // The selected rows an open row menu acts on, when it opened on one.
   std::vector<uint64_t> menu_targets_;

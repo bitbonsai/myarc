@@ -730,6 +730,11 @@ foundation::MutationResult WorkspaceService::Changed(
     if (!ephemeral_) {
       dirty_ = true;
       SaveSoon();
+      // A tab in an unused Profile's empty Space, or emptying a Profile,
+      // changes what the Spaces index lists.
+      if (foundation::workspace_unused(*workspace_) != indexed_unused_) {
+        UpdateSpacesIndex();
+      }
     }
     if (batch_depth_) {
       batch_notify_ = true;
@@ -791,16 +796,19 @@ void WorkspaceService::UpdateSpacesIndex() {
   if (ephemeral_ || !CanMutate() || !local_state) {
     return;
   }
-  const auto snapshot = foundation::export_snapshot(*workspace_);
   std::vector<IndexedSpace> spaces;
-  spaces.reserve(snapshot.spaces.size());
-  for (const auto& space : snapshot.spaces) {
-    spaces.push_back(
-        {.space_id = space.id,
-         .name = std::string(space.name),
-         .icon_kind = static_cast<IndexedSpace::IconKind>(space.icon_kind),
-         .icon = std::string(space.icon),
-         .agent = space.agent});
+  // An unused Profile lists no Space, so other windows' footers skip it.
+  indexed_unused_ = foundation::workspace_unused(*workspace_);
+  if (!indexed_unused_) {
+    const auto snapshot = foundation::export_snapshot(*workspace_);
+    for (const auto& space : snapshot.spaces) {
+      spaces.push_back(
+          {.space_id = space.id,
+           .name = std::string(space.name),
+           .icon_kind = static_cast<IndexedSpace::IconKind>(space.icon_kind),
+           .icon = std::string(space.icon),
+           .agent = space.agent});
+    }
   }
   WriteIndexedSpaces(*local_state, profile_dir_, spaces);
 }

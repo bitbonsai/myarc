@@ -65,6 +65,8 @@ pub const MAX_ARCHIVED_TABS: usize = 500;
 pub const ARCHIVE_RETENTION_SECS: u64 = 30 * 24 * 60 * 60;
 pub const SNAPSHOT_VERSION: u32 = 1;
 pub const DEFAULT_SPACE_ID: u64 = 1;
+/// A new Profile's Space, and the one a Profile's deleted last Space leaves.
+pub const DEFAULT_SPACE_NAME: &str = "Everyday";
 pub const TEST_SPACE_ID: u64 = DEFAULT_SPACE_ID;
 pub const DEFAULT_PROFILE_ID: u64 = 1;
 pub const DEFAULT_WINDOW_ID: u64 = 1;
@@ -414,7 +416,7 @@ impl Default for Workspace {
                 spaces: vec![Space {
                     id: DEFAULT_SPACE_ID,
                     profile_id: DEFAULT_PROFILE_ID,
-                    name: String::from("Everyday"),
+                    name: String::from(DEFAULT_SPACE_NAME),
                     icon: None,
                     theme: None,
                     agent: false,
@@ -618,12 +620,34 @@ impl Workspace {
         changed
     }
 
+    /// Whether the Profile uses no Space: its only Space is a plain
+    /// "Everyday", with no icon, theme, Pins, folders or Today tab that
+    /// remembers a page. A new Profile starts so, and deleting a Profile's
+    /// last Space leaves it so, with the blank tab its window opens.
+    /// Favorites and Archived Tabs don't count.
+    pub fn is_unused(&self) -> bool {
+        matches!(
+            self.state.spaces.as_slice(),
+            [space] if space.name == DEFAULT_SPACE_NAME
+                && space.icon.is_none()
+                && space.theme.is_none()
+                && !space.agent
+                && !self.state.items.iter().any(|item| match item.placement {
+                    Placement::Pin { space_id } => space_id == space.id,
+                    Placement::Temporary { space_id } => {
+                        space_id == space.id && item.canonical_url.is_some()
+                    }
+                    Placement::Favorite { .. } => false,
+                })
+                && !self.state.folders.iter().any(|folder| folder.space_id == space.id)
+        )
+    }
+
     /// Like `create_styled_space`, for a Space made in a new Profile from
-    /// another Profile's window. While the workspace is still the untouched
-    /// default (one Space named "Everyday" with no icon or theme, no items or
-    /// archive, and no Space ever created), the new Space takes the default
-    /// Space's place and keeps its ID, so the Profile holds only the Space the
-    /// user made. Otherwise it is created as usual. Atomic either way.
+    /// another Profile's window. While the Profile is unused (`is_unused`),
+    /// the new Space takes the empty Space's place and keeps its ID, so the
+    /// Profile holds only the Space the user made. Otherwise it is created as
+    /// usual. Atomic either way.
     pub fn create_first_space(
         &mut self,
         profile_id: ProfileId,
@@ -631,20 +655,7 @@ impl Workspace {
         icon: Option<SpaceIcon>,
         theme: Option<SpaceTheme>,
     ) -> Result<SpaceId, WorkspaceError> {
-        let untouched = self.state.next_space_id == DEFAULT_SPACE_ID + 1
-            && self.state.items.is_empty()
-            && self.state.archived.is_empty()
-            && self.state.folders.is_empty()
-            && matches!(
-                self.state.spaces.as_slice(),
-                [space] if space.id == DEFAULT_SPACE_ID
-                    && space.profile_id == profile_id
-                    && space.name == "Everyday"
-                    && space.icon.is_none()
-                    && space.theme.is_none()
-                    && !space.agent
-            );
-        if !untouched {
+        if !self.is_unused() || self.state.spaces[0].profile_id != profile_id {
             return self.create_styled_space(profile_id, name, icon, theme);
         }
         validate_profile(profile_id)?;
@@ -657,7 +668,7 @@ impl Workspace {
         space.name = name.to_owned();
         space.icon = icon;
         space.theme = theme;
-        Ok(DEFAULT_SPACE_ID)
+        Ok(space.id)
     }
 
     /// Replace a Space's icon; `None` restores the default glyph. Returns
@@ -704,10 +715,13 @@ impl Workspace {
         Ok(true)
     }
 
-    /// Delete a Space with the Temporary and Pin items it owns (BC-009). Any Space
-    /// can go except the last of its Profile. Favorites are Profile-scoped and
-    /// stay. Windows showing it move to the previous Space in vector order, or the
-    /// next one when it was first; a selection hidden by the move is cleared.
+    /// Delete a Space with the Temporary and Pin items it owns (BC-009).
+    /// Favorites are Profile-scoped and stay. Windows showing it move to the
+    /// previous Space in vector order, or the next one when it was first; a
+    /// selection hidden by the move is cleared. The last Space of its Profile
+    /// gives way to a new empty "Everyday", which leaves the Profile unused
+    /// (`is_unused`) until a Space is made there; deleting that one changes
+    /// nothing and returns it as the fallback.
     /// With `archive_at`, the caller's wall-clock seconds, each removed item with
     /// a page to reopen goes to Archived Tabs first, as a deleted folder's Pins
     /// do; pass `None` for Profiles that save no history.
@@ -719,16 +733,27 @@ impl Workspace {
         archive_at: Option<u64>,
     ) -> Result<SpaceDeletion, WorkspaceError> {
         let profile_id = self.space(space_id)?.profile_id;
-        let siblings: Vec<SpaceId> = self
-            .state
-            .spaces
-            .iter()
-            .filter(|space| space.profile_id == profile_id)
-            .map(|space| space.id)
-            .collect();
-        if siblings.len() < 2 {
-            return Err(WorkspaceError::LastSpaceInProfile(space_id));
+        let siblings = |workspace: &Self| -> Vec<SpaceId> {
+            workspace
+                .state
+                .spaces
+                .iter()
+                .filter(|space| space.profile_id == profile_id)
+                .map(|space| space.id)
+                .collect()
+        };
+        if siblings(self).len() < 2 {
+            if self.is_unused() {
+                return Ok(SpaceDeletion {
+                    fallback_space: space_id,
+                    removed_items: Vec::new(),
+                    archived: 0,
+                    moved_windows: Vec::new(),
+                });
+            }
+            self.create_space(profile_id, DEFAULT_SPACE_NAME)?;
         }
+        let siblings = siblings(self);
         let position = siblings
             .iter()
             .position(|&id| id == space_id)
@@ -2208,11 +2233,66 @@ mod tests {
         assert_eq!(workspace.delete_space(s2, None).unwrap().archived, 0);
         assert!(workspace.archived_tabs(100).is_empty());
         assert_eq!(
-            workspace.delete_space(DEFAULT_SPACE_ID, Some(100)),
-            Err(WorkspaceError::LastSpaceInProfile(DEFAULT_SPACE_ID))
+            workspace.delete_space(99, Some(100)),
+            Err(WorkspaceError::UnknownSpace(99))
         );
         assert!(workspace.archived_tabs(100).is_empty());
         assert!(workspace.item(only).is_ok());
+    }
+
+    #[test]
+    fn delete_last_space_leaves_the_profile_unused() {
+        let mut workspace = Workspace::default();
+        workspace.rename_space(DEFAULT_SPACE_ID, "Mine").unwrap();
+        let only = pin(&mut workspace, DEFAULT_SPACE_ID);
+        let favorite = pin(&mut workspace, DEFAULT_SPACE_ID);
+        workspace
+            .set_placement(
+                favorite,
+                Placement::Favorite {
+                    profile_id: DEFAULT_PROFILE_ID,
+                },
+                None,
+            )
+            .unwrap();
+        assert!(!workspace.is_unused());
+
+        let deletion = workspace.delete_space(DEFAULT_SPACE_ID, Some(100)).unwrap();
+        assert_ne!(deletion.fallback_space, DEFAULT_SPACE_ID);
+        assert_eq!(deletion.removed_items, vec![only]);
+        assert_eq!(deletion.archived, 1);
+        assert_eq!(deletion.moved_windows, vec![1]);
+        assert!(workspace.is_unused());
+        assert!(workspace.item(favorite).is_ok());
+        let spaces = &workspace.snapshot().spaces;
+        assert_eq!(spaces.len(), 1);
+        assert_eq!(spaces[0].id, deletion.fallback_space);
+        assert_eq!(spaces[0].name, DEFAULT_SPACE_NAME);
+
+        // A blank tab leaves it unused; one with a page doesn't.
+        let blank = workspace
+            .add_temporary_item(deletion.fallback_space)
+            .unwrap();
+        assert!(workspace.is_unused());
+        workspace.set_temporary_page(blank, URL_A, "A").unwrap();
+        assert!(!workspace.is_unused());
+        workspace.live_tab_closed(blank).unwrap();
+        assert!(workspace.is_unused());
+
+        // Deleting the empty Space changes nothing.
+        let before = workspace.snapshot();
+        let again = workspace
+            .delete_space(deletion.fallback_space, Some(100))
+            .unwrap();
+        assert_eq!(again.fallback_space, deletion.fallback_space);
+        assert_eq!(workspace.snapshot(), before);
+
+        // The next Space made there takes its place.
+        let made = workspace
+            .create_first_space(DEFAULT_PROFILE_ID, "Client", None, None)
+            .unwrap();
+        assert_eq!(made, deletion.fallback_space);
+        assert_eq!(workspace.snapshot().spaces.len(), 1);
     }
 
     #[test]
@@ -2407,7 +2487,16 @@ mod tests {
         );
         assert_eq!(fresh.snapshot(), before);
 
-        // Any trace of use keeps the default Space and adds a new one.
+        // A Space made and deleted again leaves the Profile unused.
+        let mut workspace = Workspace::default();
+        let extra = workspace.create_space(DEFAULT_PROFILE_ID, "Extra").unwrap();
+        workspace.delete_space(extra, None).unwrap();
+        assert_eq!(
+            workspace.create_first_space(DEFAULT_PROFILE_ID, "Client", None, None),
+            Ok(DEFAULT_SPACE_ID)
+        );
+
+        // Any trace of use in the Space keeps it and adds a new one.
         let renamed = |workspace: &mut Workspace| {
             workspace.rename_space(DEFAULT_SPACE_ID, "Mine").unwrap();
         };
@@ -2421,15 +2510,10 @@ mod tests {
                 .set_space_theme(DEFAULT_SPACE_ID, theme(0, 0))
                 .unwrap();
         };
-        let with_item = |workspace: &mut Workspace| {
-            workspace.add_temporary_item(DEFAULT_SPACE_ID).unwrap();
+        let with_pin = |workspace: &mut Workspace| {
+            pin(workspace, DEFAULT_SPACE_ID);
         };
-        let created_and_deleted = |workspace: &mut Workspace| {
-            let extra = workspace.create_space(DEFAULT_PROFILE_ID, "Extra").unwrap();
-            workspace.delete_space(extra, None).unwrap();
-        };
-        let touches: [&dyn Fn(&mut Workspace); 5] =
-            [&renamed, &iconed, &themed, &with_item, &created_and_deleted];
+        let touches: [&dyn Fn(&mut Workspace); 4] = [&renamed, &iconed, &themed, &with_pin];
         for touch in touches {
             let mut workspace = Workspace::default();
             touch(&mut workspace);
@@ -2501,10 +2585,6 @@ mod tests {
     #[test]
     fn delete_space_rejects_without_mutation() {
         let mut workspace = Workspace::default();
-        assert_eq!(
-            workspace.delete_space(DEFAULT_SPACE_ID, None),
-            Err(WorkspaceError::LastSpaceInProfile(DEFAULT_SPACE_ID))
-        );
         let s2 = workspace.create_space(DEFAULT_PROFILE_ID, "Two").unwrap();
         pin(&mut workspace, s2);
         let before = workspace.snapshot();

@@ -937,6 +937,8 @@ mod ffi {
         fn archive_interval_secs(workspace: &Workspace) -> u64;
         // True for a fresh workspace until its welcome tour ends.
         fn quick_start_pending(workspace: &Workspace) -> bool;
+        // True while the Profile's only Space is an empty default one.
+        fn workspace_unused(workspace: &Workspace) -> bool;
         fn clear_quick_start(workspace: &mut Workspace);
         // Seeds the `myArc Basics` starter folder in `space_id` (falling back
         // to the first Space when 0 or unknown) and clears `quick_start_pending`.
@@ -2612,6 +2614,10 @@ pub fn archive_interval_secs(workspace: &Workspace) -> u64 {
 
 pub fn quick_start_pending(workspace: &Workspace) -> bool {
     workspace.0.quick_start_pending()
+}
+
+pub fn workspace_unused(workspace: &Workspace) -> bool {
+    workspace.0.is_unused()
 }
 
 pub fn clear_quick_start(workspace: &mut Workspace) {
