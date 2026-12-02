@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-02: Footer Spaces keep their places across Profiles
+
+- Each window put its own Profile's Spaces first, so switching Profiles reshuffled the footer. `BuildFooter` now lays every window out in the global Profile + Space order that Ctrl+number uses: a group per Profile, then the agent Spaces in the same order. The Profiles before this one are the ones holding the first `own_shortcut_offset_` other Spaces.
+- The tinted capsule marks the group of the Profile in use and moves with it. Other Profiles' groups keep their gap and name tooltip.
+- Release build passes. Captures from the Personal and Work windows of a seeded three-Profile setup show Home, Pets, Office and Code in the same slots, with the capsule on Personal's two Spaces in one and on Office in the other.
+
 ## 2026-12-02: Space icons stop turning into dots, and the Profile in use gets the capsule
 
 - A tester found Spaces and Profiles confusing. Every Space without an icon now shows the planet in the footer, the title and the Library (`SpaceGlyph`, `SpaceIcon`, `library_view.cc`), so a glyph no longer changes when Spaces move or when another Profile's window shows them. Emoji match with or without U+FE0F, so a heart without the selector draws instead of falling back. The picker opens on Icon, and its switch reads Icon | Emoji.

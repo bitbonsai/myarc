@@ -3917,18 +3917,8 @@ void SidebarView::BuildFooter(const gfx::PointF& spaces_offset,
   // Private windows have one Space and switch to none.
   const bool show_spaces =
       !private_window_ && (spaces_.size() > 1 || !other_spaces_.empty());
-  // Beside other Profiles' Spaces, this Profile's sit in the tinted group.
-  ProfileGroup* own_group = nullptr;
-  if (show_spaces && std::ranges::any_of(other_spaces_,
-                                         [](const OtherSpaceEntry& other) {
-                                           return !other.agent;
-                                         })) {
-    own_group = spaces->AddChildView(std::make_unique<ProfileGroup>(
-        footer_tooltip_->GetWeakPtr(), u"This Profile's Spaces",
-        u"This Profile", /*tinted=*/true));
-  }
-  // The agent Space follows this Profile's other Spaces, wherever it sits in
-  // the Spaces' order.
+  // This Profile's Spaces, agent Space last, wherever it sits in the Spaces'
+  // order.
   std::vector<size_t> order;
   for (size_t index = 0; index < spaces_.size(); ++index) {
     if (!spaces_[index].agent) {
@@ -3942,8 +3932,7 @@ void SidebarView::BuildFooter(const gfx::PointF& spaces_offset,
   }
   const size_t keyboard_spaces =
       std::ranges::count(spaces_, false, &SpaceEntry::agent);
-  for (size_t position = 0; show_spaces && position < order.size();
-       ++position) {
+  const auto make_own = [&](size_t position) {
     const size_t index = order[position];
     const uint64_t space_id = spaces_[index].id;
     const std::u16string& space_name = spaces_[index].name;
@@ -3995,26 +3984,12 @@ void SidebarView::BuildFooter(const gfx::PointF& spaces_offset,
         current ? ax::mojom::CheckedState::kTrue
                 : ax::mojom::CheckedState::kFalse);
     TrackFocus(choice.get(), FocusAction::kSpaces, space_id);
-    if (own_group && !agent) {
-      // A smaller hover tile, inside the capsule.
-      choice->SetTileStyle(24.0f, 12.0f);
-      own_group->AddChildView(std::move(choice));
-    } else {
-      spaces->AddChildView(std::move(choice));
-    }
-  }
-  // Then other Profiles' Spaces, a group per Profile. They aren't numbered.
-  // The Agent Profile's agent Space follows them on its own.
-  ProfileGroup* group = nullptr;
-  for (size_t index = 0; show_spaces && index < other_spaces_.size();
-       ++index) {
+    return choice;
+  };
+  // Other Profiles' Spaces show their Profile in the tooltip; only the
+  // global order numbers them.
+  const auto make_other = [&](size_t index) {
     const OtherSpaceEntry& other = other_spaces_[index];
-    if (!other.agent &&
-        (!group || other.profile_dir != other_spaces_[index - 1].profile_dir)) {
-      group = spaces->AddChildView(std::make_unique<ProfileGroup>(
-          footer_tooltip_->GetWeakPtr(), other.profile_name,
-          other.profile_name, /*tinted=*/false));
-    }
     auto choice = IconButton<FooterButton>(
         base::BindRepeating(&Delegate::SwitchToSpaceInProfile,
                             base::Unretained(&delegate_.get()),
@@ -4048,11 +4023,72 @@ void SidebarView::BuildFooter(const gfx::PointF& spaces_offset,
                     : u"Space: " + other.name +
                           u", Profile: " + other.profile_name);
     TrackFocus(choice.get(), FocusAction::kOtherSpace, index);
-    if (other.agent) {
-      spaces->AddChildView(std::move(choice));
-    } else {
-      group->AddChildView(std::move(choice));
+    return choice;
+  };
+  // Every window lays the Spaces out in the same global Profile + Space order,
+  // so a glyph keeps its place as the Space or Profile in use changes: a group
+  // per Profile, this Profile's tinted, then the agent Spaces in the same
+  // Profile order. Other Profiles come in that order too, and the first
+  // own_shortcut_offset_ of their Spaces belong to Profiles before this one.
+  std::set<std::string_view> before;
+  size_t counted = 0;
+  for (const OtherSpaceEntry& other : other_spaces_) {
+    if (!other.agent && counted++ < own_shortcut_offset_) {
+      before.insert(other.profile_dir);
     }
+  }
+  const bool grouped = std::ranges::any_of(
+      other_spaces_, [](const OtherSpaceEntry& other) { return !other.agent; });
+  ProfileGroup* group = nullptr;
+  std::string_view group_dir;
+  const auto add_others = [&](bool agents, bool before_own) {
+    for (size_t index = 0; index < other_spaces_.size(); ++index) {
+      const OtherSpaceEntry& other = other_spaces_[index];
+      if (other.agent != agents ||
+          before.contains(other.profile_dir) != before_own) {
+        continue;
+      }
+      if (agents) {
+        spaces->AddChildView(make_other(index));
+        continue;
+      }
+      if (!group || other.profile_dir != group_dir) {
+        group = spaces->AddChildView(std::make_unique<ProfileGroup>(
+            footer_tooltip_->GetWeakPtr(), other.profile_name,
+            other.profile_name, /*tinted=*/false));
+        group_dir = other.profile_dir;
+      }
+      group->AddChildView(make_other(index));
+    }
+  };
+  ProfileGroup* own_group = nullptr;
+  const auto add_own = [&](bool agents) {
+    for (size_t position = 0; position < order.size(); ++position) {
+      if (spaces_[order[position]].agent != agents) {
+        continue;
+      }
+      auto choice = make_own(position);
+      if (agents || !grouped) {
+        spaces->AddChildView(std::move(choice));
+        continue;
+      }
+      if (!own_group) {
+        own_group = spaces->AddChildView(std::make_unique<ProfileGroup>(
+            footer_tooltip_->GetWeakPtr(), u"This Profile's Spaces",
+            u"This Profile", /*tinted=*/true));
+      }
+      // A smaller hover tile, inside the capsule.
+      choice->SetTileStyle(24.0f, 12.0f);
+      own_group->AddChildView(std::move(choice));
+    }
+  };
+  if (show_spaces) {
+    add_others(/*agents=*/false, /*before_own=*/true);
+    add_own(/*agents=*/false);
+    add_others(/*agents=*/false, /*before_own=*/false);
+    add_others(/*agents=*/true, /*before_own=*/true);
+    add_own(/*agents=*/true);
+    add_others(/*agents=*/true, /*before_own=*/false);
   }
   // Non-layer ScrollViews need an explicit contents size too.
   spaces->SizeToPreferredSize();
