@@ -2408,9 +2408,9 @@ void LibraryView::ShowSpaceMenu(uint64_t space,
   if (space != current_space_) {
     menu_model_->AddItem(kSwitchSpace, u"Switch to Space");
   }
-  menu_model_->AddItem(kEditTheme, u"Edit Theme\u2026");
-  menu_model_->AddItem(kChangeIcon, u"Change Icon\u2026");
+  menu_model_->AddItem(kChangeIcon, u"Change Space Icon\u2026");
   menu_model_->AddItem(kRenameSpace, u"Rename Space\u2026");
+  menu_model_->AddItem(kEditTheme, u"Edit Theme Color\u2026");
   // The handle's drag, for the keyboard.
   const auto it =
       std::ranges::find(spaces_, space, &SidebarView::LibrarySpace::id);
@@ -2422,7 +2422,7 @@ void LibraryView::ShowSpaceMenu(uint64_t space,
   }
   // As in the sidebar, the last Space can't be deleted.
   menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
-  menu_model_->AddItem(kDeleteSpace, u"Delete Space\u2026");
+  menu_model_->AddItem(kDeleteSpace, u"Delete Space");
   menu_model_->SetEnabledAt(menu_model_->GetItemCount() - 1,
                             spaces_.size() > 1);
   menu_runner_ =

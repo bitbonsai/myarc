@@ -518,6 +518,7 @@ enum ItemCommand {
   kChangeIcon,
   kExportSpace,
   kExportSpaceIntoFolder,
+  kManageSpaces,
   kEditPinnedPage,
   kResetToSaved,
   kReplaceSavedUrl,
@@ -1229,6 +1230,7 @@ void SidebarView::ShowContextMenuForViewImpl(
   if (!GetWidget() || (menu_runner_ && menu_runner_->IsRunning())) {
     return;
   }
+  menu_other_space_.reset();
   if (source == this) {
     // Right-clicking empty space in the sidebar opens the current Space's
     // menu (including New Folder) instead of falling through to Chromium's
@@ -1265,6 +1267,31 @@ void SidebarView::ShowContextMenuForViewImpl(
       menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
     }
     AddSpaceCommands(/*folder=*/false);
+    RunMenu(point, source_type);
+    return;
+  }
+  if (target != focus_targets_.end() &&
+      target->action == FocusAction::kOtherSpace &&
+      target->id < footer_other_spaces_.size()) {
+    // Another Profile's Space offers the same commands, which switch to it
+    // first. Exporting into a folder would cross Profiles, so it's left out.
+    menu_item_id_ = 0;
+    menu_folder_id_ = 0;
+    menu_space_id_ = 0;
+    menu_other_space_ = target->id;
+    menu_runner_.reset();
+    menu_model_ = std::make_unique<ui::SimpleMenuModel>(this);
+    folder_menu_model_.reset();
+    export_space_menu_model_.reset();
+    menu_model_->AddItem(kChangeIcon, u"Change Space Icon\u2026");
+    menu_model_->AddItem(kRenameSpace, u"Rename Space\u2026");
+    menu_model_->AddItem(kEditTheme, u"Edit Theme Color\u2026");
+    menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
+    menu_model_->AddItem(kExportSpace, u"Export Space\u2026");
+    menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
+    menu_model_->AddItem(kManageSpaces, u"Manage Spaces\u2026");
+    menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
+    menu_model_->AddItem(kDeleteSpace, u"Delete Space");
     RunMenu(point, source_type);
     return;
   }
@@ -1567,14 +1594,15 @@ bool SidebarView::IsCommandIdChecked(int command_id) const {
 }
 
 void SidebarView::AddSpaceCommands(bool folder) {
-  // Arc's Space menu: its look and name first, export actions in the middle,
-  // removal last behind a separator. The last Space of the Profile can't go,
-  // so its Delete is disabled.
+  // Arc's Space menu, in its order and words: the Space's look and name
+  // first, export actions, Manage Spaces…, then removal behind a separator.
+  // The Profile's last Space can go only when another Profile has a Space
+  // for the window to show.
   export_space_menu_model_.reset();
   menu_export_space_ids_.clear();
-  menu_model_->AddItem(kEditTheme, u"Edit Theme\u2026");
-  menu_model_->AddItem(kChangeIcon, u"Change Icon\u2026");
+  menu_model_->AddItem(kChangeIcon, u"Change Space Icon\u2026");
   menu_model_->AddItem(kRenameSpace, u"Rename Space\u2026");
+  menu_model_->AddItem(kEditTheme, u"Edit Theme Color\u2026");
   if (folder) {
     menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
     menu_model_->AddItem(kNewFolder, u"New Folder");
@@ -1606,9 +1634,15 @@ void SidebarView::AddSpaceCommands(bool folder) {
         export_space_menu_model_.get());
   }
   menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
-  menu_model_->AddItem(kDeleteSpace, u"Delete Space\u2026");
-  menu_model_->SetEnabledAt(menu_model_->GetItemCount() - 1,
-                            spaces_.size() > 1);
+  menu_model_->AddItem(kManageSpaces, u"Manage Spaces\u2026");
+  menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
+  menu_model_->AddItem(kDeleteSpace, u"Delete Space");
+  menu_model_->SetEnabledAt(
+      menu_model_->GetItemCount() - 1,
+      spaces_.size() > 1 ||
+          std::ranges::any_of(other_spaces_, [](const OtherSpaceEntry& other) {
+            return !other.agent;
+          }));
 }
 
 void SidebarView::RunMenu(const gfx::Point& point,
@@ -2049,6 +2083,36 @@ void SidebarView::ExecuteCommand(int command_id, int event_flags) {
     StopControl();
     return;
   }
+  if (const std::optional<size_t> other =
+          std::exchange(menu_other_space_, std::nullopt)) {
+    std::optional<SpaceCommand> command;
+    switch (command_id) {
+      case kChangeIcon:
+        command = SpaceCommand::kChangeIcon;
+        break;
+      case kRenameSpace:
+        command = SpaceCommand::kRename;
+        break;
+      case kEditTheme:
+        command = SpaceCommand::kEditTheme;
+        break;
+      case kExportSpace:
+        command = SpaceCommand::kExport;
+        break;
+      case kManageSpaces:
+        command = SpaceCommand::kManageSpaces;
+        break;
+      case kDeleteSpace:
+        command = SpaceCommand::kDelete;
+        break;
+    }
+    if (command && *other < footer_other_spaces_.size()) {
+      const OtherSpaceEntry& entry = footer_other_spaces_[*other];
+      delegate_->RunSpaceCommandInProfile(entry.profile_dir, entry.space_id,
+                                          *command);
+    }
+    return;
+  }
   if (command_id >= kMoveFolderToFirst) {
     const uint64_t folder = std::exchange(menu_folder_id_, 0);
     menu_item_id_ = 0;
@@ -2092,6 +2156,19 @@ void SidebarView::ExecuteCommand(int command_id, int event_flags) {
         delegate_->ExportSpace(space);
         return;
     }
+    return;
+  }
+  if (command_id == kManageSpaces) {
+    menu_space_id_ = 0;
+    // Opening rebuilds the sidebar, so it runs after the menu's handlers.
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(
+                       [](base::WeakPtr<SidebarView> sidebar) {
+                         if (sidebar && !sidebar->library_) {
+                           sidebar->OpenLibrary();
+                         }
+                       },
+                       weak_factory_.GetWeakPtr()));
     return;
   }
   if (command_id == kNewFolder) {
@@ -4022,6 +4099,12 @@ void SidebarView::BuildFooter(const gfx::PointF& spaces_offset,
                                : u"")
                     : u"Space: " + other.name +
                           u", Profile: " + other.profile_name);
+    // Right-click offers the Space menu; its commands switch to the Space.
+    // The Agent Profile's agent Space has none.
+    if (!other.agent) {
+      choice->set_context_menu_controller(this);
+      choice->GetViewAccessibility().SetHasPopup(ax::mojom::HasPopup::kMenu);
+    }
     TrackFocus(choice.get(), FocusAction::kOtherSpace, index);
     return choice;
   };

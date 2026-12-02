@@ -682,9 +682,14 @@ bool CheckDeleteFirstSpace() {
       rename_space(*model, 1, "Gone").ok) {
     return false;
   }
+  // The last Space gives way to an empty one, which leaves the Profile unused.
+  if (workspace_unused(*model)) {
+    return false;
+  }
   auto last = delete_space(*model, space.id, false, 0);
-  return !last.ok && !last.error.empty() &&
-         sidebar_snapshot(*model, 1).current_space.id == space.id;
+  return last.ok && last.id != space.id &&
+         sidebar_snapshot(*model, 1).current_space.id == last.id &&
+         workspace_unused(*model);
 }
 
 // Spaces reorder in the snapshot order the footer and Ctrl+1..9 read, and
@@ -1374,9 +1379,9 @@ bool CheckSpacesIndex() {
     return false;
   }
   const std::vector<IndexedSpace> expected = {
-      {"Default", 1, "Everyday", Kind::kUnset, "", 0},
-      {"Default", 3, "Home", Kind::kEmoji, "🏠", 1},
-      {"Profile 1", 2, "Client", Kind::kNamed, "book-open", 0}};
+      {"Default", 1, "Everyday", Kind::kUnset, "", false, 0},
+      {"Default", 3, "Home", Kind::kEmoji, "🏠", false, 1},
+      {"Profile 1", 2, "Client", Kind::kNamed, "book-open", false, 0}};
   if (myarc::DecodeSpacesIndex(*parsed) != expected) {
     return false;
   }

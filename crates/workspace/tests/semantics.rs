@@ -1335,13 +1335,11 @@ fn delete_space_moves_windows_keeps_favorites_and_round_trips() {
 }
 
 #[test]
-fn delete_space_rejects_unknown_and_last_without_mutation() {
+fn delete_space_rejects_unknown_and_keeps_an_unused_profile_unchanged() {
     let mut workspace = Workspace::default();
-    unchanged(
-        &mut workspace,
-        |w| w.delete_space(S1, None),
-        WorkspaceError::LastSpaceInProfile(S1),
-    );
+    let before = workspace.snapshot();
+    assert_eq!(workspace.delete_space(S1, None).unwrap().fallback_space, S1);
+    assert_eq!(workspace.snapshot(), before);
     let s2 = workspace.create_space(P1, "Two").unwrap();
     pin(&mut workspace, s2);
     unchanged(
@@ -1349,16 +1347,10 @@ fn delete_space_rejects_unknown_and_last_without_mutation() {
         |w| w.delete_space(999, None),
         WorkspaceError::UnknownSpace(999),
     );
-    workspace.delete_space(s2, None).unwrap();
-    unchanged(
-        &mut workspace,
-        |w| w.delete_space(S1, None),
-        WorkspaceError::LastSpaceInProfile(S1),
-    );
 }
 
 #[test]
-fn delete_space_one_when_others_exist_then_last_is_protected() {
+fn delete_space_one_when_others_exist_then_last_leaves_an_empty_space() {
     let mut workspace = Workspace::default();
     let s2 = workspace.create_space(P1, "Two").unwrap();
     let s3 = workspace.create_space(P1, "Three").unwrap();
@@ -1388,12 +1380,16 @@ fn delete_space_one_when_others_exist_then_last_is_protected() {
     );
 
     workspace.delete_space(s2, None).unwrap();
-    unchanged(
-        &mut workspace,
-        |w| w.delete_space(s3, None),
-        WorkspaceError::LastSpaceInProfile(s3),
+    assert!(!workspace.is_unused());
+    let last = workspace.delete_space(s3, None).unwrap();
+    assert_eq!(last.fallback_space, s3 + 1);
+    assert_eq!(last.moved_windows, vec![W1, w2]);
+    assert!(workspace.is_unused());
+    assert_eq!(
+        workspace.sidebar_snapshot(W1).unwrap().favorites[0].id,
+        favorite
     );
-    assert_eq!(workspace.create_space(P1, "Four"), Ok(s3 + 1));
+    assert_eq!(workspace.create_space(P1, "Five"), Ok(s3 + 2));
 }
 
 #[test]
@@ -1601,7 +1597,7 @@ fn ensure_agent_workspace_takes_the_untouched_default_space() {
 
     // A used workspace gets a new Space, as with ensure_agent_space.
     let mut used = Workspace::default();
-    used.add_temporary_item(S1).unwrap();
+    pin(&mut used, S1);
     let agent = used.ensure_agent_workspace(P1).unwrap();
     assert_ne!(agent, S1);
     assert_eq!(used.agent_space_of(P1), Some(agent));
