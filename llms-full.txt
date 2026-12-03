@@ -212,6 +212,8 @@ Copy
 
 ## Linux Beta
 
+Arch · Debian / Ubuntu · Tarball
+
 x86\_64 only. Linux beta builds do not auto-update yet, so install each new build by hand. They need system GTK3, NSS and Mesa libraries, and Chromium needs unprivileged user namespaces, so do not disable its sandbox. Linux compatibility and feature parity are still being tested.
 
 ### Arch Linux / Omarchy
