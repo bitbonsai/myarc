@@ -611,9 +611,15 @@ void SplitPaneHeader::ShowSplitMenu() {
       split ? model->GetSplitData(*split) : nullptr;
   const bool stacked = data && data->visual_data()->split_layout() ==
                                    split_tabs::SplitTabLayout::kStacked;
-  const auto icon = [](const gfx::VectorIcon& vector_icon) {
-    return ui::ImageModel::FromVectorIcon(vector_icon, ui::kColorMenuIcon,
-                                          kMenuIconSize);
+  // The native context menu drops vector icons, so hand it bitmaps in the
+  // colour of the menu's text, as Arc draws them.
+  const ui::ColorProvider* const provider = GetColorProvider();
+  const SkColor icon_color =
+      provider ? provider->GetColor(ui::kColorMenuItemForeground)
+               : gfx::kPlaceholderColor;
+  const auto icon = [icon_color](const gfx::VectorIcon& vector_icon) {
+    return ui::ImageModel::FromImageSkia(
+        gfx::CreateVectorIcon(vector_icon, kMenuIconSize, icon_color));
   };
   menu_runner_.reset();
   menu_model_ = std::make_unique<ui::SimpleMenuModel>(this);
