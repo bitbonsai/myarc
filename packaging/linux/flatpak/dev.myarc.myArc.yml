@@ -1,0 +1,48 @@
+app-id: dev.myarc.myArc
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+base: org.chromium.Chromium.BaseApp
+base-version: '24.08'
+command: myarc-flatpak
+separate-locales: false
+
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --socket=cups
+  - --device=dri
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.freedesktop.secrets
+  - --talk-name=org.freedesktop.portal.Desktop
+  - --talk-name=org.gnome.Mutter.IdleMonitor.*
+  - --system-talk-name=org.freedesktop.UPower
+  - --filesystem=xdg-download
+  - --own-name=org.mpris.MediaPlayer2.chromium.*
+
+modules:
+  - name: myarc
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/myarc /app/bin /app/share/applications /app/share/metainfo /app/share/icons/hicolor/256x256/apps
+      - tar -xf myArc.tar.xz --strip-components=1 -C /app/myarc
+      - install -Dm755 myarc-flatpak /app/bin/myarc-flatpak
+      - install -Dm644 dev.myarc.myArc.desktop /app/share/applications/dev.myarc.myArc.desktop
+      - install -Dm644 dev.myarc.myArc.metainfo.xml /app/share/metainfo/dev.myarc.myArc.metainfo.xml
+      - install -Dm644 /app/myarc/product_logo_256.png /app/share/icons/hicolor/256x256/apps/dev.myarc.myArc.png
+    sources:
+      - type: file
+        dest-filename: myArc.tar.xz
+        only-arches:
+          - x86_64
+        url: https://github.com/bitbonsai/myarc/releases/download/v2026.12.02-linux.1/myArc-2026.12.02-linux-x86_64.tar.xz
+        sha256: 14082ba7e94ade8631030ff0c54f387095b011f1067f8b5411b6f647650f3a03
+      - type: file
+        path: myarc-flatpak
+      - type: file
+        path: dev.myarc.myArc.desktop
+      - type: file
+        path: dev.myarc.myArc.metainfo.xml

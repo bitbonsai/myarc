@@ -1,0 +1,22 @@
+[Desktop Entry]
+Version=1.0
+Name=myArc
+GenericName=Web Browser
+Comment=Arc-style open-source browser on Chromium with Spaces, Profiles, and privacy defaults
+Exec=myarc-flatpak %U
+Terminal=false
+Icon=dev.myarc.myArc
+Type=Application
+Categories=Network;WebBrowser;
+MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
+StartupWMClass=dev.myarc.myArc
+StartupNotify=true
+Actions=new-window;new-private-window;
+
+[Desktop Action new-window]
+Name=New Window
+Exec=myarc-flatpak
+
+[Desktop Action new-private-window]
+Name=New Private Window
+Exec=myarc-flatpak --incognito

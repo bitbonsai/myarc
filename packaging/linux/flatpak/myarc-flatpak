@@ -1,0 +1,8 @@
+#!/bin/sh
+# Flatpak launcher using Chromium BaseApp's zypak wrapper so Chromium's
+# sandbox works cleanly inside the Flatpak container.
+exec zypak-wrapper /app/myarc/chrome \
+  --class=dev.myarc.myArc \
+  --myarc-visual-parity \
+  --myarc-workspace-sidebar \
+  "$@"
