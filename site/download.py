@@ -255,7 +255,7 @@ OS_SCRIPT = """<script>
 
 
 def os_ctas(macos, linux, icon=''):
-    """The two platform buttons, both blue; data-primary marks the one shown at full strength."""
+    """The two platform buttons; data-primary marks the solid blue CTA, the other renders as ghost."""
     return ''.join(
         f'<a class="button os-cta" data-os="{name}"{primary} href="{escape(href, quote=True)}">{icon}Download for {label}</a>'
         for name, label, href, primary in (('macos', 'macOS', macos, ' data-primary'), ('linux', 'Linux', linux, ''))
@@ -279,19 +279,31 @@ def _linux_asset(url, digest, command, note=''):
             + f'<p class="dl-asset-hash">SHA-256 <code>{escape(digest)}</code></p>')
 
 
+def _linux_panel(body, subtitle='Arch · Debian / Ubuntu · Tarball'):
+    return (
+        '<section class="dl-section dl-panel" id="linux" aria-labelledby="linux-title">'
+        '<details class="dl-linux-details">'
+        '<summary>'
+        '<h2 id="linux-title">Linux Beta</h2>'
+        f'<span class="dl-linux-toggle"><span>{escape(subtitle)}</span>{CHEVRON_ICON}</span>'
+        '</summary>'
+        f'<div class="dl-linux-body">{body}</div>'
+        '</details>'
+        '</section>'
+    )
+
+
 def linux_section(linux):
     """Per-distro install steps for the published Linux assets, or a pointer to GitHub before they exist."""
     if not linux:
-        return (
-            '<section class="dl-section dl-panel" id="linux" aria-labelledby="linux-title">'
-            '<h2 id="linux-title">Linux Beta</h2>'
+        body = (
             '<p>Linux packaging is ready for testing. Binaries have not been published yet; check GitHub for Linux releases.</p>'
             f'<a class="button" href="{REPO}/releases?q=linux">{DOWNLOAD_ICON}Linux releases on GitHub</a>'
             '<p>After myarc-bin is published to the AUR, install on Arch Linux with:</p>'
             f'{_copy_block("yay -S myarc-bin")}'
             f'<p>{escape(LINUX_HELP)}</p>'
-            '</section>'
         )
+        return _linux_panel(body, 'GitHub releases')
     if linux.get('arch_pkg_url'):
         arch = _linux_asset(linux['arch_pkg_url'], linux['arch_pkg_sha256'],
                             f'sudo pacman -U {linux["arch_pkg_url"]}', ', then install it with pacman:')
@@ -311,15 +323,13 @@ def linux_section(linux):
     name = tarball.rsplit('/', 1)[1]
     other = _linux_asset(tarball, linux['sha256'], f'tar -xf {name} && ./{name[:-len(".tar.xz")]}/myarc',
                          ', then extract and run it:')
-    return (
-        '<section class="dl-section dl-panel" id="linux" aria-labelledby="linux-title">'
-        '<h2 id="linux-title">Linux Beta</h2>'
+    body = (
         f'<p>{escape(LINUX_HELP)}</p>'
         + _linux_block('Arch Linux / Omarchy', arch)
         + _linux_block('Debian / Ubuntu', deb)
         + _linux_block('Other Linux distros', other)
-        + '</section>'
     )
+    return _linux_panel(body)
 
 
 def content(release):
@@ -441,6 +451,13 @@ def content(release):
 
 COPY_SCRIPT = """<script>
   (() => {
+    const linuxDetails = document.querySelector('#linux .dl-linux-details')
+    const openLinux = () => { if (linuxDetails) linuxDetails.open = true }
+    if (location.hash === '#linux') openLinux()
+    window.addEventListener('hashchange', () => { if (location.hash === '#linux') openLinux() })
+    document.querySelectorAll('a[href="#linux"]').forEach((link) => {
+      link.addEventListener('click', openLinux)
+    })
     document.querySelectorAll('.dl-copy').forEach((button) => {
       if (!navigator.clipboard) { button.hidden = true; return }
       let timer = 0
@@ -489,7 +506,13 @@ CSS = '''
     .dl-os-btn { display: flex; align-items: center; justify-content: space-between; gap: .5rem; width: 100%; padding: .6875rem 1rem; border-radius: .75rem; border: 1px dashed color-mix(in srgb, currentColor 28%, transparent); background: color-mix(in srgb, currentColor 4%, transparent); color: var(--quiet); font: inherit; font-size: .9375rem; font-weight: 500; cursor: not-allowed }
     .dl-linux-link { cursor: pointer; border-style: solid; color: var(--link-solid); text-decoration: none }
     #linux { scroll-margin-top: 2rem }
-    #linux > p, #linux > .button { margin-top: 1rem }
+    .dl-linux-details summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; list-style: none; cursor: pointer }
+    .dl-linux-details summary::-webkit-details-marker { display: none }
+    .dl-linux-toggle { display: inline-flex; align-items: center; gap: .5rem; color: var(--quiet); font-size: .9375rem; font-weight: 500; transition: color .15s ease }
+    .dl-linux-details summary:hover .dl-linux-toggle, .dl-linux-details summary:focus-visible .dl-linux-toggle { color: var(--text) }
+    .dl-linux-details[open] .dl-chevron { transform: rotate(180deg) }
+    .dl-linux-body { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--dl-border) }
+    .dl-linux-body > p + p, .dl-linux-body > .button { margin-top: 1rem }
     .dl-soon { font-size: .875rem; font-weight: 500; opacity: .72 }
 
     /* One block per distro family: Arch, Debian/Ubuntu, everything else. */
