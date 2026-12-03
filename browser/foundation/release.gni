@@ -18,4 +18,10 @@ declare_args() {
   # tools/check_profile_isolation.sh uses. Dev builds set it in args.gn;
   # release builds never do.
   myarc_test_hooks = false
+
+  # The release label this build carries, "YYYY.MM.DD" or "YYYY.MM.DD.N",
+  # the same VERSION tools/package_release.sh stamps into the macOS bundle.
+  # Linux's in-app update check compares it against the published release
+  # listing; empty in dev builds, which never check.
+  myarc_version = ""
 }

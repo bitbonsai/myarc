@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-03: Linux in-app update toast
+
+- Linux had no way to learn a newer build exists, so `browser/foundation/update_check_linux.cc` fetches `https://myarc.dev/download/release.json` once per run, 15 seconds after the first regular window starts, off the launch path and through `SimpleURLLoader` with its own traffic annotation. `offered` needs the listing's `linux` section; the toast says "myArc <version> is available" with a Download button that opens `/download/#linux` in a new tab and a close X, or nothing at all.
+- The build carries its label through the new `myarc_version` GN arg (`MYARC_VERSION`, the same `VERSION` string `tools/package_release.sh` stamps), so a dev build with no label never checks. `IsNewerVersion` lives in the header with no Chromium dependencies; macOS keeps Sparkle, and `update_check` is defined only when `!is_mac`.
+- Verified: `tools/check_update_toast.py` (14 version cases compiled and run with g++, source and GN invariants) plus a `-fsyntax-only` compile of the new file and the `browser_workspace_adapter.cc` call site with the real `out/MyarcLinux` flags. The live toast, the fetch and the Download tab need a built browser.
+
 ## 2026-12-02: Feed panes refuse cookie banners of unknown consent managers
 
 - gamemaker.io's own banner (YoYo Games, `yoyocookieconsent_*`) offers only Accept and Manage, so the refuser, which knew seven consent managers by their element IDs, left it up. Its script now falls back on any banner it doesn't know: inside an element under 4,000 characters that mentions cookies or consent, it clicks a labelled Reject, Decline or "Only necessary"; failing that, it opens "Manage cookie preferences" (labels count, since some banners open from a hidden checkbox), turns optional toggles off and clicks Save.
