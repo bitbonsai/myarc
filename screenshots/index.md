@@ -22,7 +22,7 @@ Keep work and personal cookies, logins, and extensions isolated inside one windo
 - **Profiles & auto-archive** [Linux (detail crop)]: Each Profile isolates cookies and logins, with per-Profile auto-archive timing (12h to 30d).
 - **Switching Profiles in one window** [macOS (detail crop)]: Assign any Space to a Profile without juggling separate browser windows.
 - **Space actions menu** [Linux (detail crop)]: Change icon, rename, edit theme color, or export a Space as standard Netscape HTML.
-- **Space icons & emoji** [macOS (detail crop)]: Choose from 45 filled icons or search Unicode 15.1 emoji for every Space.
+- **Space icons & emoji** [macOS (detail crop)]: Icons first — choose from 45 filled icons or search Unicode 15.1 emoji for every Space.
 - **Library & Space cards** [macOS]: Jump between Spaces, inspect archived tabs, and browse downloads from the Library.
 
 ## Navigation & Multitasking
@@ -43,12 +43,4 @@ Built-in page customization, native feed reading, Arc import, and opt-in agent c
 - **Built-in RSS reader** [macOS]: Subscribe to feeds directly in the sidebar and read clean articles without a third-party service.
 - **Opt-in Agent Space** [macOS]: AI is off by default; when enabled, agents work inside a dedicated Space via CLI or MCP.
 - **Import from Arc preview** [macOS (detail crop)]: Preview Profiles, Spaces, folders, and pinned tabs before importing — zero duplicates on re-import.
-
-## Linux Distros
-
-Verified in clean KVM virtual machines with Chromium user-namespace sandboxing intact.
-
-- **Ubuntu 24.04 LTS (.deb)** [Linux]: Installs via apt with bundled AppArmor user-namespace profile and uBlock Origin Lite.
-- **Debian 12 (.deb)** [Linux]: Runs cleanly on Bookworm with stock glibc and real ALSA audio.
-- **Fedora 44 (.tar.xz)** [Linux]: Sandboxed GUI verified with SELinux Enforcing and zero AVC denials.
 
