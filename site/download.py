@@ -18,7 +18,7 @@ OPTIONAL = {'ed_signature', 'linux'}
 DEFAULTS = {'release_url': REPO + '/releases', 'min_macos': '15', 'proprietary_codecs': False}
 LINUX_KEYS = {'tarball_url', 'sha256', 'aur_published'}
 # Distro packages, each an asset URL plus its SHA-256; present only after a public upload.
-LINUX_OPTIONAL = {'arch_pkg_url', 'arch_pkg_sha256', 'deb_url', 'deb_sha256'}
+LINUX_OPTIONAL = {'arch_pkg_url', 'arch_pkg_sha256', 'deb_url', 'deb_sha256', 'rpm_url', 'rpm_sha256'}
 TITLE = 'myArc Beta'
 STATUS = 'Beta build on Chromium 158 dev. Expect rough edges, and Chromium security fixes arrive with the next release.'
 LEDE = "Arc's workflow on Chromium with ungoogled-chromium privacy patches and Chrome extensions intact."
@@ -102,7 +102,7 @@ def validate(data):
     if 'linux' in data:
         linux = data['linux']
         if not isinstance(linux, dict) or not LINUX_KEYS <= set(linux) <= LINUX_KEYS | LINUX_OPTIONAL:
-            raise ValueError('release.json: linux needs tarball_url, sha256 and aur_published, and optionally arch_pkg_url + arch_pkg_sha256 or deb_url + deb_sha256')
+            raise ValueError('release.json: linux needs tarball_url, sha256 and aur_published, and optionally arch_pkg_url + arch_pkg_sha256, deb_url + deb_sha256, or rpm_url + rpm_sha256')
         if not isinstance(linux['tarball_url'], str) or not re.fullmatch(
                 re.escape(REPO) + r'/releases/download/[A-Za-z0-9._-]+/myArc-[0-9.]+-linux-x86_64\.tar\.xz', linux['tarball_url']):
             raise ValueError('release.json: linux.tarball_url must be a Linux GitHub release tarball')
@@ -110,7 +110,7 @@ def validate(data):
             raise ValueError('release.json: linux.sha256 must be 64 lowercase hex characters')
         if type(linux['aur_published']) is not bool:
             raise ValueError('release.json: linux.aur_published must be true or false')
-        for key, suffix in (('arch_pkg_url', '.pkg.tar.zst'), ('deb_url', '.deb')):
+        for key, suffix in (('arch_pkg_url', '.pkg.tar.zst'), ('deb_url', '.deb'), ('rpm_url', '.rpm')):
             digest = key.replace('url', 'sha256')
             if (key in linux) != (digest in linux):
                 raise ValueError(f'release.json: linux.{key} and linux.{digest} go together')
@@ -267,8 +267,13 @@ def _copy_block(command):
             f'<button type="button" class="dl-copy" data-copy="{escape(command, quote=True)}">Copy</button></div>')
 
 
-def _linux_block(title, body):
-    return f'<div class="dl-asset"><h3>{escape(title)}</h3>{body}</div>'
+def _linux_block(slug, title, body):
+    return f'<div class="dl-asset" id="linux-{escape(slug, quote=True)}"><h3>{escape(title)}</h3>{body}</div>'
+
+
+def _linux_toc(items):
+    links = ''.join(f'<a href="#linux-{escape(slug, quote=True)}">{escape(label)}</a>' for slug, label in items)
+    return f'<nav class="dl-linux-toc" aria-label="Jump to Linux package"><span class="dl-toc-label">Jump to:</span>{links}</nav>'
 
 
 def _linux_asset(url, digest, command, note=''):
@@ -323,13 +328,23 @@ def linux_section(linux):
     name = tarball.rsplit('/', 1)[1]
     other = _linux_asset(tarball, linux['sha256'], f'tar -xf {name} && ./{name[:-len(".tar.xz")]}/myarc',
                          ', then extract and run it:')
+    blocks = [('arch', 'Arch / Omarchy', 'Arch Linux / Omarchy', arch),
+              ('deb', 'Debian / Ubuntu', 'Debian / Ubuntu', deb)]
+    if linux.get('rpm_url'):
+        rpm_name = linux['rpm_url'].rsplit('/', 1)[1]
+        rpm = _linux_asset(linux['rpm_url'], linux['rpm_sha256'],
+                           f'sudo dnf install ./{rpm_name}',
+                           ', then install it with dnf or zypper:')
+        blocks.append(('rpm', 'Fedora / openSUSE (.rpm)', 'Fedora / openSUSE (.rpm)', rpm))
+    blocks.append(('tar', 'Other distros (.tar.xz)', 'Other Linux distros', other))
+    toc = _linux_toc([(slug, short) for slug, short, _, _ in blocks])
+    subtitle = ' · '.join(short.split(' (', 1)[0] for _, short, _, _ in blocks)
     body = (
-        f'<p>{escape(LINUX_HELP)}</p>'
-        + _linux_block('Arch Linux / Omarchy', arch)
-        + _linux_block('Debian / Ubuntu', deb)
-        + _linux_block('Other Linux distros', other)
+        toc
+        + f'<p>{escape(LINUX_HELP)}</p>'
+        + ''.join(_linux_block(slug, heading, block_body) for slug, _, heading, block_body in blocks)
     )
-    return _linux_panel(body)
+    return _linux_panel(body, subtitle)
 
 
 def content(release):
@@ -453,10 +468,31 @@ COPY_SCRIPT = """<script>
   (() => {
     const linuxDetails = document.querySelector('#linux .dl-linux-details')
     const openLinux = () => { if (linuxDetails) linuxDetails.open = true }
-    if (location.hash === '#linux') openLinux()
-    window.addEventListener('hashchange', () => { if (location.hash === '#linux') openLinux() })
+    const smooth = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+    if (location.hash === '#linux' || location.hash.startsWith('#linux-')) openLinux()
+    window.addEventListener('hashchange', () => {
+      if (location.hash === '#linux' || location.hash.startsWith('#linux-')) openLinux()
+    })
     document.querySelectorAll('a[href="#linux"]').forEach((link) => {
-      link.addEventListener('click', openLinux)
+      link.addEventListener('click', (event) => {
+        openLinux()
+        const target = document.getElementById('linux')
+        if (target) {
+          event.preventDefault()
+          history.replaceState(null, '', '#linux')
+          target.scrollIntoView({ behavior: smooth(), block: 'start' })
+        }
+      })
+    })
+    document.querySelectorAll('.dl-linux-toc a[href^="#linux-"]').forEach((link) => {
+      link.addEventListener('click', (event) => {
+        const target = document.getElementById(link.getAttribute('href').slice(1))
+        if (!target) return
+        event.preventDefault()
+        openLinux()
+        history.replaceState(null, '', link.getAttribute('href'))
+        target.scrollIntoView({ behavior: smooth(), block: 'start' })
+      })
     })
     document.querySelectorAll('.dl-copy').forEach((button) => {
       if (!navigator.clipboard) { button.hidden = true; return }
@@ -506,6 +542,9 @@ CSS = '''
     .dl-os-btn { display: flex; align-items: center; justify-content: space-between; gap: .5rem; width: 100%; padding: .6875rem 1rem; border-radius: .75rem; border: 1px dashed color-mix(in srgb, currentColor 28%, transparent); background: color-mix(in srgb, currentColor 4%, transparent); color: var(--quiet); font: inherit; font-size: .9375rem; font-weight: 500; cursor: not-allowed }
     .dl-linux-link { cursor: pointer; border-style: solid; color: var(--link-solid); text-decoration: none }
     #linux { scroll-margin-top: 2rem }
+    .dl-linux-details { interpolate-size: allow-keywords }
+    .dl-linux-details::details-content { block-size: 0; opacity: 0; overflow: clip; transition: block-size .32s var(--ease), opacity .24s ease, content-visibility .32s allow-discrete }
+    .dl-linux-details[open]::details-content { block-size: auto; opacity: 1 }
     .dl-linux-details summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; list-style: none; cursor: pointer }
     .dl-linux-details summary::-webkit-details-marker { display: none }
     .dl-linux-toggle { display: inline-flex; align-items: center; gap: .5rem; color: var(--quiet); font-size: .9375rem; font-weight: 500; transition: color .15s ease }
@@ -513,10 +552,14 @@ CSS = '''
     .dl-linux-details[open] .dl-chevron { transform: rotate(180deg) }
     .dl-linux-body { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--dl-border) }
     .dl-linux-body > p + p, .dl-linux-body > .button { margin-top: 1rem }
+    .dl-linux-toc { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: 1.125rem }
+    .dl-toc-label { color: var(--quiet); font-size: .875rem; font-weight: 600; margin-right: .125rem }
+    .dl-linux-toc a { display: inline-flex; align-items: center; padding: .3rem .75rem; border-radius: 999px; border: 1px solid var(--dl-border); background: color-mix(in srgb, currentColor 4%, transparent); color: var(--text); font-size: .875rem; font-weight: 500; text-decoration: none; transition: border-color .15s ease, color .15s ease, background-color .15s ease }
+    .dl-linux-toc a:hover, .dl-linux-toc a:focus-visible { border-color: var(--link-solid); color: var(--link-solid); background: rgb(var(--link-rgb) / .08) }
     .dl-soon { font-size: .875rem; font-weight: 500; opacity: .72 }
 
-    /* One block per distro family: Arch, Debian/Ubuntu, everything else. */
-    .dl-asset { margin-top: 1.75rem }
+    /* One block per distro family: Arch, Debian/Ubuntu, Fedora/RPM, everything else. */
+    .dl-asset { margin-top: 1.75rem; scroll-margin-top: 2rem }
     .dl-asset + .dl-asset { margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--dl-border) }
     .dl-asset h3 { font-size: 1.25rem; letter-spacing: -.02em }
     .dl-asset p { margin-top: .5rem; color: var(--quiet); font-size: 1rem; line-height: 1.5 }
@@ -602,7 +645,7 @@ CSS = '''
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .dl-chevron, .dl-verify summary, .dl-copy { transition: none }
+      .dl-chevron, .dl-verify summary, .dl-copy, .dl-linux-details::details-content, .dl-linux-toggle { transition: none }
     }
 '''
 
