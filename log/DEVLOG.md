@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-03: Show icons in the split pane menu
+
+- The split menu asked for vector icons, but `SetMenuItemIcon` in `ui/menus/cocoa/menu_controller.mm` drops vector icons from context menus unless Chromium's new menu icon scheme (`IsMenuSimplificationEnabled`) is on, so every row showed text only.
+- `ShowSplitMenu` now rasterizes each icon at 16 DIP in `kColorMenuItemForeground` and passes it as an `ImageModel` image, which the old scheme always shows. This matches Arc, where the icons take the text colour.
+- Verified: incremental `chrome` build passes. Not checked live, because background captures can't open native menus. Add Left/Right Split still wait on three- and four-pane splits, and Share Split View stays out (hosted share).
+
 ## 2026-12-03: Fix crash on reopening the split pane menu
 
 - Both crash reports from 16:33 and 16:34 stop in `SplitPaneHeader::ShowSplitMenu` with a dangling `raw_ptr`. Rebuilding `menu_model_` freed the model that the previous `MenuRunnerImplCocoa` still pointed at, and replacing `menu_runner_` then released that pointer, so the second open of the split menu on a pane crashed.
