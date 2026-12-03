@@ -11,11 +11,11 @@
   "ed_signature": "kVU8Kf63DjWeAXGDvchpLzl8qcPCoZ0eM/XrV50//5RZ9cPKCzCR2wABBc0cOH122MlaAM3/ApvEHyujHeyLAQ==",
   "linux": {
     "tarball_url": "https://github.com/bitbonsai/myarc/releases/download/v2026.12.02-linux.1/myArc-2026.12.02-linux-x86_64.tar.xz",
-    "sha256": "0dcfb67d58b37d339505c09d9e9acb4abf386bbd42c727ad3056f2d552bca5ac",
+    "sha256": "14082ba7e94ade8631030ff0c54f387095b011f1067f8b5411b6f647650f3a03",
     "arch_pkg_url": "https://github.com/bitbonsai/myarc/releases/download/v2026.12.02-linux.1/myarc-bin-2026.12.02-1-x86_64.pkg.tar.zst",
-    "arch_pkg_sha256": "cc8d6b91581a474b811753464dc611f76dd940f3d10aa7f8eee830026b3201ee",
+    "arch_pkg_sha256": "38016f116482c273bd9190dbd576d87f3f735244d86f25de060a9d79c29bc51b",
     "deb_url": "https://github.com/bitbonsai/myarc/releases/download/v2026.12.02-linux.1/myArc-2026.12.02-linux-amd64.deb",
-    "deb_sha256": "2c92383ba8cb5917930597790bf7d306ab56bdd78e25c2f28d8e5fb4e2a3f58a",
+    "deb_sha256": "fe9c38d1242751c6b8e287affd875e06bab2523b6ed5ea9837b10f869fdfd755",
     "aur_published": false
   }
 }
