@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-03: Add Right/Left Split rows to the split pane menu
+
+- The split menu now lists Add Right Split and Add Left Split between the Move and Separate sections, in Arc's order, with two-tone icons: a split pane frame at 40% alpha and a full-strength plus on the side the pane would go.
+- Both rows stay disabled (`IsCommandIdEnabled`) because Chromium's split holds two panes. They turn on with the three- and four-pane splits item in `docs/ALPHA.md`.
+- Verified: SVG render of the new paths next to Arc's menu, and the incremental `chrome` build passes.
+
 ## 2026-12-03: Redraw the split pane menu icons after Arc
 
 - Move Left, Move Right, Separate Tab from Split and both Convert rows now draw two-tone, like Arc's: the pane frame at 40% alpha (`PATH_COLOR_ALPHA`) and the arrow at full strength, with Separate's arrow in a fixed blue (`PATH_COLOR_ARGB`).
