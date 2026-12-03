@@ -26,7 +26,13 @@ exec 9>"$OUT/.lock"
 flock 9
 WORK=$(mktemp -d "$OUT/.stage.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
-NAME=myArc-$VERSION-linux-x86_64
+ARCH="${ARCH:-x86_64}"
+case "$ARCH" in
+  x86_64|amd64) ARCH=x86_64; DEB_ARCH=amd64; ELF_RE='ELF 64-bit.*x86-64' ;;
+  arm64|aarch64) ARCH=arm64; DEB_ARCH=arm64; ELF_RE='ELF 64-bit.*ARM aarch64' ;;
+  *) echo "Unknown ARCH: $ARCH (expected x86_64 or arm64)" >&2; exit 1 ;;
+esac
+NAME=myArc-$VERSION-linux-$ARCH
 BUNDLE="$WORK/$NAME"
 mkdir -p "$BUNDLE/licenses"
 # An allowlist avoids shipping profiles, test binaries, symbols and build logs.
@@ -35,7 +41,7 @@ for file in chrome chrome_crashpad_handler chrome_100_percent.pak chrome_200_per
   cp -L "$BUILD_DIR/$file" "$BUNDLE/"
 done
 # Fail on a different architecture without launching the browser.
-file "$BUNDLE/chrome" | grep -q 'ELF 64-bit.*x86-64' || { echo 'Expected an x86_64 ELF browser' >&2; exit 1; }
+file "$BUNDLE/chrome" | grep -q "$ELF_RE" || { echo "Expected an $ARCH ELF browser" >&2; exit 1; }
 for file in snapshot_blob.bin libEGL.so libGLESv2.so libvk_swiftshader.so libvulkan.so.1 vk_swiftshader_icd.json libqt5_shim.so libqt6_shim.so; do
   if test -f "$BUILD_DIR/$file"; then cp -L "$BUILD_DIR/$file" "$BUNDLE/"; fi
 done
@@ -61,7 +67,7 @@ if test -n "${MYARC_CLI:-}"; then
   install -Dm755 "$MYARC_CLI" "$BUNDLE/helpers/myarc"
 fi
 cat > "$BUNDLE/README.txt" <<EOF
-myArc Linux $VERSION (x86_64), tag $TAG
+myArc Linux $VERSION ($ARCH), tag $TAG
 Run ./myarc, not chrome. Uses Chromium's sandbox; never add --no-sandbox.
 Requires unprivileged user namespaces. No setuid sandbox helper is installed.
 Tarball/AppImage require host GTK3, NSS, ALSA, CUPS, Mesa and X11/Wayland libraries.
@@ -77,7 +83,9 @@ EPOCH=${SOURCE_DATE_EPOCH:-$(git -C "$ROOT" log -1 --format=%ct)}
 TAR="$OUT/$NAME.tar.xz"
 tar --sort=name --mtime="@$EPOCH" --owner=0 --group=0 --numeric-owner -cJf "$WORK/$NAME.tar.xz" -C "$WORK" "$NAME"
 mv "$WORK/$NAME.tar.xz" "$TAR"
-python3 "$ROOT/packaging/linux/generate-aur.py" "$TAR" "$VERSION" "$TAG" "$OUT/aur"
+if [ "$ARCH" = x86_64 ]; then
+  python3 "$ROOT/packaging/linux/generate-aur.py" "$TAR" "$VERSION" "$TAG" "$OUT/aur"
+fi
 for format in "${formats[@]}"; do
   case "$format" in
     deb)
@@ -107,7 +115,7 @@ POSTINST
       cat > "$WORK/control/control" <<EOF
 Package: myarc-bin
 Version: $VERSION-1
-Architecture: amd64
+Architecture: $DEB_ARCH
 Maintainer: bitbonsai <44185+bitbonsai@users.noreply.github.com>
 Depends: libgtk-3-0, libnss3, libasound2t64 | libasound2 (>= 1.0.16), libcups2, libdrm2, libgbm1, libxkbcommon0, libxkbcommon-x11-0, libpango-1.0-0, libcairo2, libexpat1, libxcomposite1, libxdamage1, libxrandr2, libxfixes3, libxext6, libx11-6, libxcb1, libxshmfence1, libsecret-1-0, libharfbuzz0b, libfontconfig1, libdbus-1-3, libva2
 Provides: myarc
@@ -121,7 +129,7 @@ EOF
       tar --sort=name --mtime="@$EPOCH" --owner=0 --group=0 --numeric-owner -cJf "$WORK/control.tar.xz" -C "$WORK/control" .
       tar --sort=name --mtime="@$EPOCH" --owner=0 --group=0 --numeric-owner -cJf "$WORK/data.tar.xz" -C "$DEB" .
       (cd "$WORK"; ar crD myarc.deb debian-binary control.tar.xz data.tar.xz)
-      mv "$WORK/myarc.deb" "$OUT/myArc-$VERSION-linux-amd64.deb"
+      mv "$WORK/myarc.deb" "$OUT/myArc-$VERSION-linux-$DEB_ARCH.deb"
       ;;
     appimage)
       APPDIR="$WORK/myArc.AppDir"
@@ -131,11 +139,11 @@ EOF
       sed 's@env CHROME_DESKTOP=myarc.desktop /usr/bin/myarc@myarc@g' "$BUNDLE/myarc.desktop" > "$APPDIR/myarc.desktop"
       printf '#!/bin/sh\nHERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)\nexec "$HERE/opt/myarc/myarc" "$@"\n' > "$APPDIR/AppRun"
       chmod 755 "$APPDIR/AppRun"
-      ARCH=x86_64 "$APPIMAGETOOL" --appimage-extract-and-run "$APPDIR" "$OUT/$NAME.AppImage"
+      ARCH="$ARCH" "$APPIMAGETOOL" --appimage-extract-and-run "$APPDIR" "$OUT/$NAME.AppImage"
       ;;
   esac
 done
-(cd "$OUT"; sha256sum "$NAME.tar.xz" > SHA256SUMS; for asset in "myArc-$VERSION-linux-amd64.deb" "$NAME.AppImage"; do if test -f "$asset"; then sha256sum "$asset" >> SHA256SUMS; fi; done)
+(cd "$OUT"; sha256sum "$NAME.tar.xz" > "SHA256SUMS-$ARCH"; for asset in "myArc-$VERSION-linux-$DEB_ARCH.deb" "$NAME.AppImage"; do if test -f "$asset"; then sha256sum "$asset" >> "SHA256SUMS-$ARCH"; fi; done; if [ "$ARCH" = x86_64 ]; then cp "SHA256SUMS-$ARCH" SHA256SUMS; fi)
 python3 - "$OUT" "$TAG" "$NAME" <<'PY'
 import hashlib, json, pathlib, sys
 out, tag, name = sys.argv[1:]
