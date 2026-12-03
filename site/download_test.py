@@ -148,7 +148,7 @@ class DownloadTests(unittest.TestCase):
         self.assertIn('The Arch package is not published yet', content({**SAMPLE, 'linux': tarball_only}))
         self.assertIn('The .deb package is not published yet', content({**SAMPLE, 'linux': tarball_only}))
 
-    def test_both_platform_ctas_are_blue_and_follow_the_visitor_os(self):
+    def test_platform_ctas_follow_visitor_os_and_linux_panel_is_collapsible(self):
         html = content(SAMPLE)
         buttons = html.split('<div class="dl-ctas">')[1].split('</div>')[0]
         self.assertLess(buttons.index('data-os="macos"'), buttons.index('data-os="linux"'), 'macOS stays first without JavaScript')
@@ -156,6 +156,9 @@ class DownloadTests(unittest.TestCase):
         self.assertNotIn('data-os="linux" data-primary', buttons)
         self.assertIn(f'href="{SAMPLE["dmg_url"]}"', buttons)
         self.assertIn('href="#linux">', buttons)
+        self.assertIn('<details class="dl-linux-details">', html)
+        self.assertNotIn('<details class="dl-linux-details" open', html)
+        self.assertIn('.button.os-cta:not([data-primary])', TEMPLATE)
         self.assertIn("navigator.userAgentData?.platform", OS_SCRIPT)
         self.assertIn('insertBefore(linux, mac)', OS_SCRIPT)
         # The homepage carries the same pair, so the visitor's own platform leads there too.
@@ -164,7 +167,9 @@ class DownloadTests(unittest.TestCase):
         self.assertIn(OS_SCRIPT, home)
         with tempfile.TemporaryDirectory() as directory:
             build_download(directory, apply_release(TEMPLATE, SAMPLE), lambda html, prefix: html, SAMPLE)
-            self.assertIn(OS_SCRIPT, (Path(directory) / 'download/index.html').read_text())
+            page = (Path(directory) / 'download/index.html').read_text()
+            self.assertIn(OS_SCRIPT, page)
+            self.assertIn('linuxDetails.open = true', page)
 
     def test_release_notes_share_the_page_warnings(self):
         notes = release_notes(SAMPLE)
