@@ -1,0 +1,39 @@
+diff --git a/third_party/blink/renderer/core/scroll/scrollbar_theme_fluent.cc b/third_party/blink/renderer/core/scroll/scrollbar_theme_fluent.cc
+index 09df9eab1fa112c3dc1c9347de053879d2233a44..2780ef32cea2b5d9b05bc13f4a3f1cc1cbfd8e70 100644
+--- a/third_party/blink/renderer/core/scroll/scrollbar_theme_fluent.cc
++++ b/third_party/blink/renderer/core/scroll/scrollbar_theme_fluent.cc
+@@ -4,7 +4,10 @@
+ 
+ #include "third_party/blink/renderer/core/scroll/scrollbar_theme_fluent.h"
+ 
++#include <algorithm>
++
+ #include "base/numerics/safe_conversions.h"
++#include "build/build_config.h"
+ #include "third_party/blink/public/common/css/forced_colors.h"
+ #include "third_party/blink/public/platform/web_theme_engine.h"
+ #include "third_party/blink/renderer/core/paint/paint_info.h"
+@@ -78,12 +81,21 @@ gfx::Rect ScrollbarThemeFluent::ThumbRect(const Scrollbar& scrollbar) const {
+   // Thumb rect position is relative to the inner edge of the scrollbar
+   // track. Therefore the thumb is translated to the opposite end (towards
+   // viewport border) of the track with the offset deducted.
++  float extra_padding = 0.0f;
++#if BUILDFLAG(IS_LINUX)
++  if (UsesOverlayScrollbars()) {
++    extra_padding = 3.0f * scrollbar.ScaleFromDIP();
++  }
++#endif
+   if (scrollbar.Orientation() == kHorizontalScrollbar) {
+     thumb_rect.Offset(
+-        0, track_rect.height() - thumb_rect.height() - offset_from_viewport);
++        0, std::max(0.0f, track_rect.height() - thumb_rect.height() -
++                              offset_from_viewport - extra_padding));
+   } else {
+     thumb_rect.Offset(
+-        track_rect.width() - thumb_rect.width() - offset_from_viewport, 0);
++        std::max(0.0f, track_rect.width() - thumb_rect.width() -
++                           offset_from_viewport - extra_padding),
++        0);
+   }
+ 
+   return thumb_rect;

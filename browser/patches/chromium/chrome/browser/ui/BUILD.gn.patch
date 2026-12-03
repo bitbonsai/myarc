@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/BUILD.gn b/chrome/browser/ui/BUILD.gn
-index 0772e0c6b5cd4c0577f9d89ee0820fc7fc8d7c5f..7f191c2e6e4e88f152f6050345a5d47fc43b5b3a 100644
+index 0772e0c6b5cd4c0577f9d89ee0820fc7fc8d7c5f..d0d4d70f2c7e2492f48fbe851f534ad22524a084 100644
 --- a/chrome/browser/ui/BUILD.gn
 +++ b/chrome/browser/ui/BUILD.gn
 @@ -516,6 +516,7 @@ if (!is_android) {
@@ -74,7 +74,17 @@ index 0772e0c6b5cd4c0577f9d89ee0820fc7fc8d7c5f..7f191c2e6e4e88f152f6050345a5d47f
    ]
    if (is_win && is_chrome_branded) {
      deps += [ "//chrome/browser/win/installer_downloader:prefs" ]
-@@ -1834,6 +1857,7 @@ if (!is_android) {
+@@ -1112,6 +1135,9 @@ source_set("accelerator_table") {
+     "//ui/events:event_constants",
+     "//ui/events:events_base",
+   ]
++  if (is_linux) {
++    deps += [ "//myarc:command_ids" ]
++  }
+   if (is_mac) {
+     deps += [ "//chrome/browser:global_keyboard_shortcuts_mac" ]
+   }
+@@ -1834,6 +1860,7 @@ if (!is_android) {
        "//chrome/browser/resource_coordinator:utils",
        "//chrome/browser/search:test_support",
        "//chrome/browser/tab_group_sync:factories",
@@ -82,7 +92,7 @@ index 0772e0c6b5cd4c0577f9d89ee0820fc7fc8d7c5f..7f191c2e6e4e88f152f6050345a5d47f
        "//chrome/browser/ui/actions:actions_util",
        "//chrome/browser/ui/browser_active_state_manager",
        "//chrome/browser/ui/browser_ui_controller",
-@@ -1842,11 +1866,13 @@ if (!is_android) {
+@@ -1842,11 +1869,13 @@ if (!is_android) {
        "//chrome/browser/ui/dialogs:browser_dialogs",
        "//chrome/browser/ui/exclusive_access",
        "//chrome/browser/ui/fullscreen",
@@ -96,7 +106,7 @@ index 0772e0c6b5cd4c0577f9d89ee0820fc7fc8d7c5f..7f191c2e6e4e88f152f6050345a5d47f
        "//chrome/browser/ui/views/frame:browser_view_header",
        "//chrome/browser/ui/webui/management",
        "//chrome/browser/ui/window_feature_controller",
-@@ -1861,6 +1887,7 @@ if (!is_android) {
+@@ -1861,6 +1890,7 @@ if (!is_android) {
        "//components/bookmarks/test",
        "//components/breadcrumbs/core",
        "//components/breadcrumbs/core:status",
@@ -104,7 +114,7 @@ index 0772e0c6b5cd4c0577f9d89ee0820fc7fc8d7c5f..7f191c2e6e4e88f152f6050345a5d47f
        "//components/commerce/core:pref_names",
        "//components/embedder_support",
        "//components/javascript_dialogs",
-@@ -1872,6 +1899,8 @@ if (!is_android) {
+@@ -1872,6 +1902,8 @@ if (!is_android) {
        "//content/public/browser",
        "//content/public/common",
        "//content/test:test_support",
@@ -113,7 +123,7 @@ index 0772e0c6b5cd4c0577f9d89ee0820fc7fc8d7c5f..7f191c2e6e4e88f152f6050345a5d47f
        "//net:test_support",
        "//testing/gmock",
        "//testing/gtest",
-@@ -1879,6 +1908,14 @@ if (!is_android) {
+@@ -1879,6 +1911,14 @@ if (!is_android) {
        "//third_party/fuzztest",
        "//ui/native_window_tracker",
      ]
@@ -128,3 +138,14 @@ index 0772e0c6b5cd4c0577f9d89ee0820fc7fc8d7c5f..7f191c2e6e4e88f152f6050345a5d47f
      if (use_aura) {
        deps += [ ":overscroll_pref_manager" ]
      }
+@@ -2121,6 +2161,10 @@ source_set("unit_tests") {
+     }
+   }
+ 
++  if (is_linux) {
++    deps += [ "//myarc:command_ids" ]
++  }
++
+   if (is_mac) {
+     sources += [ "accelerator_table_unittest_mac.mm" ]
+     deps += [ "//chrome/browser:global_keyboard_shortcuts_mac" ]

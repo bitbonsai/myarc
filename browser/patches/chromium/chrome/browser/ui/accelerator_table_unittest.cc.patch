@@ -1,0 +1,76 @@
+diff --git a/chrome/browser/ui/accelerator_table_unittest.cc b/chrome/browser/ui/accelerator_table_unittest.cc
+index b06271f9ed5e0374b3bfdb338eb777bc88595dec..4d6a4f0ddbfb847b48056a135834914730fda9db 100644
+--- a/chrome/browser/ui/accelerator_table_unittest.cc
++++ b/chrome/browser/ui/accelerator_table_unittest.cc
+@@ -17,6 +17,11 @@
+ #include "testing/gtest/include/gtest/gtest.h"
+ #include "ui/events/event_constants.h"
+ 
++#if BUILDFLAG(IS_LINUX)
++#include "base/test/scoped_command_line.h"
++#include "myarc/command_ids.h"
++#endif
++
+ #if BUILDFLAG(IS_CHROMEOS)
+ #include "ash/accelerators/accelerator_table.h"
+ #include "ash/public/cpp/accelerators.h"
+@@ -51,6 +56,59 @@ TEST(AcceleratorTableTest, CheckDuplicatedAccelerators) {
+   }
+ }
+ 
++#if BUILDFLAG(IS_LINUX)
++TEST(AcceleratorTableTest, MyarcLinuxShortcuts) {
++  base::test::ScopedCommandLine command_line;
++  command_line.GetProcessCommandLine()->AppendSwitch("myarc-visual-parity");
++  command_line.GetProcessCommandLine()->AppendSwitch("myarc-workspace-sidebar");
++  ClearAcceleratorListForTesting();
++  const auto list = GetAcceleratorList();
++  const auto expect = [&](ui::KeyboardCode key, int modifiers, int command) {
++    EXPECT_EQ(1, std::ranges::count_if(list, [&](const auto& mapping) {
++                return mapping.keycode == key && mapping.modifiers == modifiers;
++              }));
++    EXPECT_TRUE(std::ranges::any_of(list, [&](const auto& mapping) {
++      return mapping.keycode == key && mapping.modifiers == modifiers &&
++             mapping.command_id == command;
++    })) << command;
++  };
++  constexpr int kCtrl = ui::EF_CONTROL_DOWN;
++  constexpr int kCtrlAlt = kCtrl | ui::EF_ALT_DOWN;
++  constexpr int kAltShift = ui::EF_ALT_DOWN | ui::EF_SHIFT_DOWN;
++  expect(ui::VKEY_C, kCtrl | ui::EF_SHIFT_DOWN, IDC_COPY_URL);
++  expect(ui::VKEY_D, kCtrl, IDC_MYARC_TOGGLE_PIN);
++  for (int i = 0; i < 9; ++i) {
++    const int command =
++        i == 8 ? IDC_MYARC_SELECT_LAST_SPACE : IDC_MYARC_SELECT_SPACE_0 + i;
++    expect(static_cast<ui::KeyboardCode>(ui::VKEY_1 + i), ui::EF_ALT_DOWN,
++           command);
++    expect(static_cast<ui::KeyboardCode>(ui::VKEY_NUMPAD1 + i), ui::EF_ALT_DOWN,
++           command);
++  }
++  expect(ui::VKEY_LEFT, kCtrlAlt, IDC_MYARC_SELECT_PREVIOUS_SPACE);
++  expect(ui::VKEY_RIGHT, kCtrlAlt, IDC_MYARC_SELECT_NEXT_SPACE);
++  expect(ui::VKEY_UP, kCtrlAlt, IDC_SELECT_PREVIOUS_TAB);
++  expect(ui::VKEY_DOWN, kCtrlAlt, IDC_SELECT_NEXT_TAB);
++  expect(ui::VKEY_OEM_PLUS, kAltShift, IDC_NEW_SPLIT_TAB);
++  expect(ui::VKEY_OEM_MINUS, kAltShift, IDC_MYARC_SEPARATE_SPLIT);
++  expect(ui::VKEY_1, kAltShift, IDC_MYARC_FOCUS_SPLIT_PANE_0);
++  expect(ui::VKEY_2, kAltShift, IDC_MYARC_FOCUS_SPLIT_PANE_1);
++  expect(ui::VKEY_OEM_COMMA, kCtrl, IDC_OPTIONS);
++  expect(ui::VKEY_Q, kCtrl, IDC_EXIT);
++  expect(ui::VKEY_O, kCtrl, IDC_OPEN_FILE);
++  expect(ui::VKEY_ESCAPE, ui::EF_NONE, IDC_CLOSE_FIND_OR_STOP);
++  expect(ui::VKEY_N, kCtrlAlt, IDC_MYARC_NEW_LITTLE_ARC);
++  expect(ui::VKEY_N, kCtrl, IDC_NEW_WINDOW);
++  expect(ui::VKEY_L, kCtrl | ui::EF_SHIFT_DOWN,
++         IDC_TOGGLE_VERTICAL_TABS_COLLAPSE);
++  expect(ui::VKEY_S, kCtrl, IDC_SAVE_PAGE);
++  expect(ui::VKEY_O, kCtrlAlt, IDC_MYARC_LITTLE_ARC_PICK_SPACE);
++  expect(ui::VKEY_A, kCtrlAlt, IDC_MYARC_REPLAY_INTRO);
++  expect(ui::VKEY_P, kCtrl | ui::EF_SHIFT_DOWN, IDC_MYARC_COMMAND_BAR_ACTIONS);
++  ClearAcceleratorListForTesting();
++}
++#endif  // BUILDFLAG(IS_LINUX)
++
+ TEST(AcceleratorTableTest, PrintKeySupport) {
+   int command_id = -1;
+   for (const auto& entry : GetAcceleratorList()) {

@@ -1,0 +1,23 @@
+diff --git a/ui/native_theme/overlay_scrollbar_constants.h b/ui/native_theme/overlay_scrollbar_constants.h
+index 3331e22432a16429ee65c52c00657ad17cfe1659..6e3f100e6020bb327b2362349a4578484a86acd8 100644
+--- a/ui/native_theme/overlay_scrollbar_constants.h
++++ b/ui/native_theme/overlay_scrollbar_constants.h
+@@ -7,12 +7,18 @@
+ 
+ #include "base/component_export.h"
+ #include "base/time/time.h"
++#include "build/build_config.h"
+ 
+ namespace ui {
+ 
+ inline constexpr int kOverlayScrollbarStrokeWidth = 1;
+ inline constexpr int kOverlayScrollbarThumbWidthPressed = 10;
++#if BUILDFLAG(IS_LINUX)
++// myArc: match macOS overlay pill proportion (~6.5 DIP idle, 9 DIP hovered).
++inline constexpr float kOverlayScrollbarIdleThicknessScale = 0.72f;
++#else
+ inline constexpr float kOverlayScrollbarIdleThicknessScale = 0.4f;
++#endif
+ 
+ COMPONENT_EXPORT(NATIVE_THEME) base::TimeDelta GetOverlayScrollbarFadeDelay();
+ COMPONENT_EXPORT(NATIVE_THEME)
