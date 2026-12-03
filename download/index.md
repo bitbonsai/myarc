@@ -55,6 +55,10 @@ Copy
 
 Arch / Omarchy · Debian / Ubuntu · Fedora / openSUSE · Other distros
 
+x86\_64 (Intel / AMD)ARM64 (aarch64)
+
+Not sure? Run `uname -m` (`x86_64` \= Intel/AMD, `aarch64` \= ARM64).
+
 Jump to:[Arch / Omarchy](https://myarc.dev/download/#linux-arch)[Debian / Ubuntu](https://myarc.dev/download/#linux-deb)[Fedora / openSUSE (.rpm)](https://myarc.dev/download/#linux-rpm)[Other distros (.tar.xz)](https://myarc.dev/download/#linux-tar)
 
 x86\_64 and arm64 (aarch64). Linux beta builds do not auto-update yet, so install each new build by hand. They need system GTK3, NSS and Mesa libraries, and Chromium needs unprivileged user namespaces, so do not disable its sandbox. Linux compatibility and feature parity are still being tested.
@@ -72,6 +76,8 @@ Copy
 SHA-256 `bb7076989533e4a02be11d50c081975b07d59076fd8787d26382a0b3b4ece95c`
 
 myarc-bin is not in the AUR yet.
+
+Arch packages are x86\_64 only for now. Use the [ARM64 tarball](https://myarc.dev/download/#linux-tar) below.
 
 ### Debian / Ubuntu
 
