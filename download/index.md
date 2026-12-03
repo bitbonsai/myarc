@@ -9,9 +9,9 @@ Arc's workflow on Chromium with ungoogled-chromium privacy patches and Chrome ex
 - Imports your Arc Spaces
 - GPL-3.0, data stays on your machine
 
-v2026.12.02December 2, 2026
+v2026.12.03December 3, 2026
 
-[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v2026.12.02/myArc-2026.12.02-arm64.dmg)
+[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v2026.12.03/myArc-2026.12.03-arm64.dmg)[Download for Linux](https://myarc.dev/download/#linux)
 
 182.8 MB · Apple silicon · macOS 15\+ · Notarized
 
@@ -23,16 +23,16 @@ brew install --cask bitbonsai/tap/myarc
 
 Copy
 
-[LinuxPreview](https://myarc.dev/download/#linux)WindowsSoon
+WindowsSoon
 
 Verify download (SHA-256)
 
 SHA-256
 
-`aca3356e74b427a554a64e292b548236d6f81ce2b260e55cce724a2119f1db6a`
+`6771afbdf948b3a9c42aaad29f12eee9ccb1119b5b7dd3bd72297bf68101f490`
 
 ```
-shasum -a 256 ~/Downloads/myArc-2026.12.02-arm64.dmg
+shasum -a 256 ~/Downloads/myArc-2026.12.03-arm64.dmg
 ```
 
 Copy
@@ -51,9 +51,9 @@ Copy
 
    Apple has notarized each build, so macOS asks once. Click Open, then Always Allow if it asks for your login keychain.
 
-## Linux preview
+## Linux Beta
 
-x86\_64 only. Linux preview builds do not auto-update yet, so install each new build by hand. They need system GTK3, NSS and Mesa libraries, and Chromium needs unprivileged user namespaces, so do not disable its sandbox. Linux compatibility and feature parity are still being tested.
+x86\_64 only. Linux beta builds do not auto-update yet, so install each new build by hand. They need system GTK3, NSS and Mesa libraries, and Chromium needs unprivileged user namespaces, so do not disable its sandbox. Linux compatibility and feature parity are still being tested.
 
 ### Arch Linux / Omarchy
 
@@ -65,7 +65,7 @@ sudo pacman -U https://github.com/bitbonsai/myarc/releases/download/v2026.12.02-
 
 Copy
 
-SHA-256 `6e63e96e0e5ca8ee9dc3b59c28027d4064159b59e7432ac656817d288c7d3b8b`
+SHA-256 `38016f116482c273bd9190dbd576d87f3f735244d86f25de060a9d79c29bc51b`
 
 myarc-bin is not in the AUR yet.
 
@@ -79,7 +79,7 @@ sudo apt install ./myArc-2026.12.02-linux-amd64.deb
 
 Copy
 
-SHA-256 `5000ea9ad7909990c827cc548d523fb0f87284142adeb8adeda1283ba81528b8`
+SHA-256 `fe9c38d1242751c6b8e287affd875e06bab2523b6ed5ea9837b10f869fdfd755`
 
 Ubuntu 24.04 and later restrict unprivileged user namespaces, which the Chromium sandbox needs: run `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` and keep the sandbox on.
 
@@ -93,7 +93,7 @@ tar -xf myArc-2026.12.02-linux-x86_64.tar.xz && ./myArc-2026.12.02-linux-x86_64/
 
 Copy
 
-SHA-256 `58d6b77c99f772de9ddae5f82362f34501ea04623a6d537722b9f342c4f87ba4`
+SHA-256 `14082ba7e94ade8631030ff0c54f387095b011f1067f8b5411b6f647650f3a03`
 
 ## Ready to try
 
@@ -121,7 +121,7 @@ SHA-256 `58d6b77c99f772de9ddae5f82362f34501ea04623a6d537722b9f342c4f87ba4`
 - [Report a problem](https://github.com/bitbonsai/myarc/issues)
 
   Include your myArc and OS versions, and leave out private pages.
-- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v2026.12.02)
+- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v2026.12.03)
 
   Every published build.
 - [Build from source](https://github.com/bitbonsai/myarc/blob/main/browser/README.md)
