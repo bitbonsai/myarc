@@ -427,18 +427,21 @@
     }
   </style>
   <script>
-    // Shortcuts are written with Mac glyphs. Elsewhere they read as Ctrl, Alt and Shift: ⌘ is Ctrl, ⌥ Alt, ⇧ Shift,
-    // and ⌃ Alt too, so ⌃1 (a Space) stays apart from ⌘1 (a tab). Drawings keep their Mac key chips.
+    // Shortcuts are written with Mac glyphs. Elsewhere they read as Ctrl, Alt and Shift: ⌘ and ⌃ both Ctrl,
+    // ⌥ Alt, ⇧ Shift. Drawings keep their Mac key chips.
     (() => {
       const platform = navigator.userAgentData?.platform || navigator.platform || ''
       if (/mac|iphone|ipad|ipod/i.test(platform)) return
-      // Mac modifier to its name elsewhere. Control+Tab stays Ctrl+Tab, as Alt+Tab switches windows.
+      // Mac modifier to its name elsewhere.
       const names = { '⌘': 'Ctrl', Cmd: 'Ctrl', Command: 'Ctrl', '⌥': 'Alt', Option: 'Alt', Opt: 'Alt', Alt: 'Alt',
-        '⇧': 'Shift', Shift: 'Shift', '⌃': 'Alt', Ctrl: 'Alt', Control: 'Alt' }
+        '⇧': 'Shift', Shift: 'Shift', '⌃': 'Ctrl', Ctrl: 'Ctrl', Control: 'Ctrl' }
+      // Where Chromium already uses the Mac key: Cmd+S saves a page, so the sidebar toggles with Ctrl+Shift+L.
+      const own = { 'Ctrl+S': 'Ctrl+Shift+L' }
       const combo = (mods, key) => {
-        const set = new Set(mods.map((mod) => key === 'Tab' && /^(⌃|Ctrl|Control)$/.test(mod) ? 'Ctrl' : names[mod]))
+        const set = new Set(mods.map((mod) => names[mod]))
         const held = ['Ctrl', 'Alt', 'Shift'].filter((name) => set.has(name))
-        return key === 'click' ? held.join('-') + '-click' : held.concat(key ? [key] : []).join('+')
+        const label = key === 'click' ? held.join('-') + '-click' : held.concat(key ? [key] : []).join('+')
+        return own[label] || label
       }
       // Glyphs (⌥⌘N) and words (Option+Cmd+N, Cmd-click). A word run counts only when a key or "click" ends it,
       // so Opt-in and Command bar stay as they are.
@@ -974,7 +977,7 @@
           </li>
           <li>
             <h3>Later</h3>
-            <p>Windows builds, plus optional AI with a local model, your own API key, or a hosted option.</p>
+            <p>Linux preview packaging is available for testing. Windows builds, plus optional AI with a local model, your own API key, or a hosted option.</p>
           </li>
         </ul>
         <p class="stands-links"><a href="/download/">Download myArc Beta 2026.12.02 &rarr;</a> <a class="alpha-link" href="https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md">Full alpha checklist &rarr;</a></p>
@@ -1048,8 +1051,8 @@
       <li>Opt-in CLI (<code>myarc</code>) and MCP (<code>myarc mcp</code>) agent control in a dedicated Agent Profile</li>
       <li>Animated welcome, quick start page and signed, notarized in-app updates</li>
     </ul>
-    <p class="works-later">Not yet: multi-pane Split View, Mini Player, custom shortcuts, Windows and Linux.</p>
-    <div class="works-actions"><a class="button" href="/download/">Download</a><a href="https://github.com/bitbonsai/myarc#try-it">Full list on GitHub →</a></div>
+    <p class="works-later">Not yet: multi-pane Split View, Mini Player, custom shortcuts and Windows. Linux is a preview.</p>
+    <div class="works-actions"><a class="button" href="/download/#linux">Linux preview</a><a class="button" href="/download/">Download</a><a href="https://github.com/bitbonsai/myarc#try-it">Full list on GitHub →</a></div>
   </dialog>
   <dialog id="alpha-checklist" class="works alpha" aria-labelledby="alpha-title">
     <form method="dialog"><button class="works-close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form>

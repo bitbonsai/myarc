@@ -23,7 +23,7 @@ brew install --cask bitbonsai/tap/myarc
 
 Copy
 
-LinuxSoonWindowsSoon
+[LinuxPreview](https://myarc.dev/download/#linux)WindowsSoon
 
 Verify download (SHA-256)
 
@@ -50,6 +50,50 @@ Copy
 3. ### Open and allow once
 
    Apple has notarized each build, so macOS asks once. Click Open, then Always Allow if it asks for your login keychain.
+
+## Linux preview
+
+x86\_64 only. Linux preview builds do not auto-update yet, so install each new build by hand. They need system GTK3, NSS and Mesa libraries, and Chromium needs unprivileged user namespaces, so do not disable its sandbox. Linux compatibility and feature parity are still being tested.
+
+### Arch Linux / Omarchy
+
+[Download myarc-bin-2026.12.02-1-x86\_64.pkg.tar.zst](https://github.com/bitbonsai/myarc/releases/download/v2026.12.02-linux.1/myarc-bin-2026.12.02-1-x86_64.pkg.tar.zst), then install it with pacman:
+
+```
+sudo pacman -U https://github.com/bitbonsai/myarc/releases/download/v2026.12.02-linux.1/myarc-bin-2026.12.02-1-x86_64.pkg.tar.zst
+```
+
+Copy
+
+SHA-256 `6e63e96e0e5ca8ee9dc3b59c28027d4064159b59e7432ac656817d288c7d3b8b`
+
+myarc-bin is not in the AUR yet.
+
+### Debian / Ubuntu
+
+[Download myArc-2026.12.02-linux-amd64.deb](https://github.com/bitbonsai/myarc/releases/download/v2026.12.02-linux.1/myArc-2026.12.02-linux-amd64.deb), then install it from the folder you saved it in:
+
+```
+sudo apt install ./myArc-2026.12.02-linux-amd64.deb
+```
+
+Copy
+
+SHA-256 `5000ea9ad7909990c827cc548d523fb0f87284142adeb8adeda1283ba81528b8`
+
+Ubuntu 24.04 and later restrict unprivileged user namespaces, which the Chromium sandbox needs: run `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` and keep the sandbox on.
+
+### Other Linux distros
+
+[Download myArc-2026.12.02-linux-x86\_64.tar.xz](https://github.com/bitbonsai/myarc/releases/download/v2026.12.02-linux.1/myArc-2026.12.02-linux-x86_64.tar.xz), then extract and run it:
+
+```
+tar -xf myArc-2026.12.02-linux-x86_64.tar.xz && ./myArc-2026.12.02-linux-x86_64/myarc
+```
+
+Copy
+
+SHA-256 `58d6b77c99f772de9ddae5f82362f34501ea04623a6d537722b9f342c4f87ba4`
 
 ## Ready to try
 

@@ -38,7 +38,7 @@ An open-source browser bringing back Arc, with no account required and optional 
   Linux builds, multi-pane Split View, custom shortcuts, and durability, accessibility and memory gates.
 - ### Later
 
-  Windows builds, plus optional AI with a local model, your own API key, or a hosted option.
+  Linux preview packaging is available for testing. Windows builds, plus optional AI with a local model, your own API key, or a hosted option.
 
 [Download myArc Beta 2026.12.02 →](https://myarc.dev/download/) [Full alpha checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
 
