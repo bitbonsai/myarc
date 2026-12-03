@@ -160,6 +160,7 @@
     .promo-video {
       display: block;
       width: 100%;
+      height: auto;
       aspect-ratio: 16 / 9;
       border-radius: 1.25rem;
       background: #0b1420;
@@ -529,7 +530,7 @@
       <section class="block" id="building" aria-labelledby="building-title">
         <h2 id="building-title">See it in action</h2>
         <div class="stands-video">
-          <video class="promo-video" controls playsinline preload="metadata" poster="@@PROMO_POSTER@@" width="1920" height="1080" aria-label="myArc 60-second product film">
+          <video class="promo-video" controls muted playsinline preload="metadata" poster="@@PROMO_POSTER@@" width="1920" height="1080" aria-label="myArc 60-second product film">
             <source src="/myarc-promo.mp4" type="video/mp4">
             <p>Your browser cannot play this video. <a href="/myarc-promo.mp4">Download the MP4</a> or browse the <a href="/screenshots/">screenshots</a>.</p>
           </video>
@@ -666,6 +667,17 @@
     </div>
     <div class="works-actions"><a href="https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md">Full checklist on GitHub →</a></div>
   </dialog>
+  <script>
+    // The promo plays muted while mostly in view and pauses when it leaves. Reduced motion keeps it still.
+    (() => {
+      const video = document.querySelector('.promo-video')
+      if (!video || !('IntersectionObserver' in window) || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+      new IntersectionObserver(([entry]) => {
+        if (entry.isIntersecting) video.play().catch(() => {})
+        else video.pause()
+      }, {threshold: .5}).observe(video)
+    })()
+  </script>
   <script>
     // One pattern for every glass dialog. Without script the triggers stay ordinary links.
     (() => {
