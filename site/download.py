@@ -18,7 +18,14 @@ OPTIONAL = {'ed_signature', 'linux'}
 DEFAULTS = {'release_url': REPO + '/releases', 'min_macos': '15', 'proprietary_codecs': False}
 LINUX_KEYS = {'tarball_url', 'sha256', 'aur_published'}
 # Distro packages, each an asset URL plus its SHA-256; present only after a public upload.
-LINUX_OPTIONAL = {'arch_pkg_url', 'arch_pkg_sha256', 'deb_url', 'deb_sha256', 'rpm_url', 'rpm_sha256'}
+LINUX_OPTIONAL = {
+    'arch_pkg_url', 'arch_pkg_sha256',
+    'deb_url', 'deb_sha256',
+    'rpm_url', 'rpm_sha256',
+    'arm64_tarball_url', 'arm64_tarball_sha256',
+    'arm64_deb_url', 'arm64_deb_sha256',
+    'arm64_rpm_url', 'arm64_rpm_sha256',
+}
 TITLE = 'myArc Beta'
 STATUS = 'Beta build on Chromium 158 dev. Expect rough edges, and Chromium security fixes arrive with the next release.'
 LEDE = "Arc's workflow on Chromium with ungoogled-chromium privacy patches and Chrome extensions intact."
@@ -110,7 +117,8 @@ def validate(data):
             raise ValueError('release.json: linux.sha256 must be 64 lowercase hex characters')
         if type(linux['aur_published']) is not bool:
             raise ValueError('release.json: linux.aur_published must be true or false')
-        for key, suffix in (('arch_pkg_url', '.pkg.tar.zst'), ('deb_url', '.deb'), ('rpm_url', '.rpm')):
+        for key, suffix in (('arch_pkg_url', '.pkg.tar.zst'), ('deb_url', '.deb'), ('rpm_url', '.rpm'),
+                            ('arm64_tarball_url', '.tar.xz'), ('arm64_deb_url', '.deb'), ('arm64_rpm_url', '.rpm')):
             digest = key.replace('url', 'sha256')
             if (key in linux) != (digest in linux):
                 raise ValueError(f'release.json: linux.{key} and linux.{digest} go together')
@@ -232,7 +240,7 @@ def _caveats(release):
     ]
 
 
-LINUX_HELP = ('x86_64 only. Linux beta builds do not auto-update yet, so install each new build by hand. '
+LINUX_HELP = ('x86_64 and arm64 (aarch64). Linux beta builds do not auto-update yet, so install each new build by hand. '
               'They need system GTK3, NSS and Mesa libraries, and Chromium needs unprivileged user namespaces, so do not '
               'disable its sandbox. Linux compatibility and feature parity are still being tested.')
 
@@ -319,7 +327,11 @@ def linux_section(linux):
     if linux.get('deb_url'):
         deb = _linux_asset(linux['deb_url'], linux['deb_sha256'],
                            f'sudo apt install ./{linux["deb_url"].rsplit("/", 1)[1]}',
-                           ', then install it from the folder you saved it in:')
+                           ' (x86_64), then install it from the folder you saved it in:')
+        if linux.get('arm64_deb_url'):
+            deb += _linux_asset(linux['arm64_deb_url'], linux['arm64_deb_sha256'],
+                                f'sudo apt install ./{linux["arm64_deb_url"].rsplit("/", 1)[1]}',
+                                ' (ARM64 / aarch64), then install it:')
         deb += ('<p>Ubuntu 24.04 and later restrict unprivileged user namespaces, which the Chromium sandbox needs: '
                 'run <code>sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0</code> and keep the sandbox on.</p>')
     else:
@@ -327,14 +339,24 @@ def linux_section(linux):
     tarball = linux['tarball_url']
     name = tarball.rsplit('/', 1)[1]
     other = _linux_asset(tarball, linux['sha256'], f'tar -xf {name} && ./{name[:-len(".tar.xz")]}/myarc',
-                         ', then extract and run it:')
+                         ' (x86_64), then extract and run it:')
+    if linux.get('arm64_tarball_url'):
+        arm_name = linux['arm64_tarball_url'].rsplit('/', 1)[1]
+        other += _linux_asset(linux['arm64_tarball_url'], linux['arm64_tarball_sha256'],
+                              f'tar -xf {arm_name} && ./{arm_name[:-len(".tar.xz")]}/myarc',
+                              ' (ARM64 / aarch64), then extract and run it:')
     blocks = [('arch', 'Arch / Omarchy', 'Arch Linux / Omarchy', arch),
               ('deb', 'Debian / Ubuntu', 'Debian / Ubuntu', deb)]
     if linux.get('rpm_url'):
         rpm_name = linux['rpm_url'].rsplit('/', 1)[1]
         rpm = _linux_asset(linux['rpm_url'], linux['rpm_sha256'],
                            f'sudo dnf install ./{rpm_name}',
-                           ', then install it with dnf or zypper:')
+                           ' (x86_64), then install it with dnf or zypper:')
+        if linux.get('arm64_rpm_url'):
+            arm_rpm = linux['arm64_rpm_url'].rsplit('/', 1)[1]
+            rpm += _linux_asset(linux['arm64_rpm_url'], linux['arm64_rpm_sha256'],
+                                f'sudo dnf install ./{arm_rpm}',
+                                ' (ARM64 / aarch64), then install it:')
         blocks.append(('rpm', 'Fedora / openSUSE (.rpm)', 'Fedora / openSUSE (.rpm)', rpm))
     blocks.append(('tar', 'Other distros (.tar.xz)', 'Other Linux distros', other))
     toc = _linux_toc([(slug, short) for slug, short, _, _ in blocks])

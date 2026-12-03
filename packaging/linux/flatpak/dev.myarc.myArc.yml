@@ -39,7 +39,13 @@ modules:
         only-arches:
           - x86_64
         url: https://github.com/bitbonsai/myarc/releases/download/v2026.12.02-linux.1/myArc-2026.12.02-linux-x86_64.tar.xz
-        sha256: 14082ba7e94ade8631030ff0c54f387095b011f1067f8b5411b6f647650f3a03
+        sha256: 05936eec43ec75d81d638c680b5e533ec342e9cb273eb214bfabebbd774f34c7
+      - type: file
+        dest-filename: myArc.tar.xz
+        only-arches:
+          - aarch64
+        url: https://github.com/bitbonsai/myarc/releases/download/v2026.12.02-linux.1/myArc-2026.12.02-linux-arm64.tar.xz
+        sha256: 96ac85da1916c7fa3ee422fb4fae27a6222d8b784095fb1ff262ff5d8a97fa8f
       - type: file
         path: myarc-flatpak
       - type: file

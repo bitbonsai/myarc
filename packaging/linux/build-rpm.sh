@@ -34,7 +34,6 @@ Release:        1
 Summary:        Arc-style open-source browser on Chromium
 License:        GPL-3.0-only
 URL:            https://myarc.dev/
-BuildArch:      ${RPM_ARCH}
 
 Requires:       gtk3
 Requires:       nss
