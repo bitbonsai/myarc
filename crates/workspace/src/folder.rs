@@ -200,7 +200,6 @@ impl Workspace {
         self.create_folder_in(space_id, None, name)
     }
 
-    /// A new, empty, open folder inside `parent_id` (or top-level when `None`).
     /// Creates a new open top-level folder in `space_id` and files `items` into
     /// it, in the order given, as Arc's New Folder with Items does. Each item
     /// must be a Today tab or a Pin of that Space; a Today tab needs its
@@ -213,8 +212,20 @@ impl Workspace {
         name: &str,
         items: &[ItemPage<'_>],
     ) -> Result<FolderId, WorkspaceError> {
+        self.new_folder_with_items_in(space_id, None, name, items)
+    }
+
+    /// Creates a new open folder inside `parent_id` (or top-level when `None`)
+    /// and files `items` into it atomically, in the order given.
+    pub fn new_folder_with_items_in(
+        &mut self,
+        space_id: SpaceId,
+        parent_id: Option<FolderId>,
+        name: &str,
+        items: &[ItemPage<'_>],
+    ) -> Result<FolderId, WorkspaceError> {
         let saved = self.state.clone();
-        match self.apply_new_folder_with_items(space_id, name, items) {
+        match self.apply_new_folder_with_items(space_id, parent_id, name, items) {
             Ok(folder) => Ok(folder),
             Err(error) => {
                 self.state = saved;
@@ -226,13 +237,33 @@ impl Workspace {
     fn apply_new_folder_with_items(
         &mut self,
         space_id: SpaceId,
+        parent_id: Option<FolderId>,
         name: &str,
         items: &[ItemPage<'_>],
     ) -> Result<FolderId, WorkspaceError> {
         self.check_folder_items(space_id, items)?;
-        let folder = self.create_folder(space_id, name)?;
+        let folder = self.create_folder_in(space_id, parent_id, name)?;
         self.file_items_in_folder(folder, space_id, items)?;
         Ok(folder)
+    }
+
+    /// Takes several Pins out of their folders so they show ungrouped,
+    /// atomically. Rejects unknown, duplicate, or non-Pin items without
+    /// changing anything.
+    pub fn remove_items_from_folders(&mut self, items: &[ItemId]) -> Result<(), WorkspaceError> {
+        let mut seen = BTreeSet::new();
+        for &id in items {
+            if !seen.insert(id) {
+                return Err(WorkspaceError::DuplicateItem(id));
+            }
+            if !matches!(self.item(id)?.placement, Placement::Pin { .. }) {
+                return Err(WorkspaceError::NotPinned(id));
+            }
+        }
+        for &id in items {
+            self.move_pin_to_folder(id, None, None)?;
+        }
+        Ok(())
     }
 
     /// Files several items into `folder_id`, in the order given, as Arc's
@@ -262,7 +293,11 @@ impl Workspace {
     ) -> Result<(), WorkspaceError> {
         let space_id = self.folder(folder_id)?.space_id;
         self.check_folder_items(space_id, items)?;
-        self.file_items_in_folder(folder_id, space_id, items)
+        self.file_items_in_folder(folder_id, space_id, items)?;
+        if !items.is_empty() {
+            self.open_folder_chain(folder_id);
+        }
+        Ok(())
     }
 
     fn check_folder_items(
@@ -631,6 +666,23 @@ impl Workspace {
         // A feed that left its RSS folder leaves its split.
         self.prune_splits();
         Ok(())
+    }
+
+    fn open_folder_chain(&mut self, id: FolderId) {
+        let mut current = Some(id);
+        let mut steps = 0;
+        let limit = self.state.folders.len();
+        while let Some(fid) = current {
+            let Some(folder) = self.state.folders.iter_mut().find(|f| f.id == fid) else {
+                break;
+            };
+            folder.open = true;
+            current = folder.parent_id;
+            steps += 1;
+            if steps > limit {
+                break;
+            }
+        }
     }
 
     /// Deletes a folder, its descendant subfolders, and all of their Pins, as

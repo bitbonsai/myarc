@@ -24,17 +24,17 @@ fn selected(workspace: &Workspace) -> Option<ItemId> {
 }
 
 #[test]
-fn closing_a_today_tab_selects_the_one_below_it() {
+fn closing_a_today_tab_clears_selection_for_adapter_mru() {
     let mut workspace = Workspace::default();
     pin(&mut workspace);
     let ids = today(&mut workspace, 3);
     workspace.select_item(W1, ids[1]).unwrap();
     workspace.live_tab_closed(ids[1]).unwrap();
-    assert_eq!(selected(&workspace), Some(ids[2]));
+    assert_eq!(selected(&workspace), None);
 }
 
 #[test]
-fn closing_the_last_today_tab_in_the_list_selects_the_one_above_it() {
+fn archiving_a_today_tab_clears_selection_for_adapter_mru() {
     let mut workspace = Workspace::default();
     pin(&mut workspace);
     let ids = today(&mut workspace, 2);
@@ -42,7 +42,7 @@ fn closing_the_last_today_tab_in_the_list_selects_the_one_above_it() {
     workspace
         .archive_closed_tab(ids[1], "https://example.test/a", "A", 1)
         .unwrap();
-    assert_eq!(selected(&workspace), Some(ids[0]));
+    assert_eq!(selected(&workspace), None);
 }
 
 #[test]

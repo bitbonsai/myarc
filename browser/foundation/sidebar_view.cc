@@ -1440,31 +1440,36 @@ void SidebarView::ShowContextMenuForViewImpl(
   } else if (menu_state_.is_favorite) {
     menu_model_->AddItem(kPin, u"Move to Space Pins");
   } else {
+    const bool can_file = menu_state_.is_pin || !menu_state_.in_split;
     folder_menu_model_ = std::make_unique<ui::SimpleMenuModel>(this);
-    if (!menu_state_.is_pin) {
+    if (!menu_state_.is_pin && can_file) {
       folder_menu_model_->AddItem(kPin, u"Pin to Space");
     }
     folder_menu_model_->AddItem(kFavorite, menu_state_.is_pin
                                                ? u"Move to Profile Favorites"
                                                : u"Add to Profile Favorites");
-    bool added_folder_sep = false;
-    for (const FolderEntry& folder : folders_) {
-      if (folder.id != menu_state_.folder) {
-        if (!added_folder_sep) {
-          folder_menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
-          added_folder_sep = true;
+    if (can_file) {
+      bool added_folder_sep = false;
+      for (const FolderEntry& folder : folders_) {
+        if (folder.id != menu_state_.folder) {
+          if (!added_folder_sep) {
+            folder_menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
+            added_folder_sep = true;
+          }
+          folder_menu_model_->AddItem(
+              kMoveToFolderFirst + static_cast<int>(menu_folder_ids_.size()),
+              IndentedFolderLabel(folder.depth, folder.name));
+          menu_folder_ids_.push_back(folder.id);
         }
-        folder_menu_model_->AddItem(
-            kMoveToFolderFirst + static_cast<int>(menu_folder_ids_.size()),
-            IndentedFolderLabel(folder.depth, folder.name));
-        menu_folder_ids_.push_back(folder.id);
       }
-    }
-    if (menu_state_.folder) {
       if (!added_folder_sep) {
         folder_menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
+        added_folder_sep = true;
       }
-      folder_menu_model_->AddItem(kRemoveFromFolder, u"Remove from Folder");
+      folder_menu_model_->AddItem(kNewFolderWithItems, u"New Folder\u2026");
+      if (menu_state_.folder) {
+        folder_menu_model_->AddItem(kRemoveFromFolder, u"Remove from Folder");
+      }
     }
     if (!menu_state_.in_split) {
       bool added_space_sep = false;
@@ -1551,19 +1556,39 @@ void SidebarView::BuildSelectionMenu() {
       menu_space_ids_.push_back(space.id);
     }
     menu_model_->AddSubMenu(kMoveTo, u"Move to", space_menu_model_.get());
-    folder_menu_model_ = std::make_unique<ui::SimpleMenuModel>(this);
-    for (const FolderEntry& folder : folders_) {
-      folder_menu_model_->AddItem(
-          kMoveToFolderFirst + static_cast<int>(menu_folder_ids_.size()),
-          IndentedFolderLabel(folder.depth, folder.name));
-      menu_folder_ids_.push_back(folder.id);
+    const bool can_file = std::ranges::all_of(menu_targets_, [this](uint64_t id) {
+      const ItemMenuState* state = RowMenuState(id);
+      return state &&
+             (state->is_pin || (!state->is_favorite && !state->in_split));
+    });
+    if (can_file) {
+      folder_menu_model_ = std::make_unique<ui::SimpleMenuModel>(this);
+      for (const FolderEntry& folder : folders_) {
+        folder_menu_model_->AddItem(
+            kMoveToFolderFirst + static_cast<int>(menu_folder_ids_.size()),
+            IndentedFolderLabel(folder.depth, folder.name));
+        menu_folder_ids_.push_back(folder.id);
+      }
+      if (!menu_folder_ids_.empty()) {
+        menu_model_->AddSubMenu(kMoveToFolder, u"Move to Folder",
+                                folder_menu_model_.get());
+      }
+      menu_model_->AddItem(kNewFolderWithItems,
+                           u"New Folder with " + count + u" Items");
     }
-    if (!menu_folder_ids_.empty()) {
-      menu_model_->AddSubMenu(kMoveToFolder, u"Move to Folder",
-                              folder_menu_model_.get());
+    const bool can_remove_from_folder =
+        std::ranges::all_of(menu_targets_,
+                            [this](uint64_t id) {
+                              const ItemMenuState* state = RowMenuState(id);
+                              return state && state->is_pin;
+                            }) &&
+        std::ranges::any_of(menu_targets_, [this](uint64_t id) {
+          const ItemMenuState* state = RowMenuState(id);
+          return state && state->folder != 0;
+        });
+    if (can_remove_from_folder) {
+      menu_model_->AddItem(kRemoveFromFolder, u"Remove from Folder");
     }
-    menu_model_->AddItem(kNewFolderWithItems,
-                         u"New Folder with " + count + u" Items");
   }
   menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
   menu_model_->AddItem(kCloseSelected,
@@ -2243,6 +2268,10 @@ void SidebarView::ExecuteCommand(int command_id, int event_flags) {
     case kRemoveFromFolder:
       delegate_->MovePinToFolder(id, 0);
       return;
+    case kNewFolderWithItems:
+      ClearRowSelection();
+      delegate_->NewFolderWithItems({id});
+      return;
     case kRenameItem:
       delegate_->RenameItem(id);
       return;
@@ -2300,7 +2329,20 @@ void SidebarView::ExecuteSelectionCommand(int command_id,
   } else if (command_id == kCloseSelected) {
     CloseRowsLater(std::move(targets));
   } else if (command_id == kNewFolderWithItems) {
+    ClearRowSelection();
     delegate_->NewFolderWithItems(targets);
+  } else if (command_id == kRemoveFromFolder) {
+    std::vector<uint64_t> in_folder;
+    for (const uint64_t id : targets) {
+      if (const ItemMenuState* state = RowMenuState(id);
+          state && state->folder != 0) {
+        in_folder.push_back(id);
+      }
+    }
+    if (!in_folder.empty()) {
+      ClearRowSelection();
+      delegate_->MoveItemsToFolder(in_folder, 0);
+    }
   } else if (command_id == kOpenInSplitView && targets.size() == 2) {
     delegate_->CreateSplit(targets[0], targets[1]);
   } else if (command_id == kToggleMute || command_id == kDuplicate) {
@@ -2337,12 +2379,16 @@ void SidebarView::ExecuteSelectionCommand(int command_id,
   } else if (command_id >= kMoveToFolderFirst &&
              command_id < kMoveToSpaceFirst &&
              folder < menu_folder_ids_.size()) {
-    delegate_->MoveItemsToFolder(targets, menu_folder_ids_[folder]);
+    const uint64_t folder_id = menu_folder_ids_[folder];
+    ClearRowSelection();
+    delegate_->MoveItemsToFolder(targets, folder_id);
   } else if (command_id >= kMoveToSpaceFirst &&
              command_id < kExportSpaceIntoFolderFirst &&
              space < menu_space_ids_.size() &&
              menu_space_ids_[space] != current_space_id_) {
-    delegate_->MoveItemsToSpace(targets, menu_space_ids_[space]);
+    const uint64_t space_id = menu_space_ids_[space];
+    ClearRowSelection();
+    delegate_->MoveItemsToSpace(targets, space_id);
   }
 }
 

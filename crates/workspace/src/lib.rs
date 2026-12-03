@@ -1613,45 +1613,24 @@ impl Workspace {
 
     fn remove_item(&mut self, item_id: ItemId) {
         // The post of a feed's split, closed while on screen, hands the
-        // selection to its feed, not to the first Pin the window would pick.
+        // selection to its feed. Any other closed tab leaves selection empty
+        // here; the native adapter then picks the newest live tab from the
+        // window's MRU history, or stays on the empty Space canvas.
         let feed = self
             .feed_split_of(item_id)
             .or(self.separated_feed.filter(|split| split.contains(item_id)))
             .map(|split| split.partner(item_id));
         self.separated_feed = None;
-        // A Today tab closed on screen hands the selection to the next Today
-        // tab, else the one above it, else to nothing, so the window shows its
-        // empty Space canvas, never its first Pin.
-        let selecting: Vec<(WindowId, Option<ItemId>)> = self
+        let selecting: Vec<WindowId> = self
             .state
             .windows
             .iter()
             .filter(|window| window.selected_item_id == Some(item_id))
-            .map(|window| {
-                let today: Vec<ItemId> = self
-                    .state
-                    .items
-                    .iter()
-                    .filter(|item| {
-                        item.placement
-                            == Placement::Temporary {
-                                space_id: window.space_id,
-                            }
-                    })
-                    .map(|item| item.id)
-                    .collect();
-                let next = selection::row_after_closing(&today, item_id, &[item_id]);
-                (window.id, next)
-            })
+            .map(|window| window.id)
             .collect();
         self.state.items.retain(|item| item.id != item_id);
         self.prune_folders();
         self.clear_hidden_selections();
-        for window in &mut self.state.windows {
-            if let Some(&(_, next)) = selecting.iter().find(|(id, _)| *id == window.id) {
-                window.selected_item_id = next;
-            }
-        }
         let Some(feed) = feed else {
             return;
         };
@@ -1662,7 +1641,7 @@ impl Workspace {
             .find(|item| item.id == feed)
             .map(|item| item.placement);
         for window in &mut self.state.windows {
-            if selecting.iter().any(|(id, _)| *id == window.id)
+            if selecting.contains(&window.id)
                 && placement.is_some_and(|placement| visible(placement, window.space_id))
             {
                 window.selected_item_id = Some(feed);

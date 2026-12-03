@@ -33,8 +33,9 @@ pub mod ipc;
 pub mod snapshot;
 
 use myarc_workspace::{
-    DEFAULT_PROFILE_ID, DEFAULT_WINDOW_ID, ItemId, MAX_TITLE_BYTES, Placement, RenameError,
-    SpaceId, WindowId, Workspace, WorkspaceError,
+    DEFAULT_PROFILE_ID, DEFAULT_WINDOW_ID, Folder, FolderId, ItemId, ItemPage,
+    MAX_FOLDER_NAME_BYTES, MAX_TITLE_BYTES, Placement, RenameError, SpaceId, WindowId, Workspace,
+    WorkspaceError,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -839,10 +840,119 @@ impl Context<'_> {
                     .map_err(workspace_error)?;
                 Ok(json!({ "space": self.space_json(id) }))
             }
+            "folder.list" => {
+                let params = Params::parse(params, &["space_id"])?;
+                let space_id = self.resolve_space_id(&params)?;
+                let folders: Vec<Value> = self
+                    .workspace
+                    .folders_in_tree_order(space_id)
+                    .iter()
+                    .map(folder_json)
+                    .collect();
+                Ok(json!({ "space_id": space_id, "folders": folders }))
+            }
+            "folder.create" => {
+                let params = Params::parse(params, &["name", "space_id", "parent_id", "items"])?;
+                let name = params.string("name")?;
+                let space_id = self.resolve_space_id(&params)?;
+                let parent_id = params.optional_id("parent_id")?;
+                let items = params.optional_item_pages("items")?;
+                let id = if items.is_empty() {
+                    self.workspace
+                        .create_folder_in(space_id, parent_id, name)
+                        .map_err(workspace_error)?
+                } else {
+                    let borrowed: Vec<ItemPage<'_>> = items
+                        .iter()
+                        .map(|(item_id, url)| ItemPage {
+                            item_id: *item_id,
+                            page_url: url.as_deref(),
+                        })
+                        .collect();
+                    self.workspace
+                        .new_folder_with_items_in(space_id, parent_id, name, &borrowed)
+                        .map_err(workspace_error)?
+                };
+                Ok(json!({ "folder": self.folder_json_by_id(id) }))
+            }
+            "folder.add_items" => {
+                let params = Params::parse(params, &["folder_id", "items"])?;
+                let folder_id = params.id("folder_id")?;
+                let items = params.item_pages("items")?;
+                let borrowed: Vec<ItemPage<'_>> = items
+                    .iter()
+                    .map(|(item_id, url)| ItemPage {
+                        item_id: *item_id,
+                        page_url: url.as_deref(),
+                    })
+                    .collect();
+                self.workspace
+                    .move_items_to_folder(folder_id, &borrowed)
+                    .map_err(workspace_error)?;
+                Ok(json!({ "folder": self.folder_json_by_id(folder_id) }))
+            }
+            "folder.remove_items" => {
+                let params = Params::parse(params, &["items"])?;
+                let items = params.item_ids("items")?;
+                self.workspace
+                    .remove_items_from_folders(&items)
+                    .map_err(workspace_error)?;
+                Ok(json!({ "removed": items }))
+            }
+            "folder.rename" => {
+                let params = Params::parse(params, &["folder_id", "name"])?;
+                let folder_id = params.id("folder_id")?;
+                let name = params.string("name")?;
+                self.workspace
+                    .rename_folder(folder_id, name)
+                    .map_err(workspace_error)?;
+                Ok(json!({ "folder": self.folder_json_by_id(folder_id) }))
+            }
+            "folder.delete" => {
+                let params = Params::parse(params, &["folder_id"])?;
+                let folder_id = params.id("folder_id")?;
+                let deletion = self
+                    .workspace
+                    .delete_folder(folder_id, None)
+                    .map_err(workspace_error)?;
+                Ok(json!({
+                    "removed_folders": deletion.removed_folders,
+                    "removed_items": deletion.removed_items,
+                    "archived": deletion.archived,
+                }))
+            }
             other => Err(format!(
                 "{other} is registered as implemented but has no handler"
             )),
         }
+    }
+
+    fn resolve_space_id(&self, params: &Params<'_>) -> Result<SpaceId, String> {
+        let space_id = match params.optional_id("space_id")? {
+            Some(id) => id,
+            None => self
+                .selected_space()
+                .ok_or_else(|| String::from("No Space is selected; pass space_id"))?,
+        };
+        if !self
+            .workspace
+            .snapshot()
+            .spaces
+            .iter()
+            .any(|space| space.id == space_id)
+        {
+            return Err(unknown_space(space_id));
+        }
+        Ok(space_id)
+    }
+
+    fn folder_json_by_id(&self, id: FolderId) -> Value {
+        self.workspace
+            .folders()
+            .iter()
+            .find(|folder| folder.id == id)
+            .map(folder_json)
+            .unwrap_or(Value::Null)
     }
 
     fn selected_space(&self) -> Option<SpaceId> {
@@ -938,6 +1048,59 @@ impl<'a> Params<'a> {
             .ok_or_else(|| format!("Parameter {key} must be a positive integer ID"))
     }
 
+    fn optional_id(&self, key: &str) -> Result<Option<u64>, String> {
+        let Some(value) = self.0.and_then(|map| map.get(key)) else {
+            return Ok(None);
+        };
+        if value.is_null() {
+            return Ok(None);
+        }
+        value
+            .as_u64()
+            .filter(|&id| id >= 1)
+            .map(Some)
+            .ok_or_else(|| format!("Parameter {key} must be a positive integer ID"))
+    }
+
+    fn item_ids(&self, key: &str) -> Result<Vec<ItemId>, String> {
+        let array = self
+            .get(key)?
+            .as_array()
+            .ok_or_else(|| format!("Parameter {key} must be an array of positive integer IDs"))?;
+        if array.is_empty() {
+            return Err(format!("Parameter {key} must contain at least one item"));
+        }
+        if array.len() > MAX_FOLDER_BATCH_ITEMS {
+            return Err(format!(
+                "Parameter {key} exceeds {MAX_FOLDER_BATCH_ITEMS} items"
+            ));
+        }
+        array
+            .iter()
+            .map(|entry| {
+                entry
+                    .as_u64()
+                    .filter(|&id| id >= 1)
+                    .ok_or_else(|| format!("Parameter {key} entries must be positive integer IDs"))
+            })
+            .collect()
+    }
+
+    fn optional_item_pages(&self, key: &str) -> Result<Vec<(ItemId, Option<String>)>, String> {
+        let Some(value) = self.0.and_then(|map| map.get(key)) else {
+            return Ok(Vec::new());
+        };
+        if value.is_null() {
+            return Ok(Vec::new());
+        }
+        parse_item_pages(key, value, true)
+    }
+
+    fn item_pages(&self, key: &str) -> Result<Vec<(ItemId, Option<String>)>, String> {
+        let value = self.get(key)?;
+        parse_item_pages(key, value, false)
+    }
+
     fn non_negative_u64(&self, key: &str, max: u64) -> Result<u64, String> {
         let value = self
             .get(key)?
@@ -958,11 +1121,81 @@ fn unknown_space(id: SpaceId) -> String {
     format!("Space {id} does not exist; run space.list to see Space IDs")
 }
 
+fn unknown_folder(id: FolderId) -> String {
+    format!("Folder {id} does not exist; run folder.list to see Folder IDs")
+}
+
 fn workspace_error(error: WorkspaceError) -> String {
     match error {
         WorkspaceError::UnknownSpace(id) => unknown_space(id),
+        WorkspaceError::UnknownFolder(id) => unknown_folder(id),
         other => other.to_string(),
     }
+}
+
+const MAX_FOLDER_BATCH_ITEMS: usize = 256;
+
+fn folder_json(folder: &Folder) -> Value {
+    json!({
+        "id": folder.id,
+        "space_id": folder.space_id,
+        "parent_id": folder.parent_id,
+        "name": folder.name,
+        "open": folder.open,
+        "items": folder.items,
+    })
+}
+
+fn parse_item_pages(
+    key: &str,
+    value: &Value,
+    allow_empty: bool,
+) -> Result<Vec<(ItemId, Option<String>)>, String> {
+    let array = value
+        .as_array()
+        .ok_or_else(|| format!("Parameter {key} must be an array of item objects"))?;
+    if !allow_empty && array.is_empty() {
+        return Err(format!("Parameter {key} must contain at least one item"));
+    }
+    if array.len() > MAX_FOLDER_BATCH_ITEMS {
+        return Err(format!(
+            "Parameter {key} exceeds {MAX_FOLDER_BATCH_ITEMS} items"
+        ));
+    }
+    let mut out = Vec::with_capacity(array.len());
+    for entry in array {
+        let map = entry
+            .as_object()
+            .ok_or_else(|| format!("Each entry in {key} must be an object with item_id"))?;
+        if let Some(unknown) = map
+            .keys()
+            .find(|k| !matches!(k.as_str(), "item_id" | "url"))
+        {
+            return Err(format!(
+                "Unknown item parameter {:?}; expected item_id, url",
+                bounded(unknown)
+            ));
+        }
+        let item_id = map
+            .get("item_id")
+            .and_then(Value::as_u64)
+            .filter(|&id| id >= 1)
+            .ok_or_else(|| String::from("Each item entry requires a positive integer item_id"))?;
+        let url = match map.get("url") {
+            None | Some(Value::Null) => None,
+            Some(v) => {
+                let raw = v
+                    .as_str()
+                    .ok_or_else(|| String::from("Item url must be a string"))?;
+                if raw.len() > MAX_URL_LENGTH {
+                    return Err(format!("Item url exceeds {MAX_URL_LENGTH} bytes"));
+                }
+                Some(raw.to_owned())
+            }
+        };
+        out.push((item_id, url));
+    }
+    Ok(out)
 }
 
 /// Prefix of untrusted text short enough to quote in an error.
@@ -1327,6 +1560,112 @@ fn build_registry() -> Vec<CommandSpec> {
             Workspace,
             "Create the Profile's agent Space if it has none, without changing the selected Space",
             no_params(),
+            true,
+        ),
+        spec(
+            "folder.list",
+            Workspace,
+            "List folders in a Space in tree order (defaults to the selected Space)",
+            schema(
+                json!({ "space_id": id("Space ID from space.list; defaults to the selected Space") }),
+                &[],
+            ),
+            true,
+        ),
+        spec(
+            "folder.create",
+            Workspace,
+            "Create a folder in a Space, optionally nesting it and filing items into it atomically",
+            schema(
+                json!({
+                    "name": text("Folder name, at most 128 UTF-8 bytes", MAX_FOLDER_NAME_BYTES),
+                    "space_id": id("Space ID from space.list; defaults to the selected Space"),
+                    "parent_id": id("Parent folder ID from folder.list; omit for a top-level folder"),
+                    "items": {
+                        "type": "array",
+                        "maxItems": MAX_FOLDER_BATCH_ITEMS,
+                        "description": "Items to file into the new folder in order; Today tabs need url to pin",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "item_id": id("Item ID of a Pin or Today tab in the Space"),
+                                "url": text("Canonical HTTP(S) URL when pinning a Today tab", MAX_URL_LENGTH),
+                            },
+                            "required": ["item_id"],
+                            "additionalProperties": false,
+                        },
+                    },
+                }),
+                &["name"],
+            ),
+            true,
+        ),
+        spec(
+            "folder.add_items",
+            Workspace,
+            "File one or more Pins or Today tabs into an existing folder atomically, opening the folder chain",
+            schema(
+                json!({
+                    "folder_id": id("Target folder ID from folder.list"),
+                    "items": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": MAX_FOLDER_BATCH_ITEMS,
+                        "description": "Items to file into the folder in order; Today tabs need url to pin",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "item_id": id("Item ID of a Pin or Today tab in the folder's Space"),
+                                "url": text("Canonical HTTP(S) URL when pinning a Today tab", MAX_URL_LENGTH),
+                            },
+                            "required": ["item_id"],
+                            "additionalProperties": false,
+                        },
+                    },
+                }),
+                &["folder_id", "items"],
+            ),
+            true,
+        ),
+        spec(
+            "folder.remove_items",
+            Workspace,
+            "Remove one or more Pins from their folders so they show ungrouped",
+            schema(
+                json!({
+                    "items": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": MAX_FOLDER_BATCH_ITEMS,
+                        "items": id("Pin item ID to take out of its folder"),
+                        "description": "Pin item IDs to remove from their folders",
+                    },
+                }),
+                &["items"],
+            ),
+            true,
+        ),
+        spec(
+            "folder.rename",
+            Workspace,
+            "Rename a folder",
+            schema(
+                json!({
+                    "folder_id": id("Folder ID from folder.list"),
+                    "name": text("New folder name, at most 128 UTF-8 bytes", MAX_FOLDER_NAME_BYTES),
+                }),
+                &["folder_id", "name"],
+            ),
+            true,
+        ),
+        spec(
+            "folder.delete",
+            Workspace,
+            "Delete a folder, its subfolders and their Pins",
+            schema(
+                json!({ "folder_id": id("Folder ID from folder.list") }),
+                &["folder_id"],
+            ),
             true,
         ),
         spec(

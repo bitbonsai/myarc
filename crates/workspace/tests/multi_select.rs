@@ -400,3 +400,57 @@ fn move_items_to_folder_rejects_a_tab_from_another_space() {
     );
     assert!(folder(&workspace, folder_id).items.is_empty());
 }
+
+#[test]
+fn moving_into_a_closed_folder_opens_its_ancestor_chain() {
+    let mut workspace = Workspace::default();
+    let parent = workspace.create_folder(S1, "Parent").unwrap();
+    let child = workspace
+        .create_folder_in(S1, Some(parent), "Child")
+        .unwrap();
+    workspace.set_folder_open(child, false).unwrap();
+    workspace.set_folder_open(parent, false).unwrap();
+    let tab = today(&mut workspace, S1, 1)[0];
+    workspace
+        .move_items_to_folder(
+            child,
+            &[ItemPage {
+                item_id: tab,
+                page_url: Some("https://example.test/nested"),
+            }],
+        )
+        .unwrap();
+    assert!(folder(&workspace, parent).open);
+    assert!(folder(&workspace, child).open);
+    assert_eq!(folder(&workspace, child).items, vec![tab]);
+}
+
+#[test]
+fn remove_items_from_folders_is_atomic_and_rejects_non_pins() {
+    let mut workspace = Workspace::default();
+    let f1 = workspace.create_folder(S1, "One").unwrap();
+    let f2 = workspace.create_folder(S1, "Two").unwrap();
+    let p1 = pin(&mut workspace, S1, "https://example.test/1");
+    let p2 = pin(&mut workspace, S1, "https://example.test/2");
+    let tab = today(&mut workspace, S1, 1)[0];
+    workspace.move_pin_to_folder(p1, Some(f1), None).unwrap();
+    workspace.move_pin_to_folder(p2, Some(f2), None).unwrap();
+
+    let before = workspace.snapshot();
+    assert_eq!(
+        workspace.remove_items_from_folders(&[p1, tab]).unwrap_err(),
+        WorkspaceError::NotPinned(tab)
+    );
+    assert_eq!(workspace.snapshot(), before);
+    assert_eq!(
+        workspace.remove_items_from_folders(&[p1, p1]).unwrap_err(),
+        WorkspaceError::DuplicateItem(p1)
+    );
+    assert_eq!(workspace.snapshot(), before);
+
+    workspace.remove_items_from_folders(&[p1, p2]).unwrap();
+    assert!(folder(&workspace, f1).items.is_empty());
+    assert!(folder(&workspace, f2).items.is_empty());
+    assert_eq!(workspace.folder_of(p1), None);
+    assert_eq!(workspace.folder_of(p2), None);
+}

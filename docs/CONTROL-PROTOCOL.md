@@ -22,7 +22,7 @@ Names below are proposed command/tool IDs. Keep one versioned registry/schema ra
 | Tabs | `tabs.list`, `tab.open`, `tab.activate`, `tab.close`, `tab.navigate`, `tab.back`, `tab.forward`, `tab.reload` | Stable handles and resulting URL/title/navigation state within the grant |
 | Observation | `page.snapshot`, `page.screenshot` | Bounded semantic accessibility/DOM view with element references, URL, document revision and loading state; screenshot of granted context |
 | Interaction | `page.click`, `page.dblclick`, `page.hover`, `page.focus`, `page.scroll_into_view`, `page.fill`, `page.select`, `page.press`, `page.scroll`, `page.wait` | Act on a current scoped reference and report resulting state or explicit uncertainty |
-| Workspace | `space.list`, `space.create`, `space.select`, `space.rename`, `space.ensure_agent`, `node.move`, `tab.pin`, `tab.archive`, `tab.restore` | Validated changes through the same core used by the UI |
+| Workspace | `space.list`, `space.create`, `space.select`, `space.rename`, `space.ensure_agent`, `folder.list`, `folder.create`, `folder.add_items`, `folder.remove_items`, `folder.rename`, `folder.delete`, `node.move`, `tab.pin`, `tab.archive`, `tab.restore` | Validated changes through the same core used by the UI |
 | Preservation | `import.preview`, `import.commit`, `import.rollback`, `workspace.export` | Supported local conversion/transaction; file destinations require a grant |
 | Human control | Browser indicator and Stop control action | Shows controller/scope; revokes further access and cancels pending requests |
 

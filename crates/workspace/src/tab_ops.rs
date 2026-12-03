@@ -104,6 +104,11 @@ impl RecentTabs {
         }
     }
 
+    /// The newest id accepted by `keep`, or `None` when none match.
+    pub fn latest_matching(&self, keep: impl Fn(ItemId) -> bool) -> Option<ItemId> {
+        self.order.iter().copied().find(|id| keep(*id))
+    }
+
     /// Move the switcher `step` places through the five most recent ids and return the
     /// target. `1` goes to the next older tab, `-1` the other way; both wrap inside the
     /// window. The first `cycle(1)` after a `touch` returns the previous tab, so a single
@@ -432,6 +437,15 @@ mod tests {
         assert_eq!(tabs.cycle_within(1, |id| id == 2), None);
         assert_eq!(tabs.cycle_within(1, |_| false), None);
         assert_eq!(tabs.recent(), &[1, 2, 3]);
+    }
+
+    #[test]
+    fn latest_matching_picks_newest_accepted_and_skips_removed() {
+        let mut tabs = recents(&[1, 2, 3, 4]);
+        assert_eq!(tabs.latest_matching(|id| id == 2 || id == 4), Some(2));
+        tabs.remove(2);
+        assert_eq!(tabs.latest_matching(|id| id == 2 || id == 4), Some(4));
+        assert_eq!(tabs.latest_matching(|_| false), None);
     }
 
     #[test]
