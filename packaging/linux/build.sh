@@ -44,6 +44,9 @@ cp -rL "$BUILD_DIR/locales" "$BUNDLE/"
 install -m755 "$ROOT/packaging/linux/myarc" "$BUNDLE/myarc"
 install -m644 "$ROOT/packaging/linux/myarc.desktop" "$BUNDLE/"
 magick "$ROOT/design/brand/assets/myarc-matte.png" -resize 256x256 "$BUNDLE/myarc.png"
+BLOCKER_ZIP=$(ls "$ROOT"/browser/foundation/blocker/uBOLite_*.chromium.zip | head -n 1)
+test -f "$BLOCKER_ZIP" || { echo 'Missing bundled blocker zip' >&2; exit 1; }
+install -Dm644 "$BLOCKER_ZIP" "$BUNDLE/resources/ublock_origin_lite.zip"
 cp "$ROOT/LICENSE" "$BUNDLE/licenses/myarc-LICENSE"
 cp "$ROOT/ATTRIBUTION.md" "$BUNDLE/licenses/"
 cp "$CHROMIUM_SRC/LICENSE" "$BUNDLE/licenses/Chromium-LICENSE"
@@ -79,23 +82,40 @@ for format in "${formats[@]}"; do
   case "$format" in
     deb)
       DEB="$WORK/deb"
-      mkdir -p "$DEB/opt/myarc" "$DEB/usr/bin" "$DEB/usr/share/applications" "$DEB/usr/share/icons/hicolor/256x256/apps" "$WORK/control"
+      mkdir -p "$DEB/opt/myarc" "$DEB/usr/bin" "$DEB/usr/share/applications" "$DEB/usr/share/icons/hicolor/256x256/apps" "$DEB/etc/apparmor.d" "$WORK/control"
       cp -a "$BUNDLE/." "$DEB/opt/myarc/"
       ln -s /opt/myarc/myarc "$DEB/usr/bin/myarc"
       cp "$BUNDLE/myarc.desktop" "$DEB/usr/share/applications/"
       cp "$BUNDLE/myarc.png" "$DEB/usr/share/icons/hicolor/256x256/apps/"
+      cat > "$DEB/etc/apparmor.d/myarc" <<'PROFILE'
+abi <abi/4.0>,
+include <tunables/global>
+profile myarc /opt/myarc/chrome flags=(unconfined) {
+  userns,
+  include if exists <local/myarc>
+}
+PROFILE
+      printf '/etc/apparmor.d/myarc\n' > "$WORK/control/conffiles"
+      cat > "$WORK/control/postinst" <<'POSTINST'
+#!/bin/sh
+set -e
+if [ "$1" = "configure" ] && command -v apparmor_parser >/dev/null 2>&1 && [ -f /etc/apparmor.d/myarc ]; then
+  apparmor_parser -r /etc/apparmor.d/myarc || true
+fi
+POSTINST
+      chmod 755 "$WORK/control/postinst"
       cat > "$WORK/control/control" <<EOF
 Package: myarc-bin
 Version: $VERSION-1
 Architecture: amd64
 Maintainer: bitbonsai <44185+bitbonsai@users.noreply.github.com>
-Depends: libgtk-3-0, libnss3, libasound2, libcups2, libdrm2, libgbm1, libxkbcommon0, libxkbcommon-x11-0, libpango-1.0-0, libcairo2, libexpat1, libxcomposite1, libxdamage1, libxrandr2, libxfixes3, libxext6, libx11-6, libxcb1, libxshmfence1, libsecret-1-0, libharfbuzz0b, libfontconfig1, libdbus-1-3, libva2
+Depends: libgtk-3-0, libnss3, libasound2t64 | libasound2 (>= 1.0.16), libcups2, libdrm2, libgbm1, libxkbcommon0, libxkbcommon-x11-0, libpango-1.0-0, libcairo2, libexpat1, libxcomposite1, libxdamage1, libxrandr2, libxfixes3, libxext6, libx11-6, libxcb1, libxshmfence1, libsecret-1-0, libharfbuzz0b, libfontconfig1, libdbus-1-3, libva2
 Provides: myarc
 Conflicts: myarc
 Section: web
 Priority: optional
 Homepage: https://github.com/bitbonsai/myarc
-Description: myArc browser on Chromium (Linux preview)
+Description: myArc browser on Chromium (Linux Beta)
 EOF
       printf '2.0\n' > "$WORK/debian-binary"
       tar --sort=name --mtime="@$EPOCH" --owner=0 --group=0 --numeric-owner -cJf "$WORK/control.tar.xz" -C "$WORK/control" .

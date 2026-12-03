@@ -36,6 +36,6 @@ pkgbase = myarc-bin
 	options = !strip
 	options = !debug
 	source = https://github.com/bitbonsai/myarc/releases/download/v2026.12.02-linux.1/myArc-2026.12.02-linux-x86_64.tar.xz
-	sha256sums = 58d6b77c99f772de9ddae5f82362f34501ea04623a6d537722b9f342c4f87ba4
+	sha256sums = 0dcfb67d58b37d339505c09d9e9acb4abf386bbd42c727ad3056f2d552bca5ac
 
 pkgname = myarc-bin

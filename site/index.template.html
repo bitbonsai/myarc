@@ -98,6 +98,9 @@
     .github-icon { width: 1.125rem; height: 1.125rem; flex: none }
     .button:hover, .button:focus-visible { background: var(--blue-deep); color: #fff }
     .button:focus-visible { outline-offset: .3125rem }
+    /* macOS and Linux download buttons: both blue, the visitor's own platform at full strength. */
+    .button.os-cta { opacity: .7; transition: background-color .2s ease-in-out, opacity .2s ease-in-out, transform .18s ease-out }
+    .button.os-cta:hover, .button.os-cta:focus-visible, .button.os-cta[data-primary] { opacity: 1 }
     .button.ghost { background: transparent; color: var(--text); box-shadow: inset 0 0 0 .09375rem rgb(var(--link-rgb) / .35) }
     .button.ghost:hover, .button.ghost:focus-visible { background: rgb(var(--link-rgb) / .08); color: var(--link-solid); box-shadow: inset 0 0 0 .09375rem var(--link-solid) }
     @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
@@ -572,11 +575,11 @@
           </li>
           <li>
             <h3>Next</h3>
-            <p>Linux builds, multi-pane Split View, custom shortcuts, and durability, accessibility and memory gates.</p>
+            <p>Linux beta polish, multi-pane Split View, custom shortcuts, and durability, accessibility and memory gates.</p>
           </li>
           <li>
             <h3>Later</h3>
-            <p>Linux preview packaging is available for testing. Windows builds, plus optional AI with a local model, your own API key, or a hosted option.</p>
+            <p>Linux beta builds are available for testing. Windows builds, plus optional AI with a local model, your own API key, or a hosted option.</p>
           </li>
         </ul>
         <p class="stands-links"><!--latest-release--><a class="alpha-link" href="https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md">Full alpha checklist &rarr;</a></p>
@@ -637,8 +640,8 @@
       <li>Opt-in CLI (<code>myarc</code>) and MCP (<code>myarc mcp</code>) agent control in a dedicated Agent Profile</li>
       <li>Animated welcome, quick start page and signed, notarized in-app updates</li>
     </ul>
-    <p class="works-later">Not yet: multi-pane Split View, Mini Player, custom shortcuts and Windows. Linux is a preview.</p>
-    <div class="works-actions"><a class="button" href="/download/#linux">Linux preview</a><!--works-download--><a href="https://github.com/bitbonsai/myarc#try-it">Full list on GitHub →</a></div>
+    <p class="works-later">Not yet: multi-pane Split View, Mini Player, custom shortcuts and Windows. Linux is in beta.</p>
+    <div class="works-actions"><a class="button" href="/download/#linux">Linux Beta</a><!--works-download--><a href="https://github.com/bitbonsai/myarc#try-it">Full list on GitHub →</a></div>
   </dialog>
   <dialog id="alpha-checklist" class="works alpha" aria-labelledby="alpha-title">
     <form method="dialog"><button class="works-close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form>
