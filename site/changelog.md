@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.03 (2026-12-03)
+
+Fixes a crash when a toast finishes fading out, such as Copy URL. Closing any tab, including a Favorite with Cmd+W, now returns to the tab you used before instead of jumping to the first Pin. Right-clicking a tab adds New Folder to Move to, multi-select adds Remove from Folder, filing into a closed folder opens it, and the `myarc` CLI and MCP server add folder commands.
+
 ## v2026.12.02 (2026-12-02)
 
 Space icons hold steady: Spaces without one show the planet, emoji sit centered, and the icon picker opens on Icons. The footer keeps every Profile's Spaces in one fixed order and outlines the Profile you're in. Space menus follow Arc's, work on other Profiles' Spaces and can delete a Profile's last Space, and all menus use the native macOS look. Toasts share one style, myArc can offer to become your default browser, posts opened from a feed refuse cookie banners, and launches no longer open the Agent Profile.
