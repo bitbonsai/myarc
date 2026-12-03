@@ -491,10 +491,8 @@ class Session : public base::RefCounted<Session> {
           ui::DialogModelLabel(
               sidebar_
                   ? u"Favorites stay Favorites, pinned tabs keep their names, "
-                    u"and each Arc folder becomes a folder in its Space. A "
-                    u"folder inside a folder joins the outer one, because "
-                    u"myArc's folders don't nest yet. Nothing opens until you "
-                    u"click it."
+                    u"and Arc folders keep their nested structure in each "
+                    u"Space. Nothing opens until you click it."
                   : u"Each Arc folder becomes a folder in its Space. Favorites "
                     u"become pinned tabs there, because the export doesn't "
                     u"mark them apart. Nothing opens until you click it.")

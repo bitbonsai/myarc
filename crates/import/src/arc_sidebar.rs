@@ -24,8 +24,8 @@
 //!
 //! Each Arc profile's Favorites become its report's [`Report::favorites`].
 //! Each Space goes to its profile's report: its pinned tabs become
-//! [`Space::pins`] and each pinned folder becomes a group, with folders inside
-//! it flattened into it, because myarc's folders don't nest. Split Views are
+//! [`Space::pins`] and each pinned folder becomes a group, preserving nested
+//! folders up to [`myarc_workspace::MAX_FOLDER_DEPTH`]. Split Views are
 //! flattened into their parent. Each tab keeps its name and saved page title.
 //! Unpinned tabs, nested folders and anything of an unknown kind are counted
 //! in the main profile's [`Report::omitted`]. Saved URLs that aren't
