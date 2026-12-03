@@ -22,7 +22,7 @@ LINUX_OPTIONAL = {'arch_pkg_url', 'arch_pkg_sha256', 'deb_url', 'deb_sha256'}
 TITLE = 'myArc Beta'
 STATUS = 'Beta build on Chromium 158 dev. Expect rough edges, and Chromium security fixes arrive with the next release.'
 LEDE = "Arc's workflow on Chromium with ungoogled-chromium privacy patches and Chrome extensions intact."
-SUMMARY = 'Download myArc Beta: Arc-style browsing on Chromium with ungoogled-chromium privacy patches. macOS downloads and Linux preview packaging. Windows coming soon.'
+SUMMARY = 'Download myArc Beta: Arc-style browsing on Chromium with ungoogled-chromium privacy patches. macOS and Linux beta downloads. Windows coming soon.'
 APP = '/Applications/myArc.app'
 
 PROMISES = [
@@ -232,9 +232,34 @@ def _caveats(release):
     ]
 
 
-LINUX_HELP = ('x86_64 only. Linux preview builds do not auto-update yet, so install each new build by hand. '
+LINUX_HELP = ('x86_64 only. Linux beta builds do not auto-update yet, so install each new build by hand. '
               'They need system GTK3, NSS and Mesa libraries, and Chromium needs unprivileged user namespaces, so do not '
               'disable its sandbox. Linux compatibility and feature parity are still being tested.')
+
+
+# macOS first, so a visitor without JavaScript gets the working download. OS_SCRIPT moves a
+# Linux visitor's own button ahead of it at load time.
+OS_SCRIPT = """<script>
+  (() => {
+    const platform = navigator.userAgentData?.platform || navigator.platform || navigator.userAgent || ''
+    if (!/linux/i.test(platform)) return
+    document.querySelectorAll('[data-os="linux"]').forEach((linux) => {
+      const mac = linux.parentElement && linux.parentElement.querySelector('[data-os="macos"]')
+      if (!mac) return
+      mac.removeAttribute('data-primary')
+      linux.setAttribute('data-primary', '')
+      mac.parentElement.insertBefore(linux, mac)
+    })
+  })()
+</script>"""
+
+
+def os_ctas(macos, linux, icon=''):
+    """The two platform buttons, both blue; data-primary marks the one shown at full strength."""
+    return ''.join(
+        f'<a class="button os-cta" data-os="{name}"{primary} href="{escape(href, quote=True)}">{icon}Download for {label}</a>'
+        for name, label, href, primary in (('macos', 'macOS', macos, ' data-primary'), ('linux', 'Linux', linux, ''))
+    )
 
 
 def _copy_block(command):
@@ -259,7 +284,7 @@ def linux_section(linux):
     if not linux:
         return (
             '<section class="dl-section dl-panel" id="linux" aria-labelledby="linux-title">'
-            '<h2 id="linux-title">Linux preview</h2>'
+            '<h2 id="linux-title">Linux Beta</h2>'
             '<p>Linux packaging is ready for testing. Binaries have not been published yet; check GitHub for Linux releases.</p>'
             f'<a class="button" href="{REPO}/releases?q=linux">{DOWNLOAD_ICON}Linux releases on GitHub</a>'
             '<p>After myarc-bin is published to the AUR, install on Arch Linux with:</p>'
@@ -288,7 +313,7 @@ def linux_section(linux):
                          ', then extract and run it:')
     return (
         '<section class="dl-section dl-panel" id="linux" aria-labelledby="linux-title">'
-        '<h2 id="linux-title">Linux preview</h2>'
+        '<h2 id="linux-title">Linux Beta</h2>'
         f'<p>{escape(LINUX_HELP)}</p>'
         + _linux_block('Arch Linux / Omarchy', arch)
         + _linux_block('Debian / Ubuntu', deb)
@@ -308,9 +333,10 @@ def content(release):
         '</div>'
     )
     upcoming = (
+        # With a published release Linux already has its own blue button, so only Windows waits here.
         '<div class="dl-upcoming" aria-label="Other platforms">'
-        '<a class="dl-os-btn dl-linux-link" href="#linux"><span>Linux</span><span class="dl-soon">Preview</span></a>'
-        '<button type="button" class="dl-os-btn" disabled><span>Windows</span><span class="dl-soon">Soon</span></button>'
+        + ('' if release else '<a class="dl-os-btn dl-linux-link" href="#linux"><span>Linux</span><span class="dl-soon">Beta</span></a>')
+        + '<button type="button" class="dl-os-btn" disabled><span>Windows</span><span class="dl-soon">Soon</span></button>'
         '</div>'
     )
     if release:
@@ -324,7 +350,7 @@ def content(release):
             f'<span class="dl-version">v{escape(shown["Version"])}</span>'
             f'<span class="dl-date">{escape(shown["Date"])}</span>'
             '</div>'
-            f'<a class="button dl-cta" href="{escape(release["dmg_url"], quote=True)}">{DOWNLOAD_ICON}Download for macOS</a>'
+            f'<div class="dl-ctas">{os_ctas(release["dmg_url"], "#linux", DOWNLOAD_ICON)}</div>'
             f'<p class="dl-submeta">{escape(shown["Size"])} · Apple silicon · macOS {escape(minimum)}+ · Notarized</p>'
             '<div class="dl-brew">'
             '<p class="dl-brew-label">Or install with Homebrew</p>'
@@ -455,10 +481,11 @@ CSS = '''
     .dl-card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem 1rem }
     .dl-version { font-size: 1.375rem; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums }
     .dl-date { color: var(--quiet); font-size: 1rem; white-space: nowrap }
-    .dl-cta { display: flex; justify-content: center; width: 100%; margin-top: 1.25rem; padding: 1rem 1.5rem; font-size: 1.125rem }
+    .dl-ctas { display: grid; gap: .5rem; margin-top: 1.25rem }
+    .dl-ctas .button { justify-content: center; width: 100%; padding: 1rem 1.5rem; font-size: 1.125rem }
     .dl-icon { width: 1.25rem; height: 1.25rem; flex: none }
     .dl-submeta { margin-top: .75rem; text-align: center; color: var(--quiet); font-size: .9375rem }
-    .dl-upcoming { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .625rem; margin-top: 1rem }
+    .dl-upcoming { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: .625rem; margin-top: 1rem }
     .dl-os-btn { display: flex; align-items: center; justify-content: space-between; gap: .5rem; width: 100%; padding: .6875rem 1rem; border-radius: .75rem; border: 1px dashed color-mix(in srgb, currentColor 28%, transparent); background: color-mix(in srgb, currentColor 4%, transparent); color: var(--quiet); font: inherit; font-size: .9375rem; font-weight: 500; cursor: not-allowed }
     .dl-linux-link { cursor: pointer; border-style: solid; color: var(--link-solid); text-decoration: none }
     #linux { scroll-margin-top: 2rem }
@@ -567,7 +594,7 @@ def apply_release(template, release, changelog=''):
     latest = f'<a href="/download/">Download myArc Beta {release["version"]} &rarr;</a> ' if release else ''
     template = template.replace('<!--latest-release-->', latest)
     if release:
-        template = re.sub(r'<!--cta-->.*?<!--/cta-->', lambda _: big, template, count=1, flags=re.S)
+        template = re.sub(r'<!--cta-->.*?<!--/cta-->', lambda _: os_ctas('/download/', '/download/#linux') + OS_SCRIPT, template, count=1, flags=re.S)
         version = f'<a class="changelog-link" href="{REPO}/releases">v{escape(release["version"])}</a>'
         template = re.sub(r'<!--works-label-->.*?<!--/works-label-->', lambda _: version, template, count=1, flags=re.S)
     return re.sub(r'<!--/?(?:cta|works-label)-->', '', template)
@@ -583,7 +610,7 @@ def build_download(root, template, embed, release):
     page = page.replace('</style>', CSS + '  </style>', 1)
     if release:
         page = page.replace('class="button download-link"', 'class="button download-link" aria-current="page"')
-    page = page.replace('</body>', COPY_SCRIPT + '</body>', 1)
+    page = page.replace('</body>', OS_SCRIPT + COPY_SCRIPT + '</body>', 1)
     folder = Path(root) / 'download'
     folder.mkdir(exist_ok=True)
     # Shared hashed assets live with the blog, which the build always creates first.

@@ -7,7 +7,7 @@ import unittest
 
 import xml.etree.ElementTree as ET
 
-from download import appcast, apply_release, build_download, bundle_version, content, limitations, read_release, release_notes
+from download import OS_SCRIPT, appcast, apply_release, build_download, bundle_version, content, limitations, os_ctas, read_release, release_notes
 
 TEMPLATE = (Path(__file__).parent / 'index.template.html').read_text()
 SAMPLE = {'published': True, 'version': '0.0.0-fake.1', 'date': '2099-01-02', 'size_bytes': 123456789,
@@ -73,14 +73,14 @@ class DownloadTests(unittest.TestCase):
         self.assertIn('H.264 and AAC are included', html)
         self.assertIn('H.264 and AAC are not included', content({**SAMPLE, 'proprietary_codecs': False}))
 
-    def test_linux_preview_does_not_invent_assets_or_aur_availability(self):
+    def test_linux_beta_does_not_invent_assets_or_aur_availability(self):
         html = content(SAMPLE)
         self.assertIn('href="#linux"', html)
         self.assertIn('/releases?q=linux', html)
         self.assertIn('yay -S myarc-bin', html)
         self.assertIn('After myarc-bin is published', html)
-        self.assertNotIn('Download for Linux', html)
-        self.assertNotIn('<span>Linux</span><span class="dl-soon">Soon', html)
+        self.assertIn('Linux Beta', html)
+        self.assertNotIn('preview', html.lower())
         self.assertIn('do not disable its sandbox', html)
         self.assertIn('do not auto-update yet', html)
         self.assertNotIn('sudo pacman -U', html)
@@ -99,7 +99,6 @@ class DownloadTests(unittest.TestCase):
         self.assertIn('Or install myarc-bin from the AUR', html)
         self.assertIn('yay -S myarc-bin', html)
         self.assertNotIn('After myarc-bin is published', html)
-        self.assertNotIn('Download for Linux', html)
         self.assertEqual(appcast(release), appcast(SAMPLE))
         for change in ({'tarball_url': 'https://evil.example/myArc.tar.xz'},
                        {'tarball_url': linux['tarball_url'] + '?bad'},
@@ -149,6 +148,24 @@ class DownloadTests(unittest.TestCase):
         self.assertIn('The Arch package is not published yet', content({**SAMPLE, 'linux': tarball_only}))
         self.assertIn('The .deb package is not published yet', content({**SAMPLE, 'linux': tarball_only}))
 
+    def test_both_platform_ctas_are_blue_and_follow_the_visitor_os(self):
+        html = content(SAMPLE)
+        buttons = html.split('<div class="dl-ctas">')[1].split('</div>')[0]
+        self.assertLess(buttons.index('data-os="macos"'), buttons.index('data-os="linux"'), 'macOS stays first without JavaScript')
+        self.assertIn('data-os="macos" data-primary', buttons)
+        self.assertNotIn('data-os="linux" data-primary', buttons)
+        self.assertIn(f'href="{SAMPLE["dmg_url"]}"', buttons)
+        self.assertIn('href="#linux">', buttons)
+        self.assertIn("navigator.userAgentData?.platform", OS_SCRIPT)
+        self.assertIn('insertBefore(linux, mac)', OS_SCRIPT)
+        # The homepage carries the same pair, so the visitor's own platform leads there too.
+        home = apply_release(TEMPLATE, SAMPLE)
+        self.assertIn(os_ctas('/download/', '/download/#linux'), home)
+        self.assertIn(OS_SCRIPT, home)
+        with tempfile.TemporaryDirectory() as directory:
+            build_download(directory, apply_release(TEMPLATE, SAMPLE), lambda html, prefix: html, SAMPLE)
+            self.assertIn(OS_SCRIPT, (Path(directory) / 'download/index.html').read_text())
+
     def test_release_notes_share_the_page_warnings(self):
         notes = release_notes(SAMPLE)
         self.assertIn(SAMPLE['sha256'], notes)
@@ -167,6 +184,8 @@ class DownloadTests(unittest.TestCase):
         self.assertEqual(on.count('href="/download/"'), 4)
         self.assertIn(f"Download myArc Beta {SAMPLE['version']}", on)
         self.assertIn('>Download</a>', on)
+        self.assertIn('>Download for macOS</a>', on)
+        self.assertIn('>Download for Linux</a>', on)
         self.assertIn(f">v{SAMPLE['version']}</a>", on)
         self.assertNotIn('See what works', on)
 
