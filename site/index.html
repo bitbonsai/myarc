@@ -155,7 +155,7 @@
     .principles { display: grid; grid-template-columns: 1fr 1fr; gap: 3rem 4rem }
     .principles p { margin-top: .75rem; color: var(--quiet); max-width: 30rem }
 
-    /* See it in action. 60-second promo video in a crisp framed 16:9 stage. */
+    /* See it in action. The 60-second promo video, 16:9 with rounded corners. */
     .stands-video { margin-top: 2rem }
     .promo-video {
       display: block;
@@ -163,11 +163,6 @@
       height: auto;
       aspect-ratio: 16 / 9;
       border-radius: 1.25rem;
-      background: #0b1420;
-      box-shadow: 0 0 0 .0625rem rgb(16 28 43 / .1), 0 1.25rem 3rem rgb(16 28 43 / .24), 0 .25rem .75rem rgb(16 28 43 / .14);
-    }
-    @media (prefers-color-scheme: dark) {
-      .promo-video { box-shadow: 0 0 0 .0625rem rgb(255 255 255 / .16), 0 1.25rem 3rem .25rem rgb(0 0 0 / .75), 0 .25rem .75rem rgb(0 0 0 / .55) }
     }
     .stands { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2.5rem 3rem; margin-top: 3.5rem }
     .stands p { margin-top: .75rem; color: var(--quiet) }
