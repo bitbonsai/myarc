@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.03.1 (2026-12-03)
+
+Fixes a crash when opening a split pane's menu a second time, for example to switch a split between side by side and stacked, and the same crash in Site Controls' More menu. The split pane menu now shows icons like Arc's and lists Add Right Split and Add Left Split, which stay unavailable until a split can hold more than two tabs.
+
 ## v2026.12.03 (2026-12-03)
 
 Fixes a crash when a toast finishes fading out, such as Copy URL. Closing any tab, including a Favorite with Cmd+W, now returns to the tab you used before instead of jumping to the first Pin. Right-clicking a tab adds New Folder to Move to, multi-select adds Remove from Folder, filing into a closed folder opens it, and the `myarc` CLI and MCP server add folder commands.
