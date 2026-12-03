@@ -1085,6 +1085,7 @@ class SiteControlCenterView final : public views::View,
     if (!more_button_ || !GetWidget()) {
       return;
     }
+    menu_runner_.reset();
     menu_model_ = std::make_unique<ui::SimpleMenuModel>(this);
     menu_model_->AddItem(kCmdClearCache, u"Clear Cache");
     menu_model_->AddItem(kCmdClearCookies, u"Clear Cookies");

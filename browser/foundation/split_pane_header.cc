@@ -615,6 +615,7 @@ void SplitPaneHeader::ShowSplitMenu() {
     return ui::ImageModel::FromVectorIcon(vector_icon, ui::kColorMenuIcon,
                                           kMenuIconSize);
   };
+  menu_runner_.reset();
   menu_model_ = std::make_unique<ui::SimpleMenuModel>(this);
   menu_model_->AddItemWithIcon(kMoveLeft, u"Move Left",
                                icon(kMoveSplitLeftIcon));

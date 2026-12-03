@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-03: Fix crash on reopening the split pane menu
+
+- Both crash reports from 16:33 and 16:34 stop in `SplitPaneHeader::ShowSplitMenu` with a dangling `raw_ptr`. Rebuilding `menu_model_` freed the model that the previous `MenuRunnerImplCocoa` still pointed at, and replacing `menu_runner_` then released that pointer, so the second open of the split menu on a pane crashed.
+- `ShowSplitMenu` and the Site Controls More menu (same pattern) now reset `menu_runner_` before rebuilding the model, as every other menu in `browser/foundation` already does.
+- Verified: symbolized the crash stack against the local build, incremental `chrome` build passes, and `export_patches.py --check` passes. Opening the menu twice was not exercised live, because background captures can't drive native menus.
+
 ## 2026-12-03: Fix toast fade-out crash, MRU tab close, and folder multi-select
 
 - Cleared `ToastHost::Entry::contents` before `SetContentsView` (alongside the Linux port's `widget.reset()` clears) to prevent PartitionAlloc dangling-`raw_ptr` crashes on toast replacement and fade-out (issue #1).
