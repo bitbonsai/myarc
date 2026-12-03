@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-03: Redraw the split pane menu icons after Arc
+
+- Move Left, Move Right, Separate Tab from Split and both Convert rows now draw two-tone, like Arc's: the pane frame at 40% alpha (`PATH_COLOR_ALPHA`) and the arrow at full strength, with Separate's arrow in a fixed blue (`PATH_COLOR_ARGB`).
+- Move Left and Move Right are an arrow leaving a pane through its open side. Convert to Horizontal gets its own dimmed `kSplitColumnsIcon`, so the header button and Peek keep `kPeekSplitIcon`.
+- Verified: compared an SVG render of the same paths with Arc's menu, and the incremental `chrome` build passes. Share Split View stays out, and Add Left/Right Split wait on three- and four-pane splits.
+
 ## 2026-12-03: Show icons in the split pane menu
 
 - The split menu asked for vector icons, but `SetMenuItemIcon` in `ui/menus/cocoa/menu_controller.mm` drops vector icons from context menus unless Chromium's new menu icon scheme (`IsMenuSimplificationEnabled`) is on, so every row showed text only.
