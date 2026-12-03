@@ -1,4 +1,5 @@
 """The downloads page links a release asset only when release.json is published and valid."""
+from html import unescape
 from pathlib import Path
 import json
 import tempfile
@@ -81,6 +82,9 @@ class DownloadTests(unittest.TestCase):
         self.assertNotIn('Download for Linux', html)
         self.assertNotIn('<span>Linux</span><span class="dl-soon">Soon', html)
         self.assertIn('do not disable its sandbox', html)
+        self.assertIn('do not auto-update yet', html)
+        self.assertNotIn('sudo pacman -U', html)
+        self.assertNotIn('apt install', html)
 
     def test_linux_release_has_an_independent_asset_and_checksum(self):
         linux = {'tarball_url': 'https://github.com/bitbonsai/myarc/releases/download/v2099.01.02-linux.1/myArc-2099.01.02-linux-x86_64.tar.xz',
@@ -90,9 +94,12 @@ class DownloadTests(unittest.TestCase):
         html = content(release)
         self.assertIn(f'href="{linux["tarball_url"]}"', html)
         self.assertIn(linux['sha256'], html)
-        self.assertIn('Download for Linux', html)
-        self.assertIn('Install on Arch Linux from the AUR', html)
+        self.assertIn('Other Linux distros', html)
+        self.assertIn('tar -xf myArc-2099.01.02-linux-x86_64.tar.xz && ./myArc-2099.01.02-linux-x86_64/myarc', unescape(html))
+        self.assertIn('Or install myarc-bin from the AUR', html)
+        self.assertIn('yay -S myarc-bin', html)
         self.assertNotIn('After myarc-bin is published', html)
+        self.assertNotIn('Download for Linux', html)
         self.assertEqual(appcast(release), appcast(SAMPLE))
         for change in ({'tarball_url': 'https://evil.example/myArc.tar.xz'},
                        {'tarball_url': linux['tarball_url'] + '?bad'},
@@ -102,6 +109,45 @@ class DownloadTests(unittest.TestCase):
         for bad in (None, {}, []):
             with self.assertRaises(ValueError):
                 load({**SAMPLE, 'linux': bad})
+
+    def test_linux_distro_packages_render_per_distro(self):
+        tag = 'https://github.com/bitbonsai/myarc/releases/download/v2099.01.02-linux.1/'
+        linux = {'tarball_url': tag + 'myArc-2099.01.02-linux-x86_64.tar.xz', 'sha256': 'cd' * 32,
+                 'arch_pkg_url': tag + 'myarc-bin-2099.01.02-1-x86_64.pkg.tar.zst', 'arch_pkg_sha256': 'ef' * 32,
+                 'deb_url': tag + 'myArc-2099.01.02-linux-amd64.deb', 'deb_sha256': '01' * 32,
+                 'aur_published': False}
+        release = {**SAMPLE, 'linux': linux}
+        self.assertEqual(load(release), release)
+        html = content(release)
+        self.assertIn('Arch Linux / Omarchy', html)
+        self.assertIn('Debian / Ubuntu', html)
+        self.assertIn(f'href="{linux["arch_pkg_url"]}"', html)
+        self.assertIn(f'href="{linux["deb_url"]}"', html)
+        self.assertIn(f'href="{linux["tarball_url"]}"', html)
+        self.assertIn(f'sudo pacman -U {linux["arch_pkg_url"]}', unescape(html))
+        self.assertIn('sudo apt install ./myArc-2099.01.02-linux-amd64.deb', unescape(html))
+        for digest in (linux['sha256'], linux['arch_pkg_sha256'], linux['deb_sha256']):
+            self.assertIn(digest, html)
+        self.assertIn('Ubuntu 24.04 and later restrict unprivileged user namespaces', html)
+        self.assertIn('do not auto-update yet', html)
+        self.assertNotIn('yay -S myarc-bin', html)
+        self.assertIn('myarc-bin is not in the AUR yet', html)
+        self.assertEqual(appcast(release), appcast(SAMPLE))
+        for change in ({'arch_pkg_url': 'https://evil.example/a.pkg.tar.zst'},
+                       {'arch_pkg_url': tag + 'myarc-bin-2099.01.02-1-x86_64.zip'},
+                       {'arch_pkg_sha256': 'SKIP'}, {'arch_pkg_url': None},
+                       {'deb_url': tag + 'myArc-2099.01.02-linux-amd64.tar.xz'},
+                       {'deb_sha256': 'AB' * 32}, {'deb_sha256': None}):
+            with self.assertRaises(ValueError, msg=change):
+                load({**SAMPLE, 'linux': {**linux, **change}})
+        # Each optional pair goes together, in either direction.
+        for drop in (('arch_pkg_url', 'arch_pkg_sha256'), ('deb_url', 'deb_sha256')):
+            for key in drop:
+                with self.assertRaises(ValueError, msg=key):
+                    load({**SAMPLE, 'linux': {k: v for k, v in linux.items() if k != key}})
+        tarball_only = {k: linux[k] for k in ('tarball_url', 'sha256', 'aur_published')}
+        self.assertIn('The Arch package is not published yet', content({**SAMPLE, 'linux': tarball_only}))
+        self.assertIn('The .deb package is not published yet', content({**SAMPLE, 'linux': tarball_only}))
 
     def test_release_notes_share_the_page_warnings(self):
         notes = release_notes(SAMPLE)

@@ -2526,3 +2526,9 @@ Keep significant outcomes, failures and next actions reproducible. Newest entry 
 - Root cause: Chromium's Skia config sets `SK_DISABLE_LEGACY_INIT_DECODERS` and startup registers only the PNG decoder, so `SkCodec::MakeFromData` with the global list found no codec for JPEG (or WebP) and every JPEG thumbnail and preview came back blank.
 - Fix: `DecodeImage` hands the non-deprecated `SkCodec::MakeFromData` overload an explicit `SkCodecs::Decoder` list (PNG-Rust, JPEG, WebP); `codec->getOrigin()` still comes from the JPEG codec, so EXIF-rotated images stay oriented. No BUILD.gn change, all three codecs live in `//skia`.
 - Verified: `tools/check_media_library_linux.py`, `clang-format --dry-run` (only HEAD's pre-existing include-order warning), and a `-fsyntax-only` compile with the real `out/MyarcLinux` flags. Live decode needs a smoke test.
+
+## 2026-12-03 — Linux per-distro download instructions
+
+- Change: `site/release.json` gained `arch_pkg_url`/`arch_pkg_sha256` and `deb_url`/`deb_sha256` from the `v2026.12.02-linux.1` SHA256SUMS; `site/download.py` validates each optional pair (asset under `releases/download/`, 64-hex digest) and renders Arch/Omarchy, Debian/Ubuntu and other-distro blocks under `#linux`; the AUR command appears only when `aur_published` is true. macOS fields, appcast and Sparkle items untouched.
+- Verified: 50 site unittests (3 new/updated Linux cases), `check.py`, `check_seo.py`, `tools/check_docs.py`, gallery node tests; rebuilt `site/index.html` and published `/download/` to `gh-pages`, then confirmed all three asset URLs return 200 and the served hashes equal the release's SHA256SUMS.
+- Limit: `v2026.12.02-linux.1` was published as a prerelease with empty release notes, and nothing checks the Linux asset URLs while the release is a draft; Linux still has no auto-updater and Ubuntu 24.04+ needs the unprivileged-userns sysctl noted on the page.

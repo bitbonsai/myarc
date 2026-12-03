@@ -16,6 +16,9 @@ KEYS = {'published', 'version', 'date', 'dmg_url', 'size_bytes', 'sha256', 'rele
 # EdDSA signature from tools/package_release.sh.
 OPTIONAL = {'ed_signature', 'linux'}
 DEFAULTS = {'release_url': REPO + '/releases', 'min_macos': '15', 'proprietary_codecs': False}
+LINUX_KEYS = {'tarball_url', 'sha256', 'aur_published'}
+# Distro packages, each an asset URL plus its SHA-256; present only after a public upload.
+LINUX_OPTIONAL = {'arch_pkg_url', 'arch_pkg_sha256', 'deb_url', 'deb_sha256'}
 TITLE = 'myArc Beta'
 STATUS = 'Beta build on Chromium 158 dev. Expect rough edges, and Chromium security fixes arrive with the next release.'
 LEDE = "Arc's workflow on Chromium with ungoogled-chromium privacy patches and Chrome extensions intact."
@@ -98,8 +101,8 @@ def validate(data):
         raise ValueError('release.json: proprietary_codecs must be true or false')
     if 'linux' in data:
         linux = data['linux']
-        if not isinstance(linux, dict) or set(linux) != {'tarball_url', 'sha256', 'aur_published'}:
-            raise ValueError('release.json: linux needs tarball_url, sha256 and aur_published')
+        if not isinstance(linux, dict) or not LINUX_KEYS <= set(linux) <= LINUX_KEYS | LINUX_OPTIONAL:
+            raise ValueError('release.json: linux needs tarball_url, sha256 and aur_published, and optionally arch_pkg_url + arch_pkg_sha256 or deb_url + deb_sha256')
         if not isinstance(linux['tarball_url'], str) or not re.fullmatch(
                 re.escape(REPO) + r'/releases/download/[A-Za-z0-9._-]+/myArc-[0-9.]+-linux-x86_64\.tar\.xz', linux['tarball_url']):
             raise ValueError('release.json: linux.tarball_url must be a Linux GitHub release tarball')
@@ -107,6 +110,16 @@ def validate(data):
             raise ValueError('release.json: linux.sha256 must be 64 lowercase hex characters')
         if type(linux['aur_published']) is not bool:
             raise ValueError('release.json: linux.aur_published must be true or false')
+        for key, suffix in (('arch_pkg_url', '.pkg.tar.zst'), ('deb_url', '.deb')):
+            digest = key.replace('url', 'sha256')
+            if (key in linux) != (digest in linux):
+                raise ValueError(f'release.json: linux.{key} and linux.{digest} go together')
+            if key in linux:
+                if not isinstance(linux[key], str) or not re.fullmatch(
+                        re.escape(REPO) + r'/releases/download/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+' + re.escape(suffix), linux[key]):
+                    raise ValueError(f'release.json: linux.{key} must be a {suffix} asset under {REPO}/releases/download/')
+                if not isinstance(linux[digest], str) or not re.fullmatch(r'[0-9a-f]{64}', linux[digest]):
+                    raise ValueError(f'release.json: linux.{digest} must be 64 lowercase hex characters')
     if 'ed_signature' in data:
         if not re.fullmatch(r'[A-Za-z0-9+/]{86}==', str(data['ed_signature'])):
             raise ValueError('release.json: ed_signature must be the 88-character output of sign_update -p')
@@ -219,6 +232,71 @@ def _caveats(release):
     ]
 
 
+LINUX_HELP = ('x86_64 only. Linux preview builds do not auto-update yet, so install each new build by hand. '
+              'They need system GTK3, NSS and Mesa libraries, and Chromium needs unprivileged user namespaces, so do not '
+              'disable its sandbox. Linux compatibility and feature parity are still being tested.')
+
+
+def _copy_block(command):
+    return (f'<div class="dl-cmd"><pre><code>{escape(command)}</code></pre>'
+            f'<button type="button" class="dl-copy" data-copy="{escape(command, quote=True)}">Copy</button></div>')
+
+
+def _linux_block(title, body):
+    return f'<div class="dl-asset"><h3>{escape(title)}</h3>{body}</div>'
+
+
+def _linux_asset(url, digest, command, note=''):
+    """Download link, one install command and the checksum for one Linux asset."""
+    name = url.rsplit('/', 1)[1]
+    return (f'<p><a href="{escape(url, quote=True)}">Download {escape(name)}</a>{escape(note)}</p>'
+            + _copy_block(command)
+            + f'<p class="dl-asset-hash">SHA-256 <code>{escape(digest)}</code></p>')
+
+
+def linux_section(linux):
+    """Per-distro install steps for the published Linux assets, or a pointer to GitHub before they exist."""
+    if not linux:
+        return (
+            '<section class="dl-section dl-panel" id="linux" aria-labelledby="linux-title">'
+            '<h2 id="linux-title">Linux preview</h2>'
+            '<p>Linux packaging is ready for testing. Binaries have not been published yet; check GitHub for Linux releases.</p>'
+            f'<a class="button" href="{REPO}/releases?q=linux">{DOWNLOAD_ICON}Linux releases on GitHub</a>'
+            '<p>After myarc-bin is published to the AUR, install on Arch Linux with:</p>'
+            f'{_copy_block("yay -S myarc-bin")}'
+            f'<p>{escape(LINUX_HELP)}</p>'
+            '</section>'
+        )
+    if linux.get('arch_pkg_url'):
+        arch = _linux_asset(linux['arch_pkg_url'], linux['arch_pkg_sha256'],
+                            f'sudo pacman -U {linux["arch_pkg_url"]}', ', then install it with pacman:')
+    else:
+        arch = '<p>The Arch package is not published yet. Use the tarball below.</p>'
+    arch += ('<p>Or install myarc-bin from the AUR:</p>' + _copy_block('yay -S myarc-bin')
+             if linux['aur_published'] else '<p>myarc-bin is not in the AUR yet.</p>')
+    if linux.get('deb_url'):
+        deb = _linux_asset(linux['deb_url'], linux['deb_sha256'],
+                           f'sudo apt install ./{linux["deb_url"].rsplit("/", 1)[1]}',
+                           ', then install it from the folder you saved it in:')
+        deb += ('<p>Ubuntu 24.04 and later restrict unprivileged user namespaces, which the Chromium sandbox needs: '
+                'run <code>sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0</code> and keep the sandbox on.</p>')
+    else:
+        deb = '<p>The .deb package is not published yet. Use the tarball below.</p>'
+    tarball = linux['tarball_url']
+    name = tarball.rsplit('/', 1)[1]
+    other = _linux_asset(tarball, linux['sha256'], f'tar -xf {name} && ./{name[:-len(".tar.xz")]}/myarc',
+                         ', then extract and run it:')
+    return (
+        '<section class="dl-section dl-panel" id="linux" aria-labelledby="linux-title">'
+        '<h2 id="linux-title">Linux preview</h2>'
+        f'<p>{escape(LINUX_HELP)}</p>'
+        + _linux_block('Arch Linux / Omarchy', arch)
+        + _linux_block('Debian / Ubuntu', deb)
+        + _linux_block('Other Linux distros', other)
+        + '</section>'
+    )
+
+
 def content(release):
     minimum = (release or DEFAULTS)['min_macos']
     promises = ''.join(f'<li>{CHECK_ICON}<span>{escape(item)}</span></li>' for item in PROMISES)
@@ -292,27 +370,7 @@ def content(release):
             '</section>'
         )
 
-    linux = (release or {}).get('linux')
-    linux_url = linux['tarball_url'] if linux else REPO + '/releases?q=linux'
-    linux_status = ('Download the x86_64 tarball, extract it and run ./myarc.' if linux else
-                    'Linux packaging is ready for testing. Binaries have not been published yet; check GitHub for Linux releases.')
-    aur_status = ('Install on Arch Linux from the AUR:' if linux and linux['aur_published'] else
-                  'After myarc-bin is published to the AUR, install on Arch Linux with:')
-    linux_hash = f'<p>SHA-256: <code class="dl-hash">{escape(linux["sha256"])}</code></p>' if linux else ''
-    sections += (
-        '<section class="dl-section dl-panel" id="linux" aria-labelledby="linux-title">'
-        '<h2 id="linux-title">Linux preview</h2>'
-        f'<p>{linux_status}</p>'
-        f'<a class="button" href="{escape(linux_url, quote=True)}">{DOWNLOAD_ICON}'
-        f'{"Download for Linux" if linux else "Linux releases on GitHub"}</a>'
-        f'{linux_hash}<p>{aur_status}</p>'
-        '<div class="dl-cmd"><pre><code>yay -S myarc-bin</code></pre>'
-        '<button type="button" class="dl-copy" data-copy="yay -S myarc-bin">Copy</button></div>'
-        '<p>x86_64 only. No automatic updates. Tarball and AppImage need system GTK3, NSS and Mesa libraries. '
-        'Chromium needs unprivileged user namespaces; do not disable its sandbox. '
-        'Linux compatibility and feature parity are still being tested.</p>'
-        '</section>'
-    )
+    sections += linux_section((release or {}).get('linux'))
 
     works_items = ''.join(
         f'<li><strong>{escape(title)}.</strong> {_keys(desc)}</li>'
@@ -404,8 +462,18 @@ CSS = '''
     .dl-os-btn { display: flex; align-items: center; justify-content: space-between; gap: .5rem; width: 100%; padding: .6875rem 1rem; border-radius: .75rem; border: 1px dashed color-mix(in srgb, currentColor 28%, transparent); background: color-mix(in srgb, currentColor 4%, transparent); color: var(--quiet); font: inherit; font-size: .9375rem; font-weight: 500; cursor: not-allowed }
     .dl-linux-link { cursor: pointer; border-style: solid; color: var(--link-solid); text-decoration: none }
     #linux { scroll-margin-top: 2rem }
-    #linux p, #linux > .button { margin-top: 1rem }
+    #linux > p, #linux > .button { margin-top: 1rem }
     .dl-soon { font-size: .875rem; font-weight: 500; opacity: .72 }
+
+    /* One block per distro family: Arch, Debian/Ubuntu, everything else. */
+    .dl-asset { margin-top: 1.75rem }
+    .dl-asset + .dl-asset { margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--dl-border) }
+    .dl-asset h3 { font-size: 1.25rem; letter-spacing: -.02em }
+    .dl-asset p { margin-top: .5rem; color: var(--quiet); font-size: 1rem; line-height: 1.5 }
+    .dl-asset a { font-weight: 600 }
+    .dl-asset .dl-cmd { margin-top: .75rem }
+    .dl-asset-hash { font-size: .875rem; word-break: break-all }
+    .dl-asset-hash code { font-family: inherit; color: var(--text) }
 
     /* Homebrew install option */
     .dl-brew { margin-top: 1.125rem; padding-top: 1rem; border-top: 1px solid var(--dl-border) }
