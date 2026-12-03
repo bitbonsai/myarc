@@ -53,7 +53,9 @@ Copy
 
 ## Linux Beta
 
-Arch · Debian / Ubuntu · Tarball
+Arch / Omarchy · Debian / Ubuntu · Fedora / openSUSE · Other distros
+
+Jump to:[Arch / Omarchy](https://myarc.dev/download/#linux-arch)[Debian / Ubuntu](https://myarc.dev/download/#linux-deb)[Fedora / openSUSE (.rpm)](https://myarc.dev/download/#linux-rpm)[Other distros (.tar.xz)](https://myarc.dev/download/#linux-tar)
 
 x86\_64 only. Linux beta builds do not auto-update yet, so install each new build by hand. They need system GTK3, NSS and Mesa libraries, and Chromium needs unprivileged user namespaces, so do not disable its sandbox. Linux compatibility and feature parity are still being tested.
 
@@ -67,7 +69,7 @@ sudo pacman -U https://github.com/bitbonsai/myarc/releases/download/v2026.12.02-
 
 Copy
 
-SHA-256 `38016f116482c273bd9190dbd576d87f3f735244d86f25de060a9d79c29bc51b`
+SHA-256 `bb7076989533e4a02be11d50c081975b07d59076fd8787d26382a0b3b4ece95c`
 
 myarc-bin is not in the AUR yet.
 
@@ -81,9 +83,21 @@ sudo apt install ./myArc-2026.12.02-linux-amd64.deb
 
 Copy
 
-SHA-256 `fe9c38d1242751c6b8e287affd875e06bab2523b6ed5ea9837b10f869fdfd755`
+SHA-256 `4d8f119721a4708895f2b810c246c30f4fd48a341dd39c05624499ee48659bdb`
 
 Ubuntu 24.04 and later restrict unprivileged user namespaces, which the Chromium sandbox needs: run `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` and keep the sandbox on.
+
+### Fedora / openSUSE (.rpm)
+
+[Download myArc-2026.12.02-linux-x86\_64.rpm](https://github.com/bitbonsai/myarc/releases/download/v2026.12.02-linux.1/myArc-2026.12.02-linux-x86_64.rpm), then install it with dnf or zypper:
+
+```
+sudo dnf install ./myArc-2026.12.02-linux-x86_64.rpm
+```
+
+Copy
+
+SHA-256 `3238ce0cc4a4a43cee4679728a3494bb01ca378007d338ce8c5228209b95ee96`
 
 ### Other Linux distros
 
@@ -95,7 +109,7 @@ tar -xf myArc-2026.12.02-linux-x86_64.tar.xz && ./myArc-2026.12.02-linux-x86_64/
 
 Copy
 
-SHA-256 `14082ba7e94ade8631030ff0c54f387095b011f1067f8b5411b6f647650f3a03`
+SHA-256 `05936eec43ec75d81d638c680b5e533ec342e9cb273eb214bfabebbd774f34c7`
 
 ## Ready to try
 

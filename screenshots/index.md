@@ -1,0 +1,54 @@
+HTML: https://myarc.dev/screenshots/
+
+# Screenshots
+
+Real captures from macOS and Linux — full windows alongside zoomed details showing how Spaces, Profiles, and multitasking work.
+
+## Workspace & Themes
+
+Sidebar-first browsing in light and dark mode, with per-Space color gradients.
+
+- **Dark mode with Liquid Glass** [macOS]: Dusk indigo-to-plum gradient behind a translucent sidebar and rounded page card on macOS.
+- **Wayland dark mode** [Linux]: Native Wayland on Linux with the seamless Dusk Space gradient and integrated left window controls.
+- **Light mode workspace** [macOS]: Pinned folders, Favorites, and Spaces in light appearance on macOS.
+- **Wayland light mode** [Linux]: Seamless pale lavender Space gradient flowing from the sidebar around the page card on Linux.
+- **Distinct Space themes** [macOS]: Each Space keeps its own tint and opacity so switching contexts is instant and unmistakable.
+- **Space theme picker** [macOS (detail crop)]: Pick any color and tint strength per Space with live sidebar preview.
+
+## Spaces & Profiles
+
+Keep work and personal cookies, logins, and extensions isolated inside one window.
+
+- **Profiles & auto-archive** [Linux (detail crop)]: Each Profile isolates cookies and logins, with per-Profile auto-archive timing (12h to 30d).
+- **Switching Profiles in one window** [macOS (detail crop)]: Assign any Space to a Profile without juggling separate browser windows.
+- **Space actions menu** [Linux (detail crop)]: Change icon, rename, edit theme color, or export a Space as standard Netscape HTML.
+- **Space icons & emoji** [macOS (detail crop)]: Choose from 45 filled icons or search Unicode 15.1 emoji for every Space.
+- **Library & Space cards** [macOS]: Jump between Spaces, inspect archived tabs, and browse downloads from the Library.
+
+## Navigation & Multitasking
+
+Keyboard-first Command Bar, Peek cards, Split View, and Little Arc.
+
+- **Command Bar** [macOS]: Press ⌘L or ⌘T to jump to open tabs, search, switch Spaces, or trigger browser actions.
+- **Command Bar on Linux** [Linux (detail crop)]: Ctrl+L / Ctrl+T opens the same centered Command Bar over the Dusk canvas.
+- **Peek cards** [macOS]: Links from pinned tabs and Favorites open in a card over the current page — keep, split, or dismiss.
+- **Split View** [macOS]: Place two tabs side by side or stacked in one pane, with keyboard shortcuts to swap or close.
+- **Little Arc** [macOS]: Links from Slack, mail, or terminals open in a lightweight window you can promote to any Space.
+
+## Boosts, RSS & Agents
+
+Built-in page customization, native feed reading, Arc import, and opt-in agent control.
+
+- **Boosts editor** [macOS]: Restyle any site with custom colors, fonts, CSS, and an element zapper saved locally.
+- **Built-in RSS reader** [macOS]: Subscribe to feeds directly in the sidebar and read clean articles without a third-party service.
+- **Opt-in Agent Space** [macOS]: AI is off by default; when enabled, agents work inside a dedicated Space via CLI or MCP.
+- **Import from Arc preview** [macOS (detail crop)]: Preview Profiles, Spaces, folders, and pinned tabs before importing — zero duplicates on re-import.
+
+## Linux Distros
+
+Verified in clean KVM virtual machines with Chromium user-namespace sandboxing intact.
+
+- **Ubuntu 24.04 LTS (.deb)** [Linux]: Installs via apt with bundled AppArmor user-namespace profile and uBlock Origin Lite.
+- **Debian 12 (.deb)** [Linux]: Runs cleanly on Bookworm with stock glibc and real ALSA audio.
+- **Fedora 44 (.tar.xz)** [Linux]: Sandboxed GUI verified with SELinux Enforcing and zero AVC denials.
+
