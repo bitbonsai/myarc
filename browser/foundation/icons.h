@@ -696,6 +696,39 @@ inline constexpr gfx::VectorIcon kMoveSplitRightIcon(
     std::size(kMoveSplitRightRep),
     "myarc_move_split_right");
 
+inline constexpr gfx::PathElement kAddRightSplitPath[] = {
+    gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2, gfx::PATH_COLOR_ALPHA, 0x66,
+    gfx::MOVE_TO, 16, 11, gfx::V_LINE_TO, 6,
+    gfx::ARC_TO, 2, 2, 0, 0, 0, 14, 4, gfx::H_LINE_TO, 4,
+    gfx::ARC_TO, 2, 2, 0, 0, 0, 2, 6, gfx::V_LINE_TO, 18,
+    gfx::ARC_TO, 2, 2, 0, 0, 0, 4, 20, gfx::H_LINE_TO, 13,
+    gfx::MOVE_TO, 9, 4, gfx::V_LINE_TO, 20,
+    gfx::NEW_PATH, gfx::STROKE, 2,
+    gfx::MOVE_TO, 18.5f, 12.5f, gfx::V_LINE_TO, 19.5f,
+    gfx::MOVE_TO, 15, 16, gfx::H_LINE_TO, 22};
+inline constexpr gfx::VectorIconRep kAddRightSplitRep[] = {
+    {kAddRightSplitPath}};
+inline constexpr gfx::VectorIcon kAddRightSplitIcon(
+    kAddRightSplitRep,
+    std::size(kAddRightSplitRep),
+    "myarc_add_right_split");
+
+inline constexpr gfx::PathElement kAddLeftSplitPath[] = {
+    gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2, gfx::PATH_COLOR_ALPHA, 0x66,
+    gfx::MOVE_TO, 8, 8.5f, gfx::V_LINE_TO, 6,
+    gfx::ARC_TO, 2, 2, 0, 0, 1, 10, 4, gfx::H_LINE_TO, 20,
+    gfx::ARC_TO, 2, 2, 0, 0, 1, 22, 6, gfx::V_LINE_TO, 18,
+    gfx::ARC_TO, 2, 2, 0, 0, 1, 20, 20, gfx::H_LINE_TO, 10,
+    gfx::ARC_TO, 2, 2, 0, 0, 1, 8, 18, gfx::V_LINE_TO, 15.5f,
+    gfx::MOVE_TO, 15, 4, gfx::V_LINE_TO, 20,
+    gfx::NEW_PATH, gfx::STROKE, 2,
+    gfx::MOVE_TO, 5, 8.5f, gfx::V_LINE_TO, 15.5f,
+    gfx::MOVE_TO, 1.5f, 12, gfx::H_LINE_TO, 8.5f};
+inline constexpr gfx::VectorIconRep kAddLeftSplitRep[] = {{kAddLeftSplitPath}};
+inline constexpr gfx::VectorIcon kAddLeftSplitIcon(kAddLeftSplitRep,
+                                                   std::size(kAddLeftSplitRep),
+                                                   "myarc_add_left_split");
+
 inline constexpr gfx::PathElement kSeparateSplitPath[] = {
     gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2, gfx::PATH_COLOR_ALPHA, 0x66,
     gfx::ROUND_RECT, 9, 3, 12, 18, 2,

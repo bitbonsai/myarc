@@ -201,7 +201,14 @@ END_METADATA
 
 namespace {
 
-enum MenuCommand { kMoveLeft, kMoveRight, kSeparate, kToggleLayout };
+enum MenuCommand {
+  kMoveLeft,
+  kMoveRight,
+  kAddRightSplit,
+  kAddLeftSplit,
+  kSeparate,
+  kToggleLayout
+};
 
 std::unique_ptr<views::ImageButton> MakeButton(
     views::Button::PressedCallback callback,
@@ -461,6 +468,10 @@ bool SplitPaneHeader::IsCommandIdEnabled(int command_id) const {
       return pane > 0;
     case kMoveRight:
       return pane == 0;
+    // A split holds two panes until three- and four-pane splits land.
+    case kAddRightSplit:
+    case kAddLeftSplit:
+      return false;
     default:
       return pane >= 0;
   }
@@ -627,6 +638,11 @@ void SplitPaneHeader::ShowSplitMenu() {
                                icon(kMoveSplitLeftIcon));
   menu_model_->AddItemWithIcon(kMoveRight, u"Move Right",
                                icon(kMoveSplitRightIcon));
+  menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
+  menu_model_->AddItemWithIcon(kAddRightSplit, u"Add Right Split",
+                               icon(kAddRightSplitIcon));
+  menu_model_->AddItemWithIcon(kAddLeftSplit, u"Add Left Split",
+                               icon(kAddLeftSplitIcon));
   menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
   menu_model_->AddItemWithIcon(kSeparate, u"Separate Tab from Split",
                                icon(kSeparateSplitIcon));
