@@ -243,7 +243,7 @@ class BlogTests(unittest.TestCase):
             self.assertEqual(('Menu', 'site-menu', 'site-menu'), (toggle['aria-label'], toggle['aria-controls'], toggle['popovertarget']))
             self.assertEqual(2, len(toggle.select('svg[aria-hidden="true"]')))
             menu = header.select_one('nav#site-menu[popover]')
-            self.assertEqual(['/#principles', '/#building', '/screenshots/', '/docs/', '/blog/', 'https://github.com/bitbonsai/myarc'], [link['href'] for link in menu.select('a')])
+            self.assertEqual(['/screenshots/', '/docs/', '/blog/', 'https://github.com/bitbonsai/myarc'], [link['href'] for link in menu.select('a')])
             self.assertEqual('/', header.select_one('a.mark')['href'])
             quick = header.select_one('.quick')
             self.assertEqual(['/blog/', 'https://github.com/bitbonsai/myarc'], [link['href'] for link in quick.select('a')])
