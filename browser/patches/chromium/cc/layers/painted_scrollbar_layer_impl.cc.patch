@@ -1,0 +1,30 @@
+diff --git a/cc/layers/painted_scrollbar_layer_impl.cc b/cc/layers/painted_scrollbar_layer_impl.cc
+index 0bf4ab582f03eede65e523a5019121048fd96cf9..fc379bfba55ec1761aece1dc5e5bb882c5567625 100644
+--- a/cc/layers/painted_scrollbar_layer_impl.cc
++++ b/cc/layers/painted_scrollbar_layer_impl.cc
+@@ -7,6 +7,7 @@
+ #include <algorithm>
+ 
+ #include "base/memory/ptr_util.h"
++#include "build/build_config.h"
+ #include "cc/input/scrollbar.h"
+ #include "cc/input/scrollbar_animation_controller.h"
+ #include "cc/layers/layer.h"
+@@ -295,6 +296,17 @@ gfx::Rect PaintedScrollbarLayerImpl::ComputeThumbQuadRect() const {
+   if (thumb_color_.has_value()) {
+     thumb_rect = CenterSolidColorThumb(thumb_rect);
+   }
++#if BUILDFLAG(IS_LINUX)
++  // myArc: keep a macOS-like breathing gap from the right/bottom page edge.
++  if (is_overlay_scrollbar()) {
++    if (orientation() == ScrollbarOrientation::kVertical &&
++        !is_left_side_vertical_scrollbar()) {
++      thumb_rect.Offset(-3, 0);
++    } else if (orientation() == ScrollbarOrientation::kHorizontal) {
++      thumb_rect.Offset(0, -3);
++    }
++  }
++#endif
+   return thumb_rect;
+ }
+ 

@@ -1,0 +1,23 @@
+diff --git a/chrome/browser/ui/views/frame/browser_frame_view_linux.h b/chrome/browser/ui/views/frame/browser_frame_view_linux.h
+index 382436b045585da44597845a9f2b74434673b2b1..24fc1bb3ea288e557290986f39bb95d105f3508e 100644
+--- a/chrome/browser/ui/views/frame/browser_frame_view_linux.h
++++ b/chrome/browser/ui/views/frame/browser_frame_view_linux.h
+@@ -33,6 +33,9 @@ class BrowserFrameViewLinux : public OpaqueBrowserFrameView,
+ 
+   BrowserFrameViewLayoutLinux* layout() { return layout_; }
+ 
++  // views::View:
++  void Layout(PassKey) override;
++
+   // BrowserFrameView:
+   gfx::Insets RestoredMirroredFrameBorderInsets() const override;
+   gfx::Insets GetInputInsets() const override;
+@@ -67,6 +70,8 @@ class BrowserFrameViewLinux : public OpaqueBrowserFrameView,
+   virtual float GetRestoredCornerRadiusDip() const;
+ 
+  private:
++  bool HasMyarcCaptionButtons() const;
++
+   const raw_ptr<BrowserFrameViewLayoutLinux> layout_;
+ 
+   base::ScopedObservation<ui::LinuxUi, ui::WindowButtonOrderObserver>
