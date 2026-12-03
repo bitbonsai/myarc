@@ -284,12 +284,25 @@ def _linux_toc(items):
     return f'<nav class="dl-linux-toc" aria-label="Jump to Linux package"><span class="dl-toc-label">Jump to:</span>{links}</nav>'
 
 
-def _linux_asset(url, digest, command, note=''):
+def _linux_asset(url, digest, command, note='', arch=''):
     """Download link, one install command and the checksum for one Linux asset."""
     name = url.rsplit('/', 1)[1]
-    return (f'<p><a href="{escape(url, quote=True)}">Download {escape(name)}</a>{escape(note)}</p>'
-            + _copy_block(command)
-            + f'<p class="dl-asset-hash">SHA-256 <code>{escape(digest)}</code></p>')
+    inner = (f'<p><a href="{escape(url, quote=True)}">Download {escape(name)}</a>{escape(note)}</p>'
+             + _copy_block(command)
+             + f'<p class="dl-asset-hash">SHA-256 <code>{escape(digest)}</code></p>')
+    return f'<div class="dl-arch-item" data-arch="{escape(arch, quote=True)}">{inner}</div>' if arch else inner
+
+
+def _linux_arch_bar():
+    return (
+        '<div class="dl-arch-bar" role="group" aria-label="Linux CPU architecture">'
+        '<div class="dl-arch-toggle">'
+        '<button type="button" class="dl-arch-btn" data-arch-pick="x86_64" aria-pressed="true">x86_64 (Intel / AMD)</button>'
+        '<button type="button" class="dl-arch-btn" data-arch-pick="arm64" aria-pressed="false">ARM64 (aarch64)</button>'
+        '</div>'
+        '<span class="dl-arch-hint">Not sure? Run <code>uname -m</code> (<code>x86_64</code> = Intel/AMD, <code>aarch64</code> = ARM64).</span>'
+        '</div>'
+    )
 
 
 def _linux_panel(body, subtitle='Arch · Debian / Ubuntu · Tarball'):
@@ -317,21 +330,31 @@ def linux_section(linux):
             f'<p>{escape(LINUX_HELP)}</p>'
         )
         return _linux_panel(body, 'GitHub releases')
+    has_arm64 = any(linux.get(k) for k in ('arm64_tarball_url', 'arm64_deb_url', 'arm64_rpm_url'))
+    x86 = 'x86_64' if has_arm64 else ''
+    arm = 'arm64' if has_arm64 else ''
     if linux.get('arch_pkg_url'):
-        arch = _linux_asset(linux['arch_pkg_url'], linux['arch_pkg_sha256'],
-                            f'sudo pacman -U {linux["arch_pkg_url"]}', ', then install it with pacman:')
+        arch_x86 = _linux_asset(linux['arch_pkg_url'], linux['arch_pkg_sha256'],
+                                f'sudo pacman -U {linux["arch_pkg_url"]}', ', then install it with pacman:')
     else:
-        arch = '<p>The Arch package is not published yet. Use the tarball below.</p>'
-    arch += ('<p>Or install myarc-bin from the AUR:</p>' + _copy_block('yay -S myarc-bin')
-             if linux['aur_published'] else '<p>myarc-bin is not in the AUR yet.</p>')
+        arch_x86 = '<p>The Arch package is not published yet. Use the tarball below.</p>'
+    arch_x86 += ('<p>Or install myarc-bin from the AUR:</p>' + _copy_block('yay -S myarc-bin')
+                 if linux['aur_published'] else '<p>myarc-bin is not in the AUR yet.</p>')
+    if has_arm64:
+        arch = (f'<div class="dl-arch-item" data-arch="x86_64">{arch_x86}</div>'
+                '<div class="dl-arch-item" data-arch="arm64">'
+                '<p>Arch packages are x86_64 only for now. Use the <a href="#linux-tar">ARM64 tarball</a> below.</p>'
+                '</div>')
+    else:
+        arch = arch_x86
     if linux.get('deb_url'):
         deb = _linux_asset(linux['deb_url'], linux['deb_sha256'],
                            f'sudo apt install ./{linux["deb_url"].rsplit("/", 1)[1]}',
-                           ' (x86_64), then install it from the folder you saved it in:')
+                           ' (x86_64), then install it from the folder you saved it in:', x86)
         if linux.get('arm64_deb_url'):
             deb += _linux_asset(linux['arm64_deb_url'], linux['arm64_deb_sha256'],
                                 f'sudo apt install ./{linux["arm64_deb_url"].rsplit("/", 1)[1]}',
-                                ' (ARM64 / aarch64), then install it:')
+                                ' (ARM64 / aarch64), then install it:', arm)
         deb += ('<p>Ubuntu 24.04 and later restrict unprivileged user namespaces, which the Chromium sandbox needs: '
                 'run <code>sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0</code> and keep the sandbox on.</p>')
     else:
@@ -339,30 +362,31 @@ def linux_section(linux):
     tarball = linux['tarball_url']
     name = tarball.rsplit('/', 1)[1]
     other = _linux_asset(tarball, linux['sha256'], f'tar -xf {name} && ./{name[:-len(".tar.xz")]}/myarc',
-                         ' (x86_64), then extract and run it:')
+                         ' (x86_64), then extract and run it:', x86)
     if linux.get('arm64_tarball_url'):
         arm_name = linux['arm64_tarball_url'].rsplit('/', 1)[1]
         other += _linux_asset(linux['arm64_tarball_url'], linux['arm64_tarball_sha256'],
                               f'tar -xf {arm_name} && ./{arm_name[:-len(".tar.xz")]}/myarc',
-                              ' (ARM64 / aarch64), then extract and run it:')
+                              ' (ARM64 / aarch64), then extract and run it:', arm)
     blocks = [('arch', 'Arch / Omarchy', 'Arch Linux / Omarchy', arch),
               ('deb', 'Debian / Ubuntu', 'Debian / Ubuntu', deb)]
     if linux.get('rpm_url'):
         rpm_name = linux['rpm_url'].rsplit('/', 1)[1]
         rpm = _linux_asset(linux['rpm_url'], linux['rpm_sha256'],
                            f'sudo dnf install ./{rpm_name}',
-                           ' (x86_64), then install it with dnf or zypper:')
+                           ' (x86_64), then install it with dnf or zypper:', x86)
         if linux.get('arm64_rpm_url'):
             arm_rpm = linux['arm64_rpm_url'].rsplit('/', 1)[1]
             rpm += _linux_asset(linux['arm64_rpm_url'], linux['arm64_rpm_sha256'],
                                 f'sudo dnf install ./{arm_rpm}',
-                                ' (ARM64 / aarch64), then install it:')
+                                ' (ARM64 / aarch64), then install it:', arm)
         blocks.append(('rpm', 'Fedora / openSUSE (.rpm)', 'Fedora / openSUSE (.rpm)', rpm))
     blocks.append(('tar', 'Other distros (.tar.xz)', 'Other Linux distros', other))
     toc = _linux_toc([(slug, short) for slug, short, _, _ in blocks])
     subtitle = ' · '.join(short.split(' (', 1)[0] for _, short, _, _ in blocks)
     body = (
-        toc
+        (_linux_arch_bar() if has_arm64 else '')
+        + toc
         + f'<p>{escape(LINUX_HELP)}</p>'
         + ''.join(_linux_block(slug, heading, block_body) for slug, _, heading, block_body in blocks)
     )
@@ -516,6 +540,30 @@ COPY_SCRIPT = """<script>
         target.scrollIntoView({ behavior: smooth(), block: 'start' })
       })
     })
+    const linuxSection = document.getElementById('linux')
+    const archButtons = document.querySelectorAll('[data-arch-pick]')
+    if (linuxSection && archButtons.length) {
+      let picked = false
+      const setArch = (arch) => {
+        linuxSection.dataset.arch = arch
+        archButtons.forEach((button) => {
+          button.setAttribute('aria-pressed', String(button.dataset.archPick === arch))
+        })
+      }
+      archButtons.forEach((button) => {
+        button.addEventListener('click', () => {
+          picked = true
+          setArch(button.dataset.archPick)
+        })
+      })
+      const ua = (navigator.platform || '') + ' ' + (navigator.userAgent || '')
+      setArch(/aarch64|arm64/i.test(ua) ? 'arm64' : 'x86_64')
+      navigator.userAgentData?.getHighEntropyValues?.(['architecture']).then((values) => {
+        if (picked || !values?.architecture) return
+        if (/arm/i.test(values.architecture)) setArch('arm64')
+        else if (/x86/i.test(values.architecture)) setArch('x86_64')
+      }).catch(() => {})
+    }
     document.querySelectorAll('.dl-copy').forEach((button) => {
       if (!navigator.clipboard) { button.hidden = true; return }
       let timer = 0
@@ -578,6 +626,15 @@ CSS = '''
     .dl-toc-label { color: var(--quiet); font-size: .875rem; font-weight: 600; margin-right: .125rem }
     .dl-linux-toc a { display: inline-flex; align-items: center; padding: .3rem .75rem; border-radius: 999px; border: 1px solid var(--dl-border); background: color-mix(in srgb, currentColor 4%, transparent); color: var(--text); font-size: .875rem; font-weight: 500; text-decoration: none; transition: border-color .15s ease, color .15s ease, background-color .15s ease }
     .dl-linux-toc a:hover, .dl-linux-toc a:focus-visible { border-color: var(--link-solid); color: var(--link-solid); background: rgb(var(--link-rgb) / .08) }
+    .dl-arch-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem 1rem; margin-bottom: 1.25rem }
+    .dl-arch-toggle { display: inline-flex; padding: .2rem; border-radius: 999px; border: 1px solid var(--dl-border); background: color-mix(in srgb, currentColor 4%, transparent) }
+    .dl-arch-btn { padding: .35rem .85rem; border: 0; border-radius: 999px; background: transparent; color: var(--quiet); font: inherit; font-size: .875rem; font-weight: 500; cursor: pointer; transition: background-color .15s ease, color .15s ease }
+    .dl-arch-btn:hover, .dl-arch-btn:focus-visible { color: var(--text) }
+    .dl-arch-btn[aria-pressed="true"] { background: var(--link-solid); color: #fff }
+    .dl-arch-hint { color: var(--quiet); font-size: .875rem; line-height: 1.4 }
+    .dl-arch-hint code { font-family: inherit; color: var(--text) }
+    #linux[data-arch="x86_64"] .dl-arch-item[data-arch="arm64"],
+    #linux[data-arch="arm64"] .dl-arch-item[data-arch="x86_64"] { display: none }
     .dl-soon { font-size: .875rem; font-weight: 500; opacity: .72 }
 
     /* One block per distro family: Arch, Debian/Ubuntu, Fedora/RPM, everything else. */
@@ -667,7 +724,7 @@ CSS = '''
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .dl-chevron, .dl-verify summary, .dl-copy, .dl-linux-details::details-content, .dl-linux-toggle { transition: none }
+      .dl-chevron, .dl-verify summary, .dl-copy, .dl-arch-btn, .dl-linux-details::details-content, .dl-linux-toggle { transition: none }
     }
 '''
 

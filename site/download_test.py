@@ -211,6 +211,26 @@ class DownloadTests(unittest.TestCase):
         self.assertNotIn('class="blog-link" aria-current', page)
         self.assertIn('>myArc Beta</h1>', page)
 
+    def test_linux_arch_toggle_and_hint_render_when_arm64_assets_exist(self):
+        sample = {
+            **SAMPLE,
+            'linux': {
+                'tarball_url': 'https://github.com/bitbonsai/myarc/releases/download/v2026.12.03/myArc-2026.12.03-linux-x86_64.tar.xz',
+                'sha256': 'a' * 64,
+                'arm64_tarball_url': 'https://github.com/bitbonsai/myarc/releases/download/v2026.12.03/myArc-2026.12.03-linux-aarch64.tar.xz',
+                'arm64_tarball_sha256': 'b' * 64,
+                'aur_published': True,
+            },
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            build_download(directory, apply_release(TEMPLATE, sample), lambda html, prefix: html, sample)
+            page = (Path(directory) / 'download/index.html').read_text()
+        self.assertIn('data-arch-pick="x86_64"', page)
+        self.assertIn('data-arch-pick="arm64"', page)
+        self.assertIn('uname -m', page)
+        self.assertIn('data-arch="x86_64"', page)
+        self.assertIn('data-arch="arm64"', page)
+
 
 if __name__ == '__main__':
     unittest.main()
