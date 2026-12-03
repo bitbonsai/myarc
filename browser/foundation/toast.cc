@@ -383,6 +383,7 @@ class ToastHost : public views::WidgetObserver {
                             token, Action::kSecondary),
         base::BindRepeating(&ToastHost::OnAction, weak_factory_.GetWeakPtr(),
                             token, Action::kDismiss));
+    target->contents = nullptr;
     target->contents = target->widget->SetContentsView(std::move(view));
 
     LayoutEntries();

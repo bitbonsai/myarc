@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-03: Fix toast fade-out crash, MRU tab close, and folder multi-select
+
+- Cleared `ToastHost::Entry::contents` before `SetContentsView` (alongside the Linux port's `widget.reset()` clears) to prevent PartitionAlloc dangling-`raw_ptr` crashes on toast replacement and fade-out (issue #1).
+- Added MRU-on-close (`RecentTabs::latest_matching`, `BrowserWorkspaceAdapter::LatestRecentLiveItem`) and skipped Chromium's pinned-tab close toast in `browser_commands.cc` so Cmd+W closes a Favorite's page on first press and returns to the previous live tab.
+- Added single-tab `New Folder…`, multi-select `Remove from Folder`, auto-opening closed target folders, split Today tab guards, and `folder.*` CLI/MCP commands. All Rust, patch, docs, and site checks pass.
+
 ## 2026-12-03: Linux in-app update toast
 
 - Linux had no way to learn a newer build exists, so `browser/foundation/update_check_linux.cc` fetches `https://myarc.dev/download/release.json` once per run, 15 seconds after the first regular window starts, off the launch path and through `SimpleURLLoader` with its own traffic annotation. `offered` needs the listing's `linux` section; the toast says "myArc <version> is available" with a Download button that opens `/download/#linux` in a new tab and a close X, or nothing at all.

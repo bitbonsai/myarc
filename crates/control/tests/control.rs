@@ -63,7 +63,7 @@ fn registry_ids_are_unique_and_match_the_spec_table() {
     let unique: BTreeSet<String> = ids.iter().map(|id| (*id).to_owned()).collect();
     assert_eq!(unique.len(), ids.len(), "duplicate IDs in {ids:?}");
     let spec = spec_command_ids();
-    assert_eq!(spec.len(), 36);
+    assert_eq!(spec.len(), 42);
     assert_eq!(unique, spec);
 }
 
@@ -107,7 +107,13 @@ fn registry_schemas_are_objects_and_only_tab_page_and_space_commands_are_impleme
             "space.create",
             "space.select",
             "space.rename",
-            "space.ensure_agent"
+            "space.ensure_agent",
+            "folder.list",
+            "folder.create",
+            "folder.add_items",
+            "folder.remove_items",
+            "folder.rename",
+            "folder.delete",
         ]
     );
     let area = |id: &str| {
@@ -481,4 +487,118 @@ fn dispatch_selects_in_the_given_window() {
     };
     assert_eq!(selected(in_second), json!(work));
     assert_eq!(selected(in_first), json!(1));
+}
+
+#[test]
+fn folder_commands_create_file_remove_rename_and_delete() {
+    let mut workspace = Workspace::default();
+    let space_id = 1;
+    let tab1 = workspace.add_temporary_item(space_id).expect("tab1");
+    let tab2 = workspace.add_temporary_item(space_id).expect("tab2");
+
+    let run = |ws: &mut Workspace, cmd: &str, params: Value| -> Value {
+        let resp = dispatch(ws, DEFAULT_WINDOW_ID, request(cmd, params));
+        match resp.outcome {
+            Outcome::Success { data } => data,
+            other => panic!("{cmd} failed: {other:?}"),
+        }
+    };
+
+    let empty = run(&mut workspace, "folder.list", Value::Null);
+    assert_eq!(empty["space_id"], json!(space_id));
+    assert_eq!(empty["folders"], json!([]));
+
+    let created = run(
+        &mut workspace,
+        "folder.create",
+        json!({
+            "name": "Reading",
+            "items": [{ "item_id": tab1, "url": "https://example.test/1" }],
+        }),
+    );
+    let folder_id = created["folder"]["id"].as_u64().expect("folder id");
+    assert_eq!(created["folder"]["name"], "Reading");
+    assert_eq!(created["folder"]["items"], json!([tab1]));
+
+    let nested = run(
+        &mut workspace,
+        "folder.create",
+        json!({ "name": "Later", "parent_id": folder_id }),
+    );
+    let child_id = nested["folder"]["id"].as_u64().expect("child id");
+    assert_eq!(nested["folder"]["parent_id"], json!(folder_id));
+
+    workspace.set_folder_open(child_id, false).expect("close");
+    let added = run(
+        &mut workspace,
+        "folder.add_items",
+        json!({
+            "folder_id": child_id,
+            "items": [{ "item_id": tab2, "url": "https://example.test/2" }],
+        }),
+    );
+    assert_eq!(added["folder"]["open"], json!(true));
+    assert_eq!(added["folder"]["items"], json!([tab2]));
+
+    let listed = run(
+        &mut workspace,
+        "folder.list",
+        json!({ "space_id": space_id }),
+    );
+    assert_eq!(listed["folders"].as_array().unwrap().len(), 2);
+
+    let removed = run(
+        &mut workspace,
+        "folder.remove_items",
+        json!({ "items": [tab2] }),
+    );
+    assert_eq!(removed["removed"], json!([tab2]));
+
+    let renamed = run(
+        &mut workspace,
+        "folder.rename",
+        json!({ "folder_id": folder_id, "name": "Articles" }),
+    );
+    assert_eq!(renamed["folder"]["name"], "Articles");
+
+    let deleted = run(
+        &mut workspace,
+        "folder.delete",
+        json!({ "folder_id": folder_id }),
+    );
+    assert_eq!(deleted["removed_folders"], json!([folder_id, child_id]));
+    assert_eq!(deleted["removed_items"], json!([tab1]));
+    assert_eq!(
+        run(&mut workspace, "folder.list", Value::Null)["folders"],
+        json!([])
+    );
+}
+
+#[test]
+fn folder_commands_reject_bad_params_and_unknown_ids() {
+    let mut service = ControlService::new();
+    assert!(
+        invalid_reason(&mut service, "folder.list", json!({ "space_id": 99 }))
+            .contains("run space.list")
+    );
+    assert!(
+        invalid_reason(
+            &mut service,
+            "folder.rename",
+            json!({ "folder_id": 99, "name": "X" })
+        )
+        .contains("run folder.list")
+    );
+    assert_eq!(
+        invalid_reason(
+            &mut service,
+            "folder.add_items",
+            json!({ "folder_id": 1, "items": [] })
+        ),
+        "Parameter items must contain at least one item"
+    );
+    assert_eq!(
+        invalid_reason(&mut service, "folder.remove_items", json!({ "items": [] })),
+        "Parameter items must contain at least one item"
+    );
 }

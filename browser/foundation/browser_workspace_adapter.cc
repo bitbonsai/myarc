@@ -330,19 +330,31 @@ class Binding final : public base::SupportsUserData::Data,
     runtime.pages.erase(web_contents());
     if (item_ && runtime.complete && !runtime.shutting_down &&
         !browser_shutdown::IsTryingToQuit() &&
-        !SessionRestore::IsRestoring(profile_) &&
-        Count(*profile_, item_) == 0) {
-      // Unknown IDs can occur only before rejected restore binding finishes.
-      // Rust archives the item only when it is temporary. A Profile that
-      // saves no history archives nothing either.
-      auto& service = WorkspaceService::ForProfile(*profile_);
-      auto& contents = *web_contents();
-      if (archive_ && !profile_->GetPrefs()->GetBoolean(
-                          prefs::kSavingBrowserHistoryDisabled)) {
-        service.ArchiveClosedTab(item_, contents.GetLastCommittedURL().spec(),
-                                 base::UTF16ToUTF8(contents.GetTitle()));
+        !SessionRestore::IsRestoring(profile_)) {
+      std::vector<BrowserWorkspaceAdapter*> showing;
+      for (const auto& adapter : runtime.adapters) {
+        adapter->RemoveRecentIfNoLocalPage(item_);
+        if (adapter->IsShowingItem(item_))
+          showing.push_back(adapter.get());
+      }
+      if (Count(*profile_, item_) == 0) {
+        // Unknown IDs can occur only before rejected restore binding finishes.
+        // Rust archives the item only when it is temporary. A Profile that
+        // saves no history archives nothing either.
+        auto& service = WorkspaceService::ForProfile(*profile_);
+        auto& contents = *web_contents();
+        if (archive_ && !profile_->GetPrefs()->GetBoolean(
+                            prefs::kSavingBrowserHistoryDisabled)) {
+          service.ArchiveClosedTab(item_, contents.GetLastCommittedURL().spec(),
+                                   base::UTF16ToUTF8(contents.GetTitle()));
+        } else {
+          service.LiveTabClosed(item_);
+        }
+        for (auto* adapter : showing)
+          adapter->SelectRecentLiveItem();
       } else {
-        service.LiveTabClosed(item_);
+        for (auto* adapter : showing)
+          adapter->SelectRecentLiveItem(item_);
       }
     }
   }
@@ -1535,24 +1547,21 @@ void BrowserWorkspaceAdapter::ShowSelected() {
     if (Remember(OpenDormantPage(*dormant, &page)).ok)
       PersistBindings();
   }
-  if (!page && dormant == sidebar.temporary.end() && !blank_) {
-    for (const auto* section :
-         {&sidebar.pins, &sidebar.temporary, &sidebar.favorites}) {
-      for (const auto& row : *section) {
-        page = LocalPage(*tabs_, row.id);
-        if (page) {
-          auto result = service_->SelectItem(window_id_, row.id);
-          Remember(result);
-          if (!result.ok)
-            return;
-          break;
-        }
-      }
-      if (page)
-        break;
+  uint64_t shown_id = sidebar.selected_item_id;
+  if (!page && dormant == sidebar.temporary.end() && !blank_ &&
+      !closing_in_progress_) {
+    if (const uint64_t next =
+            LatestRecentLiveItem(sidebar, {sidebar.selected_item_id})) {
+      auto result = service_->SelectItem(window_id_, next);
+      Remember(result);
+      if (!result.ok)
+        return;
+      shown_id = next;
+      page = LocalPage(*tabs_, next);
     }
   }
   if (page) {
+    TouchRecent(shown_id);
     const int index = tabs_->GetIndexOfWebContents(page);
     if (index != tabs_->active_index())
       tabs_->ActivateTabAt(index);
@@ -2423,12 +2432,19 @@ foundation::MutationResult BrowserWorkspaceAdapter::CloseItem(uint64_t item) {
         AnyPage(*profile_, item)) {
       return Fail("No live projection of this item in this window.");
     }
+    const bool was_selected = IsShowingItem(item);
+    RemoveRecent(item);
+    foundation::MutationResult result;
     if (!row->has_url || profile_->GetPrefs()->GetBoolean(
                              prefs::kSavingBrowserHistoryDisabled)) {
-      return Remember(service_->LiveTabClosed(item));
+      result = Remember(service_->LiveTabClosed(item));
+    } else {
+      result = Remember(service_->ArchiveClosedTab(
+          item, std::string(row->canonical_url), std::string(row->title)));
     }
-    return Remember(service_->ArchiveClosedTab(
-        item, std::string(row->canonical_url), std::string(row->title)));
+    if (was_selected)
+      SelectRecentLiveItem();
+    return result;
   }
   KeepWindowOpen();
   tabs_->CloseWebContents(page,
@@ -2452,13 +2468,7 @@ foundation::MutationResult BrowserWorkspaceAdapter::ShowRowAfterClosing(
   const auto sidebar = Sidebar();
   if (!sidebar.ok || !std::ranges::contains(items, sidebar.selected_item_id))
     return Ok();
-  std::vector<uint64_t> today;
-  for (const auto& row : sidebar.temporary)
-    today.push_back(row.id);
-  const uint64_t next = foundation::row_after_closing(
-      rust::Slice<const uint64_t>(today.data(), today.size()),
-      sidebar.selected_item_id,
-      rust::Slice<const uint64_t>(items.data(), items.size()));
+  const uint64_t next = LatestRecentLiveItem(sidebar, items);
   return next ? ActivateItem(next) : Ok();
 }
 
@@ -2754,7 +2764,30 @@ foundation::MutationResult BrowserWorkspaceAdapter::MovePinToFolder(
     if (!pinned.ok)
       return pinned;
   }
-  return Remember(service_->MovePinToFolder(item, folder, 0));
+  auto result = service_->MovePinToFolder(item, folder, 0);
+  if (result.ok && folder) {
+    const auto sidebar = Sidebar();
+    if (sidebar.ok) {
+      std::vector<uint64_t> to_open;
+      uint64_t cur = folder;
+      size_t guard = 0;
+      while (cur && guard++ <= sidebar.folders.size()) {
+        const auto it = std::ranges::find(sidebar.folders, cur,
+                                          &foundation::FolderRecord::id);
+        if (it == sidebar.folders.end()) {
+          break;
+        }
+        if (!it->open) {
+          to_open.push_back(it->id);
+        }
+        cur = it->parent_id;
+      }
+      for (auto it = to_open.rbegin(); it != to_open.rend(); ++it) {
+        service_->SetFolderOpen(*it, true);
+      }
+    }
+  }
+  return Remember(std::move(result));
 }
 
 foundation::MutationResult BrowserWorkspaceAdapter::PinUrlToFolder(
@@ -3543,6 +3576,66 @@ void BrowserWorkspaceAdapter::TouchRecent(uint64_t item) {
     foundation::touch_recent_tab(*recent_, item);
 }
 
+void BrowserWorkspaceAdapter::RemoveRecent(uint64_t item) {
+  if (item)
+    foundation::remove_recent_tab(*recent_, item);
+}
+
+void BrowserWorkspaceAdapter::RemoveRecentIfNoLocalPage(uint64_t item) {
+  if (!tabs_ || !LocalPage(*tabs_, item))
+    RemoveRecent(item);
+}
+
+bool BrowserWorkspaceAdapter::IsShowingItem(uint64_t item) const {
+  if (!ready() || !item)
+    return false;
+  const auto sidebar = Sidebar();
+  return sidebar.ok && sidebar.selected_item_id == item;
+}
+
+uint64_t BrowserWorkspaceAdapter::LatestRecentLiveItem(
+    const foundation::SidebarResult& sidebar,
+    const std::vector<uint64_t>& exclude) const {
+  if (!tabs_)
+    return 0;
+  std::vector<uint64_t> candidates;
+  for (const auto* section :
+       {&sidebar.favorites, &sidebar.pins, &sidebar.temporary}) {
+    for (const auto& row : *section) {
+      if (std::ranges::contains(exclude, row.id))
+        continue;
+      if (LocalPage(*tabs_, row.id))
+        candidates.push_back(row.id);
+    }
+  }
+  if (candidates.empty())
+    return 0;
+  return foundation::latest_recent_tab(
+      *recent_,
+      rust::Slice<const uint64_t>(candidates.data(), candidates.size()));
+}
+
+void BrowserWorkspaceAdapter::SelectRecentLiveItem(uint64_t closed_item) {
+  if (!ready())
+    return;
+  const auto sidebar = Sidebar();
+  if (!sidebar.ok)
+    return;
+  if (closed_item == 0) {
+    if (sidebar.selected_item_id != 0)
+      return;
+    if (const uint64_t next = LatestRecentLiveItem(sidebar))
+      Remember(service_->SelectItem(window_id_, next));
+    return;
+  }
+  if (sidebar.selected_item_id != closed_item ||
+      (tabs_ && LocalPage(*tabs_, closed_item))) {
+    return;
+  }
+  if (const uint64_t next = LatestRecentLiveItem(sidebar, {closed_item}))
+    Remember(service_->SelectItem(window_id_, next));
+}
+
 foundation::MutationResult BrowserWorkspaceAdapter::CycleRecentTab(
     int step,
     bool watch_release) {
@@ -3604,14 +3697,20 @@ void BrowserWorkspaceAdapter::OnTabStripModelChanged(
     }
   }
   // Observers hear of a removal before its contents is destroyed.
-  if (change.type() == TabStripModelChange::kRemoved && tabs_ &&
-      (tabs_->closing_all() || browser_->IsDeleteScheduled())) {
+  bool deleting_tab = false;
+  if (change.type() == TabStripModelChange::kRemoved) {
+    const bool closing_window =
+        tabs_ && (tabs_->closing_all() || browser_->IsDeleteScheduled());
     for (const auto& removed : change.GetRemove()->contents) {
-      auto* binding = removed.contents ? Binding::Get(*removed.contents)
-                                       : nullptr;
-      if (binding && removed.tab_detach_reason ==
-                         tabs::TabInterface::DetachReason::kDelete) {
-        binding->SkipArchive();
+      auto* binding =
+          removed.contents ? Binding::Get(*removed.contents) : nullptr;
+      if (binding && binding->item())
+        RemoveRecent(binding->item());
+      if (removed.tab_detach_reason ==
+          tabs::TabInterface::DetachReason::kDelete) {
+        deleting_tab = true;
+        if (binding && closing_window)
+          binding->SkipArchive();
       }
     }
   }
@@ -3645,6 +3744,7 @@ void BrowserWorkspaceAdapter::OnTabStripModelChanged(
       reveal_active_ = true;
     }
   }
+  base::AutoReset<bool> closing(&closing_in_progress_, deleting_tab);
   for (const auto& adapter : ForProfile(*profile_).adapters)
     adapter->OnServiceChanged();
 }

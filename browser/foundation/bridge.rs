@@ -1398,11 +1398,16 @@ mod ffi {
         // Safe default file name for exporting one Space as HTML.
         fn space_export_file_name(space_name: &str) -> String;
 
-        // Arc's Ctrl+Tab over one window's most recently shown items (BC-008).
+        // Arc's Ctrl+Tab over one window's most recently shown items (BC-008)
+        // and MRU selection when a tab closes.
         type RecentTabs;
         fn new_recent_tabs() -> Box<RecentTabs>;
         // The window showed `item`. Ends a cycle in progress.
         fn touch_recent_tab(recent: &mut RecentTabs, item: u64);
+        // Forgets `item` when its page closes in this window.
+        fn remove_recent_tab(recent: &mut RecentTabs, item: u64);
+        // The newest id in `recent` that also appears in `candidates`, or 0.
+        fn latest_recent_tab(recent: &RecentTabs, candidates: &[u64]) -> u64;
         // Steps `step` places through the five most recent of `shown`, newest
         // first, and returns the target, or 0 when there is none. Ids missing
         // from `shown` stay in the list for when their Space is shown again.
@@ -1426,10 +1431,6 @@ mod ffi {
         fn retain_row_selection(order: &[u64], selected: &[u64], anchor: u64) -> RowSelection;
         // The rows a command from `row`'s menu applies to.
         fn row_selection_menu_targets(selected: &[u64], row: u64) -> Vec<u64>;
-        // The Today tab to show before `closing` all close, when `shown` is
-        // one of them, or 0 for the empty Space canvas. See
-        // workspace::selection::row_after_closing.
-        fn row_after_closing(today: &[u64], shown: u64, closing: &[u64]) -> u64;
 
         // The one closed Peek a window can bring back with Cmd+Shift+T
         // (BC-005). See workspace::peek::PeekReopen.
@@ -1815,6 +1816,17 @@ pub fn touch_recent_tab(recent: &mut RecentTabs, item: u64) {
     recent.0.touch(item);
 }
 
+pub fn remove_recent_tab(recent: &mut RecentTabs, item: u64) {
+    recent.0.remove(item);
+}
+
+pub fn latest_recent_tab(recent: &RecentTabs, candidates: &[u64]) -> u64 {
+    recent
+        .0
+        .latest_matching(|id| candidates.contains(&id))
+        .unwrap_or(0)
+}
+
 pub fn cycle_recent_tab(recent: &mut RecentTabs, shown: &[u64], step: i32) -> u64 {
     recent
         .0
@@ -1860,10 +1872,6 @@ pub fn retain_row_selection(order: &[u64], selected: &[u64], anchor: u64) -> ffi
 
 pub fn row_selection_menu_targets(selected: &[u64], row: u64) -> Vec<u64> {
     workspace::selection::Selection::from_parts(selected, None).menu_targets(row)
-}
-
-pub fn row_after_closing(today: &[u64], shown: u64, closing: &[u64]) -> u64 {
-    workspace::selection::row_after_closing(today, shown, closing).unwrap_or(0)
 }
 
 fn arc_import_failure(error: &str) -> ffi::ArcImportPreview {
@@ -3018,6 +3026,9 @@ pub fn move_items_to_folder(
     item_ids: &[u64],
     page_urls: Vec<String>,
 ) -> ffi::MutationResult {
+    if folder_id == 0 {
+        return outcome(workspace.0.remove_items_from_folders(item_ids).map(|()| 0));
+    }
     let Some(items) = item_pages(item_ids, &page_urls) else {
         return reject("Each item needs one page URL entry");
     };

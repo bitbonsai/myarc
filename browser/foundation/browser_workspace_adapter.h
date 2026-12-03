@@ -171,11 +171,17 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   // True once after the window's first pass showed the empty Space canvas,
   // with no restored selection.
   bool TakeLaunchedBlank() { return std::exchange(launched_blank_, false); }
-  // Before `items` close together, shows the nearest Today tab that stays
-  // open when the row on screen is one of them, so the pages' close order
-  // can't change what shows next.
+  // Before `items` close together, shows the newest live tab in this Space's
+  // MRU history that stays open when the row on screen is one of them, so the
+  // pages' close order can't change what shows next.
   foundation::MutationResult ShowRowAfterClosing(
       const std::vector<uint64_t>& items);
+  // Removes `item` from this window's MRU history when its page is gone here.
+  void RemoveRecentIfNoLocalPage(uint64_t item);
+  bool IsShowingItem(uint64_t item) const;
+  // Selects the newest live tab in this Space's MRU history after a close,
+  // leaving selection empty when none exists.
+  void SelectRecentLiveItem(uint64_t closed_item = 0);
   foundation::MutationResult CreateSpace(std::string_view name);
   foundation::MutationResult CreateSpace(
       std::string_view name,
@@ -421,6 +427,9 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   void OnSplitTabChanged(const SplitTabChange& change) override;
   // Records that this window showed `item`, unless a Ctrl+Tab cycle is on.
   void TouchRecent(uint64_t item);
+  void RemoveRecent(uint64_t item);
+  uint64_t LatestRecentLiveItem(const foundation::SidebarResult& sidebar,
+                                const std::vector<uint64_t>& exclude = {}) const;
 
   const raw_ptr<BrowserWindowInterface> browser_;
   const raw_ptr<Profile> profile_;
@@ -473,9 +482,10 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   size_t pending_icons_ = 0;
   bool icons_found_ = false;
   base::CancelableTaskTracker icon_tracker_;
-  // Rows newest first, for Ctrl+Tab. Not persisted.
+  // Rows newest first, for Ctrl+Tab and MRU-on-close. Not persisted.
   rust::Box<foundation::RecentTabs> recent_ = foundation::new_recent_tabs();
   bool cycling_ = false;
+  bool closing_in_progress_ = false;
   // While cycling, checks whether Ctrl is still down.
   base::RepeatingTimer ctrl_release_timer_;
   SEQUENCE_CHECKER(sequence_checker_);
