@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-03: Linux in-app update toast
+
+- Linux had no way to learn a newer build exists, so `browser/foundation/update_check_linux.cc` fetches `https://myarc.dev/download/release.json` once per run, 15 seconds after the first regular window starts, off the launch path and through `SimpleURLLoader` with its own traffic annotation. `offered` needs the listing's `linux` section; the toast says "myArc <version> is available" with a Download button that opens `/download/#linux` in a new tab and a close X, or nothing at all.
+- The build carries its label through the new `myarc_version` GN arg (`MYARC_VERSION`, the same `VERSION` string `tools/package_release.sh` stamps), so a dev build with no label never checks. `IsNewerVersion` lives in the header with no Chromium dependencies; macOS keeps Sparkle, and `update_check` is defined only when `!is_mac`.
+- Verified: `tools/check_update_toast.py` (14 version cases compiled and run with g++, source and GN invariants) plus a `-fsyntax-only` compile of the new file and the `browser_workspace_adapter.cc` call site with the real `out/MyarcLinux` flags. The live toast, the fetch and the Download tab need a built browser.
+
 ## 2026-12-03: Verify the Linux port on macOS and export Chromium patches
 
 - The incremental arm64 release build linked `myArc.app` with `linux-port` at `ddc2b35` and Chromium at `82522243d0`. The app was not launched.

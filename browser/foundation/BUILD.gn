@@ -557,6 +557,10 @@ source_set("browser_workspace_adapter") {
     "//ui/gfx/codec",
     "//ui/views",
   ]
+  # Linux's update toast; macOS has Sparkle instead.
+  if (!is_mac) {
+    deps += [ ":update_check" ]
+  }
 }
 
 # Chrome's navigation throttle list depends on this, not on the window code
@@ -1067,6 +1071,37 @@ source_set("toast") {
     "//ui/gfx/geometry",
     "//ui/views",
   ]
+}
+
+# Linux's in-app update check: reads the published release listing and offers a
+# newer build in a toast. macOS keeps Sparkle, in updater_mac.mm.
+if (!is_mac) {
+  source_set("update_check") {
+    sources = [
+      "update_check_linux.cc",
+      "update_check_linux.h",
+    ]
+
+    # The release label this build carries; see release.gni.
+    defines = [ "MYARC_VERSION=\"$myarc_version\"" ]
+    deps = [
+      ":test_buildflags",
+      ":toast",
+      "//base",
+      "//chrome/browser/lifetime",
+      "//chrome/browser/profiles:profile",
+      "//chrome/browser/ui/browser_window",
+      "//chrome/browser/ui/navigator",
+      "//content/public/browser",
+      "//net",
+      "//net/traffic_annotation",
+      "//services/network/public/cpp",
+      "//services/network/public/mojom",
+      "//ui/base",
+      "//ui/views",
+      "//url",
+    ]
+  }
 }
 
 source_set("split_pane_header") {

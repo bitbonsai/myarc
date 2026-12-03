@@ -26,6 +26,7 @@
 #include "base/strings/string_split.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/timer/timer.h"
+#include "build/build_config.h"
 #include "chrome/browser/favicon/favicon_service_factory.h"
 #include "chrome/browser/history/history_service_factory.h"
 #include "chrome/browser/lifetime/browser_shutdown.h"
@@ -70,6 +71,9 @@
 #include "myarc/control_tabs.h"
 #include "myarc/site_icon_fetcher.h"
 #include "myarc/test_buildflags.h"
+#if !BUILDFLAG(IS_MAC)
+#include "myarc/update_check_linux.h"
+#endif
 #include "myarc/welcome_mark.h"
 #include "myarc/workspace_lifecycle.h"
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
@@ -642,6 +646,11 @@ BrowserWorkspaceAdapter::BrowserWorkspaceAdapter(
   OnServiceChanged();
   if (!browser_shutdown::IsTryingToQuit())
     MaybeStartControlHost();
+#if !BUILDFLAG(IS_MAC)
+  // Once per run, well after launch: Linux has no Sparkle.
+  if (!browser_shutdown::IsTryingToQuit())
+    MaybeCheckForUpdate(*browser_);
+#endif
 }
 
 BrowserWorkspaceAdapter::~BrowserWorkspaceAdapter() {
