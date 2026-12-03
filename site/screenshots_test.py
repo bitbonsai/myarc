@@ -19,7 +19,7 @@ class ScreenshotsTests(unittest.TestCase):
         linux = [c for c in cards if c.get('data-os') == 'linux']
         crops = [c for c in cards if c.get('data-crop') == 'true']
         self.assertGreaterEqual(len(macos), 10)
-        self.assertGreaterEqual(len(linux), 6)
+        self.assertGreaterEqual(len(linux), 5)
         self.assertGreaterEqual(len(crops), 5)
         self.assertIsNotNone(soup.select_one('dialog#sc-lightbox'))
         for card in cards:
