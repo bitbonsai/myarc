@@ -37,7 +37,7 @@ GROUPS = [
                 'crop': False,
                 'title': 'Dark mode with Liquid Glass',
                 'caption': 'Dusk indigo-to-plum gradient behind a translucent sidebar and rounded page card on macOS.',
-                'src': ('root', 'product-window-dark.webp'),
+                'src': ('macos', 'macos-dark.png'),
             },
             {
                 'id': 'linux-dark',
@@ -53,7 +53,7 @@ GROUPS = [
                 'crop': False,
                 'title': 'Light mode workspace',
                 'caption': 'Pinned folders, Favorites, and Spaces in light appearance on macOS.',
-                'src': ('root', 'product-window-light.webp'),
+                'src': ('macos', 'macos-light.png'),
             },
             {
                 'id': 'linux-light',
@@ -69,7 +69,7 @@ GROUPS = [
                 'crop': False,
                 'title': 'Distinct Space themes',
                 'caption': 'Each Space keeps its own tint and opacity so switching contexts is instant and unmistakable.',
-                'src': ('blog', 'one-window-two-profiles/two-themes'),
+                'src': ('macos', 'macos-two-themes.png'),
             },
             {
                 'id': 'macos-theme-picker',
@@ -77,7 +77,7 @@ GROUPS = [
                 'crop': True,
                 'title': 'Space theme picker',
                 'caption': 'Pick any color and tint strength per Space with live sidebar preview.',
-                'src': ('blog', 'one-window-two-profiles/theme-picker'),
+                'src': ('macos', 'macos-theme-picker-crop.png'),
             },
         ],
     ),
@@ -100,7 +100,7 @@ GROUPS = [
                 'crop': True,
                 'title': 'Switching Profiles in one window',
                 'caption': 'Assign any Space to a Profile without juggling separate browser windows.',
-                'src': ('blog', 'one-window-two-profiles/profile-menu'),
+                'src': ('macos', 'macos-profiles-crop.png'),
             },
             {
                 'id': 'linux-space-menu',
@@ -111,12 +111,12 @@ GROUPS = [
                 'src': ('linux', 'linux-space-menu-crop.png'),
             },
             {
-                'id': 'macos-emoji-picker',
+                'id': 'macos-icon-picker',
                 'os': 'macos',
                 'crop': True,
                 'title': 'Space icons & emoji',
-                'caption': 'Choose from 45 filled icons or search Unicode 15.1 emoji for every Space.',
-                'src': ('blog', 'one-window-two-profiles/emoji-picker'),
+                'caption': 'Icons first — choose from 45 filled icons or search Unicode 15.1 emoji for every Space.',
+                'src': ('macos', 'macos-icon-picker-crop.png'),
             },
             {
                 'id': 'macos-library-spaces',
@@ -124,7 +124,7 @@ GROUPS = [
                 'crop': False,
                 'title': 'Library & Space cards',
                 'caption': 'Jump between Spaces, inspect archived tabs, and browse downloads from the Library.',
-                'src': ('blog', 'closer-to-arc/library-space-cards'),
+                'src': ('macos', 'macos-library-spaces.png'),
             },
         ],
     ),
@@ -139,7 +139,7 @@ GROUPS = [
                 'crop': False,
                 'title': 'Command Bar',
                 'caption': 'Press ⌘L or ⌘T to jump to open tabs, search, switch Spaces, or trigger browser actions.',
-                'src': ('blog', 'glass-and-extensions/palette'),
+                'src': ('macos', 'macos-command-bar.png'),
             },
             {
                 'id': 'linux-command-bar',
@@ -155,7 +155,7 @@ GROUPS = [
                 'crop': False,
                 'title': 'Peek cards',
                 'caption': 'Links from pinned tabs and Favorites open in a card over the current page — keep, split, or dismiss.',
-                'src': ('blog', 'keeping-arcs-ideas-going/peek-card'),
+                'src': ('macos', 'macos-peek.png'),
             },
             {
                 'id': 'macos-split-view',
@@ -163,7 +163,7 @@ GROUPS = [
                 'crop': False,
                 'title': 'Split View',
                 'caption': 'Place two tabs side by side or stacked in one pane, with keyboard shortcuts to swap or close.',
-                'src': ('blog', 'beta/split-view-top-bottom'),
+                'src': ('macos', 'macos-split-view.png'),
             },
             {
                 'id': 'macos-little-arc',
@@ -171,7 +171,7 @@ GROUPS = [
                 'crop': False,
                 'title': 'Little Arc',
                 'caption': 'Links from Slack, mail, or terminals open in a lightweight window you can promote to any Space.',
-                'src': ('blog', 'keeping-arcs-ideas-going/little-arc'),
+                'src': ('macos', 'macos-little-arc.png'),
             },
         ],
     ),
@@ -186,7 +186,7 @@ GROUPS = [
                 'crop': False,
                 'title': 'Boosts editor',
                 'caption': 'Restyle any site with custom colors, fonts, CSS, and an element zapper saved locally.',
-                'src': ('blog', 'boosts/myarc-boost-editor'),
+                'src': ('macos', 'macos-boosts.png'),
             },
             {
                 'id': 'macos-rss',
@@ -194,7 +194,7 @@ GROUPS = [
                 'crop': False,
                 'title': 'Built-in RSS reader',
                 'caption': 'Subscribe to feeds directly in the sidebar and read clean articles without a third-party service.',
-                'src': ('blog', 'agents-and-rss/myarc-rss-reader'),
+                'src': ('macos', 'macos-rss.png'),
             },
             {
                 'id': 'macos-agent-space',
@@ -202,7 +202,7 @@ GROUPS = [
                 'crop': False,
                 'title': 'Opt-in Agent Space',
                 'caption': 'AI is off by default; when enabled, agents work inside a dedicated Space via CLI or MCP.',
-                'src': ('blog', 'agents-use-myarc/agent-session'),
+                'src': ('macos', 'macos-agent-space.png'),
             },
             {
                 'id': 'macos-arc-import',
@@ -210,38 +210,7 @@ GROUPS = [
                 'crop': True,
                 'title': 'Import from Arc preview',
                 'caption': 'Preview Profiles, Spaces, folders, and pinned tabs before importing — zero duplicates on re-import.',
-                'src': ('blog', 'agents-use-myarc/arc-import-preview'),
-            },
-        ],
-    ),
-    (
-        'linux-distros',
-        'Linux Distros',
-        'Verified in clean KVM virtual machines with Chromium user-namespace sandboxing intact.',
-        [
-            {
-                'id': 'linux-ubuntu',
-                'os': 'linux',
-                'crop': False,
-                'title': 'Ubuntu 24.04 LTS (.deb)',
-                'caption': 'Installs via apt with bundled AppArmor user-namespace profile and uBlock Origin Lite.',
-                'src': ('linux', 'linux-ubuntu2404.png'),
-            },
-            {
-                'id': 'linux-debian',
-                'os': 'linux',
-                'crop': False,
-                'title': 'Debian 12 (.deb)',
-                'caption': 'Runs cleanly on Bookworm with stock glibc and real ALSA audio.',
-                'src': ('linux', 'linux-debian12.png'),
-            },
-            {
-                'id': 'linux-fedora',
-                'os': 'linux',
-                'crop': False,
-                'title': 'Fedora 44 (.tar.xz)',
-                'caption': 'Sandboxed GUI verified with SELinux Enforcing and zero AVC denials.',
-                'src': ('linux', 'linux-fedora44.png'),
+                'src': ('macos', 'macos-arc-import-crop.png'),
             },
         ],
     ),
@@ -267,10 +236,10 @@ def _emit_media(root, media_dir, shot):
     Returns (relative_href, width, height).
     """
     kind, ref = shot['src']
-    if kind == 'linux':
-        src_path = Path(root) / 'screenshots-src' / 'linux' / ref
+    if kind in ('linux', 'macos'):
+        src_path = Path(root) / 'screenshots-src' / kind / ref
         if not src_path.is_file():
-            raise ValueError(f'screenshots: missing Linux source {src_path}')
+            raise ValueError(f'screenshots: missing {kind} source {src_path}')
         with Image.open(src_path) as image:
             image = image.convert('RGBA')
             if image.width > 1400:
@@ -347,7 +316,7 @@ CSS = '''
     }
     .sc-frame { display: flex; align-items: center; justify-content: center; aspect-ratio: 16 / 10; padding: .75rem; background: color-mix(in srgb, currentColor 4%, transparent); text-decoration: none; overflow: hidden }
     .sc-card[data-crop="true"] .sc-frame { padding: 1.125rem; background: radial-gradient(circle at 50% 40%, color-mix(in srgb, rgb(var(--link-rgb)) 9%, transparent), color-mix(in srgb, currentColor 5%, transparent)) }
-    .sc-frame img { width: 100%; height: 100%; object-fit: contain; border-radius: .625rem; box-shadow: 0 .625rem 1.75rem -.75rem rgb(0 0 0 / .35) }
+    .sc-frame img { width: auto; height: auto; max-width: 100%; max-height: 100%; border-radius: .625rem; box-shadow: 0 .625rem 1.75rem -.75rem rgb(0 0 0 / .35) }
     .sc-meta { padding: 1.125rem 1.25rem 1.25rem }
     .sc-meta-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem }
     .sc-meta h3 { font-size: 1.125rem; font-weight: 600; letter-spacing: -.015em; line-height: 1.3 }
