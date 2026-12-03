@@ -12,6 +12,10 @@
   "linux": {
     "tarball_url": "https://github.com/bitbonsai/myarc/releases/download/v2026.12.02-linux.1/myArc-2026.12.02-linux-x86_64.tar.xz",
     "sha256": "58d6b77c99f772de9ddae5f82362f34501ea04623a6d537722b9f342c4f87ba4",
+    "arch_pkg_url": "https://github.com/bitbonsai/myarc/releases/download/v2026.12.02-linux.1/myarc-bin-2026.12.02-1-x86_64.pkg.tar.zst",
+    "arch_pkg_sha256": "6e63e96e0e5ca8ee9dc3b59c28027d4064159b59e7432ac656817d288c7d3b8b",
+    "deb_url": "https://github.com/bitbonsai/myarc/releases/download/v2026.12.02-linux.1/myArc-2026.12.02-linux-amd64.deb",
+    "deb_sha256": "5000ea9ad7909990c827cc548d523fb0f87284142adeb8adeda1283ba81528b8",
     "aur_published": false
   }
 }
