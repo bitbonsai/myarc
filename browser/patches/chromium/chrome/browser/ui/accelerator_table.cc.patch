@@ -1,0 +1,73 @@
+diff --git a/chrome/browser/ui/accelerator_table.cc b/chrome/browser/ui/accelerator_table.cc
+index f074c958b05748030fc9e16436e53ffa8f622cc6..d4b7250317eb814a11fa5e7ba6e6587548f1e192 100644
+--- a/chrome/browser/ui/accelerator_table.cc
++++ b/chrome/browser/ui/accelerator_table.cc
+@@ -9,6 +9,7 @@
+ #include <algorithm>
+ #include <vector>
+ 
++#include "base/command_line.h"
+ #include "base/containers/span.h"
+ #include "base/feature_list.h"
+ #include "base/no_destructor.h"
+@@ -17,6 +18,9 @@
+ #include "build/build_config.h"
+ #include "chrome/app/chrome_command_ids.h"
+ #include "chrome/browser/ui/actions/command_id_to_action_id.h"
++#if BUILDFLAG(IS_LINUX)
++#include "myarc/command_ids.h"
++#endif
+ #include "printing/buildflags/buildflags.h"
+ #include "ui/base/accelerators/accelerator.h"
+ #include "ui/base/ui_base_features.h"
+@@ -414,6 +418,50 @@ std::vector<AcceleratorMapping> GetAcceleratorList() {
+       accelerators->insert(accelerators->end(), table.begin(), table.end());
+     }
+ 
++#if BUILDFLAG(IS_LINUX)
++    const auto* command_line = base::CommandLine::ForCurrentProcess();
++    if (command_line->HasSwitch("myarc-visual-parity")) {
++      // Replace by key, not command: keep alternate Chromium bindings and
++      // never register two commands for the same accelerator.
++      const auto bind = [&](ui::KeyboardCode key, int modifiers, int command) {
++        std::erase_if(*accelerators, [&](const AcceleratorMapping& mapping) {
++          return mapping.keycode == key && mapping.modifiers == modifiers;
++        });
++        accelerators->push_back({key, modifiers, command});
++      };
++      constexpr int kCtrl = ui::EF_CONTROL_DOWN;
++      constexpr int kCtrlAlt = kCtrl | ui::EF_ALT_DOWN;
++      constexpr int kAltShift = ui::EF_ALT_DOWN | ui::EF_SHIFT_DOWN;
++      bind(ui::VKEY_C, kCtrl | ui::EF_SHIFT_DOWN, IDC_COPY_URL);
++      bind(ui::VKEY_OEM_COMMA, kCtrl, IDC_OPTIONS);
++      bind(ui::VKEY_Q, kCtrl, IDC_EXIT);
++      if (command_line->HasSwitch("myarc-workspace-sidebar")) {
++        bind(ui::VKEY_D, kCtrl, IDC_MYARC_TOGGLE_PIN);
++        for (int i = 0; i < 9; ++i) {
++          const int command = i == 8 ? IDC_MYARC_SELECT_LAST_SPACE
++                                     : IDC_MYARC_SELECT_SPACE_0 + i;
++          bind(static_cast<ui::KeyboardCode>(ui::VKEY_1 + i), ui::EF_ALT_DOWN,
++               command);
++          bind(static_cast<ui::KeyboardCode>(ui::VKEY_NUMPAD1 + i),
++               ui::EF_ALT_DOWN, command);
++        }
++        bind(ui::VKEY_LEFT, kCtrlAlt, IDC_MYARC_SELECT_PREVIOUS_SPACE);
++        bind(ui::VKEY_RIGHT, kCtrlAlt, IDC_MYARC_SELECT_NEXT_SPACE);
++        bind(ui::VKEY_UP, kCtrlAlt, IDC_SELECT_PREVIOUS_TAB);
++        bind(ui::VKEY_DOWN, kCtrlAlt, IDC_SELECT_NEXT_TAB);
++        bind(ui::VKEY_OEM_PLUS, kAltShift, IDC_NEW_SPLIT_TAB);
++        bind(ui::VKEY_OEM_MINUS, kAltShift, IDC_MYARC_SEPARATE_SPLIT);
++        bind(ui::VKEY_1, kAltShift, IDC_MYARC_FOCUS_SPLIT_PANE_0);
++        bind(ui::VKEY_2, kAltShift, IDC_MYARC_FOCUS_SPLIT_PANE_1);
++        bind(ui::VKEY_N, kCtrlAlt, IDC_MYARC_NEW_LITTLE_ARC);
++        bind(ui::VKEY_O, kCtrlAlt, IDC_MYARC_LITTLE_ARC_PICK_SPACE);
++        bind(ui::VKEY_A, kCtrlAlt, IDC_MYARC_REPLAY_INTRO);
++        bind(ui::VKEY_P, kCtrl | ui::EF_SHIFT_DOWN,
++             IDC_MYARC_COMMAND_BAR_ACTIONS);
++      }
++    }
++#endif  // BUILDFLAG(IS_LINUX)
++
+     // See https://devblogs.microsoft.com/oldnewthing/20040329-00/?p=40003
+     // Doing this check here and not at the bottom since
+     // kUIDebugAcceleratorMap contains Ctrl+Alt keys but we don't enable those

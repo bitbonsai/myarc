@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/startup/infobar_utils.cc b/chrome/browser/ui/startup/infobar_utils.cc
-index e8f2df7fba871598e6313efb8cbf83ca8131b890..f6498b4e5458dcaf3c208205f81380b5a02cd59b 100644
+index e8f2df7fba871598e6313efb8cbf83ca8131b890..170da03b3162eca6b8d891d408a473b0afde05b9 100644
 --- a/chrome/browser/ui/startup/infobar_utils.cc
 +++ b/chrome/browser/ui/startup/infobar_utils.cc
 @@ -25,7 +25,6 @@
@@ -32,3 +32,20 @@ index e8f2df7fba871598e6313efb8cbf83ca8131b890..f6498b4e5458dcaf3c208205f81380b5
  
    if (ObsoleteSystem::IsObsoleteNowOrSoon()) {
      PrefService* local_state = g_browser_process->local_state();
+@@ -310,14 +298,8 @@ void AddInfoBarsIfNecessary(BrowserWindowInterface* browser,
+     return;
+   }
+ 
+-#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
+-  if (base::FeatureList::IsEnabled(features::kSessionRestoreInfobar)) {
+-    auto* session_restore_infobar_controller =
+-        session_restore_infobar::SessionRestoreInfobarController::From(browser);
+-    session_restore_infobar_controller->MaybeShowInfoBar(*profile,
+-                                                         is_post_crash_launch);
+-  }
+-#endif  // BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
++  // myArc: restoring the last session is how the browser works, not an opt-in
++  // Chromium offers, so the bar asking to turn it on or off never shows.
+ 
+   // The default browser prompt should only be shown after the first run.
+   if (is_first_run == chrome::startup::IsFirstRun::kNo) {

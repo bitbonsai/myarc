@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-03: Verify the Linux port on macOS and export Chromium patches
+
+- The incremental arm64 release build linked `myArc.app` with `linux-port` at `ddc2b35` and Chromium at `82522243d0`. The app was not launched.
+- Exported the 15 changed Chromium files and removed the separate WIP patch. All 193 canonical patches passed `--check` and together recreated the exact Chromium tree from the pinned base.
+- Rust workspace tests, Clippy, formatting and the docs check passed on macOS. The Linux binary build is separate on bb8.
+
 ## 2026-12-02: Feed panes refuse cookie banners of unknown consent managers
 
 - gamemaker.io's own banner (YoYo Games, `yoyocookieconsent_*`) offers only Accept and Manage, so the refuser, which knew seven consent managers by their element IDs, left it up. Its script now falls back on any banner it doesn't know: inside an element under 4,000 characters that mentions cookies or consent, it clicks a labelled Reject, Decline or "Only necessary"; failing that, it opens "Manage cookie preferences" (labels count, since some banners open from a hidden checkbox), turns optional toggles off and clicks Save.

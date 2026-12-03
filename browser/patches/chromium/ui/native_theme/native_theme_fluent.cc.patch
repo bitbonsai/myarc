@@ -1,0 +1,93 @@
+diff --git a/ui/native_theme/native_theme_fluent.cc b/ui/native_theme/native_theme_fluent.cc
+index b4ce2a9661fc9572c0412133789dc6c80518289e..cea9fd39cf30a56a29fcca3dbcbb9f390b9182e0 100644
+--- a/ui/native_theme/native_theme_fluent.cc
++++ b/ui/native_theme/native_theme_fluent.cc
+@@ -10,6 +10,7 @@
+ 
+ #include "base/containers/fixed_flat_map.h"
+ #include "base/numerics/safe_conversions.h"
++#include "build/build_config.h"
+ #include "cc/paint/paint_canvas.h"
+ #include "cc/paint/paint_flags.h"
+ #include "skia/ext/font_utils.h"
+@@ -60,7 +61,11 @@ constexpr auto kArrowCodePoints =
+ }  // namespace
+ 
+ int NativeThemeFluent::GetPaintedScrollbarTrackInset() const {
++#if BUILDFLAG(IS_LINUX)
++  return 3;
++#else
+   return 1;
++#endif
+ }
+ 
+ bool NativeThemeFluent::IsArrowIconAvailable(Part part) const {
+@@ -170,6 +175,14 @@ void NativeThemeFluent::PaintArrowButton(
+     bool dark_mode,
+     PreferredContrast contrast,
+     const ScrollbarArrowExtraParams& extra_params) const {
++#if BUILDFLAG(IS_LINUX)
++  // myArc: Linux overlay scrollbars use a macOS-style floating pill without
++  // Windows arrow buttons.
++  if (use_overlay_scrollbar() && !forced_colors &&
++      contrast != PreferredContrast::kMore) {
++    return;
++  }
++#endif
+   const auto paint_button = [this, canvas, part](const gfx::RectF& paint_rect,
+                                                  cc::PaintFlags paint_flags) {
+     if (!use_overlay_scrollbar()) {
+@@ -277,6 +290,39 @@ void NativeThemeFluent::PaintScrollbarThumb(
+     // to rounding/AA.
+     canvas->drawRect(sk_rect, flags);
+   } else {
++#if BUILDFLAG(IS_LINUX)
++    // myArc: draw a macOS-style translucent frosted-gray pill with a subtle
++    // dark rim so it reads clearly on both dark pages (even without
++    // color-scheme: dark) and light pages.
++    if (use_overlay_scrollbar()) {
++      SkRect pill_rect = sk_rect;
++      // Add ~1.5 px extra breathing room from the viewport edge like macOS.
++      if (part == kScrollbarVerticalThumb && pill_rect.width() > 6.0f) {
++        pill_rect.fRight -= 1.5f;
++      } else if (part == kScrollbarHorizontalThumb && pill_rect.height() > 6.0f) {
++        pill_rect.fBottom -= 1.5f;
++      }
++      const SkColor fill_color =
++          state == kNormal ? SkColorSetARGB(0x8C, 0x9E, 0xA4, 0xB4)
++                           : SkColorSetARGB(0xBF, 0xB8, 0xBE, 0xCE);
++      const SkColor rim_color = SkColorSetA(SK_ColorBLACK, 0x38);
++      flags.setColor(fill_color);
++      const SkRRect pill = SkRRect::MakeRectXY(pill_rect, kScrollbarPartsRadius,
++                                               kScrollbarPartsRadius);
++      canvas->drawRRect(pill, flags);
++      cc::PaintFlags rim_flags;
++      rim_flags.setAntiAlias(true);
++      rim_flags.setStyle(cc::PaintFlags::kStroke_Style);
++      rim_flags.setStrokeWidth(1.0f);
++      rim_flags.setColor(rim_color);
++      SkRect rim_rect = pill_rect;
++      rim_rect.inset(0.5f, 0.5f);
++      canvas->drawRRect(SkRRect::MakeRectXY(rim_rect, kScrollbarPartsRadius,
++                                            kScrollbarPartsRadius),
++                        rim_flags);
++      return;
++    }
++#endif
+     canvas->drawRRect(SkRRect::MakeRectXY(sk_rect, kScrollbarPartsRadius,
+                                           kScrollbarPartsRadius),
+                       flags);
+@@ -292,6 +338,13 @@ void NativeThemeFluent::PaintScrollbarTrack(
+     const gfx::Rect& rect,
+     bool forced_colors,
+     PreferredContrast contrast) const {
++#if BUILDFLAG(IS_LINUX)
++  // myArc: keep Linux overlay scrollbar track transparent like macOS.
++  if (use_overlay_scrollbar() && !forced_colors &&
++      contrast != PreferredContrast::kMore) {
++    return;
++  }
++#endif
+   gfx::Rect track_fill_rect = rect;
+   // See comments in `PaintArrowButton()` re: the condition here.
+   if (forced_colors || contrast == PreferredContrast::kMore) {
