@@ -634,7 +634,7 @@ void SplitPaneHeader::ShowSplitMenu() {
       kToggleLayout,
       stacked ? u"Convert to Horizontal Split View"
               : u"Convert to Vertical Split View",
-      icon(stacked ? kPeekSplitIcon : kSplitRowsIcon));
+      icon(stacked ? kSplitColumnsIcon : kSplitRowsIcon));
   split_menu_open_ = true;
   SchedulePaint();
   // CONTEXT_MENU gets the native, translucent macOS menu, as in Arc. macOS
