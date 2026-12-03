@@ -31,7 +31,11 @@ class Page(HTMLParser):
         assert tag not in ('iframe', 'base'), f'Unexpected {tag}'
         for key in ('src', 'srcset', 'poster'):
             if key in attrs:
-                assert attrs[key].startswith('data:'), f'External resource: {tag} {key}'
+                if tag == 'source' and key == 'src' and attrs[key].startswith('/') and not attrs[key].startswith('//'):
+                    target = ROOT / urlsplit(attrs[key]).path.lstrip('/')
+                    assert target.is_file(), f'Missing local media: {attrs[key]}'
+                else:
+                    assert attrs[key].startswith('data:'), f'External resource: {tag} {key}'
                 self.assets += 1
         if tag == 'link' and attrs.get('rel') == 'alternate':
             assert attrs.get('type') in ('text/markdown', 'text/plain'), 'Unexpected alternate representation'

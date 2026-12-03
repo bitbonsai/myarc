@@ -155,53 +155,19 @@
     .principles { display: grid; grid-template-columns: 1fr 1fr; gap: 3rem 4rem }
     .principles p { margin-top: .75rem; color: var(--quiet); max-width: 30rem }
 
-    /* Where it stands. A peek at the top of the window that fades out at the bottom. Hover or keyboard focus
-       on the button slides it up and moves the fade down; a click opens it full size.
-       The peek bleeds into the gutter so the window shadow fits before it clips at the padding edge.
-       The screenshot carries its own window edge; the elliptical radius follows its rounded corners. */
-    @property --fade { syntax: '<percentage>'; inherits: false; initial-value: 86% }
-    .peek {
-      --bleed: 3rem;
-      --fade: 86%;
+    /* See it in action. 60-second promo video in a crisp framed 16:9 stage. */
+    .stands-video { margin-top: 2rem }
+    .promo-video {
       display: block;
-      margin: 1.5rem calc(-1 * var(--bleed)) 0;
-      padding: 1.5rem var(--bleed) 0;
-      overflow: clip;
-      cursor: zoom-in;
-      -webkit-mask: linear-gradient(#000 calc(var(--fade) - 30%), transparent var(--fade)) no-repeat;
-      mask: linear-gradient(#000 calc(var(--fade) - 30%), transparent var(--fade)) no-repeat;
-      transition: --fade .3s ease-out;
-    }
-    .peek-crop { position: relative; aspect-ratio: 2880 / 1200 }
-    .shot {
-      position: absolute;
-      top: 0;
-      left: 0;
       width: 100%;
-      border-radius: 1.2% / 1.9%;
-      box-shadow: 0 0 0 .0625rem rgb(16 28 43 / .1), 0 1rem 2.5rem rgb(16 28 43 / .26), 0 .25rem .75rem rgb(16 28 43 / .14);
-      transition: translate .3s ease-out;
+      aspect-ratio: 16 / 9;
+      border-radius: 1.25rem;
+      background: #0b1420;
+      box-shadow: 0 0 0 .0625rem rgb(16 28 43 / .1), 0 1.25rem 3rem rgb(16 28 43 / .24), 0 .25rem .75rem rgb(16 28 43 / .14);
     }
-    .peek-actions { margin-top: 1.25rem }
-    .peek-dark { display: none }
     @media (prefers-color-scheme: dark) {
-      .shot { box-shadow: 0 0 0 .0625rem rgb(255 255 255 / .16), 0 1rem 2.5rem .25rem rgb(0 0 0 / .8), 0 .25rem .75rem rgb(0 0 0 / .6) }
-      .peek-light { display: none }
-      .peek-dark { display: inline-flex }
+      .promo-video { box-shadow: 0 0 0 .0625rem rgb(255 255 255 / .16), 0 1.25rem 3rem .25rem rgb(0 0 0 / .75), 0 .25rem .75rem rgb(0 0 0 / .55) }
     }
-    @media (prefers-reduced-motion: no-preference) {
-      @media (hover: hover) and (pointer: fine) {
-        .peek:hover { --fade: 100% }
-        .peek:hover .shot { translate: 0 -.75rem }
-      }
-      .stands-shot:has(.peek-button:focus-visible) .peek { --fade: 100% }
-      .stands-shot:has(.peek-button:focus-visible) .shot { translate: 0 -.75rem }
-      /* Scroll-driven entrance where supported; elsewhere the peek is simply in place. */
-      @supports (animation-timeline: view()) {
-        .peek-crop { animation: peek-rise linear both; animation-timeline: view(); animation-range: entry 0% cover 30% }
-      }
-    }
-    @keyframes peek-rise { from { opacity: .35; transform: translateY(3rem) } }
     .stands { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2.5rem 3rem; margin-top: 3.5rem }
     .stands p { margin-top: .75rem; color: var(--quiet) }
     .stands-links { display: flex; flex-wrap: wrap; gap: 1rem 2.5rem; margin-top: 2.5rem }
@@ -267,10 +233,7 @@
       .ethos + p { font-size: 1.125rem }
       .principles, .docs, .stands { grid-template-columns: 1fr; gap: 2.25rem }
       .stands { margin-top: 2.5rem }
-      /* Phones zoom into the sidebar and the post title; the right and bottom edges fade out. */
-      .peek { --bleed: 1.5rem; margin-top: .75rem; -webkit-mask: linear-gradient(#000 52%, transparent 96%), linear-gradient(to right, #000 82%, transparent); -webkit-mask-composite: source-in; mask: linear-gradient(#000 52%, transparent 96%) intersect, linear-gradient(to right, #000 82%, transparent) }
-      .peek-crop { aspect-ratio: 4 / 3 }
-      .shot { width: 190%; max-width: none }
+      .promo-video { border-radius: .875rem }
       .end { flex-direction: column; align-items: flex-start; gap: 1.5rem; padding: 3rem 0 2.5rem }
       .end-copy { text-align: left }
     }
@@ -564,10 +527,12 @@
       </section>
 
       <section class="block" id="building" aria-labelledby="building-title">
-        <h2 id="building-title">Where it stands</h2>
-        <div class="stands-shot">
-          <div class="peek"><div class="peek-crop"><picture><source media="(prefers-color-scheme: dark)" srcset="@@PRODUCT_SHOT_DARK@@"><img class="shot" src="@@PRODUCT_SHOT_LIGHT@@" alt="A myArc window showing mauriciowolff.com. The sidebar holds the address field, three Favorites, the Everyday Space with an open Projects folder holding pinned tabs, a closed Reading folder, a New Tab row, an open tab and a Split View row, with the mauriciowolff.com pin selected." width="2368" height="1480" decoding="async"></picture></div></div>
-          <p class="peek-actions"><a class="button ghost peek-button peek-light" href="/product-window-light.webp">See it full size</a><a class="button ghost peek-button peek-dark" href="/product-window-dark.webp">See it full size</a></p>
+        <h2 id="building-title">See it in action</h2>
+        <div class="stands-video">
+          <video class="promo-video" controls playsinline preload="metadata" poster="@@PROMO_POSTER@@" width="1920" height="1080" aria-label="myArc 60-second product film">
+            <source src="/myarc-promo.mp4" type="video/mp4">
+            <p>Your browser cannot play this video. <a href="/myarc-promo.mp4">Download the MP4</a> or browse the <a href="/screenshots/">screenshots</a>.</p>
+          </video>
         </div>
         <ul class="grid stands">
           <li>
@@ -580,7 +545,7 @@
           </li>
           <li>
             <h3>Later</h3>
-            <p>Linux beta builds are available for testing. Windows builds, plus optional AI with a local model, your own API key, or a hosted option.</p>
+            <p>Windows builds, plus optional AI with a local model, your own API key, or a hosted option.</p>
           </li>
         </ul>
         <p class="stands-links"><!--latest-release--><a class="alpha-link" href="https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md">Full alpha checklist &rarr;</a></p>
@@ -701,10 +666,6 @@
     </div>
     <div class="works-actions"><a href="https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md">Full checklist on GitHub →</a></div>
   </dialog>
-  <dialog id="shot-view" class="works shot-view" aria-label="myArc window, full size">
-    <form method="dialog"><button class="works-close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form>
-    <img alt="A myArc window showing mauriciowolff.com. The sidebar holds the address field, three Favorites, the Everyday Space with an open Projects folder holding pinned tabs, a closed Reading folder, a New Tab row, an open tab and a Split View row, with the mauriciowolff.com pin selected." width="2368" height="1480">
-  </dialog>
   <script>
     // One pattern for every glass dialog. Without script the triggers stay ordinary links.
     (() => {
@@ -772,10 +733,6 @@
       wire(document.querySelector('#changelog'), $('.changelog-link'))
       wire(document.querySelector('#what-works'), $('.works-link'))
       wire(document.querySelector('#alpha-checklist'), $('.alpha-link'))
-      const shot = document.querySelector('.peek .shot')
-      wire(document.querySelector('#shot-view'), $('.peek, .peek-button'), dialog => {
-        dialog.querySelector('img').src = shot.currentSrc || shot.src
-      })
     })()
   </script>
 </body>
