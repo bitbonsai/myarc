@@ -1,4 +1,5 @@
 """Build the dedicated /screenshots/ gallery page showcasing macOS and Linux features."""
+from concurrent.futures import ThreadPoolExecutor
 from html import escape
 from pathlib import Path
 import hashlib
@@ -230,7 +231,30 @@ def _resolve_blog_webp(root, spec):
     return matches[0]
 
 
-def _emit_media(root, media_dir, shot):
+def _encode_cached_webp(cache_dir, src_path, quality, max_width=1400):
+    """Encode src_path to <=max_width WebP, reusing a content-addressed cache."""
+    raw = src_path.read_bytes()
+    key = hashlib.sha256(f'{quality}:{max_width}:'.encode() + raw).hexdigest()[:20]
+    cached_webp = cache_dir / f'{key}.webp'
+    cached_meta = cache_dir / f'{key}.json'
+    if cached_webp.is_file() and cached_meta.is_file():
+        meta = json.loads(cached_meta.read_text())
+        return cached_webp.read_bytes(), meta['w'], meta['h']
+    with Image.open(src_path) as image:
+        image = image.convert('RGBA')
+        if image.width > max_width:
+            new_h = round(image.height * max_width / image.width)
+            image = image.resize((max_width, new_h), Image.Resampling.LANCZOS)
+        w, h = image.size
+        tmp = cache_dir / f'.{key}.tmp.webp'
+        image.save(tmp, format='WEBP', quality=quality, method=6)
+    data = tmp.read_bytes()
+    tmp.replace(cached_webp)
+    cached_meta.write_text(json.dumps({'w': w, 'h': h}))
+    return data, w, h
+
+
+def _emit_media(root, media_dir, cache_dir, shot):
     """Copy or convert one screenshot into screenshots/media/ as <=1400px WebP.
 
     Returns (relative_href, width, height).
@@ -240,16 +264,7 @@ def _emit_media(root, media_dir, shot):
         src_path = Path(root) / 'screenshots-src' / kind / ref
         if not src_path.is_file():
             raise ValueError(f'screenshots: missing {kind} source {src_path}')
-        with Image.open(src_path) as image:
-            image = image.convert('RGBA')
-            if image.width > 1400:
-                new_h = round(image.height * 1400 / image.width)
-                image = image.resize((1400, new_h), Image.Resampling.LANCZOS)
-            w, h = image.size
-            out_tmp = media_dir / f'.{shot["id"]}.tmp.webp'
-            image.save(out_tmp, format='WEBP', quality=86, method=6)
-        data = out_tmp.read_bytes()
-        out_tmp.unlink()
+        data, w, h = _encode_cached_webp(cache_dir, src_path, quality=86)
         digest = hashlib.sha256(data).hexdigest()[:12]
         name = f'{shot["id"]}.{digest}.webp'
         (media_dir / name).write_bytes(data)
@@ -259,16 +274,7 @@ def _emit_media(root, media_dir, shot):
         src_path = Path(root) / ref
         if not src_path.is_file():
             raise ValueError(f'screenshots: missing root image {src_path}')
-        with Image.open(src_path) as image:
-            image = image.convert('RGBA')
-            if image.width > 1400:
-                new_h = round(image.height * 1400 / image.width)
-                image = image.resize((1400, new_h), Image.Resampling.LANCZOS)
-            w, h = image.size
-            out_tmp = media_dir / f'.{shot["id"]}.tmp.webp'
-            image.save(out_tmp, format='WEBP', quality=84, method=6)
-        data = out_tmp.read_bytes()
-        out_tmp.unlink()
+        data, w, h = _encode_cached_webp(cache_dir, src_path, quality=84)
         digest = hashlib.sha256(data).hexdigest()[:12]
         name = f'{shot["id"]}.{digest}.webp'
         (media_dir / name).write_bytes(data)
@@ -423,9 +429,18 @@ def build_screenshots(root, template, embed):
     root = Path(root)
     folder = root / 'screenshots'
     media_dir = folder / 'media'
+    cache_dir = root / '.cache' / 'screenshots'
     if folder.exists():
         shutil.rmtree(folder)
     media_dir.mkdir(parents=True)
+    cache_dir.mkdir(parents=True, exist_ok=True)
+
+    all_shots = [shot for _, _, _, shots in GROUPS for shot in shots]
+    with ThreadPoolExecutor() as pool:
+        media_map = dict(zip(
+            (shot['id'] for shot in all_shots),
+            pool.map(lambda s: _emit_media(root, media_dir, cache_dir, s), all_shots),
+        ))
 
     counts = {'all': 0, 'macos': 0, 'linux': 0}
     sections_html = []
@@ -435,7 +450,7 @@ def build_screenshots(root, template, embed):
         cards_html = []
         md_lines += [f'## {group_title}', '', subtitle, '']
         for shot in shots:
-            href, w, h = _emit_media(root, media_dir, shot)
+            href, w, h = media_map[shot['id']]
             counts['all'] += 1
             counts[shot['os']] += 1
             os_label = 'macOS' if shot['os'] == 'macos' else 'Linux'

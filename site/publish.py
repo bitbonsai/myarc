@@ -1,5 +1,7 @@
 """Build and publish only website artifacts, preserving unrelated repository work."""
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import argparse
 import base64
 import hashlib
 import json
@@ -38,10 +40,14 @@ def blob_sha(data):
     return hashlib.sha1(b'blob ' + str(len(data)).encode() + b'\0' + data).hexdigest()
 
 
-def main():
-    subprocess.run([sys.executable, str(ROOT / 'build.py')], check=True)
-    subprocess.run([sys.executable, str(ROOT / 'check.py')], check=True)
-    subprocess.run([sys.executable, str(ROOT / 'check_seo.py')], check=True)
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--skip-build', action='store_true', help='Skip build.py, check.py and check_seo.py when already built')
+    args = parser.parse_args(argv)
+    if not args.skip_build:
+        subprocess.run([sys.executable, str(ROOT / 'build.py')], check=True)
+        subprocess.run([sys.executable, str(ROOT / 'check.py')], check=True)
+        subprocess.run([sys.executable, str(ROOT / 'check_seo.py')], check=True)
     files = artifacts(ROOT)
     token = subprocess.check_output(['env', '-u', 'GH_TOKEN', '-u', 'GITHUB_TOKEN', 'gh', 'auth', 'token', '--hostname', 'github.com', '--user', 'bitbonsai'], text=True).strip()
 
@@ -62,36 +68,48 @@ def main():
                 message = error.reason
             raise RuntimeError(f'{method} {path}: HTTP {error.code}: {message}') from None
 
-    if api('user')['login'] != 'bitbonsai':
-        raise ValueError('Publication requires the bitbonsai GitHub identity')
-    repo = api('repos/' + REPO)
-    if repo['visibility'] != 'public' or not repo['permissions'].get('push'):
-        raise ValueError('Expected the public myArc repository with push access')
-    pages = api(f'repos/{REPO}/pages')
-    if pages.get('cname') != 'myarc.dev' or not pages.get('https_enforced') or pages.get('source') != {'branch': BRANCH, 'path': '/'}:
-        raise ValueError('Pages domain, HTTPS or source changed; review before publishing')
-    parent = api(f'repos/{REPO}/git/ref/heads/{BRANCH}')['object']['sha']
-    base = api(f'repos/{REPO}/git/commits/{parent}')['tree']['sha']
-    previous = api(f'repos/{REPO}/git/trees/{base}?recursive=1')
-    if previous.get('truncated'):
-        raise ValueError('Remote artifact tree is truncated; publication stopped')
-    known = {entry['path']: entry['sha'] for entry in previous['tree'] if entry['type'] == 'blob'}
-    entries = []
-    owned = {folder: [] for folder in OWNED}
-    for name, data in sorted(files.items()):
-        sha = blob_sha(data)
-        if known.get(name) != sha:
-            sha = api(f'repos/{REPO}/git/blobs', 'POST', {'content': base64.b64encode(data).decode('ascii'), 'encoding': 'base64'})['sha']
-        entry = {'path': name, 'mode': '100644', 'type': 'blob', 'sha': sha}
-        folder, _, rest = name.partition('/')
-        if folder in owned and rest:
-            owned[folder].append(dict(entry, path=rest))
-        else:
-            entries.append(entry)
-    # Replace the owned subtrees so unpublished posts, removed docs and removed screenshots disappear.
-    for folder, tree in owned.items():
-        sha = api(f'repos/{REPO}/git/trees', 'POST', {'tree': tree})['sha']
-        entries.append({'path': folder, 'mode': '040000', 'type': 'tree', 'sha': sha})
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        user_f = pool.submit(api, 'user')
+        repo_f = pool.submit(api, 'repos/' + REPO)
+        pages_f = pool.submit(api, f'repos/{REPO}/pages')
+        ref_f = pool.submit(api, f'repos/{REPO}/git/ref/heads/{BRANCH}')
+        if user_f.result()['login'] != 'bitbonsai':
+            raise ValueError('Publication requires the bitbonsai GitHub identity')
+        repo = repo_f.result()
+        if repo['visibility'] != 'public' or not repo['permissions'].get('push'):
+            raise ValueError('Expected the public myArc repository with push access')
+        pages = pages_f.result()
+        if pages.get('cname') != 'myarc.dev' or not pages.get('https_enforced') or pages.get('source') != {'branch': BRANCH, 'path': '/'}:
+            raise ValueError('Pages domain, HTTPS or source changed; review before publishing')
+        parent = ref_f.result()['object']['sha']
+        base = api(f'repos/{REPO}/git/commits/{parent}')['tree']['sha']
+        previous = api(f'repos/{REPO}/git/trees/{base}?recursive=1')
+        if previous.get('truncated'):
+            raise ValueError('Remote artifact tree is truncated; publication stopped')
+        known = {entry['path']: entry['sha'] for entry in previous['tree'] if entry['type'] == 'blob'}
+        shas = {name: blob_sha(data) for name, data in files.items()}
+        changed = [(name, files[name]) for name in sorted(files) if known.get(name) != shas[name]]
+        if changed:
+            def upload_blob(item):
+                name, data = item
+                return name, api(f'repos/{REPO}/git/blobs', 'POST', {'content': base64.b64encode(data).decode('ascii'), 'encoding': 'base64'})['sha']
+            for name, uploaded_sha in pool.map(upload_blob, changed):
+                shas[name] = uploaded_sha
+        entries = []
+        owned = {folder: [] for folder in OWNED}
+        for name in sorted(files):
+            entry = {'path': name, 'mode': '100644', 'type': 'blob', 'sha': shas[name]}
+            folder, _, rest = name.partition('/')
+            if folder in owned and rest:
+                owned[folder].append(dict(entry, path=rest))
+            else:
+                entries.append(entry)
+        # Replace the owned subtrees so unpublished posts, removed docs and removed screenshots disappear.
+        def post_tree(item):
+            folder, tree_entries = item
+            return folder, api(f'repos/{REPO}/git/trees', 'POST', {'tree': tree_entries})['sha']
+        for folder, sha in pool.map(post_tree, owned.items()):
+            entries.append({'path': folder, 'mode': '040000', 'type': 'tree', 'sha': sha})
     tree = api(f'repos/{REPO}/git/trees', 'POST', {'base_tree': base, 'tree': entries})['sha']
     if tree == base:
         print('Website artifacts already match the deployment branch')

@@ -211,7 +211,23 @@ def video(folder, source):
     return name, data, poster.as_posix(), poster_data
 
 
+CACHE_DIR = Path(__file__).resolve().parent / '.cache' / 'blog'
+
+
 def webp_images(name, data):
+    path = Path(name)
+    key = hashlib.sha256(data).hexdigest()[:20]
+    cache_meta = CACHE_DIR / f'img-{key}.json'
+    cache_full = CACHE_DIR / f'img-{key}.webp'
+    cache_960 = CACHE_DIR / f'img-{key}.960.webp'
+    if cache_meta.is_file() and cache_full.is_file():
+        meta = json.loads(cache_meta.read_text())
+        encoded = cache_full.read_bytes()
+        out_name = (path.parent / (path.stem + '.' + meta['digest'] + '.webp')).as_posix()
+        files = {out_name: encoded}
+        if meta['has_960'] and cache_960.is_file():
+            files[str(Path(out_name).with_suffix('.960.webp'))] = cache_960.read_bytes()
+        return out_name, files, meta['width'], meta['height']
     files = {}
     with Image.open(io.BytesIO(data)) as original:
         image = original.convert('RGBA')
@@ -220,15 +236,22 @@ def webp_images(name, data):
         output = io.BytesIO()
         image.save(output, format='WEBP', quality=90, method=6, icc_profile=original.info.get('icc_profile', b''))
         encoded = output.getvalue()
-        path = Path(name)
-        name = (path.parent / (path.stem + '.' + hashlib.sha256(encoded).hexdigest()[:12] + '.webp')).as_posix()
-        files[name] = encoded
+        digest = hashlib.sha256(encoded).hexdigest()[:12]
+        out_name = (path.parent / (path.stem + '.' + digest + '.webp')).as_posix()
+        files[out_name] = encoded
+        encoded_960 = None
         if width > 960:
             image.thumbnail((960, 2400), Image.Resampling.LANCZOS)
             output = io.BytesIO()
             image.save(output, format='WEBP', quality=90, method=6, icc_profile=original.info.get('icc_profile', b''))
-            files[str(Path(name).with_suffix('.960.webp'))] = output.getvalue()
-    return name, files, width, height
+            encoded_960 = output.getvalue()
+            files[str(Path(out_name).with_suffix('.960.webp'))] = encoded_960
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    cache_full.write_bytes(encoded)
+    if encoded_960 is not None:
+        cache_960.write_bytes(encoded_960)
+    cache_meta.write_text(json.dumps({'digest': digest, 'width': width, 'height': height, 'has_960': encoded_960 is not None}))
+    return out_name, files, width, height
 
 
 def load_post(path):
@@ -505,22 +528,40 @@ def build_blog(root, template, embed, extra_urls=()):
         if post.thumbnail or post.images:
             thumbnails = output / '_thumbnails'
             thumbnails.mkdir(exist_ok=True)
-            with Image.open(io.BytesIO(post.thumbnail or next(iter(post.images.values())))) as source:
-                frames = [frame.convert('RGBA') for frame in ImageSequence.Iterator(source)] if getattr(source, 'is_animated', False) else [source.convert('RGBA')]
-                for frame in frames:
-                    frame.thumbnail((384, 240), Image.Resampling.LANCZOS)
+            raw_thumb = post.thumbnail or next(iter(post.images.values()))
+            tkey = hashlib.sha256(raw_thumb).hexdigest()[:20]
+            tmeta_path = CACHE_DIR / f'thumb-{tkey}.json'
+            if tmeta_path.is_file():
+                tmeta = json.loads(tmeta_path.read_text())
                 names = []
-                for images in [frames[:1]] + ([frames] if len(frames) > 1 else []):
-                    buffer = io.BytesIO()
-                    images[0].save(buffer, format='WEBP', quality=85, method=6, save_all=len(images) > 1, append_images=images[1:], duration=source.info.get('duration', 50), loop=0)
-                    data = buffer.getvalue()
-                    names.append(post.slug + '.' + hashlib.sha256(data).hexdigest()[:12] + '.webp')
-                    (thumbnails / names[-1]).write_bytes(data)
-                image = images[0]
-                img = f'<img src="_thumbnails/{names[-1]}" alt="" width="{image.width}" height="{image.height}" loading="lazy">'
-                if len(names) > 1:
-                    img = f'<picture><source media="(prefers-reduced-motion: reduce)" srcset="_thumbnails/{names[0]}">{img}</picture>'
-                thumb = f'<a class="post-thumb" href="{post.slug}/" aria-hidden="true" tabindex="-1">{img}</a>'
+                for idx, digest in enumerate(tmeta['digests']):
+                    fname = f'{post.slug}.{digest}.webp'
+                    (thumbnails / fname).write_bytes((CACHE_DIR / f'thumb-{tkey}.{idx}.webp').read_bytes())
+                    names.append(fname)
+                tw, th = tmeta['w'], tmeta['h']
+            else:
+                with Image.open(io.BytesIO(raw_thumb)) as source:
+                    frames = [frame.convert('RGBA') for frame in ImageSequence.Iterator(source)] if getattr(source, 'is_animated', False) else [source.convert('RGBA')]
+                    for frame in frames:
+                        frame.thumbnail((384, 240), Image.Resampling.LANCZOS)
+                    names = []
+                    digests = []
+                    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+                    for idx, images in enumerate([frames[:1]] + ([frames] if len(frames) > 1 else [])):
+                        buffer = io.BytesIO()
+                        images[0].save(buffer, format='WEBP', quality=85, method=6, save_all=len(images) > 1, append_images=images[1:], duration=source.info.get('duration', 50), loop=0)
+                        data = buffer.getvalue()
+                        digest = hashlib.sha256(data).hexdigest()[:12]
+                        digests.append(digest)
+                        (CACHE_DIR / f'thumb-{tkey}.{idx}.webp').write_bytes(data)
+                        names.append(post.slug + '.' + digest + '.webp')
+                        (thumbnails / names[-1]).write_bytes(data)
+                    tw, th = images[0].width, images[0].height
+                    tmeta_path.write_text(json.dumps({'digests': digests, 'w': tw, 'h': th}))
+            img = f'<img src="_thumbnails/{names[-1]}" alt="" width="{tw}" height="{th}" loading="lazy">'
+            if len(names) > 1:
+                img = f'<picture><source media="(prefers-reduced-motion: reduce)" srcset="_thumbnails/{names[0]}">{img}</picture>'
+            thumb = f'<a class="post-thumb" href="{post.slug}/" aria-hidden="true" tabindex="-1">{img}</a>'
         listing += f'<article class="post-preview">{thumb}<div class="post-preview-copy"><h2><a href="{post.slug}/">{escape(post.title)}</a></h2><time class="post-date" datetime="{post.published.isoformat()}">{post.published.strftime("%B %d, %Y")}</time><p class="post-summary">{escape(post.summary)}</p></div></article>'
     if not listing:
         listing = '<p class="quiet">Progress notes will appear here once published.</p>'

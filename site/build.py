@@ -22,6 +22,18 @@ from welcome import build_welcome
 ROOT = Path(__file__).resolve().parent
 BRAND = ROOT.parent / 'design' / 'brand'
 ASSETS = BRAND / 'assets'
+CACHE = ROOT / '.cache' / 'build'
+
+
+def cached_bytes(tag, source_bytes, builder):
+    key = hashlib.sha256(tag.encode() + b'\0' + source_bytes).hexdigest()[:20]
+    path = CACHE / f'{key}.bin'
+    if path.is_file():
+        return path.read_bytes()
+    data = builder()
+    CACHE.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    return data
 
 
 def uri(mime, data):
@@ -29,44 +41,62 @@ def uri(mime, data):
 
 
 def logo(name, size=64, shadow=None):
-    with Image.open(ASSETS / name) as image:
-        image = image.convert('RGBA')
-        image.thumbnail((size, size), Image.Resampling.LANCZOS)
-        if shadow:
-            image = bake_shadow(image, **shadow)
-        output = io.BytesIO()
-        image.save(output, format='WEBP', quality=90, method=6)
-        return uri('image/webp', output.getvalue())
+    src = ASSETS / name
+    tag = f'logo:{name}:{size}:{json.dumps(shadow, sort_keys=True)}'
+    def _build():
+        with Image.open(src) as image:
+            image = image.convert('RGBA')
+            image.thumbnail((size, size), Image.Resampling.LANCZOS)
+            if shadow:
+                image = bake_shadow(image, **shadow)
+            output = io.BytesIO()
+            image.save(output, format='WEBP', quality=90, method=6)
+            return output.getvalue()
+    return uri('image/webp', cached_bytes(tag, src.read_bytes(), _build))
 
 
 def screenshot(name, width, published):
-    with Image.open(ROOT / 'assets' / name) as image:
-        image = image.convert('RGBA')
-        image.thumbnail((width, width), Image.Resampling.LANCZOS)
-        output = io.BytesIO()
-        image.save(output, format='WEBP', quality=80, method=6)
+    src = ROOT / 'assets' / name
+    def _build():
+        with Image.open(src) as image:
+            image = image.convert('RGBA')
+            image.thumbnail((width, width), Image.Resampling.LANCZOS)
+            output = io.BytesIO()
+            image.save(output, format='WEBP', quality=80, method=6)
+            return output.getvalue()
+    data = cached_bytes(f'shot:{name}:{width}', src.read_bytes(), _build)
     # The same bytes ship beside the page, so the no-JS full-size link costs no second encode.
-    (ROOT / published).write_bytes(output.getvalue())
-    return uri('image/webp', output.getvalue())
+    (ROOT / published).write_bytes(data)
+    return uri('image/webp', data)
 
 
-with Image.open(ASSETS / 'grain.png') as grain:
-    grain = grain.convert('RGBA')
-    grain.putalpha(grain.getchannel('A').point(lambda value: value // 2))
-    grain_bytes = io.BytesIO()
-    grain.save(grain_bytes, format='WEBP', lossless=True, method=6)
+def _build_grain():
+    with Image.open(ASSETS / 'grain.png') as grain:
+        grain = grain.convert('RGBA')
+        grain.putalpha(grain.getchannel('A').point(lambda value: value // 2))
+        out = io.BytesIO()
+        grain.save(out, format='WEBP', lossless=True, method=6)
+        return out.getvalue()
 
 
-font = TTFont(ASSETS / 'Outfit.ttf', recalcTimestamp=False)
-font.flavor = 'woff2'
-font_bytes = io.BytesIO()
-font.save(font_bytes)
+grain_raw = cached_bytes('grain', (ASSETS / 'grain.png').read_bytes(), _build_grain)
+
+
+def _build_font():
+    font = TTFont(ASSETS / 'Outfit.ttf', recalcTimestamp=False)
+    font.flavor = 'woff2'
+    out = io.BytesIO()
+    font.save(out)
+    return out.getvalue()
+
+
+font_raw = cached_bytes('outfit-woff2', (ASSETS / 'Outfit.ttf').read_bytes(), _build_font)
 heart = (ASSETS / 'heart.svg').read_text()
 heart = heart.replace('<svg\n', '<svg class="heart" role="img" aria-label="love" focusable="false"\n', 1)
 assets = {
     # The hero ribbon (image fallback, WebGL canvas, script), shared by the homepage and /welcome/. First, so its own tokens resolve below.
     '@@RIBBON@@': (ROOT / 'ribbon.html').read_text().strip(),
-    '@@OUTFIT_FONT@@': uri('font/woff2', font_bytes.getvalue()),
+    '@@OUTFIT_FONT@@': uri('font/woff2', font_raw),
     '@@WORDMARK_INK@@': uri('image/svg+xml', (ASSETS / 'wordmark-ink.svg').read_bytes()),
     '@@WORDMARK_IVORY@@': uri('image/svg+xml', (ASSETS / 'wordmark-ivory.svg').read_bytes()),
     '@@LOGO_MATTE@@': logo('myarc-matte.png'),
@@ -79,7 +109,7 @@ assets = {
     '@@PRODUCT_SHOT_LIGHT@@': screenshot('product-window-light.png', 2368, 'product-window-light.webp'),
     '@@PRODUCT_SHOT_DARK@@': screenshot('product-window-dark.png', 2368, 'product-window-dark.webp'),
     '@@PROMO_POSTER@@': uri('image/webp', (ROOT / 'myarc-promo-poster.webp').read_bytes()),
-    '@@GRAIN@@': uri('image/webp', grain_bytes.getvalue()),
+    '@@GRAIN@@': uri('image/webp', grain_raw),
     '@@FAVICON@@': uri('image/png', (BRAND / 'exports' / 'mark-matte-128.png').read_bytes()),
     '@@HEART@@': heart,
 }
@@ -112,8 +142,14 @@ def embed(template, prefix=None):
     return template
 
 
-with Image.open(ROOT / 'og-image.png') as image:
-    image.save(ROOT / 'og-image.webp', format='WEBP', quality=90, method=6)
+def _build_og():
+    with Image.open(ROOT / 'og-image.png') as image:
+        out = io.BytesIO()
+        image.save(out, format='WEBP', quality=90, method=6)
+        return out.getvalue()
+
+
+(ROOT / 'og-image.webp').write_bytes(cached_bytes('og-image', (ROOT / 'og-image.png').read_bytes(), _build_og))
 
 try:
     release = read_release(ROOT)
