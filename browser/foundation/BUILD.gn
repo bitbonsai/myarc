@@ -199,6 +199,7 @@ source_set("feed_popover") {
     "//ui/base",
   ]
   deps = [
+    ":controls",
     ":feed_viewer",
     ":feeds_service",
     ":icons",
@@ -391,6 +392,24 @@ source_set("site_control_center") {
     "//ui/gfx/geometry",
     "//ui/menus",
     "//url",
+  ]
+}
+
+source_set("controls") {
+  sources = [
+    "control_views.cc",
+    "control_views.h",
+    "controls.h",
+  ]
+  public_deps = [
+    "//skia",
+    "//ui/views",
+  ]
+  deps = [
+    "//cc/paint",
+    "//ui/accessibility",
+    "//ui/base",
+    "//ui/gfx",
   ]
 }
 
@@ -775,6 +794,7 @@ source_set("onboarding") {
     "//ui/views",
   ]
   deps = [
+    ":controls",
     ":arc_import",
     ":browser_workspace_adapter",
     ":toast",
@@ -876,6 +896,7 @@ source_set("control_prompt") {
     "//ui/views",
   ]
   deps = [
+    ":controls",
     ":glass",
     "//cc/paint",
     "//skia",
@@ -962,6 +983,7 @@ source_set("sidebar_view") {
     "//ui/views",
   ]
   deps = [
+    ":controls",
     ":bridge",
     ":glass",
     ":local_page_marker",
@@ -1059,6 +1081,7 @@ source_set("toast") {
   ]
   public_deps = [ "//base" ]
   deps = [
+    ":controls",
     ":glass",
     ":icons",
     "//cc/paint",
@@ -1158,6 +1181,7 @@ source_set("settings_window") {
     "//base",
   ]
   deps = [
+    ":controls",
     ":control_prefs",
     ":little_arc_prefs",
     ":test_buildflags",
@@ -1217,6 +1241,7 @@ source_set("updater") {
     "updater_mac.mm",
   ]
   deps = [
+    ":controls",
     ":glass",
     ":release_buildflags",
     ":test_buildflags",
@@ -1288,6 +1313,7 @@ source_set("blocker_popup") {
     "blocker_switch.h",
   ]
   deps = [
+    ":controls",
     ":blocker",
     ":bridge",
     ":settings_window",

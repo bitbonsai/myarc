@@ -19,6 +19,7 @@
 #include "cc/paint/paint_flags.h"
 #include "cc/paint/paint_shader.h"
 #include "components/vector_icons/vector_icons.h"
+#include "myarc/control_views.h"
 #include "myarc/footer_button.h"
 #include "myarc/icons.h"
 #include "myarc/library_logic.h"
@@ -137,6 +138,7 @@ struct Colors {
   // A Space card's edit, move and "..." glyphs, and the first two on hover.
   SkColor card_control;
   SkColor card_control_hover;
+  bool dark;
 };
 
 // The Library accent on the create button: a softer periwinkle than Arc's #212AFB.
@@ -159,7 +161,8 @@ Colors GetColors(const ui::ColorProvider* provider) {
           .empty_icon = SkColorSetA(ink, 0x47),
           .empty_body = SkColorSetA(ink, 0x8C),
           .card_control = SkColorSetA(ink, 0x8C),
-          .card_control_hover = SkColorSetA(ink, 0xE6)};
+          .card_control_hover = SkColorSetA(ink, 0xE6),
+          .dark = dark};
 }
 
 struct SectionInfo {
@@ -1972,7 +1975,7 @@ void LibraryView::UpdateList(bool keep_scroll) {
       empty->AddChildView(std::move(clear));
     }
     if (section_ == Section::kBoosts && query_.empty()) {
-      auto create_boost = std::make_unique<views::MdTextButton>(
+      auto create_boost = controls::MakeButton(
           base::BindRepeating(
               [](LibraryView* view) {
                 view->PostAction(base::BindOnce(
@@ -1984,16 +1987,12 @@ void LibraryView::UpdateList(bool keep_scroll) {
                     base::Unretained(&view->delegate_.get()), view->close_));
               },
               base::Unretained(this)),
-          u"New Boost");
-      create_boost->SetStyle(ui::ButtonStyle::kProminent);
-      create_boost->SetBgColorOverrideDeprecated(kAccent);
-      create_boost->SetEnabledTextColors(SK_ColorWHITE);
+          u"New Boost", controls::Kind::kPrimary, controls::kRegular,
+          colors.dark);
       create_boost->SetImageModel(
           views::Button::STATE_NORMAL,
           ui::ImageModel::FromVectorIcon(kPlusIcon, SK_ColorWHITE, 14));
       create_boost->SetImageLabelSpacing(6);
-      create_boost->SetCornerRadius(8);
-      create_boost->SetCustomPadding(gfx::Insets::VH(8, 16));
       create_boost->SetProperty(views::kMarginsKey,
                                 gfx::Insets::TLBR(14, 0, 0, 0));
       create_boost->GetViewAccessibility().SetName(u"New Boost");

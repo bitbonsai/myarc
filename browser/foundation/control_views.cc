@@ -1,0 +1,210 @@
+#include "myarc/control_views.h"
+
+#include <utility>
+
+#include "cc/paint/paint_flags.h"
+#include "ui/accessibility/ax_enums.mojom.h"
+#include "ui/base/metadata/metadata_impl_macros.h"
+#include "ui/gfx/canvas.h"
+#include "ui/gfx/color_utils.h"
+#include "ui/gfx/font_list.h"
+#include "ui/gfx/geometry/rect_f.h"
+#include "ui/gfx/scoped_canvas.h"
+#include "ui/views/accessibility/view_accessibility.h"
+#include "ui/views/background.h"
+#include "ui/views/border.h"
+#include "ui/views/controls/button/label_button.h"
+#include "ui/views/controls/highlight_path_generator.h"
+#include "ui/views/controls/label.h"
+#include "ui/views/view_utils.h"
+
+namespace myarc::controls {
+namespace {
+
+SkColor Faded(SkColor color) {
+  return SkColorSetA(color, SkColorGetA(color) * kDisabledAlpha / 0xFF);
+}
+
+class ButtonBackground : public views::Background {
+ public:
+  ButtonBackground(Kind kind, ButtonSize size, bool dark)
+      : kind_(kind), size_(size), dark_(dark) {}
+
+  void Paint(gfx::Canvas* canvas, views::View* view) const override {
+    const views::Button* button = views::Button::AsButton(view);
+    const views::Button::ButtonState state =
+        button ? button->GetState() : views::Button::STATE_NORMAL;
+    const bool active = state == views::Button::STATE_HOVERED ||
+                        state == views::Button::STATE_PRESSED;
+    const SkColor ghost = dark_ ? kGhostTextDark : kGhostTextLight;
+    SkColor fill = SK_ColorTRANSPARENT;
+    SkColor ring = SK_ColorTRANSPARENT;
+    switch (kind_) {
+      case Kind::kPrimary:
+        fill = active ? kPrimaryHover : kPrimary;
+        break;
+      case Kind::kDanger:
+        fill = active ? color_utils::AlphaBlend(SK_ColorBLACK, kDanger, 0.12f)
+                      : kDanger;
+        break;
+      case Kind::kGhost:
+        fill = active ? SkColorSetA(ghost, kGhostHoverAlpha)
+                      : SK_ColorTRANSPARENT;
+        ring = active ? ghost : SkColorSetA(ghost, kGhostRingAlpha);
+        break;
+      case Kind::kQuiet:
+        fill = active ? SkColorSetA(ghost, kGhostHoverAlpha)
+                      : SK_ColorTRANSPARENT;
+        break;
+    }
+    if (!view->GetEnabled()) {
+      fill = Faded(fill);
+      ring = Faded(ring);
+    }
+
+    gfx::ScopedCanvas scoped(canvas);
+    const float scale = canvas->UndoDeviceScaleFactor();
+    gfx::RectF rect(view->GetLocalBounds());
+    rect.Scale(scale);
+    const float radius = size_.radius * scale;
+    cc::PaintFlags flags;
+    flags.setAntiAlias(true);
+    if (SkColorGetA(fill)) {
+      flags.setColor(fill);
+      canvas->DrawRoundRect(rect, radius, flags);
+    }
+    if (SkColorGetA(ring)) {
+      const float width = kGhostRingWidth * scale;
+      rect.Inset(width / 2);
+      flags.setStyle(cc::PaintFlags::kStroke_Style);
+      flags.setStrokeWidth(width);
+      flags.setColor(ring);
+      canvas->DrawRoundRect(rect, radius - width / 2, flags);
+    }
+  }
+
+ private:
+  const Kind kind_;
+  const ButtonSize size_;
+  const bool dark_;
+};
+
+}  // namespace
+
+SkColor TextColor(Kind kind, bool dark) {
+  switch (kind) {
+    case Kind::kPrimary:
+    case Kind::kDanger:
+      return SK_ColorWHITE;
+    case Kind::kGhost:
+      return dark ? kGhostTextDark : kGhostTextLight;
+    case Kind::kQuiet:
+      return dark ? kQuietTextDark : kQuietTextLight;
+  }
+}
+
+std::unique_ptr<views::Background> CreateButtonBackground(Kind kind,
+                                                          ButtonSize size,
+                                                          bool dark) {
+  return std::make_unique<ButtonBackground>(kind, size, dark);
+}
+
+void StyleButton(views::LabelButton& button,
+                 Kind kind,
+                 ButtonSize size,
+                 bool dark) {
+  const gfx::FontList base;
+  const gfx::FontList font =
+      base.Derive(size.font_size - base.GetFontSize(), gfx::Font::NORMAL,
+                  gfx::Font::Weight::SEMIBOLD);
+  for (views::View* child : button.children()) {
+    if (auto* label = views::AsViewClass<views::Label>(child)) {
+      label->SetFontList(font);
+      label->SetSubpixelRenderingEnabled(false);
+    }
+  }
+  const SkColor text = TextColor(kind, dark);
+  button.SetTextSubpixelRenderingEnabled(false);
+  button.SetEnabledTextColors(text);
+  button.SetTextColor(views::Button::STATE_DISABLED, Faded(text));
+  button.SetHorizontalAlignment(gfx::ALIGN_CENTER);
+  button.SetBackground(CreateButtonBackground(kind, size, dark));
+  button.SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, size.padding)));
+  button.SetMinSize(gfx::Size(0, size.height));
+  button.SetMaxSize(gfx::Size(0, size.height));
+  views::InstallRoundRectHighlightPathGenerator(&button, gfx::Insets(),
+                                                size.radius);
+}
+
+std::unique_ptr<views::LabelButton> MakeButton(
+    views::Button::PressedCallback callback,
+    const std::u16string& text,
+    Kind kind,
+    ButtonSize size,
+    bool dark) {
+  auto button =
+      std::make_unique<views::LabelButton>(std::move(callback), text);
+  StyleButton(*button, kind, size, dark);
+  return button;
+}
+
+Switch::Switch(PressedCallback callback,
+               const std::u16string& name,
+               bool dark)
+    : views::Button(std::move(callback)), dark_(dark) {
+  GetViewAccessibility().SetRole(ax::mojom::Role::kSwitch);
+  GetViewAccessibility().SetName(name);
+  views::InstallRoundRectHighlightPathGenerator(this, gfx::Insets(),
+                                                kSwitchHeight / 2);
+  SetOn(false);
+}
+
+Switch::~Switch() = default;
+
+void Switch::SetOn(bool on) {
+  on_ = on;
+  GetViewAccessibility().SetCheckedState(
+      on ? ax::mojom::CheckedState::kTrue : ax::mojom::CheckedState::kFalse);
+  SchedulePaint();
+}
+
+void Switch::SetDark(bool dark) {
+  dark_ = dark;
+  SchedulePaint();
+}
+
+gfx::Size Switch::CalculatePreferredSize(
+    const views::SizeBounds& available_size) const {
+  return gfx::Size(kSwitchWidth, kSwitchHeight);
+}
+
+void Switch::OnPaintBackground(gfx::Canvas* canvas) {
+  const gfx::RectF track(0, (height() - kSwitchHeight) / 2.f, kSwitchWidth,
+                         kSwitchHeight);
+  SkColor fill = on_ ? kSwitchOn : (dark_ ? kSwitchOffDark : kSwitchOffLight);
+  SkColor knob = (on_ || !dark_) ? SK_ColorWHITE : kSwitchKnobOff;
+  if (!GetEnabled()) {
+    fill = Faded(fill);
+    knob = Faded(knob);
+  }
+  cc::PaintFlags flags;
+  flags.setAntiAlias(true);
+  flags.setColor(fill);
+  canvas->DrawRoundRect(track, kSwitchHeight / 2.f, flags);
+
+  const float inset = (kSwitchHeight - kSwitchKnob) / 2.f;
+  const float r = kSwitchKnob / 2.f;
+  const gfx::PointF center(
+      on_ ? track.right() - inset - r : track.x() + inset + r,
+      track.CenterPoint().y());
+  flags.setColor(SkColorSetA(SK_ColorBLACK, GetEnabled() ? 0x26 : 0x0F));
+  canvas->DrawCircle(gfx::PointF(center.x(), center.y() + 0.5f), r + 0.5f,
+                     flags);
+  flags.setColor(knob);
+  canvas->DrawCircle(center, r, flags);
+}
+
+BEGIN_METADATA(Switch)
+END_METADATA
+
+}  // namespace myarc::controls

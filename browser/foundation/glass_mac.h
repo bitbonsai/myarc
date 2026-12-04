@@ -27,10 +27,8 @@ namespace myarc {
 namespace dialog {
 
 inline constexpr float kCornerRadius = 16.0f;
-inline constexpr float kButtonCornerRadius = 7.0f;
 inline constexpr int kPadding = 24;
 inline constexpr int kTitleTopPadding = 36;
-inline constexpr int kButtonHeight = 36;
 inline constexpr int kButtonMinWidth = 84;
 inline constexpr float kCloseDotSize = 12.0f;
 inline constexpr float kCloseDotInset = 12.0f;

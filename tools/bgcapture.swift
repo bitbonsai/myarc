@@ -13,6 +13,10 @@
 //   swift tools/bgcapture.swift windows <pid> list (one line per on-screen
 //     window of the PID, front to back: layer, alpha, size and origin in
 //     points, so a check can tell a hidden welcome window from a dim)
+//   swift tools/bgcapture.swift menu <pid> <item title> (presses the PID's menu
+//     bar item with that title through Accessibility, which works while the app
+//     stays in the background; the caller needs Accessibility permission)
+import ApplicationServices
 import CoreGraphics
 import CoreImage
 import CoreMedia
@@ -21,7 +25,7 @@ import ScreenCaptureKit
 
 let args = CommandLine.arguments
 guard args.count == 4 || args.count == 5, let pid = Int32(args[2]) else {
-  FileHandle.standardError.write("usage: bgcapture.swift key|shot|burst|screen|windows <pid> <arg> [title|seconds]\n".data(using: .utf8)!)
+  FileHandle.standardError.write("usage: bgcapture.swift key|shot|burst|screen|windows|menu <pid> <arg> [title|seconds]\n".data(using: .utf8)!)
   exit(64)
 }
 
@@ -185,7 +189,40 @@ func screenBurst(_ dir: String, seconds: Double) async throws {
   exit(0)
 }
 
+func children(_ element: AXUIElement) -> [AXUIElement] {
+  var value: CFTypeRef?
+  AXUIElementCopyAttributeValue(element, kAXChildrenAttribute as CFString, &value)
+  return value as? [AXUIElement] ?? []
+}
+
+func findMenuItem(_ element: AXUIElement, _ title: String, depth: Int = 0) -> AXUIElement? {
+  guard depth < 6 else { return nil }
+  for child in children(element) {
+    var value: CFTypeRef?
+    AXUIElementCopyAttributeValue(child, kAXTitleAttribute as CFString, &value)
+    if (value as? String) == title { return child }
+    if let found = findMenuItem(child, title, depth: depth + 1) { return found }
+  }
+  return nil
+}
+
+func pressMenu(_ title: String) {
+  guard AXIsProcessTrusted() else {
+    FileHandle.standardError.write("grant Accessibility to this terminal first\n".data(using: .utf8)!)
+    exit(67)
+  }
+  var bar: CFTypeRef?
+  AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid), kAXMenuBarAttribute as CFString, &bar)
+  guard let bar, let item = findMenuItem(bar as! AXUIElement, title) else {
+    FileHandle.standardError.write("no menu item \(title) for pid \(pid)\n".data(using: .utf8)!)
+    exit(68)
+  }
+  exit(AXUIElementPerformAction(item, kAXPressAction as CFString) == .success ? 0 : 69)
+}
+
 switch args[1] {
+case "menu":
+  pressMenu(args[3])
 case "key":
   postKey(args[3])
 case "shot":

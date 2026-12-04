@@ -17,6 +17,7 @@
 #include "base/timer/timer.h"
 #include "cc/paint/paint_flags.h"
 #include "components/vector_icons/vector_icons.h"
+#include "myarc/control_views.h"
 #include "myarc/glass_mac.h"
 #include "myarc/icons.h"
 #include "third_party/skia/include/core/SkColor.h"
@@ -65,25 +66,12 @@ constexpr size_t kMaxToasts = 3;
 constexpr gfx::Size kWellSize(30, 28);
 constexpr int kWellRadius = 7;
 constexpr int kIconSize = 15;
-constexpr int kButtonHeight = 28;
-constexpr int kButtonRadius = static_cast<int>(dialog::kButtonCornerRadius);
-constexpr int kButtonPad = 12;
 constexpr int kCloseSize = 24;
 
 constexpr SkColor kTitleColor = SkColorSetRGB(0xF5, 0xF5, 0xF7);
 constexpr SkColor kSubtitleColor = SkColorSetRGB(0xBA, 0xBA, 0xC2);
 constexpr SkColor kWellFill = SkColorSetA(SK_ColorWHITE, 0x1C);
 constexpr SkColor kWellStroke = SkColorSetA(SK_ColorWHITE, 0x1F);
-constexpr SkColor kPrimaryFill = SkColorSetRGB(0x0A, 0x84, 0xFF);
-constexpr SkColor kPrimaryHover = SkColorSetRGB(0x2E, 0x96, 0xFF);
-constexpr SkColor kPrimaryPressed = SkColorSetRGB(0x00, 0x68, 0xD6);
-constexpr SkColor kSecondaryGlassFill = SkColorSetA(SK_ColorWHITE, 0x17);
-constexpr SkColor kSecondaryGlassHover = SkColorSetA(SK_ColorWHITE, 0x26);
-constexpr SkColor kSecondaryGlassPressed = SkColorSetA(SK_ColorWHITE, 0x30);
-constexpr SkColor kSecondaryOpaqueFill = SkColorSetRGB(0x3A, 0x3A, 0x3D);
-constexpr SkColor kSecondaryOpaqueHover = SkColorSetRGB(0x48, 0x48, 0x4C);
-constexpr SkColor kSecondaryStroke = SkColorSetA(SK_ColorWHITE, 0x24);
-constexpr SkColor kSecondaryText = SkColorSetRGB(0xEC, 0xEC, 0xEF);
 constexpr SkColor kCloseIconColor = SkColorSetARGB(0xA6, 0xEB, 0xEB, 0xF5);
 
 constexpr base::TimeDelta kFadeIn = base::Milliseconds(150);
@@ -93,84 +81,6 @@ gfx::FontList Font(int size, gfx::Font::Weight weight) {
   const gfx::FontList base;
   return base.Derive(size - base.GetFontSize(), gfx::Font::NORMAL, weight);
 }
-
-class ToastActionButton : public views::LabelButton {
-  METADATA_HEADER(ToastActionButton, views::LabelButton)
-
- public:
-  ToastActionButton(PressedCallback callback,
-                    const std::u16string& text,
-                    bool primary)
-      : views::LabelButton(std::move(callback), text), primary_(primary) {
-    SetTextSubpixelRenderingEnabled(false);
-    for (views::View* child : children()) {
-      if (auto* label = views::AsViewClass<views::Label>(child)) {
-        label->SetFontList(Font(
-            13,
-            primary ? gfx::Font::Weight::SEMIBOLD : gfx::Font::Weight::MEDIUM));
-        label->SetSubpixelRenderingEnabled(false);
-      }
-    }
-    const SkColor ink = primary ? SK_ColorWHITE : kSecondaryText;
-    SetEnabledTextColors(ink);
-    SetTextColor(STATE_HOVERED, ink);
-    SetTextColor(STATE_PRESSED, ink);
-    SetHorizontalAlignment(gfx::ALIGN_CENTER);
-    SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, kButtonPad)));
-    const int width = GetPreferredSize().width();
-    SetPreferredSize(gfx::Size(width, kButtonHeight));
-    views::InstallRoundRectHighlightPathGenerator(this, gfx::Insets(),
-                                                  kButtonRadius);
-  }
-
-  void OnPaintBackground(gfx::Canvas* canvas) override {
-    const bool glass = !ShouldReduceTransparency();
-    const ButtonState state = GetState();
-    SkColor fill = kPrimaryFill;
-    if (primary_) {
-      if (state == STATE_PRESSED) {
-        fill = kPrimaryPressed;
-      } else if (state == STATE_HOVERED) {
-        fill = kPrimaryHover;
-      }
-    } else if (glass) {
-      if (state == STATE_PRESSED) {
-        fill = kSecondaryGlassPressed;
-      } else if (state == STATE_HOVERED) {
-        fill = kSecondaryGlassHover;
-      } else {
-        fill = kSecondaryGlassFill;
-      }
-    } else {
-      fill = (state == STATE_HOVERED || state == STATE_PRESSED)
-                 ? kSecondaryOpaqueHover
-                 : kSecondaryOpaqueFill;
-    }
-
-    const gfx::RectF bounds(GetLocalBounds());
-    cc::PaintFlags flags;
-    flags.setAntiAlias(true);
-    flags.setColor(fill);
-    canvas->DrawRoundRect(bounds, kButtonRadius, flags);
-
-    if (!primary_) {
-      gfx::RectF rim = bounds;
-      rim.Inset(0.5f);
-      cc::PaintFlags stroke;
-      stroke.setAntiAlias(true);
-      stroke.setStyle(cc::PaintFlags::kStroke_Style);
-      stroke.setStrokeWidth(1.0f);
-      stroke.setColor(kSecondaryStroke);
-      canvas->DrawRoundRect(rim, kButtonRadius - 0.5f, stroke);
-    }
-  }
-
- private:
-  bool primary_;
-};
-
-BEGIN_METADATA(ToastActionButton)
-END_METADATA
 
 class IconWell : public views::ImageView {
   METADATA_HEADER(IconWell, views::ImageView)
@@ -241,13 +151,15 @@ class ToastView : public views::BoxLayoutView {
     }
 
     if (!spec.secondary_label.empty()) {
-      AddChildView(std::make_unique<ToastActionButton>(
-          std::move(on_secondary), spec.secondary_label, /*primary=*/false));
+      AddChildView(controls::MakeButton(
+          std::move(on_secondary), spec.secondary_label, controls::Kind::kGhost,
+          controls::kRegular, /*dark=*/true));
     }
 
     if (!spec.primary_label.empty()) {
-      AddChildView(std::make_unique<ToastActionButton>(
-          std::move(on_primary), spec.primary_label, /*primary=*/true));
+      AddChildView(controls::MakeButton(
+          std::move(on_primary), spec.primary_label, controls::Kind::kPrimary,
+          controls::kRegular, /*dark=*/true));
     }
 
     if (spec.show_close) {
@@ -264,7 +176,7 @@ class ToastView : public views::BoxLayoutView {
       close_button->GetViewAccessibility().SetName(u"Dismiss");
       close_button->SetTooltipText(u"Dismiss");
       views::InstallRoundRectHighlightPathGenerator(
-          close_button, gfx::Insets(), kButtonRadius);
+          close_button, gfx::Insets(), controls::kRegular.radius);
     }
 
     SetPaintToLayer();

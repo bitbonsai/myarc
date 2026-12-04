@@ -15,6 +15,7 @@
 #include "base/task/sequenced_task_runner.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/time/time.h"
+#include "myarc/control_views.h"
 #include "myarc/glass_mac.h"
 #include "myarc/icons.h"
 #include "myarc/space_icon_picker.h"
@@ -94,18 +95,12 @@ constexpr SkColor kPickerDark = SkColorSetRGB(0x25, 0x24, 0x2E);
 constexpr SkColor kPickerDarkGlass = SkColorSetARGB(0xA1, 0x1E, 0x1D, 0x28);
 constexpr SkColor kPickerLightGlass = SkColorSetARGB(0xCE, 0xFA, 0xFA, 0xFD);
 
-// Arc's primary blue, sampled from its Create Space button; disabled, the
-// button fades into the sidebar.
-constexpr SkColor kPrimary = SkColorSetRGB(0x21, 0x2A, 0xFB);
-constexpr SkAlpha kPrimaryDisabledAlpha = 0x6B;
-
 struct Colors {
   SkColor ink;
   SkColor subtitle;
   SkColor muted;
   SkColor row;
   SkColor pill;
-  SkColor cancel;
   SkColor error;
   bool dark;
 };
@@ -122,8 +117,6 @@ Colors GetColors(const ui::ColorProvider* provider) {
           .row = SkColorSetA(SK_ColorWHITE, dark ? 0x16 : 0x80),
           .pill = SkColorSetA(dark ? SK_ColorWHITE : SK_ColorBLACK,
                               dark ? 0x2E : 0x14),
-          // Arc's Cancel is a step dimmer than its labels.
-          .cancel = SkColorSetA(ink, 0xB3),
           .error = dark ? SkColorSetRGB(0xFF, 0x8A, 0x8A)
                         : SkColorSetRGB(0xB3, 0x26, 0x1E),
           .dark = dark};
@@ -148,15 +141,6 @@ std::unique_ptr<views::Label> MakeLabel(const std::u16string& text,
 
 gfx::FontList Font(int delta, gfx::Font::Weight weight) {
   return gfx::FontList().Derive(delta, gfx::Font::NORMAL, weight);
-}
-
-// LabelButton hides its label, so set the font on its Label child.
-void SetButtonFont(views::LabelButton& button, const gfx::FontList& font) {
-  for (views::View* child : button.children()) {
-    if (auto* label = views::AsViewClass<views::Label>(child)) {
-      label->SetFontList(font);
-    }
-  }
 }
 
 // views::Button's constructor is protected. Opens the Profile menu or the theme
@@ -422,22 +406,12 @@ CreateSpacePanel::CreateSpacePanel(std::vector<ProfileChoice> profiles,
   auto create_button = std::make_unique<views::LabelButton>(
       base::BindRepeating(&CreateSpacePanel::Create, base::Unretained(this)),
       u"Create Space");
-  create_button->SetHorizontalAlignment(gfx::ALIGN_CENTER);
-  SetButtonFont(*create_button, Font(0, gfx::Font::Weight::SEMIBOLD));
   create_button->SetPreferredSize(gfx::Size(0, kRowHeight));
-  create_button->SetBorder(views::CreateEmptyBorder(gfx::Insets()));
-  views::InstallRoundRectHighlightPathGenerator(create_button.get(),
-                                                gfx::Insets(), kRowRadius);
   create_button_ = AddChildView(std::move(create_button));
 
   auto cancel_button = std::make_unique<views::LabelButton>(
       base::BindRepeating(&CreateSpacePanel::Cancel, base::Unretained(this)),
       u"Cancel");
-  cancel_button->SetHorizontalAlignment(gfx::ALIGN_CENTER);
-  SetButtonFont(*cancel_button, Font(0, gfx::Font::Weight::MEDIUM));
-  cancel_button->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(4, 8)));
-  views::InstallRoundRectHighlightPathGenerator(cancel_button.get(),
-                                                gfx::Insets(), 6);
   // Centred on its own, so only the text takes clicks.
   auto* cancel_row = AddChildView(Row(gfx::Insets(), 0));
   cancel_row->SetProperty(views::kMarginsKey, gfx::Insets::TLBR(10, 0, 0, 0));
@@ -661,7 +635,8 @@ void CreateSpacePanel::OnThemeChanged() {
       views::CreateRoundedRectBorder(1, kRowRadius, row_rim));
   UpdateThemeIcon();
   theme_label_->SetEnabledColor(colors.ink);
-  cancel_button_->SetEnabledTextColors(colors.cancel);
+  controls::StyleButton(*cancel_button_, controls::Kind::kQuiet,
+                        controls::kRegular, colors.dark);
   UpdateCreateButton();
 }
 
@@ -916,12 +891,8 @@ std::u16string CreateSpacePanel::TrimmedName() const {
 void CreateSpacePanel::UpdateCreateButton() {
   const bool enabled = !TrimmedName().empty() && !create_after_profile_;
   create_button_->SetEnabled(enabled);
-  create_button_->SetBackground(views::CreateRoundedRectBackground(
-      enabled ? kPrimary : SkColorSetA(kPrimary, kPrimaryDisabledAlpha),
-      kRowRadius));
-  create_button_->SetEnabledTextColors(SK_ColorWHITE);
-  create_button_->SetTextColor(views::Button::STATE_DISABLED,
-                               SkColorSetA(SK_ColorWHITE, 0x40));
+  controls::StyleButton(*create_button_, controls::Kind::kPrimary,
+                        controls::kLarge, GetColors(GetColorProvider()).dark);
 }
 
 void CreateSpacePanel::Create() {
