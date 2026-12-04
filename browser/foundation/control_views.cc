@@ -128,6 +128,7 @@ void StyleButton(views::LabelButton& button,
   button.SetEnabledTextColors(text);
   button.SetTextColor(views::Button::STATE_DISABLED, Faded(text));
   button.SetHorizontalAlignment(gfx::ALIGN_CENTER);
+  button.SetAppearDisabledInInactiveWidget(false);
   button.SetBackground(CreateButtonBackground(kind, size, dark));
   button.SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, size.padding)));
   button.SetMinSize(gfx::Size(0, size.height));
