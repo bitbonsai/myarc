@@ -179,6 +179,16 @@ constexpr gfx::PathElement kPeekRowPath[] = {
     gfx::ARC_TO, 2, 2, 0, 0, 0, 4, 18, gfx::H_LINE_TO, 8,
     gfx::NEW_PATH, gfx::STROKE, 2, gfx::ROUND_RECT, 12, 13, 10, 7, 2};
 
+// A filled green disc with a white check, beside "myArc is your default
+// browser."
+constexpr gfx::PathElement kDefaultCheckPath[] = {
+    gfx::CANVAS_DIMENSIONS, 24,
+    gfx::PATH_COLOR_ARGB, 0xFF, 0x30, 0xC1, 0x59,
+    gfx::CIRCLE, 12, 12, 11,
+    gfx::NEW_PATH, gfx::PATH_COLOR_ARGB, 0xFF, 0xFF, 0xFF, 0xFF,
+    gfx::STROKE, 2.5f,
+    gfx::MOVE_TO, 7.5f, 12.5f, gfx::R_LINE_TO, 3, 3, gfx::R_LINE_TO, 6, -7};
+
 // Lucide "plus" and "minus", for the Profile list's buttons.
 constexpr gfx::PathElement kPlusPath[] = {
     gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2,
@@ -202,6 +212,7 @@ MYARC_ICON(kChevronsUpDownIcon, kChevronsUpDownPath);
 MYARC_ICON(kPeekRowIcon, kPeekRowPath);
 MYARC_ICON(kPlusIcon, kPlusPath);
 MYARC_ICON(kMinusIcon, kMinusPath);
+MYARC_ICON(kDefaultCheckIcon, kDefaultCheckPath);
 #undef MYARC_ICON
 
 // Measured from Arc's dark Settings window at 2x (DIP).
@@ -660,6 +671,9 @@ class GeneralPage : public views::View {
         gfx::Insets::VH(0, kBannerPad), kBannerGap));
     layout->set_cross_axis_alignment(
         views::BoxLayout::CrossAxisAlignment::kCenter);
+    default_check_ = banner_->AddChildView(std::make_unique<views::ImageView>(
+        ui::ImageModel::FromVectorIcon(kDefaultCheckIcon, SK_ColorWHITE, 16)));
+    default_check_->SetVisible(false);
     message_ = AddLabel(banner_, u"Checking your default browser…", 13,
                         gfx::Font::Weight::NORMAL, kBannerText);
     make_default_ = banner_->AddChildView(std::make_unique<PillButton>(
@@ -785,6 +799,7 @@ class GeneralPage : public views::View {
         : state == shell_integration::UNKNOWN_DEFAULT
             ? u"myArc can\u2019t tell which browser is your default."
             : u"myArc isn\u2019t your default browser.");
+    default_check_->SetVisible(is_default);
     make_default_->SetVisible(!is_default);
     make_default_->SetEnabled(true);
     InvalidateLayout();
@@ -794,6 +809,7 @@ class GeneralPage : public views::View {
   PrefChangeRegistrar registrar_;
   raw_ptr<Panel> banner_ = nullptr;
   raw_ptr<views::Label> message_ = nullptr;
+  raw_ptr<views::ImageView> default_check_ = nullptr;
   raw_ptr<PillButton> make_default_ = nullptr;
   raw_ptr<Panel> quit_panel_ = nullptr;
   raw_ptr<Switch> quit_switch_ = nullptr;
