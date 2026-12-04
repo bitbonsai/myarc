@@ -13,6 +13,7 @@
 #include "build/build_config.h"
 #include "cc/paint/paint_flags.h"
 #include "cc/paint/paint_shader.h"
+#include "myarc/control_views.h"
 #include "myarc/welcome_mark.h"
 #include "myarc/welcome_palette.h"
 #include "myarc/welcome_ribbon.h"
@@ -87,7 +88,7 @@ constexpr int kMarkGap = 28;
 constexpr int kRibbonSize = 180;
 constexpr int kButtonWidth = 240;
 constexpr int kButtonHeight = 42;
-constexpr int kButtonRadius = 12;
+constexpr int kButtonRadius = static_cast<int>(controls::kHero.radius);
 constexpr int kHeadlineToChoiceGap = 36;
 constexpr int kButtonGap = 12;
 // The base in dark mode, myarc.dev's dark page.
@@ -383,14 +384,12 @@ WelcomeView::WelcomeView(ActionCallback action)
       kStart, kButtonRadius));
   // Let's go starts as the sole primary blue button; ShowImportFromArc()
   // promotes Import from Arc above it when Arc is detected on this Mac.
-  import_->SetBackground(views::CreateRoundedRectBackground(
-      Rgb(welcome::kSiteBlue), kButtonRadius));
-  start_->SetBackground(views::CreateRoundedRectBackground(
-      Rgb(welcome::kSiteBlue), kButtonRadius));
   for (views::LabelButton* button : {import_.get(), start_.get()}) {
-    button->SetEnabledTextColors(kInk);
+    button->SetBackground(controls::CreateButtonBackground(
+        controls::Kind::kPrimary, controls::kHero, /*dark=*/true));
+    button->SetEnabledTextColors(SK_ColorWHITE);
     button->SetTextColor(views::Button::STATE_DISABLED,
-                         SkColorSetA(kInk, 0x99));
+                         SkColorSetA(SK_ColorWHITE, 0x99));
     button->SetPreferredSize(gfx::Size(kButtonWidth, kButtonHeight));
     button->SetBorder(views::CreateEmptyBorder(gfx::Insets()));
     SetButtonFont(*button, Font(1, gfx::Font::Weight::SEMIBOLD));
@@ -563,8 +562,10 @@ void WelcomeView::ShowImportFromArc() {
   }
   const bool move_focus = start_->HasFocus();
   import_->SetVisible(true);
-  start_->SetBackground(views::CreateRoundedRectBackground(
-      SkColorSetA(kInk, 0x26), kButtonRadius));
+  start_->SetBackground(controls::CreateButtonBackground(
+      controls::Kind::kGhost, controls::kHero, /*dark=*/true));
+  start_->SetEnabledTextColors(
+      controls::TextColor(controls::Kind::kGhost, /*dark=*/true));
   InvalidateLayout();
   if (move_focus) {
     import_->RequestFocus();

@@ -14,6 +14,7 @@
 #include "base/logging.h"
 #include "base/strings/sys_string_conversions.h"
 #include "base/time/time.h"
+#include "myarc/controls.h"
 #include "myarc/glass_mac.h"
 #include "myarc/release_buildflags.h"
 #include "myarc/test_buildflags.h"
@@ -549,6 +550,13 @@ typedef NS_ENUM(NSInteger, MyarcUpdaterButtonStyle) {
 @property(nonatomic, strong) NSImage* leadingIcon;
 @end
 
+static NSColor* SkToNSColor(SkColor color) {
+  return [NSColor colorWithSRGBRed:SkColorGetR(color) / 255.0
+                             green:SkColorGetG(color) / 255.0
+                              blue:SkColorGetB(color) / 255.0
+                             alpha:SkColorGetA(color) / 255.0];
+}
+
 @implementation MyarcUpdaterButton {
   BOOL _hovered;
   NSTrackingArea* _tracking;
@@ -600,58 +608,53 @@ typedef NS_ENUM(NSInteger, MyarcUpdaterButtonStyle) {
   }
   const CGFloat iconExtra = _leadingIcon ? 22.0 : 0.0;
   return NSMakeSize(
-      std::max<CGFloat>(74, std::ceil(textSize.width) + iconExtra + 28), 36);
+      std::max<CGFloat>(myarc::dialog::kButtonMinWidth,
+                        std::ceil(textSize.width) + iconExtra +
+                            2 * myarc::controls::kLarge.padding),
+      myarc::controls::kLarge.height);
 }
 
 - (NSFont*)labelFont {
   if (_pillStyle == MyarcUpdaterButtonStyleLink) {
     return [NSFont systemFontOfSize:12 weight:NSFontWeightMedium];
   }
-  if (_pillStyle == MyarcUpdaterButtonStylePrimary) {
-    return [NSFont systemFontOfSize:14 weight:NSFontWeightSemibold];
-  }
-  return [NSFont systemFontOfSize:14 weight:NSFontWeightMedium];
+  return [NSFont systemFontOfSize:myarc::controls::kLarge.font_size
+                            weight:NSFontWeightSemibold];
 }
 
 - (void)drawRect:(NSRect)dirtyRect {
-  const BOOL glass = !myarc::ShouldReduceTransparency();
   const BOOL pressed = self.cell.isHighlighted;
   const NSRect bounds = self.bounds;
 
   if (_pillStyle != MyarcUpdaterButtonStyleLink) {
-    const CGFloat radius = myarc::dialog::kButtonCornerRadius;
+    const CGFloat radius = myarc::controls::kLarge.radius;
     NSBezierPath* pill = [NSBezierPath bezierPathWithRoundedRect:bounds
                                                          xRadius:radius
                                                          yRadius:radius];
-    NSColor* fill = nil;
-    NSColor* stroke = nil;
+    const BOOL active = pressed || _hovered;
+    const SkColor ghost = myarc::controls::kGhostTextDark;
     if (_pillStyle == MyarcUpdaterButtonStylePrimary) {
-      fill = [NSColor colorWithSRGBRed:0x0A / 255.0
-                                 green:0x84 / 255.0
-                                  blue:1.0
-                                 alpha:pressed ? 0.78 : (_hovered ? 0.94 : 1.0)];
-      stroke = [NSColor colorWithWhite:1.0 alpha:0.26];
-    } else if (glass) {
-      fill = [NSColor colorWithWhite:1.0
-                               alpha:pressed ? 0.24 : (_hovered ? 0.20 : 0.14)];
-      stroke = [NSColor colorWithWhite:1.0 alpha:0.18];
+      [SkToNSColor(active ? myarc::controls::kPrimaryHover
+                          : myarc::controls::kPrimary) setFill];
+      [pill fill];
     } else {
-      fill = [NSColor colorWithSRGBRed:0x3E / 255.0
-                                 green:0x3E / 255.0
-                                  blue:0x42 / 255.0
-                                 alpha:pressed ? 0.8 : 1.0];
-      stroke = [NSColor colorWithWhite:1.0 alpha:0.14];
+      if (active) {
+        [SkToNSColor(SkColorSetA(ghost, myarc::controls::kGhostHoverAlpha))
+            setFill];
+        [pill fill];
+      }
+      const CGFloat width = myarc::controls::kGhostRingWidth;
+      NSBezierPath* ring = [NSBezierPath
+          bezierPathWithRoundedRect:NSInsetRect(bounds, width / 2, width / 2)
+                            xRadius:radius - width / 2
+                            yRadius:radius - width / 2];
+      ring.lineWidth = width;
+      [SkToNSColor(active ? ghost
+                          : SkColorSetA(ghost,
+                                        myarc::controls::kGhostRingAlpha))
+          setStroke];
+      [ring stroke];
     }
-    [fill setFill];
-    [pill fill];
-
-    NSRect inset = NSInsetRect(bounds, 0.5, 0.5);
-    NSBezierPath* rim = [NSBezierPath bezierPathWithRoundedRect:inset
-                                                        xRadius:radius - 0.5
-                                                        yRadius:radius - 0.5];
-    rim.lineWidth = 1.0;
-    [stroke setStroke];
-    [rim stroke];
   }
 
   NSColor* textColor = nil;
@@ -667,10 +670,7 @@ typedef NS_ENUM(NSInteger, MyarcUpdaterButtonStyle) {
                                                 blue:1.0
                                                alpha:1.0];
   } else {
-    textColor = [NSColor colorWithSRGBRed:0xF0 / 255.0
-                                    green:0xF0 / 255.0
-                                     blue:0xF4 / 255.0
-                                    alpha:1.0];
+    textColor = SkToNSColor(myarc::controls::kGhostTextDark);
   }
   if (!self.enabled) {
     textColor = [textColor colorWithAlphaComponent:0.45];

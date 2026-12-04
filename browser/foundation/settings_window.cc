@@ -30,6 +30,7 @@
 #include "components/prefs/pref_service.h"
 #include "myarc/arc_import.h"
 #include "myarc/control_prefs.h"
+#include "myarc/control_views.h"
 #include "myarc/glass_mac.h"
 #include "myarc/little_arc_prefs.h"
 #include "myarc/shortcut_labels.h"
@@ -62,6 +63,7 @@
 #include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/border.h"
 #include "ui/views/controls/button/button.h"
+#include "ui/views/controls/highlight_path_generator.h"
 #include "ui/views/controls/image_view.h"
 #include "ui/views/controls/label.h"
 #include "ui/views/controls/menu/menu_runner.h"
@@ -215,15 +217,14 @@ constexpr int kTabIconTop = 5;
 constexpr int kTabIconGap = 0;
 constexpr int kContentTop = 122;
 constexpr int kSideMargin = 35;
-constexpr int kBannerHeight = 36;
+constexpr int kBannerHeight = 40;
 constexpr float kBannerRadius = 6;
 constexpr int kBannerPad = 16;
 constexpr int kBannerGap = 9;
 constexpr int kRowHeight = 55;
 constexpr float kCardRadius = 6;
-constexpr int kButtonHeight = 24;
-constexpr float kButtonRadius = 5;
-constexpr int kButtonPad = 12;
+constexpr int kButtonHeight = controls::kRegular.height;
+constexpr float kListRowRadius = 5;
 // Arc's General panels: wider margins than the other pages, 30 DIP under the
 // banner, 9 DIP apart.
 constexpr int kGeneralMargin = 64;
@@ -239,9 +240,6 @@ constexpr int kListRowHeight = 34;
 constexpr int kListRowPad = 10;
 constexpr int kListRowGap = 8;
 constexpr int kListIconSize = 18;
-// AppKit's regular switch: a 36 × 16 track around a 22 × 12 pill knob.
-constexpr gfx::Size kSwitchSize(36, 16);
-constexpr gfx::Size kKnobSize(22, 12);
 // The myArc card at the foot of General.
 constexpr int kBrandHeight = 76;
 constexpr int kBrandBottom = 40;
@@ -267,22 +265,15 @@ constexpr SkColor kBannerFill = SkColorSetRGB(0x65, 0x60, 0x68);
 constexpr SkColor kBannerGlassFill = SkColorSetARGB(0x78, 0x68, 0x62, 0x6E);
 constexpr SkColor kBannerGlassStroke = SkColorSetA(SK_ColorWHITE, 0x22);
 constexpr SkColor kBannerText = SkColorSetRGB(0xE0, 0xDF, 0xE2);
-constexpr SkColor kBlueButton = SkColorSetRGB(0x00, 0x7A, 0xFF);
 constexpr SkColor kCardFill = SkColorSetRGB(0x25, 0x25, 0x26);
 constexpr SkColor kCardGlassFill = SkColorSetARGB(0x74, 0x2A, 0x2A, 0x30);
 constexpr SkColor kCardStroke = SkColorSetRGB(0x3A, 0x3A, 0x3B);
 constexpr SkColor kCardGlassStroke = SkColorSetA(SK_ColorWHITE, 0x1C);
 constexpr SkColor kCardText = SkColorSetRGB(0xD2, 0xD2, 0xD6);
-constexpr SkColor kGrayButton = SkColorSetRGB(0x45, 0x45, 0x46);
-constexpr SkColor kGrayButtonGlass = SkColorSetA(SK_ColorWHITE, 0x1C);
 constexpr SkColor kButtonText = SkColorSetRGB(0xEC, 0xEC, 0xEF);
 constexpr SkColor kListSelectedFill = SkColorSetRGB(0x26, 0x30, 0x42);
 constexpr SkColor kListSelectedGlassFill = SkColorSetARGB(0x55, 0x0B, 0x86, 0xFE);
-constexpr SkColor kDeleteButton = SkColorSetRGB(0xD7, 0x3A, 0x31);
 constexpr SkColor kErrorText = SkColorSetRGB(0xFF, 0x9F, 0x8F);
-constexpr SkColor kSwitchTrack = SkColorSetRGB(0x37, 0x37, 0x38);
-constexpr SkColor kSwitchTrackGlass = SkColorSetA(SK_ColorWHITE, 0x22);
-constexpr SkColor kSwitchKnob = SkColorSetRGB(0xD6, 0xD6, 0xDA);
 // Arc's grouped switch rows: a 20 DIP rounded tile 10 DIP in, the label 8 DIP
 // after it, rows 41 DIP tall, or 50 with a second grey line, and a hairline
 // between rows from the tile's left edge.
@@ -304,9 +295,6 @@ constexpr int kAdvancedHeaderIndent = 14;
 constexpr float kAdvancedCardRadius = 10;
 constexpr int kAdvancedRowHeight = 60;
 constexpr int kAdvancedRowPad = 16;
-constexpr int kActionButtonHeight = 28;
-constexpr float kActionButtonRadius = 6;
-constexpr int kActionButtonPad = 14;
 constexpr SkColor kAdvancedCardFill = SkColorSetRGB(0x28, 0x28, 0x2A);
 constexpr SkColor kAdvancedCardGlassFill = SkColorSetARGB(0x78, 0x2B, 0x2B, 0x32);
 constexpr SkColor kAdvancedCardStroke = SkColorSetA(SK_ColorWHITE, 0x14);
@@ -316,10 +304,6 @@ constexpr SkColor kAdvancedSectionText = SkColorSetRGB(0x9C, 0x9C, 0xA2);
 constexpr SkColor kAdvancedRowTitle = SkColorSetRGB(0xF2, 0xF2, 0xF5);
 constexpr SkColor kAdvancedRowSubtitle = SkColorSetRGB(0xA2, 0xA2, 0xA8);
 constexpr SkColor kAdvancedFootnote = SkColorSetRGB(0x90, 0x90, 0x96);
-constexpr SkColor kActionButtonFill = SkColorSetRGB(0x3E, 0x3E, 0x41);
-constexpr SkColor kActionButtonGlassFill = SkColorSetA(SK_ColorWHITE, 0x1A);
-constexpr SkColor kActionButtonStroke = SkColorSetA(SK_ColorWHITE, 0x18);
-constexpr SkColor kActionPrimaryStroke = SkColorSetA(SK_ColorWHITE, 0x28);
 
 bool UseGlass() {
   return !ShouldReduceTransparency();
@@ -373,64 +357,58 @@ void PaintPanel(gfx::Canvas* canvas,
   }
 }
 
-// Arc's rounded push button: an optional icon, then the title.
+// A regular myArc button: an optional icon, then the title, or the icon
+// alone when the title is empty.
 class PillButton : public views::Button {
   METADATA_HEADER(PillButton, views::Button)
 
  public:
   PillButton(PressedCallback callback,
              std::u16string text,
-             SkColor fill,
-             SkColor text_color,
-             gfx::Font::Weight weight,
-             const gfx::VectorIcon* icon,
-             int height = kButtonHeight,
-             float radius = kButtonRadius,
-             int pad = kButtonPad,
-             std::optional<SkColor> stroke = std::nullopt)
+             controls::Kind kind,
+             const gfx::VectorIcon* icon = nullptr)
       : views::Button(std::move(callback)),
-        fill_(fill),
-        stroke_(stroke),
-        height_(height),
-        radius_(radius) {
+        color_(controls::TextColor(kind, /*dark=*/true)) {
+    const int pad = text.empty() ? 0 : controls::kRegular.padding - (icon ? 4 : 0);
     auto* layout = SetLayoutManager(std::make_unique<views::BoxLayout>(
-        views::BoxLayout::Orientation::kHorizontal,
-        gfx::Insets::VH(0, pad - (icon ? 1 : 0)), 3));
+        views::BoxLayout::Orientation::kHorizontal, gfx::Insets::VH(0, pad),
+        4));
+    layout->set_main_axis_alignment(
+        views::BoxLayout::MainAxisAlignment::kCenter);
     layout->set_cross_axis_alignment(
         views::BoxLayout::CrossAxisAlignment::kCenter);
     if (icon) {
       AddChildView(std::make_unique<views::ImageView>(
-          ui::ImageModel::FromVectorIcon(*icon, text_color, 16)));
+          ui::ImageModel::FromVectorIcon(*icon, color_, 16)));
     }
-    label_ = AddLabel(this, text, 13, weight, text_color);
+    label_ = AddLabel(this, text, controls::kRegular.font_size,
+                      gfx::Font::Weight::SEMIBOLD, color_);
+    label_->SetVisible(!text.empty());
+    SetBackground(controls::CreateButtonBackground(kind, controls::kRegular,
+                                                   /*dark=*/true));
+    views::InstallRoundRectHighlightPathGenerator(this, gfx::Insets(),
+                                                  controls::kRegular.radius);
     SetAccessibleName(text);
   }
 
   void SetText(const std::u16string& text) {
     label_->SetText(text);
+    label_->SetVisible(!text.empty());
     SetAccessibleName(text);
     PreferredSizeChanged();
   }
 
+  SkColor color() const { return color_; }
+
   gfx::Size CalculatePreferredSize(
       const views::SizeBounds& available_size) const override {
     return gfx::Size(
-        views::Button::CalculatePreferredSize(available_size).width(), height_);
-  }
-
-  void OnPaintBackground(gfx::Canvas* canvas) override {
-    SkColor fill = fill_;
-    if (GetState() == STATE_PRESSED) {
-      fill = SkColorSetA(fill, 0xC0);
-    }
-    PaintPanel(canvas, GetLocalBounds(), radius_, fill, stroke_);
+        views::Button::CalculatePreferredSize(available_size).width(),
+        kButtonHeight);
   }
 
  private:
-  const SkColor fill_;
-  const std::optional<SkColor> stroke_;
-  const int height_;
-  const float radius_;
+  const SkColor color_;
   raw_ptr<views::Label> label_ = nullptr;
 };
 
@@ -506,57 +484,7 @@ class SectionTab : public views::Button {
 BEGIN_METADATA(SectionTab)
 END_METADATA
 
-// Arc's on/off switch: a gray track with a light pill knob, blue when on.
-class Switch : public views::Button {
-  METADATA_HEADER(Switch, views::Button)
-
- public:
-  Switch(PressedCallback callback, std::u16string name)
-      : views::Button(std::move(callback)) {
-    GetViewAccessibility().SetRole(ax::mojom::Role::kSwitch);
-    SetAccessibleName(name);
-    SetOn(false);
-  }
-
-  void SetOn(bool on) {
-    on_ = on;
-    GetViewAccessibility().SetCheckedState(
-        on ? ax::mojom::CheckedState::kTrue : ax::mojom::CheckedState::kFalse);
-    SchedulePaint();
-  }
-
-  gfx::Size CalculatePreferredSize(
-      const views::SizeBounds& available_size) const override {
-    return kSwitchSize;
-  }
-
-  void OnPaintBackground(gfx::Canvas* canvas) override {
-    const gfx::Rect track(
-        gfx::Point(0, (height() - kSwitchSize.height()) / 2), kSwitchSize);
-    const SkColor alpha = GetEnabled() ? 0xFF : 0x66;
-    const SkColor track_off = UseGlass() ? kSwitchTrackGlass : kSwitchTrack;
-    PaintPanel(canvas, track, kSwitchSize.height() / 2.f,
-               SkColorSetA(on_ ? kAccent : track_off,
-                           on_ ? alpha
-                               : static_cast<SkAlpha>(SkColorGetA(track_off) *
-                                                      alpha / 0xFF)),
-               std::nullopt);
-    const int inset_x = 1;
-    const int inset_y = (kSwitchSize.height() - kKnobSize.height()) / 2;
-    const int x = on_ ? track.right() - inset_x - kKnobSize.width()
-                      : track.x() + inset_x;
-    const gfx::Rect knob(gfx::Point(x, track.y() + inset_y), kKnobSize);
-    PaintPanel(canvas, knob, kKnobSize.height() / 2.f,
-               SkColorSetA(on_ ? SK_ColorWHITE : kSwitchKnob, alpha),
-               std::nullopt);
-  }
-
- private:
-  bool on_ = false;
-};
-
-BEGIN_METADATA(Switch)
-END_METADATA
+using controls::Switch;
 
 // Rounded fill with a hairline edge, laid out by its own layout manager.
 // When `glass_fill` is provided, switches dynamically with Reduce Transparency
@@ -736,8 +664,7 @@ class GeneralPage : public views::View {
                         gfx::Font::Weight::NORMAL, kBannerText);
     make_default_ = banner_->AddChildView(std::make_unique<PillButton>(
         base::BindRepeating(&GeneralPage::MakeDefault, base::Unretained(this)),
-        u"Make myArc your default", kBlueButton, SK_ColorWHITE,
-        gfx::Font::Weight::NORMAL, &kHeartIcon));
+        u"Make myArc your default", controls::Kind::kPrimary, &kHeartIcon));
     make_default_->SetVisible(false);
 
     // Chromium's Local State pref behind the app menu's "Warn Before
@@ -745,7 +672,7 @@ class GeneralPage : public views::View {
     auto quit_switch = std::make_unique<Switch>(
         base::BindRepeating(&GeneralPage::ToggleQuitWarning,
                             base::Unretained(this)),
-        u"Warn before quitting");
+        u"Warn before quitting", /*dark=*/true);
     quit_switch_ = quit_switch.get();
     quit_panel_ = AddRowPanel(this, u"Warn before quitting",
                               /*multi_line=*/false, std::move(quit_switch));
@@ -764,11 +691,7 @@ class GeneralPage : public views::View {
         /*multi_line=*/true,
         std::make_unique<PillButton>(
             std::move(show_profiles), u"Profile Settings…",
-            UseGlass() ? kGrayButtonGlass : kGrayButton, kButtonText,
-            gfx::Font::Weight::NORMAL, nullptr, kButtonHeight, kButtonRadius,
-            kButtonPad,
-            UseGlass() ? std::optional<SkColor>(kActionButtonStroke)
-                       : std::nullopt));
+            controls::Kind::kGhost));
 
     brand_ = AddChildView(std::make_unique<GlassCard>());
     auto* brand_layout =
@@ -793,8 +716,7 @@ class GeneralPage : public views::View {
         ->SetHorizontalAlignment(gfx::ALIGN_LEFT);
     brand_layout->SetFlexForView(text, 1);
     brand_->AddChildView(std::make_unique<PillButton>(
-        std::move(open_site), u"Visit myarc.dev", kBlueButton, SK_ColorWHITE,
-        gfx::Font::Weight::NORMAL, nullptr));
+        std::move(open_site), u"Visit myarc.dev", controls::Kind::kPrimary));
 
     Refresh();
   }
@@ -976,14 +898,9 @@ END_METADATA
 std::unique_ptr<PillButton> MakeActionButton(base::RepeatingClosure callback,
                                              std::u16string text,
                                              bool primary = false) {
-  const SkColor fill =
-      primary ? kTileBlue
-              : (UseGlass() ? kActionButtonGlassFill : kActionButtonFill);
   return std::make_unique<PillButton>(
-      std::move(callback), std::move(text), fill,
-      primary ? SK_ColorWHITE : kAdvancedRowTitle, gfx::Font::Weight::MEDIUM,
-      nullptr, kActionButtonHeight, kActionButtonRadius, kActionButtonPad,
-      primary ? kActionPrimaryStroke : kActionButtonStroke);
+      std::move(callback), std::move(text),
+      primary ? controls::Kind::kPrimary : controls::Kind::kGhost);
 }
 
 views::Label* AddSectionHeader(views::View* parent, std::u16string text) {
@@ -1020,7 +937,7 @@ class AdvancedPage : public views::View {
     auto control_switch = std::make_unique<Switch>(
         base::BindRepeating(&AdvancedPage::ToggleControl,
                             base::Unretained(this)),
-        u"Allow agents to control myArc");
+        u"Allow agents to control myArc", /*dark=*/true);
     control_switch_ = control_switch.get();
     control_group_->AddRow(
         u"Allow agents to control myArc",
@@ -1132,7 +1049,7 @@ class SwitchRow : public views::View {
       detail_ = AddLabel(this, detail, 11, gfx::Font::Weight::NORMAL, kTabText);
       detail_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
     }
-    switch_ = AddChildView(std::make_unique<Switch>(std::move(toggle), label));
+    switch_ = AddChildView(std::make_unique<Switch>(std::move(toggle), label, /*dark=*/true));
   }
 
   Switch* toggle() { return switch_; }
@@ -1372,7 +1289,7 @@ class ProfileListRow : public views::Button {
 
   void OnPaintBackground(gfx::Canvas* canvas) override {
     if (selected_) {
-      PaintPanel(canvas, GetLocalBounds(), kButtonRadius,
+      PaintPanel(canvas, GetLocalBounds(), kListRowRadius,
                  UseGlass() ? kListSelectedGlassFill : kListSelectedFill,
                  std::nullopt);
     }
@@ -1416,12 +1333,12 @@ class ProfilesPage : public views::View,
     rows_->GetViewAccessibility().SetName(u"Your Profiles");
     add_ = list_panel_->AddChildView(std::make_unique<PillButton>(
         base::BindRepeating(&ProfilesPage::Create, base::Unretained(this)), u"",
-        kCardFill, kButtonText, gfx::Font::Weight::NORMAL, &kPlusIcon));
+        controls::Kind::kQuiet, &kPlusIcon));
     add_->SetAccessibleName(u"New Profile");
     add_->SetTooltipText(u"New Profile");
     remove_ = list_panel_->AddChildView(std::make_unique<PillButton>(
         base::BindRepeating(&ProfilesPage::AskRemove, base::Unretained(this)),
-        u"", kCardFill, kButtonText, gfx::Font::Weight::NORMAL, &kMinusIcon));
+        u"", controls::Kind::kQuiet, &kMinusIcon));
     remove_->SetAccessibleName(u"Delete Profile");
     remove_->SetTooltipText(u"Delete Profile");
 
@@ -1442,8 +1359,7 @@ class ProfilesPage : public views::View,
     icon_ = detail_->AddChildView(std::make_unique<PillButton>(
         base::BindRepeating(&ProfilesPage::OpenIconMenu,
                             base::Unretained(this)),
-        u"Change…", kGrayButton, kButtonText, gfx::Font::Weight::NORMAL,
-        nullptr));
+        u"Change…", controls::Kind::kGhost));
     icon_->GetViewAccessibility().SetRole(ax::mojom::Role::kPopUpButton);
     icon_->GetViewAccessibility().SetHasPopup(ax::mojom::HasPopup::kMenu);
     icon_image_ =
@@ -1457,9 +1373,10 @@ class ProfilesPage : public views::View,
     archive_ = detail_->AddChildView(std::make_unique<PillButton>(
         base::BindRepeating(&ProfilesPage::OpenArchiveMenu,
                             base::Unretained(this)),
-        u"", kGrayButton, kButtonText, gfx::Font::Weight::NORMAL, nullptr));
+        u"", controls::Kind::kGhost));
     archive_->AddChildView(std::make_unique<views::ImageView>(
-        ui::ImageModel::FromVectorIcon(kChevronsUpDownIcon, kButtonText, 12)));
+        ui::ImageModel::FromVectorIcon(kChevronsUpDownIcon, archive_->color(),
+                                       12)));
     archive_->GetViewAccessibility().SetRole(ax::mojom::Role::kPopUpButton);
     archive_->GetViewAccessibility().SetHasPopup(ax::mojom::HasPopup::kMenu);
     spaces_title_ =
@@ -1477,12 +1394,10 @@ class ProfilesPage : public views::View,
     cancel_ = AddChildView(std::make_unique<PillButton>(
         base::BindRepeating(&ProfilesPage::CancelRemove,
                             base::Unretained(this)),
-        u"Cancel", kGrayButton, kButtonText, gfx::Font::Weight::NORMAL,
-        nullptr));
+        u"Cancel", controls::Kind::kGhost));
     confirm_ = AddChildView(std::make_unique<PillButton>(
         base::BindRepeating(&ProfilesPage::Remove, base::Unretained(this)),
-        u"Delete Profile", kDeleteButton, SK_ColorWHITE,
-        gfx::Font::Weight::NORMAL, nullptr));
+        u"Delete Profile", controls::Kind::kDanger));
     Refresh();
 #if BUILDFLAG(MYARC_TEST_HOOKS)
     ScheduleTestSteps();

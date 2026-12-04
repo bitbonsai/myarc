@@ -41,8 +41,11 @@
 #include "myarc/blocker.h"
 #include "myarc/blocker_popup.h"
 #include "myarc/bridge.rs.h"
+#include "myarc/control_views.h"
+#include "ui/color/color_id.h"
+#include "ui/color/color_provider.h"
+#include "ui/gfx/color_utils.h"
 #include "ui/views/accessibility/view_accessibility.h"
-#include "ui/views/controls/button/toggle_button.h"
 #include "ui/views/controls/styled_label.h"
 #include "ui/views/layout/flex_layout_types.h"
 #include "ui/views/layout/layout_provider.h"
@@ -238,15 +241,16 @@ class BlockerSwitchRow : public views::View,
         views::StyledLabel::RangeStyleInfo::CreateForLink(base::BindRepeating(
             &BlockerSwitchRow::OpenBlockerPopup, base::Unretained(this))));
 
-    auto toggle = std::make_unique<views::ToggleButton>(base::BindRepeating(
-        &BlockerSwitchRow::OnPressed, base::Unretained(this)));
-    toggle->SetPreferredSize(gfx::Size(toggle->GetPreferredSize().width(),
+    auto toggle = std::make_unique<controls::Switch>(
+        base::BindRepeating(&BlockerSwitchRow::OnSwitchPressed,
+                            base::Unretained(this)),
+        std::u16string(kTitle), /*dark=*/false);
+    toggle->SetPreferredSize(gfx::Size(controls::kSwitchWidth,
                                        row_->GetFirstLineHeight()));
     toggle->SetProperty(
         views::kMarginsKey,
         gfx::Insets::VH(0, views::LayoutProvider::Get()->GetDistanceMetric(
                                views::DISTANCE_RELATED_LABEL_HORIZONTAL)));
-    toggle->GetViewAccessibility().SetName(std::u16string(kTitle));
     toggle->SetEnabled(false);
     toggle_ = row_->AddControl(std::move(toggle));
     SetProperty(views::kFlexBehaviorKey,
@@ -274,12 +278,22 @@ class BlockerSwitchRow : public views::View,
     if (!toggle_->GetEnabled()) {
       return false;
     }
-    toggle_->SetIsOn(!toggle_->GetIsOn());
-    OnPressed();
+    OnSwitchPressed();
     return true;
   }
 
+  void OnThemeChanged() override {
+    views::View::OnThemeChanged();
+    toggle_->SetDark(color_utils::IsDark(
+        GetColorProvider()->GetColor(ui::kColorSysSurface)));
+  }
+
  private:
+  void OnSwitchPressed() {
+    toggle_->SetOn(!toggle_->on());
+    OnPressed();
+  }
+
   void Send(std::string script, BlockerMessage::Callback callback) {
     const extensions::Extension* extension = UsableBlocker(profile_);
     if (!extension || extension->id() != extension_id_) {
@@ -306,7 +320,7 @@ class BlockerSwitchRow : public views::View,
 
   void OnPressed() {
     const int target =
-        foundation::blocker_switch_level(toggle_->GetIsOn(), default_level_);
+        foundation::blocker_switch_level(toggle_->on(), default_level_);
     toggle_->SetEnabled(false);
     Send(WriteScript(host_, target),
          base::BindOnce(&BlockerSwitchRow::OnWritten,
@@ -333,7 +347,7 @@ class BlockerSwitchRow : public views::View,
     level_ = level;
     const foundation::BlockerSwitchState state =
         foundation::blocker_switch_state(level);
-    toggle_->SetIsOn(state == foundation::BlockerSwitchState::On);
+    toggle_->SetOn(state == foundation::BlockerSwitchState::On);
     toggle_->SetEnabled(state != foundation::BlockerSwitchState::Unknown);
     if (SwitchObserver()) {
       SwitchObserver().Run(base::StrCat(
@@ -372,7 +386,7 @@ class BlockerSwitchRow : public views::View,
   const extensions::ExtensionId extension_id_;
   const std::string host_;
   raw_ptr<RichControlsContainerView> row_ = nullptr;
-  raw_ptr<views::ToggleButton> toggle_ = nullptr;
+  raw_ptr<controls::Switch> toggle_ = nullptr;
   int level_ = -1;
   int default_level_ = 2;
   bool auto_reload_ = true;

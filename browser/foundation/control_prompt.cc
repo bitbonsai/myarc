@@ -8,6 +8,7 @@
 #include "base/functional/bind.h"
 #include "base/task/single_thread_task_runner.h"
 #include "cc/paint/paint_flags.h"
+#include "myarc/control_views.h"
 #include "myarc/glass_mac.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "ui/accessibility/ax_enums.mojom.h"
@@ -42,20 +43,13 @@ constexpr int kWidth = 360;
 constexpr int kInset = dialog::kPadding;
 constexpr int kTextWidth = kWidth - 2 * kInset;
 constexpr float kRadius = dialog::kCornerRadius;
-constexpr int kButtonHeight = dialog::kButtonHeight;
-constexpr int kButtonRadius = static_cast<int>(dialog::kButtonCornerRadius);
 constexpr int kButtonMinWidth = dialog::kButtonMinWidth;
-constexpr int kButtonPad = 16;
 // Spacing beside the sidebar next to the Agent Space footer button.
 constexpr int kAnchorGap = 10;
 constexpr int kWindowMargin = 14;
 constexpr int kTopMargin = 19;
 constexpr SkColor kTitle = SkColorSetRGB(0xF5, 0xF5, 0xF7);
 constexpr SkColor kBody = SkColorSetRGB(0xD0, 0xD0, 0xD4);
-constexpr SkColor kBlueButton = SkColorSetRGB(0x0A, 0x84, 0xFF);
-constexpr SkColor kGrayButton = SkColorSetRGB(0x45, 0x45, 0x46);
-constexpr SkColor kGrayButtonGlass = SkColorSetA(SK_ColorWHITE, 0x1A);
-constexpr SkColor kButtonText = SkColorSetRGB(0xEC, 0xEC, 0xEF);
 
 gfx::FontList Font(int size, gfx::Font::Weight weight) {
   const gfx::FontList base;
@@ -81,26 +75,10 @@ views::Label* AddText(views::View* parent,
 views::LabelButton* AddButton(views::View* parent,
                               views::Button::PressedCallback callback,
                               const std::u16string& text,
-                              SkColor fill,
-                              SkColor color,
-                              gfx::Font::Weight weight = gfx::Font::Weight::MEDIUM) {
-  auto* button = parent->AddChildView(
-      std::make_unique<views::LabelButton>(std::move(callback), text));
-  button->SetTextSubpixelRenderingEnabled(false);
-  for (views::View* child : button->children()) {
-    if (auto* label = views::AsViewClass<views::Label>(child)) {
-      label->SetFontList(Font(14, weight));
-      label->SetSubpixelRenderingEnabled(false);
-    }
-  }
-  button->SetEnabledTextColors(color);
-  button->SetTextColor(views::Button::STATE_DISABLED, color);
-  button->SetHorizontalAlignment(gfx::ALIGN_CENTER);
-  button->SetBackground(
-      views::CreateRoundedRectBackground(fill, kButtonRadius));
-  button->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, kButtonPad)));
-  button->SetMinSize(gfx::Size(kButtonMinWidth, kButtonHeight));
-  button->SetMaxSize(gfx::Size(0, kButtonHeight));
+                              controls::Kind kind) {
+  auto* button = parent->AddChildView(controls::MakeButton(
+      std::move(callback), text, kind, controls::kLarge, /*dark=*/true));
+  button->SetMinSize(gfx::Size(kButtonMinWidth, controls::kLarge.height));
   return button;
 }
 
@@ -169,12 +147,10 @@ class PromptView : public views::BoxLayoutView {
     buttons->SetBetweenChildSpacing(8);
     buttons->SetMainAxisAlignment(views::BoxLayout::MainAxisAlignment::kEnd);
     buttons->SetProperty(views::kMarginsKey, gfx::Insets::TLBR(10, 0, 0, 0));
-    decline_ = AddButton(
-        buttons, base::BindRepeating(answer, false), copy.decline,
-        ShouldReduceTransparency() ? kGrayButton : kGrayButtonGlass,
-        kButtonText);
+    decline_ = AddButton(buttons, base::BindRepeating(answer, false),
+                         copy.decline, controls::Kind::kGhost);
     allow_ = AddButton(buttons, base::BindRepeating(answer, true), copy.accept,
-                       kBlueButton, SK_ColorWHITE, gfx::Font::Weight::SEMIBOLD);
+                       controls::Kind::kPrimary);
     SetPaintToLayer();
     layer()->SetFillsBoundsOpaquely(false);
   }

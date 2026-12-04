@@ -15,6 +15,7 @@
 #include "chrome/browser/profiles/profile.h"
 #include "content/public/browser/page_navigator.h"
 #include "content/public/browser/web_contents.h"
+#include "myarc/control_views.h"
 #include "myarc/feed_viewer.h"
 #include "myarc/feeds_service.h"
 #include "myarc/icons.h"
@@ -25,7 +26,9 @@
 #include "ui/base/page_transition_types.h"
 #include "ui/base/window_open_disposition.h"
 #include "ui/color/color_id.h"
+#include "ui/color/color_provider.h"
 #include "ui/gfx/canvas.h"
+#include "ui/gfx/color_utils.h"
 #include "ui/gfx/font_list.h"
 #include "ui/gfx/geometry/insets.h"
 #include "ui/gfx/geometry/point_f.h"
@@ -34,7 +37,7 @@
 #include "ui/gfx/text_constants.h"
 #include "ui/views/bubble/bubble_border.h"
 #include "ui/views/bubble/bubble_dialog_delegate_view.h"
-#include "ui/views/controls/button/md_text_button.h"
+#include "ui/views/controls/button/label_button.h"
 #include "ui/views/controls/image_view.h"
 #include "ui/views/controls/label.h"
 #include "ui/views/controls/separator.h"
@@ -165,34 +168,55 @@ class FeedPopoverContent final : public views::View {
       sub_label->SetEnabledColor(ui::kColorSysOnSurfaceSubtle);
       sub_label->SetFontList(sub_label->font_list().DeriveWithSizeDelta(-1));
 
-      auto* view_btn = row->AddChildView(std::make_unique<views::MdTextButton>(
+      auto* view_btn = row->AddChildView(std::make_unique<views::LabelButton>(
           base::BindRepeating(&FeedPopoverContent::OnViewFeed,
                               base::Unretained(this), i),
           u"View"));
-      view_btn->SetStyle(ui::ButtonStyle::kTonal);
-      view_btn->SetMinSize(gfx::Size(0, 28));
+      view_buttons_.push_back(view_btn);
 
       if (can_subscribe) {
         const bool subscribed = service->IsSubscribed(feed.url.spec());
-        auto* sub_btn = row->AddChildView(std::make_unique<views::MdTextButton>(
+        auto* sub_btn = row->AddChildView(std::make_unique<views::LabelButton>(
             base::BindRepeating(&FeedPopoverContent::OnToggleSubscribe,
                                 base::Unretained(this), i),
             subscribed ? u"Subscribed" : u"Subscribe"));
-        sub_btn->SetStyle(subscribed ? ui::ButtonStyle::kDefault
-                                     : ui::ButtonStyle::kProminent);
-        sub_btn->SetMinSize(gfx::Size(0, 28));
         sub_btn->SetProperty(views::kMarginsKey, gfx::Insets());
         subscribe_buttons_.push_back(sub_btn);
+        subscribed_.push_back(subscribed);
       } else {
         view_btn->SetProperty(views::kMarginsKey, gfx::Insets());
         subscribe_buttons_.push_back(nullptr);
+        subscribed_.push_back(false);
       }
     }
   }
 
   ~FeedPopoverContent() override = default;
 
+  void OnThemeChanged() override {
+    views::View::OnThemeChanged();
+    StyleButtons();
+  }
+
  private:
+  void StyleButtons() {
+    const ui::ColorProvider* provider = GetColorProvider();
+    const bool dark = !provider || color_utils::IsDark(provider->GetColor(
+                                       ui::kColorSysSurface));
+    for (views::LabelButton* button : view_buttons_) {
+      controls::StyleButton(*button, controls::Kind::kGhost,
+                            controls::kRegular, dark);
+    }
+    for (size_t i = 0; i < subscribe_buttons_.size(); ++i) {
+      if (subscribe_buttons_[i]) {
+        controls::StyleButton(*subscribe_buttons_[i],
+                              subscribed_[i] ? controls::Kind::kGhost
+                                             : controls::Kind::kPrimary,
+                              controls::kRegular, dark);
+      }
+    }
+  }
+
   void OnViewFeed(size_t index) {
     if (!web_contents_ || index >= feeds_.size()) {
       return;
@@ -226,15 +250,16 @@ class FeedPopoverContent final : public views::View {
     if (index < subscribe_buttons_.size() && subscribe_buttons_[index]) {
       subscribe_buttons_[index]->SetText(next_subscribed ? u"Subscribed"
                                                          : u"Subscribe");
-      subscribe_buttons_[index]->SetStyle(next_subscribed
-                                              ? ui::ButtonStyle::kDefault
-                                              : ui::ButtonStyle::kProminent);
+      subscribed_[index] = next_subscribed;
+      StyleButtons();
     }
   }
 
   base::WeakPtr<content::WebContents> web_contents_;
   std::vector<DiscoveredFeed> feeds_;
-  std::vector<raw_ptr<views::MdTextButton>> subscribe_buttons_;
+  std::vector<raw_ptr<views::LabelButton>> view_buttons_;
+  std::vector<raw_ptr<views::LabelButton>> subscribe_buttons_;
+  std::vector<bool> subscribed_;
 };
 
 BEGIN_METADATA(FeedPopoverContent)
