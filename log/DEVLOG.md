@@ -2586,3 +2586,9 @@ Keep significant outcomes, failures and next actions reproducible. Newest entry 
 - Change: the browser's secondary kind is a gray fill (`kSecondary*` in `controls.h`, `--btn-secondary*` on the site) in place of the ghost ring, which read too loud beside the primary on glass; the site keeps its ghost buttons, now documented as site-only.
 - Verified: incremental `out/MyarcRelease` build; agent prompt and Settings General recaptured via `bgcapture.swift`; `site/check.py` matches 25 tokens.
 - Limit: toast, Create Space, updater, Feed popover and Linux still uncaptured.
+
+## 2026-12-04 — Default-browser check in Settings
+
+- Change: Settings General shows a filled green check (`#30C159`, the Settings tile green) before "myArc is your default browser." and hides it otherwise.
+- Verified: incremental `out/MyarcRelease` build; Settings General captured via `bgcapture.swift menu "Settings…"`.
+- Limit: the not-default and unknown states were not captured.
