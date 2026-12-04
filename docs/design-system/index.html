@@ -53,13 +53,16 @@
       --link-solid: var(--blue);
       --heart: #b86b73;
       --ease: cubic-bezier(.2, .7, .2, 1);
-      /* Control tokens, mirrored by browser/foundation/controls.h and kept in sync by site/check.py. */
+      /* Control tokens, mirrored by browser/foundation/controls.h and kept in sync by site/check.py. The site uses the ghost secondary; the browser uses the gray --btn-secondary. */
       --btn-fill: var(--blue);
       --btn-fill-hover: var(--blue-deep);
       --btn-danger: #d73a31;
       --btn-ghost-text: var(--link-solid);
       --btn-ghost-ring: rgb(var(--link-rgb) / .35);
       --btn-ghost-hover: rgb(var(--link-rgb) / .08);
+      --btn-secondary: rgb(24 36 50 / .06);
+      --btn-secondary-hover: rgb(24 36 50 / .1);
+      --btn-secondary-text: var(--ink);
       --btn-ring: .09375rem;
       --btn-weight: 600;
       --btn-disabled: .4;
@@ -89,6 +92,9 @@
         --link-solid: #8fb1ff;
         --grain-layers: var(--grain);
         --switch-off: rgb(255 255 255 / .2);
+        --btn-secondary: rgb(255 255 255 / .1);
+        --btn-secondary-hover: rgb(255 255 255 / .16);
+        --btn-secondary-text: #ececef;
       }
       h1, h2, h3 { color: var(--ivory) }
     }
@@ -621,8 +627,10 @@
     .ds-btn:hover { background: var(--btn-fill-hover) }
     .ds-btn.is-ghost { background: transparent; color: var(--btn-ghost-text); box-shadow: inset 0 0 0 var(--btn-ring) var(--btn-ghost-ring) }
     .ds-btn.is-ghost:hover { background: var(--btn-ghost-hover); box-shadow: inset 0 0 0 var(--btn-ring) var(--btn-ghost-text) }
+    .ds-btn.is-secondary { background: var(--btn-secondary); color: var(--btn-secondary-text) }
+    .ds-btn.is-secondary:hover { background: var(--btn-secondary-hover) }
     .ds-btn.is-quiet { background: transparent; color: var(--quiet) }
-    .ds-btn.is-quiet:hover { background: var(--btn-ghost-hover) }
+    .ds-btn.is-quiet:hover { background: var(--btn-secondary) }
     .ds-btn.is-danger { background: var(--btn-danger) }
     .ds-btn.is-disabled { opacity: var(--btn-disabled) }
     .ds-btn.is-large { min-width: 5.25rem; height: var(--btn-large-h); padding: 0 var(--btn-large-pad); border-radius: var(--btn-large-r) }
@@ -793,7 +801,7 @@
     <h4>Frosted dialog surface</h4>
     <p>16 DIP outer corners, 1 DIP specular rim, 24 DIP interior padding and large action buttons over a blurred backdrop.</p>
     <div class="ds-glass-actions">
-      <span class="ds-btn is-large is-ghost">Decline</span>
+      <span class="ds-btn is-large is-secondary">Decline</span>
       <span class="ds-btn is-large">Allow</span>
     </div>
   </div>
@@ -827,12 +835,13 @@
 
 <h2 id="buttons-and-switches">Buttons and switches</h2>
 <p>The website and the native browser share one set of control tokens. The site defines them as CSS variables in <code>site/index.template.html</code>, and the browser mirrors them as constants in <code>browser/foundation/controls.h</code> (namespace <code>myarc::controls</code>). <code>site/check.py</code> fails the site build when the two disagree. The specimens below are drawn from the CSS variables and follow your color scheme.</p>
-<p>There are four kinds. <strong>Primary</strong> marks the one action a surface leads with. <strong>Ghost</strong> is the secondary action, a blue label inside a 35% ring that turns solid on hover. <strong>Quiet</strong> is a bare label for Cancel and icon-only actions. <strong>Danger</strong> is reserved for deleting a Profile. Every label is semibold, and a disabled control drops to 40% opacity.</p>
+<p><strong>Primary</strong> marks the one action a surface leads with. The secondary action differs by medium: the browser uses a <strong>gray</strong> fill, which sits quietly on frosted glass beside the blue primary, while the site uses a <strong>ghost</strong>, a blue label inside a 35% ring that turns solid on hover, which reads better on flat ivory and navy pages. <strong>Quiet</strong> is a bare label for Cancel and icon-only actions. <strong>Danger</strong> is reserved for deleting a Profile. Every label is semibold, and a disabled control drops to 40% opacity.</p>
 <div class="ds-components">
   <div class="ds-specimen">
-    <p class="ds-specimen-label">Kinds at regular size</p>
+    <p class="ds-specimen-label">Kinds at regular size: primary, browser secondary, site ghost, quiet, danger, disabled</p>
     <div class="ds-row">
       <span class="ds-btn">Save</span>
+      <span class="ds-btn is-secondary">Cancel</span>
       <span class="ds-btn is-ghost">Cancel</span>
       <span class="ds-btn is-quiet">Cancel</span>
       <span class="ds-btn is-danger">Delete Profile</span>
@@ -842,9 +851,9 @@
   <div class="ds-specimen">
     <p class="ds-specimen-label">Large and hero</p>
     <div class="ds-row">
-      <span class="ds-btn is-large is-ghost">Later</span>
+      <span class="ds-btn is-large is-secondary">Later</span>
       <span class="ds-btn is-large">Install update</span>
-      <span class="ds-btn is-hero is-ghost">Import from Arc</span>
+      <span class="ds-btn is-hero is-secondary">Import from Arc</span>
       <span class="ds-btn is-hero">Let’s go</span>
     </div>
   </div>
@@ -864,7 +873,7 @@
 
 <h3 id="control-tokens">Control tokens</h3>
 <p>Each row lists the CSS variable, the native constant, then the light and dark values. One value means both themes share it.</p>
-<div class="ds-tokens"><div class="ds-token-row"><div><code>--btn-fill</code><br><code>kPrimary</code></div><div class="ds-token-vals"><span class="ds-chip"><span class="ds-dot" style="background:#034BF4" aria-hidden="true"></span>#034BF4</span> </div><div class="ds-token-role">Primary fill under a white semibold label</div></div><div class="ds-token-row"><div><code>--btn-fill-hover</code><br><code>kPrimaryHover</code></div><div class="ds-token-vals"><span class="ds-chip"><span class="ds-dot" style="background:#033DD0" aria-hidden="true"></span>#033DD0</span> </div><div class="ds-token-role">Primary fill on hover and keyboard focus</div></div><div class="ds-token-row"><div><code>--btn-danger</code><br><code>kDanger</code></div><div class="ds-token-vals"><span class="ds-chip"><span class="ds-dot" style="background:#D73A31" aria-hidden="true"></span>#D73A31</span> </div><div class="ds-token-role">Destructive fill, used only for Delete Profile</div></div><div class="ds-token-row"><div><code>--btn-ghost-text</code><br><code>kGhostTextLight / kGhostTextDark</code></div><div class="ds-token-vals"><span class="ds-chip"><span class="ds-dot" style="background:#034BF4" aria-hidden="true"></span>#034BF4</span> <span class="ds-chip"><span class="ds-dot" style="background:#8FB1FF" aria-hidden="true"></span>#8FB1FF</span></div><div class="ds-token-role">Ghost label, and its ring on hover</div></div><div class="ds-token-row"><div><code>--btn-ghost-ring</code><br><code>kGhostRingAlpha</code></div><div class="ds-token-vals"><span class="ds-chip"><span class="ds-dot" style="background:rgb(3 75 244 / .35)" aria-hidden="true"></span>rgb(3 75 244 / .35)</span> <span class="ds-chip"><span class="ds-dot" style="background:rgb(143 177 255 / .35)" aria-hidden="true"></span>rgb(143 177 255 / .35)</span></div><div class="ds-token-role">Ghost ring at rest, 35% of the label color</div></div><div class="ds-token-row"><div><code>--btn-ghost-hover</code><br><code>kGhostHoverAlpha</code></div><div class="ds-token-vals"><span class="ds-chip"><span class="ds-dot" style="background:rgb(3 75 244 / .08)" aria-hidden="true"></span>rgb(3 75 244 / .08)</span> <span class="ds-chip"><span class="ds-dot" style="background:rgb(143 177 255 / .08)" aria-hidden="true"></span>rgb(143 177 255 / .08)</span></div><div class="ds-token-role">Ghost and quiet fill on hover, 8% of the label color</div></div><div class="ds-token-row"><div><code>--btn-ring</code><br><code>kGhostRingWidth</code></div><div class="ds-token-vals"><span class="ds-chip">1.5px</span> </div><div class="ds-token-role">Ghost ring width</div></div><div class="ds-token-row"><div><code>--btn-weight</code><br><code>Font::Weight::SEMIBOLD</code></div><div class="ds-token-vals"><span class="ds-chip">600</span> </div><div class="ds-token-role">Label weight for every button kind</div></div><div class="ds-token-row"><div><code>--btn-disabled</code><br><code>kDisabledAlpha</code></div><div class="ds-token-vals"><span class="ds-chip">40%</span> </div><div class="ds-token-role">Opacity of a disabled button or switch</div></div><div class="ds-token-row"><div><code>--quiet / --text</code><br><code>kQuietTextLight / kQuietTextDark</code></div><div class="ds-token-vals"><span class="ds-chip"><span class="ds-dot" style="background:#54616D" aria-hidden="true"></span>#54616D</span> <span class="ds-chip"><span class="ds-dot" style="background:#D2D9E1" aria-hidden="true"></span>#D2D9E1</span></div><div class="ds-token-role">Quiet button label: Cancel and icon-only actions</div></div><div class="ds-token-row"><div><code>--switch-on</code><br><code>kSwitchOn</code></div><div class="ds-token-vals"><span class="ds-chip"><span class="ds-dot" style="background:#034BF4" aria-hidden="true"></span>#034BF4</span> </div><div class="ds-token-role">Switch track when on, under a white knob</div></div><div class="ds-token-row"><div><code>--switch-off</code><br><code>kSwitchOffLight / kSwitchOffDark</code></div><div class="ds-token-vals"><span class="ds-chip"><span class="ds-dot" style="background:rgb(24 36 50 / .16)" aria-hidden="true"></span>rgb(24 36 50 / .16)</span> <span class="ds-chip"><span class="ds-dot" style="background:rgb(255 255 255 / .2)" aria-hidden="true"></span>rgb(255 255 255 / .2)</span></div><div class="ds-token-role">Switch track when off</div></div></div>
+<div class="ds-tokens"><div class="ds-token-row"><div><code>--btn-fill</code><br><code>kPrimary</code></div><div class="ds-token-vals"><span class="ds-chip"><span class="ds-dot" style="background:#034BF4" aria-hidden="true"></span>#034BF4</span> </div><div class="ds-token-role">Primary fill under a white semibold label</div></div><div class="ds-token-row"><div><code>--btn-fill-hover</code><br><code>kPrimaryHover</code></div><div class="ds-token-vals"><span class="ds-chip"><span class="ds-dot" style="background:#033DD0" aria-hidden="true"></span>#033DD0</span> </div><div class="ds-token-role">Primary fill on hover and keyboard focus</div></div><div class="ds-token-row"><div><code>--btn-danger</code><br><code>kDanger</code></div><div class="ds-token-vals"><span class="ds-chip"><span class="ds-dot" style="background:#D73A31" aria-hidden="true"></span>#D73A31</span> </div><div class="ds-token-role">Destructive fill, used only for Delete Profile</div></div><div class="ds-token-row"><div><code>--btn-secondary</code><br><code>kSecondaryFillLight / kSecondaryFillDark</code></div><div class="ds-token-vals"><span class="ds-chip"><span class="ds-dot" style="background:rgb(24 36 50 / .06)" aria-hidden="true"></span>rgb(24 36 50 / .06)</span> <span class="ds-chip"><span class="ds-dot" style="background:rgb(255 255 255 / .1)" aria-hidden="true"></span>rgb(255 255 255 / .1)</span></div><div class="ds-token-role">Browser secondary fill; quiet buttons use it on hover</div></div><div class="ds-token-row"><div><code>--btn-secondary-hover</code><br><code>kSecondaryHoverLight / kSecondaryHoverDark</code></div><div class="ds-token-vals"><span class="ds-chip"><span class="ds-dot" style="background:rgb(24 36 50 / .1)" aria-hidden="true"></span>rgb(24 36 50 / .1)</span> <span class="ds-chip"><span class="ds-dot" style="background:rgb(255 255 255 / .16)" aria-hidden="true"></span>rgb(255 255 255 / .16)</span></div><div class="ds-token-role">Browser secondary fill on hover</div></div><div class="ds-token-row"><div><code>--btn-secondary-text</code><br><code>kSecondaryTextLight / kSecondaryTextDark</code></div><div class="ds-token-vals"><span class="ds-chip"><span class="ds-dot" style="background:#182432" aria-hidden="true"></span>#182432</span> <span class="ds-chip"><span class="ds-dot" style="background:#ECECEF" aria-hidden="true"></span>#ECECEF</span></div><div class="ds-token-role">Browser secondary label</div></div><div class="ds-token-row"><div><code>--btn-ghost-text</code><br><code>site only</code></div><div class="ds-token-vals"><span class="ds-chip"><span class="ds-dot" style="background:#034BF4" aria-hidden="true"></span>#034BF4</span> <span class="ds-chip"><span class="ds-dot" style="background:#8FB1FF" aria-hidden="true"></span>#8FB1FF</span></div><div class="ds-token-role">Site ghost label, and its ring on hover</div></div><div class="ds-token-row"><div><code>--btn-ghost-ring</code><br><code>site only</code></div><div class="ds-token-vals"><span class="ds-chip"><span class="ds-dot" style="background:rgb(3 75 244 / .35)" aria-hidden="true"></span>rgb(3 75 244 / .35)</span> <span class="ds-chip"><span class="ds-dot" style="background:rgb(143 177 255 / .35)" aria-hidden="true"></span>rgb(143 177 255 / .35)</span></div><div class="ds-token-role">Site ghost ring at rest, 35% of the label color</div></div><div class="ds-token-row"><div><code>--btn-ghost-hover</code><br><code>site only</code></div><div class="ds-token-vals"><span class="ds-chip"><span class="ds-dot" style="background:rgb(3 75 244 / .08)" aria-hidden="true"></span>rgb(3 75 244 / .08)</span> <span class="ds-chip"><span class="ds-dot" style="background:rgb(143 177 255 / .08)" aria-hidden="true"></span>rgb(143 177 255 / .08)</span></div><div class="ds-token-role">Site ghost fill on hover</div></div><div class="ds-token-row"><div><code>--btn-ring</code><br><code>site only</code></div><div class="ds-token-vals"><span class="ds-chip">1.5px</span> </div><div class="ds-token-role">Site ghost ring width</div></div><div class="ds-token-row"><div><code>--btn-weight</code><br><code>Font::Weight::SEMIBOLD</code></div><div class="ds-token-vals"><span class="ds-chip">600</span> </div><div class="ds-token-role">Label weight for every button kind</div></div><div class="ds-token-row"><div><code>--btn-disabled</code><br><code>kDisabledAlpha</code></div><div class="ds-token-vals"><span class="ds-chip">40%</span> </div><div class="ds-token-role">Opacity of a disabled button or switch</div></div><div class="ds-token-row"><div><code>--quiet / --text</code><br><code>kQuietTextLight / kQuietTextDark</code></div><div class="ds-token-vals"><span class="ds-chip"><span class="ds-dot" style="background:#54616D" aria-hidden="true"></span>#54616D</span> <span class="ds-chip"><span class="ds-dot" style="background:#D2D9E1" aria-hidden="true"></span>#D2D9E1</span></div><div class="ds-token-role">Quiet button label: Cancel and icon-only actions</div></div><div class="ds-token-row"><div><code>--switch-on</code><br><code>kSwitchOn</code></div><div class="ds-token-vals"><span class="ds-chip"><span class="ds-dot" style="background:#034BF4" aria-hidden="true"></span>#034BF4</span> </div><div class="ds-token-role">Switch track when on, under a white knob</div></div><div class="ds-token-row"><div><code>--switch-off</code><br><code>kSwitchOffLight / kSwitchOffDark</code></div><div class="ds-token-vals"><span class="ds-chip"><span class="ds-dot" style="background:rgb(24 36 50 / .16)" aria-hidden="true"></span>rgb(24 36 50 / .16)</span> <span class="ds-chip"><span class="ds-dot" style="background:rgb(255 255 255 / .2)" aria-hidden="true"></span>rgb(255 255 255 / .2)</span></div><div class="ds-token-role">Switch track when off</div></div></div>
 
 <h3 id="iconography">Iconography</h3>
 <ul>
@@ -906,4 +915,4 @@
 </svg>
  by <a href="https://github.com/bitbonsai">@bitbonsai</a> for Arc enthusiasts.</p>
       </div>
-    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.97285890df78.js"></script><script defer src="../_assets/docs-search.f0a3423af7fd.js"></script></body></html>
+    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.97285890df78.js"></script><script defer src="../_assets/docs-search.28ecae6e7971.js"></script></body></html>

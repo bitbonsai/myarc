@@ -262,11 +262,12 @@ Missing
 
 The website and the native browser share one set of control tokens. The site defines them as CSS variables in `site/index.template.html`, and the browser mirrors them as constants in `browser/foundation/controls.h` (namespace `myarc::controls`). `site/check.py` fails the site build when the two disagree. The specimens below are drawn from the CSS variables and follow your color scheme.
 
-There are four kinds. **Primary** marks the one action a surface leads with. **Ghost** is the secondary action, a blue label inside a 35% ring that turns solid on hover. **Quiet** is a bare label for Cancel and icon-only actions. **Danger** is reserved for deleting a Profile. Every label is semibold, and a disabled control drops to 40% opacity.
+**Primary** marks the one action a surface leads with. The secondary action differs by medium: the browser uses a **gray** fill, which sits quietly on frosted glass beside the blue primary, while the site uses a **ghost**, a blue label inside a 35% ring that turns solid on hover, which reads better on flat ivory and navy pages. **Quiet** is a bare label for Cancel and icon-only actions. **Danger** is reserved for deleting a Profile. Every label is semibold, and a disabled control drops to 40% opacity.
 
-Kinds at regular size
+Kinds at regular size: primary, browser secondary, site ghost, quiet, danger, disabled
 
 Save
+Cancel
 Cancel
 Cancel
 Delete Profile
@@ -350,33 +351,54 @@ Primary fill on hover and keyboard focus
 
 Destructive fill, used only for Delete Profile
 
+`--btn-secondary`  
+`kSecondaryFillLight / kSecondaryFillDark`
+
+rgb(24 36 50 / .06) rgb(255 255 255 / .1)
+
+Browser secondary fill; quiet buttons use it on hover
+
+`--btn-secondary-hover`  
+`kSecondaryHoverLight / kSecondaryHoverDark`
+
+rgb(24 36 50 / .1) rgb(255 255 255 / .16)
+
+Browser secondary fill on hover
+
+`--btn-secondary-text`  
+`kSecondaryTextLight / kSecondaryTextDark`
+
+#182432 #ECECEF
+
+Browser secondary label
+
 `--btn-ghost-text`  
-`kGhostTextLight / kGhostTextDark`
+`site only`
 
 #034BF4 #8FB1FF
 
-Ghost label, and its ring on hover
+Site ghost label, and its ring on hover
 
 `--btn-ghost-ring`  
-`kGhostRingAlpha`
+`site only`
 
 rgb(3 75 244 / .35) rgb(143 177 255 / .35)
 
-Ghost ring at rest, 35% of the label color
+Site ghost ring at rest, 35% of the label color
 
 `--btn-ghost-hover`  
-`kGhostHoverAlpha`
+`site only`
 
 rgb(3 75 244 / .08) rgb(143 177 255 / .08)
 
-Ghost and quiet fill on hover, 8% of the label color
+Site ghost fill on hover
 
 `--btn-ring`  
-`kGhostRingWidth`
+`site only`
 
 1.5px
 
-Ghost ring width
+Site ghost ring width
 
 `--btn-weight`  
 `Font::Weight::SEMIBOLD`
