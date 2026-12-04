@@ -148,7 +148,7 @@ class PromptView : public views::BoxLayoutView {
     buttons->SetMainAxisAlignment(views::BoxLayout::MainAxisAlignment::kEnd);
     buttons->SetProperty(views::kMarginsKey, gfx::Insets::TLBR(10, 0, 0, 0));
     decline_ = AddButton(buttons, base::BindRepeating(answer, false),
-                         copy.decline, controls::Kind::kGhost);
+                         copy.decline, controls::Kind::kSecondary);
     allow_ = AddButton(buttons, base::BindRepeating(answer, true), copy.accept,
                        controls::Kind::kPrimary);
     SetPaintToLayer();

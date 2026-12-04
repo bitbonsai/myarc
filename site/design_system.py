@@ -56,10 +56,13 @@ CONTROL_TOKENS = [
     ('--btn-fill', 'kPrimary', '#034BF4', '#034BF4', 'Primary fill under a white semibold label'),
     ('--btn-fill-hover', 'kPrimaryHover', '#033DD0', '#033DD0', 'Primary fill on hover and keyboard focus'),
     ('--btn-danger', 'kDanger', '#D73A31', '#D73A31', 'Destructive fill, used only for Delete Profile'),
-    ('--btn-ghost-text', 'kGhostTextLight / kGhostTextDark', '#034BF4', '#8FB1FF', 'Ghost label, and its ring on hover'),
-    ('--btn-ghost-ring', 'kGhostRingAlpha', 'rgb(3 75 244 / .35)', 'rgb(143 177 255 / .35)', 'Ghost ring at rest, 35% of the label color'),
-    ('--btn-ghost-hover', 'kGhostHoverAlpha', 'rgb(3 75 244 / .08)', 'rgb(143 177 255 / .08)', 'Ghost and quiet fill on hover, 8% of the label color'),
-    ('--btn-ring', 'kGhostRingWidth', '1.5px', '1.5px', 'Ghost ring width'),
+    ('--btn-secondary', 'kSecondaryFillLight / kSecondaryFillDark', 'rgb(24 36 50 / .06)', 'rgb(255 255 255 / .1)', 'Browser secondary fill; quiet buttons use it on hover'),
+    ('--btn-secondary-hover', 'kSecondaryHoverLight / kSecondaryHoverDark', 'rgb(24 36 50 / .1)', 'rgb(255 255 255 / .16)', 'Browser secondary fill on hover'),
+    ('--btn-secondary-text', 'kSecondaryTextLight / kSecondaryTextDark', '#182432', '#ECECEF', 'Browser secondary label'),
+    ('--btn-ghost-text', 'site only', '#034BF4', '#8FB1FF', 'Site ghost label, and its ring on hover'),
+    ('--btn-ghost-ring', 'site only', 'rgb(3 75 244 / .35)', 'rgb(143 177 255 / .35)', 'Site ghost ring at rest, 35% of the label color'),
+    ('--btn-ghost-hover', 'site only', 'rgb(3 75 244 / .08)', 'rgb(143 177 255 / .08)', 'Site ghost fill on hover'),
+    ('--btn-ring', 'site only', '1.5px', '1.5px', 'Site ghost ring width'),
     ('--btn-weight', 'Font::Weight::SEMIBOLD', '600', '600', 'Label weight for every button kind'),
     ('--btn-disabled', 'kDisabledAlpha', '40%', '40%', 'Opacity of a disabled button or switch'),
     ('--quiet / --text', 'kQuietTextLight / kQuietTextDark', '#54616D', '#D2D9E1', 'Quiet button label: Cancel and icon-only actions'),
@@ -143,8 +146,10 @@ CSS = '''
     .ds-btn:hover { background: var(--btn-fill-hover) }
     .ds-btn.is-ghost { background: transparent; color: var(--btn-ghost-text); box-shadow: inset 0 0 0 var(--btn-ring) var(--btn-ghost-ring) }
     .ds-btn.is-ghost:hover { background: var(--btn-ghost-hover); box-shadow: inset 0 0 0 var(--btn-ring) var(--btn-ghost-text) }
+    .ds-btn.is-secondary { background: var(--btn-secondary); color: var(--btn-secondary-text) }
+    .ds-btn.is-secondary:hover { background: var(--btn-secondary-hover) }
     .ds-btn.is-quiet { background: transparent; color: var(--quiet) }
-    .ds-btn.is-quiet:hover { background: var(--btn-ghost-hover) }
+    .ds-btn.is-quiet:hover { background: var(--btn-secondary) }
     .ds-btn.is-danger { background: var(--btn-danger) }
     .ds-btn.is-disabled { opacity: var(--btn-disabled) }
     .ds-btn.is-large { min-width: 5.25rem; height: var(--btn-large-h); padding: 0 var(--btn-large-pad); border-radius: var(--btn-large-r) }
@@ -363,7 +368,7 @@ def design_system_doc():
     <h4>Frosted dialog surface</h4>
     <p>16 DIP outer corners, 1 DIP specular rim, 24 DIP interior padding and large action buttons over a blurred backdrop.</p>
     <div class="ds-glass-actions">
-      <span class="ds-btn is-large is-ghost">Decline</span>
+      <span class="ds-btn is-large is-secondary">Decline</span>
       <span class="ds-btn is-large">Allow</span>
     </div>
   </div>
@@ -397,12 +402,13 @@ def design_system_doc():
 
 <h2>Buttons and switches</h2>
 <p>The website and the native browser share one set of control tokens. The site defines them as CSS variables in <code>site/index.template.html</code>, and the browser mirrors them as constants in <code>browser/foundation/controls.h</code> (namespace <code>myarc::controls</code>). <code>site/check.py</code> fails the site build when the two disagree. The specimens below are drawn from the CSS variables and follow your color scheme.</p>
-<p>There are four kinds. <strong>Primary</strong> marks the one action a surface leads with. <strong>Ghost</strong> is the secondary action, a blue label inside a 35% ring that turns solid on hover. <strong>Quiet</strong> is a bare label for Cancel and icon-only actions. <strong>Danger</strong> is reserved for deleting a Profile. Every label is semibold, and a disabled control drops to 40% opacity.</p>
+<p><strong>Primary</strong> marks the one action a surface leads with. The secondary action differs by medium: the browser uses a <strong>gray</strong> fill, which sits quietly on frosted glass beside the blue primary, while the site uses a <strong>ghost</strong>, a blue label inside a 35% ring that turns solid on hover, which reads better on flat ivory and navy pages. <strong>Quiet</strong> is a bare label for Cancel and icon-only actions. <strong>Danger</strong> is reserved for deleting a Profile. Every label is semibold, and a disabled control drops to 40% opacity.</p>
 <div class="ds-components">
   <div class="ds-specimen">
-    <p class="ds-specimen-label">Kinds at regular size</p>
+    <p class="ds-specimen-label">Kinds at regular size: primary, browser secondary, site ghost, quiet, danger, disabled</p>
     <div class="ds-row">
       <span class="ds-btn">Save</span>
+      <span class="ds-btn is-secondary">Cancel</span>
       <span class="ds-btn is-ghost">Cancel</span>
       <span class="ds-btn is-quiet">Cancel</span>
       <span class="ds-btn is-danger">Delete Profile</span>
@@ -412,9 +418,9 @@ def design_system_doc():
   <div class="ds-specimen">
     <p class="ds-specimen-label">Large and hero</p>
     <div class="ds-row">
-      <span class="ds-btn is-large is-ghost">Later</span>
+      <span class="ds-btn is-large is-secondary">Later</span>
       <span class="ds-btn is-large">Install update</span>
-      <span class="ds-btn is-hero is-ghost">Import from Arc</span>
+      <span class="ds-btn is-hero is-secondary">Import from Arc</span>
       <span class="ds-btn is-hero">Let’s go</span>
     </div>
   </div>

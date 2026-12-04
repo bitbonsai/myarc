@@ -563,9 +563,9 @@ void WelcomeView::ShowImportFromArc() {
   const bool move_focus = start_->HasFocus();
   import_->SetVisible(true);
   start_->SetBackground(controls::CreateButtonBackground(
-      controls::Kind::kGhost, controls::kHero, /*dark=*/true));
+      controls::Kind::kSecondary, controls::kHero, /*dark=*/true));
   start_->SetEnabledTextColors(
-      controls::TextColor(controls::Kind::kGhost, /*dark=*/true));
+      controls::TextColor(controls::Kind::kSecondary, /*dark=*/true));
   InvalidateLayout();
   if (move_focus) {
     import_->RequestFocus();

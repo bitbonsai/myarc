@@ -152,7 +152,7 @@ class ToastView : public views::BoxLayoutView {
 
     if (!spec.secondary_label.empty()) {
       AddChildView(controls::MakeButton(
-          std::move(on_secondary), spec.secondary_label, controls::Kind::kGhost,
+          std::move(on_secondary), spec.secondary_label, controls::Kind::kSecondary,
           controls::kRegular, /*dark=*/true));
     }
 
