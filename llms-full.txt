@@ -983,6 +983,10 @@ Brand identity, color tokens, typography, layout, components, native glass surfa
 
 myArc shares one visual language across its website, user docs and native desktop browser shell. It ships on macOS today, with Linux and Windows ahead using the same tokens and OS-native surfaces.
 
+## Designer
+
+**Mauricio Wolff** ([@bitbonsai](https://github.com/bitbonsai), [mauriciowolff.com](https://mauriciowolff.com)) designed myArc's visual system. That covers the palette and its light and dark tokens, the Outfit type scale and wordmark lockups, the website and docs layouts, and the native glass surfaces and buttons. He makes every decision on this page and reviews each native surface side by side with its reference capture before it lands on `main`. Agents implement the specs he sets.
+
 ## Product decisions
 
 Every visual choice traces back to a product constraint in [docs/PRODUCT.md](https://github.com/bitbonsai/myarc/blob/main/docs/PRODUCT.md) and [AGENTS.md](https://github.com/bitbonsai/myarc/blob/main/AGENTS.md).
