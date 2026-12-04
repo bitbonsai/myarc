@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.04 (2026-12-04)
+
+Buttons and switches share one style across myArc's native windows, with a blue primary button and gray secondary buttons, and their labels stay bright when the window is in the background. Settings shows a green check when myArc is your default browser. The Linux beta adds ARM64 packages next to x86_64, as `.tar.xz`, `.deb`, `.rpm` and Arch packages.
+
 ## v2026.12.03.1 (2026-12-03)
 
 Fixes a crash when opening a split pane's menu a second time, for example to switch a split between side by side and stacked, and the same crash in Site Controls' More menu. The split pane menu now shows icons like Arc's and lists Add Right Split and Add Left Split, which stay unavailable until a split can hold more than two tabs.
