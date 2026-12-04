@@ -1168,22 +1168,16 @@ Modal dialogs, About myArc, updater sheets and agent prompts share one centraliz
 
 #### Frosted dialog surface
 
-16 DIP outer corners, 1 DIP specular rim, 24 DIP interior padding and 7 DIP action buttons over a blurred backdrop.
+16 DIP outer corners, 1 DIP specular rim, 24 DIP interior padding and large action buttons over a blurred backdrop.
 
+Decline
 Allow
-Cancel
 
 `kCornerRadius`
 
 16 DIP
 
 Outer corner radius on all frosted-glass dialogs and modal panels
-
-`kButtonCornerRadius`
-
-7 DIP
-
-Corner radius for native dialog action buttons
 
 `kPadding`
 
@@ -1197,11 +1191,11 @@ Standard interior dialog inset across body and actions
 
 Top inset clearing the window close control above the title
 
-`kButtonHeight / MinWidth`
+`kButtonMinWidth`
 
-36 / 84 DIP
+84 DIP
 
-Minimum hit target and width for dialog buttons
+Minimum width of a dialog action button; height and radius come from controls::kLarge
 
 `kDarkGlassTint`
 
@@ -1240,6 +1234,161 @@ Missing
 `⌘L`
 `⌘D`
 `⌃⇧=`
+
+## Buttons and switches
+
+The website and the native browser share one set of control tokens. The site defines them as CSS variables in `site/index.template.html`, and the browser mirrors them as constants in `browser/foundation/controls.h` (namespace `myarc::controls`). `site/check.py` fails the site build when the two disagree. The specimens below are drawn from the CSS variables and follow your color scheme.
+
+There are four kinds. **Primary** marks the one action a surface leads with. **Ghost** is the secondary action, a blue label inside a 35% ring that turns solid on hover. **Quiet** is a bare label for Cancel and icon-only actions. **Danger** is reserved for deleting a Profile. Every label is semibold, and a disabled control drops to 40% opacity.
+
+Kinds at regular size
+
+Save
+Cancel
+Cancel
+Delete Profile
+Save
+
+Large and hero
+
+Later
+Install update
+Import from Arc
+Let’s go
+
+Switch: off, on and disabled
+
+### Sizes
+
+Corner radius stays close to a quarter of the height, which is the ratio of the site's 12px radius on its 47px call-to-action. Values are DIP in the browser and px on the site.
+
+**Regular**
+
+`--btn-regular-h / -r / -pad`  
+`kRegular`
+
+28 / 7 / 18  
+13 semibold
+
+Settings, toasts, Library, Feed popover
+
+**Large**
+
+`--btn-large-h / -r / -pad`  
+`kLarge`
+
+36 / 9 / 20  
+14 semibold
+
+Agent prompt, updater, Create Space
+
+**Hero**
+
+`--btn-hero-h / -r / -pad`  
+`kHero`
+
+42 / 12 / 22  
+14 semibold
+
+Welcome; the site .button uses hero radius and padding at 1rem text
+
+**Switch**
+
+`--switch-w / -h / -knob`  
+`kSwitchWidth / Height / Knob`
+
+38 × 20, knob 16  
+n/a
+
+Settings and the ad-blocker row
+
+### Control tokens
+
+Each row lists the CSS variable, the native constant, then the light and dark values. One value means both themes share it.
+
+`--btn-fill`  
+`kPrimary`
+
+#034BF4
+
+Primary fill under a white semibold label
+
+`--btn-fill-hover`  
+`kPrimaryHover`
+
+#033DD0
+
+Primary fill on hover and keyboard focus
+
+`--btn-danger`  
+`kDanger`
+
+#D73A31
+
+Destructive fill, used only for Delete Profile
+
+`--btn-ghost-text`  
+`kGhostTextLight / kGhostTextDark`
+
+#034BF4 #8FB1FF
+
+Ghost label, and its ring on hover
+
+`--btn-ghost-ring`  
+`kGhostRingAlpha`
+
+rgb(3 75 244 / .35) rgb(143 177 255 / .35)
+
+Ghost ring at rest, 35% of the label color
+
+`--btn-ghost-hover`  
+`kGhostHoverAlpha`
+
+rgb(3 75 244 / .08) rgb(143 177 255 / .08)
+
+Ghost and quiet fill on hover, 8% of the label color
+
+`--btn-ring`  
+`kGhostRingWidth`
+
+1.5px
+
+Ghost ring width
+
+`--btn-weight`  
+`Font::Weight::SEMIBOLD`
+
+600
+
+Label weight for every button kind
+
+`--btn-disabled`  
+`kDisabledAlpha`
+
+40%
+
+Opacity of a disabled button or switch
+
+`--quiet / --text`  
+`kQuietTextLight / kQuietTextDark`
+
+#54616D #D2D9E1
+
+Quiet button label: Cancel and icon-only actions
+
+`--switch-on`  
+`kSwitchOn`
+
+#034BF4
+
+Switch track when on, under a white knob
+
+`--switch-off`  
+`kSwitchOffLight / kSwitchOffDark`
+
+rgb(24 36 50 / .16) rgb(255 255 255 / .2)
+
+Switch track when off
 
 ### Iconography
 

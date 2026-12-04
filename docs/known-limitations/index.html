@@ -53,6 +53,30 @@
       --link-solid: var(--blue);
       --heart: #b86b73;
       --ease: cubic-bezier(.2, .7, .2, 1);
+      /* Control tokens, mirrored by browser/foundation/controls.h and kept in sync by site/check.py. */
+      --btn-fill: var(--blue);
+      --btn-fill-hover: var(--blue-deep);
+      --btn-danger: #d73a31;
+      --btn-ghost-text: var(--link-solid);
+      --btn-ghost-ring: rgb(var(--link-rgb) / .35);
+      --btn-ghost-hover: rgb(var(--link-rgb) / .08);
+      --btn-ring: .09375rem;
+      --btn-weight: 600;
+      --btn-disabled: .4;
+      --btn-regular-h: 1.75rem;
+      --btn-regular-r: .4375rem;
+      --btn-regular-pad: 1.125rem;
+      --btn-large-h: 2.25rem;
+      --btn-large-r: .5625rem;
+      --btn-large-pad: 1.25rem;
+      --btn-hero-h: 2.625rem;
+      --btn-hero-r: .75rem;
+      --btn-hero-pad: 1.375rem;
+      --switch-w: 2.375rem;
+      --switch-h: 1.25rem;
+      --switch-knob: 1rem;
+      --switch-on: var(--blue);
+      --switch-off: rgb(24 36 50 / .16);
     }
 
     @media (prefers-color-scheme: dark) {
@@ -64,6 +88,7 @@
         --link-rgb: 143 177 255;
         --link-solid: #8fb1ff;
         --grain-layers: var(--grain);
+        --switch-off: rgb(255 255 255 / .2);
       }
       h1, h2, h3 { color: var(--ivory) }
     }
@@ -94,15 +119,13 @@
     .skip { position: absolute; left: 1rem; top: -4rem; padding: .625rem 1rem; background: var(--ink); color: var(--ivory); border-radius: .5rem; z-index: 2 }
     .skip:focus { top: 1rem; color: var(--ivory) }
 
-    .button { display: inline-flex; align-items: center; gap: .625rem; padding: .875rem 1.375rem; border-radius: .75rem; background: var(--blue); color: #fff; font-weight: 600; line-height: 1.2; text-decoration: none; transition: background-color .2s ease-in-out, transform .18s ease-out }
+    .button { display: inline-flex; align-items: center; gap: .625rem; padding: .875rem var(--btn-hero-pad); border-radius: var(--btn-hero-r); background: var(--btn-fill); color: #fff; font-weight: var(--btn-weight); line-height: 1.2; text-decoration: none; transition: background-color .2s ease-in-out, transform .18s ease-out }
     .github-icon { width: 1.125rem; height: 1.125rem; flex: none }
-    .button:hover, .button:focus-visible { background: var(--blue-deep); color: #fff }
+    .button:hover, .button:focus-visible { background: var(--btn-fill-hover); color: #fff }
     .button:focus-visible { outline-offset: .3125rem }
     /* macOS and Linux download buttons: the visitor's platform is solid blue, the secondary one is ghost (border only). */
-    .button.os-cta:not([data-primary]) { background: transparent; color: var(--text); box-shadow: inset 0 0 0 .09375rem rgb(var(--link-rgb) / .35) }
-    .button.os-cta:not([data-primary]):hover, .button.os-cta:not([data-primary]):focus-visible { background: rgb(var(--link-rgb) / .08); color: var(--link-solid); box-shadow: inset 0 0 0 .09375rem var(--link-solid) }
-    .button.ghost { background: transparent; color: var(--text); box-shadow: inset 0 0 0 .09375rem rgb(var(--link-rgb) / .35) }
-    .button.ghost:hover, .button.ghost:focus-visible { background: rgb(var(--link-rgb) / .08); color: var(--link-solid); box-shadow: inset 0 0 0 .09375rem var(--link-solid) }
+    .button.os-cta:not([data-primary]), .button.ghost { background: transparent; color: var(--btn-ghost-text); box-shadow: inset 0 0 0 var(--btn-ring) var(--btn-ghost-ring) }
+    .button.os-cta:not([data-primary]):hover, .button.os-cta:not([data-primary]):focus-visible, .button.ghost:hover, .button.ghost:focus-visible { background: var(--btn-ghost-hover); color: var(--btn-ghost-text); box-shadow: inset 0 0 0 var(--btn-ring) var(--btn-ghost-text) }
     @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
       .button:hover { transform: scale(1.02) }
     }
@@ -663,4 +686,4 @@
 </svg>
  by <a href="https://github.com/bitbonsai">@bitbonsai</a> for Arc enthusiasts.</p>
       </div>
-    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.97285890df78.js"></script><script defer src="../_assets/docs-search.c5e903c6194b.js"></script></body></html>
+    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.97285890df78.js"></script><script defer src="../_assets/docs-search.f0a3423af7fd.js"></script></body></html>

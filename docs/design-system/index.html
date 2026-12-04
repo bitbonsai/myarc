@@ -53,6 +53,30 @@
       --link-solid: var(--blue);
       --heart: #b86b73;
       --ease: cubic-bezier(.2, .7, .2, 1);
+      /* Control tokens, mirrored by browser/foundation/controls.h and kept in sync by site/check.py. */
+      --btn-fill: var(--blue);
+      --btn-fill-hover: var(--blue-deep);
+      --btn-danger: #d73a31;
+      --btn-ghost-text: var(--link-solid);
+      --btn-ghost-ring: rgb(var(--link-rgb) / .35);
+      --btn-ghost-hover: rgb(var(--link-rgb) / .08);
+      --btn-ring: .09375rem;
+      --btn-weight: 600;
+      --btn-disabled: .4;
+      --btn-regular-h: 1.75rem;
+      --btn-regular-r: .4375rem;
+      --btn-regular-pad: 1.125rem;
+      --btn-large-h: 2.25rem;
+      --btn-large-r: .5625rem;
+      --btn-large-pad: 1.25rem;
+      --btn-hero-h: 2.625rem;
+      --btn-hero-r: .75rem;
+      --btn-hero-pad: 1.375rem;
+      --switch-w: 2.375rem;
+      --switch-h: 1.25rem;
+      --switch-knob: 1rem;
+      --switch-on: var(--blue);
+      --switch-off: rgb(24 36 50 / .16);
     }
 
     @media (prefers-color-scheme: dark) {
@@ -64,6 +88,7 @@
         --link-rgb: 143 177 255;
         --link-solid: #8fb1ff;
         --grain-layers: var(--grain);
+        --switch-off: rgb(255 255 255 / .2);
       }
       h1, h2, h3 { color: var(--ivory) }
     }
@@ -94,15 +119,13 @@
     .skip { position: absolute; left: 1rem; top: -4rem; padding: .625rem 1rem; background: var(--ink); color: var(--ivory); border-radius: .5rem; z-index: 2 }
     .skip:focus { top: 1rem; color: var(--ivory) }
 
-    .button { display: inline-flex; align-items: center; gap: .625rem; padding: .875rem 1.375rem; border-radius: .75rem; background: var(--blue); color: #fff; font-weight: 600; line-height: 1.2; text-decoration: none; transition: background-color .2s ease-in-out, transform .18s ease-out }
+    .button { display: inline-flex; align-items: center; gap: .625rem; padding: .875rem var(--btn-hero-pad); border-radius: var(--btn-hero-r); background: var(--btn-fill); color: #fff; font-weight: var(--btn-weight); line-height: 1.2; text-decoration: none; transition: background-color .2s ease-in-out, transform .18s ease-out }
     .github-icon { width: 1.125rem; height: 1.125rem; flex: none }
-    .button:hover, .button:focus-visible { background: var(--blue-deep); color: #fff }
+    .button:hover, .button:focus-visible { background: var(--btn-fill-hover); color: #fff }
     .button:focus-visible { outline-offset: .3125rem }
     /* macOS and Linux download buttons: the visitor's platform is solid blue, the secondary one is ghost (border only). */
-    .button.os-cta:not([data-primary]) { background: transparent; color: var(--text); box-shadow: inset 0 0 0 .09375rem rgb(var(--link-rgb) / .35) }
-    .button.os-cta:not([data-primary]):hover, .button.os-cta:not([data-primary]):focus-visible { background: rgb(var(--link-rgb) / .08); color: var(--link-solid); box-shadow: inset 0 0 0 .09375rem var(--link-solid) }
-    .button.ghost { background: transparent; color: var(--text); box-shadow: inset 0 0 0 .09375rem rgb(var(--link-rgb) / .35) }
-    .button.ghost:hover, .button.ghost:focus-visible { background: rgb(var(--link-rgb) / .08); color: var(--link-solid); box-shadow: inset 0 0 0 .09375rem var(--link-solid) }
+    .button.os-cta:not([data-primary]), .button.ghost { background: transparent; color: var(--btn-ghost-text); box-shadow: inset 0 0 0 var(--btn-ring) var(--btn-ghost-ring) }
+    .button.os-cta:not([data-primary]):hover, .button.os-cta:not([data-primary]):focus-visible, .button.ghost:hover, .button.ghost:focus-visible { background: var(--btn-ghost-hover); color: var(--btn-ghost-text); box-shadow: inset 0 0 0 var(--btn-ring) var(--btn-ghost-text) }
     @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
       .button:hover { transform: scale(1.02) }
     }
@@ -593,8 +616,23 @@
     .ds-glass-panel h4 { margin: 0; font-size: 1.25rem; font-weight: 600; letter-spacing: -.02em; line-height: 1.3 }
     .ds-glass-panel p { margin-top: .5rem; color: var(--quiet); font-size: 1rem }
     .ds-glass-actions { display: flex; flex-wrap: wrap; gap: .625rem; margin-top: 1.125rem }
-    .ds-native-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 5.25rem; min-height: 2.25rem; padding: .375rem 1rem; border-radius: .4375rem; background: var(--blue); color: #fff; font-size: 1rem; font-weight: 600 }
-    .ds-native-btn.is-secondary { background: color-mix(in srgb, currentColor 10%, transparent); color: var(--text) }
+
+    .ds-btn { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: var(--btn-regular-h); padding: 0 var(--btn-regular-pad); border-radius: var(--btn-regular-r); background: var(--btn-fill); color: #fff; font-size: .875rem; font-weight: var(--btn-weight); line-height: 1; white-space: nowrap; transition: background-color .2s ease-in-out, box-shadow .2s ease-in-out }
+    .ds-btn:hover { background: var(--btn-fill-hover) }
+    .ds-btn.is-ghost { background: transparent; color: var(--btn-ghost-text); box-shadow: inset 0 0 0 var(--btn-ring) var(--btn-ghost-ring) }
+    .ds-btn.is-ghost:hover { background: var(--btn-ghost-hover); box-shadow: inset 0 0 0 var(--btn-ring) var(--btn-ghost-text) }
+    .ds-btn.is-quiet { background: transparent; color: var(--quiet) }
+    .ds-btn.is-quiet:hover { background: var(--btn-ghost-hover) }
+    .ds-btn.is-danger { background: var(--btn-danger) }
+    .ds-btn.is-disabled { opacity: var(--btn-disabled) }
+    .ds-btn.is-large { min-width: 5.25rem; height: var(--btn-large-h); padding: 0 var(--btn-large-pad); border-radius: var(--btn-large-r) }
+    .ds-btn.is-hero { height: var(--btn-hero-h); padding: 0 var(--btn-hero-pad); border-radius: var(--btn-hero-r) }
+    .ds-switch { position: relative; display: inline-block; flex: none; width: var(--switch-w); height: var(--switch-h); border-radius: calc(var(--switch-h) / 2); background: var(--switch-off) }
+    .ds-switch::after { content: ''; position: absolute; top: calc((var(--switch-h) - var(--switch-knob)) / 2); left: calc((var(--switch-h) - var(--switch-knob)) / 2); width: var(--switch-knob); height: var(--switch-knob); border-radius: 50%; background: #fff; box-shadow: 0 .0625rem .125rem rgb(0 0 0 / .3) }
+    .ds-switch.is-on { background: var(--switch-on) }
+    .ds-switch.is-on::after { left: calc(var(--switch-w) - var(--switch-knob) - (var(--switch-h) - var(--switch-knob)) / 2) }
+    .ds-switch.is-disabled { opacity: var(--btn-disabled) }
+    .ds-size-row { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.6fr); gap: .5rem 1rem; align-items: baseline; padding: .875rem 1rem; border-radius: .875rem; border: .0625rem solid color-mix(in srgb, currentColor 12%, transparent); font-size: 1rem }
 
     .ds-components { display: grid; gap: 1rem; margin: 1.5rem 0 }
     .ds-specimen { padding: 1.25rem; border-radius: 1.125rem; border: .0625rem solid color-mix(in srgb, currentColor 14%, transparent) }
@@ -608,6 +646,8 @@
     .post-body .ds-kbd { padding: .125rem .5rem; border: .0625rem solid color-mix(in srgb, currentColor 18%, transparent); border-bottom-width: .125rem; border-radius: .375rem; background: color-mix(in srgb, currentColor 6%, transparent); font-family: inherit; font-size: 1rem; font-weight: 500; white-space: nowrap }
 
     @media (prefers-color-scheme: dark) {
+      .ds-btn.is-quiet { color: var(--text) }
+      .ds-switch:not(.is-on)::after { background: #d6d6da }
       .ds-type-sample, .ds-card h4, .ds-glass-panel h4 { color: var(--ivory) }
       .ds-glass-panel { border-color: rgb(255 255 255 / .2); background: rgb(24 24 29 / .63); box-shadow: inset 0 .0625rem 0 rgb(255 255 255 / .12), 0 1.25rem 3rem rgb(0 0 0 / .55) }
     }
@@ -615,7 +655,7 @@
     @media (max-width: 48rem) {
       .ds-grid, .ds-marks, .ds-lockups { grid-template-columns: minmax(0, 1fr) }
       .ds-palette { grid-template-columns: repeat(2, minmax(0, 1fr)) }
-      .ds-token-row { grid-template-columns: minmax(0, 1fr) }
+      .ds-token-row, .ds-size-row { grid-template-columns: minmax(0, 1fr) }
     }
 
     @media (max-width: 40rem) {
@@ -751,14 +791,14 @@
   <div class="ds-glass-panel">
     <div class="ds-glass-dots" aria-hidden="true"><span class="ds-glass-dot"></span></div>
     <h4>Frosted dialog surface</h4>
-    <p>16 DIP outer corners, 1 DIP specular rim, 24 DIP interior padding and 7 DIP action buttons over a blurred backdrop.</p>
+    <p>16 DIP outer corners, 1 DIP specular rim, 24 DIP interior padding and large action buttons over a blurred backdrop.</p>
     <div class="ds-glass-actions">
-      <span class="ds-native-btn">Allow</span>
-      <span class="ds-native-btn is-secondary">Cancel</span>
+      <span class="ds-btn is-large is-ghost">Decline</span>
+      <span class="ds-btn is-large">Allow</span>
     </div>
   </div>
 </div>
-<div class="ds-tokens"><div class="ds-token-row"><div><code>kCornerRadius</code></div><div>16 DIP</div><div class="ds-token-role">Outer corner radius on all frosted-glass dialogs and modal panels</div></div><div class="ds-token-row"><div><code>kButtonCornerRadius</code></div><div>7 DIP</div><div class="ds-token-role">Corner radius for native dialog action buttons</div></div><div class="ds-token-row"><div><code>kPadding</code></div><div>24 DIP</div><div class="ds-token-role">Standard interior dialog inset across body and actions</div></div><div class="ds-token-row"><div><code>kTitleTopPadding</code></div><div>36 DIP</div><div class="ds-token-role">Top inset clearing the window close control above the title</div></div><div class="ds-token-row"><div><code>kButtonHeight / MinWidth</code></div><div>36 / 84 DIP</div><div class="ds-token-role">Minimum hit target and width for dialog buttons</div></div><div class="ds-token-row"><div><code>kDarkGlassTint</code></div><div>#18181D at 63%</div><div class="ds-token-role">Dark frosted tint with a 1 DIP specular rim at 20% alpha</div></div><div class="ds-token-row"><div><code>kLightGlassTint</code></div><div>#FAFAFD at 83%</div><div class="ds-token-role">Light frosted tint with a 1 DIP specular rim at 14% alpha</div></div><div class="ds-token-row"><div><code>GlassMaterial presets</code></div><div>4 levels</div><div class="ds-token-role">kWindow, kPopover, kHud and kSheet; opaque fallback under reduce-transparency or without blur</div></div></div>
+<div class="ds-tokens"><div class="ds-token-row"><div><code>kCornerRadius</code></div><div>16 DIP</div><div class="ds-token-role">Outer corner radius on all frosted-glass dialogs and modal panels</div></div><div class="ds-token-row"><div><code>kPadding</code></div><div>24 DIP</div><div class="ds-token-role">Standard interior dialog inset across body and actions</div></div><div class="ds-token-row"><div><code>kTitleTopPadding</code></div><div>36 DIP</div><div class="ds-token-role">Top inset clearing the window close control above the title</div></div><div class="ds-token-row"><div><code>kButtonMinWidth</code></div><div>84 DIP</div><div class="ds-token-role">Minimum width of a dialog action button; height and radius come from controls::kLarge</div></div><div class="ds-token-row"><div><code>kDarkGlassTint</code></div><div>#18181D at 63%</div><div class="ds-token-role">Dark frosted tint with a 1 DIP specular rim at 20% alpha</div></div><div class="ds-token-row"><div><code>kLightGlassTint</code></div><div>#FAFAFD at 83%</div><div class="ds-token-role">Light frosted tint with a 1 DIP specular rim at 14% alpha</div></div><div class="ds-token-row"><div><code>GlassMaterial presets</code></div><div>4 levels</div><div class="ds-token-role">kWindow, kPopover, kHud and kSheet; opaque fallback under reduce-transparency or without blur</div></div></div>
 
 <h2 id="components">Components</h2>
 <p>Interactive elements share the same focus ring (<code>.1875rem solid var(--link-solid)</code> with <code>.25rem</code> offset) and work without JavaScript.</p>
@@ -785,6 +825,47 @@
   </div>
 </div>
 
+<h2 id="buttons-and-switches">Buttons and switches</h2>
+<p>The website and the native browser share one set of control tokens. The site defines them as CSS variables in <code>site/index.template.html</code>, and the browser mirrors them as constants in <code>browser/foundation/controls.h</code> (namespace <code>myarc::controls</code>). <code>site/check.py</code> fails the site build when the two disagree. The specimens below are drawn from the CSS variables and follow your color scheme.</p>
+<p>There are four kinds. <strong>Primary</strong> marks the one action a surface leads with. <strong>Ghost</strong> is the secondary action, a blue label inside a 35% ring that turns solid on hover. <strong>Quiet</strong> is a bare label for Cancel and icon-only actions. <strong>Danger</strong> is reserved for deleting a Profile. Every label is semibold, and a disabled control drops to 40% opacity.</p>
+<div class="ds-components">
+  <div class="ds-specimen">
+    <p class="ds-specimen-label">Kinds at regular size</p>
+    <div class="ds-row">
+      <span class="ds-btn">Save</span>
+      <span class="ds-btn is-ghost">Cancel</span>
+      <span class="ds-btn is-quiet">Cancel</span>
+      <span class="ds-btn is-danger">Delete Profile</span>
+      <span class="ds-btn is-disabled">Save</span>
+    </div>
+  </div>
+  <div class="ds-specimen">
+    <p class="ds-specimen-label">Large and hero</p>
+    <div class="ds-row">
+      <span class="ds-btn is-large is-ghost">Later</span>
+      <span class="ds-btn is-large">Install update</span>
+      <span class="ds-btn is-hero is-ghost">Import from Arc</span>
+      <span class="ds-btn is-hero">Let’s go</span>
+    </div>
+  </div>
+  <div class="ds-specimen">
+    <p class="ds-specimen-label">Switch: off, on and disabled</p>
+    <div class="ds-row">
+      <span class="ds-switch" role="img" aria-label="Switch off"></span>
+      <span class="ds-switch is-on" role="img" aria-label="Switch on"></span>
+      <span class="ds-switch is-on is-disabled" role="img" aria-label="Switch on, disabled"></span>
+    </div>
+  </div>
+</div>
+
+<h3 id="sizes">Sizes</h3>
+<p>Corner radius stays close to a quarter of the height, which is the ratio of the site's 12px radius on its 47px call-to-action. Values are DIP in the browser and px on the site.</p>
+<div class="ds-tokens"><div class="ds-size-row"><div><strong>Regular</strong></div><div><code>--btn-regular-h / -r / -pad</code><br><code>kRegular</code></div><div>28 / 7 / 18<br><span class="ds-token-role">13 semibold</span></div><div class="ds-token-role">Settings, toasts, Library, Feed popover</div></div><div class="ds-size-row"><div><strong>Large</strong></div><div><code>--btn-large-h / -r / -pad</code><br><code>kLarge</code></div><div>36 / 9 / 20<br><span class="ds-token-role">14 semibold</span></div><div class="ds-token-role">Agent prompt, updater, Create Space</div></div><div class="ds-size-row"><div><strong>Hero</strong></div><div><code>--btn-hero-h / -r / -pad</code><br><code>kHero</code></div><div>42 / 12 / 22<br><span class="ds-token-role">14 semibold</span></div><div class="ds-token-role">Welcome; the site .button uses hero radius and padding at 1rem text</div></div><div class="ds-size-row"><div><strong>Switch</strong></div><div><code>--switch-w / -h / -knob</code><br><code>kSwitchWidth / Height / Knob</code></div><div>38 × 20, knob 16<br><span class="ds-token-role">n/a</span></div><div class="ds-token-role">Settings and the ad-blocker row</div></div></div>
+
+<h3 id="control-tokens">Control tokens</h3>
+<p>Each row lists the CSS variable, the native constant, then the light and dark values. One value means both themes share it.</p>
+<div class="ds-tokens"><div class="ds-token-row"><div><code>--btn-fill</code><br><code>kPrimary</code></div><div class="ds-token-vals"><span class="ds-chip"><span class="ds-dot" style="background:#034BF4" aria-hidden="true"></span>#034BF4</span> </div><div class="ds-token-role">Primary fill under a white semibold label</div></div><div class="ds-token-row"><div><code>--btn-fill-hover</code><br><code>kPrimaryHover</code></div><div class="ds-token-vals"><span class="ds-chip"><span class="ds-dot" style="background:#033DD0" aria-hidden="true"></span>#033DD0</span> </div><div class="ds-token-role">Primary fill on hover and keyboard focus</div></div><div class="ds-token-row"><div><code>--btn-danger</code><br><code>kDanger</code></div><div class="ds-token-vals"><span class="ds-chip"><span class="ds-dot" style="background:#D73A31" aria-hidden="true"></span>#D73A31</span> </div><div class="ds-token-role">Destructive fill, used only for Delete Profile</div></div><div class="ds-token-row"><div><code>--btn-ghost-text</code><br><code>kGhostTextLight / kGhostTextDark</code></div><div class="ds-token-vals"><span class="ds-chip"><span class="ds-dot" style="background:#034BF4" aria-hidden="true"></span>#034BF4</span> <span class="ds-chip"><span class="ds-dot" style="background:#8FB1FF" aria-hidden="true"></span>#8FB1FF</span></div><div class="ds-token-role">Ghost label, and its ring on hover</div></div><div class="ds-token-row"><div><code>--btn-ghost-ring</code><br><code>kGhostRingAlpha</code></div><div class="ds-token-vals"><span class="ds-chip"><span class="ds-dot" style="background:rgb(3 75 244 / .35)" aria-hidden="true"></span>rgb(3 75 244 / .35)</span> <span class="ds-chip"><span class="ds-dot" style="background:rgb(143 177 255 / .35)" aria-hidden="true"></span>rgb(143 177 255 / .35)</span></div><div class="ds-token-role">Ghost ring at rest, 35% of the label color</div></div><div class="ds-token-row"><div><code>--btn-ghost-hover</code><br><code>kGhostHoverAlpha</code></div><div class="ds-token-vals"><span class="ds-chip"><span class="ds-dot" style="background:rgb(3 75 244 / .08)" aria-hidden="true"></span>rgb(3 75 244 / .08)</span> <span class="ds-chip"><span class="ds-dot" style="background:rgb(143 177 255 / .08)" aria-hidden="true"></span>rgb(143 177 255 / .08)</span></div><div class="ds-token-role">Ghost and quiet fill on hover, 8% of the label color</div></div><div class="ds-token-row"><div><code>--btn-ring</code><br><code>kGhostRingWidth</code></div><div class="ds-token-vals"><span class="ds-chip">1.5px</span> </div><div class="ds-token-role">Ghost ring width</div></div><div class="ds-token-row"><div><code>--btn-weight</code><br><code>Font::Weight::SEMIBOLD</code></div><div class="ds-token-vals"><span class="ds-chip">600</span> </div><div class="ds-token-role">Label weight for every button kind</div></div><div class="ds-token-row"><div><code>--btn-disabled</code><br><code>kDisabledAlpha</code></div><div class="ds-token-vals"><span class="ds-chip">40%</span> </div><div class="ds-token-role">Opacity of a disabled button or switch</div></div><div class="ds-token-row"><div><code>--quiet / --text</code><br><code>kQuietTextLight / kQuietTextDark</code></div><div class="ds-token-vals"><span class="ds-chip"><span class="ds-dot" style="background:#54616D" aria-hidden="true"></span>#54616D</span> <span class="ds-chip"><span class="ds-dot" style="background:#D2D9E1" aria-hidden="true"></span>#D2D9E1</span></div><div class="ds-token-role">Quiet button label: Cancel and icon-only actions</div></div><div class="ds-token-row"><div><code>--switch-on</code><br><code>kSwitchOn</code></div><div class="ds-token-vals"><span class="ds-chip"><span class="ds-dot" style="background:#034BF4" aria-hidden="true"></span>#034BF4</span> </div><div class="ds-token-role">Switch track when on, under a white knob</div></div><div class="ds-token-row"><div><code>--switch-off</code><br><code>kSwitchOffLight / kSwitchOffDark</code></div><div class="ds-token-vals"><span class="ds-chip"><span class="ds-dot" style="background:rgb(24 36 50 / .16)" aria-hidden="true"></span>rgb(24 36 50 / .16)</span> <span class="ds-chip"><span class="ds-dot" style="background:rgb(255 255 255 / .2)" aria-hidden="true"></span>rgb(255 255 255 / .2)</span></div><div class="ds-token-role">Switch track when off</div></div></div>
+
 <h3 id="iconography">Iconography</h3>
 <ul>
   <li><strong>Browser chrome and site controls</strong> use <strong>Lucide</strong> icons on a 24px grid at stroke width 2 (ISC license): sidebar actions, Peek controls, command bar search, Settings tabs, close buttons and the footer heart.</li>
@@ -807,7 +888,7 @@
   <li><strong>Outfit</strong> is licensed under SIL Open Font License 1.1. <strong>Lucide</strong> uses the ISC license, and <strong>Ionicons</strong> uses MIT.</li>
   <li><strong>Ribbon marks</strong> (<code>myarc-matte.png</code> and <code>myarc-glass.png</code>) are user-supplied originals whose redistribution and trademark clearance remain open, as recorded in <a href="https://github.com/bitbonsai/myarc/blob/main/ATTRIBUTION.md">ATTRIBUTION.md</a>.</li>
   <li>Downloadable brand assets, wallpapers, social cards and the full visual spec live in <a href="https://github.com/bitbonsai/myarc/tree/main/design/brand">design/brand</a> and <a href="https://github.com/bitbonsai/myarc/blob/main/design.md">design.md</a>.</li>
-</ul></article></main><nav class="docs-side docs-toc" aria-labelledby="toc-title"><p class="docs-label" id="toc-title">On this page</p><ul><li class="toc-h2"><a href="#designer">Designer</a></li><li class="toc-h2"><a href="#product-decisions">Product decisions</a></li><li class="toc-h2"><a href="#brand-identity">Brand identity</a></li><li class="toc-h3"><a href="#marks-and-lockups">Marks and lockups</a></li><li class="toc-h2"><a href="#color">Color</a></li><li class="toc-h3"><a href="#brand-palette">Brand palette</a></li><li class="toc-h3"><a href="#light-and-dark-tokens">Light and dark tokens</a></li><li class="toc-h2"><a href="#typography">Typography</a></li><li class="toc-h3"><a href="#type-scale">Type scale</a></li><li class="toc-h3"><a href="#reading-rhythm">Reading rhythm</a></li><li class="toc-h2"><a href="#layout-and-surfaces">Layout and surfaces</a></li><li class="toc-h3"><a href="#native-browser-glass">Native browser glass</a></li><li class="toc-h2"><a href="#components">Components</a></li><li class="toc-h3"><a href="#iconography">Iconography</a></li><li class="toc-h2"><a href="#motion-and-accessibility">Motion and accessibility</a></li><li class="toc-h2"><a href="#licensing-and-provenance">Licensing and provenance</a></li></ul></nav></div><footer class="end">
+</ul></article></main><nav class="docs-side docs-toc" aria-labelledby="toc-title"><p class="docs-label" id="toc-title">On this page</p><ul><li class="toc-h2"><a href="#designer">Designer</a></li><li class="toc-h2"><a href="#product-decisions">Product decisions</a></li><li class="toc-h2"><a href="#brand-identity">Brand identity</a></li><li class="toc-h3"><a href="#marks-and-lockups">Marks and lockups</a></li><li class="toc-h2"><a href="#color">Color</a></li><li class="toc-h3"><a href="#brand-palette">Brand palette</a></li><li class="toc-h3"><a href="#light-and-dark-tokens">Light and dark tokens</a></li><li class="toc-h2"><a href="#typography">Typography</a></li><li class="toc-h3"><a href="#type-scale">Type scale</a></li><li class="toc-h3"><a href="#reading-rhythm">Reading rhythm</a></li><li class="toc-h2"><a href="#layout-and-surfaces">Layout and surfaces</a></li><li class="toc-h3"><a href="#native-browser-glass">Native browser glass</a></li><li class="toc-h2"><a href="#components">Components</a></li><li class="toc-h2"><a href="#buttons-and-switches">Buttons and switches</a></li><li class="toc-h3"><a href="#sizes">Sizes</a></li><li class="toc-h3"><a href="#control-tokens">Control tokens</a></li><li class="toc-h3"><a href="#iconography">Iconography</a></li><li class="toc-h2"><a href="#motion-and-accessibility">Motion and accessibility</a></li><li class="toc-h2"><a href="#licensing-and-provenance">Licensing and provenance</a></li></ul></nav></div><footer class="end">
       <a class="mark plain" href="#main" aria-label="Back to top"><img class="ribbon" src="../../blog/_assets/logo-matte.adbb3c7ddc14.webp" alt="" width="1254" height="1254"><picture><source media="(prefers-color-scheme: dark)" srcset="../../blog/_assets/wordmark-ivory.3a99cf025832.svg"><img class="wordmark" src="../../blog/_assets/wordmark-ink.18b9e7ae3785.svg" alt="myArc" width="3056" height="1049"></picture></a>
       <div class="end-copy">
         <p>Made with <svg class="heart" role="img" aria-label="love" focusable="false"
@@ -825,4 +906,4 @@
 </svg>
  by <a href="https://github.com/bitbonsai">@bitbonsai</a> for Arc enthusiasts.</p>
       </div>
-    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.97285890df78.js"></script><script defer src="../_assets/docs-search.c5e903c6194b.js"></script></body></html>
+    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.97285890df78.js"></script><script defer src="../_assets/docs-search.f0a3423af7fd.js"></script></body></html>

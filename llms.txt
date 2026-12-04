@@ -2,7 +2,7 @@
 
 > An open-source browser bringing back Arc, built on Chromium with a Rust-owned workspace core.
 
-Signed, notarized macOS Apple silicon beta builds are available now (macOS 15+). One-click Arc import brings over Favorites, Spaces, nested folders, pinned tabs and multiple Profiles. Built-in ad blocking (uBlock Origin Lite), Chromium extensions, Split View, Peek, Little Arc, CSS Boosts, an RSS reader, workspace export, an animated welcome and opt-in CLI/MCP agent control in a dedicated Agent Profile ship in the beta. Windows and Linux builds, multi-pane Split View and optional AI are still ahead.
+Beta builds are available now for macOS (Apple silicon, macOS 15+, signed and notarized) and Linux (x86_64 and ARM64, as Arch, deb, rpm and tarball packages). One-click Arc import brings over Favorites, Spaces, nested folders, pinned tabs and multiple Profiles. Built-in ad blocking (uBlock Origin Lite), Chromium extensions, Split View, Peek, Little Arc, CSS Boosts, an RSS reader, workspace export, an animated welcome and opt-in CLI/MCP agent control in a dedicated Agent Profile ship in the beta. Windows builds, multi-pane Split View and optional AI are still ahead.
 
 ## Project
 
