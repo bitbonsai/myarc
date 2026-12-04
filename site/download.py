@@ -23,6 +23,7 @@ LINUX_OPTIONAL = {
     'deb_url', 'deb_sha256',
     'rpm_url', 'rpm_sha256',
     'arm64_tarball_url', 'arm64_tarball_sha256',
+    'arm64_arch_pkg_url', 'arm64_arch_pkg_sha256',
     'arm64_deb_url', 'arm64_deb_sha256',
     'arm64_rpm_url', 'arm64_rpm_sha256',
 }
@@ -118,7 +119,8 @@ def validate(data):
         if type(linux['aur_published']) is not bool:
             raise ValueError('release.json: linux.aur_published must be true or false')
         for key, suffix in (('arch_pkg_url', '.pkg.tar.zst'), ('deb_url', '.deb'), ('rpm_url', '.rpm'),
-                            ('arm64_tarball_url', '.tar.xz'), ('arm64_deb_url', '.deb'), ('arm64_rpm_url', '.rpm')):
+                            ('arm64_tarball_url', '.tar.xz'), ('arm64_arch_pkg_url', '.pkg.tar.zst'),
+                            ('arm64_deb_url', '.deb'), ('arm64_rpm_url', '.rpm')):
             digest = key.replace('url', 'sha256')
             if (key in linux) != (digest in linux):
                 raise ValueError(f'release.json: linux.{key} and linux.{digest} go together')
@@ -228,21 +230,17 @@ def _keys(text):
 
 def _caveats(release):
     updates = (
-        'Checks for new beta builds daily, with no separate security patches.'
+        'Checks for new beta builds daily on macOS, and notifies you in-app on Linux.'
         if release and release.get('ed_signature')
-        else 'Install each new build by hand, with no automatic or security updates.'
+        else 'Install each new beta build from GitHub releases.'
     )
     return [
         ('Chromium 158 dev', updates),
         ('Media playback', f'No Widevine, so Netflix, Spotify and Disney+ will not play. {codecs(release)}'),
-        ('Crashes', 'Pins, folders and Spaces survive a force quit. Recent tabs can still be lost.'),
-        ('Early guarantees', 'Saved-password and credential checks are not verified yet.'),
     ]
 
 
-LINUX_HELP = ('x86_64 and arm64 (aarch64). Linux beta builds do not auto-update yet, so install each new build by hand. '
-              'They need system GTK3, NSS and Mesa libraries, and Chromium needs unprivileged user namespaces, so do not '
-              'disable its sandbox. Linux compatibility and feature parity are still being tested.')
+LINUX_HELP = 'Pick your distro package below (x86_64 & ARM64). myArc notifies you in-app when a new beta is available.'
 
 
 # macOS first, so a visitor without JavaScript gets the working download. OS_SCRIPT moves a
@@ -275,43 +273,50 @@ def _copy_block(command):
             f'<button type="button" class="dl-copy" data-copy="{escape(command, quote=True)}">Copy</button></div>')
 
 
-def _linux_block(slug, title, body):
-    return f'<div class="dl-asset" id="linux-{escape(slug, quote=True)}"><h3>{escape(title)}</h3>{body}</div>'
+def _linux_block(slug, title, body, badge=''):
+    pill = f'<span class="dl-distro-badge">{escape(badge)}</span>' if badge else ''
+    return (
+        f'<article class="dl-asset" id="linux-{escape(slug, quote=True)}">'
+        f'<div class="dl-asset-head"><h3>{escape(title)}</h3>{pill}</div>'
+        f'{body}</article>'
+    )
 
 
 def _linux_toc(items):
     links = ''.join(f'<a href="#linux-{escape(slug, quote=True)}">{escape(label)}</a>' for slug, label in items)
-    return f'<nav class="dl-linux-toc" aria-label="Jump to Linux package"><span class="dl-toc-label">Jump to:</span>{links}</nav>'
+    return f'<nav class="dl-linux-toc" aria-label="Jump to Linux package"><span class="dl-toc-label">Jump to</span>{links}</nav>'
 
 
 def _linux_asset(url, digest, command, note='', arch=''):
-    """Download link, one install command and the checksum for one Linux asset."""
+    """Download link, one install command and collapsible SHA-256 for one Linux asset."""
     name = url.rsplit('/', 1)[1]
-    inner = (f'<p><a href="{escape(url, quote=True)}">Download {escape(name)}</a>{escape(note)}</p>'
-             + _copy_block(command)
-             + f'<p class="dl-asset-hash">SHA-256 <code>{escape(digest)}</code></p>')
-    return f'<div class="dl-arch-item" data-arch="{escape(arch, quote=True)}">{inner}</div>' if arch else inner
-
-
-def _linux_arch_bar():
+    arch_key = 'arm64' if arch.lower().startswith('arm') else 'x86_64' if arch else ''
+    arch_attr = f' data-arch="{arch_key}"' if arch_key else ''
+    arch_tag = f'<span class="dl-arch-tag">{escape(arch)}</span>' if arch else ''
     return (
-        '<div class="dl-arch-bar" role="group" aria-label="Linux CPU architecture">'
-        '<div class="dl-arch-toggle">'
-        '<button type="button" class="dl-arch-btn" data-arch-pick="x86_64" aria-pressed="true">x86_64 (Intel / AMD)</button>'
-        '<button type="button" class="dl-arch-btn" data-arch-pick="arm64" aria-pressed="false">ARM64 (aarch64)</button>'
-        '</div>'
-        '<span class="dl-arch-hint">Not sure? Run <code>uname -m</code> (<code>x86_64</code> = Intel/AMD, <code>aarch64</code> = ARM64).</span>'
-        '</div>'
+        f'<div class="dl-variant"{arch_attr}>'
+        f'<div class="dl-variant-head">{arch_tag}<a class="dl-variant-link" href="{escape(url, quote=True)}">Download {escape(name)}</a></div>'
+        + (f'<p class="dl-variant-note">{escape(note.lstrip(", "))}</p>' if note else '')
+        + _copy_block(command)
+        + '<details class="dl-asset-verify">'
+        + f'<summary><span>SHA-256 checksum</span>{CHEVRON_ICON}</summary>'
+        + f'<p class="dl-asset-hash">SHA-256 <code>{escape(digest)}</code></p>'
+        + '</details>'
+        + '</div>'
     )
 
 
-def _linux_panel(body, subtitle='Arch · Debian / Ubuntu · Tarball'):
+def _linux_panel(body, subtitle='Arch · Debian / Ubuntu · Fedora / openSUSE · Tarball', arches='x86_64 & ARM64'):
+    arch_pill = f'<span class="dl-pill">{escape(arches)}</span>' if arches else ''
     return (
-        '<section class="dl-section dl-panel" id="linux" aria-labelledby="linux-title">'
+        '<section class="dl-section dl-panel dl-linux-panel" id="linux" aria-labelledby="linux-title">'
         '<details class="dl-linux-details">'
         '<summary>'
-        '<h2 id="linux-title">Linux Beta</h2>'
-        f'<span class="dl-linux-toggle"><span>{escape(subtitle)}</span>{CHEVRON_ICON}</span>'
+        '<div class="dl-linux-title-wrap">'
+        f'<h2 id="linux-title">Linux Beta</h2>{arch_pill}'
+        f'<p class="dl-linux-sub">{escape(subtitle)}</p>'
+        '</div>'
+        f'<span class="dl-linux-toggle"><span class="dl-toggle-closed">Choose package</span><span class="dl-toggle-open">Hide packages</span>{CHEVRON_ICON}</span>'
         '</summary>'
         f'<div class="dl-linux-body">{body}</div>'
         '</details>'
@@ -323,74 +328,76 @@ def linux_section(linux):
     """Per-distro install steps for the published Linux assets, or a pointer to GitHub before they exist."""
     if not linux:
         body = (
-            '<p>Linux packaging is ready for testing. Binaries have not been published yet; check GitHub for Linux releases.</p>'
+            '<p class="dl-linux-help">Linux packaging is ready for testing. Binaries have not been published yet; check GitHub for Linux releases.</p>'
             f'<a class="button" href="{REPO}/releases?q=linux">{DOWNLOAD_ICON}Linux releases on GitHub</a>'
-            '<p>After myarc-bin is published to the AUR, install on Arch Linux with:</p>'
+            '<p class="dl-linux-note">After myarc-bin is published to the AUR, install on Arch Linux with:</p>'
             f'{_copy_block("yay -S myarc-bin")}'
-            f'<p>{escape(LINUX_HELP)}</p>'
+            f'<p class="dl-linux-help">{escape(LINUX_HELP)}</p>'
         )
-        return _linux_panel(body, 'GitHub releases')
-    has_arm64 = any(linux.get(k) for k in ('arm64_tarball_url', 'arm64_deb_url', 'arm64_rpm_url'))
-    x86 = 'x86_64' if has_arm64 else ''
-    arm = 'arm64' if has_arm64 else ''
+        return _linux_panel(body, 'GitHub releases', '')
     if linux.get('arch_pkg_url'):
-        arch_x86 = _linux_asset(linux['arch_pkg_url'], linux['arch_pkg_sha256'],
-                                f'sudo pacman -U {linux["arch_pkg_url"]}', ', then install it with pacman:')
+        arch = _linux_asset(linux['arch_pkg_url'], linux['arch_pkg_sha256'],
+                            f'sudo pacman -U {linux["arch_pkg_url"]}', 'Install directly with pacman:', 'x86_64')
+        if linux.get('arm64_arch_pkg_url'):
+            arch += _linux_asset(linux['arm64_arch_pkg_url'], linux['arm64_arch_pkg_sha256'],
+                                 f'sudo pacman -U {linux["arm64_arch_pkg_url"]}', 'Install directly with pacman:', 'ARM64')
+        else:
+            arch += '<div class="dl-variant" data-arch="arm64"><p class="dl-linux-note">No ARM64 Arch package yet — use the <a href="#linux-tar">ARM64 tarball below</a>.</p></div>'
     else:
-        arch_x86 = '<p>The Arch package is not published yet. Use the tarball below.</p>'
-    arch_x86 += ('<p>Or install myarc-bin from the AUR:</p>' + _copy_block('yay -S myarc-bin')
-                 if linux['aur_published'] else '<p>myarc-bin is not in the AUR yet.</p>')
-    if has_arm64:
-        arch = (f'<div class="dl-arch-item" data-arch="x86_64">{arch_x86}</div>'
-                '<div class="dl-arch-item" data-arch="arm64">'
-                '<p>Arch packages are x86_64 only for now. Use the <a href="#linux-tar">ARM64 tarball</a> below.</p>'
-                '</div>')
-    else:
-        arch = arch_x86
+        arch = '<p class="dl-linux-note">The Arch package is not published yet. Use the tarball below.</p>'
+    if linux['aur_published']:
+        arch += '<p class="dl-linux-note">Or install myarc-bin from the AUR:</p>' + _copy_block('yay -S myarc-bin')
     if linux.get('deb_url'):
         deb = _linux_asset(linux['deb_url'], linux['deb_sha256'],
                            f'sudo apt install ./{linux["deb_url"].rsplit("/", 1)[1]}',
-                           ' (x86_64), then install it from the folder you saved it in:', x86)
+                           'Install from the folder you saved it in:', 'x86_64')
         if linux.get('arm64_deb_url'):
             deb += _linux_asset(linux['arm64_deb_url'], linux['arm64_deb_sha256'],
                                 f'sudo apt install ./{linux["arm64_deb_url"].rsplit("/", 1)[1]}',
-                                ' (ARM64 / aarch64), then install it:', arm)
-        deb += ('<p>Ubuntu 24.04 and later restrict unprivileged user namespaces, which the Chromium sandbox needs: '
-                'run <code>sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0</code> and keep the sandbox on.</p>')
+                                'Install from the folder you saved it in:', 'ARM64')
     else:
-        deb = '<p>The .deb package is not published yet. Use the tarball below.</p>'
+        deb = '<p class="dl-linux-note">The .deb package is not published yet. Use the tarball below.</p>'
     tarball = linux['tarball_url']
     name = tarball.rsplit('/', 1)[1]
     other = _linux_asset(tarball, linux['sha256'], f'tar -xf {name} && ./{name[:-len(".tar.xz")]}/myarc',
-                         ' (x86_64), then extract and run it:', x86)
+                         'Extract and run:', 'x86_64')
     if linux.get('arm64_tarball_url'):
         arm_name = linux['arm64_tarball_url'].rsplit('/', 1)[1]
         other += _linux_asset(linux['arm64_tarball_url'], linux['arm64_tarball_sha256'],
                               f'tar -xf {arm_name} && ./{arm_name[:-len(".tar.xz")]}/myarc',
-                              ' (ARM64 / aarch64), then extract and run it:', arm)
-    blocks = [('arch', 'Arch / Omarchy', 'Arch Linux / Omarchy', arch),
-              ('deb', 'Debian / Ubuntu', 'Debian / Ubuntu', deb)]
+                              'Extract and run:', 'ARM64')
+    blocks = [('arch', 'Arch / Omarchy', 'Arch Linux / Omarchy', '.pkg.tar.zst', arch),
+              ('deb', 'Debian / Ubuntu', 'Debian / Ubuntu', '.deb', deb)]
     if linux.get('rpm_url'):
         rpm_name = linux['rpm_url'].rsplit('/', 1)[1]
         rpm = _linux_asset(linux['rpm_url'], linux['rpm_sha256'],
                            f'sudo dnf install ./{rpm_name}',
-                           ' (x86_64), then install it with dnf or zypper:', x86)
+                           'Install with dnf or zypper:', 'x86_64')
         if linux.get('arm64_rpm_url'):
             arm_rpm = linux['arm64_rpm_url'].rsplit('/', 1)[1]
             rpm += _linux_asset(linux['arm64_rpm_url'], linux['arm64_rpm_sha256'],
                                 f'sudo dnf install ./{arm_rpm}',
-                                ' (ARM64 / aarch64), then install it:', arm)
-        blocks.append(('rpm', 'Fedora / openSUSE (.rpm)', 'Fedora / openSUSE (.rpm)', rpm))
-    blocks.append(('tar', 'Other distros (.tar.xz)', 'Other Linux distros', other))
-    toc = _linux_toc([(slug, short) for slug, short, _, _ in blocks])
-    subtitle = ' · '.join(short.split(' (', 1)[0] for _, short, _, _ in blocks)
+                                'Install with dnf or zypper:', 'ARM64')
+        blocks.append(('rpm', 'Fedora / openSUSE', 'Fedora / openSUSE', '.rpm', rpm))
+    blocks.append(('tar', 'Other distros', 'Other Linux distros', '.tar.xz', other))
+    toc = _linux_toc([(slug, short) for slug, short, _, _, _ in blocks])
+    subtitle = ' · '.join(short for _, short, _, _, _ in blocks)
+    has_arm64 = any(linux.get(k) for k in ('arm64_tarball_url', 'arm64_arch_pkg_url', 'arm64_deb_url', 'arm64_rpm_url'))
+    arches = 'x86_64 & ARM64' if has_arm64 else 'x86_64'
+    arch_switch = (
+        '<div class="dl-arch-switch" role="group" aria-label="CPU architecture">'
+        '<button type="button" class="dl-arch-btn" data-arch-pick="x86_64" aria-pressed="true">x86_64</button>'
+        '<button type="button" class="dl-arch-btn" data-arch-pick="arm64" aria-pressed="false">ARM64</button>'
+        '</div>'
+    ) if has_arm64 else ''
     body = (
-        (_linux_arch_bar() if has_arm64 else '')
-        + toc
-        + f'<p>{escape(LINUX_HELP)}</p>'
-        + ''.join(_linux_block(slug, heading, block_body) for slug, _, heading, block_body in blocks)
+        f'<div class="dl-linux-bar">{toc}{arch_switch}</div>'
+        + f'<p class="dl-linux-help">{escape(LINUX_HELP)}</p>'
+        + '<div class="dl-distro-grid">'
+        + ''.join(_linux_block(slug, heading, block_body, badge) for slug, _, heading, badge, block_body in blocks)
+        + '</div>'
     )
-    return _linux_panel(body, subtitle)
+    return _linux_panel(body, subtitle, arches)
 
 
 def content(release):
@@ -398,9 +405,11 @@ def content(release):
     promises = ''.join(f'<li>{CHECK_ICON}<span>{escape(item)}</span></li>' for item in PROMISES)
     hero_copy = (
         '<div class="dl-hero-copy">'
+        '<p class="dl-eyebrow rise">Open-source · Chromium 158</p>'
         f'<h1 class="rise">{TITLE}</h1>'
         f'<p class="dl-lede rise">{escape(LEDE)}</p>'
         f'<ul class="dl-promises rise">{promises}</ul>'
+        '<p class="dl-hero-more rise"><a href="/screenshots/">See macOS &amp; Linux screenshots &rarr;</a></p>'
         '</div>'
     )
     upcoming = (
@@ -418,7 +427,7 @@ def content(release):
         card = (
             '<div class="download-box rise">'
             '<div class="dl-card-head">'
-            f'<span class="dl-version">v{escape(shown["Version"])}</span>'
+            f'<div class="dl-ver-wrap"><span class="dl-version">v{escape(shown["Version"])}</span><span class="dl-pill">Beta</span></div>'
             f'<span class="dl-date">{escape(shown["Date"])}</span>'
             '</div>'
             f'<div class="dl-ctas">{os_ctas(release["dmg_url"], "#linux", DOWNLOAD_ICON)}</div>'
@@ -468,27 +477,6 @@ def content(release):
         )
 
     sections += linux_section((release or {}).get('linux'))
-
-    works_items = ''.join(
-        f'<li><strong>{escape(title)}.</strong> {_keys(desc)}</li>'
-        for title, desc in HIGHLIGHTS
-    )
-    caveat_items = ''.join(
-        f'<li><strong>{escape(title)}.</strong> {escape(desc)}</li>'
-        for title, desc in _caveats(release)
-    )
-    sections += (
-        '<section class="dl-section dl-split">'
-        '<div class="dl-panel">'
-        '<div class="dl-panel-head"><h2>Ready to try</h2><a class="dl-more" href="/docs/">Browse docs &rarr;</a></div>'
-        f'<ul class="dl-list">{works_items}</ul>'
-        '</div>'
-        '<div class="dl-panel dl-panel-quiet">'
-        '<div class="dl-panel-head"><h2>Keep in mind</h2><a class="dl-more" href="/docs/known-limitations/">All limitations &rarr;</a></div>'
-        f'<ul class="dl-list">{caveat_items}</ul>'
-        '</div>'
-        '</section>'
-    )
 
     shown_releases = (release or DEFAULTS)['release_url']
     sections += (
@@ -540,29 +528,22 @@ COPY_SCRIPT = """<script>
         target.scrollIntoView({ behavior: smooth(), block: 'start' })
       })
     })
-    const linuxSection = document.getElementById('linux')
-    const archButtons = document.querySelectorAll('[data-arch-pick]')
-    if (linuxSection && archButtons.length) {
-      let picked = false
+    const archButtons = [...document.querySelectorAll('.dl-arch-btn')]
+    const archVariants = [...document.querySelectorAll('.dl-variant[data-arch]')]
+    if (archButtons.length && archVariants.length) {
       const setArch = (arch) => {
-        linuxSection.dataset.arch = arch
-        archButtons.forEach((button) => {
-          button.setAttribute('aria-pressed', String(button.dataset.archPick === arch))
-        })
+        archButtons.forEach((btn) => btn.setAttribute('aria-pressed', String(btn.dataset.archPick === arch)))
+        archVariants.forEach((el) => { el.hidden = el.dataset.arch !== arch })
       }
-      archButtons.forEach((button) => {
-        button.addEventListener('click', () => {
-          picked = true
-          setArch(button.dataset.archPick)
-        })
-      })
+      archButtons.forEach((btn) => btn.addEventListener('click', () => setArch(btn.dataset.archPick)))
       const ua = (navigator.platform || '') + ' ' + (navigator.userAgent || '')
-      setArch(/aarch64|arm64/i.test(ua) ? 'arm64' : 'x86_64')
-      navigator.userAgentData?.getHighEntropyValues?.(['architecture']).then((values) => {
-        if (picked || !values?.architecture) return
-        if (/arm/i.test(values.architecture)) setArch('arm64')
-        else if (/x86/i.test(values.architecture)) setArch('x86_64')
-      }).catch(() => {})
+      const guess = /aarch64|arm64/i.test(ua) ? 'arm64' : 'x86_64'
+      setArch(guess)
+      if (navigator.userAgentData?.getHighEntropyValues) {
+        navigator.userAgentData.getHighEntropyValues(['architecture']).then((data) => {
+          if (data && /arm/i.test(data.architecture || '')) setArch('arm64')
+        }).catch(() => {})
+      }
     }
     document.querySelectorAll('.dl-copy').forEach((button) => {
       if (!navigator.clipboard) { button.hidden = true; return }
@@ -588,11 +569,13 @@ CSS = '''
     .dl-hero { position: relative; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; gap: 2.5rem 3.5rem }
     .dl-hero::before { content: ''; position: absolute; z-index: -1; top: -4rem; right: -4rem; width: 36rem; height: 28rem; pointer-events: none; filter: blur(3.5rem); opacity: .45;
       background: radial-gradient(42% 45% at 35% 40%, rgb(26 133 255 / .42), transparent 70%), radial-gradient(36% 42% at 68% 35%, rgb(124 108 255 / .36), transparent 70%), radial-gradient(40% 42% at 55% 72%, rgb(255 122 92 / .3), transparent 70%) }
+    .dl-eyebrow { margin-bottom: .75rem; font-size: .8125rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--link-solid) }
     .download-page h1 { font-size: 4rem; line-height: 1.02; letter-spacing: -.045em; max-width: 14ch }
     .dl-lede { margin-top: 1.25rem; max-width: 42ch; color: var(--quiet); font-size: 1.25rem; line-height: 1.48 }
     .dl-promises { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .625rem 1.25rem; margin-top: 1.5rem; padding: 0; list-style: none }
     .dl-promises li { display: flex; align-items: baseline; gap: .5rem; font-size: 1rem; font-weight: 500; color: var(--text) }
     .dl-check { width: .9375rem; height: .9375rem; flex: none; color: var(--link-solid); transform: translateY(.125rem) }
+    .dl-hero-more { margin-top: 1.5rem; font-size: 1rem; font-weight: 500 }
 
     /* Release card */
     .download-box { padding: 1.75rem; border-radius: 1.5rem; border: 1px solid var(--dl-border);
@@ -601,51 +584,74 @@ CSS = '''
       box-shadow: inset 0 1px 0 rgb(255 255 255 / .55), 0 1.25rem 2.75rem -1.5rem rgb(16 28 43 / .22) }
     .dl-coming h2 { font-size: 1.5rem }
     .dl-coming p { margin-top: .75rem; color: var(--quiet) }
-    .dl-card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem 1rem }
+    .dl-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem 1rem }
+    .dl-ver-wrap { display: inline-flex; align-items: center; gap: .5rem }
     .dl-version { font-size: 1.375rem; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums }
-    .dl-date { color: var(--quiet); font-size: 1rem; white-space: nowrap }
-    .dl-ctas { display: grid; gap: .5rem; margin-top: 1.25rem }
+    .dl-pill { display: inline-flex; align-items: center; padding: .15rem .55rem; border-radius: 999px; font-size: .75rem; font-weight: 600; letter-spacing: .02em; color: var(--link-solid); background: rgb(var(--link-rgb) / .1); border: 1px solid rgb(var(--link-rgb) / .24) }
+    .dl-date { color: var(--quiet); font-size: .9375rem; white-space: nowrap }
+    .dl-ctas { display: grid; gap: .625rem; margin-top: 1.25rem }
     .dl-ctas .button { justify-content: center; width: 100%; padding: 1rem 1.5rem; font-size: 1.125rem }
     .dl-icon { width: 1.25rem; height: 1.25rem; flex: none }
     .dl-submeta { margin-top: .75rem; text-align: center; color: var(--quiet); font-size: .9375rem }
     .dl-upcoming { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: .625rem; margin-top: 1rem }
-    .dl-os-btn { display: flex; align-items: center; justify-content: space-between; gap: .5rem; width: 100%; padding: .6875rem 1rem; border-radius: .75rem; border: 1px dashed color-mix(in srgb, currentColor 28%, transparent); background: color-mix(in srgb, currentColor 4%, transparent); color: var(--quiet); font: inherit; font-size: .9375rem; font-weight: 500; cursor: not-allowed }
+    .dl-os-btn { display: flex; align-items: center; justify-content: space-between; gap: .5rem; width: 100%; padding: .5625rem .875rem; border-radius: .75rem; border: 1px dashed color-mix(in srgb, currentColor 20%, transparent); background: transparent; color: var(--quiet); font: inherit; font-size: .875rem; font-weight: 500; cursor: not-allowed }
     .dl-linux-link { cursor: pointer; border-style: solid; color: var(--link-solid); text-decoration: none }
-    #linux { scroll-margin-top: 2rem }
-    .dl-linux-details { interpolate-size: allow-keywords }
-    .dl-linux-details::details-content { block-size: 0; opacity: 0; overflow: clip; transition: block-size .32s var(--ease), opacity .24s ease, content-visibility .32s allow-discrete }
-    .dl-linux-details[open]::details-content { block-size: auto; opacity: 1 }
-    .dl-linux-details summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; list-style: none; cursor: pointer }
-    .dl-linux-details summary::-webkit-details-marker { display: none }
-    .dl-linux-toggle { display: inline-flex; align-items: center; gap: .5rem; color: var(--quiet); font-size: .9375rem; font-weight: 500; transition: color .15s ease }
-    .dl-linux-details summary:hover .dl-linux-toggle, .dl-linux-details summary:focus-visible .dl-linux-toggle { color: var(--text) }
-    .dl-linux-details[open] .dl-chevron { transform: rotate(180deg) }
-    .dl-linux-body { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--dl-border) }
-    .dl-linux-body > p + p, .dl-linux-body > .button { margin-top: 1rem }
-    .dl-linux-toc { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: 1.125rem }
-    .dl-toc-label { color: var(--quiet); font-size: .875rem; font-weight: 600; margin-right: .125rem }
-    .dl-linux-toc a { display: inline-flex; align-items: center; padding: .3rem .75rem; border-radius: 999px; border: 1px solid var(--dl-border); background: color-mix(in srgb, currentColor 4%, transparent); color: var(--text); font-size: .875rem; font-weight: 500; text-decoration: none; transition: border-color .15s ease, color .15s ease, background-color .15s ease }
-    .dl-linux-toc a:hover, .dl-linux-toc a:focus-visible { border-color: var(--link-solid); color: var(--link-solid); background: rgb(var(--link-rgb) / .08) }
-    .dl-arch-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .625rem 1rem; margin-bottom: 1.25rem }
-    .dl-arch-toggle { display: inline-flex; padding: .2rem; border-radius: 999px; border: 1px solid var(--dl-border); background: color-mix(in srgb, currentColor 4%, transparent) }
-    .dl-arch-btn { padding: .35rem .85rem; border: 0; border-radius: 999px; background: transparent; color: var(--quiet); font: inherit; font-size: .875rem; font-weight: 500; cursor: pointer; transition: background-color .15s ease, color .15s ease }
-    .dl-arch-btn:hover, .dl-arch-btn:focus-visible { color: var(--text) }
-    .dl-arch-btn[aria-pressed="true"] { background: var(--link-solid); color: #fff }
-    .dl-arch-hint { color: var(--quiet); font-size: .875rem; line-height: 1.4 }
-    .dl-arch-hint code { font-family: inherit; color: var(--text) }
-    #linux[data-arch="x86_64"] .dl-arch-item[data-arch="arm64"],
-    #linux[data-arch="arm64"] .dl-arch-item[data-arch="x86_64"] { display: none }
-    .dl-soon { font-size: .875rem; font-weight: 500; opacity: .72 }
 
-    /* One block per distro family: Arch, Debian/Ubuntu, Fedora/RPM, everything else. */
-    .dl-asset { margin-top: 1.75rem; scroll-margin-top: 2rem }
-    .dl-asset + .dl-asset { margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--dl-border) }
+    /* Linux Beta expandable panel */
+    #linux { scroll-margin-top: 2rem }
+    .dl-linux-panel { transition: border-color .2s ease }
+    .dl-linux-panel:hover { border-color: color-mix(in srgb, var(--link-solid) 35%, transparent) }
+    .dl-linux-details, .dl-verify, .dl-asset-verify { interpolate-size: allow-keywords }
+    .dl-linux-details::details-content, .dl-verify::details-content, .dl-asset-verify::details-content { block-size: 0; opacity: 0; overflow: clip; transition: block-size .32s var(--ease), opacity .24s ease, content-visibility .32s allow-discrete }
+    .dl-linux-details[open]::details-content, .dl-verify[open]::details-content, .dl-asset-verify[open]::details-content { block-size: auto; opacity: 1 }
+    .dl-linux-details > summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; list-style: none; cursor: pointer }
+    .dl-linux-details > summary::-webkit-details-marker { display: none }
+    .dl-linux-title-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .75rem }
+    .dl-linux-sub { flex-basis: 100%; color: var(--quiet); font-size: .9375rem }
+    .dl-linux-toggle { display: inline-flex; align-items: center; gap: .5rem; padding: .4375rem .875rem; border-radius: 999px; border: 1px solid var(--dl-border); background: color-mix(in srgb, currentColor 4%, transparent); color: var(--text); font-size: .875rem; font-weight: 600; transition: border-color .15s ease, color .15s ease, background-color .15s ease }
+    .dl-linux-details > summary:hover .dl-linux-toggle, .dl-linux-details > summary:focus-visible .dl-linux-toggle { border-color: var(--link-solid); color: var(--link-solid); background: rgb(var(--link-rgb) / .08) }
+    .dl-toggle-open { display: none }
+    .dl-linux-details[open] .dl-toggle-closed { display: none }
+    .dl-linux-details[open] .dl-toggle-open { display: inline }
+    .dl-linux-details[open] > summary .dl-chevron { transform: rotate(180deg) }
+    .dl-linux-body { margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--dl-border) }
+    .dl-linux-help { color: var(--quiet); font-size: .9375rem; line-height: 1.55; max-width: 70ch }
+    .dl-linux-body > .button { margin-top: 1rem }
+    .dl-linux-note { margin-top: .875rem; color: var(--quiet); font-size: .9375rem; line-height: 1.5 }
+    .dl-linux-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem; margin-bottom: 1.25rem }
+    .dl-linux-toc { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem }
+    .dl-toc-label { color: var(--quiet); font-size: .8125rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; margin-right: .25rem }
+    .dl-linux-toc a { display: inline-flex; align-items: center; padding: .35rem .85rem; border-radius: 999px; border: 1px solid var(--dl-border); background: color-mix(in srgb, currentColor 4%, transparent); color: var(--text); font-size: .875rem; font-weight: 500; text-decoration: none; transition: border-color .15s ease, color .15s ease, background-color .15s ease }
+    .dl-linux-toc a:hover, .dl-linux-toc a:focus-visible { border-color: var(--link-solid); color: var(--link-solid); background: rgb(var(--link-rgb) / .08) }
+    .dl-arch-switch { display: inline-flex; padding: .2rem; border-radius: 999px; border: 1px solid var(--dl-border); background: color-mix(in srgb, currentColor 4%, transparent); gap: .2rem }
+    .dl-arch-btn { padding: .3rem .8rem; border: 0; border-radius: 999px; background: transparent; color: var(--quiet); font: inherit; font-size: .8125rem; font-weight: 600; cursor: pointer; transition: background-color .15s ease, color .15s ease }
+    .dl-arch-btn:hover, .dl-arch-btn:focus-visible { color: var(--text) }
+    .dl-arch-btn[aria-pressed="true"] { background: var(--blue); color: #fff }
+    .dl-variant[hidden] { display: none }
+    .dl-soon { font-size: .8125rem; font-weight: 500; opacity: .72 }
+
+    /* Distro cards inside Linux Beta */
+    .dl-distro-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; margin-top: 1.5rem }
+    .dl-asset { min-width: 0; padding: 1.375rem 1.5rem; border-radius: 1.125rem; border: 1px solid var(--dl-border); background: color-mix(in srgb, var(--page) 88%, transparent); scroll-margin-top: 2rem }
+    .dl-asset-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin-bottom: .75rem }
     .dl-asset h3 { font-size: 1.25rem; letter-spacing: -.02em }
-    .dl-asset p { margin-top: .5rem; color: var(--quiet); font-size: 1rem; line-height: 1.5 }
-    .dl-asset a { font-weight: 600 }
-    .dl-asset .dl-cmd { margin-top: .75rem }
-    .dl-asset-hash { font-size: .875rem; word-break: break-all }
-    .dl-asset-hash code { font-family: inherit; color: var(--text) }
+    .dl-distro-badge { padding: .15rem .55rem; border-radius: .5rem; font-size: .8125rem; font-weight: 600; color: var(--quiet); background: color-mix(in srgb, currentColor 6%, transparent) }
+    .dl-variant { min-width: 0; padding-top: .875rem }
+    .dl-variant + .dl-variant { margin-top: 1rem; padding-top: 1rem; border-top: 1px dashed var(--dl-border) }
+    .dl-variant-head { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem .625rem }
+    .dl-arch-tag { display: inline-flex; align-items: center; padding: .125rem .5rem; border-radius: .375rem; font-size: .75rem; font-weight: 700; letter-spacing: .03em; color: var(--text); background: color-mix(in srgb, currentColor 8%, transparent) }
+    .dl-variant-link { font-weight: 600; font-size: 1rem; overflow-wrap: anywhere }
+    .dl-variant-note { margin-top: .375rem; color: var(--quiet); font-size: .9375rem }
+    .dl-asset .dl-cmd { margin-top: .625rem }
+    .dl-asset-verify { margin-top: .5rem }
+    .dl-asset-verify summary { display: inline-flex; align-items: center; gap: .375rem; list-style: none; cursor: pointer; color: var(--quiet); font-size: .8125rem; font-weight: 500; transition: color .15s ease }
+    .dl-asset-verify summary::-webkit-details-marker { display: none }
+    .dl-asset-verify summary:hover, .dl-asset-verify summary:focus-visible { color: var(--text) }
+    .dl-asset-verify[open] .dl-chevron { transform: rotate(180deg) }
+    .dl-asset-hash { margin-top: .375rem; font-size: .8125rem; color: var(--quiet); word-break: break-all }
+    .dl-asset-hash code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; color: var(--text) }
+    .dl-callout { margin-top: 1rem; padding: .75rem 1rem; border-radius: .75rem; border-left: 3px solid rgb(var(--link-rgb) / .55); background: rgb(var(--link-rgb) / .06); color: var(--quiet); font-size: .875rem; line-height: 1.5 }
+    .dl-callout code { color: var(--text); font-weight: 500 }
 
     /* Homebrew install option */
     .dl-brew { margin-top: 1.125rem; padding-top: 1rem; border-top: 1px solid var(--dl-border) }
@@ -661,9 +667,9 @@ CSS = '''
     .dl-verify[open] .dl-chevron { transform: rotate(180deg) }
     .dl-verify-body { margin-top: .875rem }
     .dl-hash-label { color: var(--quiet); font-size: .875rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase }
-    .dl-hash { display: block; margin-top: .25rem; font-family: inherit; font-size: .9375rem; line-height: 1.45; word-break: break-all; color: var(--text) }
-    .dl-cmd { display: flex; align-items: center; gap: .625rem; margin-top: .75rem; padding: .5rem .5rem .5rem 1rem; border-radius: .875rem; background: var(--panel); color: var(--ivory) }
-    .dl-cmd pre { flex: 1; min-width: 0; margin: 0; padding: .375rem 0; overflow-x: auto; background: none; color: inherit; font-family: inherit; font-size: .9375rem; line-height: 1.45 }
+    .dl-hash { display: block; margin-top: .25rem; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: .875rem; line-height: 1.45; word-break: break-all; color: var(--text) }
+    .dl-cmd { display: flex; align-items: center; gap: .625rem; min-width: 0; max-width: 100%; margin-top: .75rem; padding: .4375rem .5rem .4375rem .875rem; border-radius: .75rem; background: var(--panel); color: var(--ivory) }
+    .dl-cmd pre { flex: 1; min-width: 0; margin: 0; padding: .25rem 0; overflow-x: auto; background: none; color: inherit; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: .875rem; line-height: 1.45; -webkit-text-size-adjust: 100%; text-size-adjust: 100% }
     .dl-cmd code { font-family: inherit; white-space: nowrap }
     .dl-copy { flex: none; padding: .375rem .75rem; border: 1px solid rgb(255 255 255 / .22); border-radius: .5rem; background: rgb(255 255 255 / .1); color: var(--ivory); font: inherit; font-size: .875rem; font-weight: 500; cursor: pointer; transition: background-color .15s ease }
     .dl-copy:hover, .dl-copy:focus-visible { background: rgb(255 255 255 / .2) }
@@ -704,6 +710,7 @@ CSS = '''
       .dl-os-btn { background: rgb(255 255 255 / .03) }
       .dl-panel { background: color-mix(in srgb, var(--panel) 55%, transparent) }
       .dl-panel-quiet { background: color-mix(in srgb, var(--panel) 72%, rgb(var(--link-rgb) / .14)) }
+      .dl-asset { background: color-mix(in srgb, var(--panel) 74%, transparent) }
       .dl-cmd { background: #09111b; border: 1px solid rgb(255 255 255 / .08) }
     }
 
@@ -724,7 +731,7 @@ CSS = '''
     }
 
     @media (prefers-reduced-motion: reduce) {
-      .dl-chevron, .dl-verify summary, .dl-copy, .dl-arch-btn, .dl-linux-details::details-content, .dl-linux-toggle { transition: none }
+      .dl-chevron, .dl-verify summary, .dl-copy, .dl-linux-details::details-content, .dl-linux-toggle { transition: none }
     }
 '''
 

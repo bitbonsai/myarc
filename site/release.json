@@ -20,6 +20,8 @@
     "rpm_sha256": "3238ce0cc4a4a43cee4679728a3494bb01ca378007d338ce8c5228209b95ee96",
     "arm64_tarball_url": "https://github.com/bitbonsai/myarc/releases/download/v2026.12.02-linux.1/myArc-2026.12.02-linux-arm64.tar.xz",
     "arm64_tarball_sha256": "96ac85da1916c7fa3ee422fb4fae27a6222d8b784095fb1ff262ff5d8a97fa8f",
+    "arm64_arch_pkg_url": "https://github.com/bitbonsai/myarc/releases/download/v2026.12.02-linux.1/myarc-bin-2026.12.02-1-aarch64.pkg.tar.zst",
+    "arm64_arch_pkg_sha256": "35904ed0040f55ba7b4059deb36500cb8c4667e85edb92c5f33932f857d771c6",
     "arm64_deb_url": "https://github.com/bitbonsai/myarc/releases/download/v2026.12.02-linux.1/myArc-2026.12.02-linux-arm64.deb",
     "arm64_deb_sha256": "bbb850f62f8a75c2fd1bc8c00e67c6f09a7df2f3d7f04aaad8c7f455c99a12d8",
     "arm64_rpm_url": "https://github.com/bitbonsai/myarc/releases/download/v2026.12.02-linux.1/myArc-2026.12.02-linux-aarch64.rpm",

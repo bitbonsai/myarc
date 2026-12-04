@@ -70,8 +70,8 @@ class DownloadTests(unittest.TestCase):
         for value in ('0.0.0-fake.1', 'January 2, 2099', '123.5 MB', SAMPLE['sha256'], 'shasum -a 256 ~/Downloads/myArc-Fake.dmg',
                       'brew install --cask bitbonsai/tap/myarc', 'Apple has notarized each build'):
             self.assertIn(value, html)
-        self.assertIn('H.264 and AAC are included', html)
-        self.assertIn('H.264 and AAC are not included', content({**SAMPLE, 'proprietary_codecs': False}))
+        self.assertIn('H.264 and AAC are included', release_notes(SAMPLE))
+        self.assertIn('H.264 and AAC are not included', release_notes({**SAMPLE, 'proprietary_codecs': False}))
 
     def test_linux_beta_does_not_invent_assets_or_aur_availability(self):
         html = content(SAMPLE)
@@ -81,8 +81,7 @@ class DownloadTests(unittest.TestCase):
         self.assertIn('After myarc-bin is published', html)
         self.assertIn('Linux Beta', html)
         self.assertNotIn('preview', html.lower())
-        self.assertIn('do not disable its sandbox', html)
-        self.assertIn('do not auto-update yet', html)
+        self.assertIn('notifies you in-app', html)
         self.assertNotIn('sudo pacman -U', html)
         self.assertNotIn('apt install', html)
 
@@ -134,10 +133,8 @@ class DownloadTests(unittest.TestCase):
         self.assertIn('sudo apt install ./myArc-2099.01.02-linux-amd64.deb', unescape(html))
         for digest in (linux['sha256'], linux['arch_pkg_sha256'], linux['deb_sha256']):
             self.assertIn(digest, html)
-        self.assertIn('Ubuntu 24.04 and later restrict unprivileged user namespaces', html)
-        self.assertIn('do not auto-update yet', html)
+        self.assertIn('notifies you in-app', html)
         self.assertNotIn('yay -S myarc-bin', html)
-        self.assertIn('myarc-bin is not in the AUR yet', html)
         self.assertEqual(appcast(release), appcast(SAMPLE))
         for change in ({'arch_pkg_url': 'https://evil.example/a.pkg.tar.zst'},
                        {'arch_pkg_url': tag + 'myarc-bin-2099.01.02-1-x86_64.zip'},
@@ -211,14 +208,18 @@ class DownloadTests(unittest.TestCase):
         self.assertNotIn('class="blog-link" aria-current', page)
         self.assertIn('>myArc Beta</h1>', page)
 
-    def test_linux_arch_toggle_and_hint_render_when_arm64_assets_exist(self):
+    def test_linux_arch_toggle_renders_when_arm64_assets_exist(self):
         sample = {
             **SAMPLE,
             'linux': {
                 'tarball_url': 'https://github.com/bitbonsai/myarc/releases/download/v2026.12.03/myArc-2026.12.03-linux-x86_64.tar.xz',
                 'sha256': 'a' * 64,
+                'arch_pkg_url': 'https://github.com/bitbonsai/myarc/releases/download/v2026.12.03/myarc-bin-2026.12.03-1-x86_64.pkg.tar.zst',
+                'arch_pkg_sha256': 'c' * 64,
                 'arm64_tarball_url': 'https://github.com/bitbonsai/myarc/releases/download/v2026.12.03/myArc-2026.12.03-linux-aarch64.tar.xz',
                 'arm64_tarball_sha256': 'b' * 64,
+                'arm64_arch_pkg_url': 'https://github.com/bitbonsai/myarc/releases/download/v2026.12.03/myarc-bin-2026.12.03-1-aarch64.pkg.tar.zst',
+                'arm64_arch_pkg_sha256': 'd' * 64,
                 'aur_published': True,
             },
         }
@@ -227,9 +228,9 @@ class DownloadTests(unittest.TestCase):
             page = (Path(directory) / 'download/index.html').read_text()
         self.assertIn('data-arch-pick="x86_64"', page)
         self.assertIn('data-arch-pick="arm64"', page)
-        self.assertIn('uname -m', page)
         self.assertIn('data-arch="x86_64"', page)
         self.assertIn('data-arch="arm64"', page)
+        self.assertIn('myarc-bin-2026.12.03-1-aarch64.pkg.tar.zst', page)
 
 
 if __name__ == '__main__':
