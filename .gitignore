@@ -32,6 +32,7 @@ site/download/
 site/docs/
 site/screenshots/
 site/welcome/
+site/.cache/
 site/.publish-receipt.json
 site/index.md
 site/og-image.webp
