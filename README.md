@@ -12,17 +12,19 @@
   <a href="https://app.slirc.org/#myarc-general"><img src="design/brand/assets/slirc-chat-badge.svg" alt="Chat on Slirc"></a>
 </p>
 
-Arc is being [sunsetted](https://arc.net/). myArc is an open-source browser that brings back the way Arc works: the sidebar, Spaces, pinned tabs and the command bar. It runs on Chromium, needs no account and keeps your workspace on your Mac.
+Arc is being [sunsetted](https://arc.net/). myArc is an open-source browser that brings back the way Arc works: the sidebar, Spaces, pinned tabs and the command bar. It runs on Chromium, needs no account and keeps your workspace on your machine.
 
 ## Try it
 
-The [beta](https://myarc.dev/download/) runs on Apple silicon Macs with macOS 15 or later. Liquid Glass needs macOS 26; on macOS 15 the sidebar uses the standard frosted material. Builds are signed and notarized, and they update in place from myArc > Check for Updates. Recent tabs can still be lost after a crash, and Chromium security fixes wait for the next release. The download page lists every known limitation.
+The [beta](https://myarc.dev/download/) runs on macOS and Linux. Recent tabs can still be lost after a crash, and Chromium security fixes wait for the next release. The download page lists every known limitation.
 
-Or install with Homebrew (also links the `myarc` CLI onto your `PATH`):
+**macOS.** Apple silicon Macs with macOS 15 or later. Liquid Glass needs macOS 26; on macOS 15 the sidebar uses the standard frosted material. Builds are signed and notarized, and they update in place from myArc > Check for Updates. Homebrew also links the `myarc` CLI onto your `PATH`:
 
 ```sh
 brew install --cask bitbonsai/tap/myarc
 ```
+
+**Linux.** x86_64 and ARM64, packaged for Arch and Omarchy (`.pkg.tar.zst`), Debian and Ubuntu (`.deb`), Fedora and openSUSE (`.rpm`), plus a `.tar.xz` for other distros. The [download page](https://myarc.dev/download/#linux) has the install command for each, and myArc tells you in the app when a new beta is out.
 
 What works today:
 
@@ -40,7 +42,7 @@ What works today:
 ## Where it's going
 
 - The rest of Arc parity, tracked in [PARITY.md](docs/PARITY.md).
-- Windows and Linux builds.
+- Linux beta polish, and Windows builds.
 - Accessibility and durability checks, and testing against more extensions.
 - Optional AI, off by default, with a model on your Mac or your own API key.
 
