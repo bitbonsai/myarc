@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-04: Publish myArc beta v2026.12.04 for macOS and Linux
+
+- The macOS DMG is built from c19de80, signed with Developer ID, notarized and stapled (app and DMG), and signed for Sparkle. `site/release.json` points at it and at the `v2026.12.04-linux.1` packages, and `packaging/linux/PKGBUILD` pins the new x86_64 tarball.
+- Verified on Mac with release-build background captures: Settings General (blue Visit myarc.dev, gray Profile Settings…, 38x20 switch, default-browser green check), the Library Boosts empty state and the agent prompt. Linux was verified on Wayland on bb8.
+- Not captured on Mac: the toast, the Create Space panel, the Sparkle updater and the Feed popover. clang-format was not run, and the AUR package is not pushed.
+
 ## 2026-12-03: Add Right/Left Split rows to the split pane menu
 
 - The split menu now lists Add Right Split and Add Left Split between the Move and Separate sections, in Arc's order, with two-tone icons: a split pane frame at 40% alpha and a full-strength plus on the side the pane would go.
