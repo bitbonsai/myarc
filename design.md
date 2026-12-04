@@ -2,6 +2,10 @@
 
 Current website implementation: [site/index.template.html](site/index.template.html). Asset provenance and licenses: [ATTRIBUTION.md](ATTRIBUTION.md). Original artwork and export tooling: [design/brand/README.md](design/brand/README.md).
 
+## Designer
+
+Mauricio Wolff ([@bitbonsai](https://github.com/bitbonsai), [mauriciowolff.com](https://mauriciowolff.com)) designed myArc's visual system. That covers the palette and its light and dark tokens, the Outfit type scale and wordmark lockups, the website and docs layouts, and the native glass surfaces and buttons. He makes every decision in this file and reviews each native surface side by side with its reference capture before it lands on `main`. Agents implement the specs he sets.
+
 ## Identity
 
 Use **myArc**, with that capitalization. Primary headline: **myArc, forever yours.**

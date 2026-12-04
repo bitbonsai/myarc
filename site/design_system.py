@@ -231,6 +231,9 @@ def design_system_doc():
     body = f'''
 <p class="ds-section-intro">myArc shares one visual language across its website, user docs and native desktop browser shell. It ships on macOS today, with Linux and Windows ahead using the same tokens and OS-native surfaces.</p>
 
+<h2>Designer</h2>
+<p><strong>Mauricio Wolff</strong> (<a href="https://github.com/bitbonsai">@bitbonsai</a>, <a href="https://mauriciowolff.com">mauriciowolff.com</a>) designed myArc's visual system. That covers the palette and its light and dark tokens, the Outfit type scale and wordmark lockups, the website and docs layouts, and the native glass surfaces and buttons. He makes every decision on this page and reviews each native surface side by side with its reference capture before it lands on <code>main</code>. Agents implement the specs he sets.</p>
+
 <h2>Product decisions</h2>
 <p>Every visual choice traces back to a product constraint in <a href="{REPO}/blob/main/docs/PRODUCT.md">docs/PRODUCT.md</a> and <a href="{REPO}/blob/main/AGENTS.md">AGENTS.md</a>.</p>
 <div class="ds-grid">{decisions}</div>
