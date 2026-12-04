@@ -6,6 +6,7 @@ import json
 import re
 
 ROOT = Path(__file__).resolve().parent
+CONTROLS_H = ROOT.parent / 'browser' / 'foundation' / 'controls.h'
 
 
 class Page(HTMLParser):
@@ -91,6 +92,76 @@ def check(html):
     return page.assets, len(page.anchors)
 
 
+def _css_vars(template):
+    base = re.search(r':root\s*\{(.*?)\}', template, re.S).group(1)
+    dark = re.search(r'prefers-color-scheme:\s*dark\)\s*\{\s*:root\s*\{(.*?)\}', template, re.S).group(1)
+    light = dict(re.findall(r'(--[\w-]+)\s*:\s*([^;]+);', base))
+    return light, {**light, **dict(re.findall(r'(--[\w-]+)\s*:\s*([^;]+);', dark))}
+
+
+def _resolve(value, scope):
+    while (m := re.search(r'var\((--[\w-]+)\)', value)):
+        value = value[:m.start()] + scope[m.group(1)].strip() + value[m.end():]
+    return value.strip()
+
+
+def _argb(value):
+    if (m := re.fullmatch(r'#([0-9a-fA-F]{6})', value)):
+        return (255, *bytes.fromhex(m.group(1)))
+    m = re.fullmatch(r'rgb\(\s*(\d+)\s+(\d+)\s+(\d+)\s*/\s*([\d.]+)\s*\)', value)
+    assert m, f'Unparsed color: {value}'
+    return (round(float(m.group(4)) * 255), *map(int, m.group(1, 2, 3)))
+
+
+def _native(header):
+    values = {}
+    for name, body in re.findall(r'inline constexpr \w+ (k\w+)\s*=\s*([^;]+);', header):
+        if (m := re.fullmatch(r'SkColorSetRGB\((.*)\)', body)):
+            values[name] = (255, *(int(v, 16) for v in m.group(1).split(',')))
+        elif (m := re.fullmatch(r'SkColorSetARGB\((.*)\)', body)):
+            values[name] = tuple(int(v, 16) for v in m.group(1).split(','))
+        elif body in values:
+            values[name] = values[body]
+        else:
+            values[name] = float(body.rstrip('f').replace('0x', '')) if not body.startswith('0x') else int(body, 16)
+    for name, body in re.findall(r'inline constexpr ButtonSize (k\w+)\{([^}]*)\}', header):
+        values[name] = tuple(float(v.strip().rstrip('f')) for v in body.split(','))
+    return values
+
+
+def check_controls(template, header):
+    light, dark = _css_vars(template)
+    native = _native(header)
+    color = lambda name, scope: _argb(_resolve(scope[name], scope))
+    alpha = lambda name: round(float(re.search(r'/\s*([\d.]+)\s*\)', light[name]).group(1)) * 255)
+    px = lambda name: float(_resolve(light[name], light).removesuffix('rem')) * 16
+    pairs = [
+        (color('--btn-fill', light), native['kPrimary'], '--btn-fill'),
+        (color('--btn-fill-hover', light), native['kPrimaryHover'], '--btn-fill-hover'),
+        (color('--btn-danger', light), native['kDanger'], '--btn-danger'),
+        (color('--btn-ghost-text', light), native['kGhostTextLight'], '--btn-ghost-text (light)'),
+        (color('--btn-ghost-text', dark), native['kGhostTextDark'], '--btn-ghost-text (dark)'),
+        (alpha('--btn-ghost-ring'), native['kGhostRingAlpha'], '--btn-ghost-ring'),
+        (alpha('--btn-ghost-hover'), native['kGhostHoverAlpha'], '--btn-ghost-hover'),
+        (round(float(light['--btn-disabled']) * 255), native['kDisabledAlpha'], '--btn-disabled'),
+        (px('--btn-ring'), native['kGhostRingWidth'], '--btn-ring'),
+        (color('--switch-on', light), native['kSwitchOn'], '--switch-on'),
+        (color('--switch-off', light), native['kSwitchOffLight'], '--switch-off (light)'),
+        (color('--switch-off', dark), native['kSwitchOffDark'], '--switch-off (dark)'),
+        (px('--switch-w'), native['kSwitchWidth'], '--switch-w'),
+        (px('--switch-h'), native['kSwitchHeight'], '--switch-h'),
+        (px('--switch-knob'), native['kSwitchKnob'], '--switch-knob'),
+    ]
+    for size, name in (('regular', 'kRegular'), ('large', 'kLarge'), ('hero', 'kHero')):
+        height, radius, padding, _ = native[name]
+        pairs += [(px(f'--btn-{size}-h'), height, f'--btn-{size}-h'),
+                  (px(f'--btn-{size}-r'), radius, f'--btn-{size}-r'),
+                  (px(f'--btn-{size}-pad'), padding, f'--btn-{size}-pad')]
+    for site, app, name in pairs:
+        assert site == app, f'{name} is {site} on the site but {app} in controls.h'
+    return len(pairs)
+
+
 if __name__ == '__main__':
     html = (ROOT / 'index.html').read_text()
     assets, anchors = check(html)
@@ -102,3 +173,12 @@ if __name__ == '__main__':
     else:
         raise AssertionError('Resource guard did not reject an external image')
     print(f'PASS: one complete HTML file, {assets} embedded resources, {anchors} valid links, rem typography and retained licenses')
+    template, header = (ROOT / 'index.template.html').read_text(), CONTROLS_H.read_text()
+    tokens = check_controls(template, header)
+    try:
+        check_controls(template.replace('--btn-fill: var(--blue);', '--btn-fill: #000000;', 1), header)
+    except AssertionError:
+        pass
+    else:
+        raise AssertionError('Control sync check did not reject a drifted token')
+    print(f'PASS: {tokens} button and switch tokens match browser/foundation/controls.h')

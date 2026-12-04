@@ -52,12 +52,33 @@ TYPE_SCALE = [
     ('UI / code / footer', '1rem', '400–600', '0', '1.40', 'Nav links, tables, captions, kbd chips and inline code'),
 ]
 
+CONTROL_TOKENS = [
+    ('--btn-fill', 'kPrimary', '#034BF4', '#034BF4', 'Primary fill under a white semibold label'),
+    ('--btn-fill-hover', 'kPrimaryHover', '#033DD0', '#033DD0', 'Primary fill on hover and keyboard focus'),
+    ('--btn-danger', 'kDanger', '#D73A31', '#D73A31', 'Destructive fill, used only for Delete Profile'),
+    ('--btn-ghost-text', 'kGhostTextLight / kGhostTextDark', '#034BF4', '#8FB1FF', 'Ghost label, and its ring on hover'),
+    ('--btn-ghost-ring', 'kGhostRingAlpha', 'rgb(3 75 244 / .35)', 'rgb(143 177 255 / .35)', 'Ghost ring at rest, 35% of the label color'),
+    ('--btn-ghost-hover', 'kGhostHoverAlpha', 'rgb(3 75 244 / .08)', 'rgb(143 177 255 / .08)', 'Ghost and quiet fill on hover, 8% of the label color'),
+    ('--btn-ring', 'kGhostRingWidth', '1.5px', '1.5px', 'Ghost ring width'),
+    ('--btn-weight', 'Font::Weight::SEMIBOLD', '600', '600', 'Label weight for every button kind'),
+    ('--btn-disabled', 'kDisabledAlpha', '40%', '40%', 'Opacity of a disabled button or switch'),
+    ('--quiet / --text', 'kQuietTextLight / kQuietTextDark', '#54616D', '#D2D9E1', 'Quiet button label: Cancel and icon-only actions'),
+    ('--switch-on', 'kSwitchOn', '#034BF4', '#034BF4', 'Switch track when on, under a white knob'),
+    ('--switch-off', 'kSwitchOffLight / kSwitchOffDark', 'rgb(24 36 50 / .16)', 'rgb(255 255 255 / .2)', 'Switch track when off'),
+]
+
+CONTROL_SIZES = [
+    ('Regular', '--btn-regular-h / -r / -pad', 'kRegular', '28 / 7 / 18', '13 semibold', 'Settings, toasts, Library, Feed popover'),
+    ('Large', '--btn-large-h / -r / -pad', 'kLarge', '36 / 9 / 20', '14 semibold', 'Agent prompt, updater, Create Space'),
+    ('Hero', '--btn-hero-h / -r / -pad', 'kHero', '42 / 12 / 22', '14 semibold', 'Welcome; the site .button uses hero radius and padding at 1rem text'),
+    ('Switch', '--switch-w / -h / -knob', 'kSwitchWidth / Height / Knob', '38 × 20, knob 16', 'n/a', 'Settings and the ad-blocker row'),
+]
+
 NATIVE_GLASS_TOKENS = [
     ('kCornerRadius', '16 DIP', 'Outer corner radius on all frosted-glass dialogs and modal panels'),
-    ('kButtonCornerRadius', '7 DIP', 'Corner radius for native dialog action buttons'),
     ('kPadding', '24 DIP', 'Standard interior dialog inset across body and actions'),
     ('kTitleTopPadding', '36 DIP', 'Top inset clearing the window close control above the title'),
-    ('kButtonHeight / MinWidth', '36 / 84 DIP', 'Minimum hit target and width for dialog buttons'),
+    ('kButtonMinWidth', '84 DIP', 'Minimum width of a dialog action button; height and radius come from controls::kLarge'),
     ('kDarkGlassTint', '#18181D at 63%', 'Dark frosted tint with a 1 DIP specular rim at 20% alpha'),
     ('kLightGlassTint', '#FAFAFD at 83%', 'Light frosted tint with a 1 DIP specular rim at 14% alpha'),
     ('GlassMaterial presets', '4 levels', 'kWindow, kPopover, kHud and kSheet; opaque fallback under reduce-transparency or without blur'),
@@ -117,8 +138,23 @@ CSS = '''
     .ds-glass-panel h4 { margin: 0; font-size: 1.25rem; font-weight: 600; letter-spacing: -.02em; line-height: 1.3 }
     .ds-glass-panel p { margin-top: .5rem; color: var(--quiet); font-size: 1rem }
     .ds-glass-actions { display: flex; flex-wrap: wrap; gap: .625rem; margin-top: 1.125rem }
-    .ds-native-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 5.25rem; min-height: 2.25rem; padding: .375rem 1rem; border-radius: .4375rem; background: var(--blue); color: #fff; font-size: 1rem; font-weight: 600 }
-    .ds-native-btn.is-secondary { background: color-mix(in srgb, currentColor 10%, transparent); color: var(--text) }
+
+    .ds-btn { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: var(--btn-regular-h); padding: 0 var(--btn-regular-pad); border-radius: var(--btn-regular-r); background: var(--btn-fill); color: #fff; font-size: .875rem; font-weight: var(--btn-weight); line-height: 1; white-space: nowrap; transition: background-color .2s ease-in-out, box-shadow .2s ease-in-out }
+    .ds-btn:hover { background: var(--btn-fill-hover) }
+    .ds-btn.is-ghost { background: transparent; color: var(--btn-ghost-text); box-shadow: inset 0 0 0 var(--btn-ring) var(--btn-ghost-ring) }
+    .ds-btn.is-ghost:hover { background: var(--btn-ghost-hover); box-shadow: inset 0 0 0 var(--btn-ring) var(--btn-ghost-text) }
+    .ds-btn.is-quiet { background: transparent; color: var(--quiet) }
+    .ds-btn.is-quiet:hover { background: var(--btn-ghost-hover) }
+    .ds-btn.is-danger { background: var(--btn-danger) }
+    .ds-btn.is-disabled { opacity: var(--btn-disabled) }
+    .ds-btn.is-large { min-width: 5.25rem; height: var(--btn-large-h); padding: 0 var(--btn-large-pad); border-radius: var(--btn-large-r) }
+    .ds-btn.is-hero { height: var(--btn-hero-h); padding: 0 var(--btn-hero-pad); border-radius: var(--btn-hero-r) }
+    .ds-switch { position: relative; display: inline-block; flex: none; width: var(--switch-w); height: var(--switch-h); border-radius: calc(var(--switch-h) / 2); background: var(--switch-off) }
+    .ds-switch::after { content: ''; position: absolute; top: calc((var(--switch-h) - var(--switch-knob)) / 2); left: calc((var(--switch-h) - var(--switch-knob)) / 2); width: var(--switch-knob); height: var(--switch-knob); border-radius: 50%; background: #fff; box-shadow: 0 .0625rem .125rem rgb(0 0 0 / .3) }
+    .ds-switch.is-on { background: var(--switch-on) }
+    .ds-switch.is-on::after { left: calc(var(--switch-w) - var(--switch-knob) - (var(--switch-h) - var(--switch-knob)) / 2) }
+    .ds-switch.is-disabled { opacity: var(--btn-disabled) }
+    .ds-size-row { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.6fr); gap: .5rem 1rem; align-items: baseline; padding: .875rem 1rem; border-radius: .875rem; border: .0625rem solid color-mix(in srgb, currentColor 12%, transparent); font-size: 1rem }
 
     .ds-components { display: grid; gap: 1rem; margin: 1.5rem 0 }
     .ds-specimen { padding: 1.25rem; border-radius: 1.125rem; border: .0625rem solid color-mix(in srgb, currentColor 14%, transparent) }
@@ -132,6 +168,8 @@ CSS = '''
     .post-body .ds-kbd { padding: .125rem .5rem; border: .0625rem solid color-mix(in srgb, currentColor 18%, transparent); border-bottom-width: .125rem; border-radius: .375rem; background: color-mix(in srgb, currentColor 6%, transparent); font-family: inherit; font-size: 1rem; font-weight: 500; white-space: nowrap }
 
     @media (prefers-color-scheme: dark) {
+      .ds-btn.is-quiet { color: var(--text) }
+      .ds-switch:not(.is-on)::after { background: #d6d6da }
       .ds-type-sample, .ds-card h4, .ds-glass-panel h4 { color: var(--ivory) }
       .ds-glass-panel { border-color: rgb(255 255 255 / .2); background: rgb(24 24 29 / .63); box-shadow: inset 0 .0625rem 0 rgb(255 255 255 / .12), 0 1.25rem 3rem rgb(0 0 0 / .55) }
     }
@@ -139,7 +177,7 @@ CSS = '''
     @media (max-width: 48rem) {
       .ds-grid, .ds-marks, .ds-lockups { grid-template-columns: minmax(0, 1fr) }
       .ds-palette { grid-template-columns: repeat(2, minmax(0, 1fr)) }
-      .ds-token-row { grid-template-columns: minmax(0, 1fr) }
+      .ds-token-row, .ds-size-row { grid-template-columns: minmax(0, 1fr) }
     }
 
     @media (max-width: 40rem) {
@@ -217,6 +255,30 @@ def design_system_doc():
         f'<div class="ds-token-role">{escape(role)}</div>'
         '</div>'
         for token, value, role in NATIVE_GLASS_TOKENS
+    )
+
+    def chip(value):
+        dot = value.startswith(('#', 'rgb'))
+        swatch = f'<span class="ds-dot" style="background:{value}" aria-hidden="true"></span>' if dot else ''
+        return f'<span class="ds-chip">{swatch}{escape(value)}</span>'
+
+    control_rows = ''.join(
+        '<div class="ds-token-row">'
+        f'<div><code>{escape(css)}</code><br><code>{escape(native)}</code></div>'
+        f'<div class="ds-token-vals">{chip(light)} {chip(dark) if dark != light else ""}</div>'
+        f'<div class="ds-token-role">{escape(role)}</div>'
+        '</div>'
+        for css, native, light, dark, role in CONTROL_TOKENS
+    )
+
+    size_rows = ''.join(
+        '<div class="ds-size-row">'
+        f'<div><strong>{escape(name)}</strong></div>'
+        f'<div><code>{escape(css)}</code><br><code>{escape(native)}</code></div>'
+        f'<div>{escape(values)}<br><span class="ds-token-role">{escape(text)}</span></div>'
+        f'<div class="ds-token-role">{escape(used)}</div>'
+        '</div>'
+        for name, css, native, values, text, used in CONTROL_SIZES
     )
 
     motion_rows = ''.join(
@@ -299,10 +361,10 @@ def design_system_doc():
   <div class="ds-glass-panel">
     <div class="ds-glass-dots" aria-hidden="true"><span class="ds-glass-dot"></span></div>
     <h4>Frosted dialog surface</h4>
-    <p>16 DIP outer corners, 1 DIP specular rim, 24 DIP interior padding and 7 DIP action buttons over a blurred backdrop.</p>
+    <p>16 DIP outer corners, 1 DIP specular rim, 24 DIP interior padding and large action buttons over a blurred backdrop.</p>
     <div class="ds-glass-actions">
-      <span class="ds-native-btn">Allow</span>
-      <span class="ds-native-btn is-secondary">Cancel</span>
+      <span class="ds-btn is-large is-ghost">Decline</span>
+      <span class="ds-btn is-large">Allow</span>
     </div>
   </div>
 </div>
@@ -332,6 +394,47 @@ def design_system_doc():
     </div>
   </div>
 </div>
+
+<h2>Buttons and switches</h2>
+<p>The website and the native browser share one set of control tokens. The site defines them as CSS variables in <code>site/index.template.html</code>, and the browser mirrors them as constants in <code>browser/foundation/controls.h</code> (namespace <code>myarc::controls</code>). <code>site/check.py</code> fails the site build when the two disagree. The specimens below are drawn from the CSS variables and follow your color scheme.</p>
+<p>There are four kinds. <strong>Primary</strong> marks the one action a surface leads with. <strong>Ghost</strong> is the secondary action, a blue label inside a 35% ring that turns solid on hover. <strong>Quiet</strong> is a bare label for Cancel and icon-only actions. <strong>Danger</strong> is reserved for deleting a Profile. Every label is semibold, and a disabled control drops to 40% opacity.</p>
+<div class="ds-components">
+  <div class="ds-specimen">
+    <p class="ds-specimen-label">Kinds at regular size</p>
+    <div class="ds-row">
+      <span class="ds-btn">Save</span>
+      <span class="ds-btn is-ghost">Cancel</span>
+      <span class="ds-btn is-quiet">Cancel</span>
+      <span class="ds-btn is-danger">Delete Profile</span>
+      <span class="ds-btn is-disabled">Save</span>
+    </div>
+  </div>
+  <div class="ds-specimen">
+    <p class="ds-specimen-label">Large and hero</p>
+    <div class="ds-row">
+      <span class="ds-btn is-large is-ghost">Later</span>
+      <span class="ds-btn is-large">Install update</span>
+      <span class="ds-btn is-hero is-ghost">Import from Arc</span>
+      <span class="ds-btn is-hero">Let’s go</span>
+    </div>
+  </div>
+  <div class="ds-specimen">
+    <p class="ds-specimen-label">Switch: off, on and disabled</p>
+    <div class="ds-row">
+      <span class="ds-switch" role="img" aria-label="Switch off"></span>
+      <span class="ds-switch is-on" role="img" aria-label="Switch on"></span>
+      <span class="ds-switch is-on is-disabled" role="img" aria-label="Switch on, disabled"></span>
+    </div>
+  </div>
+</div>
+
+<h3>Sizes</h3>
+<p>Corner radius stays close to a quarter of the height, which is the ratio of the site's 12px radius on its 47px call-to-action. Values are DIP in the browser and px on the site.</p>
+<div class="ds-tokens">{size_rows}</div>
+
+<h3>Control tokens</h3>
+<p>Each row lists the CSS variable, the native constant, then the light and dark values. One value means both themes share it.</p>
+<div class="ds-tokens">{control_rows}</div>
 
 <h3>Iconography</h3>
 <ul>

@@ -46,6 +46,20 @@ Primary buttons keep the same blue fill and white text in both themes. Hover sca
 
 Semantic CSS variables are `--page`, `--text`, `--quiet`, `--panel`, `--link-rgb` and `--link-solid`. Keep the named brand colors available separately.
 
+## Buttons and switches
+
+The website and the native browser share one set of control tokens. The site defines them as `--btn-*` and `--switch-*` variables in [site/index.template.html](site/index.template.html), and the browser mirrors them in [browser/foundation/controls.h](browser/foundation/controls.h). `site/check.py` fails the site build when the values drift. The [design system page](https://myarc.dev/docs/design-system/) shows live specimens and the full token table.
+
+- Primary: `#034BF4` fill, `#033DD0` on hover, white label. Same in both themes.
+- Ghost (secondary): transparent, blue label inside a 1.5px ring at 35% of the label color. Hover adds an 8% fill and makes the ring solid. The label is `#034BF4` in light mode and `#8FB1FF` in dark mode.
+- Quiet: bare label in the theme's quiet color, for Cancel and icon-only actions.
+- Danger: `#D73A31`, only for deleting a Profile.
+- Labels are semibold (600). Disabled controls drop to 40% opacity.
+
+Three sizes keep the corner radius near a quarter of the height, the ratio of the site's 12px radius on its 47px call to action: regular 28/7 with 18 side padding, large 36/9 with 20, hero 42/12 with 22. The site's `.button` uses the hero radius and padding at 1rem text. Settings, toasts, Library and the Feed popover use regular; the agent prompt, updater and Create Space use large; the welcome uses hero.
+
+The switch is a 38 × 20 track with a round 16px knob. It is `#034BF4` when on. Off, the track is ink at 16% in light mode and white at 20% in dark mode. Settings and the ad-blocker row use the same switch.
+
 ## System preference
 
 `prefers-color-scheme` selects light or dark mode automatically and responds when the system preference changes. CSS variables control surfaces and text. Native `<picture>` sources select the matching wordmark. Theme-aware `theme-color` metadata colors browser chrome.
@@ -73,7 +87,7 @@ Sections use 6rem vertical padding, reduced to 4.5rem below 48rem. Space separat
 
 Principles and document lists may use useful content columns. Headings stay above their grids. Where it stands shows the top of a myArc window under its heading, fading out at the bottom, with a See it full size button and three status columns that stack below 48rem. Light and dark captures follow the page theme. The window rises in as it scrolls into view; hover, or keyboard focus on the button, slides it up and moves the fade down over 300ms. Phones zoom into the sidebar and skip the hover. The screenshot keeps its own window edge; CSS adds a rounded clip, a faint rim and a drop shadow that stays visible on the dark page. Avoid large spacer hacks and artwork overlapping text.
 
-Reuse the original monochrome grain at a 16rem tile size on the page. Light mode stacks two layers of it so it shows on ivory; dark mode uses one. Keep it static. Rounded panels use a 1.75rem radius, reduced to 1.25rem on mobile. Primary buttons are pills.
+Reuse the original monochrome grain at a 16rem tile size on the page. Light mode stacks two layers of it so it shows on ivory; dark mode uses one. Keep it static. Rounded panels use a 1.75rem radius, reduced to 1.25rem on mobile.
 
 ## Progress journal
 
