@@ -16,6 +16,9 @@
 //   swift tools/bgcapture.swift menu <pid> <item title> (presses the PID's menu
 //     bar item with that title through Accessibility, which works while the app
 //     stays in the background; the caller needs Accessibility permission)
+//   swift tools/bgcapture.swift press <pid> <name> (presses the first element in
+//     the PID's windows whose title or description is <name>, e.g. a sidebar
+//     button, through Accessibility; "dump" as the name prints the tree instead)
 import ApplicationServices
 import CoreGraphics
 import CoreImage
@@ -220,7 +223,48 @@ func pressMenu(_ title: String) {
   exit(AXUIElementPerformAction(item, kAXPressAction as CFString) == .success ? 0 : 69)
 }
 
+func attribute(_ element: AXUIElement, _ name: String) -> String {
+  var value: CFTypeRef?
+  AXUIElementCopyAttributeValue(element, name as CFString, &value)
+  return value as? String ?? ""
+}
+
+func findNamed(_ element: AXUIElement, _ name: String, depth: Int = 0) -> AXUIElement? {
+  guard depth < 40 else { return nil }
+  let title = attribute(element, kAXTitleAttribute)
+  let description = attribute(element, kAXDescriptionAttribute)
+  if name == "dump" {
+    print(String(repeating: " ", count: depth) + attribute(element, kAXRoleAttribute)
+      + " title=\(title) desc=\(description)")
+  } else if title == name || description == name {
+    return element
+  }
+  for child in children(element) {
+    if let found = findNamed(child, name, depth: depth + 1) { return found }
+  }
+  return nil
+}
+
+func press(_ name: String) {
+  guard AXIsProcessTrusted() else { exit(67) }
+  let app = AXUIElementCreateApplication(pid)
+  AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+  usleep(500_000)
+  var value: CFTypeRef?
+  AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value)
+  for root in (value as? [AXUIElement] ?? []) + [app] {
+    if let found = findNamed(root, name) {
+      exit(AXUIElementPerformAction(found, kAXPressAction as CFString) == .success ? 0 : 69)
+    }
+  }
+  if name == "dump" { exit(0) }
+  FileHandle.standardError.write("nothing named \(name) for pid \(pid)\n".data(using: .utf8)!)
+  exit(68)
+}
+
 switch args[1] {
+case "press":
+  press(args[3])
 case "menu":
   pressMenu(args[3])
 case "key":
