@@ -36,9 +36,9 @@ class ButtonBackground : public views::Background {
         button ? button->GetState() : views::Button::STATE_NORMAL;
     const bool active = state == views::Button::STATE_HOVERED ||
                         state == views::Button::STATE_PRESSED;
-    const SkColor ghost = dark_ ? kGhostTextDark : kGhostTextLight;
+    const SkColor rest = dark_ ? kSecondaryFillDark : kSecondaryFillLight;
+    const SkColor hover = dark_ ? kSecondaryHoverDark : kSecondaryHoverLight;
     SkColor fill = SK_ColorTRANSPARENT;
-    SkColor ring = SK_ColorTRANSPARENT;
     switch (kind_) {
       case Kind::kPrimary:
         fill = active ? kPrimaryHover : kPrimary;
@@ -47,19 +47,15 @@ class ButtonBackground : public views::Background {
         fill = active ? color_utils::AlphaBlend(SK_ColorBLACK, kDanger, 0.12f)
                       : kDanger;
         break;
-      case Kind::kGhost:
-        fill = active ? SkColorSetA(ghost, kGhostHoverAlpha)
-                      : SK_ColorTRANSPARENT;
-        ring = active ? ghost : SkColorSetA(ghost, kGhostRingAlpha);
+      case Kind::kSecondary:
+        fill = active ? hover : rest;
         break;
       case Kind::kQuiet:
-        fill = active ? SkColorSetA(ghost, kGhostHoverAlpha)
-                      : SK_ColorTRANSPARENT;
+        fill = active ? rest : SK_ColorTRANSPARENT;
         break;
     }
     if (!view->GetEnabled()) {
       fill = Faded(fill);
-      ring = Faded(ring);
     }
 
     gfx::ScopedCanvas scoped(canvas);
@@ -72,14 +68,6 @@ class ButtonBackground : public views::Background {
     if (SkColorGetA(fill)) {
       flags.setColor(fill);
       canvas->DrawRoundRect(rect, radius, flags);
-    }
-    if (SkColorGetA(ring)) {
-      const float width = kGhostRingWidth * scale;
-      rect.Inset(width / 2);
-      flags.setStyle(cc::PaintFlags::kStroke_Style);
-      flags.setStrokeWidth(width);
-      flags.setColor(ring);
-      canvas->DrawRoundRect(rect, radius - width / 2, flags);
     }
   }
 
@@ -96,8 +84,8 @@ SkColor TextColor(Kind kind, bool dark) {
     case Kind::kPrimary:
     case Kind::kDanger:
       return SK_ColorWHITE;
-    case Kind::kGhost:
-      return dark ? kGhostTextDark : kGhostTextLight;
+    case Kind::kSecondary:
+      return dark ? kSecondaryTextDark : kSecondaryTextLight;
     case Kind::kQuiet:
       return dark ? kQuietTextDark : kQuietTextLight;
   }

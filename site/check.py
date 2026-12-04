@@ -133,18 +133,18 @@ def check_controls(template, header):
     light, dark = _css_vars(template)
     native = _native(header)
     color = lambda name, scope: _argb(_resolve(scope[name], scope))
-    alpha = lambda name: round(float(re.search(r'/\s*([\d.]+)\s*\)', light[name]).group(1)) * 255)
     px = lambda name: float(_resolve(light[name], light).removesuffix('rem')) * 16
     pairs = [
         (color('--btn-fill', light), native['kPrimary'], '--btn-fill'),
         (color('--btn-fill-hover', light), native['kPrimaryHover'], '--btn-fill-hover'),
         (color('--btn-danger', light), native['kDanger'], '--btn-danger'),
-        (color('--btn-ghost-text', light), native['kGhostTextLight'], '--btn-ghost-text (light)'),
-        (color('--btn-ghost-text', dark), native['kGhostTextDark'], '--btn-ghost-text (dark)'),
-        (alpha('--btn-ghost-ring'), native['kGhostRingAlpha'], '--btn-ghost-ring'),
-        (alpha('--btn-ghost-hover'), native['kGhostHoverAlpha'], '--btn-ghost-hover'),
+        (color('--btn-secondary', light), native['kSecondaryFillLight'], '--btn-secondary (light)'),
+        (color('--btn-secondary', dark), native['kSecondaryFillDark'], '--btn-secondary (dark)'),
+        (color('--btn-secondary-hover', light), native['kSecondaryHoverLight'], '--btn-secondary-hover (light)'),
+        (color('--btn-secondary-hover', dark), native['kSecondaryHoverDark'], '--btn-secondary-hover (dark)'),
+        (color('--btn-secondary-text', light), native['kSecondaryTextLight'], '--btn-secondary-text (light)'),
+        (color('--btn-secondary-text', dark), native['kSecondaryTextDark'], '--btn-secondary-text (dark)'),
         (round(float(light['--btn-disabled']) * 255), native['kDisabledAlpha'], '--btn-disabled'),
-        (px('--btn-ring'), native['kGhostRingWidth'], '--btn-ring'),
         (color('--switch-on', light), native['kSwitchOn'], '--switch-on'),
         (color('--switch-off', light), native['kSwitchOffLight'], '--switch-off (light)'),
         (color('--switch-off', dark), native['kSwitchOffDark'], '--switch-off (dark)'),

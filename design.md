@@ -51,7 +51,8 @@ Semantic CSS variables are `--page`, `--text`, `--quiet`, `--panel`, `--link-rgb
 The website and the native browser share one set of control tokens. The site defines them as `--btn-*` and `--switch-*` variables in [site/index.template.html](site/index.template.html), and the browser mirrors them in [browser/foundation/controls.h](browser/foundation/controls.h). `site/check.py` fails the site build when the values drift. The [design system page](https://myarc.dev/docs/design-system/) shows live specimens and the full token table.
 
 - Primary: `#034BF4` fill, `#033DD0` on hover, white label. Same in both themes.
-- Ghost (secondary): transparent, blue label inside a 1.5px ring at 35% of the label color. Hover adds an 8% fill and makes the ring solid. The label is `#034BF4` in light mode and `#8FB1FF` in dark mode.
+- Secondary in the browser: a gray fill, ink at 6% (10% on hover) with an ink label in light mode, white at 10% (16% on hover) with a `#ECECEF` label in dark mode. It sits quietly on frosted glass next to the blue primary.
+- Secondary on the site (ghost): transparent, blue label inside a 1.5px ring at 35% of the label color. Hover adds an 8% fill and makes the ring solid. The label is `#034BF4` in light mode and `#8FB1FF` in dark mode. The ghost is site-only; an outline beside the primary read too loud on the browser's glass.
 - Quiet: bare label in the theme's quiet color, for Cancel and icon-only actions.
 - Danger: `#D73A31`, only for deleting a Profile.
 - Labels are semibold (600). Disabled controls drop to 40% opacity.

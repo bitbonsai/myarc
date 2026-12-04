@@ -204,13 +204,13 @@ class FeedPopoverContent final : public views::View {
     const bool dark = !provider || color_utils::IsDark(provider->GetColor(
                                        ui::kColorSysSurface));
     for (views::LabelButton* button : view_buttons_) {
-      controls::StyleButton(*button, controls::Kind::kGhost,
+      controls::StyleButton(*button, controls::Kind::kSecondary,
                             controls::kRegular, dark);
     }
     for (size_t i = 0; i < subscribe_buttons_.size(); ++i) {
       if (subscribe_buttons_[i]) {
         controls::StyleButton(*subscribe_buttons_[i],
-                              subscribed_[i] ? controls::Kind::kGhost
+                              subscribed_[i] ? controls::Kind::kSecondary
                                              : controls::Kind::kPrimary,
                               controls::kRegular, dark);
       }

@@ -691,7 +691,7 @@ class GeneralPage : public views::View {
         /*multi_line=*/true,
         std::make_unique<PillButton>(
             std::move(show_profiles), u"Profile Settings…",
-            controls::Kind::kGhost));
+            controls::Kind::kSecondary));
 
     brand_ = AddChildView(std::make_unique<GlassCard>());
     auto* brand_layout =
@@ -900,7 +900,7 @@ std::unique_ptr<PillButton> MakeActionButton(base::RepeatingClosure callback,
                                              bool primary = false) {
   return std::make_unique<PillButton>(
       std::move(callback), std::move(text),
-      primary ? controls::Kind::kPrimary : controls::Kind::kGhost);
+      primary ? controls::Kind::kPrimary : controls::Kind::kSecondary);
 }
 
 views::Label* AddSectionHeader(views::View* parent, std::u16string text) {
@@ -1359,7 +1359,7 @@ class ProfilesPage : public views::View,
     icon_ = detail_->AddChildView(std::make_unique<PillButton>(
         base::BindRepeating(&ProfilesPage::OpenIconMenu,
                             base::Unretained(this)),
-        u"Change…", controls::Kind::kGhost));
+        u"Change…", controls::Kind::kSecondary));
     icon_->GetViewAccessibility().SetRole(ax::mojom::Role::kPopUpButton);
     icon_->GetViewAccessibility().SetHasPopup(ax::mojom::HasPopup::kMenu);
     icon_image_ =
@@ -1373,7 +1373,7 @@ class ProfilesPage : public views::View,
     archive_ = detail_->AddChildView(std::make_unique<PillButton>(
         base::BindRepeating(&ProfilesPage::OpenArchiveMenu,
                             base::Unretained(this)),
-        u"", controls::Kind::kGhost));
+        u"", controls::Kind::kSecondary));
     archive_->AddChildView(std::make_unique<views::ImageView>(
         ui::ImageModel::FromVectorIcon(kChevronsUpDownIcon, archive_->color(),
                                        12)));
@@ -1394,7 +1394,7 @@ class ProfilesPage : public views::View,
     cancel_ = AddChildView(std::make_unique<PillButton>(
         base::BindRepeating(&ProfilesPage::CancelRemove,
                             base::Unretained(this)),
-        u"Cancel", controls::Kind::kGhost));
+        u"Cancel", controls::Kind::kSecondary));
     confirm_ = AddChildView(std::make_unique<PillButton>(
         base::BindRepeating(&ProfilesPage::Remove, base::Unretained(this)),
         u"Delete Profile", controls::Kind::kDanger));

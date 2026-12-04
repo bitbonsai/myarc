@@ -2580,3 +2580,9 @@ Keep significant outcomes, failures and next actions reproducible. Newest entry 
 - Change: new `browser/foundation/control_views.{h,cc}` (`myarc::controls` button background, `StyleButton`, `MakeButton`, `Switch`) built on the `controls.h` tokens; Settings, toasts, agent prompt, Sparkle updater, Create Space, Library New Boost, Feed popover, welcome and the ad-blocker row now use primary/ghost/quiet/danger at regular 28, large 36 or hero 42 DIP, and one 38 × 20 switch. `glass_mac.h` drops its 7 DIP button tokens. `tools/bgcapture.swift menu` presses a menu item through Accessibility.
 - Verified: incremental `out/MyarcRelease` chrome build; `export_patches.py --check`; Settings General captured before (installed 2026.12.03.1) and after from release builds via `bgcapture.swift menu "Settings…"`, no hooks build.
 - Limit: toast, Create Space, updater, Feed popover and Linux not captured or built; clang-format not run (no binary in the checkout). Later the same day: agent prompt and Library Boosts captured via `bgcapture.swift press` and the CLI, which caught New Boost's label dimming in an inactive window (fixed with `SetAppearDisabledInInactiveWidget(false)` in `StyleButton`).
+
+## 2026-12-04 — Gray secondary buttons in the browser
+
+- Change: the browser's secondary kind is a gray fill (`kSecondary*` in `controls.h`, `--btn-secondary*` on the site) in place of the ghost ring, which read too loud beside the primary on glass; the site keeps its ghost buttons, now documented as site-only.
+- Verified: incremental `out/MyarcRelease` build; agent prompt and Settings General recaptured via `bgcapture.swift`; `site/check.py` matches 25 tokens.
+- Limit: toast, Create Space, updater, Feed popover and Linux still uncaptured.

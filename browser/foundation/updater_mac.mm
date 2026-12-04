@@ -632,29 +632,14 @@ static NSColor* SkToNSColor(SkColor color) {
                                                          xRadius:radius
                                                          yRadius:radius];
     const BOOL active = pressed || _hovered;
-    const SkColor ghost = myarc::controls::kGhostTextDark;
     if (_pillStyle == MyarcUpdaterButtonStylePrimary) {
       [SkToNSColor(active ? myarc::controls::kPrimaryHover
                           : myarc::controls::kPrimary) setFill];
-      [pill fill];
     } else {
-      if (active) {
-        [SkToNSColor(SkColorSetA(ghost, myarc::controls::kGhostHoverAlpha))
-            setFill];
-        [pill fill];
-      }
-      const CGFloat width = myarc::controls::kGhostRingWidth;
-      NSBezierPath* ring = [NSBezierPath
-          bezierPathWithRoundedRect:NSInsetRect(bounds, width / 2, width / 2)
-                            xRadius:radius - width / 2
-                            yRadius:radius - width / 2];
-      ring.lineWidth = width;
-      [SkToNSColor(active ? ghost
-                          : SkColorSetA(ghost,
-                                        myarc::controls::kGhostRingAlpha))
-          setStroke];
-      [ring stroke];
+      [SkToNSColor(active ? myarc::controls::kSecondaryHoverDark
+                          : myarc::controls::kSecondaryFillDark) setFill];
     }
+    [pill fill];
   }
 
   NSColor* textColor = nil;
@@ -670,7 +655,7 @@ static NSColor* SkToNSColor(SkColor color) {
                                                 blue:1.0
                                                alpha:1.0];
   } else {
-    textColor = SkToNSColor(myarc::controls::kGhostTextDark);
+    textColor = SkToNSColor(myarc::controls::kSecondaryTextDark);
   }
   if (!self.enabled) {
     textColor = [textColor colorWithAlphaComponent:0.45];

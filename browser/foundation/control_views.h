@@ -24,7 +24,8 @@ std::unique_ptr<views::Background> CreateButtonBackground(Kind kind,
                                                           bool dark);
 
 // Applies `kind` and `size` to `button`: background, semibold label in the
-// kind's color, side padding, fixed height and focus ring shape.
+// kind's color, side padding, fixed height and focus ring shape. Labels keep
+// their color in inactive windows, as the fill does.
 void StyleButton(views::LabelButton& button,
                  Kind kind,
                  ButtonSize size,
