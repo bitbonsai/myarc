@@ -8,7 +8,7 @@ December 2026
 
 December 06, 2026
 
-Arc shuts down on December 22\. Today's build fills in Settings: custom shortcuts, per-Profile controls, Little Arc and Peek link rules, Air Traffic Control, Site Search and a full backup export.
+Rebind 84 commands, send work links to a separate Space, and back up your Spaces, Boosts and feeds in one file. A tour of what's new in myArc Settings.
 
 ## [Built for the details](https://myarc.dev/blog/built-for-the-details/)
 
