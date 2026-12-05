@@ -1,0 +1,93 @@
+---
+title: "Parity with Arc while there's still time"
+summary: "Arc shuts down on December 22. Today's build fills in Settings: custom shortcuts, per-Profile controls, Little Arc and Peek link rules, Air Traffic Control, Site Search and a full backup export."
+date: 2026-12-05
+draft: true
+---
+
+Arc shuts down on December 22. That's 17 days away. After that I can't open it next to myArc and compare the two, so I'm spending these days on parity.
+
+Today that meant Settings. I went through all six tabs with Arc's Settings open beside them. Everything below is in v2026.12.05 and later.
+
+## General
+
+General is the short one. It has a switch for automatic updates, another to warn before quitting, and a button that jumps to Profile Settings. We don't have sync because we don't have signup. All data stays on your computer.
+
+![The General tab of myArc Settings in dark mode, with Automatically update myArc switched on, Warn before quitting switched off and a Profile Settings button][general]
+
+*General, with automatic updates on.*
+
+## Profiles
+
+Each Profile now has its own search engine, search suggestions, Auto Archive timer and download folder. The list on the left shows how many Spaces use it, and the pencil below opens a drawer for the name and icon.
+
+The five rows under Your Data and Settings open Chromium's pages for privacy, passwords, credit cards, notifications and clearing browsing data. They open for the Profile you selected in the list.
+
+![The Profiles tab listing one Profile used by 3 Spaces, beside cards for search engine, Archive tabs after 12 hours, Download location and five Your Data and Settings rows][profiles]
+
+*One Profile shared by three Spaces, with its own search and archive settings.*
+
+## Links
+
+Little Arc got its own global hotkey. `Option+Cmd+N` opens one from any app, and `Option+Cmd+Click` sends a link there. `Shift+Click` opens a link in *Peek*. A Little Arc you leave idle moves into Archived Tabs after 6 hours. You can stretch that to 30 days.
+
+![The Links tab with four Little Arc settings, two Peek switches and an Air Traffic Control button][links]
+
+*Little Arc and Peek each get their own card.*
+
+The button at the bottom opens Air Traffic Control, where you write routes that decide where links open. A route matches a URL with Contains, Starts with, Ends with or Equals, then opens it in the Space you pick, even one in another Profile. Links that match nothing go to the default.
+
+![The Air Traffic Control sheet with four routes: figma.com and github.com open in a Space named Work, news.ycombinator.com in Reading and .pdf links in Little Arc, with Little Arc as the default][atc]
+
+*Four invented routes. Work links land in the Work Space and PDFs open in Little Arc.*
+
+## Search
+
+Site Search skips the search engine. Type a shortcut or a site name in the command bar, press `Tab`, and whatever you type next goes straight to that site. `yt` then `Tab` searches YouTube. Each site has a color, and the command bar glows in it when you press `Tab`.
+
+![The myArc command bar in Site Search mode with a red YouTube chip before the search field and a soft red glow around the bar][glow]
+
+*`yt`, then `Tab`. The glow fades in under a second.*
+
+myArc ships with YouTube, Amazon, Wikipedia, GitHub, Spotify and a few more. Add your own with any URL that has `%s` where the query goes.
+
+![The Search tab with a Site Search list including YouTube, Amazon, Wikipedia and GitHub, and a form editing YouTube's name, the shortcut yt, its URL and a row of color dots][search]
+
+*YouTube answers to `yt`. If it's in your history, typing `you` and pressing `Tab` works too.*
+
+## Shortcuts
+
+This is the big one. You can remap 84 commands. Click a shortcut and press the new keys, hit Backspace to clear it, or Esc to back out. If two commands end up on the same keys, the panel names both. The menu bar updates as soon as you change something, and Reset All Shortcuts puts everything back.
+
+![The Shortcuts tab with a search field above a list of commands such as Add Split View, Archive Tab and Clear Unpinned Tabs, each with its key combination, and a Reset All Shortcuts button][shortcuts]
+
+*Commands with no shortcut show three dashes until you give them one.*
+
+One piece is still missing. When a website uses the same keys as a myArc shortcut, you can't choose yet which of the two gets the keypress.
+
+## Advanced
+
+Boosts have a master switch now. Turn it off and every site shows without its Boost, and your Boosts stay saved.
+
+Export Data used to write a bookmarks file. It still can, as HTML that any browser imports. The new option is `myArc Backup.json`, a single file with the Spaces, Boosts and feeds of every Profile. Passwords and cookies stay out of it.
+
+![The Advanced tab with Import from Arc and Export Data buttons, an Enable Boosts on websites you visit switch that is on, and an Allow agents to control myArc switch that is off][advanced]
+
+*Import from Arc sits right above the export.*
+
+## 17 days
+
+Still using Arc? [Download myArc](https://myarc.dev/download/) and press that Import button. It brings over your Spaces, folders, pins and Favorites.
+
+Already have it? **myArc → Check for Updates…**
+
+And there's more to come. For Mac, Linux and soon Windows!
+
+[general]: general.png
+[profiles]: profiles.png
+[links]: links.png
+[atc]: air-traffic-control.png
+[glow]: site-search-glow.png
+[search]: search.png
+[shortcuts]: shortcuts.png
+[advanced]: advanced.png
