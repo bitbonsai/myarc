@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-05: Revise the Arc parity post
+
+- Tightened the Settings walkthrough and linked to Arc's shutdown announcement.
+- Kept the original URL, date and eight screenshots.
+- Checked the site build, unit tests and generated pages.
+
 ## 2026-12-05: Support javascript: bookmarklets in Pins and Folders
 
 - Merged `feat/bookmarklets`: `WorkspaceService` and `crates/workspace` now accept `javascript:` bookmarklets in non-Agent Pins and Folders, `SidebarView` supports dropping links and bookmarklets directly into Pins/Folders via `DropUrl`, and clicking a pinned bookmarklet executes it against the active page without replacing the tab.
