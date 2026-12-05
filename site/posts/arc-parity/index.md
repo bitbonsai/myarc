@@ -1,7 +1,7 @@
 ---
 title: "Parity with Arc while there's still time"
 summary: "Arc shuts down on December 22. Today's build fills in Settings: custom shortcuts, per-Profile controls, Little Arc and Peek link rules, Air Traffic Control, Site Search and a full backup export."
-date: 2026-12-05
+date: 2026-12-06
 draft: false
 ---
 
