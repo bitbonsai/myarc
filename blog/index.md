@@ -2,6 +2,14 @@ HTML: https://myarc.dev/blog/
 
 # Blog
 
+December 2026
+
+## [Built for the details](https://myarc.dev/blog/built-for-the-details/)
+
+December 05, 2026
+
+How Split View headers sample page color, drag-to-split, RSS read state, keyboard Space switching, and borderless Liquid Glass.
+
 November 2026
 
 ## [myArc is in Beta 🎉](https://myarc.dev/blog/beta/)
