@@ -12,4 +12,6 @@ pub mod arc_report;
 #[cfg(feature = "arc-sidebar")]
 pub mod arc_sidebar;
 pub mod arc_workspace;
+#[cfg(feature = "arc-sidebar")]
+pub mod backup_export;
 pub mod bookmarks_html;

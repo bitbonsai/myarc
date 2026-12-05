@@ -58,6 +58,7 @@ rust_static_library("import") {
     "import/src/arc_report.rs",
     "import/src/arc_sidebar.rs",
     "import/src/arc_workspace.rs",
+    "import/src/backup_export.rs",
     "import/src/bookmarks_html.rs",
     "import/src/lib.rs",
   ]
@@ -447,6 +448,8 @@ source_set("arc_import") {
   ]
   deps = [
     ":agent_profile",
+    ":boosts_service",
+    ":feeds_service",
     ":glass",
     ":test_buildflags",
     ":workspace_service",
@@ -1198,6 +1201,7 @@ source_set("settings_window") {
     "//base",
   ]
   deps = [
+    ":boosts_service",
     ":command_ids",
     ":controls",
     ":control_prefs",

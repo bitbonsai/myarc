@@ -16,6 +16,7 @@
 #include "base/memory/raw_ptr_exclusion.h"
 #include "base/memory/raw_ref.h"
 #include "base/memory/scoped_refptr.h"
+#include "base/scoped_observation.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_split.h"
 #include "base/strings/utf_string_conversions.h"
@@ -29,6 +30,7 @@
 #include "components/prefs/pref_change_registrar.h"
 #include "components/prefs/pref_service.h"
 #include "myarc/arc_import.h"
+#include "myarc/boosts_service.h"
 #include "myarc/control_prefs.h"
 #include "myarc/control_views.h"
 #include "myarc/glass_mac.h"
@@ -1059,30 +1061,52 @@ views::Label* AddSectionHeader(views::View* parent, std::u16string text) {
   return label;
 }
 
-// Advanced: Data (Arc import and bookmarks export), Browser control for tools
-// such as Claude Code, and More (Chromium Settings and Welcome tour).
-class AdvancedPage : public views::View {
+// Advanced: Data (Arc import and full backup / bookmarks export), Browsing
+// (Boosts toggle), Browser control for tools such as Claude Code, and More
+// (Chromium Settings and Welcome tour).
+class AdvancedPage : public views::View, public BoostsService::Observer {
   METADATA_HEADER(AdvancedPage, views::View)
 
  public:
-  AdvancedPage(PrefService* local_state,
+  AdvancedPage(Profile* profile,
+               PrefService* local_state,
                base::RepeatingClosure more_settings,
                base::RepeatingClosure import_arc,
                base::RepeatingClosure export_pins,
                base::RepeatingClosure replay_tour)
       : local_state_(local_state) {
-    data_title_ = AddSectionHeader(this, u"Data");
-    data_group_ = AddChildView(std::make_unique<ActionGroup>());
+    scroll_ = AddChildView(std::make_unique<views::ScrollView>());
+    scroll_->SetHorizontalScrollBarMode(
+        views::ScrollView::ScrollBarMode::kDisabled);
+    scroll_->SetBackgroundColor(std::nullopt);
+    scroll_->SetDrawOverflowIndicator(false);
+    content_ = scroll_->SetContents(std::make_unique<views::View>());
+
+    data_title_ = AddSectionHeader(content_, u"Data");
+    data_group_ = content_->AddChildView(std::make_unique<ActionGroup>());
     data_group_->AddRow(
         u"Import from Arc",
         u"Bring over Spaces, folders, pins and Favorites from Arc",
         MakeActionButton(std::move(import_arc), u"Import", /*primary=*/true));
-    data_group_->AddRow(u"Export Pins and Favorites",
-                        u"Save as a bookmarks file for another browser",
-                        MakeActionButton(std::move(export_pins), u"Export…"));
+    data_group_->AddRow(
+        u"Export Data",
+        u"Save Spaces, Boosts and feeds as a backup, or bookmarks HTML",
+        MakeActionButton(std::move(export_pins), u"Export…"));
 
-    control_title_ = AddSectionHeader(this, u"Browser control");
-    control_group_ = AddChildView(std::make_unique<ActionGroup>());
+    browsing_title_ = AddSectionHeader(content_, u"Browsing");
+    browsing_group_ = content_->AddChildView(std::make_unique<ActionGroup>());
+    auto boosts_switch = std::make_unique<Switch>(
+        base::BindRepeating(&AdvancedPage::ToggleBoosts,
+                            base::Unretained(this)),
+        u"Enable Boosts on websites you visit", /*dark=*/true);
+    boosts_switch_ = boosts_switch.get();
+    browsing_group_->AddRow(
+        u"Enable Boosts on websites you visit",
+        u"Apply your custom CSS Boosts across sites in this Profile",
+        std::move(boosts_switch));
+
+    control_title_ = AddSectionHeader(content_, u"Browser control");
+    control_group_ = content_->AddChildView(std::make_unique<ActionGroup>());
     auto control_switch = std::make_unique<Switch>(
         base::BindRepeating(&AdvancedPage::ToggleControl,
                             base::Unretained(this)),
@@ -1093,13 +1117,13 @@ class AdvancedPage : public views::View {
         u"Let tools like Claude Code open and use tabs in your Agent Space",
         std::move(control_switch));
     control_help_ = AddLabel(
-        this, u"You approve each tool the first time it connects.", 11,
+        content_, u"You approve each tool the first time it connects.", 11,
         gfx::Font::Weight::NORMAL, kAdvancedFootnote);
     control_help_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
     control_help_->SetMultiLine(true);
 
-    more_title_ = AddSectionHeader(this, u"More");
-    more_group_ = AddChildView(std::make_unique<ActionGroup>());
+    more_title_ = AddSectionHeader(content_, u"More");
+    more_group_ = content_->AddChildView(std::make_unique<ActionGroup>());
     more_group_->AddRow(
         u"Chromium Settings",
         u"Privacy, passwords, extensions and site permissions",
@@ -1107,20 +1131,31 @@ class AdvancedPage : public views::View {
     more_group_->AddRow(u"Welcome", u"Replay the welcome and its animation",
                         MakeActionButton(std::move(replay_tour), u"Replay"));
 
+    if (profile) {
+      boosts_service_ = &BoostsService::ForProfile(*profile);
+      boosts_observation_.Observe(boosts_service_);
+    }
     if (local_state_) {
       registrar_.Init(local_state_);
       registrar_.Add(kControlEnabledPref,
                      base::BindRepeating(&AdvancedPage::UpdateControl,
                                          base::Unretained(this)));
     }
+    UpdateBoosts();
     UpdateControl();
   }
 
+  // BoostsService::Observer:
+  void OnBoostsChanged() override { UpdateBoosts(); }
+
   void Layout(PassKey) override {
+    const int scroll_height = std::max(0, height() - kAdvancedTop);
+    scroll_->SetBounds(0, kAdvancedTop, width(), scroll_height);
+
     const int panel_width = width() - 2 * kAdvancedMargin;
     const int label_x = kAdvancedMargin + kAdvancedHeaderIndent;
     const int label_w = panel_width - 2 * kAdvancedHeaderIndent;
-    int y = kAdvancedTop;
+    int y = 0;
 
     const auto place_header = [&](views::Label* header) {
       const int h = header->GetPreferredSize().height();
@@ -1137,6 +1172,10 @@ class AdvancedPage : public views::View {
     place_group(data_group_);
     y += kAdvancedSectionGap;
 
+    place_header(browsing_title_);
+    place_group(browsing_group_);
+    y += kAdvancedSectionGap;
+
     place_header(control_title_);
     place_group(control_group_);
     y += kAdvancedHeaderGap;
@@ -1146,9 +1185,31 @@ class AdvancedPage : public views::View {
 
     place_header(more_title_);
     place_group(more_group_);
+    y += 32;
+
+    content_->SetBounds(0, 0, width(), std::max(y, scroll_height));
   }
 
  private:
+  void UpdateBoosts() {
+    const bool ready =
+        boosts_service_ &&
+        boosts_service_->storage_state() !=
+            BoostsService::StorageState::kLoading &&
+        boosts_service_->storage_state() !=
+            BoostsService::StorageState::kLoadError;
+    boosts_switch_->SetOn(ready && boosts_service_->GlobalEnabled());
+    boosts_switch_->SetEnabled(ready);
+  }
+
+  void ToggleBoosts() {
+    if (!boosts_service_) {
+      return;
+    }
+    boosts_service_->ToggleGlobalEnabled();
+    UpdateBoosts();
+  }
+
   void UpdateControl() {
     control_switch_->SetOn(IsControlEnabled(local_state_));
     // --myarc-enable-control keeps it on for this run.
@@ -1165,9 +1226,17 @@ class AdvancedPage : public views::View {
   }
 
   const raw_ptr<PrefService> local_state_;
+  raw_ptr<BoostsService> boosts_service_ = nullptr;
+  base::ScopedObservation<BoostsService, BoostsService::Observer>
+      boosts_observation_{this};
   PrefChangeRegistrar registrar_;
+  raw_ptr<views::ScrollView> scroll_ = nullptr;
+  raw_ptr<views::View> content_ = nullptr;
   raw_ptr<views::Label> data_title_ = nullptr;
   raw_ptr<ActionGroup> data_group_ = nullptr;
+  raw_ptr<views::Label> browsing_title_ = nullptr;
+  raw_ptr<ActionGroup> browsing_group_ = nullptr;
+  raw_ptr<Switch> boosts_switch_ = nullptr;
   raw_ptr<views::Label> control_title_ = nullptr;
   raw_ptr<ActionGroup> control_group_ = nullptr;
   raw_ptr<Switch> control_switch_ = nullptr;
@@ -2644,7 +2713,8 @@ class SettingsView : public views::View {
   METADATA_HEADER(SettingsView, views::View)
 
  public:
-  SettingsView(PrefService* local_state,
+  SettingsView(Profile* profile,
+               PrefService* local_state,
                base::RepeatingClosure more_settings,
                base::RepeatingClosure open_site,
                base::RepeatingClosure import_arc,
@@ -2679,7 +2749,7 @@ class SettingsView : public views::View {
     shortcuts_ = AddChildView(
         std::make_unique<ShortcutsPage>(local_state, std::move(open_site)));
     advanced_ = AddChildView(std::make_unique<AdvancedPage>(
-        local_state, more_settings, std::move(import_arc),
+        profile, local_state, more_settings, std::move(import_arc),
         std::move(export_pins), std::move(replay_tour)));
     // The pages fill the whole view, so the tabs go above them or the shown
     // page takes their clicks.
@@ -2879,7 +2949,7 @@ void SettingsWindow::Show(Section section, bool inactive) {
     delegate_->SetCanMinimize(true);
     delegate_->SetTitle(u"Settings");
     view = delegate_->SetContentsView(std::make_unique<SettingsView>(
-        local_state_,
+        profile_, local_state_,
         base::BindRepeating(&SettingsWindow::OpenMoreSettings,
                             weak_factory_.GetWeakPtr()),
         base::BindRepeating(&SettingsWindow::OpenSite,

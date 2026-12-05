@@ -74,6 +74,9 @@ class FeedsService final : public base::SupportsUserData::Data {
   base::CallbackListSubscription AddUnreadObserver(
       base::RepeatingClosure callback);
 
+  // Encodes the live feed subscription store as JSON.
+  std::string ExportJson() const;
+
  private:
   explicit FeedsService(Profile& profile);
 

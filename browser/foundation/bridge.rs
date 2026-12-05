@@ -1398,6 +1398,20 @@ mod ffi {
         // Safe default file name for exporting one Space as HTML.
         fn space_export_file_name(space_name: &str) -> String;
 
+        // Export Data…: collects each Profile's workspace, Boosts, and feeds
+        // JSON, then writes them as one versioned backup file.
+        type BackupExport;
+        fn new_backup_export() -> Box<BackupExport>;
+        fn add_backup_profile(
+            backup: &mut BackupExport,
+            name: &str,
+            workspace_json: &str,
+            boosts_json: &str,
+            feeds_json: &str,
+        ) -> bool;
+        fn backup_export_json(backup: &BackupExport, exported_at_unix_secs: u64) -> String;
+        fn backup_export_file_name() -> String;
+
         // Arc's Ctrl+Tab over one window's most recently shown items (BC-008)
         // and MRU selection when a tab closes.
         type RecentTabs;
@@ -1728,6 +1742,32 @@ pub fn export_space_bookmarks(
 
 pub fn space_export_file_name(space_name: &str) -> String {
     import::bookmarks_html::space_file_name(space_name, "html")
+}
+
+pub struct BackupExport(import::backup_export::BackupExport);
+
+pub fn new_backup_export() -> Box<BackupExport> {
+    Box::new(BackupExport(import::backup_export::BackupExport::new()))
+}
+
+pub fn add_backup_profile(
+    backup: &mut BackupExport,
+    name: &str,
+    workspace_json: &str,
+    boosts_json: &str,
+    feeds_json: &str,
+) -> bool {
+    backup
+        .0
+        .add_profile(name, workspace_json, boosts_json, feeds_json)
+}
+
+pub fn backup_export_json(backup: &BackupExport, exported_at_unix_secs: u64) -> String {
+    backup.0.encode(exported_at_unix_secs).unwrap_or_default()
+}
+
+pub fn backup_export_file_name() -> String {
+    import::backup_export::DEFAULT_FILE_NAME.to_owned()
 }
 
 pub fn preview_arc_import(

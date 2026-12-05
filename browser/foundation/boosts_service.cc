@@ -423,6 +423,14 @@ bool BoostsService::ToggleGlobalEnabled() {
   return SetGlobalEnabled(!GlobalEnabled());
 }
 
+std::optional<std::string> BoostsService::ExportJson() const {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!CanMutate()) {
+    return std::nullopt;
+  }
+  return std::string(foundation::boosts_encode_json(*store_));
+}
+
 rust::Vec<foundation::BoostRecord> BoostsService::ListBoosts(
     std::string_view query) const {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);

@@ -322,4 +322,9 @@ void FeedsService::SaveNow() {
       base::BindOnce(&WriteFeedsFileBlocking, path_, std::move(json)));
 }
 
+std::string FeedsService::ExportJson() const {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  return std::string(foundation::feed_store_save_json(*store_));
+}
+
 }  // namespace myarc
