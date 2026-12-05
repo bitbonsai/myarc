@@ -10,6 +10,7 @@ assert(!myarc_release || branding_file_path == "//myarc/release/BRANDING",
 rust_static_library("workspace") {
   crate_root = "workspace/src/lib.rs"
   sources = [
+    "workspace/src/air_traffic_control.rs",
     "workspace/src/archive.rs",
     "workspace/src/blocker.rs",
     "workspace/src/command_bar.rs",
@@ -832,7 +833,10 @@ source_set("little_arc_prefs") {
     "little_arc_prefs.cc",
     "little_arc_prefs.h",
   ]
-  deps = [ "//components/prefs" ]
+  deps = [
+    "//base",
+    "//components/prefs",
+  ]
 }
 
 source_set("shortcut_prefs") {
@@ -1231,6 +1235,7 @@ source_set("settings_window") {
     "//skia",
     "//ui/accessibility",
     "//ui/base",
+    "//ui/compositor",
     "//ui/events",
     "//ui/gfx",
     "//ui/gfx/geometry",

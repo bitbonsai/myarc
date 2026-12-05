@@ -754,6 +754,17 @@ void PeekController::Open(const GURL& url, const content::Referrer& referrer) {
   Show(std::move(contents), cursor);
 }
 
+bool PeekController::OpenIfShiftClickEnabled(
+    const GURL& url,
+    const content::Referrer& referrer) {
+  if (!url.SchemeIsHTTPOrHTTPS() ||
+      !IsPeekShiftClickEnabled(g_browser_process->local_state())) {
+    return false;
+  }
+  Open(url, referrer);
+  return true;
+}
+
 void PeekController::Show(std::unique_ptr<content::WebContents> contents,
                           std::optional<gfx::Point> grow_from) {
   RemoveClosingView();

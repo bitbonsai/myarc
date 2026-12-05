@@ -10,7 +10,15 @@ index 3b0e66f8a95dc0518c74122eec1baab5717c3028..4379643a03d3fedc0bf0094fa6ed1f83
  #include <memory>
  #include <optional>
  #include <string>
-@@ -112,6 +113,45 @@ class BrowserWindow : public ui::BaseWindow {
+@@ -50,6 +51,7 @@ namespace content {
+ class EyeDropper;
+ class EyeDropperListener;
+ class RenderFrameHost;
++struct Referrer;
+ class WebContents;
+ struct DropData;
+ enum class KeyboardEventProcessingResult;
+@@ -112,6 +114,50 @@ class BrowserWindow : public ui::BaseWindow {
   public:
    virtual ~BrowserWindow() = default;
  
@@ -52,11 +60,16 @@ index 3b0e66f8a95dc0518c74122eec1baab5717c3028..4379643a03d3fedc0bf0094fa6ed1f83
 +  // Binds `contents`, about to be inserted, to the agent Space `space`.
 +  virtual void AdoptMyarcAgentTab(content::WebContents& contents,
 +                                  uint64_t space);
++  // True when myArc intercepted a modifier-click link navigation (Shift+Click
++  // to Peek, Option+Cmd+Click to Little Arc) and opened the URL itself.
++  virtual bool HandleMyarcModifierLinkClick(const GURL& url,
++                                            const content::Referrer& referrer,
++                                            WindowOpenDisposition disposition);
 +
    //////////////////////////////////////////////////////////////////////////////
    // ui::BaseWindow interface notes:
  
-@@ -508,4 +548,56 @@ class BrowserWindow : public ui::BaseWindow {
+@@ -508,4 +554,63 @@ class BrowserWindow : public ui::BaseWindow {
    virtual void DeleteBrowserWindow() = 0;
  };
  
@@ -111,5 +124,12 @@ index 3b0e66f8a95dc0518c74122eec1baab5717c3028..4379643a03d3fedc0bf0094fa6ed1f83
 +
 +inline void BrowserWindow::AdoptMyarcAgentTab(content::WebContents& contents,
 +                                              uint64_t space) {}
++
++inline bool BrowserWindow::HandleMyarcModifierLinkClick(
++    const GURL& url,
++    const content::Referrer& referrer,
++    WindowOpenDisposition disposition) {
++  return false;
++}
 +
  #endif  // CHROME_BROWSER_UI_BROWSER_WINDOW_H_

@@ -49,6 +49,10 @@ bool IsLittleArc(const BrowserWindowInterface& browser);
 // null outside myArc's workspace mode or when the Profile can't open windows.
 BrowserWindowInterface* OpenLittleArc(Profile& profile, const GURL& url);
 
+// Opens `url` in a Little Arc if Settings > Links > "Open Little Arc when
+// clicking on links with Option+Cmd held" is enabled.
+bool OpenLittleArcOnModifierClick(Profile& profile, const GURL& url);
+
 // A link another app opened. Rust routes it: with the Settings switch on, a
 // web link opens in a new Little Arc, or brings forward the Little Arc that
 // already shows it. Returns false when the link should open as a normal tab.

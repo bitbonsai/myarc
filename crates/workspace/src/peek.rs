@@ -38,17 +38,24 @@ pub enum ClickModifier {
     None,
     /// Cmd-click: the user explicitly asked for a new tab.
     NewTab,
+    /// Shift-click: the user asked to Peek the link from any tab.
+    Shift,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PeekSettings {
-    /// The Advanced setting. When off, cross-site links from pinned/favorite items open in new tabs.
+    /// Whether cross-site links from pinned/favorite items open in Peek.
     pub peek_enabled: bool,
+    /// Whether Shift+clicking any web link opens in Peek.
+    pub shift_click_enabled: bool,
 }
 
 impl Default for PeekSettings {
     fn default() -> Self {
-        Self { peek_enabled: true }
+        Self {
+            peek_enabled: true,
+            shift_click_enabled: true,
+        }
     }
 }
 
@@ -79,6 +86,13 @@ fn cross_site(from: &SiteRef<'_>, to: &SiteRef<'_>) -> bool {
 pub fn route_navigation(request: &NavigationRequest<'_>, settings: &PeekSettings) -> Disposition {
     if request.modifier == ClickModifier::NewTab {
         return Disposition::NewTab;
+    }
+    if request.modifier == ClickModifier::Shift {
+        return if settings.shift_click_enabled && is_web(request.to.scheme) {
+            Disposition::Peek
+        } else {
+            Disposition::CurrentTab
+        };
     }
     let eligible = request.source != SourceKind::Temporary
         && is_web(request.from.scheme)
@@ -214,9 +228,13 @@ impl PeekReopen {
 mod tests {
     use super::*;
 
-    const ON: PeekSettings = PeekSettings { peek_enabled: true };
+    const ON: PeekSettings = PeekSettings {
+        peek_enabled: true,
+        shift_click_enabled: true,
+    };
     const OFF: PeekSettings = PeekSettings {
         peek_enabled: false,
+        shift_click_enabled: false,
     };
 
     fn site<'a>(scheme: &'a str, site: &'a str) -> SiteRef<'a> {
@@ -414,6 +432,40 @@ mod tests {
     #[test]
     fn default_settings_enable_peek() {
         assert!(PeekSettings::default().peek_enabled);
+        assert!(PeekSettings::default().shift_click_enabled);
+    }
+
+    #[test]
+    fn shift_click_peeks_any_web_link_when_enabled() {
+        let shift_only = PeekSettings {
+            peek_enabled: false,
+            shift_click_enabled: true,
+        };
+        for source in [
+            SourceKind::Temporary,
+            SourceKind::Pinned,
+            SourceKind::Favorite,
+        ] {
+            let mut same_site = request(
+                source,
+                site("https", "example.com"),
+                site("https", "example.com"),
+            );
+            same_site.modifier = ClickModifier::Shift;
+            assert_eq!(route_navigation(&same_site, &shift_only), Disposition::Peek);
+            assert_eq!(route_navigation(&same_site, &OFF), Disposition::CurrentTab);
+
+            let mut non_web = request(
+                source,
+                site("https", "example.com"),
+                site("chrome", "settings"),
+            );
+            non_web.modifier = ClickModifier::Shift;
+            assert_eq!(
+                route_navigation(&non_web, &shift_only),
+                Disposition::CurrentTab
+            );
+        }
     }
 
     #[test]

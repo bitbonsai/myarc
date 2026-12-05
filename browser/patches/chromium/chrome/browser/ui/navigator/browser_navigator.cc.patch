@@ -2,7 +2,7 @@ diff --git a/chrome/browser/ui/navigator/browser_navigator.cc b/chrome/browser/u
 index d5d5691f0b7dfdb1a8cc5671537826262c96addd..b41c100b5080ce43f4b96444969743cc2d154ec3 100644
 --- a/chrome/browser/ui/navigator/browser_navigator.cc
 +++ b/chrome/browser/ui/navigator/browser_navigator.cc
-@@ -781,6 +781,27 @@ base::WeakPtr<content::NavigationHandle> NavigateImpl(
+@@ -781,6 +781,41 @@ base::WeakPtr<content::NavigationHandle> NavigateImpl(
    }
  #endif
  
@@ -27,10 +27,24 @@ index d5d5691f0b7dfdb1a8cc5671537826262c96addd..b41c100b5080ce43f4b96444969743cc
 +                                    AddTabTypes::ADD_INHERIT_OPENER);
 +  }
 +
++  // Shift+Click (kNewWindow) opens Peek and Option+Cmd+Click (kNewSplitView)
++  // opens Little Arc when their Settings > Links toggles are enabled.
++  if (!myarc_agent_space && myarc_window && params->source_contents &&
++      params->user_gesture && params->is_renderer_initiated &&
++      ui::PageTransitionCoreTypeIs(params->transition,
++                                   ui::PAGE_TRANSITION_LINK) &&
++      (params->disposition == WindowOpenDisposition::kNewWindow ||
++       params->disposition == WindowOpenDisposition::kNewSplitView) &&
++      params->url.SchemeIsHTTPOrHTTPS() &&
++      myarc_window->HandleMyarcModifierLinkClick(
++          params->url, params->referrer, params->disposition)) {
++    return nullptr;
++  }
++
    if (!AdjustNavigateParamsForURL(params)) {
      return nullptr;
    }
-@@ -806,8 +827,19 @@ base::WeakPtr<content::NavigationHandle> NavigateImpl(
+@@ -806,8 +841,19 @@ base::WeakPtr<content::NavigationHandle> NavigateImpl(
    // has a chance to replace |params->browser| with another one, but after the
    // above check that relies on the original source_contents value.
    if (!params->source_contents && params->browser) {
@@ -52,7 +66,7 @@ index d5d5691f0b7dfdb1a8cc5671537826262c96addd..b41c100b5080ce43f4b96444969743cc
    }
  
    WebContents* contents_to_navigate_or_insert =
-@@ -1087,10 +1119,16 @@ base::WeakPtr<content::NavigationHandle> NavigateImpl(
+@@ -1087,10 +1133,16 @@ base::WeakPtr<content::NavigationHandle> NavigateImpl(
      DCHECK(tab_to_insert);
      std::optional<tab_groups::TabGroupId> group = params->group;
      if (!(params->tabstrip_add_types & AddTabTypes::ADD_PINNED)) {

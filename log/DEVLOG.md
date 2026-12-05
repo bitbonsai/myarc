@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-05: Add Links settings parity and Air Traffic Control
+
+- Added separate Little Arc global hotkey (`Option+Cmd+N`), `Option+Cmd+Click` to Little Arc, `Shift+Click` to Peek, idle Little Arc auto-archiving (default 6 hours into Archived Tabs), and Air Traffic Control URL routing across Spaces and Profiles.
+- Rust owns Air Traffic Control rule matching (`crates/workspace/src/air_traffic_control.rs`), Little Arc idle archiving math, and `ClickModifier::Shift` Peek routing; `Settings > Links` now has grouped Little Arc, Peek, and Air Traffic Control cards plus a layered frosted-glass modal editor.
+- Verified: `check_docs.py`, `cargo fmt`, `rustfmt`, `cargo clippy`, `cargo test --workspace --locked`, and a native `MyarcRelease` build + capture of `Settings > Links` and the Air Traffic Control modal.
+
 ## 2026-12-05: Port Arc's Settings > Profiles controls
 
 - Added `browser/foundation/profile_settings_helper.{h,cc}` for async Profile loading (`ProfileManager::LoadProfileByPath`), per-Profile `TemplateURLService` default search and `prefs::kSearchSuggestEnabled`, `DownloadPrefs` folder picking, and Profile-scoped `chrome://settings/...` / Password Manager deep links without upstream Chromium patches.
