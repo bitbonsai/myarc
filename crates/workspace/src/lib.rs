@@ -32,6 +32,7 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
+pub mod air_traffic_control;
 pub mod archive;
 pub mod blocker;
 pub mod command_bar;

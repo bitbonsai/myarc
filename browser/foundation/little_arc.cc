@@ -8,6 +8,8 @@
 #include <vector>
 
 #include "base/command_line.h"
+#include "base/containers/flat_map.h"
+#include "base/containers/flat_set.h"
 #include "base/files/file_path.h"
 #include "base/functional/bind.h"
 #include "base/logging.h"
@@ -16,6 +18,7 @@
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/time/time.h"
+#include "base/timer/timer.h"
 #include "cc/paint/paint_flags.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/profiles/keep_alive/profile_keep_alive_types.h"
@@ -782,6 +785,173 @@ bool IsLittleArc(const BrowserWindowInterface& browser) {
   return state && state->create_params().myarc_little_arc;
 }
 
+namespace {
+
+uint64_t NowEpochSecs() {
+  const double secs = base::Time::Now().InSecondsFSinceUnixEpoch();
+  return secs > 0 ? static_cast<uint64_t>(secs) : 0;
+}
+
+// Tracks idle Little Arc windows and archives + closes them once they pass
+// Settings > Links > "Archive Little Arcs after".
+class LittleArcArchiveManager final {
+ public:
+  static LittleArcArchiveManager& Get() {
+    static base::NoDestructor<LittleArcArchiveManager> manager;
+    return *manager;
+  }
+
+  void Touch(BrowserWindowInterface* browser) {
+    if (!browser || !IsLittleArc(*browser)) {
+      return;
+    }
+    last_active_secs_[browser] = NowEpochSecs();
+    EnsureTimer();
+  }
+
+  void EnsureTimer() {
+    if (!timer_.IsRunning()) {
+      timer_.Start(FROM_HERE, base::Minutes(5), this,
+                   &LittleArcArchiveManager::Sweep);
+    }
+  }
+
+ private:
+  friend class base::NoDestructor<LittleArcArchiveManager>;
+  LittleArcArchiveManager() = default;
+  ~LittleArcArchiveManager() = default;
+
+  void Sweep() {
+    PrefService* local_state = g_browser_process->local_state();
+    const uint64_t threshold = LittleArcArchiveAfterSecs(local_state);
+    const uint64_t now = NowEpochSecs();
+    base::flat_set<BrowserWindowInterface*> alive;
+    std::vector<BrowserWindowInterface*> due;
+    ForEachCurrentBrowserWindowInterfaceOrderedByActivation(
+        [&](BrowserWindowInterface* browser) {
+          if (!IsLittleArc(*browser)) {
+            return true;
+          }
+          alive.insert(browser);
+          const bool focused =
+              browser->GetWindow() && browser->GetWindow()->IsActive();
+          content::WebContents* contents =
+              browser->GetTabStripModel()->GetActiveWebContents();
+          const bool audible = contents && contents->IsCurrentlyAudible();
+          auto it = last_active_secs_.find(browser);
+          if (it == last_active_secs_.end() || focused || audible) {
+            last_active_secs_[browser] = now;
+            return true;
+          }
+          if (foundation::should_archive_little_arc(
+                  it->second, now, threshold, focused, audible)) {
+            due.push_back(browser);
+          }
+          return true;
+        });
+    for (auto it = last_active_secs_.begin(); it != last_active_secs_.end();) {
+      if (!alive.contains(it->first)) {
+        it = last_active_secs_.erase(it);
+      } else {
+        ++it;
+      }
+    }
+    for (BrowserWindowInterface* browser : due) {
+      last_active_secs_.erase(browser);
+      Profile* profile = browser->GetProfile();
+      content::WebContents* contents =
+          browser->GetTabStripModel()->GetActiveWebContents();
+      if (profile && !profile->IsOffTheRecord() && contents) {
+        const GURL url = contents->GetVisibleURL();
+        if (url.SchemeIsHTTPOrHTTPS()) {
+          WorkspaceService::ForProfile(*profile).ArchiveStandaloneUrl(
+              0, url.spec(), base::UTF16ToUTF8(contents->GetTitle()));
+        }
+      }
+      if (browser->GetWindow()) {
+        browser->GetWindow()->Close();
+      }
+    }
+  }
+
+  base::flat_map<BrowserWindowInterface*, uint64_t> last_active_secs_;
+  base::RepeatingTimer timer_;
+};
+
+foundation::AtcMatchKind ToFfiMatchKind(AirTrafficMatchKind kind) {
+  switch (kind) {
+    case AirTrafficMatchKind::kStartsWith:
+      return foundation::AtcMatchKind::StartsWith;
+    case AirTrafficMatchKind::kEndsWith:
+      return foundation::AtcMatchKind::EndsWith;
+    case AirTrafficMatchKind::kEquals:
+      return foundation::AtcMatchKind::Equals;
+    case AirTrafficMatchKind::kContains:
+      return foundation::AtcMatchKind::Contains;
+  }
+}
+
+foundation::AtcTarget ToFfiTarget(const AirTrafficTarget& target) {
+  foundation::AtcTarget out;
+  switch (target.kind) {
+    case AirTrafficTargetKind::kLittleArc:
+      out.kind = foundation::AtcTargetKind::LittleArc;
+      break;
+    case AirTrafficTargetKind::kMostRecentSpace:
+      out.kind = foundation::AtcTargetKind::MostRecentSpace;
+      break;
+    case AirTrafficTargetKind::kSpace:
+      out.kind = foundation::AtcTargetKind::Space;
+      out.profile_dir = rust::String(target.profile_dir);
+      out.space_id = target.space_id;
+      break;
+  }
+  return out;
+}
+
+void OpenLittleArcInLoadedProfile(
+    base::WeakPtr<BrowserWindowInterface> little_arc,
+    base::WeakPtr<Profile> target_profile,
+    uint64_t space,
+    GURL url,
+    std::unique_ptr<ScopedProfileKeepAlive> keep_alive);
+
+bool OpenUrlInSpaceInProfile(const std::string& profile_dir,
+                             uint64_t space,
+                             const GURL& url) {
+  ProfileManager* manager = g_browser_process->profile_manager();
+  const base::FilePath path = ResolveProfilePath(profile_dir);
+  if (!manager || path.empty() || space == 0 || !url.is_valid()) {
+    return false;
+  }
+  auto on_loaded = base::BindOnce(
+      [](uint64_t space, GURL url, Profile* profile) {
+        if (!profile ||
+            IsProfileDirectoryMarkedForDeletion(profile->GetPath()) ||
+            IsAgentProfileDir(profile->GetBaseName().AsUTF8Unsafe())) {
+          return;
+        }
+        auto keep_alive = ScopedProfileKeepAlive::TryAcquire(
+            profile, ProfileKeepAliveOrigin::kSessionRestore);
+        if (!keep_alive) {
+          return;
+        }
+        WorkspaceService::ForProfile(*profile).WhenLoaded(base::BindOnce(
+            &OpenLittleArcInLoadedProfile,
+            base::WeakPtr<BrowserWindowInterface>(), profile->GetWeakPtr(),
+            space, std::move(url), std::move(keep_alive)));
+      },
+      space, url);
+  if (Profile* loaded = manager->GetProfileByPath(path)) {
+    std::move(on_loaded).Run(loaded);
+    return true;
+  }
+  return manager->LoadProfileByPath(path, /*incognito=*/false,
+                                    std::move(on_loaded));
+}
+
+}  // namespace
+
 BrowserWindowInterface* OpenLittleArc(Profile& profile, const GURL& url) {
   if (!IsLittleArcMode()) {
     return nullptr;
@@ -817,12 +987,62 @@ BrowserWindowInterface* OpenLittleArc(Profile& profile, const GURL& url) {
   // myArc is in the background. Its activation then raises the window that
   // was key before over the Little Arc.
   RaiseWhenAppActivates(browser->GetWindow()->GetNativeWindow());
+  LittleArcArchiveManager::Get().Touch(browser);
   return browser;
+}
+
+bool OpenLittleArcOnModifierClick(Profile& profile, const GURL& url) {
+  if (!url.SchemeIsHTTPOrHTTPS() ||
+      !IsLittleArcModifierClickEnabled(g_browser_process->local_state())) {
+    return false;
+  }
+  return OpenLittleArc(profile, url) != nullptr;
 }
 
 bool OpenLinkFromOtherApp(Profile& profile, const GURL& url) {
   if (!IsLittleArcMode() || profile.IsOffTheRecord() || !url.is_valid()) {
     return false;
+  }
+  PrefService* local_state = g_browser_process->local_state();
+  const AirTrafficConfig atc = ReadAirTrafficConfig(local_state);
+  std::vector<foundation::AtcRule> rules;
+  rules.reserve(atc.rules.size());
+  for (const AirTrafficRule& rule : atc.rules) {
+    foundation::AtcRule ffi_rule;
+    ffi_rule.match_kind = ToFfiMatchKind(rule.match_kind);
+    ffi_rule.pattern = rust::String(rule.pattern);
+    ffi_rule.target = ToFfiTarget(rule.target);
+    rules.push_back(std::move(ffi_rule));
+  }
+  const foundation::AtcTarget default_target = ToFfiTarget(atc.default_target);
+  std::vector<foundation::AtcValidSpace> valid_spaces;
+  if (local_state) {
+    for (const IndexedSpace& space : ReadSpacesIndex(*local_state)) {
+      if (space.agent) {
+        continue;
+      }
+      foundation::AtcValidSpace valid;
+      valid.profile_dir = rust::String(space.profile_dir);
+      valid.space_id = space.space_id;
+      valid_spaces.push_back(std::move(valid));
+    }
+  }
+  const foundation::AtcTarget resolved =
+      foundation::evaluate_air_traffic_control(
+          std::string(url.scheme()), url.spec(),
+          rust::Slice<const foundation::AtcRule>(rules.data(), rules.size()),
+          default_target,
+          rust::Slice<const foundation::AtcValidSpace>(valid_spaces.data(),
+                                                       valid_spaces.size()));
+  switch (resolved.kind) {
+    case foundation::AtcTargetKind::None:
+    case foundation::AtcTargetKind::MostRecentSpace:
+      return false;
+    case foundation::AtcTargetKind::Space:
+      return OpenUrlInSpaceInProfile(std::string(resolved.profile_dir),
+                                     resolved.space_id, url);
+    case foundation::AtcTargetKind::LittleArc:
+      break;
   }
   std::vector<BrowserWindowInterface*> little_arcs;
   rust::Vec<rust::String> shown;
@@ -840,14 +1060,15 @@ bool OpenLinkFromOtherApp(Profile& profile, const GURL& url) {
       });
   const foundation::LittleArcRoute route =
       foundation::route_link_from_other_app(
-          IsLittleArcLinksEnabled(g_browser_process->local_state()),
-          std::string(url.scheme()), url.spec(), std::move(shown));
+          /*little_arc_enabled=*/true, std::string(url.scheme()), url.spec(),
+          std::move(shown));
   switch (route.kind) {
     case foundation::LittleArcRouteKind::FocusLittleArc:
       if (route.index < little_arcs.size()) {
         ui::BaseWindow* window = little_arcs[route.index]->GetWindow();
         window->Show();
         RaiseWhenAppActivates(window->GetNativeWindow());
+        LittleArcArchiveManager::Get().Touch(little_arcs[route.index]);
         return true;
       }
       return OpenLittleArc(profile, url) != nullptr;
@@ -963,6 +1184,9 @@ void FinishOpenLittleArcInWindow(
       adapter->SelectSpace(target_space);
     }
     target->GetWindow()->Show();
+    if (!little_arc) {
+      RaiseWhenAppActivates(target->GetWindow()->GetNativeWindow());
+    }
     if (little_arc && IsLittleArc(*little_arc)) {
       little_arc->GetWindow()->Close();
     }
@@ -1382,7 +1606,7 @@ class LittleArcHotKey final : public ui::GlobalAcceleratorListener::Observer {
     started_ = true;
     registrar_.Init(local_state);
     registrar_.Add(
-        kLittleArcLinksPref,
+        kLittleArcHotkeyPref,
         base::BindRepeating(&LittleArcHotKey::Update, base::Unretained(this)));
     Update();
   }
@@ -1410,7 +1634,7 @@ class LittleArcHotKey final : public ui::GlobalAcceleratorListener::Observer {
       return;
     }
     const bool wanted =
-        IsLittleArcLinksEnabled(g_browser_process->local_state());
+        IsLittleArcHotkeyEnabled(g_browser_process->local_state());
     if (wanted == registered_) {
       return;
     }

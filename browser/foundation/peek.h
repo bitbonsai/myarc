@@ -82,6 +82,9 @@ class PeekController final : public TabStripModelObserver,
   foundation::PeekRoute Route(content::WebContents& tab, const GURL& to) const;
   // Opens `url` in the card, replacing an open Peek.
   void Open(const GURL& url, const content::Referrer& referrer);
+  // Opens `url` in Peek if Shift+Click Peek is enabled in Settings > Links.
+  bool OpenIfShiftClickEnabled(const GURL& url,
+                               const content::Referrer& referrer);
   // Runs what Rust says `trigger` does. Does nothing while closed.
   void Trigger(foundation::PeekTrigger trigger);
   // Cmd+W (IDC_CLOSE_TAB) closes an open Peek and Cmd+O (IDC_OPEN_FILE)

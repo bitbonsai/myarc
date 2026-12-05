@@ -280,6 +280,37 @@ impl Workspace {
         Ok(true)
     }
 
+    /// Records a standalone URL (such as an auto-archived Little Arc window) in
+    /// Archived Tabs under `space_id` (or `0` when no Space applies). Returns
+    /// `true` if archived, `false` if the URL isn't archivable.
+    pub fn archive_standalone_url(
+        &mut self,
+        space_id: crate::SpaceId,
+        url: &str,
+        title: &str,
+        now_secs: u64,
+    ) -> Result<bool, WorkspaceError> {
+        if !archivable(url) {
+            return Ok(false);
+        }
+        let id = self.state.next_item_id;
+        let next = crate::next_id(id, "item")?;
+        self.state.next_item_id = next;
+        self.prune_archived_tabs(now_secs);
+        if self.state.archived.len() >= MAX_ARCHIVED_TABS {
+            let excess = self.state.archived.len() + 1 - MAX_ARCHIVED_TABS;
+            self.state.archived.drain(..excess);
+        }
+        self.state.archived.push(ArchivedTab {
+            id,
+            space_id,
+            url: url.to_owned(),
+            title: clean_title(title),
+            archived_secs: now_secs,
+        });
+        Ok(true)
+    }
+
     /// Puts the remembered page of each of `items` in Archived Tabs at
     /// `now_secs`, under `space_id`, before a deletion takes the items. Items
     /// without an HTTP(S) page, and unknown IDs, are skipped. Returns how many

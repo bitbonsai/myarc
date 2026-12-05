@@ -1035,6 +1035,23 @@ foundation::MutationResult WorkspaceService::ArchiveClosedTab(
       rust::Str(text.data(), text.size()), NowSecs()));
 }
 
+foundation::MutationResult WorkspaceService::ArchiveStandaloneUrl(
+    uint64_t space_id,
+    std::string_view url,
+    std::string_view title) {
+  if (ephemeral_)
+    return Failure("Private browsing does not archive tabs.");
+  if (!CanMutate())
+    return Failure("Workspace is not loaded. Check storage state.");
+  const std::string canonical = CanonicalUrl(url).value_or(std::string());
+  if (canonical.empty())
+    return Failure("URL is not archivable.");
+  const std::string text = base::IsStringUTF8(title) ? std::string(title) : "";
+  return Changed(foundation::archive_standalone_url(
+      *workspace_, space_id, rust::Str(canonical.data(), canonical.size()),
+      rust::Str(text.data(), text.size()), NowSecs()));
+}
+
 rust::Vec<uint64_t> WorkspaceService::AutoArchive(
     base::span<const uint64_t> viewed,
     base::span<const uint64_t> closable,

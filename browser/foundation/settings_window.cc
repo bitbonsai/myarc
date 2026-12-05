@@ -50,6 +50,7 @@
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/base/models/image_model.h"
 #include "ui/base/mojom/menu_source_type.mojom.h"
+#include "ui/compositor/layer.h"
 #include "ui/events/event_constants.h"
 #include "ui/events/keycodes/keyboard_codes.h"
 #include "ui/gfx/canvas.h"
@@ -67,6 +68,7 @@
 #include "ui/gfx/vector_icon_types.h"
 #include "ui/menus/simple_menu_model.h"
 #include "ui/views/accessibility/view_accessibility.h"
+#include "ui/views/background.h"
 #include "ui/views/border.h"
 #include "ui/views/controls/button/button.h"
 #include "ui/views/controls/highlight_path_generator.h"
@@ -190,15 +192,6 @@ constexpr gfx::PathElement kHeartPath[] = {
     gfx::R_CUBIC_TO, -1.5f, -1.5f, -3, -3.2f, -3, -5.5f,
     gfx::CLOSE};
 
-// Lucide "picture-in-picture-2", a card over a page, for the Peek row.
-constexpr gfx::PathElement kPeekRowPath[] = {
-    gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2,
-    gfx::MOVE_TO, 21, 9, gfx::V_LINE_TO, 6,
-    gfx::ARC_TO, 2, 2, 0, 0, 0, 19, 4, gfx::H_LINE_TO, 4,
-    gfx::ARC_TO, 2, 2, 0, 0, 0, 2, 6, gfx::V_LINE_TO, 16,
-    gfx::ARC_TO, 2, 2, 0, 0, 0, 4, 18, gfx::H_LINE_TO, 8,
-    gfx::NEW_PATH, gfx::STROKE, 2, gfx::ROUND_RECT, 12, 13, 10, 7, 2};
-
 // A filled green disc with a white check, beside "myArc is your default
 // browser."
 constexpr gfx::PathElement kDefaultCheckPath[] = {
@@ -313,6 +306,32 @@ constexpr gfx::PathElement kTrashPath[] = {
     gfx::MOVE_TO, 8, 6, gfx::V_LINE_TO, 4,
     gfx::R_ARC_TO, 2, 2, 0, 0, 1, 2, -2, gfx::H_LINE_TO, 4,
     gfx::R_ARC_TO, 2, 2, 0, 0, 1, 2, 2, gfx::V_LINE_TO, 6};
+// Lucide "link-2", "corner-down-right", "x", "circle-minus" for Air Traffic Control.
+constexpr gfx::PathElement kLinkPath[] = {
+    gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2,
+    gfx::MOVE_TO, 9, 17, gfx::H_LINE_TO, 7,
+    gfx::R_ARC_TO, 5, 5, 0, 0, 1, 0, -10, gfx::H_LINE_TO, 2,
+    gfx::NEW_PATH, gfx::STROKE, 2,
+    gfx::MOVE_TO, 15, 7, gfx::H_LINE_TO, 17,
+    gfx::R_ARC_TO, 5, 5, 0, 1, 1, 0, 10, gfx::H_LINE_TO, -2,
+    gfx::NEW_PATH, gfx::STROKE, 2,
+    gfx::MOVE_TO, 8, 12, gfx::H_LINE_TO, 16};
+constexpr gfx::PathElement kCornerDownRightPath[] = {
+    gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2,
+    gfx::MOVE_TO, 15, 10, gfx::R_LINE_TO, 5, 5, gfx::R_LINE_TO, -5, 5,
+    gfx::NEW_PATH, gfx::STROKE, 2,
+    gfx::MOVE_TO, 4, 4, gfx::V_LINE_TO, 11,
+    gfx::R_ARC_TO, 4, 4, 0, 0, 0, 4, 4, gfx::H_LINE_TO, 20};
+constexpr gfx::PathElement kClosePath[] = {
+    gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2,
+    gfx::MOVE_TO, 18, 6, gfx::LINE_TO, 6, 18,
+    gfx::NEW_PATH, gfx::STROKE, 2,
+    gfx::MOVE_TO, 6, 6, gfx::LINE_TO, 18, 18};
+constexpr gfx::PathElement kMinusCirclePath[] = {
+    gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2,
+    gfx::CIRCLE, 12, 12, 10,
+    gfx::NEW_PATH, gfx::STROKE, 2,
+    gfx::MOVE_TO, 8, 12, gfx::H_LINE_TO, 16};
 
 #define MYARC_ICON(name, path)                                   \
   constexpr gfx::VectorIconRep name##Rep[] = {{path}};           \
@@ -325,7 +344,6 @@ MYARC_ICON(kKeyboardIcon, kKeyboardPath);
 MYARC_ICON(kSlidersIcon, kSlidersPath);
 MYARC_ICON(kHeartIcon, kHeartPath);
 MYARC_ICON(kChevronsUpDownIcon, kChevronsUpDownPath);
-MYARC_ICON(kPeekRowIcon, kPeekRowPath);
 MYARC_ICON(kPlusIcon, kPlusPath);
 MYARC_ICON(kMinusIcon, kMinusPath);
 MYARC_ICON(kPencilIcon, kPencilPath);
@@ -341,6 +359,10 @@ MYARC_ICON(kDefaultCheckIcon, kDefaultCheckPath);
 MYARC_ICON(kSearchIcon, kSearchPath);
 MYARC_ICON(kCommandKeyIcon, kCommandKeyPath);
 MYARC_ICON(kAlertTriangleIcon, kAlertTrianglePath);
+MYARC_ICON(kLinkIcon, kLinkPath);
+MYARC_ICON(kCornerDownRightIcon, kCornerDownRightPath);
+MYARC_ICON(kCloseIcon, kClosePath);
+MYARC_ICON(kMinusCircleIcon, kMinusCirclePath);
 #undef MYARC_ICON
 
 // Measured from Arc's dark Settings window at 2x (DIP).
@@ -412,16 +434,13 @@ constexpr SkColor kButtonText = SkColorSetRGB(0xEC, 0xEC, 0xEF);
 constexpr SkColor kListSelectedFill = SkColorSetRGB(0x26, 0x30, 0x42);
 constexpr SkColor kListSelectedGlassFill = SkColorSetARGB(0x55, 0x0B, 0x86, 0xFE);
 constexpr SkColor kErrorText = SkColorSetRGB(0xFF, 0x9F, 0x8F);
-// Arc's grouped switch rows: a 20 DIP rounded tile 10 DIP in, the label 8 DIP
-// after it, rows 41 DIP tall, or 50 with a second grey line, and a hairline
-// between rows from the tile's left edge.
+// Arc's grouped icon rows: a 20 DIP rounded tile 10 DIP in, the label 8 DIP
+// after it, and a hairline between rows from the tile's left edge.
 constexpr int kTileSize = 20;
 constexpr float kTileRadius = 5;
 constexpr int kTileIcon = 13;
 constexpr int kGroupPad = 10;
 constexpr int kGroupGap = 8;
-constexpr int kGroupRowHeight = 41;
-constexpr int kGroupTallRowHeight = 50;
 constexpr SkColor kTileBlue = SkColorSetRGB(0x0A, 0x84, 0xFF);
 constexpr SkColor kTileGreen = SkColorSetRGB(0x30, 0xC1, 0x59);
 constexpr SkColor kTileYellow = SkColorSetRGB(0xF5, 0xB8, 0x1F);
@@ -1332,204 +1351,6 @@ class AdvancedPage : public views::View, public BoostsService::Observer {
 BEGIN_METADATA(AdvancedPage)
 END_METADATA
 
-// One row of Arc's grouped switch card: a coloured tile with a white symbol,
-// a label with an optional grey line under it, and a switch at the right.
-class SwitchRow : public views::View {
-  METADATA_HEADER(SwitchRow, views::View)
-
- public:
-  SwitchRow(const gfx::VectorIcon& icon,
-            SkColor tile,
-            std::u16string label,
-            std::u16string detail,
-            views::Button::PressedCallback toggle)
-      : tile_(tile) {
-    icon_ = gfx::CreateVectorIcon(icon, kTileIcon, SK_ColorWHITE);
-    label_ = AddLabel(this, label, 13, gfx::Font::Weight::NORMAL, kCardText);
-    label_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-    if (!detail.empty()) {
-      detail_ = AddLabel(this, detail, 11, gfx::Font::Weight::NORMAL, kTabText);
-      detail_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-    }
-    switch_ = AddChildView(std::make_unique<Switch>(std::move(toggle), label, /*dark=*/true));
-  }
-
-  Switch* toggle() { return switch_; }
-  int RowHeight() const {
-    return detail_ ? kGroupTallRowHeight : kGroupRowHeight;
-  }
-
-  void Layout(PassKey) override {
-    const gfx::Size size = switch_->GetPreferredSize();
-    switch_->SetBounds(width() - kGroupPad - size.width(),
-                       (height() - size.height()) / 2, size.width(),
-                       size.height());
-    const int x = kGroupPad + kTileSize + kGroupGap;
-    const int text_width = std::max(0, switch_->x() - kGroupGap - x);
-    const int label_height = label_->GetPreferredSize().height();
-    if (!detail_) {
-      label_->SetBounds(x, (height() - label_height) / 2, text_width,
-                        label_height);
-      return;
-    }
-    const int detail_height = detail_->GetPreferredSize().height();
-    const int top = (height() - label_height - detail_height) / 2;
-    label_->SetBounds(x, top, text_width, label_height);
-    detail_->SetBounds(x, top + label_height, text_width, detail_height);
-  }
-
-  void OnPaint(gfx::Canvas* canvas) override {
-    const gfx::Rect tile(kGroupPad, (height() - kTileSize) / 2, kTileSize,
-                         kTileSize);
-    PaintPanel(canvas, tile, kTileRadius, tile_, std::nullopt);
-    canvas->DrawImageInt(icon_, tile.x() + (kTileSize - icon_.width()) / 2,
-                         tile.y() + (kTileSize - icon_.height()) / 2);
-  }
-
- private:
-  const SkColor tile_;
-  gfx::ImageSkia icon_;
-  raw_ptr<views::Label> label_ = nullptr;
-  raw_ptr<views::Label> detail_ = nullptr;
-  raw_ptr<Switch> switch_ = nullptr;
-};
-
-BEGIN_METADATA(SwitchRow)
-END_METADATA
-
-// Arc's grouped card: rows stacked in one rounded panel, a hairline between
-// each pair from the rows' tile edge to their right padding.
-class SwitchGroup : public Panel {
-  METADATA_HEADER(SwitchGroup, Panel)
-
- public:
-  SwitchGroup()
-      : Panel(kCardFill,
-              kCardStroke,
-              kCardRadius,
-              kCardGlassFill,
-              kCardGlassStroke) {}
-
-  SwitchRow* AddRow(std::unique_ptr<SwitchRow> row) {
-    rows_.push_back(AddChildView(std::move(row)));
-    return rows_.back();
-  }
-
-  int GroupHeight() const {
-    int height = 0;
-    for (const SwitchRow* row : rows_) {
-      height += row->RowHeight();
-    }
-    return height;
-  }
-
-  void Layout(PassKey) override {
-    int y = 0;
-    for (SwitchRow* row : rows_) {
-      row->SetBounds(0, y, width(), row->RowHeight());
-      y += row->RowHeight();
-    }
-  }
-
-  void OnPaintBackground(gfx::Canvas* canvas) override {
-    Panel::OnPaintBackground(canvas);
-    for (size_t i = 0; i + 1 < rows_.size(); ++i) {
-      canvas->FillRect(gfx::Rect(kGroupPad, rows_[i]->bounds().bottom(),
-                                 width() - 2 * kGroupPad, 1),
-                       kCardStroke);
-    }
-  }
-
- private:
-  std::vector<raw_ptr<SwitchRow>> rows_;
-};
-
-BEGIN_METADATA(SwitchGroup)
-END_METADATA
-
-// Links: Arc's Little Arc and Peek switches. One decides whether links other
-// apps open go to Little Arc or to a main window as tabs, the other whether
-// links from pinned tabs to other sites open in Peek or in a new tab.
-class LinksPage : public views::View {
-  METADATA_HEADER(LinksPage, views::View)
-
- public:
-  explicit LinksPage(PrefService* local_state) : local_state_(local_state) {
-    intro_ = AddLabel(
-        this,
-        u"Little Arc is a smaller, simpler window for quick lookups and for "
-        u"links from other apps. Press " +
-            ShortcutLabel(u"⌥⌘N", u"Ctrl+Alt+N") + u" to open one, and " +
-            ShortcutLabel(u"⌘O", u"Ctrl+O") +
-            u" to move its page into a Space.",
-        13, gfx::Font::Weight::NORMAL, kCardText);
-    intro_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-    intro_->SetMultiLine(true);
-    group_ = AddChildView(std::make_unique<SwitchGroup>());
-    little_arc_ = group_->AddRow(std::make_unique<SwitchRow>(
-        kAppWindowIcon, kTileGreen, u"Links from other apps open in Little Arc",
-        std::u16string(),
-        base::BindRepeating(&LinksPage::ToggleLittleArc,
-                            base::Unretained(this))));
-    // Arc's own Links switch for Peek, with its wording.
-    peek_ = group_->AddRow(std::make_unique<SwitchRow>(
-        kPeekRowIcon, kTileBlue,
-        u"Open a Peek window when clicking on links to other sites",
-        u"Links in pinned tabs and Favorites. Off, they open in a new tab.",
-        base::BindRepeating(&LinksPage::TogglePeek, base::Unretained(this))));
-    if (local_state_) {
-      registrar_.Init(local_state_);
-      const auto update = base::BindRepeating(&LinksPage::UpdateSwitches,
-                                              base::Unretained(this));
-      registrar_.Add(kLittleArcLinksPref, update);
-      registrar_.Add(kPeekEnabledPref, update);
-    }
-    UpdateSwitches();
-  }
-
-  void Layout(PassKey) override {
-    const int panel_width = width() - 2 * kSideMargin;
-    const int text_width = panel_width - 2 * kBannerPad;
-    intro_->SetBounds(kSideMargin + kBannerPad, kContentTop, text_width,
-                      intro_->GetHeightForWidth(text_width));
-    group_->SetBounds(kSideMargin, intro_->bounds().bottom() + 16, panel_width,
-                      group_->GroupHeight());
-  }
-
- private:
-  void UpdateSwitches() {
-    little_arc_->toggle()->SetOn(IsLittleArcLinksEnabled(local_state_));
-    peek_->toggle()->SetOn(IsPeekEnabled(local_state_));
-    little_arc_->toggle()->SetEnabled(local_state_ != nullptr);
-    peek_->toggle()->SetEnabled(local_state_ != nullptr);
-  }
-
-  void ToggleLittleArc() {
-    if (local_state_) {
-      local_state_->SetBoolean(kLittleArcLinksPref,
-                               !IsLittleArcLinksEnabled(local_state_));
-      UpdateSwitches();
-    }
-  }
-
-  void TogglePeek() {
-    if (local_state_) {
-      local_state_->SetBoolean(kPeekEnabledPref, !IsPeekEnabled(local_state_));
-      UpdateSwitches();
-    }
-  }
-
-  const raw_ptr<PrefService> local_state_;
-  PrefChangeRegistrar registrar_;
-  raw_ptr<views::Label> intro_ = nullptr;
-  raw_ptr<SwitchGroup> group_ = nullptr;
-  raw_ptr<SwitchRow> little_arc_ = nullptr;
-  raw_ptr<SwitchRow> peek_ = nullptr;
-};
-
-BEGIN_METADATA(LinksPage)
-END_METADATA
-
 // Arc's "Archive tabs after" choices; Auto Archive can't be turned off.
 struct ArchiveChoice {
   uint64_t secs;
@@ -1543,6 +1364,905 @@ constexpr std::array<ArchiveChoice, 4> kArchiveChoices = {{
     {7 * 24 * kHourSecs, u"7 days"},
     {30 * 24 * kHourSecs, u"30 days"},
 }};
+
+constexpr std::array<ArchiveChoice, 5> kLittleArcArchiveChoices = {{
+    {6 * kHourSecs, u"6 hours (default)"},
+    {12 * kHourSecs, u"12 hours"},
+    {24 * kHourSecs, u"24 hours"},
+    {7 * 24 * kHourSecs, u"7 days"},
+    {30 * 24 * kHourSecs, u"30 days"},
+}};
+
+std::u16string MatchKindLabel(AirTrafficMatchKind kind) {
+  switch (kind) {
+    case AirTrafficMatchKind::kContains:
+      return u"Contains";
+    case AirTrafficMatchKind::kStartsWith:
+      return u"Starts with";
+    case AirTrafficMatchKind::kEndsWith:
+      return u"Ends with";
+    case AirTrafficMatchKind::kEquals:
+      return u"Equals";
+  }
+}
+
+std::vector<IndexedSpace> NonAgentSpaces(const PrefService* local_state) {
+  std::vector<IndexedSpace> out;
+  if (!local_state) {
+    return out;
+  }
+  for (const IndexedSpace& space : ReadSpacesIndex(*local_state)) {
+    if (!space.agent) {
+      out.push_back(space);
+    }
+  }
+  return out;
+}
+
+std::u16string SpaceDisplayLabel(const IndexedSpace& space,
+                                 bool show_profile) {
+  std::u16string name = base::UTF8ToUTF16(space.name);
+  if (show_profile && !space.profile_dir.empty()) {
+    name += u" (" + base::UTF8ToUTF16(space.profile_dir) + u")";
+  }
+  return name;
+}
+
+bool HasMultipleProfiles(const std::vector<IndexedSpace>& spaces) {
+  if (spaces.size() < 2) {
+    return false;
+  }
+  const std::string& first = spaces.front().profile_dir;
+  for (const IndexedSpace& space : spaces) {
+    if (space.profile_dir != first) {
+      return true;
+    }
+  }
+  return false;
+}
+
+std::u16string TargetLabel(const AirTrafficTarget& target,
+                           const std::vector<IndexedSpace>& spaces) {
+  switch (target.kind) {
+    case AirTrafficTargetKind::kLittleArc:
+      return u"Little Arc";
+    case AirTrafficTargetKind::kMostRecentSpace:
+      return u"Most Recent Space";
+    case AirTrafficTargetKind::kSpace: {
+      const bool multi = HasMultipleProfiles(spaces);
+      for (const IndexedSpace& space : spaces) {
+        if (space.profile_dir == target.profile_dir &&
+            space.space_id == target.space_id) {
+          return SpaceDisplayLabel(space, multi);
+        }
+      }
+      return u"Most Recent Space";
+    }
+  }
+}
+
+// One row inside a Links card: label (with optional muted note) on the left,
+// switch or popup button on the right.
+class LinksCardRow : public views::View {
+  METADATA_HEADER(LinksCardRow, views::View)
+
+ public:
+  LinksCardRow(std::u16string title,
+               std::u16string note,
+               std::unique_ptr<views::View> control) {
+    title_ = AddLabel(this, std::move(title), 13, gfx::Font::Weight::NORMAL,
+                      kCardText);
+    title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    if (!note.empty()) {
+      note_ = AddLabel(this, std::move(note), 11, gfx::Font::Weight::NORMAL,
+                       kAdvancedRowSubtitle);
+      note_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    }
+    control_ = AddChildView(std::move(control));
+  }
+
+  int RowHeight() const { return note_ ? 56 : 44; }
+
+  void Layout(PassKey) override {
+    const gfx::Size size = control_->GetPreferredSize();
+    control_->SetBounds(width() - 14 - size.width(),
+                        (height() - size.height()) / 2, size.width(),
+                        size.height());
+    const int text_w = std::max(0, control_->x() - 14 - 14);
+    const int title_h = title_->GetPreferredSize().height();
+    if (!note_) {
+      title_->SetBounds(14, (height() - title_h) / 2, text_w, title_h);
+      return;
+    }
+    const int note_h = note_->GetPreferredSize().height();
+    const int top = (height() - title_h - 2 - note_h) / 2;
+    title_->SetBounds(14, top, text_w, title_h);
+    note_->SetBounds(14, top + title_h + 2, text_w, note_h);
+  }
+
+ private:
+  raw_ptr<views::Label> title_ = nullptr;
+  raw_ptr<views::Label> note_ = nullptr;
+  raw_ptr<views::View> control_ = nullptr;
+};
+
+BEGIN_METADATA(LinksCardRow)
+END_METADATA
+
+class LinksCard : public Panel {
+  METADATA_HEADER(LinksCard, Panel)
+
+ public:
+  LinksCard()
+      : Panel(kAdvancedCardFill,
+              kAdvancedCardStroke,
+              kAdvancedCardRadius,
+              kAdvancedCardGlassFill,
+              kAdvancedCardGlassStroke) {}
+
+  void AddRow(std::u16string title,
+              std::u16string note,
+              std::unique_ptr<views::View> control) {
+    rows_.push_back(AddChildView(std::make_unique<LinksCardRow>(
+        std::move(title), std::move(note), std::move(control))));
+  }
+
+  int CardHeight() const {
+    int h = 0;
+    for (const LinksCardRow* row : rows_) {
+      h += row->RowHeight();
+    }
+    return h;
+  }
+
+  void Layout(PassKey) override {
+    int y = 0;
+    for (LinksCardRow* row : rows_) {
+      const int h = row->RowHeight();
+      row->SetBounds(0, y, width(), h);
+      y += h;
+    }
+  }
+
+  void OnPaintBackground(gfx::Canvas* canvas) override {
+    Panel::OnPaintBackground(canvas);
+    for (size_t i = 0; i + 1 < rows_.size(); ++i) {
+      canvas->FillRect(
+          gfx::Rect(14, rows_[i]->bounds().bottom(), width() - 28, 1),
+          kAdvancedDivider);
+    }
+  }
+
+ private:
+  std::vector<raw_ptr<LinksCardRow>> rows_;
+};
+
+BEGIN_METADATA(LinksCard)
+END_METADATA
+
+// Modal sheet over Settings for Air Traffic Control URL routing rules.
+class AirTrafficControlOverlay : public views::View,
+                                 public ui::SimpleMenuModel::Delegate,
+                                 public views::TextfieldController {
+  METADATA_HEADER(AirTrafficControlOverlay, views::View)
+
+ public:
+  AirTrafficControlOverlay(PrefService* local_state,
+                           base::RepeatingClosure on_close)
+      : local_state_(local_state), on_close_(std::move(on_close)) {
+    SetPaintToLayer();
+    layer()->SetFillsBoundsOpaquely(false);
+    SetVisible(false);
+    card_ = AddChildView(std::make_unique<Panel>(
+        SkColorSetRGB(0x16, 0x1B, 0x2E), kAdvancedCardStroke, 14.f,
+        SkColorSetARGB(0xF4, 0x16, 0x1B, 0x2E), kAdvancedCardGlassStroke));
+    header_title_ = AddLabel(card_, u"Air Traffic Control", 15,
+                             gfx::Font::Weight::SEMIBOLD, kBrandName);
+    header_title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    new_route_ = card_->AddChildView(std::make_unique<PillButton>(
+        base::BindRepeating(&AirTrafficControlOverlay::AddRoute,
+                            base::Unretained(this)),
+        u"New Route", controls::Kind::kSecondary));
+    close_btn_ = card_->AddChildView(std::make_unique<PillButton>(
+        base::BindRepeating(&AirTrafficControlOverlay::Close,
+                            base::Unretained(this)),
+        u"", controls::Kind::kQuiet, &kCloseIcon));
+    close_btn_->SetAccessibleName(u"Close Air Traffic Control");
+
+    scroll_ = card_->AddChildView(std::make_unique<views::ScrollView>());
+    scroll_->SetBackgroundColor(std::nullopt);
+    scroll_->SetDrawOverflowIndicator(false);
+    scroll_->SetHorizontalScrollBarMode(
+        views::ScrollView::ScrollBarMode::kDisabled);
+    list_ = scroll_->SetContents(std::make_unique<views::View>());
+
+    footer_divider_ = card_->AddChildView(std::make_unique<views::View>());
+    footer_divider_->SetBackground(
+        views::CreateSolidBackground(kAdvancedDivider));
+
+    default_label_ = AddLabel(card_, u"Default", 13, gfx::Font::Weight::MEDIUM,
+                              kAdvancedRowTitle);
+    default_label_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    default_btn_ = card_->AddChildView(std::make_unique<PillButton>(
+        base::BindRepeating(&AirTrafficControlOverlay::OpenDefaultMenu,
+                            base::Unretained(this)),
+        u"Little Arc", controls::Kind::kSecondary));
+    default_btn_->AddChildView(std::make_unique<views::ImageView>(
+        ui::ImageModel::FromVectorIcon(kChevronsUpDownIcon,
+                                       default_btn_->color(), 12)));
+    default_btn_->GetViewAccessibility().SetRole(
+        ax::mojom::Role::kPopUpButton);
+    default_btn_->GetViewAccessibility().SetHasPopup(
+        ax::mojom::HasPopup::kMenu);
+  }
+
+  void Open() {
+    spaces_ = NonAgentSpaces(local_state_);
+    config_ = ReadAirTrafficConfig(local_state_);
+    RebuildRows();
+    if (parent()) {
+      parent()->ReorderChildView(this, parent()->children().size());
+    }
+    SetVisible(true);
+    InvalidateLayout();
+    SchedulePaint();
+  }
+
+  void Close() {
+    runner_.reset();
+    SetVisible(false);
+    on_close_.Run();
+  }
+
+  bool OnMousePressed(const ui::MouseEvent& event) override {
+    if (!card_->bounds().Contains(event.location())) {
+      Close();
+    }
+    return true;
+  }
+
+  void OnPaint(gfx::Canvas* canvas) override {
+    canvas->DrawColor(SkColorSetARGB(0x99, 0x08, 0x09, 0x0E));
+  }
+
+  void Layout(PassKey) override {
+    constexpr int kCardW = 544;
+    constexpr int kCardH = 472;
+    const int cx = (width() - kCardW) / 2;
+    const int cy = (height() - kCardH) / 2;
+    card_->SetBounds(cx, cy, kCardW, kCardH);
+
+    constexpr int kPad = 24;
+    constexpr int kHeaderH = 62;
+    constexpr int kFooterH = 64;
+    const int close_w = kButtonHeight + 4;
+    close_btn_->SetBounds(kCardW - kPad - close_w,
+                          (kHeaderH - kButtonHeight) / 2, close_w,
+                          kButtonHeight);
+    const int new_w = new_route_->GetPreferredSize().width();
+    new_route_->SetBounds(close_btn_->x() - 12 - new_w,
+                          (kHeaderH - kButtonHeight) / 2, new_w, kButtonHeight);
+    const int title_h = header_title_->GetPreferredSize().height();
+    header_title_->SetBounds(kPad, (kHeaderH - title_h) / 2,
+                             std::max(0, new_route_->x() - kPad - 12), title_h);
+
+    const int body_h = kCardH - kHeaderH - kFooterH;
+    scroll_->SetBounds(kPad, kHeaderH, kCardW - 2 * kPad, body_h);
+    LayoutRows();
+
+    const int footer_y = kCardH - kFooterH;
+    footer_divider_->SetBounds(kPad, footer_y, kCardW - 2 * kPad, 1);
+    const int def_lbl_h = default_label_->GetPreferredSize().height();
+    default_label_->SetBounds(kPad + 16, footer_y + (kFooterH - def_lbl_h) / 2,
+                              96, def_lbl_h);
+    const int def_btn_w =
+        std::max(160, default_btn_->GetPreferredSize().width());
+    default_btn_->SetBounds(default_label_->bounds().right() + 12,
+                            footer_y + (kFooterH - kButtonHeight) / 2,
+                            std::min(def_btn_w, kCardW - 2 * kPad - 130),
+                            kButtonHeight);
+  }
+
+  // ui::SimpleMenuModel::Delegate:
+  bool IsCommandIdChecked(int command_id) const override {
+    if (menu_mode_ == MenuMode::kMatch && menu_row_ < config_.rules.size()) {
+      return static_cast<int>(config_.rules[menu_row_].match_kind) ==
+             command_id;
+    }
+    const AirTrafficTarget* current = nullptr;
+    if (menu_mode_ == MenuMode::kDefaultTarget) {
+      current = &config_.default_target;
+    } else if (menu_mode_ == MenuMode::kRuleTarget &&
+               menu_row_ < config_.rules.size()) {
+      current = &config_.rules[menu_row_].target;
+    }
+    if (!current) {
+      return false;
+    }
+    if (command_id == kTargetMostRecent) {
+      return current->kind == AirTrafficTargetKind::kMostRecentSpace;
+    }
+    if (command_id == kTargetLittleArc) {
+      return current->kind == AirTrafficTargetKind::kLittleArc;
+    }
+    const int idx = command_id - kTargetSpaceBase;
+    if (idx >= 0 && static_cast<size_t>(idx) < spaces_.size()) {
+      const IndexedSpace& s = spaces_[idx];
+      return current->kind == AirTrafficTargetKind::kSpace &&
+             current->profile_dir == s.profile_dir &&
+             current->space_id == s.space_id;
+    }
+    return false;
+  }
+
+  void ExecuteCommand(int command_id, int event_flags) override {
+    if (menu_mode_ == MenuMode::kMatch && menu_row_ < config_.rules.size()) {
+      config_.rules[menu_row_].match_kind =
+          static_cast<AirTrafficMatchKind>(command_id);
+      Save();
+      RebuildRows();
+      return;
+    }
+    AirTrafficTarget chosen;
+    if (command_id == kTargetMostRecent) {
+      chosen.kind = AirTrafficTargetKind::kMostRecentSpace;
+    } else if (command_id == kTargetLittleArc) {
+      chosen.kind = AirTrafficTargetKind::kLittleArc;
+    } else {
+      const int idx = command_id - kTargetSpaceBase;
+      if (idx < 0 || static_cast<size_t>(idx) >= spaces_.size()) {
+        return;
+      }
+      chosen.kind = AirTrafficTargetKind::kSpace;
+      chosen.profile_dir = spaces_[idx].profile_dir;
+      chosen.space_id = spaces_[idx].space_id;
+    }
+    if (menu_mode_ == MenuMode::kDefaultTarget) {
+      config_.default_target = std::move(chosen);
+      Save();
+      UpdateDefaultButton();
+    } else if (menu_mode_ == MenuMode::kRuleTarget &&
+               menu_row_ < config_.rules.size()) {
+      config_.rules[menu_row_].target = std::move(chosen);
+      Save();
+      RebuildRows();
+    }
+  }
+
+  // views::TextfieldController:
+  void ContentsChanged(views::Textfield* sender,
+                       const std::u16string& new_contents) override {
+    for (size_t i = 0; i < row_views_.size() && i < config_.rules.size(); ++i) {
+      if (row_views_[i].pattern == sender) {
+        config_.rules[i].pattern = base::UTF16ToUTF8(new_contents);
+        Save();
+        return;
+      }
+    }
+  }
+
+ private:
+  enum class MenuMode { kNone, kMatch, kRuleTarget, kDefaultTarget };
+  static constexpr int kTargetMostRecent = 100;
+  static constexpr int kTargetLittleArc = 101;
+  static constexpr int kTargetSpaceBase = 200;
+
+  struct RowControls {
+    raw_ptr<views::View> container = nullptr;
+    raw_ptr<views::ImageView> link_icon = nullptr;
+    raw_ptr<views::Label> url_label = nullptr;
+    raw_ptr<PillButton> match_btn = nullptr;
+    raw_ptr<views::Textfield> pattern = nullptr;
+    raw_ptr<PillButton> remove_btn = nullptr;
+    raw_ptr<views::ImageView> arrow_icon = nullptr;
+    raw_ptr<views::Label> open_in_label = nullptr;
+    raw_ptr<PillButton> target_btn = nullptr;
+  };
+
+  void Save() { WriteAirTrafficConfig(local_state_, config_); }
+
+  void UpdateDefaultButton() {
+    const std::u16string text = TargetLabel(config_.default_target, spaces_);
+    default_btn_->SetText(text);
+    default_btn_->SetAccessibleName(u"Default link destination: " + text);
+    InvalidateLayout();
+  }
+
+  void AddRoute() {
+    if (config_.rules.size() >= 128) {
+      return;
+    }
+    AirTrafficRule rule;
+    rule.match_kind = AirTrafficMatchKind::kContains;
+    rule.target = {.kind = AirTrafficTargetKind::kMostRecentSpace};
+    config_.rules.push_back(std::move(rule));
+    Save();
+    RebuildRows();
+    if (!row_views_.empty()) {
+      row_views_.back().pattern->RequestFocus();
+    }
+  }
+
+  void RemoveRoute(size_t index) {
+    if (index >= config_.rules.size()) {
+      return;
+    }
+    config_.rules.erase(config_.rules.begin() + static_cast<ptrdiff_t>(index));
+    Save();
+    RebuildRows();
+  }
+
+  void RebuildRows() {
+    list_->RemoveAllChildViews();
+    row_views_.clear();
+    empty_label_ = nullptr;
+    UpdateDefaultButton();
+    if (config_.rules.empty()) {
+      empty_label_ = AddLabel(
+          list_,
+          u"No custom routes yet. Click New Route to send matching links to a "
+          u"specific Space.",
+          13, gfx::Font::Weight::NORMAL, kAdvancedRowSubtitle);
+      empty_label_->SetMultiLine(true);
+      empty_label_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
+      LayoutRows();
+      return;
+    }
+    for (size_t i = 0; i < config_.rules.size(); ++i) {
+      const AirTrafficRule& rule = config_.rules[i];
+      RowControls rc;
+      rc.container = list_->AddChildView(std::make_unique<views::View>());
+      rc.link_icon =
+          rc.container->AddChildView(std::make_unique<views::ImageView>(
+              ui::ImageModel::FromVectorIcon(kLinkIcon, kTabIcon, 14)));
+      rc.url_label = AddLabel(rc.container, u"URL", 13,
+                              gfx::Font::Weight::NORMAL, kAdvancedRowSubtitle);
+      rc.match_btn = rc.container->AddChildView(std::make_unique<PillButton>(
+          base::BindRepeating(&AirTrafficControlOverlay::OpenMatchMenu,
+                              base::Unretained(this), i),
+          MatchKindLabel(rule.match_kind), controls::Kind::kSecondary));
+      rc.match_btn->AddChildView(std::make_unique<views::ImageView>(
+          ui::ImageModel::FromVectorIcon(kChevronsUpDownIcon,
+                                         rc.match_btn->color(), 12)));
+      rc.pattern =
+          rc.container->AddChildView(std::make_unique<views::Textfield>());
+      rc.pattern->set_controller(this);
+      rc.pattern->SetText(base::UTF8ToUTF16(rule.pattern));
+      rc.pattern->SetPlaceholderText(u"meet.google.com");
+      rc.pattern->SetBackgroundColor(SkColorSetA(SK_ColorBLACK, 0x48));
+      rc.pattern->SetColor(kButtonText);
+      rc.pattern->SetFontList(Font(13, gfx::Font::Weight::NORMAL));
+      rc.pattern->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 8)));
+      rc.pattern->GetViewAccessibility().SetName(u"URL pattern");
+
+      rc.remove_btn = rc.container->AddChildView(std::make_unique<PillButton>(
+          base::BindRepeating(
+              [](base::WeakPtr<AirTrafficControlOverlay> self, size_t idx) {
+                base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+                    FROM_HERE,
+                    base::BindOnce(&AirTrafficControlOverlay::RemoveRoute,
+                                   std::move(self), idx));
+              },
+              weak_factory_.GetWeakPtr(), i),
+          u"", controls::Kind::kQuiet, &kMinusCircleIcon));
+      rc.remove_btn->SetAccessibleName(u"Remove route");
+      rc.remove_btn->SetTooltipText(u"Remove route");
+
+      rc.arrow_icon =
+          rc.container->AddChildView(std::make_unique<views::ImageView>(
+              ui::ImageModel::FromVectorIcon(kCornerDownRightIcon, kTabIcon,
+                                             14)));
+      rc.open_in_label =
+          AddLabel(rc.container, u"Open in", 13, gfx::Font::Weight::NORMAL,
+                   kAdvancedRowSubtitle);
+      rc.target_btn = rc.container->AddChildView(std::make_unique<PillButton>(
+          base::BindRepeating(&AirTrafficControlOverlay::OpenRuleTargetMenu,
+                              base::Unretained(this), i),
+          TargetLabel(rule.target, spaces_), controls::Kind::kSecondary));
+      rc.target_btn->AddChildView(std::make_unique<views::ImageView>(
+          ui::ImageModel::FromVectorIcon(kChevronsUpDownIcon,
+                                         rc.target_btn->color(), 12)));
+      row_views_.push_back(rc);
+    }
+    LayoutRows();
+  }
+
+  void LayoutRows() {
+    const int w = std::max(0, scroll_->width() - 4);
+    if (empty_label_) {
+      const int h = empty_label_->GetHeightForWidth(std::max(100, w - 32));
+      empty_label_->SetBounds(16, 48, std::max(100, w - 32), h);
+      list_->SetSize(gfx::Size(w, std::max(120, h + 96)));
+      return;
+    }
+    constexpr int kRowH = 78;
+    constexpr int kRowGap = 10;
+    int y = 8;
+    for (RowControls& rc : row_views_) {
+      rc.container->SetBounds(0, y, w, kRowH);
+      rc.link_icon->SetBounds(4, 10, 16, 16);
+      rc.url_label->SetBounds(26, 8, 30, 20);
+      const int match_w = std::max(104, rc.match_btn->GetPreferredSize().width());
+      rc.match_btn->SetBounds(62, 4, match_w, kButtonHeight);
+      const int remove_w = kButtonHeight + 2;
+      rc.remove_btn->SetBounds(w - remove_w, 4, remove_w, kButtonHeight);
+      const int pat_x = rc.match_btn->bounds().right() + 8;
+      const int pat_w = std::max(60, rc.remove_btn->x() - 8 - pat_x);
+      rc.pattern->SetBounds(pat_x, 4, pat_w, kButtonHeight);
+
+      rc.arrow_icon->SetBounds(64, 46, 16, 16);
+      rc.open_in_label->SetBounds(86, 44, 52, 20);
+      const int target_w =
+          std::min(std::max(160, rc.target_btn->GetPreferredSize().width()),
+                   std::max(160, w - 146));
+      rc.target_btn->SetBounds(144, 40, target_w, kButtonHeight);
+      y += kRowH + kRowGap;
+    }
+    list_->SetSize(gfx::Size(w, std::max(scroll_->height(), y)));
+  }
+
+  void OpenMatchMenu(size_t row) {
+    if (!GetWidget() || row >= row_views_.size()) {
+      return;
+    }
+    menu_mode_ = MenuMode::kMatch;
+    menu_row_ = row;
+    model_ = std::make_unique<ui::SimpleMenuModel>(this);
+    for (AirTrafficMatchKind kind : {AirTrafficMatchKind::kContains,
+                                     AirTrafficMatchKind::kStartsWith,
+                                     AirTrafficMatchKind::kEndsWith,
+                                     AirTrafficMatchKind::kEquals}) {
+      model_->AddRadioItem(static_cast<int>(kind), MatchKindLabel(kind), 0);
+    }
+    RunMenu(row_views_[row].match_btn);
+  }
+
+  void OpenRuleTargetMenu(size_t row) {
+    if (!GetWidget() || row >= row_views_.size()) {
+      return;
+    }
+    menu_mode_ = MenuMode::kRuleTarget;
+    menu_row_ = row;
+    BuildTargetMenu();
+    RunMenu(row_views_[row].target_btn);
+  }
+
+  void OpenDefaultMenu() {
+    if (!GetWidget()) {
+      return;
+    }
+    menu_mode_ = MenuMode::kDefaultTarget;
+    menu_row_ = 0;
+    BuildTargetMenu();
+    RunMenu(default_btn_);
+  }
+
+  void BuildTargetMenu() {
+    model_ = std::make_unique<ui::SimpleMenuModel>(this);
+    model_->AddRadioItem(kTargetLittleArc, u"Little Arc", 0);
+    model_->AddRadioItem(kTargetMostRecent, u"Most Recent Space", 0);
+    if (!spaces_.empty()) {
+      model_->AddSeparator(ui::NORMAL_SEPARATOR);
+      const bool multi = HasMultipleProfiles(spaces_);
+      for (size_t i = 0; i < spaces_.size(); ++i) {
+        model_->AddRadioItem(kTargetSpaceBase + static_cast<int>(i),
+                             SpaceDisplayLabel(spaces_[i], multi), 0);
+      }
+    }
+  }
+
+  void RunMenu(views::View* anchor) {
+    runner_ = std::make_unique<views::MenuRunner>(
+        model_.get(), views::MenuRunner::CONTEXT_MENU);
+    runner_->RunMenuAt(
+        GetWidget(), nullptr,
+        gfx::Rect(anchor->GetBoundsInScreen().bottom_left() +
+                      gfx::Vector2d(-6, 10),
+                  gfx::Size()),
+        views::MenuAnchorPosition::kTopLeft, ui::mojom::MenuSourceType::kNone);
+  }
+
+  const raw_ptr<PrefService> local_state_;
+  base::RepeatingClosure on_close_;
+  AirTrafficConfig config_;
+  std::vector<IndexedSpace> spaces_;
+  MenuMode menu_mode_ = MenuMode::kNone;
+  size_t menu_row_ = 0;
+
+  raw_ptr<Panel> card_ = nullptr;
+  raw_ptr<views::Label> header_title_ = nullptr;
+  raw_ptr<PillButton> new_route_ = nullptr;
+  raw_ptr<PillButton> close_btn_ = nullptr;
+  raw_ptr<views::ScrollView> scroll_ = nullptr;
+  raw_ptr<views::View> list_ = nullptr;
+  raw_ptr<views::Label> empty_label_ = nullptr;
+  std::vector<RowControls> row_views_;
+  raw_ptr<views::View> footer_divider_ = nullptr;
+  raw_ptr<views::Label> default_label_ = nullptr;
+  raw_ptr<PillButton> default_btn_ = nullptr;
+  std::unique_ptr<ui::SimpleMenuModel> model_;
+  std::unique_ptr<views::MenuRunner> runner_;
+  base::WeakPtrFactory<AirTrafficControlOverlay> weak_factory_{this};
+};
+
+BEGIN_METADATA(AirTrafficControlOverlay)
+END_METADATA
+
+// Links: Little Arc settings, Peek settings, and Air Traffic Control.
+class LinksPage : public views::View, public ui::SimpleMenuModel::Delegate {
+  METADATA_HEADER(LinksPage, views::View)
+
+ public:
+  LinksPage(PrefService* local_state, base::RepeatingClosure open_atc)
+      : local_state_(local_state), open_atc_(std::move(open_atc)) {
+    scroll_ = AddChildView(std::make_unique<views::ScrollView>());
+    scroll_->SetBackgroundColor(std::nullopt);
+    scroll_->SetDrawOverflowIndicator(false);
+    scroll_->SetHorizontalScrollBarMode(
+        views::ScrollView::ScrollBarMode::kDisabled);
+    content_ = scroll_->SetContents(std::make_unique<views::View>());
+
+    little_arc_intro_ = AddLabel(
+        content_,
+        u"Little Arc is a smaller, simpler window for quick lookups and links "
+        u"from other apps.",
+        13, gfx::Font::Weight::NORMAL, kCardText);
+    little_arc_intro_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    little_arc_intro_->SetMultiLine(true);
+
+    little_arc_card_ = content_->AddChildView(std::make_unique<LinksCard>());
+    auto hotkey_sw = std::make_unique<Switch>(
+        base::BindRepeating(&LinksPage::ToggleHotkey, base::Unretained(this)),
+        u"Open Little Arc in any app", /*dark=*/true);
+    hotkey_switch_ = hotkey_sw.get();
+    little_arc_card_->AddRow(
+        u"Open Little Arc when I press " +
+            ShortcutLabel(u"⌥⌘N", u"Ctrl+Alt+N") + u" in any app",
+        std::u16string(), std::move(hotkey_sw));
+
+    auto mod_sw = std::make_unique<Switch>(
+        base::BindRepeating(&LinksPage::ToggleModifierClick,
+                            base::Unretained(this)),
+        u"Open Little Arc when clicking on links with modifier held",
+        /*dark=*/true);
+    modifier_click_switch_ = mod_sw.get();
+    little_arc_card_->AddRow(
+        u"Open Little Arc when clicking on links with " +
+            ShortcutLabel(u"⌥⌘", u"Ctrl+Alt") + u" held",
+        std::u16string(), std::move(mod_sw));
+
+    auto ext_sw = std::make_unique<Switch>(
+        base::BindRepeating(&LinksPage::ToggleLittleArcLinks,
+                            base::Unretained(this)),
+        u"Links from other apps open in Little Arc", /*dark=*/true);
+    little_arc_links_switch_ = ext_sw.get();
+    little_arc_card_->AddRow(u"Links from other apps open in Little Arc",
+                             std::u16string(), std::move(ext_sw));
+
+    auto archive_btn = std::make_unique<PillButton>(
+        base::BindRepeating(&LinksPage::OpenArchiveMenu,
+                            base::Unretained(this)),
+        u"6 hours (default)", controls::Kind::kSecondary);
+    archive_btn->AddChildView(std::make_unique<views::ImageView>(
+        ui::ImageModel::FromVectorIcon(kChevronsUpDownIcon,
+                                       archive_btn->color(), 12)));
+    archive_btn->GetViewAccessibility().SetRole(ax::mojom::Role::kPopUpButton);
+    archive_btn->GetViewAccessibility().SetHasPopup(
+        ax::mojom::HasPopup::kMenu);
+    little_arc_archive_btn_ = archive_btn.get();
+    little_arc_card_->AddRow(u"Archive Little Arcs after:", std::u16string(),
+                             std::move(archive_btn));
+
+    peek_intro_ = AddLabel(
+        content_,
+        u"Peek is a way to preview a link without opening a new tab.", 13,
+        gfx::Font::Weight::NORMAL, kCardText);
+    peek_intro_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    peek_intro_->SetMultiLine(true);
+
+    peek_card_ = content_->AddChildView(std::make_unique<LinksCard>());
+    auto shift_sw = std::make_unique<Switch>(
+        base::BindRepeating(&LinksPage::TogglePeekShiftClick,
+                            base::Unretained(this)),
+        u"Open a Peek window when clicking on links with Shift held",
+        /*dark=*/true);
+    peek_shift_switch_ = shift_sw.get();
+    peek_card_->AddRow(
+        u"Open a Peek window when clicking on links with Shift held",
+        std::u16string(), std::move(shift_sw));
+
+    auto peek_sw = std::make_unique<Switch>(
+        base::BindRepeating(&LinksPage::TogglePeek, base::Unretained(this)),
+        u"Open a Peek window when clicking on links to other sites",
+        /*dark=*/true);
+    peek_switch_ = peek_sw.get();
+    peek_card_->AddRow(
+        u"Open a Peek window when clicking on links to other sites",
+        u"Note: This only affects Favorites and Pinned tabs",
+        std::move(peek_sw));
+
+    atc_card_ = content_->AddChildView(std::make_unique<LinksCard>());
+    atc_card_->AddRow(
+        u"Choose where links open inside myArc.", std::u16string(),
+        MakeActionButton(open_atc_, u"Air Traffic Control…"));
+
+    if (local_state_) {
+      registrar_.Init(local_state_);
+      const auto update = base::BindRepeating(&LinksPage::UpdateControls,
+                                              base::Unretained(this));
+      registrar_.Add(kLittleArcLinksPref, update);
+      registrar_.Add(kLittleArcHotkeyPref, update);
+      registrar_.Add(kLittleArcModifierClickPref, update);
+      registrar_.Add(kLittleArcArchiveAfterSecsPref, update);
+      registrar_.Add(kPeekEnabledPref, update);
+      registrar_.Add(kPeekShiftClickPref, update);
+      registrar_.Add(kAirTrafficControlPref, update);
+    }
+    UpdateControls();
+  }
+
+  void Layout(PassKey) override {
+    const int top = kContentTop - 10;
+    scroll_->SetBounds(0, top, width(), std::max(0, height() - top));
+
+    const int margin = 56;
+    const int card_w = std::max(200, width() - 2 * margin);
+    const int text_w = card_w - 8;
+    int y = 6;
+
+    const int la_intro_h = little_arc_intro_->GetHeightForWidth(text_w);
+    little_arc_intro_->SetBounds(margin + 4, y, text_w, la_intro_h);
+    y += la_intro_h + 12;
+
+    const int la_card_h = little_arc_card_->CardHeight();
+    little_arc_card_->SetBounds(margin, y, card_w, la_card_h);
+    y += la_card_h + 26;
+
+    const int peek_intro_h = peek_intro_->GetHeightForWidth(text_w);
+    peek_intro_->SetBounds(margin + 4, y, text_w, peek_intro_h);
+    y += peek_intro_h + 12;
+
+    const int peek_card_h = peek_card_->CardHeight();
+    peek_card_->SetBounds(margin, y, card_w, peek_card_h);
+    y += peek_card_h + 22;
+
+    const int atc_card_h = atc_card_->CardHeight();
+    atc_card_->SetBounds(margin, y, card_w, atc_card_h);
+    y += atc_card_h + 28;
+
+    content_->SetSize(gfx::Size(width(), std::max(scroll_->height(), y)));
+  }
+
+  // ui::SimpleMenuModel::Delegate:
+  bool IsCommandIdChecked(int command_id) const override {
+    if (command_id < 0 ||
+        static_cast<size_t>(command_id) >= kLittleArcArchiveChoices.size()) {
+      return false;
+    }
+    return kLittleArcArchiveChoices[command_id].secs ==
+           LittleArcArchiveAfterSecs(local_state_);
+  }
+
+  void ExecuteCommand(int command_id, int event_flags) override {
+    if (command_id < 0 ||
+        static_cast<size_t>(command_id) >= kLittleArcArchiveChoices.size()) {
+      return;
+    }
+    SetLittleArcArchiveAfterSecs(local_state_,
+                                 kLittleArcArchiveChoices[command_id].secs);
+    UpdateControls();
+  }
+
+ private:
+  void UpdateControls() {
+    const bool enabled = local_state_ != nullptr;
+    hotkey_switch_->SetOn(IsLittleArcHotkeyEnabled(local_state_));
+    hotkey_switch_->SetEnabled(enabled);
+    modifier_click_switch_->SetOn(IsLittleArcModifierClickEnabled(local_state_));
+    modifier_click_switch_->SetEnabled(enabled);
+    little_arc_links_switch_->SetOn(IsLittleArcLinksEnabled(local_state_));
+    little_arc_links_switch_->SetEnabled(enabled);
+    peek_shift_switch_->SetOn(IsPeekShiftClickEnabled(local_state_));
+    peek_shift_switch_->SetEnabled(enabled);
+    peek_switch_->SetOn(IsPeekEnabled(local_state_));
+    peek_switch_->SetEnabled(enabled);
+
+    const uint64_t secs = LittleArcArchiveAfterSecs(local_state_);
+    std::u16string label = kLittleArcArchiveChoices.front().label;
+    for (const ArchiveChoice& choice : kLittleArcArchiveChoices) {
+      if (choice.secs == secs) {
+        label = choice.label;
+        break;
+      }
+    }
+    little_arc_archive_btn_->SetText(label);
+    little_arc_archive_btn_->SetAccessibleName(u"Archive Little Arcs after: " +
+                                               label);
+    little_arc_archive_btn_->SetEnabled(enabled);
+    InvalidateLayout();
+  }
+
+  void ToggleHotkey() {
+    if (local_state_) {
+      local_state_->SetBoolean(kLittleArcHotkeyPref,
+                               !IsLittleArcHotkeyEnabled(local_state_));
+      UpdateControls();
+    }
+  }
+
+  void ToggleModifierClick() {
+    if (local_state_) {
+      local_state_->SetBoolean(kLittleArcModifierClickPref,
+                               !IsLittleArcModifierClickEnabled(local_state_));
+      UpdateControls();
+    }
+  }
+
+  void ToggleLittleArcLinks() {
+    if (local_state_) {
+      SetLittleArcLinksEnabled(local_state_,
+                               !IsLittleArcLinksEnabled(local_state_));
+      UpdateControls();
+    }
+  }
+
+  void TogglePeekShiftClick() {
+    if (local_state_) {
+      local_state_->SetBoolean(kPeekShiftClickPref,
+                               !IsPeekShiftClickEnabled(local_state_));
+      UpdateControls();
+    }
+  }
+
+  void TogglePeek() {
+    if (local_state_) {
+      local_state_->SetBoolean(kPeekEnabledPref, !IsPeekEnabled(local_state_));
+      UpdateControls();
+    }
+  }
+
+  void OpenArchiveMenu() {
+    if (!GetWidget() || (runner_ && runner_->IsRunning())) {
+      return;
+    }
+    runner_.reset();
+    model_ = std::make_unique<ui::SimpleMenuModel>(this);
+    for (size_t i = 0; i < kLittleArcArchiveChoices.size(); ++i) {
+      model_->AddRadioItem(static_cast<int>(i),
+                           kLittleArcArchiveChoices[i].label, 0);
+    }
+    runner_ = std::make_unique<views::MenuRunner>(
+        model_.get(), views::MenuRunner::CONTEXT_MENU);
+    runner_->RunMenuAt(
+        GetWidget(), nullptr,
+        gfx::Rect(little_arc_archive_btn_->GetBoundsInScreen().bottom_left() +
+                      gfx::Vector2d(-6, 10),
+                  gfx::Size()),
+        views::MenuAnchorPosition::kTopLeft, ui::mojom::MenuSourceType::kNone);
+  }
+
+  const raw_ptr<PrefService> local_state_;
+  base::RepeatingClosure open_atc_;
+  PrefChangeRegistrar registrar_;
+  raw_ptr<views::ScrollView> scroll_ = nullptr;
+  raw_ptr<views::View> content_ = nullptr;
+  raw_ptr<views::Label> little_arc_intro_ = nullptr;
+  raw_ptr<LinksCard> little_arc_card_ = nullptr;
+  raw_ptr<Switch> hotkey_switch_ = nullptr;
+  raw_ptr<Switch> modifier_click_switch_ = nullptr;
+  raw_ptr<Switch> little_arc_links_switch_ = nullptr;
+  raw_ptr<PillButton> little_arc_archive_btn_ = nullptr;
+  raw_ptr<views::Label> peek_intro_ = nullptr;
+  raw_ptr<LinksCard> peek_card_ = nullptr;
+  raw_ptr<Switch> peek_shift_switch_ = nullptr;
+  raw_ptr<Switch> peek_switch_ = nullptr;
+  raw_ptr<LinksCard> atc_card_ = nullptr;
+  std::unique_ptr<ui::SimpleMenuModel> model_;
+  std::unique_ptr<views::MenuRunner> runner_;
+};
+
+BEGIN_METADATA(LinksPage)
+END_METADATA
 
 // One Profile in the Profiles page's list: its icon, its name and how many
 // Spaces use it.
@@ -3358,7 +4078,10 @@ class SettingsView : public views::View {
         open_site));
     profiles_ = AddChildView(
         std::make_unique<ProfilesPage>(profile, std::move(profiles)));
-    links_ = AddChildView(std::make_unique<LinksPage>(local_state));
+    links_ = AddChildView(std::make_unique<LinksPage>(
+        local_state,
+        base::BindRepeating(&SettingsView::OpenAirTrafficControl,
+                            base::Unretained(this))));
     shortcuts_ = AddChildView(
         std::make_unique<ShortcutsPage>(local_state, std::move(open_site)));
     advanced_ = AddChildView(std::make_unique<AdvancedPage>(
@@ -3369,9 +4092,17 @@ class SettingsView : public views::View {
     for (SectionTab* tab : tabs_) {
       ReorderChildView(tab, children().size());
     }
+    atc_overlay_ = AddChildView(std::make_unique<AirTrafficControlOverlay>(
+        local_state, base::BindRepeating([] {})));
     AddAccelerator(ui::Accelerator(ui::VKEY_ESCAPE, ui::EF_NONE));
     AddAccelerator(ui::Accelerator(ui::VKEY_W, ui::EF_PLATFORM_ACCELERATOR));
     GetViewAccessibility().SetRole(ax::mojom::Role::kTabList);
+  }
+
+  void OpenAirTrafficControl() {
+    if (atc_overlay_) {
+      atc_overlay_->Open();
+    }
   }
 
   void Select(SettingsWindow::Section section) {
@@ -3407,6 +4138,11 @@ class SettingsView : public views::View {
   void RefreshProfiles() { profiles_->Refresh(); }
 
   bool AcceleratorPressed(const ui::Accelerator& accelerator) override {
+    if (accelerator.key_code() == ui::VKEY_ESCAPE && atc_overlay_ &&
+        atc_overlay_->GetVisible()) {
+      atc_overlay_->Close();
+      return true;
+    }
     if (shortcuts_->IsRecording()) {
       if (accelerator.key_code() == ui::VKEY_ESCAPE) {
         shortcuts_->CancelRecording();
@@ -3469,6 +4205,9 @@ class SettingsView : public views::View {
     links_->SetBoundsRect(GetLocalBounds());
     shortcuts_->SetBoundsRect(GetLocalBounds());
     advanced_->SetBoundsRect(GetLocalBounds());
+    if (atc_overlay_) {
+      atc_overlay_->SetBoundsRect(GetLocalBounds());
+    }
   }
 
  private:
@@ -3480,6 +4219,7 @@ class SettingsView : public views::View {
   raw_ptr<LinksPage> links_ = nullptr;
   raw_ptr<ShortcutsPage> shortcuts_ = nullptr;
   raw_ptr<AdvancedPage> advanced_ = nullptr;
+  raw_ptr<AirTrafficControlOverlay> atc_overlay_ = nullptr;
 };
 
 BEGIN_METADATA(SettingsView)

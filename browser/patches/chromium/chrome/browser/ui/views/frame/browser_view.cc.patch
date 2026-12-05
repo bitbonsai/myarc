@@ -290,7 +290,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..12a84c67d72b4882bf6bec41f4270e3a
  
  #if BUILDFLAG(IS_CHROMEOS)
  #include "ash/constants/ash_switches.h"
-@@ -659,4613 +771,11428 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
+@@ -659,4613 +771,11441 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
    return dst->HitTestPoint(*point);
  }
  
@@ -11080,6 +11080,19 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..12a84c67d72b4882bf6bec41f4270e3a
 +  }
 +}
 +
++bool BrowserView::HandleMyarcModifierLinkClick(
++    const GURL& url,
++    const content::Referrer& referrer,
++    WindowOpenDisposition disposition) {
++  if (disposition == WindowOpenDisposition::kNewWindow) {
++    return myarc_peek_ && myarc_peek_->OpenIfShiftClickEnabled(url, referrer);
++  }
++  if (disposition == WindowOpenDisposition::kNewSplitView) {
++    return myarc::OpenLittleArcOnModifierClick(*browser_->GetProfile(), url);
++  }
++  return false;
++}
++
 +void BrowserView::RevealMyarcActiveTab() {
 +  if (!IsMyarcWorkspaceBlank()) {
 +    return;
@@ -15333,7 +15346,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..12a84c67d72b4882bf6bec41f4270e3a
  
  bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
  #if BUILDFLAG(IS_MAC)
-@@ -5342,7 +12269,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
+@@ -5342,7 +12282,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
      // GetActiveWebContents can return null for example under Purify when
      // the animations are running slowly and this function is called on a timer
      // through LoadingAnimationCallback.

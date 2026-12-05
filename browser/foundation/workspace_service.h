@@ -146,6 +146,9 @@ class WorkspaceService final : public base::SupportsUserData::Data {
   foundation::MutationResult ArchiveClosedTab(uint64_t item,
                                               std::string_view url,
                                               std::string_view title);
+  foundation::MutationResult ArchiveStandaloneUrl(uint64_t space_id,
+                                                  std::string_view url,
+                                                  std::string_view title);
   // One Auto Archive pass on the browser-open clock, which advances by the
   // monotonic time since the previous pass: records views of `viewed`
   // (visible tabs), selected and new temporary items, then returns the idle

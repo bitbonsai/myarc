@@ -170,6 +170,38 @@ mod ffi {
         workspace_ready: bool,
     }
 
+    // Air Traffic Control (air_traffic_control.rs) rule matching and targets.
+    enum AtcMatchKind {
+        Contains,
+        StartsWith,
+        EndsWith,
+        Equals,
+    }
+
+    enum AtcTargetKind {
+        None,
+        LittleArc,
+        MostRecentSpace,
+        Space,
+    }
+
+    struct AtcTarget {
+        kind: AtcTargetKind,
+        profile_dir: String,
+        space_id: u64,
+    }
+
+    struct AtcRule {
+        match_kind: AtcMatchKind,
+        pattern: String,
+        target: AtcTarget,
+    }
+
+    struct AtcValidSpace {
+        profile_dir: String,
+        space_id: u64,
+    }
+
     // A welcome event (onboarding.rs). ImportCommitted carries the receipt in
     // `content_hash` and `space_ids`.
     enum OnboardingEventKind {
@@ -917,6 +949,15 @@ mod ffi {
             title: &str,
             now_secs: u64,
         ) -> MutationResult;
+        // Archives a standalone URL (such as an auto-archived Little Arc)
+        // under `space_id` (or 0). `id` is 1 when archived, else 0.
+        fn archive_standalone_url(
+            workspace: &mut Workspace,
+            space_id: u64,
+            url: &str,
+            title: &str,
+            now_secs: u64,
+        ) -> MutationResult;
         // Unexpired entries, newest first.
         fn archived_tabs(workspace: &Workspace, now_secs: u64) -> Vec<ArchivedTabRecord>;
         fn remove_archived_tab(workspace: &mut Workspace, id: u64) -> MutationResult;
@@ -1320,6 +1361,23 @@ mod ffi {
         // The index in `windows`, most recently used first, of the main
         // window "Open in" moves a Little Arc page to, or -1 for none.
         fn little_arc_move_target(windows: &[LittleArcMainWindow]) -> i64;
+        // Whether an idle Little Arc window should be auto-archived now.
+        fn should_archive_little_arc(
+            last_active_secs: u64,
+            now_secs: u64,
+            archive_after_secs: u64,
+            is_focused: bool,
+            is_audible: bool,
+        ) -> bool;
+        // Evaluates Air Traffic Control rules for an external link and
+        // validates any Space target against `valid_spaces`.
+        fn evaluate_air_traffic_control(
+            scheme: &str,
+            url: &str,
+            rules: &[AtcRule],
+            default_target: &AtcTarget,
+            valid_spaces: &[AtcValidSpace],
+        ) -> AtcTarget;
         // The welcome once a Profile's workspace loaded. `record` is the
         // saved pref, read only when `has_record`; `first_run` means the load
         // found no workspace file and no backup.
@@ -2047,7 +2105,13 @@ pub fn route_peek_navigation(
             ClickModifier::None
         },
     };
-    match workspace::peek::route_navigation(&request, &PeekSettings { peek_enabled }) {
+    match workspace::peek::route_navigation(
+        &request,
+        &PeekSettings {
+            peek_enabled,
+            shift_click_enabled: true,
+        },
+    ) {
         Disposition::Peek => ffi::PeekRoute::Peek,
         Disposition::CurrentTab => ffi::PeekRoute::CurrentTab,
         Disposition::NewTab => ffi::PeekRoute::NewTab,
@@ -2129,6 +2193,99 @@ pub fn route_link_from_other_app(
             index: 0,
         },
     }
+}
+
+pub fn should_archive_little_arc(
+    last_active_secs: u64,
+    now_secs: u64,
+    archive_after_secs: u64,
+    is_focused: bool,
+    is_audible: bool,
+) -> bool {
+    workspace::little_arc::should_archive_little_arc(
+        last_active_secs,
+        now_secs,
+        archive_after_secs,
+        is_focused,
+        is_audible,
+    )
+}
+
+fn atc_match_kind(kind: ffi::AtcMatchKind) -> workspace::air_traffic_control::MatchKind {
+    use workspace::air_traffic_control::MatchKind;
+    match kind {
+        ffi::AtcMatchKind::StartsWith => MatchKind::StartsWith,
+        ffi::AtcMatchKind::EndsWith => MatchKind::EndsWith,
+        ffi::AtcMatchKind::Equals => MatchKind::Equals,
+        _ => MatchKind::Contains,
+    }
+}
+
+fn atc_target_from_ffi(target: &ffi::AtcTarget) -> workspace::air_traffic_control::RouteTarget {
+    use workspace::air_traffic_control::RouteTarget;
+    match target.kind {
+        ffi::AtcTargetKind::MostRecentSpace => RouteTarget::MostRecentSpace,
+        ffi::AtcTargetKind::Space => RouteTarget::Space {
+            profile_dir: target.profile_dir.clone(),
+            space_id: target.space_id,
+        },
+        _ => RouteTarget::LittleArc,
+    }
+}
+
+fn atc_target_to_ffi(target: workspace::air_traffic_control::RouteTarget) -> ffi::AtcTarget {
+    use workspace::air_traffic_control::RouteTarget;
+    match target {
+        RouteTarget::LittleArc => ffi::AtcTarget {
+            kind: ffi::AtcTargetKind::LittleArc,
+            profile_dir: String::new(),
+            space_id: 0,
+        },
+        RouteTarget::MostRecentSpace => ffi::AtcTarget {
+            kind: ffi::AtcTargetKind::MostRecentSpace,
+            profile_dir: String::new(),
+            space_id: 0,
+        },
+        RouteTarget::Space {
+            profile_dir,
+            space_id,
+        } => ffi::AtcTarget {
+            kind: ffi::AtcTargetKind::Space,
+            profile_dir,
+            space_id,
+        },
+    }
+}
+
+pub fn evaluate_air_traffic_control(
+    scheme: &str,
+    url: &str,
+    rules: &[ffi::AtcRule],
+    default_target: &ffi::AtcTarget,
+    valid_spaces: &[ffi::AtcValidSpace],
+) -> ffi::AtcTarget {
+    use workspace::air_traffic_control::{RouteRule, evaluate_route, resolve_target};
+    let core_rules: Vec<RouteRule> = rules
+        .iter()
+        .map(|rule| RouteRule {
+            match_kind: atc_match_kind(rule.match_kind),
+            pattern: rule.pattern.clone(),
+            target: atc_target_from_ffi(&rule.target),
+        })
+        .collect();
+    let core_default = atc_target_from_ffi(default_target);
+    let Some(matched) = evaluate_route(scheme, url, &core_rules, &core_default) else {
+        return ffi::AtcTarget {
+            kind: ffi::AtcTargetKind::None,
+            profile_dir: String::new(),
+            space_id: 0,
+        };
+    };
+    let valid: Vec<(&str, u64)> = valid_spaces
+        .iter()
+        .map(|s| (s.profile_dir.as_str(), s.space_id))
+        .collect();
+    atc_target_to_ffi(resolve_target(&matched, &valid))
 }
 
 fn onboarding_tour(record: &workspace::onboarding::TourRecord) -> ffi::OnboardingTour {
@@ -2614,6 +2771,21 @@ pub fn archive_closed_tab(
         workspace
             .0
             .archive_closed_tab(item_id, url, title, now_secs)
+            .map(u64::from),
+    )
+}
+
+pub fn archive_standalone_url(
+    workspace: &mut Workspace,
+    space_id: u64,
+    url: &str,
+    title: &str,
+    now_secs: u64,
+) -> ffi::MutationResult {
+    outcome(
+        workspace
+            .0
+            .archive_standalone_url(space_id, url, title, now_secs)
             .map(u64::from),
     )
 }
