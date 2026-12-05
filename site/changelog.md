@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.05 (2026-12-05)
+
+Settings adds full Shortcuts customization, Profiles controls, Links with Air Traffic Control routing and Little Arc idle archiving, Site Search shortcuts in Search, an automatic-update toggle in General, and a Boosts toggle plus full backup Export Data in Advanced. Command Bar adds Site Search shortcuts, softer per-site glow, and cleaner borderless frosted glass with native Liquid Glass on macOS 26.
+
 ## v2026.12.04 (2026-12-04)
 
 Buttons and switches share one style across myArc's native windows, with a blue primary button and gray secondary buttons, and their labels stay bright when the window is in the background. Settings shows a green check when myArc is your default browser. The Linux beta adds ARM64 packages next to x86_64, as `.tar.xz`, `.deb`, `.rpm` and Arch packages.
