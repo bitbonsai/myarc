@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/callback_list.h"
 #include "base/functional/callback_forward.h"
 #include "base/memory/weak_ptr.h"
 #include "base/values.h"
@@ -102,6 +103,7 @@ class FeedTabHelper final : public content::WebContentsObserver,
   // Whether the last background fetch of the active feed found a post this
   // page didn't render.
   bool HasPostsNotShown() const;
+  void OnFeedsUnreadChanged();
 
   bool keep_in_view_ = false;
   std::optional<GURL> pending_feed_url_;
@@ -113,6 +115,7 @@ class FeedTabHelper final : public content::WebContentsObserver,
   std::vector<std::pair<GURL, std::string>> pending_feed_items_;
   std::vector<std::pair<GURL, std::string>> active_feed_items_;
   std::vector<DiscoveredFeed> discovered_feeds_;
+  base::CallbackListSubscription unread_subscription_;
   base::WeakPtrFactory<FeedTabHelper> weak_factory_{this};
 
   WEB_CONTENTS_USER_DATA_KEY_DECL();

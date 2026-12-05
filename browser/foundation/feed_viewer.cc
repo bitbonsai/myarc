@@ -467,7 +467,14 @@ WEB_CONTENTS_USER_DATA_KEY_IMPL(FeedTabHelper);
 
 FeedTabHelper::FeedTabHelper(content::WebContents* web_contents)
     : content::WebContentsObserver(web_contents),
-      content::WebContentsUserData<FeedTabHelper>(*web_contents) {}
+      content::WebContentsUserData<FeedTabHelper>(*web_contents) {
+  if (Profile* profile =
+          Profile::FromBrowserContext(web_contents->GetBrowserContext())) {
+    unread_subscription_ = FeedsService::ForProfile(*profile).AddUnreadObserver(
+        base::BindRepeating(&FeedTabHelper::OnFeedsUnreadChanged,
+                            weak_factory_.GetWeakPtr()));
+  }
+}
 
 FeedTabHelper::~FeedTabHelper() = default;
 
@@ -580,6 +587,16 @@ void FeedTabHelper::OnVisibilityChanged(content::Visibility visibility) {
     return;
   }
   ListBackInView();
+}
+
+void FeedTabHelper::OnFeedsUnreadChanged() {
+  if (web_contents()->GetVisibility() != content::Visibility::VISIBLE ||
+      keep_in_view_ || web_contents()->GetController().GetPendingEntry() ||
+      !HasPostsNotShown()) {
+    return;
+  }
+  web_contents()->GetController().Reload(content::ReloadType::NORMAL,
+                                         /*check_for_repost=*/false);
 }
 
 bool FeedTabHelper::HasPostsNotShown() const {
