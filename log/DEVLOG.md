@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-05: Add Boosts toggle and full backup Export Data in Settings > Advanced
+
+- Added `Enable Boosts on websites you visit` to `Settings > Advanced` (wired to `BoostsService::GlobalEnabled()` with `BoostsService::Observer` sync) and wrapped `AdvancedPage` in a transparent `views::ScrollView` so the fixed `684 x 650` window scrolls cleanly.
+- Upgraded `Export Data` (via `crates/import/src/backup_export.rs`, `bridge.rs`, and `bookmarks_export.{h,cc}`) to offer a versioned multi-Profile `myArc Backup.json` (workspace, Boosts, and feeds, no credentials) alongside Netscape Bookmarks HTML, reading unloaded Profiles off-thread.
+- Verified: `check_docs.py`, `cargo fmt`, `rustfmt` on `bridge.rs`, `cargo clippy -D warnings`, `cargo test` (including 4 new `backup_export` tests), `state.test.mjs`, and `MyarcRelease` build + Settings > Advanced screenshot.
+
 ## 2026-12-04: Publish myArc beta v2026.12.04 for macOS and Linux
 
 - The macOS DMG is built from c19de80, signed with Developer ID, notarized and stapled (app and DMG), and signed for Sparkle. `site/release.json` points at it and at the `v2026.12.04-linux.1` packages, and `packaging/linux/PKGBUILD` pins the new x86_64 tarball.

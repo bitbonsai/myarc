@@ -15,9 +15,12 @@
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/thread_pool.h"
+#include "base/time/time.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/select_file_policy/chrome_select_file_policy.h"
 #include "components/constrained_window/constrained_window_views.h"
+#include "myarc/boosts_service.h"
+#include "myarc/feeds_service.h"
 #include "myarc/glass_mac.h"
 #include "myarc/workspace_service.h"
 #if defined(USE_AURA)
@@ -38,54 +41,125 @@ namespace myarc {
 
 namespace {
 
-constexpr char16_t kTitle[] = u"Export Pins and Favorites";
+constexpr char16_t kTitle[] = u"Export Data";
 constexpr char16_t kSpaceTitle[] = u"Export Space";
 constexpr char kWorkspaceFile[] = "myarc-workspace-v1.json";
+constexpr char kBoostsFile[] = "myarc-boosts-v1.json";
+constexpr char kFeedsFile[] = "myarc-feeds-v1.json";
 // The workspace file's own bound (workspace_service.cc).
 constexpr size_t kMaxWorkspaceBytes = 20 * 1024 * 1024;
 
-// A Profile to write: its live snapshot, or the workspace file to read.
+// A Profile to write: its live state, or its directory to read files from.
 struct Source {
   std::u16string name;
   std::optional<foundation::StateSnapshot> snapshot;
-  base::FilePath file;
+  std::optional<std::string> workspace_json;
+  std::optional<std::string> boosts_json;
+  std::optional<std::string> feeds_json;
+  base::FilePath dir;
 };
 
 struct Result {
   bool written = false;
-  // Profiles whose workspace couldn't be read, so they're left out.
+  // Profiles whose data couldn't be read, so they're left out.
   std::vector<std::u16string> skipped;
 };
 
+// Reads an optional JSON file on the worker sequence. Missing files return an
+// empty string; unreadable or oversized files return nullopt.
+std::optional<std::string> ReadOptionalJsonFile(const base::FilePath& path,
+                                                size_t max_bytes) {
+  if (!base::PathExists(path)) {
+    return std::string();
+  }
+  std::string contents;
+  if (!base::ReadFileToStringWithMaxSize(path, &contents, max_bytes)) {
+    return std::nullopt;
+  }
+  return contents;
+}
+
 // Worker sequence: reads the files of Profiles that aren't loaded, builds the
-// bookmarks file and writes it to `path`. Profile workspace files are only
-// read. A Profile without a workspace file has nothing to export.
-Result Write(std::vector<Source> sources, const base::FilePath& path) {
+// requested export (myArc Backup JSON or Netscape Bookmarks HTML) and writes it
+// to `path`. Profile files are only read.
+Result Write(std::vector<Source> sources,
+             bool as_html,
+             const base::FilePath& path) {
   Result result;
-  rust::Box<foundation::BookmarksExport> bookmarks =
-      foundation::new_bookmarks_export();
-  for (Source& source : sources) {
-    if (!source.snapshot) {
-      if (!base::PathExists(source.file)) {
-        continue;
+  if (as_html) {
+    rust::Box<foundation::BookmarksExport> bookmarks =
+        foundation::new_bookmarks_export();
+    for (Source& source : sources) {
+      if (!source.snapshot) {
+        const base::FilePath workspace_file =
+            source.dir.AppendASCII(kWorkspaceFile);
+        if (!base::PathExists(workspace_file)) {
+          continue;
+        }
+        std::string json;
+        if (base::ReadFileToStringWithMaxSize(workspace_file, &json,
+                                              kMaxWorkspaceBytes)) {
+          source.snapshot =
+              std::move(internal::DecodeWorkspaceMetadata(json).snapshot);
+        }
       }
-      std::string json;
-      if (base::ReadFileToStringWithMaxSize(source.file, &json,
-                                            kMaxWorkspaceBytes)) {
-        source.snapshot =
-            std::move(internal::DecodeWorkspaceMetadata(json).snapshot);
+      const std::string name = base::UTF16ToUTF8(source.name);
+      if (!source.snapshot ||
+          !foundation::add_bookmarks_profile(
+              *bookmarks, rust::Str(name.data(), name.size()),
+              std::move(*source.snapshot))) {
+        result.skipped.push_back(std::move(source.name));
       }
     }
+    const rust::String html = foundation::bookmarks_export_html(*bookmarks);
+    result.written =
+        base::WriteFile(path, std::string_view(html.data(), html.size()));
+    return result;
+  }
+
+  rust::Box<foundation::BackupExport> backup = foundation::new_backup_export();
+  const size_t max_boosts = foundation::boosts_limits().max_file_bytes;
+  const size_t max_feeds = foundation::feed_max_bytes();
+  for (Source& source : sources) {
+    if (!source.workspace_json) {
+      source.workspace_json = ReadOptionalJsonFile(
+          source.dir.AppendASCII(kWorkspaceFile), kMaxWorkspaceBytes);
+    }
+    if (!source.boosts_json) {
+      source.boosts_json =
+          ReadOptionalJsonFile(source.dir.AppendASCII(kBoostsFile), max_boosts);
+    }
+    if (!source.feeds_json) {
+      source.feeds_json =
+          ReadOptionalJsonFile(source.dir.AppendASCII(kFeedsFile), max_feeds);
+    }
+    if (!source.workspace_json || !source.boosts_json || !source.feeds_json) {
+      result.skipped.push_back(std::move(source.name));
+      continue;
+    }
+    if (source.workspace_json->empty() && source.boosts_json->empty() &&
+        source.feeds_json->empty()) {
+      continue;
+    }
     const std::string name = base::UTF16ToUTF8(source.name);
-    if (!source.snapshot || !foundation::add_bookmarks_profile(
-                                *bookmarks, rust::Str(name.data(), name.size()),
-                                std::move(*source.snapshot))) {
+    if (!foundation::add_backup_profile(
+            *backup, rust::Str(name.data(), name.size()),
+            rust::Str(source.workspace_json->data(),
+                      source.workspace_json->size()),
+            rust::Str(source.boosts_json->data(), source.boosts_json->size()),
+            rust::Str(source.feeds_json->data(), source.feeds_json->size()))) {
       result.skipped.push_back(std::move(source.name));
     }
   }
-  const rust::String html = foundation::bookmarks_export_html(*bookmarks);
-  result.written =
-      base::WriteFile(path, std::string_view(html.data(), html.size()));
+  const int64_t now_secs = base::Time::Now().InSecondsFSinceUnixEpoch();
+  const uint64_t exported_at =
+      now_secs > 0 ? static_cast<uint64_t>(now_secs) : 0;
+  const rust::String payload =
+      foundation::backup_export_json(*backup, exported_at);
+  if (!payload.empty()) {
+    result.written =
+        base::WriteFile(path, std::string_view(payload.data(), payload.size()));
+  }
   return result;
 }
 
@@ -131,7 +205,7 @@ void Written(gfx::NativeWindow parent, Result result) {
     }
     ShowMessage(kTitle,
                 base::StrCat({u"The file is saved, but myArc couldn’t "
-                              u"read the Spaces of these Profiles, so they "
+                              u"read the data of these Profiles, so they "
                               u"are left out: ",
                               names, u"."}),
                 parent);
@@ -174,25 +248,40 @@ class Picker : public ui::SelectFileDialog::Listener {
     dialog_ = ui::SelectFileDialog::Create(
         this, std::make_unique<ChromeSelectFilePolicy>(nullptr));
     ui::SelectFileDialog::FileTypeInfo types;
-    types.extensions = {{FILE_PATH_LITERAL("html"), FILE_PATH_LITERAL("htm")}};
-    const std::string name(foundation::bookmarks_html_file_name());
+    types.extensions = {{FILE_PATH_LITERAL("json")},
+                        {FILE_PATH_LITERAL("html"), FILE_PATH_LITERAL("htm")}};
+    types.extension_description_overrides = {u"myArc Backup (JSON)",
+                                             u"Netscape Bookmarks HTML"};
+    const std::string name(foundation::backup_export_file_name());
     dialog_->SelectFile(ui::SelectFileDialog::SELECT_SAVEAS_FILE, kTitle,
                         base::GetHomeDir().Append("Downloads").Append(name),
-                        &types, 1, FILE_PATH_LITERAL("html"), parent_);
+                        &types, 1, FILE_PATH_LITERAL("json"), parent_);
   }
 
   // ui::SelectFileDialog::Listener:
   void FileSelected(const ui::SelectedFileInfo& file, int index) override {
+    const bool as_html =
+        file.path().MatchesExtension(FILE_PATH_LITERAL(".html")) ||
+        file.path().MatchesExtension(FILE_PATH_LITERAL(".htm")) ||
+        (!file.path().MatchesExtension(FILE_PATH_LITERAL(".json")) &&
+         index == 2);
     // Taken only now, so the file holds the workspaces as they are when saved.
     std::vector<Source> sources;
     for (const BookmarksProfile& profile : profiles_.Run()) {
-      Source source{.name = profile.name};
+      Source source{.name = profile.name, .dir = profile.dir};
       if (profile.profile) {
         source.snapshot =
             WorkspaceService::ForProfile(*profile.profile).ExportSnapshot();
-      }
-      if (!source.snapshot) {
-        source.file = profile.dir.Append(kWorkspaceFile);
+        if (!as_html) {
+          if (source.snapshot) {
+            source.workspace_json =
+                internal::EncodeWorkspaceMetadata(*source.snapshot);
+          }
+          source.boosts_json =
+              BoostsService::ForProfile(*profile.profile).ExportJson();
+          source.feeds_json =
+              FeedsService::ForProfile(*profile.profile).ExportJson();
+        }
       }
       sources.push_back(std::move(source));
     }
@@ -200,7 +289,7 @@ class Picker : public ui::SelectFileDialog::Listener {
         FROM_HERE,
         {base::MayBlock(), base::TaskPriority::USER_VISIBLE,
          base::TaskShutdownBehavior::BLOCK_SHUTDOWN},
-        base::BindOnce(&Write, std::move(sources), file.path()),
+        base::BindOnce(&Write, std::move(sources), as_html, file.path()),
         base::BindOnce(&Written, parent_));
     delete this;
   }

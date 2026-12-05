@@ -26,14 +26,13 @@ struct BookmarksProfile {
 using BookmarksProfiles =
     base::RepeatingCallback<std::vector<BookmarksProfile>()>;
 
-// Settings' and the command bar's "Export Pins and Favorites…". Opens a save
-// panel over `parent` named "myArc Bookmarks.html", and once the user picks a
-// file writes every Profile's Favorites and Spaces there as a Netscape
-// bookmarks file (import::bookmarks_html), one folder per Profile when more
-// than one has anything to list. A loaded Profile exports its live workspace;
-// the others are read from their workspace files, which stay untouched.
-// Cancel writes nothing. A failed write, or a Profile that couldn't be read,
-// shows why over `parent`. UI sequence only.
+// Settings' "Export Data…" and the command bar's export action. Opens a save
+// panel over `parent` offering a full myArc Backup (JSON: Spaces, folders,
+// pins, Favorites, Boosts and feeds for every regular Profile, with no
+// cookies, passwords or history) or Netscape Bookmarks HTML for another
+// browser. Loaded Profiles export live state; unloaded Profiles are read from
+// their files without mutating them. Cancel writes nothing. A failed write, or
+// a Profile that couldn't be read, shows why over `parent`. UI sequence only.
 void ExportPinsAndFavorites(BookmarksProfiles profiles,
                             gfx::NativeWindow parent);
 

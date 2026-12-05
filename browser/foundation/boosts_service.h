@@ -87,6 +87,9 @@ class BoostsService final : public base::SupportsUserData::Data {
   bool SetGlobalEnabled(bool enabled);
   bool ToggleGlobalEnabled();
 
+  // Encodes the live Boosts store as JSON, or nullopt while loading/errored.
+  std::optional<std::string> ExportJson() const;
+
   // Queries.
   rust::Vec<foundation::BoostRecord> ListBoosts(
       std::string_view query = "") const;

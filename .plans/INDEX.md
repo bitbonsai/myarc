@@ -11,6 +11,7 @@ Tracker for active work. Release evidence lives in docs/SCORECARD.md; ranked blo
 
 ## Planned
 
+- [Advanced settings parity and better Export Data](2026-12-05-advanced-settings.md): full portable backup export plus Boosts kill switch, session restore toggle, tab reorder haptics, top-of-page window drag, top toolbar + full URL toggle, and auto Picture-in-Picture.
 - [CLI gaps that push agents to agent-browser](2026-11-29-cli-test-gaps.md): reach outside the Agent Space, test-build `eval` and pre-approved test profiles.
 - [CLI parity with agent-browser](2026-11-29-cli-parity.md): Phase 1 (`hover`, `dblclick`, `focus`, `scroll_into_view`) shipped in `v2026.11.30.1`; test-build Space scoping, `eval` and the P1 journeys follow.
 - [Undo close with Cmd+Z](2026-11-29-undo-close.md): a 5 second toast after closing a tab or pane, Cmd+Z reopens it only while the toast shows, and panes go back into their splits.
