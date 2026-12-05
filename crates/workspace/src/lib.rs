@@ -38,6 +38,7 @@ pub mod blocker;
 pub mod command_bar;
 pub mod drag;
 pub mod folder;
+pub mod site_search;
 pub mod split;
 pub mod store;
 

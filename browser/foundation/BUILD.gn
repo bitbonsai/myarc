@@ -23,6 +23,7 @@ rust_static_library("workspace") {
     "workspace/src/peek.rs",
     "workspace/src/selection.rs",
     "workspace/src/site_icon.rs",
+    "workspace/src/site_search.rs",
     "workspace/src/split.rs",
     "workspace/src/store.rs",
     "workspace/src/tab_ops.rs",
@@ -832,8 +833,11 @@ source_set("little_arc_prefs") {
   sources = [
     "little_arc_prefs.cc",
     "little_arc_prefs.h",
+    "site_search_prefs.cc",
+    "site_search_prefs.h",
   ]
   deps = [
+    ":bridge",
     "//base",
     "//components/prefs",
   ]

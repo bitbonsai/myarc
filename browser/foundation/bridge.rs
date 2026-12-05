@@ -319,6 +319,7 @@ mod ffi {
         Downloads,
         Extensions,
         Settings,
+        SiteSearchSettings,
         OpenLibrary,
         ViewArchive,
         ViewMedia,
@@ -378,6 +379,13 @@ mod ffi {
         // The text plainly names this action, so web search suggestions
         // stay out of the list, as in Arc.
         strong: bool,
+    }
+
+    struct SiteSearchEntryRecord {
+        name: String,
+        shortcut: String,
+        url_template: String,
+        color_rgb: u32,
     }
 
     // Where a dragged sidebar row lands.
@@ -1349,6 +1357,22 @@ mod ffi {
             context: &CommandBarContext,
             spaces: &[CommandBarSpace],
         ) -> Vec<CommandOffer>;
+        // The nine stock Site Search shortcuts.
+        fn site_search_defaults() -> Vec<SiteSearchEntryRecord>;
+        // Validates a Site Search entry. Empty string means valid.
+        fn site_search_validate(name: &str, shortcut: &str, url_template: &str) -> String;
+        // Returns the index in `entries` matching `query` before Tab, ranked
+        // by `history_hosts` (most relevant first), or -1 if none matches.
+        fn site_search_match(
+            query: &str,
+            entries: &[SiteSearchEntryRecord],
+            history_hosts: &[String],
+        ) -> i64;
+        // Expands `%s` in `url_template` with percent-encoded `query`, or
+        // returns an empty string on invalid input.
+        fn site_search_build_url(url_template: &str, query: &str) -> String;
+        // True when `input` is an explicit http://, https://, or chrome:// URL.
+        fn is_explicit_navigation_url(input: &str) -> bool;
         // Where a link another app opened goes. `url` is the canonical spec
         // and `open_little_arcs` what each Little Arc shows, most recently
         // used first.
@@ -2547,6 +2571,7 @@ pub fn command_bar_offers(
                         Command::Downloads => ffi::CommandRun::Downloads,
                         Command::Extensions => ffi::CommandRun::Extensions,
                         Command::Settings => ffi::CommandRun::Settings,
+                        Command::SiteSearchSettings => ffi::CommandRun::SiteSearchSettings,
                         Command::OpenLibrary => ffi::CommandRun::OpenLibrary,
                         Command::ViewArchive => ffi::CommandRun::ViewArchive,
                         Command::ViewMedia => ffi::CommandRun::ViewMedia,
@@ -2583,6 +2608,54 @@ pub fn command_bar_offers(
             }
         })
         .collect()
+}
+
+pub fn site_search_defaults() -> Vec<ffi::SiteSearchEntryRecord> {
+    workspace::site_search::stock_entries()
+        .into_iter()
+        .map(|entry| ffi::SiteSearchEntryRecord {
+            name: entry.name,
+            shortcut: entry.shortcut,
+            url_template: entry.url_template,
+            color_rgb: entry.color_rgb,
+        })
+        .collect()
+}
+
+pub fn site_search_validate(name: &str, shortcut: &str, url_template: &str) -> String {
+    match workspace::site_search::validate_entry(name, shortcut, url_template) {
+        Ok(()) => String::new(),
+        Err(message) => message.to_string(),
+    }
+}
+
+pub fn site_search_match(
+    query: &str,
+    entries: &[ffi::SiteSearchEntryRecord],
+    history_hosts: &[String],
+) -> i64 {
+    let owned: Vec<workspace::site_search::SiteSearchEntry> = entries
+        .iter()
+        .map(|entry| workspace::site_search::SiteSearchEntry {
+            name: entry.name.clone(),
+            shortcut: entry.shortcut.clone(),
+            url_template: entry.url_template.clone(),
+            color_rgb: entry.color_rgb,
+        })
+        .collect();
+    let hosts: Vec<&str> = history_hosts.iter().map(String::as_str).collect();
+    match workspace::site_search::match_site(query, &owned, &hosts) {
+        Some(index) => i64::try_from(index).unwrap_or(-1),
+        None => -1,
+    }
+}
+
+pub fn site_search_build_url(url_template: &str, query: &str) -> String {
+    workspace::site_search::build_search_url(url_template, query).unwrap_or_default()
+}
+
+pub fn is_explicit_navigation_url(input: &str) -> bool {
+    workspace::site_search::is_explicit_url(input)
 }
 
 fn outcome<E: std::fmt::Display>(result: Result<u64, E>) -> ffi::MutationResult {

@@ -30,7 +30,14 @@ namespace myarc {
 // UI sequence only.
 class SettingsWindow {
  public:
-  enum class Section { kGeneral, kProfiles, kLinks, kShortcuts, kAdvanced };
+  enum class Section {
+    kGeneral,
+    kProfiles,
+    kLinks,
+    kSearch,
+    kShortcuts,
+    kAdvanced
+  };
 
   // One Profile on the Profiles page.
   struct ProfileRow {
@@ -82,6 +89,19 @@ class SettingsWindow {
     BookmarksProfiles bookmarks;
   };
 
+  // One search engine option in Settings > Search's default engine dropdown.
+  struct SearchEngineChoice {
+    int64_t id = 0;
+    std::u16string name;
+    bool is_default = false;
+  };
+
+  // Default search engine callbacks backed by Chromium's TemplateURLService.
+  struct SearchEngines {
+    base::RepeatingCallback<std::vector<SearchEngineChoice>()> list;
+    base::RepeatingCallback<void(int64_t id)> set_default;
+  };
+
   // `profile` is the original (never off-the-record) Profile the window edits,
   // including Advanced > Import from Arc… and Export Pins and Favorites…;
   // it and `local_state` must outlive this object. `open_more_settings` opens
@@ -93,7 +113,8 @@ class SettingsWindow {
                  base::RepeatingClosure open_more_settings,
                  base::RepeatingClosure open_site,
                  base::RepeatingClosure replay_tour,
-                 Profiles profiles);
+                 Profiles profiles,
+                 SearchEngines search_engines);
   SettingsWindow(const SettingsWindow&) = delete;
   SettingsWindow& operator=(const SettingsWindow&) = delete;
   ~SettingsWindow();
@@ -128,6 +149,7 @@ class SettingsWindow {
   base::RepeatingClosure open_site_;
   base::RepeatingClosure replay_tour_;
   Profiles profiles_;
+  SearchEngines search_engines_;
   std::unique_ptr<views::WidgetDelegate> delegate_;
   std::unique_ptr<views::Widget> widget_;
   base::WeakPtrFactory<SettingsWindow> weak_factory_{this};

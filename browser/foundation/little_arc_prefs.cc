@@ -6,6 +6,7 @@
 #include "base/values.h"
 #include "components/prefs/pref_registry_simple.h"
 #include "components/prefs/pref_service.h"
+#include "myarc/site_search_prefs.h"
 
 namespace myarc {
 
@@ -119,6 +120,7 @@ void RegisterLittleArcPrefs(PrefRegistrySimple& registry) {
   registry.RegisterBooleanPref(kPeekEnabledPref, true);
   registry.RegisterBooleanPref(kPeekShiftClickPref, true);
   registry.RegisterDictionaryPref(kAirTrafficControlPref);
+  RegisterSiteSearchPrefs(registry);
 }
 
 bool IsLittleArcLinksEnabled(const PrefService* local_state) {
