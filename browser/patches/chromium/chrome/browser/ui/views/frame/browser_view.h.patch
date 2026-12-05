@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
-index 750e46c97b64dccccf4268e912df5dbdb6516b3c..1315e704d89ee9cc6730080058f79d00219c6e50 100644
+index 750e46c97b64dccccf4268e912df5dbdb6516b3c..2b5be01f0fbc923e0b672386996cad5b3567ec15 100644
 --- a/chrome/browser/ui/views/frame/browser_view.h
 +++ b/chrome/browser/ui/views/frame/browser_view.h
 @@ -8,11 +8,14 @@
