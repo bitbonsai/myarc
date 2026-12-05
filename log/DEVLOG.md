@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-05: Port Arc's Settings > Profiles controls
+
+- Added `browser/foundation/profile_settings_helper.{h,cc}` for async Profile loading (`ProfileManager::LoadProfileByPath`), per-Profile `TemplateURLService` default search and `prefs::kSearchSuggestEnabled`, `DownloadPrefs` folder picking, and Profile-scoped `chrome://settings/...` / Password Manager deep links without upstream Chromium patches.
+- Reworked `ProfilesPage` in `browser/foundation/settings_window.cc` with the Search card, Archive + Download location card, 5-row "Your Data and Settings" card, list-footer edit drawer (Name, Icon, Used by Spaces), and `Learn more.` intro link.
+- Verified: release `chrome` build and Settings > Profiles screenshot passed (including Archive dropdown padding fix); `check_docs.py`, `cargo fmt`, `rustfmt`, `cargo clippy`, and `cargo test` pass.
+
 ## 2026-12-04: Publish myArc beta v2026.12.04 for macOS and Linux
 
 - The macOS DMG is built from c19de80, signed with Developer ID, notarized and stapled (app and DMG), and signed for Sparkle. `site/release.json` points at it and at the `v2026.12.04-linux.1` packages, and `packaging/linux/PKGBUILD` pins the new x86_64 tarball.

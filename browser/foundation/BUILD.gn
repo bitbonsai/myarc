@@ -1171,6 +1171,8 @@ source_set("split_pane_header") {
 source_set("settings_window") {
   sources = [
     "app_activation.h",
+    "profile_settings_helper.cc",
+    "profile_settings_helper.h",
     "settings_window.cc",
     "settings_window.h",
     "shortcut_labels.h",
@@ -1186,9 +1188,22 @@ source_set("settings_window") {
     ":little_arc_prefs",
     ":test_buildflags",
     "//cc/paint",
+    "//chrome/browser:browser_process",
     "//chrome/browser:shell_integration",
+    "//chrome/browser/download",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/profiles:profile_manager",
+    "//chrome/browser/profiles:profile_util",
+    "//chrome/browser/search_engines",
+    "//chrome/browser/ui:chrome_pages",
+    "//chrome/browser/ui:singleton_tabs",
+    "//chrome/browser/ui/browser_window",
+    "//chrome/browser/ui/browser_window:create_browser_window",
+    "//chrome/browser/ui/select_file_policy",
     "//chrome/common:constants",
+    "//components/content_settings/core/common",
     "//components/prefs",
+    "//components/search_engines",
     "//skia",
     "//ui/accessibility",
     "//ui/base",
@@ -1196,8 +1211,13 @@ source_set("settings_window") {
     "//ui/gfx",
     "//ui/gfx/geometry",
     "//ui/menus",
+    "//ui/shell_dialogs",
     "//ui/views",
+    "//url",
   ]
+  if (use_aura) {
+    deps += [ "//ui/aura" ]
+  }
   if (is_mac) {
     sources += [
       "app_activation_mac.mm",
