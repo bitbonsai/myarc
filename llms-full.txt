@@ -7,7 +7,7 @@ HTML: https://myarc.dev/
 An open-source browser bringing back Arc, with no account required and optional AI.
 
 [Download for macOS](https://myarc.dev/download/)[Download for Linux](https://myarc.dev/download/#linux)
-[v2026.12.04](https://github.com/bitbonsai/myarc/releases)
+[v2026.12.05](https://github.com/bitbonsai/myarc/releases)
 
 ## How you browse is part of how you work. It should outlast the company behind your browser.
 
@@ -47,7 +47,7 @@ Your browser cannot play this video. [Download the MP4](https://myarc.dev/myarc-
 
   Windows builds, plus optional AI with a local model, your own API key, or a hosted option.
 
-[Download myArc Beta 2026.12.04 →](https://myarc.dev/download/) [Full alpha checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
+[Download myArc Beta 2026.12.05 →](https://myarc.dev/download/) [Full alpha checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
 
 ## Read along
 
@@ -177,11 +177,11 @@ Arc's workflow on Chromium with ungoogled-chromium privacy patches and Chrome ex
 
 [See macOS \& Linux screenshots →](https://myarc.dev/screenshots/)
 
-v2026.12.04Beta
+v2026.12.05Beta
 
-December 4, 2026
+December 5, 2026
 
-[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v2026.12.04/myArc-2026.12.04-arm64.dmg)[Download for Linux](https://myarc.dev/download/#linux)
+[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v2026.12.05/myArc-2026.12.05-arm64.dmg)[Download for Linux](https://myarc.dev/download/#linux)
 
 182.8 MB · Apple silicon · macOS 15\+ · Notarized
 
@@ -199,10 +199,10 @@ Verify download (SHA-256)
 
 SHA-256
 
-`9a9a4f8f97ec932940fddacd787ef6c1fa9b376e376ec136c294c6bd69979c7a`
+`7b07dcfd9419bb4729e79f167d4e76d411cfc39949b0c0ea462d1777b2008aa9`
 
 ```
-shasum -a 256 ~/Downloads/myArc-2026.12.04-arm64.dmg
+shasum -a 256 ~/Downloads/myArc-2026.12.05-arm64.dmg
 ```
 
 Copy
@@ -369,7 +369,7 @@ SHA-256 `ac146886202ce409767d57f82f0b064df97cf211947d4446618f60f61f8e356c`
 - [Report a problem](https://github.com/bitbonsai/myarc/issues)
 
   Include your myArc and OS versions, and leave out private pages.
-- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v2026.12.04)
+- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v2026.12.05)
 
   Every published build.
 - [Build from source](https://github.com/bitbonsai/myarc/blob/main/browser/README.md)
