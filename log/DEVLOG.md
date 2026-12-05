@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-05: Port Arc's Settings > Profiles controls
+
+- Added `browser/foundation/profile_settings_helper.{h,cc}` for async Profile loading (`ProfileManager::LoadProfileByPath`), per-Profile `TemplateURLService` default search and `prefs::kSearchSuggestEnabled`, `DownloadPrefs` folder picking, and Profile-scoped `chrome://settings/...` / Password Manager deep links without upstream Chromium patches.
+- Reworked `ProfilesPage` in `browser/foundation/settings_window.cc` with the Search card, Archive + Download location card, 5-row "Your Data and Settings" card, list-footer edit drawer (Name, Icon, Used by Spaces), and `Learn more.` intro link.
+- Verified: release `chrome` build and Settings > Profiles screenshot passed (including Archive dropdown padding fix); `check_docs.py`, `cargo fmt`, `rustfmt`, `cargo clippy`, and `cargo test` pass.
+
 ## 2026-12-05: Add Boosts toggle and full backup Export Data in Settings > Advanced
 
 - Added `Enable Boosts on websites you visit` to `Settings > Advanced` (wired to `BoostsService::GlobalEnabled()` with `BoostsService::Observer` sync) and wrapped `AdvancedPage` in a transparent `views::ScrollView` so the fixed `684 x 650` window scrolls cleanly.

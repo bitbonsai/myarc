@@ -35,6 +35,7 @@
 #include "myarc/control_views.h"
 #include "myarc/glass_mac.h"
 #include "myarc/little_arc_prefs.h"
+#include "myarc/profile_settings_helper.h"
 #include "myarc/shortcut_labels.h"
 #include "myarc/shortcut_prefs.h"
 #include "myarc/spaces_index.h"
@@ -61,6 +62,7 @@
 #include "ui/gfx/geometry/vector2d.h"
 #include "ui/gfx/image/image_skia.h"
 #include "ui/gfx/paint_vector_icon.h"
+#include "ui/gfx/range/range.h"
 #include "ui/gfx/scoped_canvas.h"
 #include "ui/gfx/vector_icon_types.h"
 #include "ui/menus/simple_menu_model.h"
@@ -72,6 +74,7 @@
 #include "ui/views/controls/label.h"
 #include "ui/views/controls/menu/menu_runner.h"
 #include "ui/views/controls/scroll_view.h"
+#include "ui/views/controls/styled_label.h"
 #include "ui/views/controls/textfield/textfield.h"
 #include "ui/views/controls/textfield/textfield_controller.h"
 #include "ui/views/layout/box_layout.h"
@@ -243,6 +246,73 @@ constexpr gfx::PathElement kAlertTrianglePath[] = {
     gfx::MOVE_TO, 12, 9, gfx::V_LINE_TO, 13,
     gfx::NEW_PATH, gfx::STROKE, 2,
     gfx::MOVE_TO, 12, 17, gfx::R_H_LINE_TO, 0.01f};
+// Lucide "pencil" for editing the selected Profile in the list footer.
+constexpr gfx::PathElement kPencilPath[] = {
+    gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2,
+    gfx::MOVE_TO, 17, 3, gfx::R_ARC_TO, 2.83f, 2.83f, 0, 1, 1, 4, 4,
+    gfx::LINE_TO, 7.5f, 20.5f, gfx::LINE_TO, 2, 22, gfx::LINE_TO, 3.5f, 16.5f,
+    gfx::CLOSE};
+// Lucide "info" beside "Archive tabs after".
+constexpr gfx::PathElement kInfoPath[] = {
+    gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2,
+    gfx::CIRCLE, 12, 12, 9,
+    gfx::NEW_PATH, gfx::STROKE, 2, gfx::MOVE_TO, 12, 16, gfx::V_LINE_TO, 12,
+    gfx::NEW_PATH, gfx::STROKE, 2, gfx::MOVE_TO, 12, 8, gfx::R_H_LINE_TO, 0.01f};
+// Lucide "folder" for Download location.
+constexpr gfx::PathElement kFolderPath[] = {
+    gfx::CANVAS_DIMENSIONS, 24,
+    gfx::MOVE_TO, 4, 20, gfx::H_LINE_TO, 20,
+    gfx::R_ARC_TO, 2, 2, 0, 0, 0, 2, -2, gfx::V_LINE_TO, 8,
+    gfx::R_ARC_TO, 2, 2, 0, 0, 0, -2, -2, gfx::H_LINE_TO, 12.07f,
+    gfx::R_ARC_TO, 2, 2, 0, 0, 1, -1.66f, -0.9f, gfx::R_LINE_TO, -0.82f, -1.2f,
+    gfx::R_ARC_TO, 2, 2, 0, 0, 0, -1.66f, -0.9f, gfx::H_LINE_TO, 4,
+    gfx::R_ARC_TO, 2, 2, 0, 0, 0, -2, 2, gfx::V_LINE_TO, 18,
+    gfx::R_ARC_TO, 2, 2, 0, 0, 0, 2, 2, gfx::CLOSE};
+// Lucide "arrow-right" for "Your Data and Settings" rows.
+constexpr gfx::PathElement kArrowRightPath[] = {
+    gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2,
+    gfx::MOVE_TO, 5, 12, gfx::H_LINE_TO, 19,
+    gfx::NEW_PATH, gfx::STROKE, 2,
+    gfx::MOVE_TO, 13, 6, gfx::R_LINE_TO, 6, 6, gfx::R_LINE_TO, -6, 6};
+// Lucide "lock", "key-round", "credit-card", "bell", "trash-2" for Data rows.
+constexpr gfx::PathElement kLockPath[] = {
+    gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2,
+    gfx::ROUND_RECT, 5, 11, 14, 10, 2,
+    gfx::NEW_PATH, gfx::STROKE, 2,
+    gfx::MOVE_TO, 8, 11, gfx::V_LINE_TO, 7,
+    gfx::R_ARC_TO, 4, 4, 0, 0, 1, 8, 0, gfx::V_LINE_TO, 11};
+constexpr gfx::PathElement kKeyPath[] = {
+    gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2,
+    gfx::CIRCLE, 8, 15, 4,
+    gfx::NEW_PATH, gfx::STROKE, 2,
+    gfx::MOVE_TO, 11, 12, gfx::LINE_TO, 20, 3,
+    gfx::NEW_PATH, gfx::STROKE, 2,
+    gfx::MOVE_TO, 17, 6, gfx::R_LINE_TO, 3, 3,
+    gfx::NEW_PATH, gfx::STROKE, 2,
+    gfx::MOVE_TO, 14, 9, gfx::R_LINE_TO, 2.5f, 2.5f};
+constexpr gfx::PathElement kCreditCardPath[] = {
+    gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2,
+    gfx::ROUND_RECT, 2, 5, 20, 14, 2,
+    gfx::NEW_PATH, gfx::STROKE, 2,
+    gfx::MOVE_TO, 2, 10, gfx::H_LINE_TO, 22};
+constexpr gfx::PathElement kBellPath[] = {
+    gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2,
+    gfx::MOVE_TO, 6, 8, gfx::R_ARC_TO, 6, 6, 0, 0, 1, 12, 0,
+    gfx::R_CUBIC_TO, 0, 7, 3, 9, 3, 9, gfx::H_LINE_TO, 3,
+    gfx::R_CUBIC_TO, 0, 0, 3, -2, 3, -9,
+    gfx::NEW_PATH, gfx::STROKE, 2,
+    gfx::MOVE_TO, 10.3f, 21, gfx::R_ARC_TO, 1.94f, 1.94f, 0, 0, 0, 3.4f, 0};
+constexpr gfx::PathElement kTrashPath[] = {
+    gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2,
+    gfx::MOVE_TO, 3, 6, gfx::H_LINE_TO, 21,
+    gfx::NEW_PATH, gfx::STROKE, 2,
+    gfx::MOVE_TO, 19, 6, gfx::V_LINE_TO, 20,
+    gfx::R_ARC_TO, 2, 2, 0, 0, 1, -2, 2, gfx::H_LINE_TO, 7,
+    gfx::R_ARC_TO, 2, 2, 0, 0, 1, -2, -2, gfx::V_LINE_TO, 6,
+    gfx::NEW_PATH, gfx::STROKE, 2,
+    gfx::MOVE_TO, 8, 6, gfx::V_LINE_TO, 4,
+    gfx::R_ARC_TO, 2, 2, 0, 0, 1, 2, -2, gfx::H_LINE_TO, 4,
+    gfx::R_ARC_TO, 2, 2, 0, 0, 1, 2, 2, gfx::V_LINE_TO, 6};
 
 #define MYARC_ICON(name, path)                                   \
   constexpr gfx::VectorIconRep name##Rep[] = {{path}};           \
@@ -258,6 +328,15 @@ MYARC_ICON(kChevronsUpDownIcon, kChevronsUpDownPath);
 MYARC_ICON(kPeekRowIcon, kPeekRowPath);
 MYARC_ICON(kPlusIcon, kPlusPath);
 MYARC_ICON(kMinusIcon, kMinusPath);
+MYARC_ICON(kPencilIcon, kPencilPath);
+MYARC_ICON(kInfoIcon, kInfoPath);
+MYARC_ICON(kFolderIcon, kFolderPath);
+MYARC_ICON(kArrowRightIcon, kArrowRightPath);
+MYARC_ICON(kLockIcon, kLockPath);
+MYARC_ICON(kKeyIcon, kKeyPath);
+MYARC_ICON(kCreditCardIcon, kCreditCardPath);
+MYARC_ICON(kBellIcon, kBellPath);
+MYARC_ICON(kTrashIcon, kTrashPath);
 MYARC_ICON(kDefaultCheckIcon, kDefaultCheckPath);
 MYARC_ICON(kSearchIcon, kSearchPath);
 MYARC_ICON(kCommandKeyIcon, kCommandKeyPath);
@@ -281,7 +360,6 @@ constexpr int kBannerHeight = 40;
 constexpr float kBannerRadius = 6;
 constexpr int kBannerPad = 16;
 constexpr int kBannerGap = 9;
-constexpr int kRowHeight = 55;
 constexpr float kCardRadius = 6;
 constexpr int kButtonHeight = controls::kRegular.height;
 constexpr float kListRowRadius = 5;
@@ -346,6 +424,12 @@ constexpr int kGroupRowHeight = 41;
 constexpr int kGroupTallRowHeight = 50;
 constexpr SkColor kTileBlue = SkColorSetRGB(0x0A, 0x84, 0xFF);
 constexpr SkColor kTileGreen = SkColorSetRGB(0x30, 0xC1, 0x59);
+constexpr SkColor kTileYellow = SkColorSetRGB(0xF5, 0xB8, 0x1F);
+constexpr SkColor kTileOrange = SkColorSetRGB(0xF5, 0x82, 0x20);
+constexpr SkColor kTileRed = SkColorSetRGB(0xE8, 0x45, 0x45);
+constexpr SkColor kFolderBlue = SkColorSetRGB(0x5A, 0xB4, 0xF8);
+constexpr int kProfileCardRowHeight = 42;
+constexpr int kDataLinkRowHeight = 38;
 // Advanced page: grouped macOS-style inset cards with generous breathing room.
 constexpr int kAdvancedMargin = 68;
 constexpr int kAdvancedTop = 114;
@@ -1520,24 +1604,166 @@ class ProfileListRow : public views::Button {
 BEGIN_METADATA(ProfileListRow)
 END_METADATA
 
-// Profiles: Arc's tab. The list of Profiles with their icons and how many
-// Spaces use each, with + to create one and - to delete the selected one.
-// On the right, the selected Profile's name, icon, "Archive tabs after" and
-// the Spaces that use it.
+// A rounded card that draws 1 DIP horizontal hairlines between equal rows.
+class DividedPanel : public Panel {
+  METADATA_HEADER(DividedPanel, Panel)
+
+ public:
+  explicit DividedPanel(int rows, int row_height)
+      : Panel(kCardFill,
+              kCardStroke,
+              kCardRadius,
+              kCardGlassFill,
+              kCardGlassStroke),
+        rows_(rows),
+        row_height_(row_height) {}
+
+  void OnPaintBackground(gfx::Canvas* canvas) override {
+    Panel::OnPaintBackground(canvas);
+    for (int i = 1; i < rows_; ++i) {
+      canvas->FillRect(
+          gfx::Rect(kBannerPad, i * row_height_, width() - 2 * kBannerPad, 1),
+          kCardStroke);
+    }
+  }
+
+ private:
+  const int rows_;
+  const int row_height_;
+};
+
+BEGIN_METADATA(DividedPanel)
+END_METADATA
+
+// One row in "Your Data and Settings": colored icon tile, label, and right
+// arrow that opens a Chromium settings subpage in the selected Profile.
+class DataLinkRow : public views::Button {
+  METADATA_HEADER(DataLinkRow, views::Button)
+
+ public:
+  DataLinkRow(const gfx::VectorIcon& icon,
+              SkColor tile,
+              std::u16string label,
+              PressedCallback callback)
+      : views::Button(std::move(callback)), tile_(tile) {
+    icon_ = gfx::CreateVectorIcon(icon, kTileIcon, SK_ColorWHITE);
+    arrow_ = gfx::CreateVectorIcon(kArrowRightIcon, 14, kAccent);
+    label_ = AddLabel(this, label, 13, gfx::Font::Weight::NORMAL, kButtonText);
+    label_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    SetAccessibleName(label);
+  }
+
+  void Layout(PassKey) override {
+    const int x = kGroupPad + kTileSize + kGroupGap;
+    const int text_w = std::max(0, width() - x - kGroupPad - 18);
+    const int h = label_->GetPreferredSize().height();
+    label_->SetBounds(x, (height() - h) / 2, text_w, h);
+  }
+
+  void OnPaintBackground(gfx::Canvas* canvas) override {
+    if (GetState() == STATE_HOVERED || GetState() == STATE_PRESSED) {
+      canvas->FillRect(
+          GetLocalBounds(),
+          SkColorSetA(SK_ColorWHITE,
+                      GetState() == STATE_PRESSED ? 0x14 : 0x0A));
+    }
+  }
+
+  void PaintButtonContents(gfx::Canvas* canvas) override {
+    const gfx::Rect tile(kGroupPad, (height() - kTileSize) / 2, kTileSize,
+                         kTileSize);
+    PaintPanel(canvas, tile, kTileRadius, tile_, std::nullopt);
+    canvas->DrawImageInt(icon_, tile.x() + (kTileSize - icon_.width()) / 2,
+                         tile.y() + (kTileSize - icon_.height()) / 2);
+    canvas->DrawImageInt(arrow_, width() - kGroupPad - arrow_.width(),
+                         (height() - arrow_.height()) / 2);
+  }
+
+ private:
+  const SkColor tile_;
+  gfx::ImageSkia icon_;
+  gfx::ImageSkia arrow_;
+  raw_ptr<views::Label> label_ = nullptr;
+};
+
+BEGIN_METADATA(DataLinkRow)
+END_METADATA
+
+class DataLinkGroup : public Panel {
+  METADATA_HEADER(DataLinkGroup, Panel)
+
+ public:
+  DataLinkGroup()
+      : Panel(kCardFill,
+              kCardStroke,
+              kCardRadius,
+              kCardGlassFill,
+              kCardGlassStroke) {}
+
+  DataLinkRow* AddRow(std::unique_ptr<DataLinkRow> row) {
+    rows_.push_back(AddChildView(std::move(row)));
+    return rows_.back();
+  }
+
+  int GroupHeight() const {
+    return static_cast<int>(rows_.size()) * kDataLinkRowHeight;
+  }
+
+  void Layout(PassKey) override {
+    int y = 0;
+    for (DataLinkRow* row : rows_) {
+      row->SetBounds(0, y, width(), kDataLinkRowHeight);
+      y += kDataLinkRowHeight;
+    }
+  }
+
+  void OnPaintBackground(gfx::Canvas* canvas) override {
+    Panel::OnPaintBackground(canvas);
+    for (size_t i = 0; i + 1 < rows_.size(); ++i) {
+      canvas->FillRect(gfx::Rect(kGroupPad, rows_[i]->bounds().bottom(),
+                                 width() - 2 * kGroupPad, 1),
+                       kCardStroke);
+    }
+  }
+
+ private:
+  std::vector<raw_ptr<DataLinkRow>> rows_;
+};
+
+BEGIN_METADATA(DataLinkGroup)
+END_METADATA
+
+// Profiles: Arc's tab. Left panel lists Profiles with Space counts and a
+// footer (+, -, edit). Right column shows per-Profile Search controls,
+// Archive/Download settings, and "Your Data and Settings" deep links.
 class ProfilesPage : public views::View,
                      public ui::SimpleMenuModel::Delegate,
                      public views::TextfieldController {
   METADATA_HEADER(ProfilesPage, views::View)
 
  public:
-  explicit ProfilesPage(SettingsWindow::Profiles profiles)
-      : profiles_(std::move(profiles)) {
-    intro_ = AddLabel(this,
-                      u"Profiles keep history, logins, cookies and extensions "
-                      u"apart. Several Spaces can share one Profile.",
-                      13, gfx::Font::Weight::NORMAL, kCardText);
-    intro_->SetMultiLine(true);
-    intro_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+  ProfilesPage(Profile* owner_profile, SettingsWindow::Profiles profiles)
+      : owner_profile_(owner_profile), profiles_(std::move(profiles)) {
+    const std::u16string body =
+        u"Profiles keep your data separate across Spaces, including history, "
+        u"logins, cookies, and extensions. You can use any Profile across one "
+        u"or more Spaces. ";
+    const std::u16string learn = u"Learn more.";
+    intro_ = AddChildView(std::make_unique<views::StyledLabel>());
+    intro_->SetText(body + learn);
+    intro_->SetAutoColorReadabilityEnabled(false);
+    intro_->SetSubpixelRenderingEnabled(false);
+    views::StyledLabel::RangeStyleInfo body_style;
+    body_style.custom_font = Font(13, gfx::Font::Weight::NORMAL);
+    body_style.override_color = kCardText;
+    intro_->AddStyleRange(gfx::Range(0, body.size()), body_style);
+    views::StyledLabel::RangeStyleInfo link_style =
+        views::StyledLabel::RangeStyleInfo::CreateForLink(base::BindRepeating(
+            &ProfilesPage::OpenLearnMore, base::Unretained(this)));
+    link_style.custom_font = Font(13, gfx::Font::Weight::NORMAL);
+    link_style.override_color = kAccent;
+    intro_->AddStyleRange(gfx::Range(body.size(), body.size() + learn.size()),
+                          link_style);
 
     list_panel_ = AddChildView(std::make_unique<Panel>(
         kCardFill, kCardStroke, kCardRadius, kCardGlassFill, kCardGlassStroke));
@@ -1549,6 +1775,51 @@ class ProfilesPage : public views::View,
         views::BoxLayout::Orientation::kVertical, gfx::Insets(), 2));
     rows_->GetViewAccessibility().SetRole(ax::mojom::Role::kListBox);
     rows_->GetViewAccessibility().SetName(u"Your Profiles");
+
+    // Inline editor drawer inside list_panel_ (toggled by edit button or +).
+    edit_drawer_ = list_panel_->AddChildView(std::make_unique<views::View>());
+    name_title_ =
+        AddLabel(edit_drawer_, u"Name", 11, gfx::Font::Weight::MEDIUM, kTabText);
+    name_title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    name_ = edit_drawer_->AddChildView(std::make_unique<views::Textfield>());
+    name_->set_controller(this);
+    name_->SetBackgroundColor(
+        UseGlass() ? SkColorSetA(SK_ColorBLACK, 0x38) : kWindowFill);
+    name_->SetColor(kButtonText);
+    name_->SetFontList(Font(13, gfx::Font::Weight::NORMAL));
+    name_->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 6)));
+    name_->GetViewAccessibility().SetName(u"Profile name");
+    icon_ = edit_drawer_->AddChildView(std::make_unique<PillButton>(
+        base::BindRepeating(&ProfilesPage::OpenIconMenu,
+                            base::Unretained(this)),
+        u"Icon…", controls::Kind::kSecondary));
+    icon_->GetViewAccessibility().SetRole(ax::mojom::Role::kPopUpButton);
+    icon_->GetViewAccessibility().SetHasPopup(ax::mojom::HasPopup::kMenu);
+    icon_image_ =
+        icon_->AddChildViewAt(std::make_unique<views::ImageView>(), 0);
+    icon_image_->SetImageSize(gfx::Size(kListIconSize, kListIconSize));
+    edit_done_ = edit_drawer_->AddChildView(std::make_unique<PillButton>(
+        base::BindRepeating(&ProfilesPage::FinishEdit, base::Unretained(this)),
+        u"Done", controls::Kind::kPrimary));
+    spaces_ = AddLabel(edit_drawer_, u"", 11, gfx::Font::Weight::NORMAL,
+                       kTabText);
+    spaces_->SetMultiLine(true);
+    spaces_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+
+    // Status / delete confirmation area inside list_panel_ above the footer.
+    status_ = AddLabel(list_panel_, u"", 11, gfx::Font::Weight::NORMAL,
+                       kCardText);
+    status_->SetMultiLine(true);
+    status_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    status_->GetViewAccessibility().SetRole(ax::mojom::Role::kStatus);
+    cancel_ = list_panel_->AddChildView(std::make_unique<PillButton>(
+        base::BindRepeating(&ProfilesPage::CancelRemove,
+                            base::Unretained(this)),
+        u"Cancel", controls::Kind::kSecondary));
+    confirm_ = list_panel_->AddChildView(std::make_unique<PillButton>(
+        base::BindRepeating(&ProfilesPage::Remove, base::Unretained(this)),
+        u"Delete", controls::Kind::kDanger));
+
     add_ = list_panel_->AddChildView(std::make_unique<PillButton>(
         base::BindRepeating(&ProfilesPage::Create, base::Unretained(this)), u"",
         controls::Kind::kQuiet, &kPlusIcon));
@@ -1559,63 +1830,112 @@ class ProfilesPage : public views::View,
         u"", controls::Kind::kQuiet, &kMinusIcon));
     remove_->SetAccessibleName(u"Delete Profile");
     remove_->SetTooltipText(u"Delete Profile");
+    edit_ = list_panel_->AddChildView(std::make_unique<PillButton>(
+        base::BindRepeating(&ProfilesPage::ToggleEdit, base::Unretained(this)),
+        u"", controls::Kind::kQuiet, &kPencilIcon));
+    edit_->SetAccessibleName(u"Rename Profile");
+    edit_->SetTooltipText(u"Rename Profile or change icon");
 
-    detail_ = AddChildView(std::make_unique<Panel>(
-        kCardFill, kCardStroke, kCardRadius, kCardGlassFill, kCardGlassStroke));
-    name_title_ =
-        AddLabel(detail_, u"Name", 13, gfx::Font::Weight::NORMAL, kCardText);
-    name_ = detail_->AddChildView(std::make_unique<views::Textfield>());
-    name_->set_controller(this);
-    name_->SetBackgroundColor(
-        UseGlass() ? SkColorSetA(SK_ColorBLACK, 0x38) : kWindowFill);
-    name_->SetColor(kButtonText);
-    name_->SetFontList(Font(13, gfx::Font::Weight::NORMAL));
-    name_->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 6)));
-    name_->GetViewAccessibility().SetName(u"Profile name");
-    icon_title_ =
-        AddLabel(detail_, u"Icon", 13, gfx::Font::Weight::NORMAL, kCardText);
-    icon_ = detail_->AddChildView(std::make_unique<PillButton>(
-        base::BindRepeating(&ProfilesPage::OpenIconMenu,
+    // Right card 1: Search.
+    search_card_ = AddChildView(
+        std::make_unique<DividedPanel>(3, kProfileCardRowHeight));
+    search_engine_title_ = AddLabel(search_card_, u"Search engine", 13,
+                                    gfx::Font::Weight::NORMAL, kButtonText);
+    search_engine_title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    search_engine_ = search_card_->AddChildView(std::make_unique<PillButton>(
+        base::BindRepeating(&ProfilesPage::OpenSearchEngineMenu,
                             base::Unretained(this)),
-        u"Change…", controls::Kind::kSecondary));
-    icon_->GetViewAccessibility().SetRole(ax::mojom::Role::kPopUpButton);
-    icon_->GetViewAccessibility().SetHasPopup(ax::mojom::HasPopup::kMenu);
-    icon_image_ =
-        icon_->AddChildViewAt(std::make_unique<views::ImageView>(), 0);
-    icon_image_->SetImageSize(gfx::Size(kListIconSize, kListIconSize));
-    archive_title_ = AddLabel(detail_, u"Archive tabs after", 13,
-                              gfx::Font::Weight::NORMAL, kCardText);
-    archive_title_->SetTooltipText(
+        u"Loading…", controls::Kind::kSecondary));
+    search_engine_->AddChildView(std::make_unique<views::ImageView>(
+        ui::ImageModel::FromVectorIcon(kChevronsUpDownIcon,
+                                       search_engine_->color(), 12)));
+    search_engine_->GetViewAccessibility().SetRole(
+        ax::mojom::Role::kPopUpButton);
+    search_engine_->GetViewAccessibility().SetHasPopup(
+        ax::mojom::HasPopup::kMenu);
+
+    manage_search_title_ = AddLabel(search_card_, u"Manage search", 13,
+                                    gfx::Font::Weight::NORMAL, kButtonText);
+    manage_search_title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    manage_search_ = search_card_->AddChildView(std::make_unique<PillButton>(
+        base::BindRepeating(&ProfilesPage::OpenLink, base::Unretained(this),
+                            ProfileSettingsLink::kSearchEngines),
+        u"Search Settings…", controls::Kind::kSecondary));
+
+    suggestions_title_ =
+        AddLabel(search_card_, u"Include search engine suggestions", 13,
+                 gfx::Font::Weight::NORMAL, kButtonText);
+    suggestions_title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    suggestions_switch_ = search_card_->AddChildView(std::make_unique<Switch>(
+        base::BindRepeating(&ProfilesPage::ToggleSuggestions,
+                            base::Unretained(this)),
+        u"Include search engine suggestions", /*dark=*/true));
+
+    // Right card 2: Archive tabs after + Download location.
+    archive_card_ = AddChildView(
+        std::make_unique<DividedPanel>(2, kProfileCardRowHeight));
+    archive_title_ = AddLabel(archive_card_, u"Archive tabs after", 13,
+                              gfx::Font::Weight::NORMAL, kButtonText);
+    archive_title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    archive_info_ = archive_card_->AddChildView(
+        std::make_unique<views::ImageView>(
+            ui::ImageModel::FromVectorIcon(kInfoIcon, kTabText, 13)));
+    archive_info_->SetTooltipText(
         u"Unpinned tabs you haven’t viewed for this long move to "
         u"Archived Tabs.");
-    archive_ = detail_->AddChildView(std::make_unique<PillButton>(
+    archive_ = archive_card_->AddChildView(std::make_unique<PillButton>(
         base::BindRepeating(&ProfilesPage::OpenArchiveMenu,
                             base::Unretained(this)),
-        u"", controls::Kind::kSecondary));
+        u"Loading…", controls::Kind::kSecondary));
     archive_->AddChildView(std::make_unique<views::ImageView>(
         ui::ImageModel::FromVectorIcon(kChevronsUpDownIcon, archive_->color(),
                                        12)));
     archive_->GetViewAccessibility().SetRole(ax::mojom::Role::kPopUpButton);
     archive_->GetViewAccessibility().SetHasPopup(ax::mojom::HasPopup::kMenu);
-    spaces_title_ =
-        AddLabel(this, u"Used by", 12, gfx::Font::Weight::MEDIUM, kTabText);
-    spaces_title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-    spaces_ = AddLabel(this, u"", 13, gfx::Font::Weight::NORMAL, kCardText);
-    spaces_->SetMultiLine(true);
-    spaces_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
 
-    // Delete's confirmation, and any reason an action was refused.
-    status_ = AddLabel(this, u"", 12, gfx::Font::Weight::NORMAL, kCardText);
-    status_->SetMultiLine(true);
-    status_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-    status_->GetViewAccessibility().SetRole(ax::mojom::Role::kStatus);
-    cancel_ = AddChildView(std::make_unique<PillButton>(
-        base::BindRepeating(&ProfilesPage::CancelRemove,
+    download_title_ = AddLabel(archive_card_, u"Download location", 13,
+                               gfx::Font::Weight::NORMAL, kButtonText);
+    download_title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    download_ = archive_card_->AddChildView(std::make_unique<PillButton>(
+        base::BindRepeating(&ProfilesPage::OpenDownloadMenu,
                             base::Unretained(this)),
-        u"Cancel", controls::Kind::kSecondary));
-    confirm_ = AddChildView(std::make_unique<PillButton>(
-        base::BindRepeating(&ProfilesPage::Remove, base::Unretained(this)),
-        u"Delete Profile", controls::Kind::kDanger));
+        u"Downloads", controls::Kind::kSecondary));
+    download_->AddChildViewAt(
+        std::make_unique<views::ImageView>(
+            ui::ImageModel::FromVectorIcon(kFolderIcon, kFolderBlue, 14)),
+        0);
+    download_->AddChildView(std::make_unique<views::ImageView>(
+        ui::ImageModel::FromVectorIcon(kChevronsUpDownIcon, download_->color(),
+                                       12)));
+    download_->GetViewAccessibility().SetRole(ax::mojom::Role::kPopUpButton);
+    download_->GetViewAccessibility().SetHasPopup(ax::mojom::HasPopup::kMenu);
+
+    // Right section 3: Your Data and Settings.
+    data_title_ = AddLabel(this, u"Your Data and Settings", 12,
+                           gfx::Font::Weight::MEDIUM, kTabText);
+    data_title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    data_group_ = AddChildView(std::make_unique<DataLinkGroup>());
+    data_group_->AddRow(std::make_unique<DataLinkRow>(
+        kLockIcon, kTileBlue, u"Privacy and Security",
+        base::BindRepeating(&ProfilesPage::OpenLink, base::Unretained(this),
+                            ProfileSettingsLink::kPrivacy)));
+    data_group_->AddRow(std::make_unique<DataLinkRow>(
+        kKeyIcon, kTileGreen, u"Passwords",
+        base::BindRepeating(&ProfilesPage::OpenLink, base::Unretained(this),
+                            ProfileSettingsLink::kPasswords)));
+    data_group_->AddRow(std::make_unique<DataLinkRow>(
+        kCreditCardIcon, kTileYellow, u"Credit Cards",
+        base::BindRepeating(&ProfilesPage::OpenLink, base::Unretained(this),
+                            ProfileSettingsLink::kCreditCards)));
+    data_group_->AddRow(std::make_unique<DataLinkRow>(
+        kBellIcon, kTileOrange, u"Notifications",
+        base::BindRepeating(&ProfilesPage::OpenLink, base::Unretained(this),
+                            ProfileSettingsLink::kNotifications)));
+    data_group_->AddRow(std::make_unique<DataLinkRow>(
+        kTrashIcon, kTileRed, u"Clear Browsing Data",
+        base::BindRepeating(&ProfilesPage::OpenLink, base::Unretained(this),
+                            ProfileSettingsLink::kClearBrowsingData)));
+
     Refresh();
 #if BUILDFLAG(MYARC_TEST_HOOKS)
     ScheduleTestSteps();
@@ -1647,13 +1967,18 @@ class ProfilesPage : public views::View,
               weak_factory_.GetWeakPtr(), row.id),
           row, row.id == selected_));
     }
+
     const SettingsWindow::ProfileRow* row = Selected();
-    detail_->SetVisible(row);
-    spaces_title_->SetVisible(row);
-    spaces_->SetVisible(row);
-    remove_->SetEnabled(row && rows_data_.size() > 1);
+    const bool has_row = row != nullptr;
+    search_card_->SetVisible(has_row);
+    archive_card_->SetVisible(has_row);
+    data_title_->SetVisible(has_row);
+    data_group_->SetVisible(has_row);
+    remove_->SetEnabled(has_row && rows_data_.size() > 1);
+    edit_->SetEnabled(has_row);
+    edit_drawer_->SetVisible(has_row && editing_);
+
     if (row) {
-      // A name being typed stays, unless another Profile was selected.
       if (!name_->HasFocus() || named_ != row->id) {
         name_->SetText(row->name);
         named_ = row->id;
@@ -1665,98 +1990,265 @@ class ProfilesPage : public views::View,
         used += (used.empty() ? u"" : u", ") + space;
       }
       spaces_->SetText(!row->in_use || used.empty()
-                           ? u"No Spaces use this Profile yet."
-                           : used);
+                           ? u"Not used by any Space yet."
+                           : u"Used by: " + used);
+
+      if (!FindLoadedProfileById(row->id) && loading_id_ != row->id) {
+        loading_id_ = row->id;
+        EnsureProfileLoadedById(
+            row->id, base::BindOnce(&ProfilesPage::OnProfileLoaded,
+                                    weak_factory_.GetWeakPtr(), row->id));
+      }
+
+      // Search card.
+      search_state_ = GetProfileSearchState(
+          row->id, base::BindOnce(&ProfilesPage::OnSearchEnginesLoaded,
+                                  weak_factory_.GetWeakPtr(), row->id));
+      std::u16string engine_text = u"Loading…";
+      if (search_state_.profile_loaded && search_state_.service_loaded) {
+        engine_text = u"Unavailable";
+        for (const SearchEngineOption& opt : search_state_.engines) {
+          if (opt.is_default) {
+            engine_text = opt.name;
+            break;
+          }
+        }
+      }
+      search_engine_->SetText(engine_text);
+      search_engine_->SetAccessibleName(u"Search engine: " + engine_text);
+      search_engine_->SetEnabled(search_state_.profile_loaded &&
+                                 search_state_.service_loaded &&
+                                 search_state_.editable &&
+                                 !search_state_.engines.empty());
+      suggestions_switch_->SetOn(search_state_.suggestions);
+      suggestions_switch_->SetEnabled(search_state_.profile_loaded);
+      manage_search_->SetEnabled(true);
+
+      // Archive timer.
       secs_ = profiles_.get_archive.Run(row->id);
+      std::u16string archive_text =
+          loading_id_ == row->id ? u"Loading…" : u"Unavailable";
+      for (const ArchiveChoice& choice : kArchiveChoices) {
+        if (choice.secs == secs_) {
+          archive_text = choice.label;
+        }
+      }
+      archive_->SetText(archive_text);
+      archive_->SetAccessibleName(u"Archive tabs after: " + archive_text);
+      archive_->SetEnabled(secs_ != 0);
+
+      // Download location.
+      download_state_ = GetProfileDownloadState(row->id);
+      std::u16string download_text = u"Loading…";
+      std::u16string download_tip;
+      if (download_state_.profile_loaded) {
+        if (download_state_.prompt_for_download) {
+          download_text = u"Ask where to save";
+          download_tip = u"Ask where to save each file before downloading";
+        } else {
+          const base::FilePath& dir = download_state_.path.empty()
+                                          ? download_state_.default_path
+                                          : download_state_.path;
+          download_text = dir.BaseName().LossyDisplayName();
+          if (download_text.empty()) {
+            download_text = u"Downloads";
+          }
+          download_tip = dir.LossyDisplayName();
+        }
+      }
+      download_->SetText(download_text);
+      download_->SetAccessibleName(u"Download location: " + download_text);
+      download_->SetTooltipText(download_tip);
+      download_->SetEnabled(download_state_.profile_loaded &&
+                            !download_state_.managed);
     } else {
       secs_ = 0;
+      search_state_ = {};
+      download_state_ = {};
     }
-    std::u16string text = u"Unavailable";
-    for (const ArchiveChoice& choice : kArchiveChoices) {
-      if (choice.secs == secs_) {
-        text = choice.label;
-      }
-    }
-    archive_->SetText(text);
-    archive_->SetAccessibleName(u"Archive tabs after: " + text);
-    archive_->SetEnabled(secs_ != 0);
-    archive_->SetTooltipText(
-        secs_ ? std::u16string()
-              : u"Open a window of this Profile to change its timer.");
+
     if (!confirming_) {
       cancel_->SetVisible(false);
       confirm_->SetVisible(false);
     }
+    status_->SetVisible(!status_->GetText().empty());
     InvalidateLayout();
     SchedulePaint();
   }
 
   void Layout(PassKey) override {
     const int content = width() - 2 * kSideMargin;
-    intro_->SetMaximumWidth(content);
-    intro_->SetBounds(kSideMargin, kContentTop, content,
-                      intro_->GetHeightForWidth(content));
-    const int top = intro_->bounds().bottom() + 16;
-    const int bottom = height() - kSideMargin;
+    intro_->SizeToFit(content);
+    intro_->SetPosition(gfx::Point(kSideMargin, kContentTop));
+
+    const int top = intro_->bounds().bottom() + 14;
+    const int bottom = height() - 24;
     list_panel_->SetBounds(kSideMargin, top, kListWidth, bottom - top);
     list_title_->SetBounds(kListRowPad, 8, kListWidth - 2 * kListRowPad, 20);
-    const int footer = kButtonHeight + 12;
-    rows_->SetBounds(6, 34, kListWidth - 12,
-                     list_panel_->height() - 34 - footer);
-    add_->SetBounds(8, list_panel_->height() - footer + 6, kButtonHeight + 6,
-                    kButtonHeight);
-    remove_->SetBounds(add_->bounds().right() + 4, add_->y(), kButtonHeight + 6,
-                       kButtonHeight);
 
+    const int footer = kButtonHeight + 12;
+    const int footer_y = list_panel_->height() - footer;
+    add_->SetBounds(8, footer_y + 6, kButtonHeight + 4, kButtonHeight);
+    remove_->SetBounds(add_->bounds().right() + 4, add_->y(), kButtonHeight + 4,
+                       kButtonHeight);
+    edit_->SetBounds(remove_->bounds().right() + 4, add_->y(),
+                     kButtonHeight + 4, kButtonHeight);
+
+    int rows_bottom = footer_y - 6;
+    if (confirming_ || !status_->GetText().empty()) {
+      const int inner_w = kListWidth - 2 * kListRowPad;
+      int box_h = 0;
+      if (confirming_) {
+        box_h += kButtonHeight + 8;
+      }
+      status_->SetMaximumWidth(inner_w);
+      const int sh = status_->GetHeightForWidth(inner_w);
+      box_h += sh + 6;
+      const int box_top = rows_bottom - box_h;
+      status_->SetBounds(kListRowPad, box_top, inner_w, sh);
+      if (confirming_) {
+        const int cy = status_->bounds().bottom() + 6;
+        const int cw = confirm_->GetPreferredSize().width();
+        const int xw = cancel_->GetPreferredSize().width();
+        confirm_->SetBounds(kListWidth - kListRowPad - cw, cy, cw,
+                            kButtonHeight);
+        cancel_->SetBounds(confirm_->x() - 6 - xw, cy, xw, kButtonHeight);
+      }
+      rows_bottom = box_top - 6;
+    }
+
+    if (editing_) {
+      const int inner_w = kListWidth - 2 * kListRowPad;
+      spaces_->SetMaximumWidth(inner_w);
+      const int spaces_h = spaces_->GetHeightForWidth(inner_w);
+      const int drawer_h = 16 + 4 + (kButtonHeight + 4) + 8 + kButtonHeight +
+                           8 + spaces_h + 6;
+      const int drawer_y = rows_bottom - drawer_h;
+      edit_drawer_->SetBounds(0, drawer_y, kListWidth, drawer_h);
+      name_title_->SetBounds(kListRowPad, 0, inner_w, 16);
+      name_->SetBounds(kListRowPad, 20, inner_w, kButtonHeight + 4);
+      const int btn_y = name_->bounds().bottom() + 8;
+      const int done_w = edit_done_->GetPreferredSize().width();
+      edit_done_->SetBounds(kListWidth - kListRowPad - done_w, btn_y, done_w,
+                            kButtonHeight);
+      const int icon_w =
+          std::min(icon_->GetPreferredSize().width(),
+                   edit_done_->x() - kListRowPad - 6);
+      icon_->SetBounds(kListRowPad, btn_y, icon_w, kButtonHeight);
+      spaces_->SetBounds(kListRowPad, icon_->bounds().bottom() + 8, inner_w,
+                         spaces_h);
+      rows_bottom = drawer_y - 6;
+    }
+
+    rows_->SetBounds(6, 34, kListWidth - 12, std::max(0, rows_bottom - 34));
+
+    // Right column: three Arc-style cards.
     const int x = list_panel_->bounds().right() + 14;
     const int w = width() - kSideMargin - x;
-    detail_->SetBounds(x, top, w, 3 * kRowHeight);
-    const int label_w = 140;
-    const int field_x = kBannerPad + label_w;
-    const int field_w = w - field_x - kBannerPad;
-    const auto row_y = [](int i, int h) {
-      return i * kRowHeight + (kRowHeight - h) / 2;
+    const auto row_y = [](int row, int h) {
+      return row * kProfileCardRowHeight + (kProfileCardRowHeight - h) / 2;
     };
-    name_title_->SetBounds(kBannerPad, row_y(0, 20), label_w, 20);
-    name_title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-    name_->SetBounds(field_x, row_y(0, kButtonHeight + 4), field_w,
-                     kButtonHeight + 4);
-    icon_title_->SetBounds(kBannerPad, row_y(1, 20), label_w, 20);
-    icon_title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-    const int icon_w = icon_->GetPreferredSize().width();
-    icon_->SetBounds(w - kBannerPad - icon_w, row_y(1, kButtonHeight), icon_w,
-                     kButtonHeight);
-    archive_title_->SetBounds(kBannerPad, row_y(2, 20), label_w, 20);
-    archive_title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-    const int archive_w = archive_->GetPreferredSize().width();
-    archive_->SetBounds(w - kBannerPad - archive_w, row_y(2, kButtonHeight),
-                        archive_w, kButtonHeight);
 
-    int y = detail_->bounds().bottom() + 16;
-    spaces_title_->SetBounds(x + 2, y, w, 18);
-    y += 20;
-    spaces_->SetMaximumWidth(w);
-    spaces_->SetBounds(x + 2, y, w, spaces_->GetHeightForWidth(w));
-    y = spaces_->bounds().bottom() + 18;
-    status_->SetMaximumWidth(w);
-    status_->SetBounds(x + 2, y, w, status_->GetHeightForWidth(w));
-    y = status_->bounds().bottom() + 8;
-    const int confirm_w = confirm_->GetPreferredSize().width();
-    const int cancel_w = cancel_->GetPreferredSize().width();
-    confirm_->SetBounds(x + w - confirm_w, y, confirm_w, kButtonHeight);
-    cancel_->SetBounds(confirm_->x() - 8 - cancel_w, y, cancel_w,
-                       kButtonHeight);
+    int y = top;
+    search_card_->SetBounds(x, y, w, 3 * kProfileCardRowHeight);
+    const int se_w = std::min(190, search_engine_->GetPreferredSize().width());
+    search_engine_->SetBounds(w - kBannerPad - se_w, row_y(0, kButtonHeight),
+                              se_w, kButtonHeight);
+    search_engine_title_->SetBounds(kBannerPad, row_y(0, 20),
+                                    search_engine_->x() - kBannerPad - 8, 20);
+
+    const int ms_w = manage_search_->GetPreferredSize().width();
+    manage_search_->SetBounds(w - kBannerPad - ms_w, row_y(1, kButtonHeight),
+                              ms_w, kButtonHeight);
+    manage_search_title_->SetBounds(kBannerPad, row_y(1, 20),
+                                    manage_search_->x() - kBannerPad - 8, 20);
+
+    const gfx::Size sw_sz = suggestions_switch_->GetPreferredSize();
+    suggestions_switch_->SetBounds(w - kBannerPad - sw_sz.width(),
+                                   row_y(2, sw_sz.height()), sw_sz.width(),
+                                   sw_sz.height());
+    suggestions_title_->SetBounds(kBannerPad, row_y(2, 20),
+                                  suggestions_switch_->x() - kBannerPad - 8,
+                                  20);
+
+    y = search_card_->bounds().bottom() + 10;
+    archive_card_->SetBounds(x, y, w, 2 * kProfileCardRowHeight);
+    const int ar_w = std::min(196, archive_->GetPreferredSize().width());
+    archive_->SetBounds(w - kBannerPad - ar_w, row_y(0, kButtonHeight), ar_w,
+                        kButtonHeight);
+    const int at_w = archive_title_->GetPreferredSize().width();
+    archive_title_->SetBounds(kBannerPad, row_y(0, 20), at_w, 20);
+    archive_info_->SetBounds(archive_title_->bounds().right() + 5,
+                             row_y(0, 13), 13, 13);
+
+    const int dl_w = std::min(190, download_->GetPreferredSize().width());
+    download_->SetBounds(w - kBannerPad - dl_w, row_y(1, kButtonHeight), dl_w,
+                         kButtonHeight);
+    download_title_->SetBounds(kBannerPad, row_y(1, 20),
+                               download_->x() - kBannerPad - 8, 20);
+
+    y = archive_card_->bounds().bottom() + 12;
+    data_title_->SetBounds(x + 2, y, w, 16);
+    y += 22;
+    data_group_->SetBounds(x, y, w, data_group_->GroupHeight());
   }
 
   // ui::SimpleMenuModel::Delegate:
   bool IsCommandIdChecked(int command_id) const override {
-    return command_id >= kArchiveCommand &&
-           kArchiveChoices[command_id - kArchiveCommand].secs == secs_;
+    if (command_id >= kDownloadChooseCommand) {
+      if (command_id == kDownloadPromptCommand) {
+        return download_state_.prompt_for_download;
+      }
+      if (command_id == kDownloadDefaultCommand) {
+        return !download_state_.prompt_for_download &&
+               download_state_.path == download_state_.default_path;
+      }
+      return false;
+    }
+    if (command_id >= kSearchEngineCommand) {
+      const size_t idx =
+          static_cast<size_t>(command_id - kSearchEngineCommand);
+      return idx < search_state_.engines.size() &&
+             search_state_.engines[idx].is_default;
+    }
+    if (command_id >= kArchiveCommand) {
+      return kArchiveChoices[command_id - kArchiveCommand].secs == secs_;
+    }
+    return false;
   }
 
   void ExecuteCommand(int command_id, int event_flags) override {
     const SettingsWindow::ProfileRow* row = Selected();
     if (!row) {
+      return;
+    }
+    if (command_id == kDownloadChooseCommand) {
+      gfx::NativeWindow parent =
+          GetWidget() ? GetWidget()->GetNativeWindow() : gfx::NativeWindow();
+      PickProfileDownloadFolder(
+          row->id, parent,
+          base::BindOnce(&ProfilesPage::Refresh, weak_factory_.GetWeakPtr()));
+      return;
+    }
+    if (command_id == kDownloadDefaultCommand) {
+      SetProfileDownloadPath(row->id, download_state_.default_path,
+                             /*prompt_for_download=*/false);
+      Refresh();
+      return;
+    }
+    if (command_id == kDownloadPromptCommand) {
+      SetProfileDownloadPath(row->id, base::FilePath(),
+                             /*prompt_for_download=*/true);
+      Refresh();
+      return;
+    }
+    if (command_id >= kSearchEngineCommand) {
+      const size_t idx =
+          static_cast<size_t>(command_id - kSearchEngineCommand);
+      if (idx < search_state_.engines.size()) {
+        SetProfileDefaultSearchEngine(row->id, search_state_.engines[idx].id);
+        Refresh();
+      }
       return;
     }
     if (command_id >= kArchiveCommand) {
@@ -1775,13 +2267,15 @@ class ProfilesPage : public views::View,
       return false;
     }
     if (key_event.key_code() == ui::VKEY_RETURN) {
-      CommitName();
+      FinishEdit();
       return true;
     }
     if (key_event.key_code() == ui::VKEY_ESCAPE) {
       if (const SettingsWindow::ProfileRow* row = Selected()) {
         name_->SetText(row->name);
       }
+      editing_ = false;
+      Refresh();
       return true;
     }
     return false;
@@ -1789,6 +2283,10 @@ class ProfilesPage : public views::View,
 
  private:
   static constexpr int kArchiveCommand = 1000;
+  static constexpr int kSearchEngineCommand = 2000;
+  static constexpr int kDownloadChooseCommand = 3000;
+  static constexpr int kDownloadDefaultCommand = 3001;
+  static constexpr int kDownloadPromptCommand = 3002;
 
   const SettingsWindow::ProfileRow* Selected() const {
     for (const auto& row : rows_data_) {
@@ -1804,8 +2302,24 @@ class ProfilesPage : public views::View,
     CommitName();
     selected_ = std::move(id);
     confirming_ = false;
+    editing_ = false;
     status_->SetText(u"");
     Refresh();
+  }
+
+  void OnProfileLoaded(std::string id, bool loaded) {
+    if (loading_id_ == id) {
+      loading_id_.clear();
+    }
+    if (id == selected_) {
+      Refresh();
+    }
+  }
+
+  void OnSearchEnginesLoaded(std::string id) {
+    if (id == selected_) {
+      Refresh();
+    }
   }
 
   // Shows `error`, or refreshes the page once an action is done.
@@ -1813,6 +2327,28 @@ class ProfilesPage : public views::View,
     confirming_ = false;
     status_->SetText(error);
     status_->SetEnabledColor(error.empty() ? kCardText : kErrorText);
+    Refresh();
+  }
+
+  void ToggleEdit() {
+    if (!Selected()) {
+      return;
+    }
+    if (editing_) {
+      FinishEdit();
+      return;
+    }
+    confirming_ = false;
+    status_->SetText(u"");
+    editing_ = true;
+    Refresh();
+    name_->RequestFocus();
+    name_->SelectAll(false);
+  }
+
+  void FinishEdit() {
+    CommitName();
+    editing_ = false;
     Refresh();
   }
 
@@ -1855,6 +2391,7 @@ class ProfilesPage : public views::View,
           selected_ = row.id;
         }
       }
+      editing_ = true;
     }
     Show(error);
     if (error.empty()) {
@@ -1868,6 +2405,7 @@ class ProfilesPage : public views::View,
     if (!row) {
       return;
     }
+    editing_ = false;
     // The same refusals Delete gives, before asking.
     std::u16string refusal;
     if (rows_data_.size() < 2) {
@@ -1890,8 +2428,10 @@ class ProfilesPage : public views::View,
 #else
                      u"removed from this computer.");
 #endif
+    status_->SetVisible(true);
     cancel_->SetVisible(true);
     confirm_->SetVisible(true);
+    edit_drawer_->SetVisible(false);
     InvalidateLayout();
   }
 
@@ -1906,6 +2446,25 @@ class ProfilesPage : public views::View,
     Show(profiles_.remove.Run(id));
   }
 
+  void ToggleSuggestions() {
+    const SettingsWindow::ProfileRow* row = Selected();
+    if (!row || !search_state_.profile_loaded) {
+      return;
+    }
+    SetProfileSearchSuggestions(row->id, !search_state_.suggestions);
+    Refresh();
+  }
+
+  void OpenLink(ProfileSettingsLink link) {
+    const SettingsWindow::ProfileRow* row = Selected();
+    if (!row) {
+      return;
+    }
+    OpenProfileSettingsLink(row->id, link);
+  }
+
+  void OpenLearnMore() { OpenProfilesLearnMore(owner_profile_); }
+
   void OpenIconMenu() {
     if (!GetWidget() || (runner_ && runner_->IsRunning()) || !Selected()) {
       return;
@@ -1918,6 +2477,21 @@ class ProfilesPage : public views::View,
                               icons[i].first);
     }
     RunMenu(icon_);
+  }
+
+  void OpenSearchEngineMenu() {
+    if (!GetWidget() || (runner_ && runner_->IsRunning()) ||
+        !search_state_.profile_loaded || !search_state_.service_loaded ||
+        !search_state_.editable || search_state_.engines.empty()) {
+      return;
+    }
+    runner_.reset();
+    model_ = std::make_unique<ui::SimpleMenuModel>(this);
+    for (size_t i = 0; i < search_state_.engines.size(); ++i) {
+      model_->AddRadioItem(kSearchEngineCommand + static_cast<int>(i),
+                           search_state_.engines[i].name, /*group_id=*/0);
+    }
+    RunMenu(search_engine_);
   }
 
   void OpenArchiveMenu() {
@@ -1937,6 +2511,27 @@ class ProfilesPage : public views::View,
                            kArchiveChoices[i].label, /*group_id=*/0);
     }
     RunMenu(archive_);
+  }
+
+  void OpenDownloadMenu() {
+    if (!GetWidget() || (runner_ && runner_->IsRunning()) ||
+        !download_state_.profile_loaded || download_state_.managed) {
+      return;
+    }
+    runner_.reset();
+    model_ = std::make_unique<ui::SimpleMenuModel>(this);
+    std::u16string default_name =
+        download_state_.default_path.BaseName().LossyDisplayName();
+    if (default_name.empty()) {
+      default_name = u"Downloads";
+    }
+    model_->AddRadioItem(kDownloadDefaultCommand,
+                         default_name + u" (default)", /*group_id=*/0);
+    model_->AddRadioItem(kDownloadPromptCommand, u"Ask where to save",
+                         /*group_id=*/0);
+    model_->AddSeparator(ui::NORMAL_SEPARATOR);
+    model_->AddItem(kDownloadChooseCommand, u"Choose Folder…");
+    RunMenu(download_);
   }
 
   void RunMenu(views::View* anchor) {
@@ -2011,33 +2606,51 @@ class ProfilesPage : public views::View,
   }
 #endif  // BUILDFLAG(MYARC_TEST_HOOKS)
 
+  const raw_ptr<Profile> owner_profile_;
   SettingsWindow::Profiles profiles_;
   std::vector<SettingsWindow::ProfileRow> rows_data_;
   std::string selected_;
+  std::string loading_id_;
   // The Profile whose name the field shows.
   std::string named_;
   uint64_t secs_ = 0;
+  ProfileSearchState search_state_;
+  ProfileDownloadState download_state_;
+  bool editing_ = false;
   bool confirming_ = false;
   bool creating_ = false;
-  raw_ptr<views::Label> intro_ = nullptr;
+  raw_ptr<views::StyledLabel> intro_ = nullptr;
   raw_ptr<Panel> list_panel_ = nullptr;
   raw_ptr<views::Label> list_title_ = nullptr;
   raw_ptr<views::View> rows_ = nullptr;
-  raw_ptr<PillButton> add_ = nullptr;
-  raw_ptr<PillButton> remove_ = nullptr;
-  raw_ptr<Panel> detail_ = nullptr;
+  raw_ptr<views::View> edit_drawer_ = nullptr;
   raw_ptr<views::Label> name_title_ = nullptr;
   raw_ptr<views::Textfield> name_ = nullptr;
-  raw_ptr<views::Label> icon_title_ = nullptr;
   raw_ptr<PillButton> icon_ = nullptr;
   raw_ptr<views::ImageView> icon_image_ = nullptr;
-  raw_ptr<views::Label> archive_title_ = nullptr;
-  raw_ptr<PillButton> archive_ = nullptr;
-  raw_ptr<views::Label> spaces_title_ = nullptr;
+  raw_ptr<PillButton> edit_done_ = nullptr;
   raw_ptr<views::Label> spaces_ = nullptr;
   raw_ptr<views::Label> status_ = nullptr;
   raw_ptr<PillButton> cancel_ = nullptr;
   raw_ptr<PillButton> confirm_ = nullptr;
+  raw_ptr<PillButton> add_ = nullptr;
+  raw_ptr<PillButton> remove_ = nullptr;
+  raw_ptr<PillButton> edit_ = nullptr;
+  raw_ptr<DividedPanel> search_card_ = nullptr;
+  raw_ptr<views::Label> search_engine_title_ = nullptr;
+  raw_ptr<PillButton> search_engine_ = nullptr;
+  raw_ptr<views::Label> manage_search_title_ = nullptr;
+  raw_ptr<PillButton> manage_search_ = nullptr;
+  raw_ptr<views::Label> suggestions_title_ = nullptr;
+  raw_ptr<Switch> suggestions_switch_ = nullptr;
+  raw_ptr<DividedPanel> archive_card_ = nullptr;
+  raw_ptr<views::Label> archive_title_ = nullptr;
+  raw_ptr<views::ImageView> archive_info_ = nullptr;
+  raw_ptr<PillButton> archive_ = nullptr;
+  raw_ptr<views::Label> download_title_ = nullptr;
+  raw_ptr<PillButton> download_ = nullptr;
+  raw_ptr<views::Label> data_title_ = nullptr;
+  raw_ptr<DataLinkGroup> data_group_ = nullptr;
   std::unique_ptr<ui::SimpleMenuModel> model_;
   std::unique_ptr<views::MenuRunner> runner_;
   base::WeakPtrFactory<ProfilesPage> weak_factory_{this};
@@ -2743,8 +3356,8 @@ class SettingsView : public views::View {
         base::BindRepeating(&SettingsView::Select, base::Unretained(this),
                             SettingsWindow::Section::kProfiles),
         open_site));
-    profiles_ =
-        AddChildView(std::make_unique<ProfilesPage>(std::move(profiles)));
+    profiles_ = AddChildView(
+        std::make_unique<ProfilesPage>(profile, std::move(profiles)));
     links_ = AddChildView(std::make_unique<LinksPage>(local_state));
     shortcuts_ = AddChildView(
         std::make_unique<ShortcutsPage>(local_state, std::move(open_site)));
