@@ -27,8 +27,8 @@ Beta builds are available now for macOS (Apple silicon, macOS 15+, signed and no
 
 ## Posts
 
-- [Built for the details](https://myarc.dev/blog/built-for-the-details/index.md): How Split View headers sample page color, drag-to-split, RSS read state, keyboard Space switching, and borderless Liquid Glass.
 - [Parity with Arc while there's still time](https://myarc.dev/blog/arc-parity/index.md): Arc shuts down on December 22. Today's build fills in Settings: custom shortcuts, per-Profile controls, Little Arc and Peek link rules, Air Traffic Control, Site Search and a full backup export.
+- [Built for the details](https://myarc.dev/blog/built-for-the-details/index.md): How Split View headers sample page color, drag-to-split, RSS read state, keyboard Space switching, and borderless Liquid Glass.
 - [myArc is in Beta 🎉](https://myarc.dev/blog/beta/index.md): myArc for Apple silicon Macs moves from alpha to beta. Every required box on the alpha checklist is closed, agents get a Profile of their own, and a security audit ran before the label changed.
 - [Agents in the browser, and RSS](https://myarc.dev/blog/agents-and-rss/index.md): Why driving your real browser beats headless automation, putting the agent skill inside the CLI, and built-in RSS with nothing else to install.
 - [Boosts, minus the kitchen sink](https://myarc.dev/blog/boosts/index.md): myArc now ships Boosts: CSS-only, simpler than Arc's editor, and easier to start from anywhere. Easels are staying out, and Arc Boost import is next.

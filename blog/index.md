@@ -4,17 +4,17 @@ HTML: https://myarc.dev/blog/
 
 December 2026
 
+## [Parity with Arc while there's still time](https://myarc.dev/blog/arc-parity/)
+
+December 06, 2026
+
+Arc shuts down on December 22\. Today's build fills in Settings: custom shortcuts, per-Profile controls, Little Arc and Peek link rules, Air Traffic Control, Site Search and a full backup export.
+
 ## [Built for the details](https://myarc.dev/blog/built-for-the-details/)
 
 December 05, 2026
 
 How Split View headers sample page color, drag-to-split, RSS read state, keyboard Space switching, and borderless Liquid Glass.
-
-## [Parity with Arc while there's still time](https://myarc.dev/blog/arc-parity/)
-
-December 05, 2026
-
-Arc shuts down on December 22\. Today's build fills in Settings: custom shortcuts, per-Profile controls, Little Arc and Peek link rules, Air Traffic Control, Site Search and a full backup export.
 
 November 2026
 

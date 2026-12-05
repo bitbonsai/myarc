@@ -4,7 +4,7 @@ HTML: https://myarc.dev/blog/arc-parity/
 
 # Parity with Arc while there's still time
 
-December 05, 2026
+December 06, 2026
 
 [Mauricio Wolff](https://github.com/bitbonsai)3 min read
 
