@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.05.1 (2026-12-05)
+
+Adds bookmarklet support: drag `javascript:` links onto the sidebar to pin them, click a bookmarklet to run it on the active tab, and import bookmarklets from Arc without breaking workspace restore. Also fixes RSS feeds that stay open in the main window so they reload automatically when a background poll finds new posts instead of waiting for a tab switch.
+
 ## v2026.12.05 (2026-12-05)
 
 Settings adds full Shortcuts customization, Profiles controls, Links with Air Traffic Control routing and Little Arc idle archiving, Site Search shortcuts in Search, an automatic-update toggle in General, and a Boosts toggle plus full backup Export Data in Advanced. Command Bar adds Site Search shortcuts, softer per-site glow, and cleaner borderless frosted glass with native Liquid Glass on macOS 26.
