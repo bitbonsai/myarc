@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
-index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..d595c6a270f739c4cd66c2bf12f8a5eed5ddf194 100644
+index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..9955362bbff25b6eb378b86f9a9770b02589fe0a 100644
 --- a/chrome/browser/ui/browser_command_controller.cc
 +++ b/chrome/browser/ui/browser_command_controller.cc
 @@ -15,6 +15,8 @@
@@ -37,7 +37,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..d595c6a270f739c4cd66c2bf12f8a5ee
  #include "ui/actions/actions.h"
  #include "ui/base/l10n/l10n_util.h"
  #include "ui/base/ui_base_features.h"
-@@ -284,6 +295,239 @@ actions::ActionItem* FindAction(actions::ActionId action_id,
+@@ -284,6 +295,248 @@ actions::ActionItem* FindAction(actions::ActionId action_id,
    return actions::ActionManager::Get().FindAction(action_id, root_action_item);
  }
  
@@ -193,6 +193,15 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..d595c6a270f739c4cd66c2bf12f8a5ee
 +    case IDC_MYARC_RESET_SPACE_TABS:
 +      adapter->ResetSpaceTabs();
 +      return true;
++    case IDC_MYARC_RESET_TAB:
++      adapter->ResetActiveTab();
++      return true;
++    case IDC_MYARC_COLLAPSE_ALL_FOLDERS:
++      adapter->SetAllFoldersOpen(false);
++      return true;
++    case IDC_MYARC_EXPAND_ALL_FOLDERS:
++      adapter->SetAllFoldersOpen(true);
++      return true;
 +    case IDC_MYARC_CLEAR_ARCHIVE:
 +      adapter->service().ClearArchivedTabs();
 +      return true;
@@ -277,7 +286,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..d595c6a270f739c4cd66c2bf12f8a5ee
  #if BUILDFLAG(IS_CHROMEOS)
  bool IsLockedForOnTask(BrowserWindowInterface* browser) {
    if (features::IsUseUnifiedLockedStateControllerEnabled()) {
-@@ -520,6 +764,18 @@ bool BrowserCommandController::IsReservedCommandOrKey(
+@@ -520,6 +773,18 @@ bool BrowserCommandController::IsReservedCommandOrKey(
    }
  #endif
  
@@ -296,7 +305,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..d595c6a270f739c4cd66c2bf12f8a5ee
    if (window()->IsFullscreen()) {
      // In fullscreen, all commands except for IDC_FULLSCREEN and IDC_EXIT should
      // be delivered to the web page. The intent to implement and ship can be
-@@ -651,7 +907,27 @@ bool BrowserCommandController::SupportsCommand(int id) const {
+@@ -651,7 +916,27 @@ bool BrowserCommandController::SupportsCommand(int id) const {
  }
  
  bool BrowserCommandController::IsCommandEnabled(int id) const {
@@ -325,7 +334,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..d595c6a270f739c4cd66c2bf12f8a5ee
  }
  
  bool BrowserCommandController::ExecuteCommandWithDispositionAndContext(
-@@ -659,6 +935,12 @@ bool BrowserCommandController::ExecuteCommandWithDispositionAndContext(
+@@ -659,6 +944,12 @@ bool BrowserCommandController::ExecuteCommandWithDispositionAndContext(
      WindowOpenDisposition disposition,
      std::optional<actions::ActionInvocationContext> context,
      base::TimeTicks time_stamp) {
@@ -338,7 +347,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..d595c6a270f739c4cd66c2bf12f8a5ee
    if (!SupportsCommand(id) || !IsCommandEnabled(id)) {
      return false;
    }
-@@ -671,7 +953,21 @@ bool BrowserCommandController::ExecuteCommandWithDispositionAndContext(
+@@ -671,7 +962,21 @@ bool BrowserCommandController::ExecuteCommandWithDispositionAndContext(
    // crashes, e.g. from Windows sending WM_COMMANDs at random times during
    // window construction.  This probably could use closer examination someday.
    if (browser_->tab_strip_model()->active_index() == TabStripModel::kNoTab) {
@@ -360,7 +369,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..d595c6a270f739c4cd66c2bf12f8a5ee
    }
  
    DCHECK(IsCommandEnabled(id)) << "Invalid/disabled command " << id;
-@@ -684,6 +980,9 @@ void BrowserCommandController::HandleCommandWithDisposition(
+@@ -684,6 +989,9 @@ void BrowserCommandController::HandleCommandWithDisposition(
      int id,
      WindowOpenDisposition disposition,
      base::TimeTicks time_stamp) {
@@ -370,7 +379,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..d595c6a270f739c4cd66c2bf12f8a5ee
    DCHECK(IsCommandEnabled(id)) << "Invalid/disabled command " << id;
  
    // LINT.IfChange
-@@ -783,7 +1082,7 @@ void BrowserCommandController::HandleCommandWithDisposition(
+@@ -783,7 +1091,7 @@ void BrowserCommandController::HandleCommandWithDisposition(
        CloseWindow(browser_);
        break;
      case IDC_NEW_TAB: {
@@ -379,7 +388,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..d595c6a270f739c4cd66c2bf12f8a5ee
        break;
      }
      case IDC_NEW_TAB_TO_RIGHT: {
-@@ -1335,6 +1634,9 @@ void BrowserCommandController::HandleCommandWithDisposition(
+@@ -1335,6 +1643,9 @@ void BrowserCommandController::HandleCommandWithDisposition(
      case IDC_SAFETY_HUB_MANAGE_EXTENSIONS:
        ShowExtensions(webui::GetBrowserForOpeningWebUi(browser_));
        break;
@@ -389,7 +398,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..d595c6a270f739c4cd66c2bf12f8a5ee
      case IDC_EXTENSIONS_SUBMENU_MANAGE_EXTENSIONS:
        ShowExtensions(webui::GetBrowserForOpeningWebUi(browser_));
        break;
-@@ -1347,6 +1649,10 @@ void BrowserCommandController::HandleCommandWithDisposition(
+@@ -1347,6 +1658,10 @@ void BrowserCommandController::HandleCommandWithDisposition(
                            chrome::kPerformanceSubPage);
        break;
      case IDC_OPTIONS:
@@ -400,7 +409,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..d595c6a270f739c4cd66c2bf12f8a5ee
        ShowSettings(webui::GetBrowserForOpeningWebUi(browser_));
        break;
      case IDC_EDIT_SEARCH_ENGINES:
-@@ -2195,6 +2501,85 @@ void BrowserCommandController::UpdateCommandsForIncognitoAvailability() {
+@@ -2195,6 +2510,89 @@ void BrowserCommandController::UpdateCommandsForIncognitoAvailability() {
  
    UpdateSharedCommandsForIncognitoAvailability(command_updater_.get(),
                                                 profile());
@@ -458,6 +467,10 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..d595c6a270f739c4cd66c2bf12f8a5ee
 +                                         myarc_workspace);
 +  command_updater_->UpdateCommandEnabled(IDC_MYARC_RESET_SPACE_TABS,
 +                                         myarc_workspace);
++  command_updater_->UpdateCommandEnabled(IDC_MYARC_COLLAPSE_ALL_FOLDERS,
++                                         myarc_workspace);
++  command_updater_->UpdateCommandEnabled(IDC_MYARC_EXPAND_ALL_FOLDERS,
++                                         myarc_workspace);
 +  command_updater_->UpdateCommandEnabled(IDC_MYARC_VIEW_ARCHIVE,
 +                                         myarc_workspace);
 +  command_updater_->UpdateCommandEnabled(IDC_MYARC_CLEAR_ARCHIVE,
@@ -486,7 +499,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..d595c6a270f739c4cd66c2bf12f8a5ee
    // Update the new incognito window ActionItem enabled state. Note, this cannot
    // be done in UpdateSharedCommandsForIncognitoAvailability as the method is
    // static to also handle states for NSApplication where no browser window are
-@@ -2234,6 +2619,51 @@ void BrowserCommandController::UpdateCommandsForExtensionsMenu() {
+@@ -2234,6 +2632,51 @@ void BrowserCommandController::UpdateCommandsForExtensionsMenu() {
                                           /*state=*/true);
  }
  
@@ -538,7 +551,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..d595c6a270f739c4cd66c2bf12f8a5ee
  void BrowserCommandController::UpdateCommandsForTabState() {
    // Keep commands disabled when in locked fullscreen so users cannot exit this
    // mode. Only update navigation ones when the webapp is locked for OnTask
-@@ -2260,6 +2690,31 @@ void BrowserCommandController::UpdateCommandsForTabState() {
+@@ -2260,6 +2703,32 @@ void BrowserCommandController::UpdateCommandsForTabState() {
    command_updater_->UpdateCommandEnabled(IDC_RELOAD_BYPASSING_CACHE,
                                           can_reload);
    command_updater_->UpdateCommandEnabled(IDC_RELOAD_CLEARING_CACHE, can_reload);
@@ -562,6 +575,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..d595c6a270f739c4cd66c2bf12f8a5ee
 +    command_updater_->UpdateCommandEnabled(IDC_MYARC_SEPARATE_SPLIT, in_split);
 +    const bool has_page = !IsMyarcWorkspaceBlank(browser_) && current_web_contents;
 +    command_updater_->UpdateCommandEnabled(IDC_MYARC_TOGGLE_PIN, has_page);
++    command_updater_->UpdateCommandEnabled(IDC_MYARC_RESET_TAB, has_page);
 +    command_updater_->UpdateCommandEnabled(IDC_MYARC_REVEAL_TAB, has_page);
 +    command_updater_->UpdateCommandEnabled(IDC_MYARC_COPY_URL_MARKDOWN,
 +                                           has_page);
@@ -570,7 +584,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..d595c6a270f739c4cd66c2bf12f8a5ee
    if (IsInLockedFullscreenMode(/*allow_ontask=*/false)) {
      // Skip other command updates.
      // NOTE: If new commands are being added, please add them after this
-@@ -2974,8 +3429,10 @@ void BrowserCommandController::UpdateActionsForSharingHubPolicy() {
+@@ -2974,8 +3443,10 @@ void BrowserCommandController::UpdateActionsForSharingHubPolicy() {
  }
  
  void BrowserCommandController::UpdateQRCodeGeneratorActionEnabledState() {
@@ -583,7 +597,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..d595c6a270f739c4cd66c2bf12f8a5ee
    if (auto* qr_code_action_item =
            FindAction(kActionQrCodeGenerator, browser_)) {
      qr_code_action_item->SetEnabled(qr_code_generator_enabled);
-@@ -2989,7 +3446,8 @@ void BrowserCommandController::UpdateCommandAndActionEnabled(
+@@ -2989,7 +3460,8 @@ void BrowserCommandController::UpdateCommandAndActionEnabled(
    command_updater_->UpdateCommandEnabled(command_id, enabled);
    if (!features::ShouldUseActionsForBrowserCommands()) {
      if (auto* const action = FindAction(action_id, browser_)) {
@@ -593,7 +607,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..d595c6a270f739c4cd66c2bf12f8a5ee
      }
    }
  }
-@@ -3010,10 +3468,12 @@ bool BrowserCommandController::IsInLockedFullscreenMode(
+@@ -3010,10 +3482,12 @@ bool BrowserCommandController::IsInLockedFullscreenMode(
  std::unique_ptr<CommandUpdater>
  BrowserCommandController::CreateCommandUpdater() {
    if (features::ShouldUseActionsForBrowserCommands()) {

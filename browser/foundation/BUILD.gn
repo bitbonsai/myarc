@@ -832,6 +832,23 @@ source_set("little_arc_prefs") {
   deps = [ "//components/prefs" ]
 }
 
+source_set("shortcut_prefs") {
+  sources = [
+    "shortcut_prefs.cc",
+    "shortcut_prefs.h",
+  ]
+  public_deps = [
+    "//base",
+    "//ui/base",
+    "//ui/events",
+  ]
+  deps = [
+    ":command_ids",
+    "//chrome/app:command_ids",
+    "//components/prefs",
+  ]
+}
+
 # Little Arc's window rules and header. The window itself is a Chromium popup
 # that BrowserView lays out; see little_arc.h.
 source_set("little_arc") {
@@ -1181,9 +1198,12 @@ source_set("settings_window") {
     "//base",
   ]
   deps = [
+    ":command_ids",
     ":controls",
     ":control_prefs",
     ":little_arc_prefs",
+    ":shortcut_prefs",
+    ":spaces_index",
     ":test_buildflags",
     "//cc/paint",
     "//chrome/browser:shell_integration",
@@ -1357,9 +1377,12 @@ if (is_mac) {
     deps = [
       ":browser_workspace_adapter",
       ":command_ids",
+      ":shortcut_prefs",
       "//base",
       "//chrome/app:command_ids",
+      "//chrome/browser:browser_process",
       "//chrome/browser/ui/browser_window",
+      "//ui/base",
     ]
     frameworks = [ "Cocoa.framework" ]
   }

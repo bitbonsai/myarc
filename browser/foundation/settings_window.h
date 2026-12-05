@@ -30,7 +30,7 @@ namespace myarc {
 // UI sequence only.
 class SettingsWindow {
  public:
-  enum class Section { kGeneral, kProfiles, kLinks, kAdvanced };
+  enum class Section { kGeneral, kProfiles, kLinks, kShortcuts, kAdvanced };
 
   // One Profile on the Profiles page.
   struct ProfileRow {

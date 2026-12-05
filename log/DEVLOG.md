@@ -2598,3 +2598,9 @@ Keep significant outcomes, failures and next actions reproducible. Newest entry 
 - Change: Settings General shows a filled green check (`#30C159`, the Settings tile green) before "myArc is your default browser." and hides it otherwise.
 - Verified: incremental `out/MyarcRelease` build; Settings General captured via `bgcapture.swift menu "Settings…"`.
 - Limit: the not-default and unknown states were not captured.
+
+## 2026-12-05 — Custom shortcuts and Settings > Shortcuts panel
+
+- Change: added `browser/foundation/shortcut_prefs.{h,cc}` (84 remappable commands persisted under `myarc.shortcuts.overrides` with validation, unbinding, conflict detection, and change callbacks), wired live macOS menu/key-dispatch overrides (`main_menu_mac.mm`, `global_keyboard_shortcuts_mac.mm`, `accelerators_cocoa.mm`) plus `Reset Tab to Original URL`, `Collapse All Folders`, and `Expand All Folders`, and enabled the Arc-style `Settings -> Shortcuts` panel in `settings_window.{h,cc}`.
+- Verified: `MyarcRelease` `chrome` build and `Settings -> Shortcuts` screenshot passed; all 6 Chromium patches verified with `git apply --check`; `check_docs.py`, `cargo fmt`, `rustfmt`, `cargo clippy`, and `cargo test` passed.
+- Limit: Phase 2 (per-shortcut website vs myArc priority and full-screen Esc behavior) and Linux live accelerator refresh remain follow-ups.
