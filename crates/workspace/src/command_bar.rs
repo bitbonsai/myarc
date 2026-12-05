@@ -79,6 +79,8 @@ pub enum Command {
     Downloads,
     Extensions,
     Settings,
+    /// Opens Settings > Search to manage Site Search shortcuts.
+    SiteSearchSettings,
     /// The Library: Spaces, media, downloads, Boosts and the archive.
     OpenLibrary,
     ViewArchive,
@@ -125,6 +127,12 @@ const COMMANDS: &[(Command, &str, bool, &[&str])] = &[
         "Switch to Dark Mode",
         false,
         &["appearance", "theme"],
+    ),
+    (
+        Command::SiteSearchSettings,
+        "Site Search Settings",
+        false,
+        &["custom search", "shortcuts"],
     ),
     (Command::NextSpace, "Select Next Space", false, &[]),
     (Command::PreviousSpace, "Select Previous Space", false, &[]),

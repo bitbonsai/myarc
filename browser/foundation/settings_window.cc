@@ -38,6 +38,7 @@
 #include "myarc/profile_settings_helper.h"
 #include "myarc/shortcut_labels.h"
 #include "myarc/shortcut_prefs.h"
+#include "myarc/site_search_prefs.h"
 #include "myarc/spaces_index.h"
 #include "myarc/test_buildflags.h"
 #include "third_party/skia/include/core/SkColor.h"
@@ -4025,6 +4026,555 @@ class ShortcutsPage : public views::View, public views::TextfieldController {
 BEGIN_METADATA(ShortcutsPage)
 END_METADATA
 
+constexpr std::array<uint32_t, 10> kSiteSearchColors = {
+    0xFF0000,  // Red (YouTube)
+    0xFF9900,  // Orange (Amazon)
+    0xFA243C,  // Pink-Red (Apple Music)
+    0xFF4500,  // Orange-Red (Reddit)
+    0x34A853,  // Green (Maps)
+    0x1DB954,  // Emerald (Spotify)
+    0x1D9BF0,  // Sky Blue
+    0x4148D7,  // Indigo (Actions)
+    0x6E40C9,  // Purple (GitHub)
+    0x71767B,  // Slate (X / Wikipedia)
+};
+
+SkColor SiteSearchColor(uint32_t rgb) {
+  return SkColorSetRGB((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF);
+}
+
+// Colored dot for a Site Search list row.
+class ColorDot : public views::View {
+  METADATA_HEADER(ColorDot, views::View)
+
+ public:
+  explicit ColorDot(SkColor color) : color_(color) {
+    SetPreferredSize(gfx::Size(10, 10));
+  }
+
+  void OnPaint(gfx::Canvas* canvas) override {
+    cc::PaintFlags flags;
+    flags.setAntiAlias(true);
+    flags.setColor(color_);
+    canvas->DrawCircle(gfx::PointF(width() / 2.f, height() / 2.f), 5.f, flags);
+  }
+
+ private:
+  const SkColor color_;
+};
+
+BEGIN_METADATA(ColorDot)
+END_METADATA
+
+// Selectable color swatch in the Site Search detail card.
+class ColorSwatchButton : public views::Button {
+  METADATA_HEADER(ColorSwatchButton, views::Button)
+
+ public:
+  ColorSwatchButton(PressedCallback callback, uint32_t rgb, bool selected)
+      : views::Button(std::move(callback)), rgb_(rgb), selected_(selected) {
+    SetPreferredSize(gfx::Size(20, 20));
+    SetAccessibleName(u"Pick color");
+  }
+
+  void SetSelected(bool selected) {
+    if (selected_ == selected) {
+      return;
+    }
+    selected_ = selected;
+    SchedulePaint();
+  }
+
+  void PaintButtonContents(gfx::Canvas* canvas) override {
+    const gfx::PointF center(width() / 2.f, height() / 2.f);
+    cc::PaintFlags fill;
+    fill.setAntiAlias(true);
+    fill.setColor(SiteSearchColor(rgb_));
+    canvas->DrawCircle(center, 7.f, fill);
+    if (selected_) {
+      cc::PaintFlags ring;
+      ring.setAntiAlias(true);
+      ring.setStyle(cc::PaintFlags::kStroke_Style);
+      ring.setStrokeWidth(1.5f);
+      ring.setColor(SK_ColorWHITE);
+      canvas->DrawCircle(center, 9.f, ring);
+    }
+  }
+
+ private:
+  const uint32_t rgb_;
+  bool selected_ = false;
+};
+
+BEGIN_METADATA(ColorSwatchButton)
+END_METADATA
+
+// One row in Settings > Search's shortcut list.
+class SiteSearchListRow : public views::Button {
+  METADATA_HEADER(SiteSearchListRow, views::Button)
+
+ public:
+  SiteSearchListRow(PressedCallback callback,
+                    const SiteSearchEntry& entry,
+                    bool selected)
+      : views::Button(std::move(callback)), selected_(selected) {
+    auto* layout = SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kHorizontal,
+        gfx::Insets::VH(0, kListRowPad), kListRowGap));
+    layout->set_cross_axis_alignment(
+        views::BoxLayout::CrossAxisAlignment::kCenter);
+    AddChildView(std::make_unique<ColorDot>(SiteSearchColor(entry.color_rgb)));
+    const std::u16string name_text = base::UTF8ToUTF16(entry.name);
+    auto* name =
+        AddLabel(this, name_text, 13, gfx::Font::Weight::NORMAL, kButtonText);
+    name->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    name->SetElideBehavior(gfx::ELIDE_TAIL);
+    layout->SetFlexForView(name, 1);
+    const std::u16string shortcut_text = base::UTF8ToUTF16(entry.shortcut);
+    AddLabel(this, shortcut_text, 12, gfx::Font::Weight::NORMAL, kTabText);
+    SetAccessibleName(name_text + u", " + shortcut_text);
+    GetViewAccessibility().SetRole(ax::mojom::Role::kListBoxOption);
+    GetViewAccessibility().SetIsSelected(selected);
+  }
+
+  gfx::Size CalculatePreferredSize(
+      const views::SizeBounds& available_size) const override {
+    return gfx::Size(
+        views::Button::CalculatePreferredSize(available_size).width(),
+        kListRowHeight);
+  }
+
+  void OnPaintBackground(gfx::Canvas* canvas) override {
+    if (selected_) {
+      PaintPanel(canvas, GetLocalBounds(), kListRowRadius,
+                 UseGlass() ? kListSelectedGlassFill : kListSelectedFill,
+                 std::nullopt);
+    }
+  }
+
+ private:
+  const bool selected_;
+};
+
+BEGIN_METADATA(SiteSearchListRow)
+END_METADATA
+
+// Search: default search engine plus Site Search shortcuts (stock nine and
+// custom searches). Type a shortcut or site name in the command bar and press
+// Tab to search that site directly with its colored chip and glow.
+class SearchPage : public views::View,
+                   public ui::SimpleMenuModel::Delegate,
+                   public views::TextfieldController {
+  METADATA_HEADER(SearchPage, views::View)
+
+ public:
+  SearchPage(PrefService* local_state,
+             SettingsWindow::SearchEngines search_engines)
+      : local_state_(local_state),
+        search_engines_(std::move(search_engines)) {
+    default_panel_ = AddChildView(std::make_unique<Panel>(
+        kCardFill, kCardStroke, kCardRadius, kCardGlassFill, kCardGlassStroke));
+    default_title_ = AddLabel(default_panel_, u"Default search engine", 13,
+                              gfx::Font::Weight::NORMAL, kCardText);
+    default_title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    default_button_ = default_panel_->AddChildView(std::make_unique<PillButton>(
+        base::BindRepeating(&SearchPage::OpenEngineMenu,
+                            base::Unretained(this)),
+        u"Startpage", controls::Kind::kSecondary));
+    default_button_->AddChildView(std::make_unique<views::ImageView>(
+        ui::ImageModel::FromVectorIcon(kChevronsUpDownIcon,
+                                       default_button_->color(), 12)));
+    default_button_->GetViewAccessibility().SetRole(
+        ax::mojom::Role::kPopUpButton);
+    default_button_->GetViewAccessibility().SetHasPopup(
+        ax::mojom::HasPopup::kMenu);
+
+    intro_ = AddLabel(
+        this,
+        u"Type a shortcut or site name in the command bar and press Tab to "
+        u"search that site directly.",
+        13, gfx::Font::Weight::NORMAL, kCardText);
+    intro_->SetMultiLine(true);
+    intro_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+
+    list_panel_ = AddChildView(std::make_unique<Panel>(
+        kCardFill, kCardStroke, kCardRadius, kCardGlassFill, kCardGlassStroke));
+    list_title_ = AddLabel(list_panel_, u"Site Search", 12,
+                           gfx::Font::Weight::MEDIUM, kTabText);
+    list_title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+
+    scroll_ = list_panel_->AddChildView(std::make_unique<views::ScrollView>());
+    scroll_->SetBackgroundColor(std::nullopt);
+    scroll_->SetDrawOverflowIndicator(false);
+    auto rows = std::make_unique<views::View>();
+    rows->SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kVertical, gfx::Insets(), 2));
+    rows_ = scroll_->SetContents(std::move(rows));
+
+    add_ = list_panel_->AddChildView(std::make_unique<PillButton>(
+        base::BindRepeating(&SearchPage::StartNew, base::Unretained(this)), u"",
+        controls::Kind::kQuiet, &kPlusIcon));
+    add_->SetAccessibleName(u"Add Site Search");
+    add_->SetTooltipText(u"Add Site Search");
+    remove_ = list_panel_->AddChildView(std::make_unique<PillButton>(
+        base::BindRepeating(&SearchPage::RemoveSelected,
+                            base::Unretained(this)),
+        u"", controls::Kind::kQuiet, &kMinusIcon));
+    remove_->SetAccessibleName(u"Remove Site Search");
+    remove_->SetTooltipText(u"Remove Site Search");
+    reset_ = list_panel_->AddChildView(std::make_unique<PillButton>(
+        base::BindRepeating(&SearchPage::ResetDefaults, base::Unretained(this)),
+        u"Reset", controls::Kind::kQuiet));
+    reset_->SetTooltipText(u"Restore default Site Search shortcuts");
+
+    detail_ = AddChildView(std::make_unique<Panel>(
+        kCardFill, kCardStroke, kCardRadius, kCardGlassFill, kCardGlassStroke));
+    const auto make_field = [this](const std::u16string& accessible_name,
+                                   const std::u16string& placeholder) {
+      auto* field = detail_->AddChildView(std::make_unique<views::Textfield>());
+      field->set_controller(this);
+      field->SetBackgroundColor(
+          UseGlass() ? SkColorSetA(SK_ColorBLACK, 0x38) : kWindowFill);
+      field->SetColor(kButtonText);
+      field->SetFontList(Font(13, gfx::Font::Weight::NORMAL));
+      field->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 6)));
+      field->SetPlaceholderText(placeholder);
+      field->GetViewAccessibility().SetName(accessible_name);
+      return field;
+    };
+    name_title_ =
+        AddLabel(detail_, u"Name", 13, gfx::Font::Weight::NORMAL, kCardText);
+    name_ = make_field(u"Site name", u"YouTube");
+    shortcut_title_ = AddLabel(detail_, u"Shortcut", 13,
+                               gfx::Font::Weight::NORMAL, kCardText);
+    shortcut_ = make_field(u"Shortcut", u"yt");
+    url_title_ =
+        AddLabel(detail_, u"URL", 13, gfx::Font::Weight::NORMAL, kCardText);
+    url_ = make_field(u"Search URL", u"https://example.com/search?q=%s");
+    color_title_ =
+        AddLabel(detail_, u"Color", 13, gfx::Font::Weight::NORMAL, kCardText);
+    swatches_container_ =
+        detail_->AddChildView(std::make_unique<views::View>());
+    auto* swatch_layout = swatches_container_->SetLayoutManager(
+        std::make_unique<views::BoxLayout>(
+            views::BoxLayout::Orientation::kHorizontal, gfx::Insets(), 6));
+    swatch_layout->set_cross_axis_alignment(
+        views::BoxLayout::CrossAxisAlignment::kCenter);
+    for (uint32_t rgb : kSiteSearchColors) {
+      swatches_.push_back(swatches_container_->AddChildView(
+          std::make_unique<ColorSwatchButton>(
+              base::BindRepeating(&SearchPage::PickColor,
+                                  base::Unretained(this), rgb),
+              rgb, false)));
+    }
+
+    hint_ = AddLabel(this, u"Use %s where the search query goes.", 12,
+                     gfx::Font::Weight::NORMAL, kTabText);
+    hint_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+
+    status_ = AddLabel(this, u"", 12, gfx::Font::Weight::NORMAL, kCardText);
+    status_->SetMultiLine(true);
+    status_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    status_->GetViewAccessibility().SetRole(ax::mojom::Role::kStatus);
+
+    save_ = AddChildView(std::make_unique<PillButton>(
+        base::BindRepeating(&SearchPage::Save, base::Unretained(this)), u"Save",
+        controls::Kind::kPrimary));
+
+    Refresh();
+  }
+
+  void Refresh() {
+    engines_ = search_engines_.list
+                   ? search_engines_.list.Run()
+                   : std::vector<SettingsWindow::SearchEngineChoice>();
+    std::u16string current_engine = u"Startpage";
+    for (const auto& engine : engines_) {
+      if (engine.is_default) {
+        current_engine = engine.name;
+        break;
+      }
+    }
+    default_button_->SetText(current_engine);
+    default_button_->SetEnabled(!engines_.empty() &&
+                                !!search_engines_.set_default);
+
+    entries_ = GetSiteSearchEntries(local_state_);
+    if (!adding_ &&
+        (selected_ < 0 || selected_ >= static_cast<int>(entries_.size()))) {
+      selected_ = entries_.empty() ? -1 : 0;
+    }
+    rows_->RemoveAllChildViews();
+    for (size_t i = 0; i < entries_.size(); ++i) {
+      const bool sel = !adding_ && static_cast<int>(i) == selected_;
+      rows_->AddChildView(std::make_unique<SiteSearchListRow>(
+          base::BindRepeating(&SearchPage::SelectIndex, base::Unretained(this),
+                              static_cast<int>(i)),
+          entries_[i], sel));
+    }
+    rows_->SizeToPreferredSize();
+    remove_->SetEnabled(!adding_ && selected_ >= 0 &&
+                        selected_ < static_cast<int>(entries_.size()));
+    PopulateFields();
+    InvalidateLayout();
+    SchedulePaint();
+  }
+
+  void Layout(PassKey) override {
+    const int content = width() - 2 * kSideMargin;
+    default_panel_->SetBounds(kSideMargin, kContentTop, content, kRowHeight);
+    const int engine_w = default_button_->GetPreferredSize().width();
+    default_button_->SetBounds(content - kBannerPad - engine_w,
+                               (kRowHeight - kButtonHeight) / 2, engine_w,
+                               kButtonHeight);
+    default_title_->SetBounds(
+        kBannerPad, (kRowHeight - 20) / 2,
+        std::max(0, default_button_->x() - kBannerPad - 12), 20);
+
+    const int intro_top = default_panel_->bounds().bottom() + 14;
+    intro_->SetMaximumWidth(content);
+    intro_->SetBounds(kSideMargin, intro_top, content,
+                      intro_->GetHeightForWidth(content));
+    const int top = intro_->bounds().bottom() + 14;
+    const int bottom = height() - kSideMargin;
+    list_panel_->SetBounds(kSideMargin, top, kListWidth, bottom - top);
+    list_title_->SetBounds(kListRowPad, 8, kListWidth - 2 * kListRowPad, 20);
+    const int footer = kButtonHeight + 12;
+    scroll_->SetBounds(6, 34, kListWidth - 12,
+                       list_panel_->height() - 34 - footer);
+    rows_->SetBounds(0, 0, scroll_->width(),
+                     std::max(scroll_->height(),
+                              rows_->GetPreferredSize().height()));
+    add_->SetBounds(8, list_panel_->height() - footer + 6, kButtonHeight + 6,
+                    kButtonHeight);
+    remove_->SetBounds(add_->bounds().right() + 4, add_->y(), kButtonHeight + 6,
+                       kButtonHeight);
+    const int reset_w = reset_->GetPreferredSize().width();
+    reset_->SetBounds(list_panel_->width() - 8 - reset_w, add_->y(), reset_w,
+                      kButtonHeight);
+
+    const int x = list_panel_->bounds().right() + 14;
+    const int w = width() - kSideMargin - x;
+    detail_->SetBounds(x, top, w, 4 * kRowHeight);
+    const int label_w = 72;
+    const int field_x = kBannerPad + label_w;
+    const int field_w = w - field_x - kBannerPad;
+    const auto row_y = [](int i, int h) {
+      return i * kRowHeight + (kRowHeight - h) / 2;
+    };
+    name_title_->SetBounds(kBannerPad, row_y(0, 20), label_w, 20);
+    name_title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    name_->SetBounds(field_x, row_y(0, kButtonHeight + 4), field_w,
+                     kButtonHeight + 4);
+    shortcut_title_->SetBounds(kBannerPad, row_y(1, 20), label_w, 20);
+    shortcut_title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    shortcut_->SetBounds(field_x, row_y(1, kButtonHeight + 4), field_w,
+                         kButtonHeight + 4);
+    url_title_->SetBounds(kBannerPad, row_y(2, 20), label_w, 20);
+    url_title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    url_->SetBounds(field_x, row_y(2, kButtonHeight + 4), field_w,
+                    kButtonHeight + 4);
+    color_title_->SetBounds(kBannerPad, row_y(3, 20), label_w, 20);
+    color_title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    swatches_container_->SetBounds(field_x, row_y(3, 24), field_w, 24);
+
+    int y = detail_->bounds().bottom() + 12;
+    hint_->SetBounds(x + 2, y, w, 18);
+    y += 26;
+    const int save_w = save_->GetPreferredSize().width();
+    save_->SetBounds(x + w - save_w, y, save_w, kButtonHeight);
+    const int status_w = std::max(0, save_->x() - x - 12);
+    status_->SetMaximumWidth(status_w);
+    status_->SetBounds(x + 2, y + 4, status_w,
+                       status_->GetHeightForWidth(status_w));
+  }
+
+  // ui::SimpleMenuModel::Delegate:
+  bool IsCommandIdChecked(int command_id) const override {
+    return command_id >= 0 &&
+           static_cast<size_t>(command_id) < engines_.size() &&
+           engines_[static_cast<size_t>(command_id)].is_default;
+  }
+
+  void ExecuteCommand(int command_id, int event_flags) override {
+    if (command_id < 0 || static_cast<size_t>(command_id) >= engines_.size() ||
+        !search_engines_.set_default) {
+      return;
+    }
+    search_engines_.set_default.Run(
+        engines_[static_cast<size_t>(command_id)].id);
+    Refresh();
+  }
+
+  // views::TextfieldController:
+  bool HandleKeyEvent(views::Textfield* sender,
+                      const ui::KeyEvent& key_event) override {
+    if (key_event.type() != ui::EventType::kKeyPressed) {
+      return false;
+    }
+    if (key_event.key_code() == ui::VKEY_RETURN) {
+      Save();
+      return true;
+    }
+    return false;
+  }
+
+ private:
+  void OpenEngineMenu() {
+    if (engines_.empty() || !GetWidget()) {
+      return;
+    }
+    engine_model_ = std::make_unique<ui::SimpleMenuModel>(this);
+    for (size_t i = 0; i < engines_.size(); ++i) {
+      engine_model_->AddCheckItem(static_cast<int>(i), engines_[i].name);
+    }
+    engine_runner_ = std::make_unique<views::MenuRunner>(
+        engine_model_.get(), views::MenuRunner::COMBOBOX);
+    engine_runner_->RunMenuAt(
+        GetWidget(), nullptr, default_button_->GetBoundsInScreen(),
+        views::MenuAnchorPosition::kTopRight, ui::mojom::MenuSourceType::kMouse);
+  }
+
+  void PopulateFields() {
+    if (adding_) {
+      name_->SetText(u"");
+      shortcut_->SetText(u"");
+      url_->SetText(u"");
+      selected_color_ = kSiteSearchColors[7];
+    } else if (selected_ >= 0 && selected_ < static_cast<int>(entries_.size())) {
+      const SiteSearchEntry& entry = entries_[static_cast<size_t>(selected_)];
+      name_->SetText(base::UTF8ToUTF16(entry.name));
+      shortcut_->SetText(base::UTF8ToUTF16(entry.shortcut));
+      url_->SetText(base::UTF8ToUTF16(entry.url_template));
+      selected_color_ = entry.color_rgb;
+    } else {
+      name_->SetText(u"");
+      shortcut_->SetText(u"");
+      url_->SetText(u"");
+      selected_color_ = kSiteSearchColors[7];
+    }
+    name_->SetSelectedRange(gfx::Range(0, 0));
+    shortcut_->SetSelectedRange(gfx::Range(0, 0));
+    url_->SetSelectedRange(gfx::Range(0, 0));
+    UpdateSwatches();
+  }
+
+  void UpdateSwatches() {
+    for (size_t i = 0; i < swatches_.size() && i < kSiteSearchColors.size();
+         ++i) {
+      swatches_[i]->SetSelected(kSiteSearchColors[i] == selected_color_);
+    }
+  }
+
+  void SelectIndex(int index) {
+    adding_ = false;
+    selected_ = index;
+    status_->SetText(u"");
+    Refresh();
+  }
+
+  void StartNew() {
+    adding_ = true;
+    status_->SetText(u"");
+    Refresh();
+    name_->RequestFocus();
+  }
+
+  void PickColor(uint32_t rgb) {
+    selected_color_ = rgb;
+    UpdateSwatches();
+  }
+
+  void Save() {
+    SiteSearchEntry entry{
+        base::UTF16ToUTF8(name_->GetText()),
+        base::UTF16ToUTF8(shortcut_->GetText()),
+        base::UTF16ToUTF8(url_->GetText()),
+        selected_color_,
+    };
+    const std::string err = ValidateSiteSearchEntry(entry);
+    if (!err.empty()) {
+      status_->SetEnabledColor(kErrorText);
+      status_->SetText(base::UTF8ToUTF16(err));
+      InvalidateLayout();
+      return;
+    }
+    if (adding_ || selected_ < 0 ||
+        selected_ >= static_cast<int>(entries_.size())) {
+      entries_.push_back(std::move(entry));
+      selected_ = static_cast<int>(entries_.size()) - 1;
+      adding_ = false;
+    } else {
+      entries_[static_cast<size_t>(selected_)] = std::move(entry);
+    }
+    SaveSiteSearchEntries(local_state_, entries_);
+    status_->SetEnabledColor(kCardText);
+    status_->SetText(u"Saved.");
+    Refresh();
+  }
+
+  void RemoveSelected() {
+    if (adding_ || selected_ < 0 ||
+        selected_ >= static_cast<int>(entries_.size())) {
+      return;
+    }
+    entries_.erase(entries_.begin() + selected_);
+    if (selected_ >= static_cast<int>(entries_.size())) {
+      selected_ = static_cast<int>(entries_.size()) - 1;
+    }
+    SaveSiteSearchEntries(local_state_, entries_);
+    status_->SetEnabledColor(kCardText);
+    status_->SetText(u"Removed.");
+    Refresh();
+  }
+
+  void ResetDefaults() {
+    ResetSiteSearchEntries(local_state_);
+    adding_ = false;
+    selected_ = 0;
+    status_->SetEnabledColor(kCardText);
+    status_->SetText(u"Restored default shortcuts.");
+    Refresh();
+  }
+
+  raw_ptr<PrefService> local_state_;
+  SettingsWindow::SearchEngines search_engines_;
+  std::vector<SettingsWindow::SearchEngineChoice> engines_;
+  std::unique_ptr<ui::SimpleMenuModel> engine_model_;
+  std::unique_ptr<views::MenuRunner> engine_runner_;
+  raw_ptr<Panel> default_panel_ = nullptr;
+  raw_ptr<views::Label> default_title_ = nullptr;
+  raw_ptr<PillButton> default_button_ = nullptr;
+  std::vector<SiteSearchEntry> entries_;
+  int selected_ = 0;
+  bool adding_ = false;
+  uint32_t selected_color_ = 0x4148D7;
+  raw_ptr<views::Label> intro_ = nullptr;
+  raw_ptr<Panel> list_panel_ = nullptr;
+  raw_ptr<views::Label> list_title_ = nullptr;
+  raw_ptr<views::ScrollView> scroll_ = nullptr;
+  raw_ptr<views::View> rows_ = nullptr;
+  raw_ptr<PillButton> add_ = nullptr;
+  raw_ptr<PillButton> remove_ = nullptr;
+  raw_ptr<PillButton> reset_ = nullptr;
+  raw_ptr<Panel> detail_ = nullptr;
+  raw_ptr<views::Label> name_title_ = nullptr;
+  raw_ptr<views::Textfield> name_ = nullptr;
+  raw_ptr<views::Label> shortcut_title_ = nullptr;
+  raw_ptr<views::Textfield> shortcut_ = nullptr;
+  raw_ptr<views::Label> url_title_ = nullptr;
+  raw_ptr<views::Textfield> url_ = nullptr;
+  raw_ptr<views::Label> color_title_ = nullptr;
+  raw_ptr<views::View> swatches_container_ = nullptr;
+  std::vector<raw_ptr<ColorSwatchButton>> swatches_;
+  raw_ptr<views::Label> hint_ = nullptr;
+  raw_ptr<views::Label> status_ = nullptr;
+  raw_ptr<PillButton> save_ = nullptr;
+};
+
+BEGIN_METADATA(SearchPage)
+END_METADATA
+
 struct SectionSpec {
   const char16_t* title;
   // Static icons in a constexpr table.
@@ -4034,10 +4584,11 @@ struct SectionSpec {
 
 // Arc's tab row minus Account (myArc has no account), Max (AI is off) and
 // Icon (no app icon picker).
-constexpr std::array<SectionSpec, 5> kSections = {{
+constexpr std::array<SectionSpec, 6> kSections = {{
     {u"General", &kSettingsIcon, SettingsWindow::Section::kGeneral},
     {u"Profiles", &kUserIcon, SettingsWindow::Section::kProfiles},
     {u"Links", &kAppWindowIcon, SettingsWindow::Section::kLinks},
+    {u"Search", &kSearchIcon, SettingsWindow::Section::kSearch},
     {u"Shortcuts", &kKeyboardIcon, SettingsWindow::Section::kShortcuts},
     {u"Advanced", &kSlidersIcon, SettingsWindow::Section::kAdvanced},
 }};
@@ -4054,6 +4605,7 @@ class SettingsView : public views::View {
                base::RepeatingClosure export_pins,
                base::RepeatingClosure replay_tour,
                SettingsWindow::Profiles profiles,
+               SettingsWindow::SearchEngines search_engines,
                base::RepeatingClosure close)
       : close_(std::move(close)) {
     title_ = AddLabel(this, u"", 13, gfx::Font::Weight::BOLD, kTitleText);
@@ -4082,6 +4634,8 @@ class SettingsView : public views::View {
         local_state,
         base::BindRepeating(&SettingsView::OpenAirTrafficControl,
                             base::Unretained(this))));
+    search_ = AddChildView(
+        std::make_unique<SearchPage>(local_state, std::move(search_engines)));
     shortcuts_ = AddChildView(
         std::make_unique<ShortcutsPage>(local_state, std::move(open_site)));
     advanced_ = AddChildView(std::make_unique<AdvancedPage>(
@@ -4112,12 +4666,15 @@ class SettingsView : public views::View {
     general_->SetVisible(section == SettingsWindow::Section::kGeneral);
     profiles_->SetVisible(section == SettingsWindow::Section::kProfiles);
     links_->SetVisible(section == SettingsWindow::Section::kLinks);
+    search_->SetVisible(section == SettingsWindow::Section::kSearch);
     shortcuts_->SetVisible(section == SettingsWindow::Section::kShortcuts);
     advanced_->SetVisible(section == SettingsWindow::Section::kAdvanced);
     if (section == SettingsWindow::Section::kGeneral) {
       general_->Refresh();
     } else if (section == SettingsWindow::Section::kProfiles) {
       profiles_->Refresh();
+    } else if (section == SettingsWindow::Section::kSearch) {
+      search_->Refresh();
     } else if (section == SettingsWindow::Section::kShortcuts) {
       shortcuts_->Refresh();
     }
@@ -4203,6 +4760,7 @@ class SettingsView : public views::View {
     general_->SetBoundsRect(GetLocalBounds());
     profiles_->SetBoundsRect(GetLocalBounds());
     links_->SetBoundsRect(GetLocalBounds());
+    search_->SetBoundsRect(GetLocalBounds());
     shortcuts_->SetBoundsRect(GetLocalBounds());
     advanced_->SetBoundsRect(GetLocalBounds());
     if (atc_overlay_) {
@@ -4217,6 +4775,7 @@ class SettingsView : public views::View {
   raw_ptr<GeneralPage> general_ = nullptr;
   raw_ptr<ProfilesPage> profiles_ = nullptr;
   raw_ptr<LinksPage> links_ = nullptr;
+  raw_ptr<SearchPage> search_ = nullptr;
   raw_ptr<ShortcutsPage> shortcuts_ = nullptr;
   raw_ptr<AdvancedPage> advanced_ = nullptr;
   raw_ptr<AirTrafficControlOverlay> atc_overlay_ = nullptr;
@@ -4253,13 +4812,15 @@ SettingsWindow::SettingsWindow(Profile* profile,
                                base::RepeatingClosure open_more_settings,
                                base::RepeatingClosure open_site,
                                base::RepeatingClosure replay_tour,
-                               Profiles profiles)
+                               Profiles profiles,
+                               SearchEngines search_engines)
     : profile_(profile),
       local_state_(local_state),
       open_more_settings_(std::move(open_more_settings)),
       open_site_(std::move(open_site)),
       replay_tour_(std::move(replay_tour)),
-      profiles_(std::move(profiles)) {
+      profiles_(std::move(profiles)),
+      search_engines_(std::move(search_engines)) {
   BindShortcutLocalState(local_state_);
 }
 
@@ -4313,7 +4874,7 @@ void SettingsWindow::Show(Section section, bool inactive) {
                             weak_factory_.GetWeakPtr()),
         base::BindRepeating(&SettingsWindow::ReplayTour,
                             weak_factory_.GetWeakPtr()),
-        profiles_,
+        profiles_, search_engines_,
         base::BindRepeating(&SettingsWindow::Close,
                             weak_factory_.GetWeakPtr())));
     delegate_->SetClientViewFactory(
