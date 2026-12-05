@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-05: Remove outer rims on frosted surfaces and adopt macOS 26 Liquid Glass
+
+- Removed the 1pt outer specular rim across all floating frosted-glass surfaces: Command Bar (`browser_view.cc`), frosted bubbles/modals (`MyarcGlassRimView` in `glass_mac.mm`), Space Icon/Theme Pickers, Toasts & Agent Control Prompt (`glass_surface.cc`), and Updater/About panels (`updater_mac.mm`).
+- Switched `ApplyNSWindowGlass` to `NSGlassEffectView` (`NSGlassEffectViewStyleRegular`) on macOS 26+ (falling back to `NSVisualEffectView` on older macOS), dialed dark glass tints to 50% (`0x80`), converted dark Command Bar tokens (`kDarkSeparator`, `kDarkTitle`, `kDarkHint`, `kDarkChip`, `kDarkChipArrow`) to translucent white so they stay legible over bright pages, and guarded `ApplyMyarcGlassToBubbleWidget` with `HasWidgetGlass`.
+- Verified: native `MyarcRelease` build + live testing in `myarc-dev` over dark and light pages, `python3 tools/export_patches.py --check`, and `python3 tools/check_docs.py`.
+
 ## 2026-12-05: Add Links settings parity and Air Traffic Control
 
 - Added separate Little Arc global hotkey (`Option+Cmd+N`), `Option+Cmd+Click` to Little Arc, `Shift+Click` to Peek, idle Little Arc auto-archiving (default 6 hours into Archived Tabs), and Air Traffic Control URL routing across Spaces and Profiles.

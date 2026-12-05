@@ -102,7 +102,7 @@ constexpr int kFooterPillHeight = 32;
 constexpr int kMaxBoostRows = 4;
 
 // Dark frosted-glass palette matching Arc's Site Control Center.
-constexpr SkColor kGlassTint = SkColorSetARGB(0x9E, 0x1D, 0x1D, 0x22);
+constexpr SkColor kGlassTint = SkColorSetARGB(0x80, 0x1D, 0x1D, 0x22);
 constexpr SkColor kOpaqueBg = SkColorSetRGB(0x1E, 0x1E, 0x23);
 constexpr SkColor kTextPrimary = SkColorSetRGB(0xF2, 0xF2, 0xF6);
 constexpr SkColor kTextSecondary = SkColorSetA(SK_ColorWHITE, 0x7A);

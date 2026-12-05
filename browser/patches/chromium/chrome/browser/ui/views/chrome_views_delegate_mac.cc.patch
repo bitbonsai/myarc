@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/chrome_views_delegate_mac.cc b/chrome/browser/ui/views/chrome_views_delegate_mac.cc
-index 6c127de97aa355b76da1fdc1f08ec77d0404bb5e..e876293e9db78560d758ab0476c7cc5cef4aba6d 100644
+index 6c127de97aa355b76da1fdc1f08ec77d0404bb5e..0161cfbeea95fc7362eae895afa12594efc3cd1a 100644
 --- a/chrome/browser/ui/views/chrome_views_delegate_mac.cc
 +++ b/chrome/browser/ui/views/chrome_views_delegate_mac.cc
 @@ -4,8 +4,63 @@
@@ -30,7 +30,7 @@ index 6c127de97aa355b76da1fdc1f08ec77d0404bb5e..e876293e9db78560d758ab0476c7cc5c
 +void ApplyMyarcGlassToBubbleWidget(views::Widget* widget) {
 +  if (!base::CommandLine::ForCurrentProcess()->HasSwitch(
 +          "myarc-visual-parity") ||
-+      !widget || widget->IsClosed()) {
++      !widget || widget->IsClosed() || myarc::HasWidgetGlass(*widget)) {
 +    return;
 +  }
 +  views::NonClientView* non_client = widget->non_client_view();
