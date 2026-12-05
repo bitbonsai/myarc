@@ -54,20 +54,15 @@
 }
 @end
 
-// Crisp 1px specular rim hairline layered above a frosted glass bubble's
-// compositor view. Ignores pointer events and tracks superview resizes with
-// exact edge insets matching MyarcGlassBackdropView.
-@interface MyarcGlassRimView : NSView
+#if defined(__MAC_26_0)
+API_AVAILABLE(macos(26.0))
+@interface MyarcLiquidGlassBackdropView : NSGlassEffectView
 @property(nonatomic) NSEdgeInsets myarcInsets;
-@property(nonatomic) CGFloat myarcCornerRadius;
-@property(nonatomic) BOOL myarcDark;
 - (void)updateFrameForSuperview;
 @end
 
-@implementation MyarcGlassRimView
+@implementation MyarcLiquidGlassBackdropView
 @synthesize myarcInsets = _myarcInsets;
-@synthesize myarcCornerRadius = _myarcCornerRadius;
-@synthesize myarcDark = _myarcDark;
 
 - (NSView*)hitTest:(NSPoint)point {
   return nil;
@@ -90,31 +85,8 @@
 - (void)resizeWithOldSuperviewSize:(NSSize)oldSize {
   [self updateFrameForSuperview];
 }
-
-- (BOOL)wantsUpdateLayer {
-  return YES;
-}
-
-- (void)updateLayer {
-  CALayer* layer = self.layer;
-  if (!layer) {
-    return;
-  }
-  layer.backgroundColor = nil;
-  layer.cornerRadius = _myarcCornerRadius;
-  layer.borderWidth = 1.0;
-  layer.borderColor =
-      (_myarcDark ? [NSColor colorWithSRGBRed:1.0
-                                        green:1.0
-                                         blue:1.0
-                                        alpha:myarc::dialog::kDarkRimAlpha]
-                  : [NSColor colorWithSRGBRed:0.0
-                                        green:0.0
-                                         blue:0.0
-                                        alpha:myarc::dialog::kLightRimAlpha])
-          .CGColor;
-}
 @end
+#endif  // defined(__MAC_26_0)
 
 // Native-style red traffic-light close dot in the top-left of frosted-glass
 // modal dialogs, matching About myArc and the Sparkle updater panels.
@@ -226,10 +198,12 @@ const char kMyarcGlassStyledKey = 0;
 
 NSVisualEffectMaterial ToAppKitMaterial(GlassMaterial material) {
   switch (material) {
-    case GlassMaterial::kWindow:
-    case GlassMaterial::kHud:
     case GlassMaterial::kPopover:
+      return NSVisualEffectMaterialMenu;
+    case GlassMaterial::kHud:
     case GlassMaterial::kSheet:
+      return NSVisualEffectMaterialPopover;
+    case GlassMaterial::kWindow:
       return NSVisualEffectMaterialHUDWindow;
   }
 }
@@ -273,20 +247,23 @@ MyarcGlassBackdropView* FindBackdrop(NSView* content) {
   return nil;
 }
 
+#if defined(__MAC_26_0)
+API_AVAILABLE(macos(26.0))
+MyarcLiquidGlassBackdropView* FindLiquidBackdrop(NSView* content) {
+  for (NSView* view in content.subviews) {
+    if ([view isKindOfClass:[MyarcLiquidGlassBackdropView class]]) {
+      return static_cast<MyarcLiquidGlassBackdropView*>(view);
+    }
+  }
+  return nil;
+}
+#endif  // defined(__MAC_26_0)
+
 void MarkWindowGlassStyled(NSWindow* window) {
   if (window) {
     objc_setAssociatedObject(window, &kMyarcGlassStyledKey, @YES,
                              OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   }
-}
-
-MyarcGlassRimView* FindRim(NSView* content) {
-  for (NSView* view in content.subviews) {
-    if ([view isKindOfClass:[MyarcGlassRimView class]]) {
-      return static_cast<MyarcGlassRimView*>(view);
-    }
-  }
-  return nil;
 }
 
 MyarcGlassCloseButton* FindCloseDot(NSView* content) {
@@ -320,35 +297,6 @@ void ApplyModalCloseDot(NSWindow* window, NSEdgeInsets insets, bool show) {
   [dot setNeedsDisplay:YES];
 }
 
-void ApplyBubbleRim(NSWindow* window,
-                    CGFloat corner_radius,
-                    bool dark,
-                    NSEdgeInsets insets,
-                    bool show) {
-  if (!window || !window.contentView) {
-    return;
-  }
-  NSView* content = window.contentView;
-  if (!show) {
-    if (MyarcGlassRimView* existing = FindRim(content)) {
-      [existing removeFromSuperview];
-    }
-    return;
-  }
-  MyarcGlassRimView* rim = FindRim(content);
-  if (!rim) {
-    rim = [[MyarcGlassRimView alloc] initWithFrame:content.bounds];
-    rim.wantsLayer = YES;
-    rim.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    [content addSubview:rim positioned:NSWindowAbove relativeTo:nil];
-  }
-  rim.myarcInsets = insets;
-  rim.myarcCornerRadius = corner_radius;
-  rim.myarcDark = dark;
-  [rim updateFrameForSuperview];
-  [rim setNeedsDisplay:YES];
-}
-
 }  // namespace
 
 bool ShouldReduceTransparency() {
@@ -362,11 +310,11 @@ bool HasWidgetGlass(const views::Widget& widget) {
          objc_getAssociatedObject(window, &kMyarcGlassStyledKey) != nil;
 }
 
-NSVisualEffectView* ApplyNSWindowGlass(NSWindow* window,
-                                       GlassMaterial material,
-                                       CGFloat corner_radius,
-                                       bool dark,
-                                       NSEdgeInsets insets) {
+NSView* ApplyNSWindowGlass(NSWindow* window,
+                           GlassMaterial material,
+                           CGFloat corner_radius,
+                           bool dark,
+                           NSEdgeInsets insets) {
   if (!window) {
     return nil;
   }
@@ -383,6 +331,13 @@ NSVisualEffectView* ApplyNSWindowGlass(NSWindow* window,
     if (MyarcGlassBackdropView* existing = FindBackdrop(content)) {
       [existing removeFromSuperview];
     }
+#if defined(__MAC_26_0)
+    if (@available(macOS 26.0, *)) {
+      if (MyarcLiquidGlassBackdropView* existing = FindLiquidBackdrop(content)) {
+        [existing removeFromSuperview];
+      }
+    }
+#endif  // defined(__MAC_26_0)
     return nil;
   }
 
@@ -394,6 +349,34 @@ NSVisualEffectView* ApplyNSWindowGlass(NSWindow* window,
     [window setBackgroundColor:[NSColor.windowBackgroundColor
                                    colorWithAlphaComponent:0.001]];
   }
+
+  const bool has_shadow_insets = insets.top > 0 || insets.left > 0 ||
+                                 insets.bottom > 0 || insets.right > 0;
+
+#if defined(__MAC_26_0)
+  if (@available(macOS 26.0, *)) {
+    if (MyarcGlassBackdropView* existing = FindBackdrop(content)) {
+      [existing removeFromSuperview];
+    }
+    MyarcLiquidGlassBackdropView* glass = FindLiquidBackdrop(content);
+    if (!glass) {
+      glass = [[MyarcLiquidGlassBackdropView alloc] initWithFrame:content.bounds];
+      glass.wantsLayer = YES;
+      glass.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+      [content addSubview:glass positioned:NSWindowBelow relativeTo:nil];
+    }
+    glass.myarcInsets = insets;
+    [glass updateFrameForSuperview];
+    glass.style = NSGlassEffectViewStyleRegular;
+    glass.cornerRadius = corner_radius;
+    glass.appearance = appearance;
+    if (!has_shadow_insets) {
+      window.hasShadow = YES;
+      [window invalidateShadow];
+    }
+    return glass;
+  }
+#endif  // defined(__MAC_26_0)
 
   MyarcGlassBackdropView* glass = FindBackdrop(content);
   if (!glass) {
@@ -409,8 +392,6 @@ NSVisualEffectView* ApplyNSWindowGlass(NSWindow* window,
   glass.material = ToAppKitMaterial(material);
   glass.appearance = appearance;
   glass.maskImage = RoundedMask(corner_radius);
-  const bool has_shadow_insets = insets.top > 0 || insets.left > 0 ||
-                                 insets.bottom > 0 || insets.right > 0;
   if (!has_shadow_insets) {
     window.hasShadow = YES;
     [window invalidateShadow];
@@ -434,16 +415,16 @@ bool ApplyBubbleGlass(views::Widget& widget,
                       GlassMaterial material,
                       bool dark,
                       SkColor glass_tint,
-                      SkColor opaque_fill,
-                      bool draw_rim) {
+                      SkColor opaque_fill) {
   const bool reduced = ShouldReduceTransparency();
-  const SkColor fill = reduced ? opaque_fill : glass_tint;
 
   views::BubbleFrameView* frame =
       widget.non_client_view()
           ? views::AsViewClass<views::BubbleFrameView>(
                 widget.non_client_view()->frame_view())
           : nullptr;
+  const bool has_visible_arrow = frame && frame->GetDisplayVisibleArrow();
+  const SkColor fill = reduced ? opaque_fill : glass_tint;
   if (widget.widget_delegate()) {
     if (auto* bubble = widget.widget_delegate()->AsBubbleDialogDelegate()) {
       bubble->SetBackgroundColor(fill);
@@ -461,17 +442,14 @@ bool ApplyBubbleGlass(views::Widget& widget,
 
   NSWindow* window = widget.GetNativeWindow().GetNativeNSWindow();
   if (reduced) {
-    ApplyBubbleRim(window, 0, dark, NSEdgeInsetsZero, /*show=*/false);
     ApplyWidgetGlass(widget, material, 0, dark);
     return false;
   }
 
   gfx::Insets insets;
   const float radius = dialog::kCornerRadius;
-  bool has_visible_arrow = false;
   if (frame) {
     frame->SetRoundedCorners(gfx::RoundedCornersF(radius));
-    has_visible_arrow = frame->GetDisplayVisibleArrow();
     if (frame->GetBorder()) {
       insets = frame->GetBorder()->GetInsets();
     }
@@ -481,8 +459,6 @@ bool ApplyBubbleGlass(views::Widget& widget,
   const NSEdgeInsets ns_insets =
       NSEdgeInsetsMake(insets.top(), insets.left(), insets.bottom(),
                        insets.right());
-  ApplyBubbleRim(window, radius, dark, ns_insets,
-                 applied && draw_rim && !has_visible_arrow);
   const bool show_close_dot =
       applied && material == GlassMaterial::kSheet && !has_visible_arrow;
   ApplyModalCloseDot(window, ns_insets, show_close_dot);

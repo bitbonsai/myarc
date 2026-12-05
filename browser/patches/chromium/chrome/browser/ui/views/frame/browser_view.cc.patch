@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 7b568f6de760af21d6e9d2aa44415a7cef617c51..26507e135d7a6c8799efef3ea75bea642a711bda 100644
+index 7b568f6de760af21d6e9d2aa44415a7cef617c51..5b34b1d452ab7c38ee033f2414989e0150e29063 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -10,7 +10,9 @@
@@ -294,7 +294,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..26507e135d7a6c8799efef3ea75bea64
  
  #if BUILDFLAG(IS_CHROMEOS)
  #include "ash/constants/ash_switches.h"
-@@ -659,4613 +775,11665 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
+@@ -659,4613 +775,11659 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
    return dst->HitTestPoint(*point);
  }
  
@@ -604,10 +604,10 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..26507e135d7a6c8799efef3ea75bea64
 +                     AutocompleteProvider::Type::kShortcuts);
 +// Arc shows at most five or six rows.
 +constexpr size_t kMyarcPaletteMaxRows = 6;
-+// The palette's content height with `rows` rows: border, input row,
++// The palette's content height with `rows` rows: input row,
 +// separator and row insets plus a 50 DIP row pitch.
 +constexpr int MyarcPaletteHeight(size_t rows) {
-+  return 79 + static_cast<int>(rows) * 50;
++  return 77 + static_cast<int>(rows) * 50;
 +}
 +
 +gfx::Rect MyarcPaletteBubbleDelegate::GetBubbleBounds() {
@@ -1024,7 +1024,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..26507e135d7a6c8799efef3ea75bea64
 +        split_(!!split_pane),
 +        split_pane_(split_pane ? split_pane->GetWeakPtr() : nullptr) {
 +    SetOrientation(views::BoxLayout::Orientation::kVertical);
-+    // Geometry follows the Arc reference: 1 DIP border, 63 DIP input row,
++    // Geometry follows the Arc reference: 63 DIP input row,
 +    // hairline separator, 46 DIP rows on a 50 DIP pitch.
 +    auto* header = AddChildView(std::make_unique<views::BoxLayoutView>());
 +    header->SetOrientation(views::BoxLayout::Orientation::kHorizontal);
@@ -1056,11 +1056,11 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..26507e135d7a6c8799efef3ea75bea64
 +        gfx::Font::Weight::MEDIUM));
 +    input_->SetBorder(views::CreateEmptyBorder(gfx::Insets::TLBR(8, 10, 8, 0)));
 +    header->SetFlexForView(input_, 1);
-+    header->SetPreferredSize(gfx::Size(width_ - 2, 63));
++    header->SetPreferredSize(gfx::Size(width_, 63));
 +    separator_ = AddChildView(std::make_unique<MyarcPaletteHairline>());
 +    separator_->SetBorder(
 +        views::CreateEmptyBorder(gfx::Insets::TLBR(0, 11, 0, 11)));
-+    separator_->SetPreferredSize(gfx::Size(width_ - 2, 1));
++    separator_->SetPreferredSize(gfx::Size(width_, 1));
 +    rows_ = AddChildView(std::make_unique<views::BoxLayoutView>());
 +    rows_->SetOrientation(views::BoxLayout::Orientation::kVertical);
 +    rows_->SetInsideBorderInsets(gfx::Insets::TLBR(6, 9, 11, 9));
@@ -1113,20 +1113,14 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..26507e135d7a6c8799efef3ea75bea64
 +    const SkColor opaque_bg =
 +        dark_ ? kDarkBackground
 +              : GetColorProvider()->GetColor(ui::kColorBubbleBackground);
-+    const SkColor glass_bg = dark_ ? SkColorSetARGB(0xA1, 0x16, 0x17, 0x1C)
++    const SkColor glass_bg = dark_ ? SkColorSetARGB(0x80, 0x16, 0x17, 0x1C)
 +                                   : SkColorSetARGB(0xD2, 0xFB, 0xFB, 0xFE);
 +    bool glass = false;
 +    if (GetWidget()) {
 +      glass = myarc::ApplyBubbleGlass(*GetWidget(),
 +                                      myarc::GlassMaterial::kPopover, dark_,
-+                                      glass_bg, opaque_bg, /*draw_rim=*/false);
++                                      glass_bg, opaque_bg);
 +    }
-+    SetBorder(views::CreateRoundedRectBorder(
-+        1, 12,
-+        glass ? ui::ColorVariant(dark_ ? SkColorSetA(SK_ColorWHITE, 0x26)
-+                                       : SkColorSetA(SK_ColorBLACK, 0x18))
-+              : (dark_ ? ui::ColorVariant(kDarkBorder)
-+                       : ui::ColorVariant(ui::kColorBubbleBorder))));
 +    search_icon_->SetImage(ui::ImageModel::FromVectorIcon(
 +        kMyarcSearchIcon,
 +        dark_ ? ui::ColorVariant(SK_ColorWHITE)
@@ -1627,14 +1621,14 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..26507e135d7a6c8799efef3ea75bea64
 +    uint64_t item = 0;
 +  };
 +
-+  // Dark palette colors measured from Arc captures.
++  // Dark palette colors: translucent white tokens stay legible over frosted
++  // glass on both dark and bright white pages.
 +  static constexpr SkColor kDarkBackground = SkColorSetRGB(0x18, 0x19, 0x19);
-+  static constexpr SkColor kDarkBorder = SkColorSetRGB(0x45, 0x46, 0x46);
-+  static constexpr SkColor kDarkSeparator = SkColorSetRGB(0x2F, 0x30, 0x30);
-+  static constexpr SkColor kDarkTitle = SkColorSetRGB(0xD1, 0xD1, 0xD1);
-+  static constexpr SkColor kDarkHint = SkColorSetRGB(0x64, 0x65, 0x65);
-+  static constexpr SkColor kDarkChip = SkColorSetRGB(0x24, 0x25, 0x25);
-+  static constexpr SkColor kDarkChipArrow = SkColorSetRGB(0xB5, 0xB5, 0xB5);
++  static constexpr SkColor kDarkSeparator = SkColorSetA(SK_ColorWHITE, 0x1A);
++  static constexpr SkColor kDarkTitle = SkColorSetA(SK_ColorWHITE, 0xE6);
++  static constexpr SkColor kDarkHint = SkColorSetA(SK_ColorWHITE, 0x7A);
++  static constexpr SkColor kDarkChip = SkColorSetA(SK_ColorWHITE, 0x14);
++  static constexpr SkColor kDarkChipArrow = SkColorSetA(SK_ColorWHITE, 0xB8);
 +  static constexpr SkColor kSelected = SkColorSetRGB(0x41, 0x48, 0xD7);
 +
 +  // Shows or hides the Actions chip, with the field's placeholder and name.
@@ -15221,7 +15215,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..26507e135d7a6c8799efef3ea75bea64
 +  }
 +  delegate->set_corner_radius(12);
 +  delegate->set_margins(gfx::Insets());
-+  // The palette paints its own 1 DIP border.
++  // No outer stroke; the bubble shadow separates the card from the page.
 +  delegate->set_border_style({.draw_border_stroke = false});
 +  // Arc's palette shadow is large and soft with a downward bias.
 +  delegate->set_shadow_config(
@@ -15568,7 +15562,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..26507e135d7a6c8799efef3ea75bea64
  
  bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
  #if BUILDFLAG(IS_MAC)
-@@ -5342,7 +12510,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
+@@ -5342,7 +12504,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
      // GetActiveWebContents can return null for example under Purify when
      // the animations are running slowly and this function is called on a timer
      // through LoadingAnimationCallback.
@@ -15578,7 +15572,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..26507e135d7a6c8799efef3ea75bea64
    }
  }
  
-@@ -5471,6 +12640,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
+@@ -5471,6 +12634,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
  
  void BrowserView::UpdateUIForContents(WebContents* contents,
                                        bool should_layout_immediately) {
@@ -15589,7 +15583,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..26507e135d7a6c8799efef3ea75bea64
    TRACE_EVENT0("ui", "BrowserView::UpdateUIForContents");
    bool needs_layout = MaybeShowBookmarkBar(contents);
  
-@@ -5706,6 +12879,26 @@ void BrowserView::LoadAccelerators() {
+@@ -5706,6 +12873,26 @@ void BrowserView::LoadAccelerators() {
    }
  
  #if BUILDFLAG(IS_MAC)

@@ -73,21 +73,6 @@ void PaintDarkGlassSurface(gfx::Canvas* canvas,
   }
 
   paint->restore();
-
-  // Crisp 1px outer specular hairline.
-  cc::PaintFlags rim;
-  rim.setAntiAlias(true);
-  rim.setStyle(cc::PaintFlags::kStroke_Style);
-  rim.setStrokeWidth(1.0f);
-  rim.setColor(
-      glass ? SkColorSetA(SK_ColorWHITE,
-                          static_cast<U8CPU>(dialog::kDarkRimAlpha * 255))
-            : SkColorSetRGB(0x3A, 0x3A, 0x3D));
-  paint->drawRRect(
-      SkRRect::MakeRectXY(sk_rect.makeInset(0.5f, 0.5f),
-                          std::max(0.0f, corner_radius - 0.5f),
-                          std::max(0.0f, corner_radius - 0.5f)),
-      rim);
 }
 
 }  // namespace myarc

@@ -388,23 +388,6 @@ NSString* FormatByteProgress(uint64_t received, uint64_t expected) {
   }
 
   [NSGraphicsContext restoreGraphicsState];
-
-  // Crisp 1px outer specular hairline.
-  NSRect inset = NSInsetRect(bounds, 0.5, 0.5);
-  NSBezierPath* rim =
-      [NSBezierPath bezierPathWithRoundedRect:inset
-                                      xRadius:myarc::kWindowCornerRadius - 0.5
-                                      yRadius:myarc::kWindowCornerRadius - 0.5];
-  rim.lineWidth = 1.0;
-  if (glass) {
-    [[NSColor colorWithWhite:1.0 alpha:myarc::dialog::kDarkRimAlpha] setStroke];
-  } else {
-    [[NSColor colorWithSRGBRed:0x3A / 255.0
-                         green:0x3A / 255.0
-                          blue:0x3D / 255.0
-                         alpha:1.0] setStroke];
-  }
-  [rim stroke];
 }
 
 @end

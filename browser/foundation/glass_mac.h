@@ -33,15 +33,13 @@ inline constexpr int kButtonMinWidth = 84;
 inline constexpr float kCloseDotSize = 12.0f;
 inline constexpr float kCloseDotInset = 12.0f;
 
-// Frosted dark/light surface fills and 1pt specular rim alphas.
+// Frosted dark/light surface fills.
 inline constexpr float kDarkGlassRed = 0x18 / 255.0f;
 inline constexpr float kDarkGlassGreen = 0x18 / 255.0f;
 inline constexpr float kDarkGlassBlue = 0x1D / 255.0f;
-inline constexpr float kDarkGlassAlpha = 0.63f;
-inline constexpr SkColor kDarkGlassTint = SkColorSetARGB(0xA1, 0x18, 0x18, 0x1D);
+inline constexpr float kDarkGlassAlpha = 0.50f;
+inline constexpr SkColor kDarkGlassTint = SkColorSetARGB(0x80, 0x18, 0x18, 0x1D);
 inline constexpr SkColor kLightGlassTint = SkColorSetARGB(0xD4, 0xFA, 0xFA, 0xFD);
-inline constexpr float kDarkRimAlpha = 0.20f;
-inline constexpr float kLightRimAlpha = 0.14f;
 
 }  // namespace dialog
 
@@ -63,8 +61,8 @@ enum class GlassMaterial {
 bool ShouldReduceTransparency();
 
 // Paints the canonical myArc dark frosted-glass surface (ambient blue/violet
-// glow, top sheen, and 1px specular hairline rim, or solid dark fill when
-// Reduce Transparency is on) matching MyarcSparkleUserDriver.
+// glow and top sheen, or solid dark fill when Reduce Transparency is on)
+// matching MyarcSparkleUserDriver.
 void PaintDarkGlassSurface(gfx::Canvas* canvas,
                            const gfx::RectF& bounds,
                            float corner_radius);
@@ -83,16 +81,14 @@ bool ApplyWidgetGlass(views::Widget& widget,
 bool HasWidgetGlass(const views::Widget& widget);
 
 // Styles a BubbleFrameView-backed widget (BubbleDialogDelegate,
-// BubbleDialogModelHost, or DialogDelegate) with a frosted glass backdrop,
-// translucent `glass_tint`, and an optional 1px specular rim hairline (or
-// `opaque_fill` when Reduce Transparency is on). Returns true when frosted
-// glass is active.
+// BubbleDialogModelHost, or DialogDelegate) with a frosted glass backdrop and
+// translucent `glass_tint` (or `opaque_fill` when Reduce Transparency is on).
+// Returns true when frosted glass is active.
 bool ApplyBubbleGlass(views::Widget& widget,
                       GlassMaterial material,
                       bool dark,
                       SkColor glass_tint,
-                      SkColor opaque_fill,
-                      bool draw_rim = true);
+                      SkColor opaque_fill);
 
 // Animates a card-shuffle transition using a snapshot of `native_view`,
 // sliding and tilting the captured card off-screen to reveal the new page
@@ -102,13 +98,14 @@ void AnimateCardShuffle(gfx::NativeView native_view,
                         bool reverse);
 
 #if defined(__OBJC__)
-// Installs or updates a behind-window NSVisualEffectView in `window`'s
-// contentView, or removes it and returns nil when Reduce Transparency is on.
-NSVisualEffectView* ApplyNSWindowGlass(NSWindow* window,
-                                       GlassMaterial material,
-                                       CGFloat corner_radius,
-                                       bool dark,
-                                       NSEdgeInsets insets = NSEdgeInsetsZero);
+// Installs or updates a behind-window glass backdrop view (NSGlassEffectView on
+// macOS 26+, NSVisualEffectView on earlier macOS) in `window`'s contentView, or
+// removes it and returns nil when Reduce Transparency is on.
+NSView* ApplyNSWindowGlass(NSWindow* window,
+                           GlassMaterial material,
+                           CGFloat corner_radius,
+                           bool dark,
+                           NSEdgeInsets insets = NSEdgeInsetsZero);
 #endif  // defined(__OBJC__)
 
 #else  // !BUILDFLAG(IS_MAC)
@@ -137,8 +134,7 @@ inline bool ApplyBubbleGlass(views::Widget& widget,
                              GlassMaterial material,
                              bool dark,
                              SkColor glass_tint,
-                             SkColor opaque_fill,
-                             bool draw_rim = true) {
+                             SkColor opaque_fill) {
   return false;
 }
 
