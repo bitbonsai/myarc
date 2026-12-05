@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/navigator/browser_navigator.cc b/chrome/browser/ui/navigator/browser_navigator.cc
-index d5d5691f0b7dfdb1a8cc5671537826262c96addd..b41c100b5080ce43f4b96444969743cc2d154ec3 100644
+index d5d5691f0b7dfdb1a8cc5671537826262c96addd..aecfddb217d82a21ff2e29d6cd7a33be5805c4f3 100644
 --- a/chrome/browser/ui/navigator/browser_navigator.cc
 +++ b/chrome/browser/ui/navigator/browser_navigator.cc
 @@ -781,6 +781,41 @@ base::WeakPtr<content::NavigationHandle> NavigateImpl(
