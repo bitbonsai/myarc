@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 7b568f6de760af21d6e9d2aa44415a7cef617c51..fda2e1bb9912045ba8f39a28960c8f4b09b73c1b 100644
+index 7b568f6de760af21d6e9d2aa44415a7cef617c51..e5d136f2c651d851c54f06d7390202e7c6eb2bfa 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -10,7 +10,9 @@
@@ -294,7 +294,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..fda2e1bb9912045ba8f39a28960c8f4b
  
  #if BUILDFLAG(IS_CHROMEOS)
  #include "ash/constants/ash_switches.h"
-@@ -659,4613 +775,11671 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
+@@ -659,4613 +775,11678 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
    return dst->HitTestPoint(*point);
  }
  
@@ -11252,6 +11252,13 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..fda2e1bb9912045ba8f39a28960c8f4b
 +      base::BindRepeating(&BrowserView::OpenMyarcSite, GetAsWeakPtr()),
 +      base::BindRepeating(
 +          [](base::WeakPtr<BrowserView> view) {
++            if (view) {
++              chrome::ShowImportDialog(view->browser());
++            }
++          },
++          GetAsWeakPtr()),
++      base::BindRepeating(
++          [](base::WeakPtr<BrowserView> view) {
 +            // An Incognito window has no welcome: the record still replays, and
 +            // the next regular window shows the welcome.
 +            if (!view) {
@@ -15573,7 +15580,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..fda2e1bb9912045ba8f39a28960c8f4b
  
  bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
  #if BUILDFLAG(IS_MAC)
-@@ -5342,7 +12516,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
+@@ -5342,7 +12523,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
      // GetActiveWebContents can return null for example under Purify when
      // the animations are running slowly and this function is called on a timer
      // through LoadingAnimationCallback.
@@ -15583,7 +15590,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..fda2e1bb9912045ba8f39a28960c8f4b
    }
  }
  
-@@ -5471,6 +12646,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
+@@ -5471,6 +12653,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
  
  void BrowserView::UpdateUIForContents(WebContents* contents,
                                        bool should_layout_immediately) {
@@ -15594,7 +15601,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..fda2e1bb9912045ba8f39a28960c8f4b
    TRACE_EVENT0("ui", "BrowserView::UpdateUIForContents");
    bool needs_layout = MaybeShowBookmarkBar(contents);
  
-@@ -5706,6 +12885,26 @@ void BrowserView::LoadAccelerators() {
+@@ -5706,6 +12892,26 @@ void BrowserView::LoadAccelerators() {
    }
  
  #if BUILDFLAG(IS_MAC)

@@ -1167,6 +1167,42 @@ views::Label* AddSectionHeader(views::View* parent, std::u16string text) {
 }
 
 // Advanced: Data (Arc import and full backup / bookmarks export), Browsing
+// Soft bottom gradient over a ScrollView to signal more content below; hides
+// once scrolled to the end and never intercepts pointer events.
+class ScrollFadeOverlay : public views::View {
+  METADATA_HEADER(ScrollFadeOverlay, views::View)
+
+ public:
+  ScrollFadeOverlay() {
+    SetCanProcessEventsWithinSubtree(false);
+    SetPaintToLayer();
+    layer()->SetFillsBoundsOpaquely(false);
+  }
+
+  void OnPaint(gfx::Canvas* canvas) override {
+    if (width() <= 0 || height() <= 0) {
+      return;
+    }
+    const bool glass = GetWidget() && HasWidgetGlass(*GetWidget());
+    const SkColor base = glass ? SkColorSetRGB(0x18, 0x18, 0x1D) : kWindowFill;
+    const SkPoint pts[2] = {SkPoint::Make(0.f, 0.f),
+                            SkPoint::Make(0.f, static_cast<float>(height()))};
+    const SkColor4f colors[3] = {
+        SkColor4f::FromColor(SkColorSetA(base, 0x00)),
+        SkColor4f::FromColor(SkColorSetA(base, 0x99)),
+        SkColor4f::FromColor(SkColorSetA(base, 0xEE)),
+    };
+    const SkScalar pos[3] = {0.f, 0.55f, 1.f};
+    cc::PaintFlags flags;
+    flags.setShader(cc::PaintShader::MakeLinearGradient(
+        pts, colors, pos, 3, SkTileMode::kClamp));
+    canvas->DrawRect(gfx::Rect(size()), flags);
+  }
+};
+
+BEGIN_METADATA(ScrollFadeOverlay)
+END_METADATA
+
 // (Boosts toggle), Browser control for tools such as Claude Code, and More
 // (Chromium Settings and Welcome tour).
 class AdvancedPage : public views::View, public BoostsService::Observer {
@@ -1177,6 +1213,7 @@ class AdvancedPage : public views::View, public BoostsService::Observer {
                PrefService* local_state,
                base::RepeatingClosure more_settings,
                base::RepeatingClosure import_arc,
+               base::RepeatingClosure import_other,
                base::RepeatingClosure export_pins,
                base::RepeatingClosure replay_tour)
       : local_state_(local_state) {
@@ -1193,6 +1230,11 @@ class AdvancedPage : public views::View, public BoostsService::Observer {
         u"Import from Arc",
         u"Bring over Spaces, folders, pins and Favorites from Arc",
         MakeActionButton(std::move(import_arc), u"Import", /*primary=*/true));
+    data_group_->AddRow(
+        u"Import from Another Browser",
+        u"Bring over bookmarks, history and passwords from Chrome, Safari or "
+        u"Firefox",
+        MakeActionButton(std::move(import_other), u"Import…"));
     data_group_->AddRow(
         u"Export Data",
         u"Save Spaces, Boosts and feeds as a backup, or bookmarks HTML",
@@ -1235,6 +1277,11 @@ class AdvancedPage : public views::View, public BoostsService::Observer {
         MakeActionButton(std::move(more_settings), u"Open…"));
     more_group_->AddRow(u"Welcome", u"Replay the welcome and its animation",
                         MakeActionButton(std::move(replay_tour), u"Replay"));
+
+    bottom_fade_ = AddChildView(std::make_unique<ScrollFadeOverlay>());
+    scroll_subscription_ = scroll_->AddContentsScrolledCallback(
+        base::BindRepeating(&AdvancedPage::UpdateScrollFade,
+                            base::Unretained(this)));
 
     if (profile) {
       boosts_service_ = &BoostsService::ForProfile(*profile);
@@ -1293,9 +1340,23 @@ class AdvancedPage : public views::View, public BoostsService::Observer {
     y += 32;
 
     content_->SetBounds(0, 0, width(), std::max(y, scroll_height));
+
+    constexpr int kFadeHeight = 48;
+    bottom_fade_->SetBounds(0, std::max(kAdvancedTop, height() - kFadeHeight),
+                            width(), std::min(kFadeHeight, scroll_height));
+    UpdateScrollFade();
   }
 
  private:
+  void UpdateScrollFade() {
+    if (!bottom_fade_ || !scroll_ || !content_) {
+      return;
+    }
+    const bool has_more =
+        scroll_->GetVisibleRect().bottom() < content_->height() - 4;
+    bottom_fade_->SetVisible(has_more);
+  }
+
   void UpdateBoosts() {
     const bool ready =
         boosts_service_ &&
@@ -1337,6 +1398,8 @@ class AdvancedPage : public views::View, public BoostsService::Observer {
   PrefChangeRegistrar registrar_;
   raw_ptr<views::ScrollView> scroll_ = nullptr;
   raw_ptr<views::View> content_ = nullptr;
+  raw_ptr<ScrollFadeOverlay> bottom_fade_ = nullptr;
+  base::CallbackListSubscription scroll_subscription_;
   raw_ptr<views::Label> data_title_ = nullptr;
   raw_ptr<ActionGroup> data_group_ = nullptr;
   raw_ptr<views::Label> browsing_title_ = nullptr;
@@ -4603,6 +4666,7 @@ class SettingsView : public views::View {
                base::RepeatingClosure more_settings,
                base::RepeatingClosure open_site,
                base::RepeatingClosure import_arc,
+               base::RepeatingClosure import_other,
                base::RepeatingClosure export_pins,
                base::RepeatingClosure replay_tour,
                SettingsWindow::Profiles profiles,
@@ -4641,7 +4705,8 @@ class SettingsView : public views::View {
         std::make_unique<ShortcutsPage>(local_state, std::move(open_site)));
     advanced_ = AddChildView(std::make_unique<AdvancedPage>(
         profile, local_state, more_settings, std::move(import_arc),
-        std::move(export_pins), std::move(replay_tour)));
+        std::move(import_other), std::move(export_pins),
+        std::move(replay_tour)));
     // The pages fill the whole view, so the tabs go above them or the shown
     // page takes their clicks.
     for (SectionTab* tab : tabs_) {
@@ -4812,6 +4877,7 @@ SettingsWindow::SettingsWindow(Profile* profile,
                                PrefService* local_state,
                                base::RepeatingClosure open_more_settings,
                                base::RepeatingClosure open_site,
+                               base::RepeatingClosure import_other_browsers,
                                base::RepeatingClosure replay_tour,
                                Profiles profiles,
                                SearchEngines search_engines)
@@ -4819,6 +4885,7 @@ SettingsWindow::SettingsWindow(Profile* profile,
       local_state_(local_state),
       open_more_settings_(std::move(open_more_settings)),
       open_site_(std::move(open_site)),
+      import_other_browsers_(std::move(import_other_browsers)),
       replay_tour_(std::move(replay_tour)),
       profiles_(std::move(profiles)),
       search_engines_(std::move(search_engines)) {
@@ -4870,6 +4937,8 @@ void SettingsWindow::Show(Section section, bool inactive) {
         base::BindRepeating(&SettingsWindow::OpenSite,
                             weak_factory_.GetWeakPtr()),
         base::BindRepeating(&SettingsWindow::ImportFromArc,
+                            weak_factory_.GetWeakPtr()),
+        base::BindRepeating(&SettingsWindow::ImportFromOtherBrowsers,
                             weak_factory_.GetWeakPtr()),
         base::BindRepeating(&SettingsWindow::ExportPins,
                             weak_factory_.GetWeakPtr()),
@@ -4975,6 +5044,11 @@ void SettingsWindow::ImportFromArc() {
   if (widget_) {
     myarc::ImportFromArc(*profile_, widget_->GetNativeWindow());
   }
+}
+
+void SettingsWindow::ImportFromOtherBrowsers() {
+  import_other_browsers_.Run();
+  Close();
 }
 
 void SettingsWindow::ExportPins() {
