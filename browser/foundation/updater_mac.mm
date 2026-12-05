@@ -76,6 +76,7 @@ typedef NS_ENUM(NSInteger, MyarcSparkleUpdateStage) {
 - (void)checkForUpdates;
 - (void)checkForUpdatesInBackground;
 @property(nonatomic, readonly) BOOL canCheckForUpdates;
+@property(nonatomic) BOOL automaticallyChecksForUpdates;
 @end
 
 namespace myarc {
@@ -1098,7 +1099,7 @@ static NSColor* SkToNSColor(SkColor color) {
     return;
   }
   id response = [(id<MyarcSparklePermissionResponse>)[response_class alloc]
-      initWithAutomaticUpdateChecks:YES
+      initWithAutomaticUpdateChecks:myarc::IsAutoUpdateEnabled()
          automaticUpdateDownloading:nil
                   sendSystemProfile:NO];
   reply(response);
@@ -2266,6 +2267,32 @@ void BindAboutMenuItem(NSMenuItem* about_item) {
   }
   about_item.target = about_target;
   about_item.action = @selector(showAbout:);
+}
+
+bool IsAutoUpdateEnabled() {
+  if (g_updater) {
+    return g_updater.automaticallyChecksForUpdates;
+  }
+  NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
+  if ([defaults objectForKey:@"SUEnableAutomaticChecks"] != nil) {
+    return [defaults boolForKey:@"SUEnableAutomaticChecks"];
+  }
+  id plist = [base::apple::OuterBundle()
+      objectForInfoDictionaryKey:@"SUEnableAutomaticChecks"];
+  if ([plist respondsToSelector:@selector(boolValue)]) {
+    return [plist boolValue];
+  }
+  return true;
+}
+
+void SetAutoUpdateEnabled(bool enabled) {
+  if (g_updater) {
+    g_updater.automaticallyChecksForUpdates = enabled;
+  } else {
+    [NSUserDefaults.standardUserDefaults
+        setBool:enabled
+         forKey:@"SUEnableAutomaticChecks"];
+  }
 }
 
 }  // namespace myarc

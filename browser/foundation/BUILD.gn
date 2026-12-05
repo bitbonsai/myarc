@@ -1203,7 +1203,10 @@ source_set("settings_window") {
       "app_activation_mac.mm",
       "settings_window_mac.mm",
     ]
-    deps += [ "//components/remote_cocoa/common:mojo" ]
+    deps += [
+      ":updater",
+      "//components/remote_cocoa/common:mojo",
+    ]
     frameworks = [ "Cocoa.framework" ]
   }
 }

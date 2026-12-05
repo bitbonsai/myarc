@@ -19,6 +19,11 @@ void AddUpdaterMenuItem(NSMenu* app_menu, NSInteger index);
 // window instead of Chromium's chrome://settings/help page.
 void BindAboutMenuItem(NSMenuItem* about_item);
 
+// Reads and writes Sparkle's automatic update check preference
+// (SUEnableAutomaticChecks), syncing the running updater when loaded.
+bool IsAutoUpdateEnabled();
+void SetAutoUpdateEnabled(bool enabled);
+
 }  // namespace myarc
 
 #endif  // MYARC_UPDATER_MAC_H_
