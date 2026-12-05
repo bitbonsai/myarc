@@ -2,7 +2,7 @@
 title: "Parity with Arc while there's still time"
 summary: "Arc shuts down on December 22. Today's build fills in Settings: custom shortcuts, per-Profile controls, Little Arc and Peek link rules, Air Traffic Control, Site Search and a full backup export."
 date: 2026-12-05
-draft: true
+draft: false
 ---
 
 Arc shuts down on December 22. That's 17 days away. After that I can't open it next to myArc and compare the two, so I'm spending these days on parity.
@@ -71,13 +71,15 @@ Boosts have a master switch now. Turn it off and every site shows without its Bo
 
 Export Data used to write a bookmarks file. It still can, as HTML that any browser imports. The new option is `myArc Backup.json`, a single file with the Spaces, Boosts and feeds of every Profile. Passwords and cookies stay out of it.
 
-![The Advanced tab with Import from Arc and Export Data buttons, an Enable Boosts on websites you visit switch that is on, and an Allow agents to control myArc switch that is off][advanced]
+Coming from somewhere else? Import from Another Browser brings bookmarks, history and passwords from Chrome, Safari or Firefox. That row lands in the next build.
 
-*Import from Arc sits right above the export.*
+![The Advanced tab with Import from Arc, Import from Another Browser and Export Data rows, an Enable Boosts on websites you visit switch that is on, and an Allow agents to control myArc switch that is off][advanced]
+
+*Both imports sit above Export Data.*
 
 ## 17 days
 
-Still using Arc? [Download myArc](https://myarc.dev/download/) and press that Import button. It brings over your Spaces, folders, pins and Favorites.
+Still using Arc? [Download myArc](https://myarc.dev/download/) and press Import from Arc. It brings over your Spaces, folders, pins and Favorites.
 
 Already have it? **myArc → Check for Updates…**
 
