@@ -112,6 +112,7 @@ class SettingsWindow {
                  PrefService* local_state,
                  base::RepeatingClosure open_more_settings,
                  base::RepeatingClosure open_site,
+                 base::RepeatingClosure import_other_browsers,
                  base::RepeatingClosure replay_tour,
                  Profiles profiles,
                  SearchEngines search_engines);
@@ -140,6 +141,7 @@ class SettingsWindow {
   void OpenMoreSettings();
   void OpenSite();
   void ImportFromArc();
+  void ImportFromOtherBrowsers();
   void ExportPins();
   void ReplayTour();
 
@@ -147,6 +149,7 @@ class SettingsWindow {
   const raw_ptr<PrefService> local_state_;
   base::RepeatingClosure open_more_settings_;
   base::RepeatingClosure open_site_;
+  base::RepeatingClosure import_other_browsers_;
   base::RepeatingClosure replay_tour_;
   Profiles profiles_;
   SearchEngines search_engines_;
