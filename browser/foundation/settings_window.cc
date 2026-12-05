@@ -84,6 +84,9 @@ bool IsSettingsAppActive();
 // Version label from the packaged bundle, else "Development build".
 std::u16string MyarcVersionLabel();
 ui::ImageModel AppIconImage();
+// updater_mac.mm: Sparkle's SUEnableAutomaticChecks preference.
+bool IsAutoUpdateEnabled();
+void SetAutoUpdateEnabled(bool enabled);
 #else
 bool IsSettingsAppActive() {
   return true;
@@ -94,6 +97,10 @@ std::u16string MyarcVersionLabel() {
 ui::ImageModel AppIconImage() {
   return ui::ImageModel();
 }
+bool IsAutoUpdateEnabled() {
+  return false;
+}
+void SetAutoUpdateEnabled(bool enabled) {}
 #endif
 
 namespace {
@@ -653,8 +660,65 @@ Panel* AddRowPanel(views::View* parent,
   return panel;
 }
 
+// Grouped rounded panel for General's switch rows, with a hairline between
+// them.
+class GeneralRowGroup : public Panel {
+  METADATA_HEADER(GeneralRowGroup, Panel)
+
+ public:
+  GeneralRowGroup()
+      : Panel(kCardFill,
+              kCardStroke,
+              kCardRadius,
+              kCardGlassFill,
+              kCardGlassStroke) {}
+
+  void AddRow(std::u16string text, std::unique_ptr<views::View> control) {
+    auto* row = AddChildView(std::make_unique<views::View>());
+    auto* layout = row->SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kHorizontal,
+        gfx::Insets::VH(0, kGeneralRowPad)));
+    layout->set_cross_axis_alignment(
+        views::BoxLayout::CrossAxisAlignment::kCenter);
+    auto* label = AddLabel(row, std::move(text), 13, gfx::Font::Weight::NORMAL,
+                           kCardText);
+    label->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    layout->SetFlexForView(label, 1);
+    row->AddChildView(std::move(control));
+    rows_.push_back(row);
+  }
+
+  int GroupHeight() const {
+    return static_cast<int>(rows_.size()) * kSwitchRowHeight;
+  }
+
+  void Layout(PassKey) override {
+    int y = 0;
+    for (views::View* row : rows_) {
+      row->SetBounds(0, y, width(), kSwitchRowHeight);
+      y += kSwitchRowHeight;
+    }
+  }
+
+  void OnPaintBackground(gfx::Canvas* canvas) override {
+    Panel::OnPaintBackground(canvas);
+    const SkColor divider = UseGlass() ? kCardGlassStroke : kCardStroke;
+    for (size_t i = 0; i + 1 < rows_.size(); ++i) {
+      canvas->FillRect(
+          gfx::Rect(1, rows_[i]->bounds().bottom(), width() - 2, 1), divider);
+    }
+  }
+
+ private:
+  std::vector<raw_ptr<views::View>> rows_;
+};
+
+BEGIN_METADATA(GeneralRowGroup)
+END_METADATA
+
 // General: Arc's default-browser banner, backed by Chromium's worker, its
-// quit warning and Profile Settings rows, and a card about myArc.
+// auto-update and quit warning switches, Profile Settings row, and a card
+// about myArc.
 class GeneralPage : public views::View {
   METADATA_HEADER(GeneralPage, views::View)
 
@@ -681,6 +745,17 @@ class GeneralPage : public views::View {
         u"Make myArc your default", controls::Kind::kPrimary, &kHeartIcon));
     make_default_->SetVisible(false);
 
+    options_group_ = AddChildView(std::make_unique<GeneralRowGroup>());
+
+    auto auto_update_switch = std::make_unique<Switch>(
+        base::BindRepeating(&GeneralPage::ToggleAutoUpdate,
+                            base::Unretained(this)),
+        u"Automatically update myArc", /*dark=*/true);
+    auto_update_switch_ = auto_update_switch.get();
+    options_group_->AddRow(u"Automatically update myArc",
+                           std::move(auto_update_switch));
+    UpdateAutoUpdate();
+
     // Chromium's Local State pref behind the app menu's "Warn Before
     // Quitting"; either side sees the other's change.
     auto quit_switch = std::make_unique<Switch>(
@@ -688,8 +763,7 @@ class GeneralPage : public views::View {
                             base::Unretained(this)),
         u"Warn before quitting", /*dark=*/true);
     quit_switch_ = quit_switch.get();
-    quit_panel_ = AddRowPanel(this, u"Warn before quitting",
-                              /*multi_line=*/false, std::move(quit_switch));
+    options_group_->AddRow(u"Warn before quitting", std::move(quit_switch));
 #if BUILDFLAG(IS_MAC)
     registrar_.Init(local_state_);
     registrar_.Add(prefs::kConfirmToQuitEnabled,
@@ -739,6 +813,7 @@ class GeneralPage : public views::View {
     base::MakeRefCounted<shell_integration::DefaultBrowserWorker>()
         ->StartCheckIsDefault(base::BindOnce(&GeneralPage::OnDefaultState,
                                              weak_factory_.GetWeakPtr()));
+    UpdateAutoUpdate();
     UpdateQuitWarning();
   }
 
@@ -747,16 +822,33 @@ class GeneralPage : public views::View {
     banner_->SetBounds((width() - size.width()) / 2, kContentTop,
                        size.width(), kBannerHeight);
     const int panel_width = width() - 2 * kGeneralMargin;
-    quit_panel_->SetBounds(kGeneralMargin, kGeneralTop, panel_width,
-                           kSwitchRowHeight);
+    options_group_->SetBounds(kGeneralMargin, kGeneralTop, panel_width,
+                              options_group_->GroupHeight());
     profile_panel_->SetBounds(kGeneralMargin,
-                              quit_panel_->bounds().bottom() + kGeneralGap,
+                              options_group_->bounds().bottom() + kGeneralGap,
                               panel_width, kProfileRowHeight);
     brand_->SetBounds(kGeneralMargin, height() - kBrandBottom - kBrandHeight,
                       panel_width, kBrandHeight);
   }
 
  private:
+  void UpdateAutoUpdate() {
+#if BUILDFLAG(IS_MAC)
+    auto_update_switch_->SetOn(IsAutoUpdateEnabled());
+    auto_update_switch_->SetEnabled(true);
+#else
+    auto_update_switch_->SetOn(false);
+    auto_update_switch_->SetEnabled(false);
+#endif
+  }
+
+  void ToggleAutoUpdate() {
+#if BUILDFLAG(IS_MAC)
+    SetAutoUpdateEnabled(!IsAutoUpdateEnabled());
+    UpdateAutoUpdate();
+#endif
+  }
+
   // The pref is Mac only; elsewhere the switch stays off and disabled.
   const PrefService::Preference* QuitPref() const {
 #if BUILDFLAG(IS_MAC)
@@ -811,7 +903,8 @@ class GeneralPage : public views::View {
   raw_ptr<views::Label> message_ = nullptr;
   raw_ptr<views::ImageView> default_check_ = nullptr;
   raw_ptr<PillButton> make_default_ = nullptr;
-  raw_ptr<Panel> quit_panel_ = nullptr;
+  raw_ptr<GeneralRowGroup> options_group_ = nullptr;
+  raw_ptr<Switch> auto_update_switch_ = nullptr;
   raw_ptr<Switch> quit_switch_ = nullptr;
   raw_ptr<Panel> profile_panel_ = nullptr;
   raw_ptr<views::View> brand_ = nullptr;
