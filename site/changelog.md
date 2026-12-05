@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.05.2 (2026-12-05)
+
+Settings → Advanced adds an Import from Another Browser button right below Import from Arc to bring over bookmarks, history and passwords from Chrome, Safari or Firefox, and adds a bottom scroll fade so overflowing sections are easy to spot.
+
 ## v2026.12.05.1 (2026-12-05)
 
 Adds bookmarklet support: drag `javascript:` links onto the sidebar to pin them, click a bookmarklet to run it on the active tab, and import bookmarklets from Arc without breaking workspace restore. Also fixes RSS feeds that stay open in the main window so they reload automatically when a background poll finds new posts instead of waiting for a tab switch.
