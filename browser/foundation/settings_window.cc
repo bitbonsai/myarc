@@ -397,6 +397,7 @@ constexpr int kProfileRowHeight = 47;
 constexpr int kProfileTextWidth = 340;
 // The Profiles page's list, as in Arc's: rows of icon, name and Spaces count.
 constexpr int kListWidth = 232;
+constexpr int kRowHeight = 55;
 constexpr int kListRowHeight = 34;
 constexpr int kListRowPad = 10;
 constexpr int kListRowGap = 8;
