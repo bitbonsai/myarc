@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-05: Support javascript: bookmarklets in Pins and Folders
+
+- Merged `feat/bookmarklets`: `WorkspaceService` and `crates/workspace` now accept `javascript:` bookmarklets in non-Agent Pins and Folders, `SidebarView` supports dropping links and bookmarklets directly into Pins/Folders via `DropUrl`, and clicking a pinned bookmarklet executes it against the active page without replacing the tab.
+- Added `BrowserView::DropUrl` in Chromium `browser_view.{h,cc}` and re-exported canonical patches.
+- Verified: `cargo fmt`, `rustfmt --edition 2024 browser/foundation/bridge.rs`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked`, `check_docs.py`, `export_patches.py --check`, and a native `MyarcRelease` build.
+
 ## 2026-12-05: Remove outer rims on frosted surfaces and adopt macOS 26 Liquid Glass
 
 - Removed the 1pt outer specular rim across all floating frosted-glass surfaces: Command Bar (`browser_view.cc`), frosted bubbles/modals (`MyarcGlassRimView` in `glass_mac.mm`), Space Icon/Theme Pickers, Toasts & Agent Control Prompt (`glass_surface.cc`), and Updater/About panels (`updater_mac.mm`).

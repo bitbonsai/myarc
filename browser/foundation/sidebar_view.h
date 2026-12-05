@@ -234,6 +234,12 @@ class SidebarView final : public views::View,
                           foundation::DropTargetKind target,
                           uint64_t folder_id,
                           uint64_t before_id) = 0;
+    // A link or bookmarklet dragged from a webpage into Pins or a Folder.
+    virtual bool DropUrl(const GURL& url,
+                         const std::u16string& title,
+                         foundation::DropTargetKind target,
+                         uint64_t folder_id,
+                         uint64_t before_id) = 0;
     // Rename… on a Pin: the parent asks for its name, and an empty one goes
     // back to the page title.
     virtual void RenameItem(uint64_t item_id) = 0;
@@ -623,6 +629,13 @@ class SidebarView final : public views::View,
   // views::View:
   void Layout(PassKey) override;
   void AddedToWidget() override;
+  bool GetDropFormats(
+      int* formats,
+      std::set<ui::ClipboardFormatType>* format_types) override;
+  bool CanDrop(const ui::OSExchangeData& data) override;
+  int OnDragUpdated(const ui::DropTargetEvent& event) override;
+  void OnDragExited() override;
+  DropCallback GetDropCallback(const ui::DropTargetEvent& event) override;
   // views::AnimationDelegateViews:
   void AnimationProgressed(const gfx::Animation* animation) override;
   void AnimationEnded(const gfx::Animation* animation) override;
@@ -643,6 +656,13 @@ class SidebarView final : public views::View,
   void OnRowDragEvent(ui::Event& event);
   // Where a row dragged to `point` would land, or nothing outside the rows.
   std::optional<Drop> DropAt(const gfx::Point& point) const;
+  // Where a URL/bookmarklet dragged from a webpage to `point` would land.
+  std::optional<Drop> UrlDropAt(const gfx::Point& point) const;
+  void PerformUrlDrop(
+      Drop drop,
+      const ui::DropTargetEvent& event,
+      ui::mojom::DragOperation& output_drag_op,
+      std::unique_ptr<ui::LayerTreeOwner> drag_image_layer_owner);
   void ShowDrop(const std::optional<Drop>& drop);
   // Ends the drag and, with `commit`, drops the row where it shows. Can
   // delete this view.
@@ -726,6 +746,7 @@ class SidebarView final : public views::View,
   // Sees every mouse event under this view before its target, for row drags.
   std::unique_ptr<ui::EventHandler> row_drag_handler_;
   std::optional<RowDrag> row_drag_;
+  std::optional<Drop> url_drop_;
   // The rows' scroll view, which a drag near its edges scrolls.
   raw_ptr<views::ScrollView> rows_scroll_ = nullptr;
   base::RepeatingTimer autoscroll_timer_;
@@ -764,6 +785,7 @@ class SidebarView final : public views::View,
   std::vector<std::pair<raw_ptr<views::MdTextButton>, bool>> tiles_;
   bool new_tab_intent_ = false;
   bool private_window_ = false;
+  bool current_space_agent_ = false;
   uint64_t current_space_id_ = 0;
   // The current Space's theme, which tints the window's sidebar unless the
   // Create a Space panel previews another.

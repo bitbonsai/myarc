@@ -28,6 +28,7 @@
 #include "myarc/onboarding_prefs.h"
 #include "myarc/spaces_index.h"
 #include "url/gurl.h"
+#include "url/url_constants.h"
 
 namespace myarc {
 namespace {
@@ -126,6 +127,31 @@ std::optional<std::string> CanonicalUrl(std::string_view text) {
   return url.spec();
 }
 
+std::optional<std::string> CanonicalPinUrl(std::string_view text) {
+  if (auto web = CanonicalUrl(text))
+    return web;
+  if (text.size() > foundation::bridge_limits().url_bytes ||
+      !base::IsStringUTF8(text))
+    return std::nullopt;
+  const GURL url(text);
+  if (!url.is_valid() || !url.SchemeIs(url::kJavaScriptScheme))
+    return std::nullopt;
+  const std::string& spec = url.spec();
+  if (spec.size() > foundation::bridge_limits().url_bytes)
+    return std::nullopt;
+  constexpr std::string_view kPrefix = "javascript:";
+  if (!spec.starts_with(kPrefix))
+    return std::nullopt;
+  const std::string_view body = std::string_view(spec).substr(kPrefix.size());
+  if (base::TrimWhitespaceASCII(body, base::TRIM_ALL).empty())
+    return std::nullopt;
+  for (unsigned char ch : spec) {
+    if (ch < 0x20 || ch == 0x7f)
+      return std::nullopt;
+  }
+  return spec;
+}
+
 bool BoundedText(std::string_view text, size_t limit) {
   return text.size() <= limit && base::IsStringUTF8(text);
 }
@@ -160,8 +186,17 @@ bool CanonicalizeUrls(foundation::StateSnapshot& snapshot) {
         return false;
       continue;
     }
-    auto url = CanonicalUrl(
-        std::string_view(item.canonical_url.data(), item.canonical_url.size()));
+    const bool is_agent_space =
+        item.placement == foundation::PlacementKind::Pin &&
+        std::ranges::any_of(snapshot.spaces, [&](const auto& space) {
+          return space.id == item.owner_id && space.agent;
+        });
+    const std::string_view raw(item.canonical_url.data(),
+                               item.canonical_url.size());
+    auto url =
+        (item.placement == foundation::PlacementKind::Pin && !is_agent_space)
+            ? CanonicalPinUrl(raw)
+            : CanonicalUrl(raw);
     if (!url)
       return false;
     item.canonical_url = *url;
@@ -1255,6 +1290,27 @@ foundation::MutationResult WorkspaceService::DropItem(
   return Changed(foundation::drop_item(*workspace_, window, item, target,
                                        folder, before, url.has_value(),
                                        rust::Str(text.data(), text.size())));
+}
+
+foundation::MutationResult WorkspaceService::AddPinUrl(
+    uint64_t window,
+    foundation::DropTargetKind target,
+    uint64_t folder,
+    uint64_t before,
+    std::string_view url,
+    std::string_view title) {
+  if (!CanMutate())
+    return Failure("Workspace is not loaded. Check storage state.");
+  const auto canonical = CanonicalPinUrl(url);
+  if (!canonical)
+    return Failure(
+        "Drop a valid HTTP(S) link or javascript: bookmarklet into Pins or a "
+        "Folder.");
+  const std::string_view safe_title = base::IsStringUTF8(title) ? title : "";
+  return Changed(foundation::add_pin_url(
+      *workspace_, window, target, folder, before,
+      rust::Str(canonical->data(), canonical->size()),
+      rust::Str(safe_title.data(), safe_title.size())));
 }
 
 foundation::MutationResult WorkspaceService::SetTemporaryPage(

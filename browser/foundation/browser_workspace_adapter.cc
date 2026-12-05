@@ -64,6 +64,7 @@
 #include "content/public/browser/web_contents_observer.h"
 #include "content/public/common/page_type.h"
 #include "content/public/common/url_constants.h"
+#include "url/url_constants.h"
 #include "myarc/app_activation.h"
 #include "myarc/agent_profile.h"
 #include "myarc/arc_import.h"
@@ -2169,6 +2170,19 @@ foundation::MutationResult BrowserWorkspaceAdapter::ActivateItem(
   const auto* row = state ? FindItem(*state, item) : nullptr;
   if (!row)
     return Fail("Workspace item does not exist.");
+  if (row->has_url) {
+    const GURL saved_url(std::string(row->canonical_url));
+    if (saved_url.SchemeIs(url::kJavaScriptScheme)) {
+      if (auto* displayed = DisplayedContents()) {
+        content::NavigationController::LoadURLParams params(saved_url);
+        params.transition_type = ui::PAGE_TRANSITION_AUTO_BOOKMARK;
+        params.has_user_gesture = true;
+        displayed->GetController().LoadURLWithParams(params);
+        displayed->Focus();
+      }
+      return Remember(Ok(item));
+    }
+  }
   auto* page = LocalPage(*tabs_, item);
   if (!page) {
     if (row->placement == foundation::PlacementKind::Temporary) {
@@ -3218,6 +3232,24 @@ foundation::MutationResult BrowserWorkspaceAdapter::DropItem(
   // A page pinned after it loaded has no later DidStopLoading.
   if (result.ok && page && target != foundation::DropTargetKind::Today)
     SaveTitle(*profile_, *page, item);
+  return Remember(std::move(result));
+}
+
+foundation::MutationResult BrowserWorkspaceAdapter::DropUrl(
+    const GURL& url,
+    std::u16string_view title,
+    foundation::DropTargetKind target,
+    uint64_t folder,
+    uint64_t before) {
+  if (!ready())
+    return Fail(error());
+  if (!url.is_valid())
+    return Fail("Drop a valid link or bookmarklet.");
+  auto result = service_->AddPinUrl(window_id_, target, folder, before,
+                                    url.spec(), base::UTF16ToUTF8(title));
+  if (result.ok) {
+    OnServiceChanged();
+  }
   return Remember(std::move(result));
 }
 foundation::MutationResult BrowserWorkspaceAdapter::DeleteFolder(

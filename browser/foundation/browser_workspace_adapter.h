@@ -294,6 +294,12 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
                                       foundation::DropTargetKind target,
                                       uint64_t folder,
                                       uint64_t before);
+  // A link or bookmarklet dragged from a webpage into Pins or a Folder.
+  foundation::MutationResult DropUrl(const GURL& url,
+                                     std::u16string_view title,
+                                     foundation::DropTargetKind target,
+                                     uint64_t folder,
+                                     uint64_t before);
   // Deletes the folder and archives its dormant Pins. A Pin with a live page
   // keeps it open as a temporary tab of its Space instead, so no page loses
   // its row. `id` is how many Pins were archived.

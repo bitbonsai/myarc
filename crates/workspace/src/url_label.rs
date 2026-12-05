@@ -10,6 +10,9 @@
 
 /// Label for `url`. Falls back to the whole URL when nothing readable is left.
 pub fn url_label(url: &str) -> String {
+    if url.starts_with("javascript:") {
+        return "Bookmarklet".to_owned();
+    }
     let Some((_, rest)) = url.split_once("://") else {
         return url.to_owned();
     };
@@ -77,6 +80,7 @@ mod tests {
     #[test]
     fn falls_back_to_the_url() {
         assert_eq!(url_label("about:blank"), "about:blank");
+        assert_eq!(url_label("javascript:alert(1)"), "Bookmarklet");
         assert_eq!(url_label("https://"), "https://");
         assert_eq!(url_label("https://?q=1"), "https://?q=1");
         assert_eq!(url_label("file:///tmp/notes.txt"), "/tmp/notes.txt");

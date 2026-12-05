@@ -543,7 +543,12 @@ fn snapshots_reject_dangling_owners_inconsistent_urls_and_selections() {
             s.items[0].canonical_url = Some("chrome://newtab".into());
         },
         |s| s.items[0].canonical_url = None,
-        |s| s.items[0].canonical_url = Some("javascript:alert(1)".into()),
+        |s| s.items[0].canonical_url = Some("file:///tmp/private".into()),
+        |s| s.items[0].canonical_url = Some("javascript:   ".into()),
+        |s| {
+            s.items[0].placement = Placement::Favorite { profile_id: P1 };
+            s.items[0].canonical_url = Some("javascript:alert(1)".into());
+        },
         |s| s.items[0].canonical_url = Some("x".repeat(MAX_URL_BYTES + 1)),
         |s| s.windows[0].space_id = 99,
         |s| s.windows[0].selected_item_id = Some(99),
@@ -1675,5 +1680,111 @@ fn selecting_an_item_in_a_hidden_space_waits_for_that_space() {
     assert_eq!(
         workspace.select_item_in_its_space(W1, 999),
         Err(WorkspaceError::UnknownItem(999))
+    );
+}
+
+#[test]
+fn bookmarklets_live_in_pins_and_folders_and_survive_snapshots() {
+    use myarc_workspace::DropTarget;
+
+    let mut workspace = Workspace::default();
+    let hn = "javascript:window.location=%22https://news.ycombinator.com/submitlink?u=%22+encodeURIComponent(document.location)";
+    let with_spaces = "javascript:void(document.title = 'hi')";
+    let first_pin = pin(&mut workspace, S1);
+    let folder = workspace.create_folder(S1, "Tools").unwrap();
+
+    // Add a bookmarklet before an existing Pin and one inside a Folder.
+    let bm1 = workspace
+        .add_pin_url(
+            W1,
+            DropTarget::Pins {
+                before: Some(first_pin),
+            },
+            hn,
+            "post to HN",
+        )
+        .unwrap();
+    let bm2 = workspace
+        .add_pin_url(
+            W1,
+            DropTarget::Folder {
+                folder,
+                before: None,
+            },
+            with_spaces,
+            "Rename Title",
+        )
+        .unwrap();
+
+    let sidebar = workspace.sidebar_snapshot(W1).unwrap();
+    assert_eq!(sidebar.pins[0].id, bm1);
+    assert_eq!(sidebar.pins[0].title, "post to HN");
+    assert_eq!(sidebar.pins[0].canonical_url.as_deref(), Some(hn));
+    assert_eq!(sidebar.folders[0].items, vec![bm2]);
+    // Keyboard tab cycling skips bookmarklets.
+    assert!(!sidebar.row_order().contains(&bm1));
+    assert!(!sidebar.row_order().contains(&bm2));
+    assert!(sidebar.row_order().contains(&first_pin));
+
+    // Persistence round-trip preserves bookmarklets.
+    let restored = Workspace::from_snapshot(workspace.snapshot()).unwrap();
+    assert_eq!(restored, workspace);
+
+    // Moving a bookmarklet between Pins and Folders works.
+    workspace
+        .drop_item(
+            W1,
+            bm1,
+            DropTarget::Folder {
+                folder,
+                before: Some(bm2),
+            },
+            None,
+        )
+        .unwrap();
+    assert_eq!(workspace.folders()[0].items, vec![bm1, bm2]);
+
+    // Bookmarklets cannot move to Today, Favorites, or an Agent Space.
+    unchanged(
+        &mut workspace,
+        |w| w.drop_item(W1, bm1, DropTarget::Today { before: None }, None),
+        WorkspaceError::InvalidUrl,
+    );
+    unchanged(
+        &mut workspace,
+        |w| w.set_placement(bm1, Placement::Favorite { profile_id: P1 }, None),
+        WorkspaceError::InvalidUrl,
+    );
+    let agent = workspace.ensure_agent_space(P1).unwrap();
+    unchanged(
+        &mut workspace,
+        |w| w.move_items_to_space(agent, &[bm1]),
+        WorkspaceError::InvalidUrl,
+    );
+    workspace.select_space(W1, agent).unwrap();
+    unchanged(
+        &mut workspace,
+        |w| w.add_pin_url(W1, DropTarget::Pins { before: None }, hn, "post to HN"),
+        WorkspaceError::InvalidUrl,
+    );
+    workspace.select_space(W1, S1).unwrap();
+
+    // Empty body, control chars, or Today targets are rejected.
+    for bad in [
+        "javascript:",
+        "javascript:   ",
+        "javascript:alert(1)\n",
+        "file:///tmp/x",
+    ] {
+        unchanged(
+            &mut workspace,
+            |w| w.add_pin_url(W1, DropTarget::Pins { before: None }, bad, "bad"),
+            WorkspaceError::InvalidUrl,
+        );
+    }
+    unchanged(
+        &mut workspace,
+        |w| w.add_pin_url(W1, DropTarget::Today { before: None }, hn, "post to HN"),
+        WorkspaceError::InvalidUrl,
     );
 }
