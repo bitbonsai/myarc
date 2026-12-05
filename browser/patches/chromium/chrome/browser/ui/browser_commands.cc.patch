@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/browser_commands.cc b/chrome/browser/ui/browser_commands.cc
-index c9f9ea0cd97e01a8d964e19268cc5a61531cc451..99f1ba319d84a353ab57e5fab3bec4109bffd769 100644
+index c9f9ea0cd97e01a8d964e19268cc5a61531cc451..425fc9e3f64e4c1738bd5ce413bed48f739a5622 100644
 --- a/chrome/browser/ui/browser_commands.cc
 +++ b/chrome/browser/ui/browser_commands.cc
 @@ -207,6 +207,9 @@
