@@ -39,10 +39,17 @@
 #include "myarc/space_theme_picker.h"
 #include "myarc/test_buildflags.h"
 #include "third_party/skia/include/core/SkColor.h"
+#include "ui/base/clipboard/clipboard_url_info.h"
 #include "ui/base/clipboard/scoped_clipboard_writer.h"
+#include "ui/base/dragdrop/drag_drop_types.h"
+#include "ui/base/dragdrop/drop_target_event.h"
+#include "ui/base/dragdrop/mojom/drag_drop_types.mojom.h"
+#include "ui/base/dragdrop/os_exchange_data.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/base/mojom/menu_source_type.mojom.h"
 #include "ui/color/color_id.h"
+#include "ui/compositor/layer_tree_owner.h"
+#include "url/url_constants.h"
 #include "ui/color/color_provider.h"
 #include "ui/compositor/layer.h"
 #include "ui/compositor/layer_animator.h"
@@ -1388,6 +1395,8 @@ void SidebarView::ShowContextMenuForViewImpl(
   // Arc's order: Copy Link first, page actions (Rename / Edit / Mute) next,
   // Split / Duplicate / Move to in the middle, and Archive / Close last.
   const bool is_today = !menu_state_.is_pin && !menu_state_.is_favorite;
+  const bool is_bookmarklet =
+      menu_state_.is_pin && menu_state_.url.starts_with(u"javascript:");
   if (!menu_state_.url.empty()) {
     menu_model_->AddItem(kCopyLink, u"Copy Link");
     menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
@@ -1399,7 +1408,7 @@ void SidebarView::ShowContextMenuForViewImpl(
   }
   // Arc's Edit Pinned Page goes back to the saved URL or saves the page
   // shown now in its place (BC-003). Both wait for the page to leave it.
-  if (menu_state_.is_pin || menu_state_.is_favorite) {
+  if ((menu_state_.is_pin || menu_state_.is_favorite) && !is_bookmarklet) {
     edit_pin_menu_model_ = std::make_unique<ui::SimpleMenuModel>(this);
     edit_pin_menu_model_->AddItem(kResetToSaved, u"Back to Pinned URL");
     edit_pin_menu_model_->AddItem(kReplaceSavedUrl,
@@ -1419,20 +1428,22 @@ void SidebarView::ShowContextMenuForViewImpl(
         menu_state_.is_live && (menu_state_.audible || menu_state_.muted));
     added_page_group = true;
   }
-  menu_model_->AddItem(kBoostItem, u"Boost (Customize)");
-  added_page_group = true;
+  if (!is_bookmarklet) {
+    menu_model_->AddItem(kBoostItem, u"Boost (Customize)");
+    added_page_group = true;
+  }
   if (added_page_group) {
     menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
   }
 
   // Split, Duplicate, and Move to submenu (Pin / Favorites / Folders / Spaces).
-  if (menu_state_.can_split) {
+  if (menu_state_.can_split && !is_bookmarklet) {
     menu_model_->AddItem(kOpenInSplitView, u"Open in Split View");
   }
   if (menu_state_.in_split) {
     menu_model_->AddItem(kSeparateSplit, u"Separate All Tabs");
   }
-  if (!menu_state_.url.empty()) {
+  if (!menu_state_.url.empty() && !is_bookmarklet) {
     menu_model_->AddItem(kDuplicate, u"Duplicate");
   }
   if (private_window_) {
@@ -1445,9 +1456,11 @@ void SidebarView::ShowContextMenuForViewImpl(
     if (!menu_state_.is_pin && can_file) {
       folder_menu_model_->AddItem(kPin, u"Pin to Space");
     }
-    folder_menu_model_->AddItem(kFavorite, menu_state_.is_pin
-                                               ? u"Move to Profile Favorites"
-                                               : u"Add to Profile Favorites");
+    if (!is_bookmarklet) {
+      folder_menu_model_->AddItem(kFavorite, menu_state_.is_pin
+                                                 ? u"Move to Profile Favorites"
+                                                 : u"Add to Profile Favorites");
+    }
     if (can_file) {
       bool added_folder_sep = false;
       for (const FolderEntry& folder : folders_) {
@@ -2644,6 +2657,122 @@ std::optional<SidebarView::Drop> SidebarView::DropAt(
   return row_drag_ ? row_drag_->drop : std::nullopt;
 }
 
+bool SidebarView::GetDropFormats(
+    int* formats,
+    std::set<ui::ClipboardFormatType>* format_types) {
+  *formats = ui::OSExchangeData::URL;
+  return true;
+}
+
+bool SidebarView::CanDrop(const ui::OSExchangeData& data) {
+  if (private_window_ || current_space_agent_ || library_ || create_panel_) {
+    return false;
+  }
+  const std::vector<ui::ClipboardUrlInfo> urls =
+      data.GetURLs(ui::FilenameToURLPolicy::DO_NOT_CONVERT_FILENAMES);
+  if (urls.empty()) {
+    return false;
+  }
+  const GURL& url = urls.front().url;
+  return url.is_valid() &&
+         (url.SchemeIsHTTPOrHTTPS() || url.SchemeIs(url::kJavaScriptScheme));
+}
+
+std::optional<SidebarView::Drop> SidebarView::UrlDropAt(
+    const gfx::Point& point) const {
+  if (point.x() < 0 || point.x() >= width()) {
+    return std::nullopt;
+  }
+  for (const DropZone& zone : drop_zones_) {
+    const gfx::Rect bounds = views::View::ConvertRectToTarget(
+        zone.view, this, zone.view->GetLocalBounds());
+    if (!bounds.Contains(point)) {
+      continue;
+    }
+    if (zone.favorite || zone.kind == foundation::DropTargetKind::Today) {
+      return std::nullopt;
+    }
+    if (zone.kind == foundation::DropTargetKind::Folder &&
+        IsRssFolderId(zone.folder)) {
+      return std::nullopt;
+    }
+    Drop drop = {.kind = zone.kind, .folder = zone.folder};
+    if (!zone.item) {
+      drop.before = zone.next;
+      if (zone.kind == foundation::DropTargetKind::Folder) {
+        drop.mark = bounds;
+        drop.outline = true;
+      } else {
+        const int y = bounds.bottom();
+        drop.mark =
+            gfx::Rect(bounds.x(), y - kDropLine / 2, bounds.width(), kDropLine);
+      }
+      return drop;
+    }
+    const bool before_row = zone.tile ? point.x() < bounds.CenterPoint().x()
+                                      : point.y() < bounds.CenterPoint().y();
+    drop.before = before_row ? zone.item : zone.next;
+    if (zone.tile) {
+      const int x = before_row ? bounds.x() - 4 : bounds.right() + 4;
+      drop.mark =
+          gfx::Rect(x - kDropLine / 2, bounds.y(), kDropLine, bounds.height());
+    } else {
+      const int y = before_row ? bounds.y() : bounds.bottom();
+      drop.mark =
+          gfx::Rect(bounds.x(), y - kDropLine / 2, bounds.width(), kDropLine);
+    }
+    return drop;
+  }
+  return url_drop_;
+}
+
+int SidebarView::OnDragUpdated(const ui::DropTargetEvent& event) {
+  if (private_window_ || current_space_agent_ || library_ || create_panel_) {
+    url_drop_.reset();
+    ShowDrop(std::nullopt);
+    return ui::DragDropTypes::DRAG_NONE;
+  }
+  url_drop_ = UrlDropAt(event.location());
+  ShowDrop(url_drop_);
+  return url_drop_ ? ui::DragDropTypes::DRAG_COPY
+                   : ui::DragDropTypes::DRAG_NONE;
+}
+
+void SidebarView::OnDragExited() {
+  url_drop_.reset();
+  ShowDrop(std::nullopt);
+}
+
+views::View::DropCallback SidebarView::GetDropCallback(
+    const ui::DropTargetEvent& event) {
+  std::optional<Drop> drop = url_drop_;
+  url_drop_.reset();
+  ShowDrop(std::nullopt);
+  if (!drop) {
+    return base::NullCallback();
+  }
+  return base::BindOnce(&SidebarView::PerformUrlDrop,
+                        weak_factory_.GetWeakPtr(), *drop);
+}
+
+void SidebarView::PerformUrlDrop(
+    Drop drop,
+    const ui::DropTargetEvent& event,
+    ui::mojom::DragOperation& output_drag_op,
+    std::unique_ptr<ui::LayerTreeOwner> drag_image_layer_owner) {
+  const std::vector<ui::ClipboardUrlInfo> urls =
+      event.data().GetURLs(ui::FilenameToURLPolicy::DO_NOT_CONVERT_FILENAMES);
+  if (urls.empty()) {
+    output_drag_op = ui::mojom::DragOperation::kNone;
+    return;
+  }
+  const auto& first = urls.front();
+  const bool ok = delegate_->DropUrl(first.url, first.title, drop.kind,
+                                     drop.folder, drop.before);
+  output_drag_op = ok ? ui::mojom::DragOperation::kCopy
+                      : ui::mojom::DragOperation::kNone;
+}
+
 void SidebarView::ShowDrop(const std::optional<Drop>& drop) {
   if (row_drag_) {
     row_drag_->drop = drop;
@@ -2867,9 +2996,14 @@ std::unique_ptr<views::View> SidebarView::MakeItem(
   std::unique_ptr<views::MdTextButton> activate =
       tile ? Button<ItemTile>(std::move(activate_callback), {})
            : Button(std::move(activate_callback), presentation.title);
+  const bool is_bookmarklet =
+      item.placement == foundation::PlacementKind::Pin && item.has_url &&
+      std::string_view(item.canonical_url.data(), item.canonical_url.size())
+          .starts_with("javascript:");
   if (presentation.icon.IsEmpty()) {
     presentation.icon = ui::ImageModel::FromVectorIcon(
-        vector_icons::kGlobeIcon, foreground, tile ? 20 : 16);
+        is_bookmarklet ? vector_icons::kCodeIcon : vector_icons::kGlobeIcon,
+        foreground, tile ? 20 : 16);
   } else {
     presentation.icon = EnsureFaviconContrast(presentation.icon, space_theme_);
   }
@@ -2890,7 +3024,8 @@ std::unique_ptr<views::View> SidebarView::MakeItem(
            : presentation.title);
   activate->GetViewAccessibility().SetName(presentation.title);
   activate->GetViewAccessibility().SetDescription(
-      saved && presentation.navigated_away
+      is_bookmarklet ? u"Bookmarklet"
+      : saved && presentation.navigated_away
           ? u"Away from its pinned page. Edit Pinned Page in its menu goes "
             u"back."
       : presentation.is_live ? u"Open tab"
@@ -3223,6 +3358,7 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
   if (library_) {
     // The Library shows Spaces and the archive; rows rebuild when it closes.
     current_space_id_ = model.current_space.id;
+    current_space_agent_ = model.current_space.agent;
     library_->SetSpaces(library_spaces_, current_space_id_,
                         OtherProfilesHaveSpaces());
     // Closing a tab or a favicon lookup changes the archive.
@@ -3300,6 +3436,7 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
   }
   space_rows_ = nullptr;
   current_space_id_ = model.current_space.id;
+  current_space_agent_ = model.current_space.agent;
   focus_targets_.clear();
   unread_feed_items_.clear();
   unread_feed_folders_.clear();

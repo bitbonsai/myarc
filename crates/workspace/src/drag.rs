@@ -23,6 +23,7 @@
 
 use crate::{
     FolderId, ItemId, Placement, SidebarSnapshot, SpaceId, WindowId, Workspace, WorkspaceError,
+    is_bookmarklet_url,
 };
 
 /// Where a dragged row lands, in the window's current Space. `before` names the
@@ -101,6 +102,17 @@ impl Workspace {
         if !pinned && self.feed_split_of(item_id).is_some() {
             return Err(WorkspaceError::NotDraggable(item_id));
         }
+        // Bookmarklets live only in Pins and Folders; Today holds tabs.
+        if pinned
+            && matches!(target, DropTarget::Today { .. })
+            && self
+                .item(item_id)?
+                .canonical_url
+                .as_deref()
+                .is_some_and(is_bookmarklet_url)
+        {
+            return Err(WorkspaceError::InvalidUrl);
+        }
         self.check_drop_target(space_id, target)?;
         let saved = self.state.clone();
         let result = self.apply_drop(space_id, item_id, pinned, target, page_url);
@@ -110,7 +122,7 @@ impl Workspace {
         result
     }
 
-    fn check_drop_target(
+    pub(crate) fn check_drop_target(
         &self,
         space_id: SpaceId,
         target: DropTarget,
@@ -208,10 +220,25 @@ impl SidebarSnapshot {
     pub fn row_order(&self) -> Vec<ItemId> {
         let foldered = |id: ItemId| self.folders.iter().any(|folder| folder.items.contains(&id));
         let shown = |id: ItemId| !self.pins_collapsed || self.selected_item_id == Some(id);
+        let is_bookmarklet = |id: ItemId| {
+            self.pins.iter().any(|item| {
+                item.id == id
+                    && item
+                        .canonical_url
+                        .as_deref()
+                        .is_some_and(is_bookmarklet_url)
+            })
+        };
         let mut order: Vec<ItemId> = self.favorites.iter().map(|item| item.id).collect();
         order.extend(
             self.pins
                 .iter()
+                .filter(|item| {
+                    !item
+                        .canonical_url
+                        .as_deref()
+                        .is_some_and(is_bookmarklet_url)
+                })
                 .map(|item| item.id)
                 .filter(|&id| !foldered(id) && shown(id)),
         );
@@ -220,6 +247,7 @@ impl SidebarSnapshot {
             order.extend(folder.items.iter().copied().filter(|&id| {
                 (chain_open || self.selected_item_id == Some(id))
                     && shown(id)
+                    && !is_bookmarklet(id)
                     && self.pins.iter().any(|item| item.id == id)
             }));
         }

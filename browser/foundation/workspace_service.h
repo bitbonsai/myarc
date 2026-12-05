@@ -216,6 +216,14 @@ class WorkspaceService final : public base::SupportsUserData::Data {
                                       uint64_t folder,
                                       uint64_t before,
                                       std::optional<std::string_view> page_url);
+  // Creates a Pin (including a bookmarklet) at `target` (Pins or Folder) in
+  // `window`'s Space.
+  foundation::MutationResult AddPinUrl(uint64_t window,
+                                       foundation::DropTargetKind target,
+                                       uint64_t folder,
+                                       uint64_t before,
+                                       std::string_view url,
+                                       std::string_view title);
   // Temporary items only. Remembers the page a dormant row reopens when its tab
   // is not restored, with its full URL; URLs outside the saved-URL gate are
   // ignored. Writes when the URL changes, without a notify. Callers skip it

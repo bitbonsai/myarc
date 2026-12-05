@@ -968,6 +968,52 @@ impl Workspace {
         Ok(id)
     }
 
+    /// Creates a pinned item directly from a URL and title (for example when
+    /// dragging a link or bookmarklet from a webpage into Pins or a Folder).
+    /// Bookmarklets (`javascript:`) are accepted in non-agent Spaces only.
+    pub fn add_pin_url(
+        &mut self,
+        window_id: WindowId,
+        target: DropTarget,
+        url: &str,
+        title: &str,
+    ) -> Result<ItemId, WorkspaceError> {
+        if matches!(target, DropTarget::Today { .. }) {
+            return Err(WorkspaceError::InvalidUrl);
+        }
+        let space_id = self.window(window_id)?.space_id;
+        if is_bookmarklet_url(url) && self.space(space_id)?.agent {
+            return Err(WorkspaceError::InvalidUrl);
+        }
+        validate_pin_url(url)?;
+        check_limit(self.state.items.len(), MAX_ITEMS, "items")?;
+        self.check_drop_target(space_id, target)?;
+        let id = self.state.next_item_id;
+        let next = next_id(id, "item")?;
+        let saved = self.state.clone();
+        self.state.items.push(Item {
+            id,
+            placement: Placement::Pin { space_id },
+            canonical_url: Some(url.to_owned()),
+            title: clean_title(title),
+            name: String::new(),
+            last_viewed_secs: 0,
+        });
+        self.state.next_item_id = next;
+        let positioned = match target {
+            DropTarget::Pins { before } => self.move_item_before(id, before),
+            DropTarget::Folder { folder, before } => {
+                self.move_pin_to_folder(id, Some(folder), before)
+            }
+            DropTarget::Today { .. } => Err(WorkspaceError::InvalidUrl),
+        };
+        if let Err(error) = positioned {
+            self.state = saved;
+            return Err(error);
+        }
+        Ok(id)
+    }
+
     /// `Some(url)` deliberately replaces the saved URL. `None` preserves a saved
     /// URL when saving/moving, and a temporary item's remembered page when saving
     /// it or moving it between Spaces. A first save without one requires `Some(url)`.
@@ -992,7 +1038,21 @@ impl Workspace {
                 }
                 item.canonical_url.clone()
             }
-            Placement::Pin { .. } | Placement::Favorite { .. } => {
+            Placement::Pin { space_id } => {
+                let url = canonical_url
+                    .or(item.canonical_url.as_deref())
+                    .ok_or(WorkspaceError::CanonicalUrlRequired)?;
+                if canonical_url.is_none() && is_bookmarklet_url(url) {
+                    if self.space(space_id)?.agent {
+                        return Err(WorkspaceError::InvalidUrl);
+                    }
+                    validate_bookmarklet_url(url)?;
+                } else {
+                    validate_url(url)?;
+                }
+                Some(url.to_owned())
+            }
+            Placement::Favorite { .. } => {
                 let url = canonical_url
                     .or(item.canonical_url.as_deref())
                     .ok_or(WorkspaceError::CanonicalUrlRequired)?;
@@ -1705,6 +1765,12 @@ impl Workspace {
             self.validate_placement(item.placement)?;
             match (item.placement, item.canonical_url.as_deref()) {
                 (Placement::Temporary { .. }, None) => {}
+                (Placement::Pin { space_id }, Some(url)) => {
+                    if is_bookmarklet_url(url) && self.space(space_id)?.agent {
+                        return Err(WorkspaceError::InvalidUrl);
+                    }
+                    validate_pin_url(url)?;
+                }
                 (_, Some(url)) => validate_url(url)?,
                 (_, None) => return Err(WorkspaceError::CanonicalUrlRequired),
             }
@@ -1832,6 +1898,32 @@ fn validate_ids(ids: impl Iterator<Item = u64>, next: u64) -> Result<(), Workspa
 /// `url` up to its fragment.
 fn without_fragment(url: &str) -> &str {
     url.find('#').map_or(url, |end| &url[..end])
+}
+
+pub fn is_bookmarklet_url(url: &str) -> bool {
+    url.starts_with("javascript:")
+}
+
+fn validate_bookmarklet_url(url: &str) -> Result<(), WorkspaceError> {
+    if url.len() > MAX_URL_BYTES
+        || url
+            .chars()
+            .any(|ch| ch.is_control() || (ch.is_whitespace() && ch != ' '))
+    {
+        return Err(WorkspaceError::InvalidUrl);
+    }
+    match url.strip_prefix("javascript:") {
+        Some(body) if !body.trim().is_empty() => Ok(()),
+        _ => Err(WorkspaceError::InvalidUrl),
+    }
+}
+
+fn validate_pin_url(url: &str) -> Result<(), WorkspaceError> {
+    if is_bookmarklet_url(url) {
+        validate_bookmarklet_url(url)
+    } else {
+        validate_url(url)
+    }
 }
 
 fn validate_url(url: &str) -> Result<(), WorkspaceError> {

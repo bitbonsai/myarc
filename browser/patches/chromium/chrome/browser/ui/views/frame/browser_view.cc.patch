@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 7b568f6de760af21d6e9d2aa44415a7cef617c51..5b34b1d452ab7c38ee033f2414989e0150e29063 100644
+index 7b568f6de760af21d6e9d2aa44415a7cef617c51..fda2e1bb9912045ba8f39a28960c8f4b09b73c1b 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -10,7 +10,9 @@
@@ -294,7 +294,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..5b34b1d452ab7c38ee033f2414989e01
  
  #if BUILDFLAG(IS_CHROMEOS)
  #include "ash/constants/ash_switches.h"
-@@ -659,4613 +775,11659 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
+@@ -659,4613 +775,11671 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
    return dst->HitTestPoint(*point);
  }
  
@@ -11655,11 +11655,6 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..5b34b1d452ab7c38ee033f2414989e01
  
 -void BrowserView::HideSplitView() {
 -  multi_contents_view_->CloseSplitView();
--}
--
--void BrowserView::UpdateActiveTabInSplitView() {
--  CHECK(multi_contents_view_->IsInSplitView());
--  const int active_index = browser_->GetTabStripModel()->active_index();
 +void BrowserView::MyarcWorkspaceResult(
 +    myarc::foundation::MutationResult result) {
 +  myarc_workspace_action_error_ =
@@ -11670,8 +11665,12 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..5b34b1d452ab7c38ee033f2414989e01
 +  base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
 +      FROM_HERE, base::BindOnce(&BrowserView::RefreshMyarcWorkspaceSidebar,
 +                                myarc_workspace_weak_factory_.GetWeakPtr()));
-+}
+ }
  
+-void BrowserView::UpdateActiveTabInSplitView() {
+-  CHECK(multi_contents_view_->IsInSplitView());
+-  const int active_index = browser_->GetTabStripModel()->active_index();
+-
 -  std::optional<split_tabs::SplitTabId> split_tab_id =
 -      browser_->GetTabStripModel()->GetTabAtIndex(active_index)->GetSplit();
 +void BrowserView::RetryWorkspaceStorage(
@@ -12080,6 +12079,18 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..5b34b1d452ab7c38ee033f2414989e01
 +                           uint64_t before) {
 +  auto result =
 +      myarc_workspace_adapter_->DropItem(item, target, folder, before);
++  const bool ok = result.ok;
++  MyarcWorkspaceResult(std::move(result));
++  return ok;
++}
++
++bool BrowserView::DropUrl(const GURL& url,
++                          const std::u16string& title,
++                          myarc::foundation::DropTargetKind target,
++                          uint64_t folder,
++                          uint64_t before) {
++  auto result =
++      myarc_workspace_adapter_->DropUrl(url, title, target, folder, before);
 +  const bool ok = result.ok;
 +  MyarcWorkspaceResult(std::move(result));
 +  return ok;
@@ -15562,7 +15573,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..5b34b1d452ab7c38ee033f2414989e01
  
  bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
  #if BUILDFLAG(IS_MAC)
-@@ -5342,7 +12504,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
+@@ -5342,7 +12516,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
      // GetActiveWebContents can return null for example under Purify when
      // the animations are running slowly and this function is called on a timer
      // through LoadingAnimationCallback.
@@ -15572,7 +15583,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..5b34b1d452ab7c38ee033f2414989e01
    }
  }
  
-@@ -5471,6 +12634,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
+@@ -5471,6 +12646,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
  
  void BrowserView::UpdateUIForContents(WebContents* contents,
                                        bool should_layout_immediately) {
@@ -15583,7 +15594,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..5b34b1d452ab7c38ee033f2414989e01
    TRACE_EVENT0("ui", "BrowserView::UpdateUIForContents");
    bool needs_layout = MaybeShowBookmarkBar(contents);
  
-@@ -5706,6 +12873,26 @@ void BrowserView::LoadAccelerators() {
+@@ -5706,6 +12885,26 @@ void BrowserView::LoadAccelerators() {
    }
  
  #if BUILDFLAG(IS_MAC)

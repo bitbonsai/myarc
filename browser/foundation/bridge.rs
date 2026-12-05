@@ -1040,6 +1040,17 @@ mod ffi {
             has_url: bool,
             page_url: &str,
         ) -> MutationResult;
+        // Creates a Pin (including a bookmarklet) at `target` (Pins or Folder)
+        // in the window's Space. Returns the new item ID in `id`.
+        fn add_pin_url(
+            workspace: &mut Workspace,
+            window_id: u64,
+            target: DropTargetKind,
+            folder_id: u64,
+            before: u64,
+            url: &str,
+            title: &str,
+        ) -> MutationResult;
         // Temporary items only: the page a dormant row reopens. `id` is 1 when
         // the stored URL or title changed, else 0.
         fn set_temporary_page(
@@ -3242,6 +3253,29 @@ pub fn drop_item(
             .drop_item(window_id, item_id, target, has_url.then_some(page_url))
             .map(|()| 0),
     )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn add_pin_url(
+    workspace: &mut Workspace,
+    window_id: u64,
+    target: ffi::DropTargetKind,
+    folder_id: u64,
+    before: u64,
+    url: &str,
+    title: &str,
+) -> ffi::MutationResult {
+    let before = (before != 0).then_some(before);
+    let target = match target {
+        ffi::DropTargetKind::Pins => workspace::DropTarget::Pins { before },
+        ffi::DropTargetKind::Folder => workspace::DropTarget::Folder {
+            folder: folder_id,
+            before,
+        },
+        ffi::DropTargetKind::Today => workspace::DropTarget::Today { before },
+        _ => return reject("Unknown drop target"),
+    };
+    outcome(workspace.0.add_pin_url(window_id, target, url, title))
 }
 
 pub fn move_pin_to_folder(
