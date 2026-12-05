@@ -6,12 +6,17 @@
 #include <string>
 
 #include "base/apple/foundation_util.h"
+#include "base/callback_list.h"
+#include "base/no_destructor.h"
 #include "base/strings/sys_string_conversions.h"
 #include "chrome/app/chrome_command_ids.h"
+#include "chrome/browser/browser_process.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
 #include "myarc/browser_workspace_adapter.h"
 #include "myarc/command_ids.h"
+#include "myarc/shortcut_prefs.h"
+#include "ui/base/accelerators/platform_accelerator_cocoa.h"
 
 namespace {
 
@@ -370,6 +375,12 @@ NSMenuItem* BuildTabsMenu() {
                                 NSEventModifierFlagCommand |
                                     NSEventModifierFlagOption)];
   [menu addItem:MakeCommandItem(@"Reveal Tab in Sidebar", IDC_MYARC_REVEAL_TAB)];
+  [menu addItem:MakeCommandItem(@"Reset Tab to Original URL",
+                                IDC_MYARC_RESET_TAB)];
+  [menu addItem:MakeCommandItem(@"Collapse All Folders",
+                                IDC_MYARC_COLLAPSE_ALL_FOLDERS)];
+  [menu addItem:MakeCommandItem(@"Expand All Folders",
+                                IDC_MYARC_EXPAND_ALL_FOLDERS)];
   [menu addItem:[NSMenuItem separatorItem]];
   [menu addItem:MakeCommandItem(@"Clear Today", IDC_MYARC_CLEAR_TODAY, @"k",
                                 NSEventModifierFlagCommand |
@@ -445,6 +456,68 @@ void ApplyMainMenu(NSMenu* main_menu, NSApplication* nsapp) {
   [main_menu insertItem:BuildTabsMenu() atIndex:insert_at++];
   [main_menu insertItem:BuildArchiveMenu() atIndex:insert_at++];
   [main_menu insertItem:BuildExtensionsMenu() atIndex:insert_at++];
+
+  // Sync custom shortcut overrides into the main menu and keep them live.
+  BindShortcutLocalState(g_browser_process ? g_browser_process->local_state()
+                                           : nullptr);
+  const auto sync_menu = [](NSMenu* root) {
+    if (!root) {
+      return;
+    }
+    auto apply = [](auto& self, NSMenu* menu) -> void {
+      for (NSMenuItem* item in menu.itemArray) {
+        if (item.hasSubmenu) {
+          self(self, item.submenu);
+        }
+        const int cmd = static_cast<int>(item.tag);
+        if (cmd <= 0 || !FindShortcutByCommand(cmd)) {
+          continue;
+        }
+        const auto accel = GetEffectiveShortcutForCommand(cmd);
+        if (!accel) {
+          item.keyEquivalent = @"";
+          item.keyEquivalentModifierMask = 0;
+        } else {
+          KeyEquivalentAndModifierMask* eq =
+              ui::GetKeyEquivalentAndModifierMaskFromAccelerator(*accel);
+          item.keyEquivalent = eq.keyEquivalent ?: @"";
+          item.keyEquivalentModifierMask = eq.modifierMask;
+        }
+      }
+    };
+    apply(apply, root);
+  };
+  sync_menu(main_menu);
+
+  static base::NoDestructor<base::CallbackListSubscription> subscription;
+  *subscription = AddShortcutChangeCallback(base::BindRepeating([]() {
+    NSMenu* menu = NSApp.mainMenu;
+    if (!menu) {
+      return;
+    }
+    auto apply = [](auto& self, NSMenu* m) -> void {
+      for (NSMenuItem* item in m.itemArray) {
+        if (item.hasSubmenu) {
+          self(self, item.submenu);
+        }
+        const int cmd = static_cast<int>(item.tag);
+        if (cmd <= 0 || !FindShortcutByCommand(cmd)) {
+          continue;
+        }
+        const auto accel = GetEffectiveShortcutForCommand(cmd);
+        if (!accel) {
+          item.keyEquivalent = @"";
+          item.keyEquivalentModifierMask = 0;
+        } else {
+          KeyEquivalentAndModifierMask* eq =
+              ui::GetKeyEquivalentAndModifierMaskFromAccelerator(*accel);
+          item.keyEquivalent = eq.keyEquivalent ?: @"";
+          item.keyEquivalentModifierMask = eq.modifierMask;
+        }
+      }
+    };
+    apply(apply, menu);
+  }));
 }
 
 }  // namespace myarc

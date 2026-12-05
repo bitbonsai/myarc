@@ -34,6 +34,8 @@
 #include "myarc/glass_mac.h"
 #include "myarc/little_arc_prefs.h"
 #include "myarc/shortcut_labels.h"
+#include "myarc/shortcut_prefs.h"
+#include "myarc/spaces_index.h"
 #include "myarc/test_buildflags.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "third_party/skia/include/core/SkPoint.h"
@@ -67,6 +69,7 @@
 #include "ui/views/controls/image_view.h"
 #include "ui/views/controls/label.h"
 #include "ui/views/controls/menu/menu_runner.h"
+#include "ui/views/controls/scroll_view.h"
 #include "ui/views/controls/textfield/textfield.h"
 #include "ui/views/controls/textfield/textfield_controller.h"
 #include "ui/views/layout/box_layout.h"
@@ -87,6 +90,8 @@ ui::ImageModel AppIconImage();
 // updater_mac.mm: Sparkle's SUEnableAutomaticChecks preference.
 bool IsAutoUpdateEnabled();
 void SetAutoUpdateEnabled(bool enabled);
+// settings_window_mac.mm: dispatches IDC_MYARC_HELP_SHORTCUTS.
+bool OpenMyarcShortcutsHelp();
 #else
 bool IsSettingsAppActive() {
   return true;
@@ -101,6 +106,9 @@ bool IsAutoUpdateEnabled() {
   return false;
 }
 void SetAutoUpdateEnabled(bool enabled) {}
+bool OpenMyarcShortcutsHelp() {
+  return false;
+}
 #endif
 
 namespace {
@@ -204,6 +212,35 @@ constexpr gfx::PathElement kPlusPath[] = {
 constexpr gfx::PathElement kMinusPath[] = {
     gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2,
     gfx::MOVE_TO, 5, 12, gfx::H_LINE_TO, 19};
+constexpr gfx::PathElement kSearchPath[] = {
+    gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2,
+    gfx::CIRCLE, 11, 11, 8,
+    gfx::NEW_PATH, gfx::STROKE, 2,
+    gfx::MOVE_TO, 21, 21, gfx::R_LINE_TO, -4.35f, -4.35f};
+constexpr gfx::PathElement kCommandKeyPath[] = {
+    gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2,
+    gfx::MOVE_TO, 15, 6, gfx::V_LINE_TO, 18,
+    gfx::ARC_TO, 3, 3, 0, 1, 0, 18, 15,
+    gfx::H_LINE_TO, 6,
+    gfx::ARC_TO, 3, 3, 0, 1, 0, 9, 18,
+    gfx::V_LINE_TO, 6,
+    gfx::ARC_TO, 3, 3, 0, 1, 0, 6, 9,
+    gfx::H_LINE_TO, 18,
+    gfx::ARC_TO, 3, 3, 0, 1, 0, 15, 6};
+constexpr gfx::PathElement kAlertTrianglePath[] = {
+    gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2,
+    gfx::MOVE_TO, 10.29f, 3.86f,
+    gfx::LINE_TO, 1.82f, 18,
+    gfx::ARC_TO, 2, 2, 0, 0, 0, 3.53f, 21,
+    gfx::H_LINE_TO, 20.47f,
+    gfx::ARC_TO, 2, 2, 0, 0, 0, 22.18f, 18,
+    gfx::LINE_TO, 13.71f, 3.86f,
+    gfx::ARC_TO, 2, 2, 0, 0, 0, 10.29f, 3.86f,
+    gfx::CLOSE,
+    gfx::NEW_PATH, gfx::STROKE, 2,
+    gfx::MOVE_TO, 12, 9, gfx::V_LINE_TO, 13,
+    gfx::NEW_PATH, gfx::STROKE, 2,
+    gfx::MOVE_TO, 12, 17, gfx::R_H_LINE_TO, 0.01f};
 
 #define MYARC_ICON(name, path)                                   \
   constexpr gfx::VectorIconRep name##Rep[] = {{path}};           \
@@ -220,6 +257,9 @@ MYARC_ICON(kPeekRowIcon, kPeekRowPath);
 MYARC_ICON(kPlusIcon, kPlusPath);
 MYARC_ICON(kMinusIcon, kMinusPath);
 MYARC_ICON(kDefaultCheckIcon, kDefaultCheckPath);
+MYARC_ICON(kSearchIcon, kSearchPath);
+MYARC_ICON(kCommandKeyIcon, kCommandKeyPath);
+MYARC_ICON(kAlertTriangleIcon, kAlertTrianglePath);
 #undef MYARC_ICON
 
 // Measured from Arc's dark Settings window at 2x (DIP).
@@ -1937,6 +1977,652 @@ class ProfilesPage : public views::View,
 BEGIN_METADATA(ProfilesPage)
 END_METADATA
 
+// Arc's light rounded keycap pill ("⌃⇧=", "⌘W", "---"), or blue-ringed when
+// actively recording a new keystroke.
+class ShortcutKeycapButton : public views::Button {
+  METADATA_HEADER(ShortcutKeycapButton, views::Button)
+
+ public:
+  ShortcutKeycapButton(PressedCallback callback, int height, int min_width)
+      : views::Button(std::move(callback)),
+        height_(height),
+        min_width_(min_width) {
+    label_ = AddLabel(this, u"---", 12, gfx::Font::Weight::SEMIBOLD,
+                      SkColorSetRGB(0x1E, 0x1E, 0x20));
+    label_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
+    views::InstallRoundRectHighlightPathGenerator(this, gfx::Insets(), 6.f);
+  }
+
+  void SetDisplay(const std::u16string& text, bool recording) {
+    recording_ = recording;
+    label_->SetText(recording ? u"Press keys\u2026" : text);
+    label_->SetEnabledColor(recording ? kAccent
+                                      : SkColorSetRGB(0x1E, 0x1E, 0x20));
+    SetAccessibleName(recording ? u"Press new shortcut, Escape to cancel"
+                                : text);
+    PreferredSizeChanged();
+    SchedulePaint();
+  }
+
+  gfx::Size CalculatePreferredSize(
+      const views::SizeBounds& available_size) const override {
+    const int text_w = label_->GetPreferredSize().width();
+    return gfx::Size(std::max(min_width_, text_w + 18), height_);
+  }
+
+  void Layout(PassKey) override { label_->SetBoundsRect(GetLocalBounds()); }
+
+  void OnPaintBackground(gfx::Canvas* canvas) override {
+    const SkColor fill = recording_ ? SkColorSetRGB(0xE6, 0xF2, 0xFF)
+                                    : SkColorSetRGB(0xF4, 0xF4, 0xF6);
+    const std::optional<SkColor> stroke =
+        recording_ ? std::optional<SkColor>(kAccent)
+                   : std::optional<SkColor>(SkColorSetA(SK_ColorBLACK, 0x18));
+    PaintPanel(canvas, GetLocalBounds(), 6.f, fill, stroke);
+    if (recording_) {
+      gfx::Rect inner = GetLocalBounds();
+      inner.Inset(1);
+      PaintPanel(canvas, inner, 5.f, SK_ColorTRANSPARENT, kAccent);
+    }
+  }
+
+ private:
+  const int height_;
+  const int min_width_;
+  bool recording_ = false;
+  raw_ptr<views::Label> label_ = nullptr;
+};
+
+BEGIN_METADATA(ShortcutKeycapButton)
+END_METADATA
+
+// Arc's two side-by-side blue 3D keycap tiles in the Shortcuts right pane.
+class HeroKeycapsView : public views::View {
+  METADATA_HEADER(HeroKeycapsView, views::View)
+
+ public:
+  HeroKeycapsView() {
+    left_ = AddLabel(this, u"\u2318", 22, gfx::Font::Weight::BOLD, kAccent);
+    left_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
+    right_ = AddLabel(this, u":)", 20, gfx::Font::Weight::BOLD, kAccent);
+    right_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
+  }
+
+  gfx::Size CalculatePreferredSize(
+      const views::SizeBounds& available_size) const override {
+    return gfx::Size(124, 56);
+  }
+
+  void Layout(PassKey) override {
+    left_->SetBounds(5, 3, 46, 42);
+    right_->SetBounds(73, 3, 46, 42);
+  }
+
+  void OnPaint(gfx::Canvas* canvas) override {
+    const auto paint_cap = [&](int x) {
+      PaintPanel(canvas, gfx::Rect(x, 0, 56, 54), 12.f, kAccent, std::nullopt);
+      PaintPanel(canvas, gfx::Rect(x + 5, 4, 46, 42), 8.f,
+                 SkColorSetRGB(0xCB, 0xE4, 0xFF), std::nullopt);
+    };
+    paint_cap(0);
+    paint_cap(68);
+  }
+
+ private:
+  raw_ptr<views::Label> left_ = nullptr;
+  raw_ptr<views::Label> right_ = nullptr;
+};
+
+BEGIN_METADATA(HeroKeycapsView)
+END_METADATA
+
+// One row in the Shortcuts list: action title, optional conflict badge, and
+// clickable keycap pill.
+class ShortcutRowView : public views::Button {
+  METADATA_HEADER(ShortcutRowView, views::Button)
+
+ public:
+  ShortcutRowView(PressedCallback on_select,
+                  PressedCallback on_record,
+                  std::string action_id,
+                  std::u16string title,
+                  std::u16string keycap,
+                  bool selected,
+                  bool recording,
+                  bool conflict)
+      : views::Button(std::move(on_select)),
+        action_id_(std::move(action_id)),
+        selected_(selected) {
+    title_ = AddLabel(this, title, 13, gfx::Font::Weight::NORMAL, kCardText);
+    title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    title_->SetElideBehavior(gfx::ELIDE_TAIL);
+    if (conflict) {
+      conflict_ = AddChildView(std::make_unique<views::ImageView>(
+          ui::ImageModel::FromVectorIcon(kAlertTriangleIcon,
+                                         SkColorSetRGB(0xF5, 0xA6, 0x23), 15)));
+    }
+    keycap_ = AddChildView(std::make_unique<ShortcutKeycapButton>(
+        std::move(on_record), 24, 62));
+    keycap_->SetDisplay(keycap, recording);
+    SetAccessibleName(title + u", " + keycap);
+    SetFocusBehavior(FocusBehavior::ACCESSIBLE_ONLY);
+  }
+
+  const std::string& action_id() const { return action_id_; }
+
+  gfx::Size CalculatePreferredSize(
+      const views::SizeBounds& available_size) const override {
+    const int w = available_size.width().is_bounded()
+                      ? available_size.width().value()
+                      : 332;
+    return gfx::Size(w, 40);
+  }
+
+  void Layout(PassKey) override {
+    const int w = width();
+    const int h = height();
+    const gfx::Size pill = keycap_->GetPreferredSize();
+    const int pill_x = std::max(0, w - 12 - pill.width());
+    keycap_->SetBounds(pill_x, (h - pill.height()) / 2, pill.width(),
+                       pill.height());
+    int title_right = pill_x - 8;
+    if (conflict_) {
+      conflict_->SetBounds(pill_x - 22, (h - 15) / 2, 15, 15);
+      title_right = pill_x - 28;
+    }
+    title_->SetBounds(14, 0, std::max(0, title_right - 14), h);
+  }
+
+  void OnPaintBackground(gfx::Canvas* canvas) override {
+    if (selected_) {
+      const bool glass = UseGlass();
+      gfx::Rect r = GetLocalBounds();
+      r.Inset(gfx::Insets::VH(2, 4));
+      PaintPanel(canvas, r, kListRowRadius,
+                 glass ? kListSelectedGlassFill : kListSelectedFill,
+                 std::nullopt);
+    }
+    // Subtle hairline separator along the bottom edge.
+    gfx::ScopedCanvas scoped(canvas);
+    const float scale = canvas->UndoDeviceScaleFactor();
+    cc::PaintFlags line;
+    line.setColor(kAdvancedDivider);
+    canvas->DrawRect(
+        gfx::RectF(14 * scale, (height() - 1) * scale,
+                   std::max(0, width() - 28) * scale, 1.f),
+        line);
+  }
+
+ private:
+  const std::string action_id_;
+  const bool selected_;
+  raw_ptr<views::Label> title_ = nullptr;
+  raw_ptr<views::ImageView> conflict_ = nullptr;
+  raw_ptr<ShortcutKeycapButton> keycap_ = nullptr;
+};
+
+BEGIN_METADATA(ShortcutRowView)
+END_METADATA
+
+// Arc's Shortcuts page: top essentials banner, searchable left list of all
+// remappable commands, right detail/hero column, and Reset All Shortcuts.
+class ShortcutsPage : public views::View, public views::TextfieldController {
+  METADATA_HEADER(ShortcutsPage, views::View)
+
+ public:
+  ShortcutsPage(PrefService* local_state, base::RepeatingClosure open_help)
+      : local_state_(local_state), open_help_(std::move(open_help)) {
+    // Top banner pill: "Start with the basics [⌘ Learn the Essential Shortcuts]"
+    banner_ = AddChildView(std::make_unique<Panel>(
+        kBannerFill, std::nullopt, kBannerRadius, kBannerGlassFill,
+        kBannerGlassStroke));
+    banner_text_ = AddLabel(banner_, u"Start with the basics", 13,
+                            gfx::Font::Weight::NORMAL, kBannerText);
+    banner_button_ = banner_->AddChildView(std::make_unique<PillButton>(
+        base::BindRepeating(&ShortcutsPage::OpenHelp, base::Unretained(this)),
+        u"Learn the Essential Shortcuts", controls::Kind::kSecondary,
+        &kCommandKeyIcon));
+
+    // Left panel: search box + scrollable list.
+    list_panel_ = AddChildView(std::make_unique<Panel>(
+        kCardFill, kCardStroke, 8.f, kCardGlassFill, kCardGlassStroke));
+    search_icon_ = list_panel_->AddChildView(std::make_unique<views::ImageView>(
+        ui::ImageModel::FromVectorIcon(kSearchIcon, kAdvancedRowSubtitle, 14)));
+    search_ = list_panel_->AddChildView(std::make_unique<views::Textfield>());
+    search_->set_controller(this);
+    search_->SetPlaceholderText(
+        u"Type a feature name or shortcut (like \"Command\")");
+    search_->SetBackgroundColor(SK_ColorTRANSPARENT);
+    search_->SetColor(kButtonText);
+    search_->SetFontList(Font(12, gfx::Font::Weight::NORMAL));
+    search_->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 4)));
+    search_->GetViewAccessibility().SetName(u"Search shortcuts");
+
+    scroll_ = list_panel_->AddChildView(std::make_unique<views::ScrollView>());
+    scroll_->SetBackgroundColor(std::nullopt);
+    scroll_->SetDrawOverflowIndicator(false);
+    scroll_->ClipHeightTo(0, 1000);
+    rows_container_ = scroll_->SetContents(std::make_unique<views::View>());
+    rows_container_->SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kVertical));
+
+    // Right column: idle hero state.
+    hero_caps_ = AddChildView(std::make_unique<HeroKeycapsView>());
+    hero_title_ = AddLabel(this, u"Custom Shortcuts", 14,
+                           gfx::Font::Weight::BOLD, kAdvancedRowTitle);
+    hero_title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    hero_body_ = AddLabel(
+        this,
+        u"Change shortcuts for your favorite actions, or clear any you don't "
+        u"use.",
+        12, gfx::Font::Weight::NORMAL, kAdvancedRowSubtitle);
+    hero_body_->SetMultiLine(true);
+    hero_body_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+
+    // Right column: selected shortcut detail state.
+    detail_title_ = AddLabel(this, u"", 15, gfx::Font::Weight::BOLD,
+                             kAdvancedRowTitle);
+    detail_title_->SetMultiLine(true);
+    detail_title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    detail_status_ = AddLabel(this, u"", 12, gfx::Font::Weight::NORMAL,
+                              kAdvancedRowSubtitle);
+    detail_status_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    detail_keycap_ = AddChildView(std::make_unique<ShortcutKeycapButton>(
+        base::BindRepeating(&ShortcutsPage::ToggleRecordSelected,
+                            base::Unretained(this)),
+        34, 150));
+    detail_hint_ = AddLabel(
+        this, u"Click to record, Backspace to clear, Esc to cancel.", 11,
+        gfx::Font::Weight::NORMAL, kAdvancedFootnote);
+    detail_hint_->SetMultiLine(true);
+    detail_hint_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+
+    conflict_panel_ = AddChildView(std::make_unique<Panel>(
+        SkColorSetARGB(0x28, 0xF5, 0xA6, 0x23),
+        SkColorSetARGB(0x66, 0xF5, 0xA6, 0x23), 8.f));
+    conflict_text_ = AddLabel(conflict_panel_, u"", 11,
+                              gfx::Font::Weight::NORMAL,
+                              SkColorSetRGB(0xFF, 0xD2, 0x7D));
+    conflict_text_->SetMultiLine(true);
+    conflict_text_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    clear_conflict_ = conflict_panel_->AddChildView(std::make_unique<PillButton>(
+        base::BindRepeating(&ShortcutsPage::ClearConflicts,
+                            base::Unretained(this)),
+        u"Clear conflict", controls::Kind::kSecondary));
+
+    reset_one_ = AddChildView(std::make_unique<PillButton>(
+        base::BindRepeating(&ShortcutsPage::ResetSelected,
+                            base::Unretained(this)),
+        u"Reset to Default", controls::Kind::kSecondary));
+    clear_one_ = AddChildView(std::make_unique<PillButton>(
+        base::BindRepeating(&ShortcutsPage::ClearSelected,
+                            base::Unretained(this)),
+        u"Clear", controls::Kind::kSecondary));
+
+    reset_all_ = AddChildView(std::make_unique<PillButton>(
+        base::BindRepeating(&ShortcutsPage::ResetAll, base::Unretained(this)),
+        u"Reset All Shortcuts", controls::Kind::kSecondary));
+
+    SetFocusBehavior(FocusBehavior::ALWAYS);
+    Refresh();
+  }
+
+  bool IsRecording() const { return recording_; }
+
+  void CancelRecording() {
+    if (!recording_) {
+      return;
+    }
+    recording_ = false;
+    Refresh();
+  }
+
+  void Refresh() {
+    // Read Space names from Local State so "Go to Space N" shows real names.
+    space_names_.clear();
+    if (local_state_) {
+      for (const IndexedSpace& s : ReadSpacesIndex(*local_state_)) {
+        if (!s.name.empty()) {
+          space_names_.push_back(base::UTF8ToUTF16(s.name));
+        }
+      }
+    }
+    RebuildList();
+    UpdateDetail();
+    reset_all_->SetEnabled(HasAnyShortcutOverrides(local_state_));
+    InvalidateLayout();
+  }
+
+  // views::TextfieldController:
+  void ContentsChanged(views::Textfield* sender,
+                       const std::u16string& new_contents) override {
+    if (recording_) {
+      recording_ = false;
+    }
+    RebuildList();
+    UpdateDetail();
+    InvalidateLayout();
+  }
+
+  bool SkipDefaultKeyEventProcessing(const ui::KeyEvent& event) override {
+    return recording_;
+  }
+
+  bool OnKeyPressed(const ui::KeyEvent& event) override {
+    if (!recording_ || selected_id_.empty() || !local_state_) {
+      return false;
+    }
+    const ui::KeyboardCode code = event.key_code();
+    if (code == ui::VKEY_ESCAPE) {
+      CancelRecording();
+      return true;
+    }
+    if (code == ui::VKEY_BACK || code == ui::VKEY_DELETE) {
+      SetShortcutOverride(*local_state_, selected_id_, std::nullopt);
+      recording_ = false;
+      Refresh();
+      return true;
+    }
+    ui::Accelerator accel(code, event.flags());
+    if (!IsValidCustomAccelerator(accel)) {
+      return true;  // Ignore bare modifier/character presses while recording.
+    }
+    SetShortcutOverride(*local_state_, selected_id_, accel);
+    recording_ = false;
+    Refresh();
+    return true;
+  }
+
+  void Layout(PassKey) override {
+    // Top banner centered under tabs.
+    const gfx::Size btn_sz = banner_button_->GetPreferredSize();
+    const gfx::Size txt_sz = banner_text_->GetPreferredSize();
+    const int banner_w = std::min(
+        width() - 2 * kSideMargin, txt_sz.width() + btn_sz.width() + 44);
+    banner_->SetBounds((width() - banner_w) / 2, kContentTop, banner_w,
+                       kBannerHeight);
+    banner_text_->SetBounds(16, 0, txt_sz.width(), kBannerHeight);
+    banner_button_->SetBounds(banner_w - btn_sz.width() - 8,
+                              (kBannerHeight - btn_sz.height()) / 2,
+                              btn_sz.width(), btn_sz.height());
+
+    const int body_top = kContentTop + kBannerHeight + 22;
+    const int body_h = std::max(0, height() - body_top - 22);
+    const int list_w = 348;
+    list_panel_->SetBounds(kSideMargin, body_top, list_w, body_h);
+
+    // Search bar at top of list panel.
+    const int search_h = 38;
+    search_icon_->SetBounds(12, (search_h - 14) / 2, 14, 14);
+    search_->SetBounds(30, 4, list_w - 40, search_h - 8);
+    scroll_->SetBounds(1, search_h, list_w - 2, std::max(0, body_h - search_h - 1));
+    rows_container_->SizeToPreferredSize();
+    rows_container_->SetSize(
+        gfx::Size(scroll_->width() - 2, rows_container_->height()));
+
+    // Right column.
+    const int rx = kSideMargin + list_w + 22;
+    const int rw = std::max(0, width() - rx - kSideMargin);
+
+    if (selected_id_.empty()) {
+      hero_caps_->SetBounds(rx, body_top + 4, 124, 56);
+      hero_title_->SetBounds(rx, body_top + 74, rw, 20);
+      const int bh = hero_body_->GetHeightForWidth(rw);
+      hero_body_->SetBounds(rx, body_top + 100, rw, bh);
+    } else {
+      int y = body_top + 8;
+      const int th = detail_title_->GetHeightForWidth(rw);
+      detail_title_->SetBounds(rx, y, rw, th);
+      y += th + 4;
+      detail_status_->SetBounds(rx, y, rw, 18);
+      y += 28;
+      const gfx::Size kc = detail_keycap_->GetPreferredSize();
+      detail_keycap_->SetBounds(rx, y, std::min(rw, kc.width()), kc.height());
+      y += kc.height() + 10;
+      const int hh = detail_hint_->GetHeightForWidth(rw);
+      detail_hint_->SetBounds(rx, y, rw, hh);
+      y += hh + 14;
+      if (conflict_panel_->GetVisible()) {
+        const int cw = rw - 20;
+        const int cth = conflict_text_->GetHeightForWidth(cw);
+        const gfx::Size cb = clear_conflict_->GetPreferredSize();
+        const int ch = cth + cb.height() + 26;
+        conflict_panel_->SetBounds(rx, y, rw, ch);
+        conflict_text_->SetBounds(10, 10, cw, cth);
+        clear_conflict_->SetBounds(10, cth + 16, cb.width(), cb.height());
+        y += ch + 14;
+      }
+      int bx = rx;
+      if (reset_one_->GetVisible()) {
+        const gfx::Size rsz = reset_one_->GetPreferredSize();
+        reset_one_->SetBounds(bx, y, rsz.width(), rsz.height());
+        bx += rsz.width() + 8;
+      }
+      if (clear_one_->GetVisible()) {
+        const gfx::Size csz = clear_one_->GetPreferredSize();
+        clear_one_->SetBounds(bx, y, csz.width(), csz.height());
+      }
+    }
+
+    const gfx::Size ra = reset_all_->GetPreferredSize();
+    reset_all_->SetBounds(width() - kSideMargin - ra.width(),
+                          body_top + body_h - ra.height(), ra.width(),
+                          ra.height());
+  }
+
+ private:
+  std::u16string DisplayLabelFor(const ShortcutSpec& spec) const {
+    if (spec.space_slot >= 0) {
+      if (spec.space_slot < 8 &&
+          static_cast<size_t>(spec.space_slot) < space_names_.size()) {
+        return u"Go to \u201c" + space_names_[spec.space_slot] + u"\u201d";
+      }
+      if (spec.space_slot == 8 && !space_names_.empty()) {
+        return u"Go to \u201c" + space_names_.back() + u"\u201d";
+      }
+    }
+    return spec.label;
+  }
+
+  void RebuildList() {
+    rows_container_->RemoveAllChildViews();
+    const std::u16string_view query = search_->GetText();
+
+    std::vector<const ShortcutSpec*> custom_specs;
+    std::vector<const ShortcutSpec*> default_specs;
+    for (const auto& spec : ShortcutCatalog()) {
+      const auto current = GetEffectiveShortcut(local_state_, spec.id);
+      const std::u16string label = DisplayLabelFor(spec);
+      if (!ShortcutMatchesQuery(spec, label, current, query)) {
+        continue;
+      }
+      if (HasShortcutOverrideById(local_state_, spec.id)) {
+        custom_specs.push_back(&spec);
+      } else {
+        default_specs.push_back(&spec);
+      }
+    }
+
+    const auto add_header = [&](const std::u16string& text) {
+      auto* hdr = AddLabel(rows_container_, text, 11,
+                           gfx::Font::Weight::SEMIBOLD, kAdvancedSectionText);
+      hdr->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+      hdr->SetBorder(views::CreateEmptyBorder(gfx::Insets::TLBR(10, 14, 4, 14)));
+    };
+
+    const auto add_rows = [&](const std::vector<const ShortcutSpec*>& list) {
+      for (const ShortcutSpec* spec : list) {
+        const auto current = GetEffectiveShortcut(local_state_, spec->id);
+        const bool is_selected = (selected_id_ == spec->id);
+        const bool is_recording = is_selected && recording_;
+        const bool has_conflict =
+            !FindConflictingShortcuts(local_state_, spec->id).empty();
+        rows_container_->AddChildView(std::make_unique<ShortcutRowView>(
+            base::BindRepeating(&ShortcutsPage::SelectRow,
+                                base::Unretained(this), std::string(spec->id),
+                                /*start_recording=*/false),
+            base::BindRepeating(&ShortcutsPage::SelectRow,
+                                base::Unretained(this), std::string(spec->id),
+                                /*start_recording=*/true),
+            spec->id, DisplayLabelFor(*spec), FormatShortcutKeycap(current),
+            is_selected, is_recording, has_conflict));
+      }
+    };
+
+    if (!custom_specs.empty()) {
+      add_header(u"Custom Shortcuts");
+      add_rows(custom_specs);
+    }
+    add_header(u"Default Shortcuts");
+    add_rows(default_specs);
+  }
+
+  void UpdateDetail() {
+    const bool has_sel = !selected_id_.empty();
+    hero_caps_->SetVisible(!has_sel);
+    hero_title_->SetVisible(!has_sel);
+    hero_body_->SetVisible(!has_sel);
+
+    detail_title_->SetVisible(has_sel);
+    detail_status_->SetVisible(has_sel);
+    detail_keycap_->SetVisible(has_sel);
+    detail_hint_->SetVisible(has_sel);
+    conflict_panel_->SetVisible(false);
+    reset_one_->SetVisible(false);
+    clear_one_->SetVisible(false);
+
+    if (!has_sel) {
+      return;
+    }
+    const ShortcutSpec* spec = FindShortcutById(selected_id_);
+    if (!spec) {
+      return;
+    }
+    const auto current = GetEffectiveShortcut(local_state_, spec->id);
+    const bool overridden = HasShortcutOverrideById(local_state_, spec->id);
+    detail_title_->SetText(DisplayLabelFor(*spec));
+    detail_status_->SetText(overridden ? u"Custom shortcut"
+                                       : u"Default shortcut");
+    detail_status_->SetEnabledColor(overridden ? kAccent
+                                               : kAdvancedRowSubtitle);
+    detail_keycap_->SetDisplay(FormatShortcutKeycap(current), recording_);
+
+    const auto conflicts = FindConflictingShortcuts(local_state_, spec->id);
+    if (!conflicts.empty()) {
+      std::u16string names;
+      for (size_t i = 0; i < conflicts.size(); ++i) {
+        if (i > 0) {
+          names += u", ";
+        }
+        names += DisplayLabelFor(*conflicts[i]);
+      }
+      conflict_text_->SetText(u"Also used by " + names + u".");
+      conflict_panel_->SetVisible(true);
+    }
+
+    reset_one_->SetVisible(overridden);
+    clear_one_->SetVisible(current.has_value());
+  }
+
+  void SelectRow(std::string id, bool start_recording) {
+    selected_id_ = std::move(id);
+    recording_ = start_recording;
+    if (recording_) {
+      RequestFocus();
+    }
+    Refresh();
+  }
+
+  void ToggleRecordSelected() {
+    if (selected_id_.empty()) {
+      return;
+    }
+    recording_ = !recording_;
+    if (recording_) {
+      RequestFocus();
+    }
+    Refresh();
+  }
+
+  void ResetSelected() {
+    if (!local_state_ || selected_id_.empty()) {
+      return;
+    }
+    recording_ = false;
+    ResetShortcutOverride(*local_state_, selected_id_);
+    Refresh();
+  }
+
+  void ClearSelected() {
+    if (!local_state_ || selected_id_.empty()) {
+      return;
+    }
+    recording_ = false;
+    SetShortcutOverride(*local_state_, selected_id_, std::nullopt);
+    Refresh();
+  }
+
+  void ClearConflicts() {
+    if (!local_state_ || selected_id_.empty()) {
+      return;
+    }
+    const auto conflicts = FindConflictingShortcuts(local_state_, selected_id_);
+    for (const ShortcutSpec* other : conflicts) {
+      SetShortcutOverride(*local_state_, other->id, std::nullopt);
+    }
+    Refresh();
+  }
+
+  void ResetAll() {
+    if (!local_state_) {
+      return;
+    }
+    recording_ = false;
+    ResetAllShortcuts(*local_state_);
+    Refresh();
+  }
+
+  void OpenHelp() {
+    if (!OpenMyarcShortcutsHelp() && open_help_) {
+      open_help_.Run();
+    }
+  }
+
+  const raw_ptr<PrefService> local_state_;
+  base::RepeatingClosure open_help_;
+  std::vector<std::u16string> space_names_;
+  std::string selected_id_;
+  bool recording_ = false;
+
+  raw_ptr<Panel> banner_ = nullptr;
+  raw_ptr<views::Label> banner_text_ = nullptr;
+  raw_ptr<PillButton> banner_button_ = nullptr;
+
+  raw_ptr<Panel> list_panel_ = nullptr;
+  raw_ptr<views::ImageView> search_icon_ = nullptr;
+  raw_ptr<views::Textfield> search_ = nullptr;
+  raw_ptr<views::ScrollView> scroll_ = nullptr;
+  raw_ptr<views::View> rows_container_ = nullptr;
+
+  raw_ptr<HeroKeycapsView> hero_caps_ = nullptr;
+  raw_ptr<views::Label> hero_title_ = nullptr;
+  raw_ptr<views::Label> hero_body_ = nullptr;
+
+  raw_ptr<views::Label> detail_title_ = nullptr;
+  raw_ptr<views::Label> detail_status_ = nullptr;
+  raw_ptr<ShortcutKeycapButton> detail_keycap_ = nullptr;
+  raw_ptr<views::Label> detail_hint_ = nullptr;
+  raw_ptr<Panel> conflict_panel_ = nullptr;
+  raw_ptr<views::Label> conflict_text_ = nullptr;
+  raw_ptr<PillButton> clear_conflict_ = nullptr;
+  raw_ptr<PillButton> reset_one_ = nullptr;
+  raw_ptr<PillButton> clear_one_ = nullptr;
+  raw_ptr<PillButton> reset_all_ = nullptr;
+};
+
+BEGIN_METADATA(ShortcutsPage)
+END_METADATA
+
 struct SectionSpec {
   const char16_t* title;
   // Static icons in a constexpr table.
@@ -1945,13 +2631,12 @@ struct SectionSpec {
 };
 
 // Arc's tab row minus Account (myArc has no account), Max (AI is off) and
-// Icon (no app icon picker). Shortcuts stays visible but disabled so the row
-// keeps Arc's rhythm.
+// Icon (no app icon picker).
 constexpr std::array<SectionSpec, 5> kSections = {{
     {u"General", &kSettingsIcon, SettingsWindow::Section::kGeneral},
     {u"Profiles", &kUserIcon, SettingsWindow::Section::kProfiles},
     {u"Links", &kAppWindowIcon, SettingsWindow::Section::kLinks},
-    {u"Shortcuts", &kKeyboardIcon, std::nullopt},
+    {u"Shortcuts", &kKeyboardIcon, SettingsWindow::Section::kShortcuts},
     {u"Advanced", &kSlidersIcon, SettingsWindow::Section::kAdvanced},
 }};
 
@@ -1987,10 +2672,12 @@ class SettingsView : public views::View {
         local_state,
         base::BindRepeating(&SettingsView::Select, base::Unretained(this),
                             SettingsWindow::Section::kProfiles),
-        std::move(open_site)));
+        open_site));
     profiles_ =
         AddChildView(std::make_unique<ProfilesPage>(std::move(profiles)));
     links_ = AddChildView(std::make_unique<LinksPage>(local_state));
+    shortcuts_ = AddChildView(
+        std::make_unique<ShortcutsPage>(local_state, std::move(open_site)));
     advanced_ = AddChildView(std::make_unique<AdvancedPage>(
         local_state, more_settings, std::move(import_arc),
         std::move(export_pins), std::move(replay_tour)));
@@ -2005,14 +2692,20 @@ class SettingsView : public views::View {
   }
 
   void Select(SettingsWindow::Section section) {
+    if (shortcuts_->IsRecording()) {
+      shortcuts_->CancelRecording();
+    }
     general_->SetVisible(section == SettingsWindow::Section::kGeneral);
     profiles_->SetVisible(section == SettingsWindow::Section::kProfiles);
     links_->SetVisible(section == SettingsWindow::Section::kLinks);
+    shortcuts_->SetVisible(section == SettingsWindow::Section::kShortcuts);
     advanced_->SetVisible(section == SettingsWindow::Section::kAdvanced);
     if (section == SettingsWindow::Section::kGeneral) {
       general_->Refresh();
     } else if (section == SettingsWindow::Section::kProfiles) {
       profiles_->Refresh();
+    } else if (section == SettingsWindow::Section::kShortcuts) {
+      shortcuts_->Refresh();
     }
     std::u16string title;
     for (size_t i = 0; i < kSections.size(); ++i) {
@@ -2031,6 +2724,12 @@ class SettingsView : public views::View {
   void RefreshProfiles() { profiles_->Refresh(); }
 
   bool AcceleratorPressed(const ui::Accelerator& accelerator) override {
+    if (shortcuts_->IsRecording()) {
+      if (accelerator.key_code() == ui::VKEY_ESCAPE) {
+        shortcuts_->CancelRecording();
+      }
+      return true;
+    }
     close_.Run();
     return true;
   }
@@ -2085,6 +2784,7 @@ class SettingsView : public views::View {
     general_->SetBoundsRect(GetLocalBounds());
     profiles_->SetBoundsRect(GetLocalBounds());
     links_->SetBoundsRect(GetLocalBounds());
+    shortcuts_->SetBoundsRect(GetLocalBounds());
     advanced_->SetBoundsRect(GetLocalBounds());
   }
 
@@ -2095,6 +2795,7 @@ class SettingsView : public views::View {
   raw_ptr<GeneralPage> general_ = nullptr;
   raw_ptr<ProfilesPage> profiles_ = nullptr;
   raw_ptr<LinksPage> links_ = nullptr;
+  raw_ptr<ShortcutsPage> shortcuts_ = nullptr;
   raw_ptr<AdvancedPage> advanced_ = nullptr;
 };
 
@@ -2135,7 +2836,9 @@ SettingsWindow::SettingsWindow(Profile* profile,
       open_more_settings_(std::move(open_more_settings)),
       open_site_(std::move(open_site)),
       replay_tour_(std::move(replay_tour)),
-      profiles_(std::move(profiles)) {}
+      profiles_(std::move(profiles)) {
+  BindShortcutLocalState(local_state_);
+}
 
 SettingsWindow::~SettingsWindow() {
   widget_.reset();

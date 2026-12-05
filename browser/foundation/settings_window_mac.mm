@@ -6,6 +6,7 @@
 #include "base/apple/foundation_util.h"
 #include "base/strings/sys_string_conversions.h"
 #include "components/remote_cocoa/common/native_widget_ns_window.mojom.h"
+#include "myarc/command_ids.h"
 #include "ui/base/models/image_model.h"
 #include "ui/gfx/image/image.h"
 #include "ui/views/widget/native_widget_mac.h"
@@ -59,6 +60,14 @@ ui::ImageModel AppIconImage() {
 
 views::NativeWidget* CreateSettingsNativeWidget(views::Widget* widget) {
   return new SettingsNativeWidgetMac(widget);
+}
+
+bool OpenMyarcShortcutsHelp() {
+  NSMenuItem* item = [[NSMenuItem alloc] initWithTitle:@""
+                                                action:@selector(commandDispatch:)
+                                         keyEquivalent:@""];
+  item.tag = IDC_MYARC_HELP_SHORTCUTS;
+  return [NSApp sendAction:@selector(commandDispatch:) to:nil from:item];
 }
 
 }  // namespace myarc

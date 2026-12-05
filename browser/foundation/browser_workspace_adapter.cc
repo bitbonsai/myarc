@@ -3048,6 +3048,31 @@ foundation::MutationResult BrowserWorkspaceAdapter::ResetSpaceTabs() {
   return Ok();
 }
 
+foundation::MutationResult BrowserWorkspaceAdapter::ResetActiveTab() {
+  if (!ready()) {
+    return Fail(error());
+  }
+  const auto sidebar = Sidebar();
+  if (sidebar.selected_item_id == 0) {
+    return Ok();
+  }
+  return ResetToSavedUrl(sidebar.selected_item_id);
+}
+
+foundation::MutationResult BrowserWorkspaceAdapter::SetAllFoldersOpen(
+    bool open) {
+  if (!ready()) {
+    return Fail(error());
+  }
+  const auto sidebar = Sidebar();
+  for (const auto& folder : sidebar.folders) {
+    if (folder.open != open) {
+      SetFolderOpen(folder.id, open);
+    }
+  }
+  return Ok();
+}
+
 foundation::MutationResult BrowserWorkspaceAdapter::RevealActiveTabFolder() {
   if (!ready()) {
     return Fail(error());

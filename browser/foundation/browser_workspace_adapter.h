@@ -259,6 +259,10 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   // Arc's Tabs > Reset all tabs in this Space: returns every navigated-away
   // Pin in the current Space to its saved URL.
   foundation::MutationResult ResetSpaceTabs();
+  // Returns the active Pin or Favorite to its saved URL.
+  foundation::MutationResult ResetActiveTab();
+  // Opens or closes every folder in the current Space.
+  foundation::MutationResult SetAllFoldersOpen(bool open);
   // Opens the active item's enclosing folder if it is collapsed.
   foundation::MutationResult RevealActiveTabFolder();
   // A Pin's own name, shown instead of its page title; empty clears it.
