@@ -1,0 +1,29 @@
+diff --git a/third_party/blink/renderer/core/permissions_policy/permissions_policy_parser.cc b/third_party/blink/renderer/core/permissions_policy/permissions_policy_parser.cc
+index fad5c13814b9464950a041de2eb35025a345f733..2b50ada0b791b9dfc9ba3995f4044cebb232cc61 100644
+--- a/third_party/blink/renderer/core/permissions_policy/permissions_policy_parser.cc
++++ b/third_party/blink/renderer/core/permissions_policy/permissions_policy_parser.cc
+@@ -196,11 +196,23 @@ void ParsingContext::ReportFeatureUsage(
+   local_dom_window->CountPermissionsPolicyUsage(feature, usage_type);
+ }
+ 
++// Retired Privacy Sandbox features that websites and CDNs still send in
++// Permissions-Policy headers. Silently ignore them instead of spamming the
++// console with "Unrecognized feature" warnings.
++bool IsRetiredPrivacySandboxFeature(const String& feature_name) {
++  return feature_name == "attribution-reporting" ||
++         feature_name == "private-aggregation" ||
++         feature_name == "join-ad-interest-group" ||
++         feature_name == "run-ad-auction";
++}
++
+ std::optional<network::mojom::PermissionsPolicyFeature>
+ ParsingContext::ParseFeatureName(const String& feature_name) {
+   DCHECK(!feature_name.empty());
+   if (!feature_names_.Contains(feature_name)) {
+-    logger_.Warn(StrCat({"Unrecognized feature: '", feature_name, "'."}));
++    if (!IsRetiredPrivacySandboxFeature(feature_name)) {
++      logger_.Warn(StrCat({"Unrecognized feature: '", feature_name, "'."}));
++    }
+     return std::nullopt;
+   }
+   if (DisabledByOriginTrial(feature_name, execution_context_)) {
