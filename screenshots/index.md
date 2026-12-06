@@ -14,6 +14,7 @@ Sidebar-first browsing in light and dark mode, with per-Space color gradients.
 - **Wayland light mode** [Linux]: Seamless pale lavender Space gradient flowing from the sidebar around the page card on Linux.
 - **Distinct Space themes** [macOS]: Each Space keeps its own tint and opacity so switching contexts is instant and unmistakable.
 - **Space theme picker** [macOS (detail crop)]: Pick any color and tint strength per Space with live sidebar preview.
+- **Space theme picker on Linux** [Linux (detail crop)]: Choose a Space color swatch and opacity slider with instant sidebar tinting on Wayland.
 
 ## Spaces & Profiles
 
@@ -23,7 +24,9 @@ Keep work and personal cookies, logins, and extensions isolated inside one windo
 - **Switching Profiles in one window** [macOS (detail crop)]: Assign any Space to a Profile without juggling separate browser windows.
 - **Space actions menu** [Linux (detail crop)]: Change icon, rename, edit theme color, or export a Space as standard Netscape HTML.
 - **Space icons & emoji** [macOS (detail crop)]: Icons first — choose from 45 filled icons or search Unicode 15.1 emoji for every Space.
+- **Space icons & emoji on Linux** [Linux (detail crop)]: Searchable Space icon and Unicode emoji picker in the Linux sidebar.
 - **Library & Space cards** [macOS]: Jump between Spaces, inspect archived tabs, and browse downloads from the Library.
+- **Library & Space cards on Linux** [Linux]: Browse Spaces, media, downloads, Boosts, and archived tabs side by side in the Library.
 
 ## Navigation & Multitasking
 
@@ -32,7 +35,9 @@ Keyboard-first Command Bar, Peek cards, Split View, and Little Arc.
 - **Command Bar** [macOS]: Press ⌘L or ⌘T to jump to open tabs, search, switch Spaces, or trigger browser actions.
 - **Command Bar on Linux** [Linux (detail crop)]: Ctrl+L / Ctrl+T opens the same centered Command Bar over the Dusk canvas.
 - **Peek cards** [macOS]: Links from pinned tabs and Favorites open in a card over the current page — keep, split, or dismiss.
+- **Peek cards on Linux** [Linux]: Preview external links from pinned tabs in a floating card with expand and split controls.
 - **Split View** [macOS]: Place two tabs side by side or stacked in one pane, with keyboard shortcuts to swap or close.
+- **Split View on Linux** [Linux]: Two tabs side by side in one Space with per-pane URL bars and keyboard focus switching.
 - **Little Arc** [macOS]: Links from Slack, mail, or terminals open in a lightweight window you can promote to any Space.
 
 ## Boosts, RSS & Agents
@@ -40,7 +45,9 @@ Keyboard-first Command Bar, Peek cards, Split View, and Little Arc.
 Built-in page customization, native feed reading, Arc import, and opt-in agent control.
 
 - **Boosts editor** [macOS]: Restyle any site with custom colors, fonts, CSS, and an element zapper saved locally.
+- **Boosts editor on Linux** [Linux]: Customize site colors, typography, zapped elements, and CSS locally from the sidebar.
 - **Built-in RSS reader** [macOS]: Subscribe to feeds directly in the sidebar and read clean articles without a third-party service.
+- **Built-in RSS reader on Linux** [Linux]: Native feed view with instant post filtering and one-click sidebar subscriptions.
 - **Opt-in Agent Space** [macOS]: AI is off by default; when enabled, agents work inside a dedicated Space via CLI or MCP.
 - **Import from Arc preview** [macOS (detail crop)]: Preview Profiles, Spaces, folders, and pinned tabs before importing — zero duplicates on re-import.
 
