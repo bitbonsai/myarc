@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.07.5 (2026-12-07)
+
+Local development pages are now marked in amber, so they no longer look like the blue split ring or the purple sidebar. The outline around the page is thinner, and clicking the port chip in the address field hides or shows it. The header of a feed fades smoothly, where it used to show bands. On Linux, the window takes the color of the Space theme and follows light and dark mode, and the Little Arc address field reaches the left edge.
+
 ## v2026.12.07.4 (2026-12-07)
 
 Two folder fixes from user reports. Dragging several selected tabs onto a folder now moves all of them, where before only one landed. A collapsed folder keeps showing every link you have open inside it, and it used to show a single one. In Settings, the Shortcuts detail view draws each key of a shortcut as its own keycap.
