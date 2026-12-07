@@ -7,7 +7,7 @@ HTML: https://myarc.dev/
 An open-source browser bringing back Arc, with no account required and optional AI.
 
 [Download for macOS](https://myarc.dev/download/)[Download for Linux](https://myarc.dev/download/#linux)
-[v2026.12.06.1](https://github.com/bitbonsai/myarc/releases)
+[v2026.12.07](https://github.com/bitbonsai/myarc/releases)
 
 ## How you browse is part of how you work. It should outlast the company behind your browser.
 
@@ -47,7 +47,7 @@ Your browser cannot play this video. [Download the MP4](https://myarc.dev/myarc-
 
   Windows builds, plus optional AI with a local model, your own API key, or a hosted option.
 
-[Download myArc Beta 2026.12.06.1 →](https://myarc.dev/download/) [Full alpha checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
+[Download myArc Beta 2026.12.07 →](https://myarc.dev/download/) [Full alpha checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
 
 ## Read along
 
@@ -191,11 +191,11 @@ Arc's workflow on Chromium with ungoogled-chromium privacy patches and Chrome ex
 
 [See macOS \& Linux screenshots →](https://myarc.dev/screenshots/)
 
-v2026.12.06.1Beta
+v2026.12.07Beta
 
-December 6, 2026
+December 7, 2026
 
-[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v2026.12.06.1/myArc-2026.12.06.1-arm64.dmg)[Download for Linux](https://myarc.dev/download/#linux)
+[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v2026.12.07/myArc-2026.12.07-arm64.dmg)[Download for Linux](https://myarc.dev/download/#linux)
 
 182.8 MB · Apple silicon · macOS 15\+ · Notarized
 
@@ -213,10 +213,10 @@ Verify download (SHA-256)
 
 SHA-256
 
-`6a43d648e02eba116fe3ba633eafe781cd549f3fbac6b2410722abf1c66630f4`
+`0f247a9650e00c6155de0d63ac45775b8a9cf8170e86601ca1aedc38e86ac213`
 
 ```
-shasum -a 256 ~/Downloads/myArc-2026.12.06.1-arm64.dmg
+shasum -a 256 ~/Downloads/myArc-2026.12.07-arm64.dmg
 ```
 
 Copy
@@ -383,7 +383,7 @@ SHA-256 `fb8f6caeafc53ffbb7593d504de13787615976c8ead106f3666fe02f855b0363`
 - [Report a problem](https://github.com/bitbonsai/myarc/issues)
 
   Include your myArc and OS versions, and leave out private pages.
-- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v2026.12.06.1)
+- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v2026.12.07)
 
   Every published build.
 - [Build from source](https://github.com/bitbonsai/myarc/blob/main/browser/README.md)
@@ -1492,7 +1492,7 @@ December 06, 2026
 
 [Arc shuts down on December 22](https://arc.net/). After that, I won't be able to open it next to myArc to check how something behaved or where a setting lived. So while I still can, I opened both Settings windows side by side and went through all six tabs.
 
-Almost everything from those six tabs is now in myArc v2026.12.05.2, with one gap I still need to close.
+Everything I found in those six tabs is now in myArc. The last gap closed in v2026.12.07.
 
 ## General
 
@@ -1548,7 +1548,7 @@ Shortcuts was the biggest piece of this pass. There are 84 commands in the list 
 
 Commands with no shortcut show three dashes until you give them one.
 
-One Arc detail is still missing here. When a website uses the same shortcut as myArc, you still can't pick who wins the keypress.
+The last Arc detail landed in v2026.12.07. When a website uses the same shortcut as myArc, you pick who wins the keypress with a Prefer Websites or Prefer myArc setting on each shortcut, and a quick double press runs the myArc command anyway.
 
 ## Advanced
 
