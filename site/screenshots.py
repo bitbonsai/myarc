@@ -116,7 +116,7 @@ GROUPS = [
             ]),
             ('folders', 'Folders', [
                     {'id': 'macos-folder-open-links', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-folder-open-links.png'),
-                     'caption': 'A collapsed folder still lists every pinned link that is open, and hides the ones that are not.'},
+                     'caption': 'A collapsed folder keeps the link you are viewing in sight and tucks the rest away.'},
             ]),
             ('multi-select', 'Multi-select', [
                     {'id': 'macos-multi-select', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-multi-select.png'),

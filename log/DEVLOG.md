@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-07: A collapsed folder shows only the link being viewed
+
+- Mauricio reversed the rule from `9814745`: a link that is open in the background should collapse with its folder, and only the selected one stays. `is_item_open` in `SidebarView::SetModel` (`browser/foundation/sidebar_view.cc`) is back to `id == selected_anchor` for every folder, which also replaces the RSS-only rule from `726521a`. The multi-select drag fix from `9814745` is untouched.
+- Verified: incremental `out/MyarcRelease` build. With two feeds and two Reading Pins open and both folders collapsed, the Accessibility tree listed only the selected Reading Pin; selecting a Today tab left no row under either folder.
+- The gallery's Folders shot (`macos-folder-open-links`) and its caption now show this rule. The site is not republished until the next release, since v2026.12.07.5 still shows every open link.
+
 ## 2026-12-07: A collapsed RSS folder hides feeds that aren't selected
 
 - Since `9814745` a collapsed folder keeps every open (live) Pin visible. A feed page stays live once read, so a collapsed RSS folder kept listing its feeds. In `SidebarView::SetModel` (`browser/foundation/sidebar_view.cc`), `is_item_open` now takes the folder and, for the RSS folder, counts only the selected item. Other folders are unchanged.

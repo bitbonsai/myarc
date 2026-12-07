@@ -3912,9 +3912,8 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
     }
   }
   // Folders on the ancestor path of `model.selected_item_id` stay visible even
-  // when Pins are collapsed. Folders containing any open (live) Pin also stay
-  // visible when a parent folder is closed, so every open link in a collapsed
-  // folder remains visible underneath it.
+  // when Pins are collapsed or a parent folder is closed, so the link being
+  // viewed always has its row.
   const auto add_folder_ancestors = [&](uint64_t folder_id,
                                         std::set<uint64_t>& path) {
     uint64_t cur = folder_id;
@@ -3926,34 +3925,9 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
       cur = it != model.folders.end() ? it->parent_id : 0;
     }
   };
-  // The RSS folder lists subscriptions, and a feed page stays live once read,
-  // so there only the selected feed counts: collapsing the folder hides the
-  // rest.
-  const auto is_item_open = [&](uint64_t id, uint64_t folder_id) {
-    if (id == selected_anchor) {
-      return true;
-    }
-    if (IsRssFolderId(folder_id)) {
-      return false;
-    }
-    const auto item =
-        std::ranges::find(model.pins, id, &foundation::ItemRecord::id);
-    if (item != model.pins.end() && Present(*item).is_live) {
-      return true;
-    }
-    if (const auto feed_split = feed_splits.find(id);
-        feed_split != feed_splits.end()) {
-      for (const uint64_t partner :
-           {feed_split->second.left, feed_split->second.right}) {
-        const auto p = std::ranges::find(model.pins, partner,
-                                         &foundation::ItemRecord::id);
-        if (p != model.pins.end() && Present(*p).is_live) {
-          return true;
-        }
-      }
-    }
-    return false;
-  };
+  // Under a collapsed folder only the link being viewed stays visible. Links
+  // that are merely open in the background collapse with the folder.
+  const auto is_item_open = [&](uint64_t id) { return id == selected_anchor; };
   std::set<uint64_t> selected_folder_path;
   std::set<uint64_t> open_folder_path;
   for (const auto& folder : model.folders) {
@@ -3961,7 +3935,7 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
       if (selected_anchor != 0 && id == selected_anchor) {
         add_folder_ancestors(folder.id, selected_folder_path);
       }
-      if (is_item_open(id, folder.id)) {
+      if (is_item_open(id)) {
         add_folder_ancestors(folder.id, open_folder_path);
       }
     }
@@ -4013,7 +3987,7 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
       const auto item = std::ranges::find(model.pins, id,
                                           &foundation::ItemRecord::id);
       const bool selected = id == selected_anchor;
-      const bool open = is_item_open(id, folder.id);
+      const bool open = is_item_open(id);
       if (item == model.pins.end() || (!show_items && !open) ||
           !pin_shown(id)) {
         continue;
