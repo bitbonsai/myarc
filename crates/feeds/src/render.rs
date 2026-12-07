@@ -421,18 +421,21 @@ body {
   position: relative;
   border-radius: 16px;
   border: 1px solid rgba(255, 255, 255, 0.14);
+  /* The glows fade along an eased curve in Oklab, and a faint noise tile
+     dithers what 8-bit color would otherwise show as bands. */
+  --glow: 0.14;
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   background:
-    radial-gradient(280px 160px at 8% 12%, rgba(255, 102, 178, 0.14), transparent 70%),
-    radial-gradient(260px 160px at 26% 0%, rgba(47, 166, 255, 0.14), transparent 72%),
+    var(--grain),
+    radial-gradient(280px 160px at 8% 12% in oklab, rgb(255 102 178 / calc(var(--glow) * 1)) 0%, rgb(255 102 178 / calc(var(--glow) * 0.91)) 10%, rgb(255 102 178 / calc(var(--glow) * 0.74)) 20%, rgb(255 102 178 / calc(var(--glow) * 0.55)) 30%, rgb(255 102 178 / calc(var(--glow) * 0.36)) 40%, rgb(255 102 178 / calc(var(--glow) * 0.19)) 50%, rgb(255 102 178 / calc(var(--glow) * 0.06)) 60%, rgb(255 102 178 / 0) 70%),
+    radial-gradient(260px 160px at 26% 0% in oklab, rgb(47 166 255 / calc(var(--glow) * 1)) 0%, rgb(47 166 255 / calc(var(--glow) * 0.91)) 10%, rgb(47 166 255 / calc(var(--glow) * 0.74)) 20%, rgb(47 166 255 / calc(var(--glow) * 0.55)) 30%, rgb(47 166 255 / calc(var(--glow) * 0.36)) 40%, rgb(47 166 255 / calc(var(--glow) * 0.19)) 50%, rgb(47 166 255 / calc(var(--glow) * 0.06)) 60%, rgb(47 166 255 / 0) 72%),
     var(--panel);
 }
 @media (prefers-color-scheme: light) {
   .hero-card {
     border-color: var(--border);
-    background:
-      radial-gradient(280px 160px at 8% 12%, rgba(255, 102, 178, 0.10), transparent 70%),
-      radial-gradient(260px 160px at 26% 0%, rgba(47, 166, 255, 0.10), transparent 72%),
-      var(--panel);
+    --glow: 0.10;
+    --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   }
 }
 .hero-top {
