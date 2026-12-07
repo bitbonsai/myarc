@@ -56,7 +56,7 @@ Built-in page customization, native feed reading, Arc import, and opt-in agent c
 Remap 84 commands, pick whether websites or myArc win shortcut conflicts, route links with Air Traffic Control, and add Site Search shortcuts.
 
 - **Custom Shortcuts & website priority on Linux** [Linux]: Rebind 84 commands and choose Prefer Websites or Prefer myArc per shortcut, with quick double-press override.
-- **Custom Shortcuts on macOS** [macOS]: Search and remap 84 commands with live menu bar updates and conflict detection.
+- **Custom Shortcuts & website priority on macOS** [macOS]: Rebind 84 commands and choose Prefer Websites or Prefer myArc per shortcut, with quick double-press override.
 - **Air Traffic Control** [macOS]: Route matching URLs to specific Spaces or Profiles, or send links straight to Little Arc.
 - **Site Search shortcuts** [macOS]: Configure custom site shortcuts with %s queries and per-site command bar glow colors.
 
