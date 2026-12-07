@@ -17,9 +17,15 @@ AeroSpace floats windows that have no fullscreen button and tiles the rest. Litt
 
 Little Arc no longer has a fullscreen button, same as in Arc. AeroSpace now floats it with no configuration. Fullscreen video inside the page still works.
 
+![A Little Arc window on macOS showing the myArc docs, with a Work chip and the myarc.dev address in its header and an Open in Work button at the right][little-arc]
+
+*Little Arc, the small window for a single page.*
+
+[little-arc]: little-arc.png
+
 ## Linux has the same question
 
-Once I knew how AeroSpace made its call, I wondered what a tiling window manager does on Linux. Tiling Wayland compositors like [Hyprland](https://hypr.land), [Sway](https://swaywm.org) and [niri](https://github.com/niri-wm/niri) are far more common there than tiling is on macOS, so the group affected was bigger than the one request suggested.
+Once I knew how AeroSpace made its call, I wondered what a tiling window manager does on Linux. Tiling Wayland compositors like [Hyprland](https://hypr.land), [Sway](https://swaywm.org) and [Niri](https://github.com/niri-wm/niri) are far more common there than tiling is on macOS, so the group affected was bigger than the one request suggested.
 
 The fix is different on Linux. Little Arc windows now have their own `app_id`, `myarc-little-arc`, so a single compositor rule can float them.
 
