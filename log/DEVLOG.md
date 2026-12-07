@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-07: No focus ring after a click in the feed viewer
+
+- Clicking the feed logo, or another button in the feed viewer, could leave the blue focus ring around it. `crates/feeds/src/render.rs` now sets `data-pointer` on the page at `pointerdown` and clears it on a plain key press, and one rule drops the ring on everything but text fields while it is set. Keyboard focus rings are unchanged.
+- Verified: `cargo fmt`, clippy and the 39 feeds tests pass. Incremental `out/MyarcRelease` build, then a synthetic mouse click on the logo in a foreground window showed no ring.
+- Limit: the old build was not clicked the same way, so there is no before capture. Linux was not run.
+
 ## 2026-12-07: Feed actions lead a feed row's menu
 
 - A feed row's context menu listed Mark as Read and Unsubscribe last, under Close Live Page. `SidebarView` in `browser/foundation/sidebar_view.cc` now adds them first, above Copy Link, with a separator under them. The last group keeps Close Live Page for a live feed row and is left out, separator included, when the row isn't live.
