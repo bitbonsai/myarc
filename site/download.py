@@ -669,7 +669,8 @@ CSS = '''
     .dl-hash-label { color: var(--quiet); font-size: .875rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase }
     .dl-hash { display: block; margin-top: .25rem; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: .875rem; line-height: 1.45; word-break: break-all; color: var(--text) }
     .dl-cmd { display: flex; align-items: center; gap: .625rem; min-width: 0; max-width: 100%; margin-top: .75rem; padding: .4375rem .5rem .4375rem .875rem; border-radius: .75rem; background: var(--panel); color: var(--ivory) }
-    .dl-cmd pre { flex: 1; min-width: 0; margin: 0; padding: .25rem 0; overflow-x: auto; background: none; color: inherit; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: .875rem; line-height: 1.45; -webkit-text-size-adjust: 100%; text-size-adjust: 100% }
+    .dl-cmd pre { flex: 1; min-width: 0; margin: 0; padding: .25rem 0; overflow-x: auto; scrollbar-width: none; background: none; color: inherit; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: .875rem; line-height: 1.45; -webkit-text-size-adjust: 100%; text-size-adjust: 100% }
+    .dl-cmd pre::-webkit-scrollbar { display: none }
     .dl-cmd code { font-family: inherit; white-space: nowrap }
     .dl-copy { flex: none; padding: .375rem .75rem; border: 1px solid rgb(255 255 255 / .22); border-radius: .5rem; background: rgb(255 255 255 / .1); color: var(--ivory); font: inherit; font-size: .875rem; font-weight: 500; cursor: pointer; transition: background-color .15s ease }
     .dl-copy:hover, .dl-copy:focus-visible { background: rgb(255 255 255 / .2) }
