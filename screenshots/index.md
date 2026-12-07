@@ -74,7 +74,7 @@ Keyboard-first Command Bar, Peek cards, Split View, Little Arc and folders.
 
 ### Folders
 
-- macOS: A collapsed folder still lists every pinned link that is open, and hides the ones that are not.
+- macOS: A collapsed folder keeps the link you are viewing in sight and tucks the rest away.
 
 ### Multi-select
 
