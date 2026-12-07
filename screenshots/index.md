@@ -97,6 +97,7 @@ Page customization, feed reading, Arc import and opt-in agent control, all built
 ### Local development
 
 - macOS: Pages on localhost get an amber address field, a hairline around the page and a chip with the port on every local tab.
+- Linux: The same amber marker and port chips, with three local servers open at once.
 
 ### Agent Space
 
