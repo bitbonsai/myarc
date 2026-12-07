@@ -141,6 +141,10 @@ GROUPS = [
                     {'id': 'linux-rss', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-rss.png'),
                      'caption': 'The feed view filters posts as you type and subscribes in one click.'},
             ]),
+            ('local-development', 'Local development', [
+                    {'id': 'macos-local-dev', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-local-dev.png'),
+                     'caption': 'Pages on localhost get an amber address field, a hairline around the page and a chip with the port on every local tab.'},
+            ]),
             ('agent-space', 'Agent Space', [
                     {'id': 'macos-agent-space', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-agent-space.png'),
                      'caption': 'AI is off by default. When you turn it on, agents work inside a dedicated Space through the CLI or MCP.'},
