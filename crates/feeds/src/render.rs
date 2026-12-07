@@ -1039,9 +1039,20 @@ h1 {
   .btn, .item, .split-hint, .read-toggle, .unread-toggle { transition: none; }
   .btn-primary:hover { transform: none; }
 }
+/* After a click or tap, nothing but a text field keeps a focus ring. The
+   ring returns with the next key press, so keyboard users always see it. */
+html[data-pointer] :focus-visible:not(input, textarea) {
+  outline: none !important;
+}
 "#;
 
 const VIEWER_JS: &str = r#"
+// Marks the page while the pointer is in use, so the CSS can drop focus rings
+// that a click leaves behind. Any plain key press brings them back.
+document.addEventListener('pointerdown', () => { document.documentElement.dataset.pointer = '1' }, true)
+document.addEventListener('keydown', (event) => {
+  if (!event.metaKey && !event.ctrlKey && !event.altKey) delete document.documentElement.dataset.pointer
+}, true)
 const filterInput = document.getElementById('filter')
 const feedView = document.getElementById('feed-view')
 const rawView = document.getElementById('raw-view')
