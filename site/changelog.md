@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.07.8 (2026-12-07)
+
+Fixes a Command Bar that showed a caret but ignored typing. It happened after switching to a Space in another Profile, or to the Agent Space, when that Profile's window opened on an empty Space. The bar on screen belonged to the window that had just been swapped out. A swapped-out window now closes its bar, and the window you land in gets the keyboard.
+
 ## v2026.12.07.7 (2026-12-07)
 
 When an agent opens its window through the CLI or MCP, that window no longer shows the welcome. A welcome you have not finished waits for one of your own windows.
