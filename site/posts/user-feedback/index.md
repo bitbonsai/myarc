@@ -29,10 +29,10 @@ Sway:
 for_window [app_id="myarc-little-arc"] floating enable
 ```
 
-Hyprland, which calls the `app_id` a class:
+Hyprland, which calls the `app_id` a class. This is the Lua config of recent releases:
 
-```text
-windowrule = float, class:^(myarc-little-arc)$
+```lua
+hl.window_rule({ match = { class = "^myarc-little-arc$" }, float = true })
 ```
 
 niri:
@@ -44,11 +44,13 @@ window-rule {
 }
 ```
 
-<!-- TODO for Mauricio: Hyprland changed its windowrule syntax between releases. The line above matches the 0.52 docs. Check it against the version you test with. -->
+<!-- TODO for Mauricio: the Hyprland rule is tested on 0.57.2 (bb8), where it floated a window with class myarc-little-arc. The older hyprland.conf syntax changed between releases and I didn't test it, so the post shows only the Lua form. Add a conf line if you want one. -->
 
 ## What I took from it
 
 The request came from one macOS setup. Following it led to a question I hadn't asked about Linux, and the answer helps people who never wrote to me. I would not have found that on my own.
+
+That confirms what I said in the talk Boiling the Ocean: tests are silver, **user feedback is gold**.
 
 Both changes ship in v2026.12.07.1, for macOS and Linux.
 
