@@ -288,9 +288,9 @@ GROUPS = [
                 'id': 'macos-shortcuts',
                 'os': 'macos',
                 'crop': False,
-                'title': 'Custom Shortcuts on macOS',
-                'caption': 'Search and remap 84 commands with live menu bar updates and conflict detection.',
-                'src': ('blog', 'arc-parity/shortcuts'),
+                'title': 'Custom Shortcuts & website priority on macOS',
+                'caption': 'Rebind 84 commands and choose Prefer Websites or Prefer myArc per shortcut, with quick double-press override.',
+                'src': ('macos', 'macos-shortcuts.png'),
             },
             {
                 'id': 'macos-air-traffic-control',
