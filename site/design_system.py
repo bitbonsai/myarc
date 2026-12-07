@@ -352,7 +352,7 @@ def design_system_doc():
 <ul>
   <li>Section headings sit above their content and share a single scale per breakpoint.</li>
   <li>Long-form prose in docs and blog posts caps at <code>68ch</code> so lines stay easy to scan.</li>
-  <li>Inline code keeps Outfit inside a subtly bordered pill; fenced blocks sit on <code>--panel</code> with <code>--ivory</code> text. Blocks labelled <code>sh</code>, <code>json</code> or <code>ini</code> are colored at build time: Sky-tinted commands and keys, Coral strings, violet flags and values, and dimmed comments.</li>
+  <li>Inline code keeps Outfit inside a subtly bordered pill; fenced blocks sit on <code>--panel</code> with <code>--ivory</code> text. Blocks labelled <code>sh</code>, <code>json</code>, <code>ini</code>, <code>lua</code>, <code>kdl</code> or <code>sway</code> are colored at build time: Sky-tinted commands and keys, Coral strings, violet flags and values, and dimmed comments.</li>
   <li>Space separates sections rather than horizontal divider rules.</li>
 </ul>
 

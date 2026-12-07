@@ -29,21 +29,23 @@ Once I knew how AeroSpace made its call, I wondered what a tiling window manager
 
 The fix is different on Linux. Little Arc windows now have their own `app_id`, `myarc-little-arc`, so a single compositor rule can float them.
 
-Sway:
+#### Sway
 
-```text
+```sway
 for_window [app_id="myarc-little-arc"] floating enable
 ```
 
-Hyprland, which calls the `app_id` a class. This is the Lua config of recent releases:
+#### Hyprland
+
+Hyprland calls the `app_id` a class. This is the Lua config of recent releases:
 
 ```lua
 hl.window_rule({ match = { class = "^myarc-little-arc$" }, float = true })
 ```
 
-Niri:
+#### Niri
 
-```text
+```kdl
 window-rule {
     match app-id="myarc-little-arc"
     open-floating true
