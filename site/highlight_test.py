@@ -39,6 +39,30 @@ class HighlightTests(unittest.TestCase):
         self.assertIn('<span class="tk-k">windowrule</span>', html)
         self.assertIn('<span class="tk-s">"myarc-little-arc"</span>', html)
 
+    def test_sway_lua_and_kdl_tokens(self):
+        sway = 'for_window [app_id="myarc-little-arc"] floating enable\n'
+        html = highlight_code(sway, 'sway')
+        self.assertEqual(plain(html), sway)
+        self.assertIn('<span class="tk-k">for_window</span>', html)
+        self.assertIn('<span class="tk-v">app_id</span>', html)
+        self.assertIn('<span class="tk-s">"myarc-little-arc"</span>', html)
+        lua = 'hl.window_rule({ match = { class = "^myarc-little-arc$" }, float = true })\n'
+        html = highlight_code(lua, 'lua')
+        self.assertEqual(plain(html), lua)
+        self.assertIn('<span class="tk-k">hl.window_rule</span>', html)
+        self.assertIn('<span class="tk-v">match</span>', html)
+        self.assertIn('<span class="tk-v">float</span>', html)
+        self.assertIn('<span class="tk-v">true</span>', html)
+        self.assertIn('<span class="tk-s">"^myarc-little-arc$"</span>', html)
+        kdl = 'window-rule {\n    match app-id="myarc-little-arc"\n    open-floating true\n}\n'
+        html = highlight_code(kdl, 'kdl')
+        self.assertEqual(plain(html), kdl)
+        self.assertIn('<span class="tk-k">window-rule</span>', html)
+        self.assertIn('<span class="tk-k">match</span>', html)
+        self.assertIn('<span class="tk-v">app-id</span>', html)
+        self.assertIn('<span class="tk-k">open-floating</span>', html)
+        self.assertIn('<span class="tk-v">true</span>', html)
+
     def test_unknown_language_and_markup_stay_plain(self):
         self.assertEqual(highlight_code('<b>x</b>', 'text'), '')
         self.assertEqual(highlight_code('x', ''), '')

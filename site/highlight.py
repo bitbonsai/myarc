@@ -24,7 +24,28 @@ INI = re.compile(r'''(?mx)
   | (?P<k>^\[[^\]\n]*\]$|^[ \t]*[\w.-]+(?=[ \t]*=))
   | (?P<s>"(?:\\.|[^"\\\n])*"|'[^'\n]*')
 ''')
-LANGUAGES = {'sh': SH, 'bash': SH, 'shell': SH, 'zsh': SH, 'json': JSON, 'ini': INI, 'toml': INI}
+# Sway and i3 config: a command, then [criteria="..."] and arguments.
+SWAY = re.compile(r'''(?mx)
+    (?P<c>^[ \t]*\#.*$)
+  | (?P<s>"(?:\\.|[^"\\\n])*"|'[^'\n]*')
+  | (?P<v>[A-Za-z_][\w-]*(?==))
+  | ^[ \t]*(?P<k>[A-Za-z_][\w-]*)
+''')
+LUA = re.compile(r'''(?x)
+    (?P<c>--[^\n]*)
+  | (?P<s>"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')
+  | (?P<k>\b(?:and|break|do|else|elseif|end|for|function|if|in|local|not|or|repeat|return|then|until|while)\b
+        |[A-Za-z_][\w.:]*(?=\())
+  | (?P<v>\b(?:true|false|nil)\b|\b\d+(?:\.\d+)?\b|[A-Za-z_]\w*(?=\s*=(?!=)))
+''')
+# KDL, which niri uses: node names, then properties and values.
+KDL = re.compile(r'''(?mx)
+    (?P<c>//[^\n]*)
+  | (?P<s>"(?:\\.|[^"\\\n])*")
+  | (?P<v>[A-Za-z_][\w-]*(?==)|\b(?:true|false|null)\b|\#(?:true|false|null)\b|-?\b\d+(?:\.\d+)?\b)
+  | ^[ \t]*(?P<k>[A-Za-z_][\w-]*)
+''')
+LANGUAGES = {'sway': SWAY, 'i3': SWAY, 'lua': LUA, 'kdl': KDL, 'sh': SH, 'bash': SH, 'shell': SH, 'zsh': SH, 'json': JSON, 'ini': INI, 'toml': INI}
 
 
 def highlight_code(code, lang, _attrs=''):
