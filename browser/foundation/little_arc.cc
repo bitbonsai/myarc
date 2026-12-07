@@ -970,6 +970,11 @@ BrowserWindowInterface* OpenLittleArc(Profile& profile, const GURL& url) {
   // Arc archives Little Arcs instead of restoring them; until myArc does, a
   // relaunch leaves them closed.
   params.omit_from_session_restore = true;
+#if BUILDFLAG(IS_MAC)
+  // No fullscreen button, as in Arc. Tiling window managers such as AeroSpace
+  // float a window without one, which suits a small window that comes and goes.
+  params.can_fullscreen = false;
+#endif
   params.initial_bounds = InitialBounds(owner);
   BrowserWindowInterface* browser = CreateBrowserWindow(std::move(params));
   if (!browser) {
