@@ -799,6 +799,7 @@ source_set("onboarding") {
     "//ui/views",
   ]
   deps = [
+    ":agent_profile",
     ":controls",
     ":arc_import",
     ":browser_workspace_adapter",
