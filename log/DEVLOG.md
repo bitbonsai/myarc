@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-07: A collapsed RSS folder hides feeds that aren't selected
+
+- Since `9814745` a collapsed folder keeps every open (live) Pin visible. A feed page stays live once read, so a collapsed RSS folder kept listing its feeds. In `SidebarView::SetModel` (`browser/foundation/sidebar_view.cc`), `is_item_open` now takes the folder and, for the RSS folder, counts only the selected item. Other folders are unchanged.
+- Verified: incremental `out/MyarcRelease` build. Seeded an RSS folder with three Pins and a Reading folder with two, opened two feeds and both Reading Pins, then collapsed both folders with a Reading Pin selected. The Accessibility tree listed no feed rows and both Reading Pins; reopening RSS listed all three feeds again.
+- Limit: the case of a selected feed in a collapsed RSS folder was not run; its code path is the one from before `9814745`. Linux was not run.
+
 ## 2026-12-07: No focus ring after a click in the feed viewer
 
 - Clicking the feed logo, or another button in the feed viewer, could leave the blue focus ring around it. `crates/feeds/src/render.rs` now sets `data-pointer` on the page at `pointerdown` and clears it on a plain key press, and one rule drops the ring on everything but text fields while it is set. Keyboard focus rings are unchanged.

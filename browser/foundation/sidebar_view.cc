@@ -3926,9 +3926,15 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
       cur = it != model.folders.end() ? it->parent_id : 0;
     }
   };
-  const auto is_item_open = [&](uint64_t id) {
+  // The RSS folder lists subscriptions, and a feed page stays live once read,
+  // so there only the selected feed counts: collapsing the folder hides the
+  // rest.
+  const auto is_item_open = [&](uint64_t id, uint64_t folder_id) {
     if (id == selected_anchor) {
       return true;
+    }
+    if (IsRssFolderId(folder_id)) {
+      return false;
     }
     const auto item =
         std::ranges::find(model.pins, id, &foundation::ItemRecord::id);
@@ -3955,7 +3961,7 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
       if (selected_anchor != 0 && id == selected_anchor) {
         add_folder_ancestors(folder.id, selected_folder_path);
       }
-      if (is_item_open(id)) {
+      if (is_item_open(id, folder.id)) {
         add_folder_ancestors(folder.id, open_folder_path);
       }
     }
@@ -4007,7 +4013,7 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
       const auto item = std::ranges::find(model.pins, id,
                                           &foundation::ItemRecord::id);
       const bool selected = id == selected_anchor;
-      const bool open = is_item_open(id);
+      const bool open = is_item_open(id, folder.id);
       if (item == model.pins.end() || (!show_items && !open) ||
           !pin_shown(id)) {
         continue;
