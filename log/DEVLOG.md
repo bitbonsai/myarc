@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-07: Fix multi-select folder drag and collapsed folder open tabs
+
+- `SidebarView::EndRowDrag` ignored `selected_rows_` on folder drops and moved only `drag.item`; it now resolves `row_selection_menu_targets(selected_rows_, drag.item)` and calls `MoveItemsToFolder` (when dropped on a folder row) or sequential `DropItem` calls (when dropped before a specific row) so all selected rows land in order.
+- Collapsed folders in `SidebarView::SetModel` only revealed `selected_anchor` (`model.selected_item_id`), hiding other open links in the folder; `is_item_open` now keeps every live (`Present(*item).is_live`) or selected pin (and its ancestor folder path) visible under a collapsed folder while `pins_collapsed` keeps its existing selected-only behavior.
+- Added `move_items_to_folder_appends_multiple_selected_links_in_order` in `crates/workspace/tests/multi_select.rs`, passed `cargo test --workspace --locked`, built `out/MyarcLinux`, and verified both fixes live on Wayland/Hyprland with synthetic tabs.
+
 ## 2026-12-07: Keycap and Space chip follow the Little Arc header's curve
 
 - The `⌘O` keycap had radius 5 and sat 6 px from the right but 5 px from top and bottom; the Space chip had radius 6. Both now take the control radius less their inset (`kKeyInset` 5, `kChipInset` 4), so on macOS 26 the window, the button and the keycap share one center.

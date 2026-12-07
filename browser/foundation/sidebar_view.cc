@@ -2978,18 +2978,50 @@ void SidebarView::EndRowDrag(bool commit) {
     // The drop's own model replaces any that arrived mid-drag. Dropping can
     // rebuild or delete this view.
     auto weak = weak_factory_.GetWeakPtr();
-    const bool dropped =
-        drag.page_side >= 0
-            ? delegate_->DropOnPageSplit(drag.item, drag.page_side)
-        : drag.drop->split_with
-            ? delegate_->CreateSplit(drag.drop->split_with, drag.item)
-        : drag.is_folder
-            ? delegate_->MoveFolder(drag.item, drag.drop->folder,
-                                    drag.drop->before)
-        : drag.drop->favorite
-            ? delegate_->DropFavorite(drag.item, drag.drop->before)
-            : delegate_->DropItem(drag.item, drag.drop->kind,
-                                  drag.drop->folder, drag.drop->before);
+    bool dropped = false;
+    if (drag.page_side >= 0) {
+      dropped = delegate_->DropOnPageSplit(drag.item, drag.page_side);
+    } else if (drag.drop->split_with) {
+      dropped = delegate_->CreateSplit(drag.drop->split_with, drag.item);
+    } else if (drag.is_folder) {
+      dropped = delegate_->MoveFolder(drag.item, drag.drop->folder,
+                                      drag.drop->before);
+    } else if (drag.drop->favorite) {
+      dropped = delegate_->DropFavorite(drag.item, drag.drop->before);
+    } else if (drag.drop->kind == foundation::DropTargetKind::Folder) {
+      const rust::Vec<uint64_t> targets =
+          foundation::row_selection_menu_targets(
+              rust::Slice<const uint64_t>(selected_rows_.data(),
+                                          selected_rows_.size()),
+              drag.item);
+      if (targets.size() > 1) {
+        std::vector<uint64_t> items(targets.begin(), targets.end());
+        ClearRowSelection();
+        if (drag.drop->before == 0) {
+          delegate_->MoveItemsToFolder(items, drag.drop->folder);
+          dropped = true;
+        } else {
+          for (const uint64_t id : items) {
+            if (id == drag.drop->before) {
+              continue;
+            }
+            if (delegate_->DropItem(id, drag.drop->kind, drag.drop->folder,
+                                    drag.drop->before)) {
+              dropped = true;
+            }
+            if (!weak) {
+              return;
+            }
+          }
+        }
+      } else {
+        dropped = delegate_->DropItem(drag.item, drag.drop->kind,
+                                      drag.drop->folder, drag.drop->before);
+      }
+    } else {
+      dropped = delegate_->DropItem(drag.item, drag.drop->kind,
+                                    drag.drop->folder, drag.drop->before);
+    }
     if (!weak || dropped) {
       return;
     }
@@ -3873,21 +3905,51 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
     }
   }
   // Folders on the ancestor path of `model.selected_item_id` stay visible even
-  // when a parent is closed or Pins are collapsed.
-  std::set<uint64_t> selected_folder_path;
-  if (selected_anchor != 0) {
-    for (const auto& folder : model.folders) {
-      if (std::ranges::find(folder.items, selected_anchor) !=
-          folder.items.end()) {
-        uint64_t cur = folder.id;
-        size_t guard = 0;
-        while (cur && guard++ <= model.folders.size()) {
-          selected_folder_path.insert(cur);
-          const auto it = std::ranges::find(model.folders, cur,
-                                            &foundation::FolderRecord::id);
-          cur = it != model.folders.end() ? it->parent_id : 0;
+  // when Pins are collapsed. Folders containing any open (live) Pin also stay
+  // visible when a parent folder is closed, so every open link in a collapsed
+  // folder remains visible underneath it.
+  const auto add_folder_ancestors = [&](uint64_t folder_id,
+                                        std::set<uint64_t>& path) {
+    uint64_t cur = folder_id;
+    size_t guard = 0;
+    while (cur && guard++ <= model.folders.size()) {
+      path.insert(cur);
+      const auto it = std::ranges::find(model.folders, cur,
+                                        &foundation::FolderRecord::id);
+      cur = it != model.folders.end() ? it->parent_id : 0;
+    }
+  };
+  const auto is_item_open = [&](uint64_t id) {
+    if (id == selected_anchor) {
+      return true;
+    }
+    const auto item =
+        std::ranges::find(model.pins, id, &foundation::ItemRecord::id);
+    if (item != model.pins.end() && Present(*item).is_live) {
+      return true;
+    }
+    if (const auto feed_split = feed_splits.find(id);
+        feed_split != feed_splits.end()) {
+      for (const uint64_t partner :
+           {feed_split->second.left, feed_split->second.right}) {
+        const auto p = std::ranges::find(model.pins, partner,
+                                         &foundation::ItemRecord::id);
+        if (p != model.pins.end() && Present(*p).is_live) {
+          return true;
         }
-        break;
+      }
+    }
+    return false;
+  };
+  std::set<uint64_t> selected_folder_path;
+  std::set<uint64_t> open_folder_path;
+  for (const auto& folder : model.folders) {
+    for (const uint64_t id : folder.items) {
+      if (selected_anchor != 0 && id == selected_anchor) {
+        add_folder_ancestors(folder.id, selected_folder_path);
+      }
+      if (is_item_open(id)) {
+        add_folder_ancestors(folder.id, open_folder_path);
       }
     }
   }
@@ -3898,7 +3960,8 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
       continue;
     }
     const bool ancestors_open = folder_ancestors_open(folder.id);
-    if (!ancestors_open && !has_selected) {
+    const bool has_open = open_folder_path.contains(folder.id);
+    if (!ancestors_open && !has_open) {
       continue;
     }
     // Next sibling folder with the same parent_id, for folder drag reordering.
@@ -3937,7 +4000,8 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
       const auto item = std::ranges::find(model.pins, id,
                                           &foundation::ItemRecord::id);
       const bool selected = id == selected_anchor;
-      if (item == model.pins.end() || (!show_items && !selected) ||
+      const bool open = is_item_open(id);
+      if (item == model.pins.end() || (!show_items && !open) ||
           !pin_shown(id)) {
         continue;
       }

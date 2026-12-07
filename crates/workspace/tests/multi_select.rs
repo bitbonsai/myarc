@@ -360,6 +360,43 @@ fn move_items_to_folder_pins_today_tabs_in_the_order_given() {
 }
 
 #[test]
+fn move_items_to_folder_appends_multiple_selected_links_in_order() {
+    let mut workspace = Workspace::default();
+    let folder_id = workspace.create_folder(S1, "Projects").unwrap();
+    let existing = pin(&mut workspace, S1, "https://example.test/existing");
+    workspace
+        .move_items_to_folder(
+            folder_id,
+            &[ItemPage {
+                item_id: existing,
+                page_url: None,
+            }],
+        )
+        .unwrap();
+    let tabs = today(&mut workspace, S1, 3);
+    let selection = selection::Selection::from_parts(&tabs, Some(tabs[0]));
+    let targets = selection.menu_targets(tabs[1]);
+    assert_eq!(targets, tabs);
+    let pages: Vec<ItemPage<'_>> = targets
+        .iter()
+        .enumerate()
+        .map(|(i, &id)| ItemPage {
+            item_id: id,
+            page_url: Some(match i {
+                0 => "https://example.test/one",
+                1 => "https://example.test/two",
+                _ => "https://example.test/three",
+            }),
+        })
+        .collect();
+    workspace.move_items_to_folder(folder_id, &pages).unwrap();
+    assert_eq!(
+        folder(&workspace, folder_id).items,
+        vec![existing, tabs[0], tabs[1], tabs[2]]
+    );
+}
+
+#[test]
 fn move_items_to_folder_rejects_a_tab_from_another_space() {
     let mut workspace = Workspace::default();
     let work = workspace.create_space(P1, "Work").unwrap();
