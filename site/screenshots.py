@@ -222,6 +222,22 @@ GROUPS = [
                 'caption': 'Floating Little Arc window with its own Wayland app_id and one-key promotion into any Space.',
                 'src': ('linux', 'linux-little-arc.png'),
             },
+            {
+                'id': 'macos-folder-open-links',
+                'os': 'macos',
+                'crop': False,
+                'title': 'Folders keep open links in view',
+                'caption': 'A collapsed folder still lists every pinned link that is open, and hides the ones that are not.',
+                'src': ('macos', 'macos-folder-open-links.png'),
+            },
+            {
+                'id': 'macos-multi-select',
+                'os': 'macos',
+                'crop': False,
+                'title': 'Select several tabs',
+                'caption': 'Shift-click or Cmd-click tabs, then drag them into a folder together and they keep their order.',
+                'src': ('macos', 'macos-multi-select.png'),
+            },
         ],
     ),
     (
