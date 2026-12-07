@@ -601,7 +601,7 @@
           })
         })()
       </script>
-    </header><main id="main" class="journal"><a class="post-back" href="/blog/">All posts</a><header class="post-header"><h1>One niche request, a better browser</h1><time class="post-date" datetime="2026-12-07">December 07, 2026</time><p class="post-author"><a rel="author" href="https://github.com/bitbonsai"><img src="../_assets/mauricio-wolff.19cc16ecf8b8.webp" alt="" width="28" height="28">Mauricio Wolff</a><span class="post-read-time">2 min read</span></p></header><article class="post-body"><p>myArc has some early adopters (Thanks y'all 🙏) and one of them, <a href="https://www.linkedin.com/in/catalinciubotaru/">Catalin</a>, asked me on WhatsApp for something I would never have thought of. He runs <a href="https://github.com/nikitabobko/AeroSpace">AeroSpace</a>, a tiling window manager for macOS, and wanted Little Arc to float instead of getting tiled into his layout. Little Arc is the small standalone window for opening a single page.</p>
+    </header><main id="main" class="journal"><a class="post-back" href="/blog/">All posts</a><header class="post-header"><h1>One niche request, a better browser</h1><time class="post-date" datetime="2026-12-07">December 07, 2026</time><p class="post-author"><a rel="author" href="https://github.com/bitbonsai"><img src="../_assets/mauricio-wolff.19cc16ecf8b8.webp" alt="" width="28" height="28">Mauricio Wolff</a><span class="post-read-time">3 min read</span></p></header><article class="post-body"><p>myArc has some early adopters (Thanks y'all 🙏) and one of them, <a href="https://www.linkedin.com/in/catalinciubotaru/">Catalin</a>, asked me on WhatsApp for something I would never have thought of. He runs <a href="https://github.com/nikitabobko/AeroSpace">AeroSpace</a>, a tiling window manager for macOS, and wanted Little Arc to float instead of getting tiled into his layout. Little Arc is the small standalone window for opening a single page.</p>
 <p>I don't use a tiling window manager on my Macs. My first thought was that this had to be a very small group of people, scope creep, that kinda thing... but I looked into it anyway.</p>
 <h2>How AeroSpace decides</h2>
 <p>AeroSpace floats windows that have no fullscreen button and tiles the rest. Little Arc in myArc had a fullscreen button, so it got tiled. Arc's Little Arc never had one, which is why it floated there without anyone setting anything up.</p>
@@ -612,16 +612,17 @@
 <h2>Linux has the same question</h2>
 <p>Once I knew how AeroSpace made its call, I wondered what a tiling window manager does on Linux. Tiling Wayland compositors like <a href="https://hypr.land">Hyprland</a>, <a href="https://swaywm.org">Sway</a> and <a href="https://github.com/niri-wm/niri">Niri</a> are far more common there than tiling is on macOS, so the group affected was bigger than the one request suggested.</p>
 <p>The fix is different on Linux. Little Arc windows now have their own <code>app_id</code>, <code>myarc-little-arc</code>, so a single compositor rule can float them.</p>
-<p>Sway:</p>
-<pre><code class="language-text">for_window [app_id="myarc-little-arc"] floating enable
+<h4>Sway</h4>
+<pre><code class="language-sway"><span class="tk-k">for_window</span> [<span class="tk-v">app_id</span>=<span class="tk-s">"myarc-little-arc"</span>] floating enable
 </code></pre>
-<p>Hyprland, which calls the <code>app_id</code> a class. This is the Lua config of recent releases:</p>
-<pre><code class="language-lua">hl.window_rule({ match = { class = "^myarc-little-arc$" }, float = true })
+<h4>Hyprland</h4>
+<p>Hyprland calls the <code>app_id</code> a class. This is the Lua config of recent releases:</p>
+<pre><code class="language-lua"><span class="tk-k">hl.window_rule</span>({ <span class="tk-v">match</span> = { <span class="tk-v">class</span> = <span class="tk-s">"^myarc-little-arc$"</span> }, <span class="tk-v">float</span> = <span class="tk-v">true</span> })
 </code></pre>
-<p>Niri:</p>
-<pre><code class="language-text">window-rule {
-    match app-id="myarc-little-arc"
-    open-floating true
+<h4>Niri</h4>
+<pre><code class="language-kdl"><span class="tk-k">window-rule</span> {
+    <span class="tk-k">match</span> <span class="tk-v">app-id</span>=<span class="tk-s">"myarc-little-arc"</span>
+    <span class="tk-k">open-floating</span> <span class="tk-v">true</span>
 }
 </code></pre>
 <h2>What I took from it</h2>
