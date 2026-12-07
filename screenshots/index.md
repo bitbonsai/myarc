@@ -20,8 +20,8 @@ Sidebar-first browsing in light and dark mode, with a color gradient per Space.
 
 ### Space themes
 
-- macOS: Each Space keeps its own tint and opacity, so you can tell at a glance which one you are in.
-- Linux: A red Work Space. The color runs through the sidebar and around the page card.
+- macOS: A red Work Space. Each Space keeps its own tint and opacity, so you can tell at a glance which one you are in.
+- Linux: The same red runs through the sidebar and around the page card.
 - macOS (detail crop): Pick any color and tint strength per Space, with a live preview in the sidebar.
 - Linux (detail crop): Choose a color swatch and set opacity with a slider, and the sidebar tints as you go.
 
