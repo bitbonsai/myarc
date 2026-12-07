@@ -1,12 +1,13 @@
 # Index
 
-Tracker for active work. Release evidence lives in docs/SCORECARD.md; ranked blockers in docs/GAPS.md. Updated 2026-12-07 against `main` `c405828` / release `v2026.12.07.3` (macOS), `v2026.12.07.1-linux.1` (Linux).
+Tracker for active work. Release evidence lives in docs/SCORECARD.md; ranked blockers in docs/GAPS.md. Updated 2026-12-07 against `main` `a29d3f6` / release `v2026.12.07.10` (macOS), `v2026.12.07.10-linux.1` (Linux).
 
 ## Active
 
 - [Linux build on bb8](2026-11-30-linux-build.md): first Linux x86_64 feasibility build, running on bb8 under pi; errors go to `~/myarc-linux/errors.md` on bb8.
 - [macOS 15 fallback](2026-11-30-sequoia-fallback.md): shipped in `v2026.11.30.5` with minimum macOS 15; a tester on Sequoia still has to check it.
 - Core verification still open in [ALPHA.md](../docs/ALPHA.md): Restore from Archived Tabs to the original Space.
+- Profile window group after relaunch: a test profile showed both Profile windows on screen, stacked, each with its own command bar. `cd9a8d4a24` keeps typing in the visible bar; why both windows show is not found ([DEVLOG](../log/DEVLOG.md), 2026-12-07).
 - [Next steps after alpha](2026-11-23-next-steps.md): beta-readiness verification gaps and housekeeping.
 
 ## Planned
@@ -23,10 +24,10 @@ Tracker for active work. Release evidence lives in docs/SCORECARD.md; ranked blo
 
 ## Recently shipped
 
-- `v2026.12.07` to `v2026.12.07.3` (2026-12-07): per-shortcut Prefer Websites or Prefer myArc ([plan](../.archive/2026-12-07-shortcut-priority.md)), two-finger sidebar swipe between Spaces, Little Arc floats in tiling window managers (disabled fullscreen button on macOS, `myarc-little-arc` app ID on Linux), concentric Little Arc header corners on macOS 26. On `main`, unreleased: multi-select drag onto a folder and collapsed folders showing every open link (`9814745`), separate keycap tiles in Shortcuts (`3ab72da`).
+- `v2026.12.07.4` to `v2026.12.07.10` (2026-12-07): amber local page marker with a hairline ring that the port chip hides or shows, and the chip stays clickable on hover; a closed folder shows only the link being read, multi-select drag onto a folder; a swapped-out Profile window closes its command bar and the incoming one takes the keyboard; the agent's window never shows the welcome; feed view polish (Oklab header glow, no click focus ring, Show more only on cut-off posts, feed actions first in the row menu); Linux window backdrop follows the Space theme and light or dark mode. `/screenshots/` regrouped by category and feature at 2880x1800 on both platforms; post [From purple to amber](../site/posts/from-purple-to-amber/index.md).
+- `v2026.12.07` to `v2026.12.07.3` (2026-12-07): per-shortcut Prefer Websites or Prefer myArc ([plan](../.archive/2026-12-07-shortcut-priority.md)), two-finger sidebar swipe between Spaces, Little Arc floats in tiling window managers (disabled fullscreen button on macOS, `myarc-little-arc` app ID on Linux), concentric Little Arc header corners on macOS 26.
 - On `main` since `v2026.11.30.5` (2026-11-30 to 2026-12-02): [RSS cookie-banner refusal](2026-11-30-rss-cookie-refuse.md) (`bbda34f`), onboarding coach marks removed (`6d2737d`), default-browser toast after welcome (`7ad9779`), single-frame Profile swap handover (`07996ac`), sidebar focus rings kept inside rows (`084d84d`), steady planet Space icons and global footer order across Profiles (`d51265f`, `4c4039b`), welcome page card rework and non-Mac site shortcut rewriting (`2346224`).
 - Beta release `v2026.11.30.5`: macOS 15 Sequoia sidebar material and rounded page card fallback, and closing a split pane with X keeps the sibling pane active.
 - Beta releases `v2026.11.30.1` to `v2026.11.30.4`: dedicated Agent Profile, pre-beta security audit fixes, directional splits, Actions mode (`Cmd+Shift+P`), multi-select context menu, styled DMG, sidebar clicks stay in window, launch command bar closes on page show, RSS read-card clearing and live reload, glass caught-up check, saved favicons for unloaded tabs.
-- `v2026.11.29` ([Split View controls, icons, and drag-to-split](2026-11-29-split-view-controls-and-drag.md)): Arc-parity split pane header and menu (move, separate, stack), drag-to-split in sidebar and viewport edges, cross-Profile Space shortcuts, purple localhost markers.
 
 Archived plans: .archive/
