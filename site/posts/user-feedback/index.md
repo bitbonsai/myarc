@@ -56,6 +56,6 @@ The request came from one macOS setup. Following it led to a question I hadn't a
 
 That confirms what I said in the [Boiling the Ocean talk](https://boiling.mauriciowolff.com/#/39): tests = silver, **user feedback is gold**.
 
-Both changes shipped in `v2026.12.07.1`, for macOS and Linux.
+The Linux change shipped in `v2026.12.07.1`, and the macOS one works from `v2026.12.07.2`.
 
 If something in myArc doesn't fit how you work, tell me. Just post a message at the [Issues Slirc channel](https://app.slirc.org/#myarc-issues), and it's converted to a GitHub issue, easy. **Niche is fine**.
