@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.07.9 (2026-12-07)
+
+The port chip on a local page can now be clicked. Hovering the address field used to swap the chip for the action icons, so the pointer never reached it. The chip stays put now, with the icons to its left, and a click hides or shows the line around the page.
+
 ## v2026.12.07.8 (2026-12-07)
 
 Fixes a Command Bar that showed a caret but ignored typing. It happened after switching to a Space in another Profile, or to the Agent Space, when that Profile's window opened on an empty Space. The bar on screen belonged to the window that had just been swapped out. A swapped-out window now closes its bar, and the window you land in gets the keyboard.
