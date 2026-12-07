@@ -140,6 +140,11 @@ std::vector<const ShortcutSpec*> FindConflictingShortcuts(
 std::u16string FormatShortcutKeycap(
     const std::optional<ui::Accelerator>& accelerator);
 
+// Splits an accelerator into individual keycap labels (e.g. {"⌃", "⇧", "="}
+// on macOS or {"Alt", "Shift", "="} on Linux; {"---"} when unbound).
+std::vector<std::u16string> FormatShortcutKeycapParts(
+    const std::optional<ui::Accelerator>& accelerator);
+
 // True when `query` matches `display_label`, the formatted keycap, or modifier
 // names ("command", "cmd", "control", "ctrl", "option", "opt", "alt", "shift").
 bool ShortcutMatchesQuery(const ShortcutSpec& spec,

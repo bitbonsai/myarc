@@ -767,6 +767,44 @@ std::u16string FormatShortcutKeycap(
   return out;
 }
 
+std::vector<std::u16string> FormatShortcutKeycapParts(
+    const std::optional<ui::Accelerator>& accelerator) {
+  if (!accelerator) {
+    return {u"---"};
+  }
+  const int mods = accelerator->modifiers() & kAllowedModifiers;
+  std::vector<std::u16string> parts;
+#if BUILDFLAG(IS_MAC)
+  if (mods & ui::EF_CONTROL_DOWN) {
+    parts.emplace_back(u"\u2303");
+  }
+  if (mods & ui::EF_ALT_DOWN) {
+    parts.emplace_back(u"\u2325");
+  }
+  if (mods & ui::EF_SHIFT_DOWN) {
+    parts.emplace_back(u"\u21E7");
+  }
+  if (mods & ui::EF_COMMAND_DOWN) {
+    parts.emplace_back(u"\u2318");
+  }
+#else
+  if (mods & ui::EF_CONTROL_DOWN) {
+    parts.emplace_back(u"Ctrl");
+  }
+  if (mods & ui::EF_ALT_DOWN) {
+    parts.emplace_back(u"Alt");
+  }
+  if (mods & ui::EF_SHIFT_DOWN) {
+    parts.emplace_back(u"Shift");
+  }
+  if (mods & ui::EF_COMMAND_DOWN) {
+    parts.emplace_back(u"Meta");
+  }
+#endif
+  parts.push_back(FormatKeyCode(accelerator->key_code()));
+  return parts;
+}
+
 bool ShortcutMatchesQuery(const ShortcutSpec& spec,
                           std::u16string_view display_label,
                           const std::optional<ui::Accelerator>& current,
