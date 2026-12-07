@@ -51,3 +51,12 @@ Built-in page customization, native feed reading, Arc import, and opt-in agent c
 - **Opt-in Agent Space** [macOS]: AI is off by default; when enabled, agents work inside a dedicated Space via CLI or MCP.
 - **Import from Arc preview** [macOS (detail crop)]: Preview Profiles, Spaces, folders, and pinned tabs before importing — zero duplicates on re-import.
 
+## Settings & Shortcuts
+
+Remap 84 commands, pick whether websites or myArc win shortcut conflicts, route links with Air Traffic Control, and add Site Search shortcuts.
+
+- **Custom Shortcuts & website priority on Linux** [Linux]: Rebind 84 commands and choose Prefer Websites or Prefer myArc per shortcut, with quick double-press override.
+- **Custom Shortcuts on macOS** [macOS]: Search and remap 84 commands with live menu bar updates and conflict detection.
+- **Air Traffic Control** [macOS]: Route matching URLs to specific Spaces or Profiles, or send links straight to Little Arc.
+- **Site Search shortcuts** [macOS]: Configure custom site shortcuts with %s queries and per-site command bar glow colors.
+
