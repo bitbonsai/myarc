@@ -44,14 +44,12 @@ window-rule {
 }
 ```
 
-<!-- TODO for Mauricio: the Hyprland rule is tested on 0.57.2 (bb8), where it floated a window with class myarc-little-arc. The older hyprland.conf syntax changed between releases and I didn't test it, so the post shows only the Lua form. Add a conf line if you want one. -->
-
 ## What I took from it
 
 The request came from one macOS setup. Following it led to a question I hadn't asked about Linux, and the answer helps people who never wrote to me. I would not have found that on my own.
 
-That confirms what I said in the talk Boiling the Ocean: tests are silver, **user feedback is gold**.
+That confirms what I said in the [Boiling the Ocean talk](https://boiling.mauriciowolff.com/#/39): tests = silver, **user feedback is gold**.
 
-Both changes ship in v2026.12.07.1, for macOS and Linux.
+Both changes shipped in `v2026.12.07.1`, for macOS and Linux.
 
-If something in myArc doesn't fit how you work, tell me. Open an issue at [github.com/bitbonsai/myarc/issues](https://github.com/bitbonsai/myarc/issues). Niche is fine.
+If something in myArc doesn't fit how you work, tell me. Just post a message at the [Issues Slirc channel](https://app.slirc.org/#myarc-issues), and it's converted to a GitHub issue, easy. **Niche is fine**.
