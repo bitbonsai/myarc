@@ -220,6 +220,8 @@ constexpr ShortcutSpec kCatalog[] = {
 struct ShortcutCache {
   // command_id -> override accelerator (nullopt means explicitly unbound).
   std::map<int, std::optional<ui::Accelerator>> by_command;
+  // command_id -> explicit priority override (browser or website).
+  std::map<int, ShortcutPriority> priority_by_command;
   base::RepeatingClosureList callbacks;
 };
 
@@ -232,25 +234,22 @@ bool IsFunctionKey(ui::KeyboardCode key) {
   return key >= ui::VKEY_F1 && key <= ui::VKEY_F12;
 }
 
-bool IsModifierOnlyKey(ui::KeyboardCode key) {
-  switch (key) {
-    case ui::VKEY_SHIFT:
-    case ui::VKEY_LSHIFT:
-    case ui::VKEY_RSHIFT:
-    case ui::VKEY_CONTROL:
-    case ui::VKEY_LCONTROL:
-    case ui::VKEY_RCONTROL:
-    case ui::VKEY_MENU:
-    case ui::VKEY_LMENU:
-    case ui::VKEY_RMENU:
-    case ui::VKEY_LWIN:
-    case ui::VKEY_RWIN:
-    case ui::VKEY_CAPITAL:
-    case ui::VKEY_UNKNOWN:
-      return true;
-    default:
-      return false;
+std::optional<ShortcutPriority> DecodePriorityValue(const base::Value& value) {
+  const std::string* str = value.GetIfString();
+  if (!str) {
+    return std::nullopt;
   }
+  if (*str == "browser") {
+    return ShortcutPriority::kPreferBrowser;
+  }
+  if (*str == "website") {
+    return ShortcutPriority::kPreferWebsite;
+  }
+  return std::nullopt;
+}
+
+const char* EncodePriorityValue(ShortcutPriority priority) {
+  return priority == ShortcutPriority::kPreferBrowser ? "browser" : "website";
 }
 
 // Decodes one entry from `myarc.shortcuts.overrides`. Returns std::nullopt if
@@ -281,21 +280,40 @@ std::optional<std::optional<ui::Accelerator>> DecodeOverrideValue(
 void ReloadCacheFrom(const PrefService* local_state) {
   auto& cache = Cache();
   cache.by_command.clear();
-  if (!local_state || !local_state->FindPreference(kShortcutOverridesPref)) {
+  cache.priority_by_command.clear();
+  if (!local_state) {
     return;
   }
-  const base::DictValue& dict = local_state->GetDict(kShortcutOverridesPref);
-  size_t count = 0;
-  for (const auto [id, val] : dict) {
-    if (++count > kMaxShortcutOverrides) {
-      break;
+  if (local_state->FindPreference(kShortcutOverridesPref)) {
+    const base::DictValue& dict = local_state->GetDict(kShortcutOverridesPref);
+    size_t count = 0;
+    for (const auto [id, val] : dict) {
+      if (++count > kMaxShortcutOverrides) {
+        break;
+      }
+      const ShortcutSpec* spec = FindShortcutById(id);
+      if (!spec) {
+        continue;
+      }
+      if (auto decoded = DecodeOverrideValue(val)) {
+        cache.by_command[spec->command_id] = *decoded;
+      }
     }
-    const ShortcutSpec* spec = FindShortcutById(id);
-    if (!spec) {
-      continue;
-    }
-    if (auto decoded = DecodeOverrideValue(val)) {
-      cache.by_command[spec->command_id] = *decoded;
+  }
+  if (local_state->FindPreference(kShortcutPrioritiesPref)) {
+    const base::DictValue& dict = local_state->GetDict(kShortcutPrioritiesPref);
+    size_t count = 0;
+    for (const auto [id, val] : dict) {
+      if (++count > kMaxShortcutOverrides) {
+        break;
+      }
+      const ShortcutSpec* spec = FindShortcutById(id);
+      if (!spec || IsShortcutPriorityLocked(spec->command_id)) {
+        continue;
+      }
+      if (auto decoded = DecodePriorityValue(val)) {
+        cache.priority_by_command[spec->command_id] = *decoded;
+      }
     }
   }
 }
@@ -380,6 +398,7 @@ std::u16string FormatKeyCode(ui::KeyboardCode key) {
 
 void RegisterShortcutPrefs(PrefRegistrySimple& registry) {
   registry.RegisterDictionaryPref(kShortcutOverridesPref);
+  registry.RegisterDictionaryPref(kShortcutPrioritiesPref);
 }
 
 void BindShortcutLocalState(PrefService* local_state) {
@@ -423,6 +442,27 @@ std::optional<ui::Accelerator> DefaultShortcutFor(const ShortcutSpec& spec) {
 #endif
 }
 
+bool IsModifierOnlyKey(ui::KeyboardCode key) {
+  switch (key) {
+    case ui::VKEY_SHIFT:
+    case ui::VKEY_LSHIFT:
+    case ui::VKEY_RSHIFT:
+    case ui::VKEY_CONTROL:
+    case ui::VKEY_LCONTROL:
+    case ui::VKEY_RCONTROL:
+    case ui::VKEY_MENU:
+    case ui::VKEY_LMENU:
+    case ui::VKEY_RMENU:
+    case ui::VKEY_LWIN:
+    case ui::VKEY_RWIN:
+    case ui::VKEY_CAPITAL:
+    case ui::VKEY_UNKNOWN:
+      return true;
+    default:
+      return false;
+  }
+}
+
 bool IsValidCustomAccelerator(const ui::Accelerator& accelerator) {
   const ui::KeyboardCode key = accelerator.key_code();
   if (IsModifierOnlyKey(key)) {
@@ -436,12 +476,106 @@ bool IsValidCustomAccelerator(const ui::Accelerator& accelerator) {
                   ui::EF_ALT_DOWN)) != 0;
 }
 
+bool IsShortcutPriorityLocked(int command_id) {
+  return command_id == IDC_EXIT;
+}
+
+ShortcutPriority DefaultShortcutPriority(int command_id) {
+  switch (command_id) {
+    case IDC_CLOSE_TAB:
+    case IDC_CLOSE_WINDOW:
+    case IDC_NEW_INCOGNITO_WINDOW:
+    case IDC_NEW_ISOLATED_WINDOW:
+    case IDC_NEW_TAB:
+    case IDC_NEW_WINDOW:
+    case IDC_RESTORE_TAB:
+    case IDC_SELECT_NEXT_TAB:
+    case IDC_SELECT_PREVIOUS_TAB:
+    case IDC_CYCLE_TO_NEXT_TAB:
+    case IDC_CYCLE_TO_PREV_TAB:
+    case IDC_EXIT:
+      return ShortcutPriority::kPreferBrowser;
+    default:
+      return ShortcutPriority::kPreferWebsite;
+  }
+}
+
+ShortcutPriority GetEffectiveShortcutPriority(const PrefService* local_state,
+                                              std::string_view id) {
+  const ShortcutSpec* spec = FindShortcutById(id);
+  if (!spec) {
+    return ShortcutPriority::kPreferWebsite;
+  }
+  if (IsShortcutPriorityLocked(spec->command_id)) {
+    return ShortcutPriority::kPreferBrowser;
+  }
+  if (local_state && local_state->FindPreference(kShortcutPrioritiesPref)) {
+    if (const base::Value* val =
+            local_state->GetDict(kShortcutPrioritiesPref).Find(id)) {
+      if (auto decoded = DecodePriorityValue(*val)) {
+        return *decoded;
+      }
+    }
+  }
+  return DefaultShortcutPriority(spec->command_id);
+}
+
+ShortcutPriority GetEffectiveShortcutPriorityForCommand(int command_id) {
+  if (IsShortcutPriorityLocked(command_id)) {
+    return ShortcutPriority::kPreferBrowser;
+  }
+  const auto& by_cmd = Cache().priority_by_command;
+  if (auto it = by_cmd.find(command_id); it != by_cmd.end()) {
+    return it->second;
+  }
+  return DefaultShortcutPriority(command_id);
+}
+
+bool HasPriorityOverrideById(const PrefService* local_state,
+                             std::string_view id) {
+  const ShortcutSpec* spec = FindShortcutById(id);
+  if (!spec || IsShortcutPriorityLocked(spec->command_id) || !local_state ||
+      !local_state->FindPreference(kShortcutPrioritiesPref)) {
+    return false;
+  }
+  const base::Value* val =
+      local_state->GetDict(kShortcutPrioritiesPref).Find(id);
+  if (!val) {
+    return false;
+  }
+  auto decoded = DecodePriorityValue(*val);
+  return decoded && *decoded != DefaultShortcutPriority(spec->command_id);
+}
+
+void SetShortcutPriority(PrefService& local_state,
+                         std::string_view id,
+                         ShortcutPriority priority) {
+  const ShortcutSpec* spec = FindShortcutById(id);
+  if (!spec || IsShortcutPriorityLocked(spec->command_id)) {
+    return;
+  }
+  const ShortcutPriority def = DefaultShortcutPriority(spec->command_id);
+  {
+    ScopedDictPrefUpdate update(&local_state, kShortcutPrioritiesPref);
+    if (priority == def) {
+      update->Remove(id);
+    } else {
+      update->Set(id, EncodePriorityValue(priority));
+    }
+  }
+  ReloadCacheFrom(&local_state);
+  Cache().callbacks.Notify();
+}
+
 bool HasShortcutOverride(int command_id) {
   return Cache().by_command.contains(command_id);
 }
 
 bool HasShortcutOverrideById(const PrefService* local_state,
                              std::string_view id) {
+  if (HasPriorityOverrideById(local_state, id)) {
+    return true;
+  }
   if (!local_state || !local_state->FindPreference(kShortcutOverridesPref)) {
     return false;
   }
@@ -451,13 +585,28 @@ bool HasShortcutOverrideById(const PrefService* local_state,
 }
 
 bool HasAnyShortcutOverrides(const PrefService* local_state) {
-  if (!local_state || !local_state->FindPreference(kShortcutOverridesPref)) {
+  if (!local_state) {
     return false;
   }
-  const base::DictValue& dict = local_state->GetDict(kShortcutOverridesPref);
-  for (const auto [id, val] : dict) {
-    if (FindShortcutById(id) && DecodeOverrideValue(val).has_value()) {
-      return true;
+  if (local_state->FindPreference(kShortcutOverridesPref)) {
+    const base::DictValue& dict = local_state->GetDict(kShortcutOverridesPref);
+    for (const auto [id, val] : dict) {
+      if (FindShortcutById(id) && DecodeOverrideValue(val).has_value()) {
+        return true;
+      }
+    }
+  }
+  if (local_state->FindPreference(kShortcutPrioritiesPref)) {
+    const base::DictValue& dict = local_state->GetDict(kShortcutPrioritiesPref);
+    for (const auto [id, val] : dict) {
+      const ShortcutSpec* spec = FindShortcutById(id);
+      if (!spec || IsShortcutPriorityLocked(spec->command_id)) {
+        continue;
+      }
+      auto decoded = DecodePriorityValue(val);
+      if (decoded && *decoded != DefaultShortcutPriority(spec->command_id)) {
+        return true;
+      }
     }
   }
   return false;
@@ -543,12 +692,19 @@ void ResetShortcutOverride(PrefService& local_state, std::string_view id) {
     ScopedDictPrefUpdate update(&local_state, kShortcutOverridesPref);
     update->Remove(id);
   }
+  if (local_state.FindPreference(kShortcutPrioritiesPref)) {
+    ScopedDictPrefUpdate update(&local_state, kShortcutPrioritiesPref);
+    update->Remove(id);
+  }
   ReloadCacheFrom(&local_state);
   Cache().callbacks.Notify();
 }
 
 void ResetAllShortcuts(PrefService& local_state) {
   local_state.ClearPref(kShortcutOverridesPref);
+  if (local_state.FindPreference(kShortcutPrioritiesPref)) {
+    local_state.ClearPref(kShortcutPrioritiesPref);
+  }
   ReloadCacheFrom(&local_state);
   Cache().callbacks.Notify();
 }

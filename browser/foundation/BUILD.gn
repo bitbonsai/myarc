@@ -847,6 +847,8 @@ source_set("shortcut_prefs") {
   sources = [
     "shortcut_prefs.cc",
     "shortcut_prefs.h",
+    "shortcut_priority_tracker.cc",
+    "shortcut_priority_tracker.h",
   ]
   public_deps = [
     "//base",
@@ -857,6 +859,19 @@ source_set("shortcut_prefs") {
     ":command_ids",
     "//chrome/app:command_ids",
     "//components/prefs",
+  ]
+}
+
+executable("shortcut_priority_check") {
+  testonly = true
+  sources = [ "shortcut_priority_check.cc" ]
+  deps = [
+    ":command_ids",
+    ":shortcut_prefs",
+    "//base",
+    "//chrome/app:command_ids",
+    "//components/prefs",
+    "//components/prefs:test_support",
   ]
 }
 

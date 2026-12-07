@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-07: Add per-shortcut Prefer Websites vs Prefer myArc priority
+
+- Added `myarc.shortcuts.priorities` and `ShortcutPriorityTracker` (`browser/foundation/shortcut_prefs.{h,cc}`, `shortcut_priority_tracker.{h,cc}`) with `Quit myArc` (`IDC_EXIT`) locked to Prefer myArc, and added the Prefer Websites / Prefer myArc segmented control to `Settings > Shortcuts`.
+- Wired `BrowserCommandController::IsReservedCommandOrKey` plus per-window 600ms double-press override arming/disarming across `BrowserView` (Linux) and `BrowserNativeWidgetMac` (macOS), exporting all 5 Chromium patches cleanly against `8d208f2074`.
+- Verified: Linux `out/MyarcLinux` `chrome` build, `myarc:shortcut_priority_check` (`PASS`), `cargo test --workspace --locked`, `design/onboarding/state.test.mjs`, `check_docs.py`, and `git apply --cached --check` on all 5 patches (macOS runtime capture still pending on a Mac).
+
 ## 2026-12-05: Revise the Arc parity post
 
 - Tightened the Settings walkthrough and linked to Arc's shutdown announcement.

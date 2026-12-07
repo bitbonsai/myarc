@@ -3631,6 +3631,73 @@ class ShortcutRowView : public views::Button {
 BEGIN_METADATA(ShortcutRowView)
 END_METADATA
 
+// One option inside the "Prefer Websites | Prefer myArc" segmented control.
+class PrioritySegmentButton : public views::Button {
+  METADATA_HEADER(PrioritySegmentButton, views::Button)
+
+ public:
+  PrioritySegmentButton(PressedCallback callback, std::u16string text)
+      : views::Button(std::move(callback)) {
+    label_ = AddLabel(this, text, 11, gfx::Font::Weight::SEMIBOLD, kButtonText);
+    label_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
+    views::InstallRoundRectHighlightPathGenerator(this, gfx::Insets(), 5.f);
+    GetViewAccessibility().SetRole(ax::mojom::Role::kRadioButton);
+    SetAccessibleName(text);
+    UpdateVisuals();
+  }
+
+  void SetSelected(bool selected) {
+    if (selected_ == selected) {
+      return;
+    }
+    selected_ = selected;
+    GetViewAccessibility().SetCheckedState(
+        selected_ ? ax::mojom::CheckedState::kTrue
+                  : ax::mojom::CheckedState::kFalse);
+    UpdateVisuals();
+  }
+
+  void StateChanged(ButtonState old_state) override {
+    views::Button::StateChanged(old_state);
+    UpdateVisuals();
+  }
+
+  void Layout(PassKey) override { label_->SetBoundsRect(GetLocalBounds()); }
+
+  void OnPaintBackground(gfx::Canvas* canvas) override {
+    if (selected_) {
+      const SkColor fill =
+          GetEnabled() ? kAccent : SkColorSetA(kAccent, 0x70);
+      PaintPanel(canvas, GetLocalBounds(), 5.f, fill, std::nullopt);
+      return;
+    }
+    if (GetEnabled() && GetState() == STATE_HOVERED) {
+      PaintPanel(canvas, GetLocalBounds(), 5.f,
+                 SkColorSetA(SK_ColorWHITE, 0x10), std::nullopt);
+    }
+  }
+
+ private:
+  void UpdateVisuals() {
+    if (!label_) {
+      return;
+    }
+    if (!GetEnabled()) {
+      label_->SetEnabledColor(selected_ ? SkColorSetA(SK_ColorWHITE, 0xCC)
+                                        : kTabDisabled);
+    } else {
+      label_->SetEnabledColor(selected_ ? SK_ColorWHITE : kCardText);
+    }
+    SchedulePaint();
+  }
+
+  bool selected_ = false;
+  raw_ptr<views::Label> label_ = nullptr;
+};
+
+BEGIN_METADATA(PrioritySegmentButton)
+END_METADATA
+
 // Arc's Shortcuts page: top essentials banner, searchable left list of all
 // remappable commands, right detail/hero column, and Reset All Shortcuts.
 class ShortcutsPage : public views::View, public views::TextfieldController {
@@ -3703,6 +3770,28 @@ class ShortcutsPage : public views::View, public views::TextfieldController {
         gfx::Font::Weight::NORMAL, kAdvancedFootnote);
     detail_hint_->SetMultiLine(true);
     detail_hint_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+
+    priority_label_ = AddLabel(this, u"When a website uses this shortcut", 12,
+                               gfx::Font::Weight::MEDIUM, kAdvancedRowTitle);
+    priority_label_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    priority_group_ = AddChildView(std::make_unique<Panel>(
+        kCardFill, kCardStroke, 7.f, kCardGlassFill, kCardGlassStroke));
+    prefer_website_ =
+        priority_group_->AddChildView(std::make_unique<PrioritySegmentButton>(
+            base::BindRepeating(&ShortcutsPage::SetSelectedPriority,
+                                base::Unretained(this),
+                                ShortcutPriority::kPreferWebsite),
+            u"Prefer Websites"));
+    prefer_browser_ =
+        priority_group_->AddChildView(std::make_unique<PrioritySegmentButton>(
+            base::BindRepeating(&ShortcutsPage::SetSelectedPriority,
+                                base::Unretained(this),
+                                ShortcutPriority::kPreferBrowser),
+            u"Prefer myArc"));
+    priority_note_ = AddLabel(this, u"", 11, gfx::Font::Weight::NORMAL,
+                              kAdvancedFootnote);
+    priority_note_->SetMultiLine(true);
+    priority_note_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
 
     conflict_panel_ = AddChildView(std::make_unique<Panel>(
         SkColorSetARGB(0x28, 0xF5, 0xA6, 0x23),
@@ -3849,6 +3938,20 @@ class ShortcutsPage : public views::View, public views::TextfieldController {
       const int hh = detail_hint_->GetHeightForWidth(rw);
       detail_hint_->SetBounds(rx, y, rw, hh);
       y += hh + 14;
+      if (priority_group_->GetVisible()) {
+        const int plh = priority_label_->GetHeightForWidth(rw);
+        priority_label_->SetBounds(rx, y, rw, plh);
+        y += plh + 6;
+        constexpr int kSegH = 30;
+        priority_group_->SetBounds(rx, y, rw, kSegH);
+        const int seg_w = std::max(0, (rw - 6) / 2);
+        prefer_website_->SetBounds(2, 2, seg_w, kSegH - 4);
+        prefer_browser_->SetBounds(4 + seg_w, 2, rw - 6 - seg_w, kSegH - 4);
+        y += kSegH + 6;
+        const int pnh = priority_note_->GetHeightForWidth(rw);
+        priority_note_->SetBounds(rx, y, rw, pnh);
+        y += pnh + 14;
+      }
       if (conflict_panel_->GetVisible()) {
         const int cw = rw - 20;
         const int cth = conflict_text_->GetHeightForWidth(cw);
@@ -3954,6 +4057,9 @@ class ShortcutsPage : public views::View, public views::TextfieldController {
     detail_status_->SetVisible(has_sel);
     detail_keycap_->SetVisible(has_sel);
     detail_hint_->SetVisible(has_sel);
+    priority_label_->SetVisible(false);
+    priority_group_->SetVisible(false);
+    priority_note_->SetVisible(false);
     conflict_panel_->SetVisible(false);
     reset_one_->SetVisible(false);
     clear_one_->SetVisible(false);
@@ -3973,6 +4079,30 @@ class ShortcutsPage : public views::View, public views::TextfieldController {
     detail_status_->SetEnabledColor(overridden ? kAccent
                                                : kAdvancedRowSubtitle);
     detail_keycap_->SetDisplay(FormatShortcutKeycap(current), recording_);
+
+    if (current.has_value()) {
+      const ShortcutPriority priority =
+          GetEffectiveShortcutPriority(local_state_, spec->id);
+      const bool locked = IsShortcutPriorityLocked(spec->command_id);
+      priority_label_->SetVisible(true);
+      priority_group_->SetVisible(true);
+      priority_note_->SetVisible(true);
+      prefer_website_->SetEnabled(!locked);
+      prefer_browser_->SetEnabled(!locked);
+      prefer_website_->SetSelected(priority ==
+                                   ShortcutPriority::kPreferWebsite);
+      prefer_browser_->SetSelected(priority ==
+                                   ShortcutPriority::kPreferBrowser);
+      if (locked) {
+        priority_note_->SetText(u"Always handled by myArc.");
+      } else if (priority == ShortcutPriority::kPreferWebsite) {
+        priority_note_->SetText(
+            u"Press twice quickly to trigger myArc anyway.");
+      } else {
+        priority_note_->SetText(
+            u"myArc handles this before the website sees it.");
+      }
+    }
 
     const auto conflicts = FindConflictingShortcuts(local_state_, spec->id);
     if (!conflicts.empty()) {
@@ -4029,6 +4159,15 @@ class ShortcutsPage : public views::View, public views::TextfieldController {
     Refresh();
   }
 
+  void SetSelectedPriority(ShortcutPriority priority) {
+    if (!local_state_ || selected_id_.empty()) {
+      return;
+    }
+    recording_ = false;
+    SetShortcutPriority(*local_state_, selected_id_, priority);
+    Refresh();
+  }
+
   void ClearConflicts() {
     if (!local_state_ || selected_id_.empty()) {
       return;
@@ -4079,6 +4218,11 @@ class ShortcutsPage : public views::View, public views::TextfieldController {
   raw_ptr<views::Label> detail_status_ = nullptr;
   raw_ptr<ShortcutKeycapButton> detail_keycap_ = nullptr;
   raw_ptr<views::Label> detail_hint_ = nullptr;
+  raw_ptr<views::Label> priority_label_ = nullptr;
+  raw_ptr<Panel> priority_group_ = nullptr;
+  raw_ptr<PrioritySegmentButton> prefer_website_ = nullptr;
+  raw_ptr<PrioritySegmentButton> prefer_browser_ = nullptr;
+  raw_ptr<views::Label> priority_note_ = nullptr;
   raw_ptr<Panel> conflict_panel_ = nullptr;
   raw_ptr<views::Label> conflict_text_ = nullptr;
   raw_ptr<PillButton> clear_conflict_ = nullptr;
