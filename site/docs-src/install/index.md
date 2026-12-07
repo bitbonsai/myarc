@@ -57,6 +57,22 @@ myArc automatically reads Chrome, Arc and Chromium native messaging manifests on
 2. Go to Settings > Browser and click Add Browser.
 3. Select `myArc.app` in Applications, then restart myArc.
 
+## Tiling window managers on Linux
+
+Little Arc windows set their own Wayland `app_id` and X11 `WM_CLASS` name (`myarc-little-arc`) so tiling compositors can float them automatically while main myArc windows stay tiled.
+
+For Hyprland:
+
+```ini
+windowrule = float on, match:class ^(myarc-little-arc)$
+```
+
+For Sway:
+
+```ini
+for_window [app_id="myarc-little-arc"] floating enable
+```
+
 ## Update to a newer build
 
 myArc checks myarc.dev once a day for a newer build and asks before it installs one. To check right away, choose myArc > Check for Updates…. Each build is signed, and myArc refuses an update whose signature doesn't match.

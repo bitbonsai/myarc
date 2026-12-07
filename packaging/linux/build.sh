@@ -49,6 +49,7 @@ test -f "$BUILD_DIR/locales/en-US.pak"
 cp -rL "$BUILD_DIR/locales" "$BUNDLE/"
 install -m755 "$ROOT/packaging/linux/myarc" "$BUNDLE/myarc"
 install -m644 "$ROOT/packaging/linux/myarc.desktop" "$BUNDLE/"
+install -m644 "$ROOT/packaging/linux/myarc-little-arc.desktop" "$BUNDLE/"
 magick "$ROOT/design/brand/assets/myarc-matte.png" -resize 256x256 "$BUNDLE/myarc.png"
 BLOCKER_ZIP=$(ls "$ROOT"/browser/foundation/blocker/uBOLite_*.chromium.zip | head -n 1)
 test -f "$BLOCKER_ZIP" || { echo 'Missing bundled blocker zip' >&2; exit 1; }
@@ -94,6 +95,7 @@ for format in "${formats[@]}"; do
       cp -a "$BUNDLE/." "$DEB/opt/myarc/"
       ln -s /opt/myarc/myarc "$DEB/usr/bin/myarc"
       cp "$BUNDLE/myarc.desktop" "$DEB/usr/share/applications/"
+      cp "$BUNDLE/myarc-little-arc.desktop" "$DEB/usr/share/applications/"
       cp "$BUNDLE/myarc.png" "$DEB/usr/share/icons/hicolor/256x256/apps/"
       cat > "$DEB/etc/apparmor.d/myarc" <<'PROFILE'
 abi <abi/4.0>,
