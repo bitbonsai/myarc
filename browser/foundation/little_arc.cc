@@ -1480,7 +1480,11 @@ void LittleArcHeader::Layout(PassKey) {
       std::min(open_in_->GetPreferredSize().width(), width() / 3 + 24);
   open_in_->SetBounds(width() - kCardInset - button_width, y, button_width,
                       kControlHeight);
+#if BUILDFLAG(IS_MAC)
   const int left = kLightsWidth;
+#else
+  const int left = kCardInset;
+#endif
   address_->SetBounds(left, y, std::max(0, open_in_->x() - kGap - left),
                       kControlHeight);
 }
