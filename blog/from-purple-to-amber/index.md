@@ -28,21 +28,21 @@ Local pages are amber now, `#FF9F0A`. Amber sits on the other side of the color 
 
 [![A myArc window on macOS with three local tabs in the sidebar, each with a gray chip for its port, 4321, 5173 and 8787. The selected tab shows the myArc homepage, the address field is tinted amber with an amber 4321 chip, and a thin amber line runs around the page](https://myarc.dev/blog/from-purple-to-amber/local-tabs.e5917a40895b.webp)](https://myarc.dev/blog/from-purple-to-amber/local-tabs.e5917a40895b.webp)
 
-On macOS, three local tabs, each with its port. The page you are on gets the amber address field and a hairline around the page.
-
-[![A myArc window on Linux with the same three local tabs on ports 4321, 5173 and 8787, an amber address field with an amber 4321 chip, and a thin amber line around the myArc homepage](https://myarc.dev/blog/from-purple-to-amber/local-tabs-linux.de19298c7e68.webp)](https://myarc.dev/blog/from-purple-to-amber/local-tabs-linux.de19298c7e68.webp)
-
-The same on Linux.
+Three local tabs, each with its port. The page you are on gets the amber address field and a hairline around the page.
 
 ## A smaller thing while I was there
 
 Once the color was louder, a full outline around the page felt like too much. So it went from 2 px to a hairline.
 
-And the port chip in the address field now does something. Click it and the outline goes away, click again and it comes back. myArc remembers the choice for every window, so if you'd rather have a clean page while you work, it stays clean.
+And the port chip in the address field now does something. Click it and the highlight turns off, click again and it comes back. myArc remembers the choice for every window, so if you'd rather have a clean page while you work, it stays clean.
 
-[![Close view of the myArc sidebar: an address field tinted amber that reads localhost with an amber chip showing port 4321, above three tabs with gray port chips](https://myarc.dev/blog/from-purple-to-amber/port-chip.005ed9d10cd9.webp)](https://myarc.dev/blog/from-purple-to-amber/port-chip.005ed9d10cd9.webp)
+[![Close view of the top left of a myArc window on a local page. The address field is tinted amber, the 4321 port chip is filled amber, and a thin amber line runs around the page](https://myarc.dev/blog/from-purple-to-amber/highlight-on.188185a3c88d.webp)](https://myarc.dev/blog/from-purple-to-amber/highlight-on.188185a3c88d.webp)
 
-The port chip in the address field. Click it to hide the outline around the page, click again to bring it back.
+Highlight on. The port chip is filled and a hairline runs around the page.
+
+[![The same close view after clicking the port chip. The chip is now an amber outline with amber text, and the line around the page is gone](https://myarc.dev/blog/from-purple-to-amber/highlight-off.f391a8b2eca7.webp)](https://myarc.dev/blog/from-purple-to-amber/highlight-off.f391a8b2eca7.webp)
+
+Click the port chip and the highlight turns off. The chip becomes an outline and the page loses its line.
 
 ## Why I'm writing this down
 
