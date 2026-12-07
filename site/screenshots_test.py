@@ -29,6 +29,21 @@ class ScreenshotsTests(unittest.TestCase):
             self.assertTrue(resolved.is_file(), f'Missing screenshot image {resolved}')
         self.assertTrue((ROOT / 'screenshots/index.md').is_file())
 
+    def test_groups_and_features_collapse_and_link_to_themselves(self):
+        soup = BeautifulSoup((ROOT / 'screenshots/index.html').read_text(), 'html.parser')
+        sections = soup.select('details.sc-group, details.sc-feature')
+        self.assertGreaterEqual(len(soup.select('details.sc-group')), 5)
+        self.assertGreaterEqual(len(soup.select('details.sc-feature')), 15)
+        ids = [section['id'] for section in sections]
+        self.assertEqual(len(ids), len(set(ids)))
+        for section in sections:
+            self.assertTrue(section.has_attr('open'))
+            summary = section.find('summary', recursive=False)
+            self.assertIsNotNone(summary.find(['h2', 'h3']))
+            self.assertEqual(summary.select_one('a.sc-anchor')['href'], '#' + section['id'])
+            self.assertTrue(section.select('.sc-card'))
+        self.assertIsNone(soup.select_one('.sc-card h3'))
+
 
 if __name__ == '__main__':
     unittest.main()

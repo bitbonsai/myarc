@@ -14,324 +14,160 @@ from blog import page_shell
 URL = 'https://myarc.dev/screenshots/'
 TITLE = 'Screenshots'
 SUMMARY = 'Real screenshots of myArc on macOS and Linux: Spaces, Profiles, Command Bar, Peek, Split View, Boosts, RSS, Agent Space, and verified Linux distros.'
-LEDE = 'Real captures from macOS and Linux — full windows alongside zoomed details showing how Spaces, Profiles, and multitasking work.'
+LEDE = 'Real captures from macOS and Linux, grouped by feature so the two platforms sit side by side.'
 
-# Each group has (slug, title, subtitle, shots).
-# Each shot dict:
+# Each group is (slug, title, subtitle, features); each feature is (slug, title, shots).
+# Group and feature slugs become anchor ids, so keep them unique and stable.
+# Each shot dict, macOS before Linux inside a feature:
 #   id: stable slug
 #   os: 'macos' | 'linux'
 #   crop: bool (True for zoomed detail shots)
-#   title: short feature title
-#   caption: concise 1-line explanation
-#   src: either ('linux', 'filename.png') from site/screenshots-src/linux/,
+#   caption: one line; the feature heading and the OS badge already name the feature and platform
+#   src: either ('linux' | 'macos', 'filename.png') from site/screenshots-src/<os>/,
 #        ('root', 'filename.webp') from site/,
 #        or ('blog', 'post-slug/prefix') resolved to the full-size hashed WebP in site/blog/.
 GROUPS = [
     (
         'workspace',
         'Workspace & Themes',
-        'Sidebar-first browsing in light and dark mode, with per-Space color gradients.',
+        'Sidebar-first browsing in light and dark mode, with a color gradient per Space.',
         [
-            {
-                'id': 'macos-dark',
-                'os': 'macos',
-                'crop': False,
-                'title': 'Dark mode with Liquid Glass',
-                'caption': 'Dusk indigo-to-plum gradient behind a translucent sidebar and rounded page card on macOS.',
-                'src': ('macos', 'macos-dark.png'),
-            },
-            {
-                'id': 'linux-dark',
-                'os': 'linux',
-                'crop': False,
-                'title': 'Wayland dark mode',
-                'caption': 'Native Wayland on Linux with the seamless Dusk Space gradient and integrated left window controls.',
-                'src': ('linux', 'linux-dark-wayland.png'),
-            },
-            {
-                'id': 'macos-light',
-                'os': 'macos',
-                'crop': False,
-                'title': 'Light mode workspace',
-                'caption': 'Pinned folders, Favorites, and Spaces in light appearance on macOS.',
-                'src': ('macos', 'macos-light.png'),
-            },
-            {
-                'id': 'linux-light',
-                'os': 'linux',
-                'crop': False,
-                'title': 'Wayland light mode',
-                'caption': 'Seamless pale lavender Space gradient flowing from the sidebar around the page card on Linux.',
-                'src': ('linux', 'linux-light-wayland.png'),
-            },
-            {
-                'id': 'macos-two-themes',
-                'os': 'macos',
-                'crop': False,
-                'title': 'Distinct Space themes',
-                'caption': 'Each Space keeps its own tint and opacity so switching contexts is instant and unmistakable.',
-                'src': ('macos', 'macos-two-themes.png'),
-            },
-            {
-                'id': 'macos-theme-picker',
-                'os': 'macos',
-                'crop': True,
-                'title': 'Space theme picker',
-                'caption': 'Pick any color and tint strength per Space with live sidebar preview.',
-                'src': ('macos', 'macos-theme-picker-crop.png'),
-            },
-            {
-                'id': 'linux-theme-picker',
-                'os': 'linux',
-                'crop': True,
-                'title': 'Space theme picker on Linux',
-                'caption': 'Choose a Space color swatch and opacity slider with instant sidebar tinting on Wayland.',
-                'src': ('linux', 'linux-theme-picker-crop.png'),
-            },
+            ('dark-mode', 'Dark mode', [
+                    {'id': 'macos-dark', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-dark.png'),
+                     'caption': 'Dusk indigo-to-plum gradient behind a translucent Liquid Glass sidebar and a rounded page card.'},
+                    {'id': 'linux-dark', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-dark-wayland.png'),
+                     'caption': 'Native Wayland with the same Dusk gradient and window controls built into the sidebar.'},
+            ]),
+            ('light-mode', 'Light mode', [
+                    {'id': 'macos-light', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-light.png'),
+                     'caption': 'Pinned folders, Favorites and Spaces in light appearance.'},
+                    {'id': 'linux-light', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-light-wayland.png'),
+                     'caption': 'A pale lavender Space gradient runs from the sidebar around the page card.'},
+            ]),
+            ('space-themes', 'Space themes', [
+                    {'id': 'macos-two-themes', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-two-themes.png'),
+                     'caption': 'Each Space keeps its own tint and opacity, so you can tell at a glance which one you are in.'},
+                    {'id': 'macos-theme-picker', 'os': 'macos', 'crop': True, 'src': ('macos', 'macos-theme-picker-crop.png'),
+                     'caption': 'Pick any color and tint strength per Space, with a live preview in the sidebar.'},
+                    {'id': 'linux-theme-picker', 'os': 'linux', 'crop': True, 'src': ('linux', 'linux-theme-picker-crop.png'),
+                     'caption': 'Choose a color swatch and set opacity with a slider, and the sidebar tints as you go.'},
+            ]),
         ],
     ),
     (
         'spaces-profiles',
         'Spaces & Profiles',
-        'Keep work and personal cookies, logins, and extensions isolated inside one window.',
+        'Keep work and personal cookies, logins and extensions apart inside one window.',
         [
-            {
-                'id': 'linux-profiles',
-                'os': 'linux',
-                'crop': True,
-                'title': 'Profiles & auto-archive',
-                'caption': 'Each Profile isolates cookies and logins, with per-Profile auto-archive timing (12h to 30d).',
-                'src': ('linux', 'linux-profiles-crop.png'),
-            },
-            {
-                'id': 'macos-profile-menu',
-                'os': 'macos',
-                'crop': True,
-                'title': 'Switching Profiles in one window',
-                'caption': 'Assign any Space to a Profile without juggling separate browser windows.',
-                'src': ('macos', 'macos-profiles-crop.png'),
-            },
-            {
-                'id': 'linux-space-menu',
-                'os': 'linux',
-                'crop': True,
-                'title': 'Space actions menu',
-                'caption': 'Change icon, rename, edit theme color, or export a Space as standard Netscape HTML.',
-                'src': ('linux', 'linux-space-menu-crop.png'),
-            },
-            {
-                'id': 'macos-icon-picker',
-                'os': 'macos',
-                'crop': True,
-                'title': 'Space icons & emoji',
-                'caption': 'Icons first — choose from 45 filled icons or search Unicode 15.1 emoji for every Space.',
-                'src': ('macos', 'macos-icon-picker-crop.png'),
-            },
-            {
-                'id': 'linux-icon-picker',
-                'os': 'linux',
-                'crop': True,
-                'title': 'Space icons & emoji on Linux',
-                'caption': 'Searchable Space icon and Unicode emoji picker in the Linux sidebar.',
-                'src': ('linux', 'linux-icon-picker-crop.png'),
-            },
-            {
-                'id': 'macos-library-spaces',
-                'os': 'macos',
-                'crop': False,
-                'title': 'Library & Space cards',
-                'caption': 'Jump between Spaces, inspect archived tabs, and browse downloads from the Library.',
-                'src': ('macos', 'macos-library-spaces.png'),
-            },
-            {
-                'id': 'linux-library-spaces',
-                'os': 'linux',
-                'crop': False,
-                'title': 'Library & Space cards on Linux',
-                'caption': 'Browse Spaces, media, downloads, Boosts, and archived tabs side by side in the Library.',
-                'src': ('linux', 'linux-library-spaces.png'),
-            },
+            ('profiles', 'Profiles', [
+                    {'id': 'macos-profile-menu', 'os': 'macos', 'crop': True, 'src': ('macos', 'macos-profiles-crop.png'),
+                     'caption': 'Assign any Space to a Profile without juggling separate browser windows.'},
+                    {'id': 'linux-profiles', 'os': 'linux', 'crop': True, 'src': ('linux', 'linux-profiles-crop.png'),
+                     'caption': 'Each Profile isolates cookies and logins, and sets its own auto-archive time from 12 hours to 30 days.'},
+            ]),
+            ('space-menu', 'Space menu', [
+                    {'id': 'linux-space-menu', 'os': 'linux', 'crop': True, 'src': ('linux', 'linux-space-menu-crop.png'),
+                     'caption': 'Change the icon, rename, edit the theme color, or export a Space as standard Netscape HTML.'},
+            ]),
+            ('space-icons', 'Space icons & emoji', [
+                    {'id': 'macos-icon-picker', 'os': 'macos', 'crop': True, 'src': ('macos', 'macos-icon-picker-crop.png'),
+                     'caption': 'Choose from 45 filled icons, or search Unicode 15.1 emoji, for every Space.'},
+                    {'id': 'linux-icon-picker', 'os': 'linux', 'crop': True, 'src': ('linux', 'linux-icon-picker-crop.png'),
+                     'caption': 'The same searchable icon and emoji picker in the sidebar.'},
+            ]),
+            ('library', 'Library', [
+                    {'id': 'macos-library-spaces', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-library-spaces.png'),
+                     'caption': 'Jump between Spaces, inspect archived tabs and browse downloads.'},
+                    {'id': 'linux-library-spaces', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-library-spaces.png'),
+                     'caption': 'Spaces, media, downloads, Boosts and archived tabs side by side.'},
+            ]),
         ],
     ),
     (
         'navigation',
         'Navigation & Multitasking',
-        'Keyboard-first Command Bar, Peek cards, Split View, and Little Arc.',
+        'Keyboard-first Command Bar, Peek cards, Split View, Little Arc and folders.',
         [
-            {
-                'id': 'macos-command-bar',
-                'os': 'macos',
-                'crop': False,
-                'title': 'Command Bar',
-                'caption': 'Press ⌘L or ⌘T to jump to open tabs, search, switch Spaces, or trigger browser actions.',
-                'src': ('macos', 'macos-command-bar.png'),
-            },
-            {
-                'id': 'linux-command-bar',
-                'os': 'linux',
-                'crop': True,
-                'title': 'Command Bar on Linux',
-                'caption': 'Ctrl+L / Ctrl+T opens the same centered Command Bar over the Dusk canvas.',
-                'src': ('linux', 'linux-command-bar-crop.png'),
-            },
-            {
-                'id': 'macos-peek',
-                'os': 'macos',
-                'crop': False,
-                'title': 'Peek cards',
-                'caption': 'Links from pinned tabs and Favorites open in a card over the current page — keep, split, or dismiss.',
-                'src': ('macos', 'macos-peek.png'),
-            },
-            {
-                'id': 'linux-peek',
-                'os': 'linux',
-                'crop': False,
-                'title': 'Peek cards on Linux',
-                'caption': 'Preview external links from pinned tabs in a floating card with expand and split controls.',
-                'src': ('linux', 'linux-peek.png'),
-            },
-            {
-                'id': 'macos-split-view',
-                'os': 'macos',
-                'crop': False,
-                'title': 'Split View',
-                'caption': 'Place two tabs side by side or stacked in one pane, with keyboard shortcuts to swap or close.',
-                'src': ('macos', 'macos-split-view.png'),
-            },
-            {
-                'id': 'linux-split-view',
-                'os': 'linux',
-                'crop': False,
-                'title': 'Split View on Linux',
-                'caption': 'Two tabs side by side in one Space with per-pane URL bars and keyboard focus switching.',
-                'src': ('linux', 'linux-split-view.png'),
-            },
-            {
-                'id': 'macos-little-arc',
-                'os': 'macos',
-                'crop': False,
-                'title': 'Little Arc',
-                'caption': 'Links from Slack, mail, or terminals open in a lightweight window you can promote to any Space.',
-                'src': ('macos', 'macos-little-arc.png'),
-            },
-            {
-                'id': 'linux-little-arc',
-                'os': 'linux',
-                'crop': False,
-                'title': 'Little Arc on Linux',
-                'caption': 'Floating Little Arc window with its own Wayland app_id and one-key promotion into any Space.',
-                'src': ('linux', 'linux-little-arc.png'),
-            },
-            {
-                'id': 'macos-folder-open-links',
-                'os': 'macos',
-                'crop': False,
-                'title': 'Folders keep open links in view',
-                'caption': 'A collapsed folder still lists every pinned link that is open, and hides the ones that are not.',
-                'src': ('macos', 'macos-folder-open-links.png'),
-            },
-            {
-                'id': 'macos-multi-select',
-                'os': 'macos',
-                'crop': False,
-                'title': 'Select several tabs',
-                'caption': 'Shift-click or Cmd-click tabs, then drag them into a folder together and they keep their order.',
-                'src': ('macos', 'macos-multi-select.png'),
-            },
+            ('command-bar', 'Command Bar', [
+                    {'id': 'macos-command-bar', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-command-bar.png'),
+                     'caption': 'Press ⌘L or ⌘T to jump to open tabs, search, switch Spaces or run browser actions.'},
+                    {'id': 'linux-command-bar', 'os': 'linux', 'crop': True, 'src': ('linux', 'linux-command-bar-crop.png'),
+                     'caption': 'Ctrl+L or Ctrl+T opens the same centered Command Bar.'},
+            ]),
+            ('peek', 'Peek', [
+                    {'id': 'macos-peek', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-peek.png'),
+                     'caption': 'Links from pinned tabs and Favorites open in a card over the current page. Keep it, split it or dismiss it.'},
+                    {'id': 'linux-peek', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-peek.png'),
+                     'caption': 'The Peek card floats over the page with expand and split controls.'},
+            ]),
+            ('split-view', 'Split View', [
+                    {'id': 'macos-split-view', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-split-view.png'),
+                     'caption': 'Two tabs side by side or stacked in one pane, with shortcuts to swap or close them.'},
+                    {'id': 'linux-split-view', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-split-view.png'),
+                     'caption': 'Each pane has its own URL bar, and a shortcut moves focus between them.'},
+            ]),
+            ('little-arc', 'Little Arc', [
+                    {'id': 'macos-little-arc', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-little-arc.png'),
+                     'caption': 'Links from Slack, mail or a terminal open in a lightweight window you can move into any Space.'},
+                    {'id': 'linux-little-arc', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-little-arc.png'),
+                     'caption': 'The window has its own Wayland app_id, so tiling compositors can float it.'},
+            ]),
+            ('folders', 'Folders', [
+                    {'id': 'macos-folder-open-links', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-folder-open-links.png'),
+                     'caption': 'A collapsed folder still lists every pinned link that is open, and hides the ones that are not.'},
+            ]),
+            ('multi-select', 'Multi-select', [
+                    {'id': 'macos-multi-select', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-multi-select.png'),
+                     'caption': 'Shift-click or Cmd-click tabs, then drag them into a folder together and they keep their order.'},
+            ]),
         ],
     ),
     (
         'extras',
         'Boosts, RSS & Agents',
-        'Built-in page customization, native feed reading, Arc import, and opt-in agent control.',
+        'Page customization, feed reading, Arc import and opt-in agent control, all built in.',
         [
-            {
-                'id': 'macos-boosts',
-                'os': 'macos',
-                'crop': False,
-                'title': 'Boosts editor',
-                'caption': 'Restyle any site with custom colors, fonts, CSS, and an element zapper saved locally.',
-                'src': ('macos', 'macos-boosts.png'),
-            },
-            {
-                'id': 'linux-boosts',
-                'os': 'linux',
-                'crop': False,
-                'title': 'Boosts editor on Linux',
-                'caption': 'Customize site colors, typography, zapped elements, and CSS locally from the sidebar.',
-                'src': ('linux', 'linux-boosts.png'),
-            },
-            {
-                'id': 'macos-rss',
-                'os': 'macos',
-                'crop': False,
-                'title': 'Built-in RSS reader',
-                'caption': 'Subscribe to feeds directly in the sidebar and read clean articles without a third-party service.',
-                'src': ('macos', 'macos-rss.png'),
-            },
-            {
-                'id': 'linux-rss',
-                'os': 'linux',
-                'crop': False,
-                'title': 'Built-in RSS reader on Linux',
-                'caption': 'Native feed view with instant post filtering and one-click sidebar subscriptions.',
-                'src': ('linux', 'linux-rss.png'),
-            },
-            {
-                'id': 'macos-agent-space',
-                'os': 'macos',
-                'crop': False,
-                'title': 'Opt-in Agent Space',
-                'caption': 'AI is off by default; when enabled, agents work inside a dedicated Space via CLI or MCP.',
-                'src': ('macos', 'macos-agent-space.png'),
-            },
-            {
-                'id': 'macos-arc-import',
-                'os': 'macos',
-                'crop': True,
-                'title': 'Import from Arc preview',
-                'caption': 'Preview Profiles, Spaces, folders, and pinned tabs before importing — zero duplicates on re-import.',
-                'src': ('macos', 'macos-arc-import-crop.png'),
-            },
+            ('boosts', 'Boosts', [
+                    {'id': 'macos-boosts', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-boosts.png'),
+                     'caption': 'Restyle any site with custom colors, fonts and CSS, and zap elements you do not want. Saved locally.'},
+                    {'id': 'linux-boosts', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-boosts.png'),
+                     'caption': 'The same editor opens from the sidebar.'},
+            ]),
+            ('rss', 'RSS reader', [
+                    {'id': 'macos-rss', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-rss.png'),
+                     'caption': 'Subscribe to feeds in the sidebar and read clean articles without a third-party service.'},
+                    {'id': 'linux-rss', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-rss.png'),
+                     'caption': 'The feed view filters posts as you type and subscribes in one click.'},
+            ]),
+            ('agent-space', 'Agent Space', [
+                    {'id': 'macos-agent-space', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-agent-space.png'),
+                     'caption': 'AI is off by default. When you turn it on, agents work inside a dedicated Space through the CLI or MCP.'},
+            ]),
+            ('arc-import', 'Import from Arc', [
+                    {'id': 'macos-arc-import', 'os': 'macos', 'crop': True, 'src': ('macos', 'macos-arc-import-crop.png'),
+                     'caption': 'Preview Profiles, Spaces, folders and pinned tabs before importing. Importing again adds no duplicates.'},
+            ]),
         ],
     ),
     (
         'settings',
         'Settings & Shortcuts',
-        'Remap 84 commands, pick whether websites or myArc win shortcut conflicts, route links with Air Traffic Control, and add Site Search shortcuts.',
+        'Remap 84 commands, decide whether websites or myArc win a shortcut conflict, route links with Air Traffic Control and add Site Search shortcuts.',
         [
-            {
-                'id': 'linux-shortcuts',
-                'os': 'linux',
-                'crop': False,
-                'title': 'Custom Shortcuts & website priority on Linux',
-                'caption': 'Rebind 84 commands and choose Prefer Websites or Prefer myArc per shortcut, with quick double-press override.',
-                'src': ('linux', 'linux-shortcuts.png'),
-            },
-            {
-                'id': 'macos-shortcuts',
-                'os': 'macos',
-                'crop': False,
-                'title': 'Custom Shortcuts & website priority on macOS',
-                'caption': 'Rebind 84 commands and choose Prefer Websites or Prefer myArc per shortcut, with quick double-press override.',
-                'src': ('macos', 'macos-shortcuts.png'),
-            },
-            {
-                'id': 'macos-air-traffic-control',
-                'os': 'macos',
-                'crop': False,
-                'title': 'Air Traffic Control',
-                'caption': 'Route matching URLs to specific Spaces or Profiles, or send links straight to Little Arc.',
-                'src': ('blog', 'arc-parity/air-traffic-control'),
-            },
-            {
-                'id': 'macos-site-search',
-                'os': 'macos',
-                'crop': False,
-                'title': 'Site Search shortcuts',
-                'caption': 'Configure custom site shortcuts with %s queries and per-site command bar glow colors.',
-                'src': ('blog', 'arc-parity/search'),
-            },
+            ('shortcuts', 'Shortcuts', [
+                    {'id': 'macos-shortcuts', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-shortcuts.png'),
+                     'caption': 'Rebind 84 commands and choose Prefer Websites or Prefer myArc per shortcut. A quick double press overrides the choice.'},
+                    {'id': 'linux-shortcuts', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-shortcuts.png'),
+                     'caption': 'The same 84 commands and per-shortcut priority.'},
+            ]),
+            ('air-traffic-control', 'Air Traffic Control', [
+                    {'id': 'macos-air-traffic-control', 'os': 'macos', 'crop': False, 'src': ('blog', 'arc-parity/air-traffic-control'),
+                     'caption': 'Route matching URLs to a Space or Profile, or send links straight to Little Arc.'},
+            ]),
+            ('site-search', 'Site Search', [
+                    {'id': 'macos-site-search', 'os': 'macos', 'crop': False, 'src': ('blog', 'arc-parity/search'),
+                     'caption': 'Set up site shortcuts with %s queries and a Command Bar glow color per site.'},
+            ]),
         ],
     ),
 ]
@@ -427,10 +263,24 @@ CSS = '''
 
     /* Feature groups */
     .sc-group { margin-top: 3.5rem }
-    .sc-group[hidden] { display: none }
-    .sc-group-head h2 { font-size: 2rem; letter-spacing: -.03em; line-height: 1.15 }
-    .sc-group-head p { margin-top: .375rem; color: var(--quiet); font-size: 1.0625rem }
-    .sc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; margin-top: 1.5rem }
+    .sc-group[hidden], .sc-feature[hidden] { display: none }
+    .sc-head { display: flex; align-items: center; gap: .5rem; list-style: none; cursor: pointer; border-radius: .5rem }
+    .sc-head::-webkit-details-marker { display: none }
+    .sc-head:focus-visible { outline: 2px solid var(--link-solid); outline-offset: .25rem }
+    .sc-head h2 { font-size: 2rem; letter-spacing: -.03em; line-height: 1.15 }
+    .sc-head h3 { font-size: 1.375rem; font-weight: 600; letter-spacing: -.02em; line-height: 1.25 }
+    .sc-chevron { flex: none; width: 1.125rem; height: 1.125rem; color: var(--quiet); transition: transform .2s var(--ease) }
+    details[open] > .sc-head .sc-chevron { transform: rotate(90deg) }
+    .sc-anchor { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 2rem; height: 2rem; border-radius: .5rem; color: var(--quiet); opacity: 0; transition: opacity .15s ease, color .15s ease, background-color .15s ease }
+    .sc-anchor svg { width: 1.0625rem; height: 1.0625rem }
+    .sc-head:hover .sc-anchor, .sc-head:focus-within .sc-anchor, .sc-anchor[data-copied] { opacity: 1 }
+    .sc-anchor:hover, .sc-anchor:focus-visible { color: var(--link-solid); background: rgb(var(--link-rgb) / .1) }
+    .sc-anchor[data-copied]::after { content: 'Copied'; position: absolute; left: calc(100% + .375rem); padding: .15rem .5rem; border-radius: 999px; background: var(--blue); color: #fff; font-size: .75rem; font-weight: 600; white-space: nowrap }
+    @media (hover: none) { .sc-anchor { opacity: .6 } }
+    .sc-sub { margin-top: .375rem; color: var(--quiet); font-size: 1.0625rem }
+    .sc-feature { margin-top: 2rem }
+    .sc-group, .sc-feature { scroll-margin-top: 1.5rem }
+    .sc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; margin-top: 1rem }
 
     /* Screenshot cards */
     .sc-card { display: flex; flex-direction: column; margin: 0; border-radius: 1.25rem; border: 1px solid var(--sc-border); overflow: hidden; background: color-mix(in srgb, var(--page) 82%, transparent); transition: transform .2s var(--ease), border-color .2s ease }
@@ -443,13 +293,11 @@ CSS = '''
     .sc-card[data-crop="true"] .sc-frame { padding: 1.125rem; background: radial-gradient(circle at 50% 40%, color-mix(in srgb, rgb(var(--link-rgb)) 9%, transparent), color-mix(in srgb, currentColor 5%, transparent)) }
     .sc-frame img { width: auto; height: auto; max-width: 100%; max-height: 100%; border-radius: .625rem; box-shadow: 0 .625rem 1.75rem -.75rem rgb(0 0 0 / .35) }
     .sc-meta { padding: 1.125rem 1.25rem 1.25rem }
-    .sc-meta-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem }
-    .sc-meta h3 { font-size: 1.125rem; font-weight: 600; letter-spacing: -.015em; line-height: 1.3 }
     .sc-badges { display: inline-flex; align-items: center; gap: .375rem }
     .sc-badge { display: inline-block; padding: .15rem .55rem; border-radius: 999px; font-size: .75rem; font-weight: 600; letter-spacing: .01em; border: 1px solid var(--sc-border); color: var(--quiet) }
     .sc-badge-os { color: var(--text); background: color-mix(in srgb, currentColor 6%, transparent) }
     .sc-badge-detail { color: var(--link-solid); border-color: rgb(var(--link-rgb) / .35); background: rgb(var(--link-rgb) / .08) }
-    .sc-meta p { margin-top: .375rem; color: var(--quiet); font-size: .9375rem; line-height: 1.48 }
+    .sc-meta p { margin-top: .625rem; color: var(--quiet); font-size: .9375rem; line-height: 1.48 }
 
     /* Lightbox */
     dialog.sc-lightbox { max-width: min(94vw, 88rem); max-height: 92vh; margin: auto; padding: 0; border: 1px solid rgb(255 255 255 / .14); border-radius: 1.25rem; background: #10131a; color: #f6f7fb; box-shadow: 0 2rem 5rem rgb(0 0 0 / .65); overflow: hidden }
@@ -473,21 +321,43 @@ CSS = '''
       .screenshots-page h1 { font-size: 2.75rem }
     }
     @media (prefers-reduced-motion: reduce) {
-      .sc-card, .sc-filter { transition: none }
+      .sc-card, .sc-filter, .sc-chevron, .sc-anchor { transition: none }
     }
 '''
+
+# Lucide chevron-right and link, drawn in the text color.
+CHEVRON = '<svg class="sc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>'
+LINK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>'
 
 SCRIPT = """<script>
   (() => {
     const filters = [...document.querySelectorAll('.sc-filter')]
     const cards = [...document.querySelectorAll('.sc-card')]
-    const groups = [...document.querySelectorAll('.sc-group')]
+    const groups = [...document.querySelectorAll('.sc-feature, .sc-group')]
     const applyFilter = (os) => {
       filters.forEach((btn) => btn.setAttribute('aria-pressed', String(btn.dataset.filter === os)))
       cards.forEach((card) => { card.hidden = os !== 'all' && card.dataset.os !== os })
       groups.forEach((group) => { group.hidden = !group.querySelector('.sc-card:not([hidden])') })
     }
     filters.forEach((btn) => btn.addEventListener('click', () => applyFilter(btn.dataset.filter)))
+    const openTarget = () => {
+      let node = location.hash.length > 1 ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null
+      const target = node
+      for (; node; node = node.parentElement) if (node.tagName === 'DETAILS') node.open = true
+      if (target) target.scrollIntoView()
+    }
+    addEventListener('hashchange', openTarget)
+    openTarget()
+    document.querySelectorAll('.sc-anchor').forEach((anchor) => anchor.addEventListener('click', (event) => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      event.preventDefault()
+      history.replaceState(null, '', anchor.getAttribute('href'))
+      if (!navigator.clipboard) return
+      navigator.clipboard.writeText(anchor.href).then(() => {
+        anchor.dataset.copied = 'true'
+        setTimeout(() => { delete anchor.dataset.copied }, 1500)
+      }, () => {})
+    }))
     const param = new URLSearchParams(location.search).get('os')
     if (param === 'macos' || param === 'linux') applyFilter(param)
 
@@ -554,50 +424,69 @@ def build_screenshots(root, template, embed):
     media_dir.mkdir(parents=True)
     cache_dir.mkdir(parents=True, exist_ok=True)
 
-    all_shots = [shot for _, _, _, shots in GROUPS for shot in shots]
+    all_shots = [shot for _, _, _, features in GROUPS for _, _, shots in features for shot in shots]
     with ThreadPoolExecutor() as pool:
         media_map = dict(zip(
             (shot['id'] for shot in all_shots),
             pool.map(lambda s: _emit_media(root, media_dir, cache_dir, s), all_shots),
         ))
 
+    slugs = [slug for slug, _, _, features in GROUPS for slug in (slug, *(feature[0] for feature in features))]
+    if len(slugs) != len(set(slugs)):
+        raise ValueError('screenshots: group and feature slugs must be unique')
+
+    def head(level, slug, title):
+        """A summary row: chevron, heading and a link that copies the section's address."""
+        return (
+            f'<summary class="sc-head">{CHEVRON}<h{level} id="sc-{slug}">{escape(title)}</h{level}>'
+            f'<a class="sc-anchor" href="#{slug}" aria-label="Copy link to {escape(title, quote=True)}">{LINK_ICON}</a>'
+            '</summary>'
+        )
+
     counts = {'all': 0, 'macos': 0, 'linux': 0}
     sections_html = []
     md_lines = [f'HTML: {URL}', '', f'# {TITLE}', '', LEDE, '']
 
-    for slug, group_title, subtitle, shots in GROUPS:
-        cards_html = []
+    for slug, group_title, subtitle, features in GROUPS:
+        features_html = []
         md_lines += [f'## {group_title}', '', subtitle, '']
-        for shot in shots:
-            href, w, h = media_map[shot['id']]
-            counts['all'] += 1
-            counts[shot['os']] += 1
-            os_label = 'macOS' if shot['os'] == 'macos' else 'Linux'
-            detail_badge = '<span class="sc-badge sc-badge-detail">Detail</span>' if shot['crop'] else ''
-            alt = f'{shot["title"]} ({os_label}): {shot["caption"]}'
-            cards_html.append(
-                f'<figure class="sc-card" data-os="{shot["os"]}" data-crop="{str(shot["crop"]).lower()}" '
-                f'data-title="{escape(shot["title"], quote=True)}" data-caption="{escape(shot["caption"], quote=True)}">'
-                f'<a class="sc-frame" href="{escape(href, quote=True)}">'
-                f'<img src="{escape(href, quote=True)}" alt="{escape(alt, quote=True)}" width="{w}" height="{h}" loading="lazy" decoding="async">'
-                '</a>'
-                '<figcaption class="sc-meta">'
-                '<div class="sc-meta-top">'
-                f'<h3>{escape(shot["title"])}</h3>'
-                f'<span class="sc-badges">{detail_badge}<span class="sc-badge sc-badge-os">{os_label}</span></span>'
-                '</div>'
-                f'<p>{escape(shot["caption"])}</p>'
-                '</figcaption>'
-                '</figure>'
+        for feature_slug, feature_title, shots in features:
+            cards_html = []
+            md_lines += [f'### {feature_title}', '']
+            for shot in shots:
+                href, w, h = media_map[shot['id']]
+                counts['all'] += 1
+                counts[shot['os']] += 1
+                os_label = 'macOS' if shot['os'] == 'macos' else 'Linux'
+                detail_badge = '<span class="sc-badge sc-badge-detail">Detail</span>' if shot['crop'] else ''
+                alt = f'{feature_title} ({os_label}): {shot["caption"]}'
+                cards_html.append(
+                    f'<figure class="sc-card" data-os="{shot["os"]}" data-crop="{str(shot["crop"]).lower()}" '
+                    f'data-title="{escape(feature_title, quote=True)}" data-caption="{escape(shot["caption"], quote=True)}">'
+                    f'<a class="sc-frame" href="{escape(href, quote=True)}">'
+                    f'<img src="{escape(href, quote=True)}" alt="{escape(alt, quote=True)}" width="{w}" height="{h}" loading="lazy" decoding="async">'
+                    '</a>'
+                    '<figcaption class="sc-meta">'
+                    f'<span class="sc-badges"><span class="sc-badge sc-badge-os">{os_label}</span>{detail_badge}</span>'
+                    f'<p>{escape(shot["caption"])}</p>'
+                    '</figcaption>'
+                    '</figure>'
+                )
+                kind_note = ' (detail crop)' if shot['crop'] else ''
+                md_lines.append(f'- {os_label}{kind_note}: {shot["caption"]}')
+            md_lines.append('')
+            features_html.append(
+                f'<details class="sc-feature" id="{feature_slug}" open>'
+                + head(3, feature_slug, feature_title)
+                + f'<div class="sc-grid">{"".join(cards_html)}</div>'
+                '</details>'
             )
-            kind_note = ' (detail crop)' if shot['crop'] else ''
-            md_lines.append(f'- **{shot["title"]}** [{os_label}{kind_note}]: {shot["caption"]}')
-        md_lines.append('')
         sections_html.append(
-            f'<section class="sc-group" id="{slug}" aria-labelledby="sc-{slug}">'
-            f'<div class="sc-group-head"><h2 id="sc-{slug}">{escape(group_title)}</h2><p>{escape(subtitle)}</p></div>'
-            f'<div class="sc-grid">{"".join(cards_html)}</div>'
-            '</section>'
+            f'<details class="sc-group" id="{slug}" open>'
+            + head(2, slug, group_title)
+            + f'<p class="sc-sub">{escape(subtitle)}</p>'
+            + ''.join(features_html)
+            + '</details>'
         )
 
     body = (
@@ -611,7 +500,7 @@ def build_screenshots(root, template, embed):
         f'<button type="button" class="sc-filter" data-filter="macos" aria-pressed="false">macOS <span class="sc-count">{counts["macos"]}</span></button>'
         f'<button type="button" class="sc-filter" data-filter="linux" aria-pressed="false">Linux <span class="sc-count">{counts["linux"]}</span></button>'
         '</div>'
-        '<span class="sc-hint">Click any screenshot to inspect full size</span>'
+        '<span class="sc-hint">Click a screenshot to see it full size</span>'
         '</div>'
         + ''.join(sections_html)
         + '<dialog class="sc-lightbox" id="sc-lightbox" aria-label="Full-size screenshot">'
