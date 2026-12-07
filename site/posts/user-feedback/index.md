@@ -7,7 +7,7 @@ draft: true
 
 myArc has some early adopters (Thanks y'all 🙏) and one of them, [Catalin](https://www.linkedin.com/in/catalinciubotaru/), asked me on WhatsApp for something I would never have thought of. He runs [AeroSpace](https://github.com/nikitabobko/AeroSpace), a tiling window manager for macOS, and wanted Little Arc to float instead of getting tiled into his layout. Little Arc is the small standalone window for opening a single page.
 
-I don't use a tiling window manager. My first thought was that this had to be a very small group of people. I looked into it anyway.
+I don't use a tiling window manager on my Macs. My first thought was that this had to be a very small group of people, scope creep, that kinda thing... but I looked into it anyway.
 
 ## How AeroSpace decides
 
@@ -19,13 +19,32 @@ Little Arc no longer has a fullscreen button, same as in Arc. AeroSpace now floa
 
 ## Linux has the same question
 
-Once I knew how AeroSpace made its call, I wondered what a tiling window manager does on Linux. Tiling Wayland compositors like Hyprland and Sway are far more common there than tiling is on macOS, so the group affected was bigger than the one request suggested.
+Once I knew how AeroSpace made its call, I wondered what a tiling window manager does on Linux. Tiling Wayland compositors like Hyprland, Sway and niri are far more common there than tiling is on macOS, so the group affected was bigger than the one request suggested.
 
-The fix is different on Linux. Little Arc windows now have their own `app_id`, `myarc-little-arc`, so a single compositor rule can float them. In Sway:
+The fix is different on Linux. Little Arc windows now have their own `app_id`, `myarc-little-arc`, so a single compositor rule can float them.
+
+Sway:
 
 ```text
 for_window [app_id="myarc-little-arc"] floating enable
 ```
+
+Hyprland, which calls the `app_id` a class:
+
+```text
+windowrule = float, class:^(myarc-little-arc)$
+```
+
+niri:
+
+```text
+window-rule {
+    match app-id="myarc-little-arc"
+    open-floating true
+}
+```
+
+<!-- TODO for Mauricio: Hyprland changed its windowrule syntax between releases. The line above matches the 0.52 docs. Check it against the version you test with. -->
 
 ## What I took from it
 
