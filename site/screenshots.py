@@ -271,6 +271,45 @@ GROUPS = [
             },
         ],
     ),
+    (
+        'settings',
+        'Settings & Shortcuts',
+        'Remap 84 commands, pick whether websites or myArc win shortcut conflicts, route links with Air Traffic Control, and add Site Search shortcuts.',
+        [
+            {
+                'id': 'linux-shortcuts',
+                'os': 'linux',
+                'crop': False,
+                'title': 'Custom Shortcuts & website priority on Linux',
+                'caption': 'Rebind 84 commands and choose Prefer Websites or Prefer myArc per shortcut, with quick double-press override.',
+                'src': ('linux', 'linux-shortcuts.png'),
+            },
+            {
+                'id': 'macos-shortcuts',
+                'os': 'macos',
+                'crop': False,
+                'title': 'Custom Shortcuts on macOS',
+                'caption': 'Search and remap 84 commands with live menu bar updates and conflict detection.',
+                'src': ('blog', 'arc-parity/shortcuts'),
+            },
+            {
+                'id': 'macos-air-traffic-control',
+                'os': 'macos',
+                'crop': False,
+                'title': 'Air Traffic Control',
+                'caption': 'Route matching URLs to specific Spaces or Profiles, or send links straight to Little Arc.',
+                'src': ('blog', 'arc-parity/air-traffic-control'),
+            },
+            {
+                'id': 'macos-site-search',
+                'os': 'macos',
+                'crop': False,
+                'title': 'Site Search shortcuts',
+                'caption': 'Configure custom site shortcuts with %s queries and per-site command bar glow colors.',
+                'src': ('blog', 'arc-parity/search'),
+            },
+        ],
+    ),
 ]
 
 
