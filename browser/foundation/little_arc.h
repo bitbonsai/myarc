@@ -105,9 +105,11 @@ class LittleArcHeader final : public views::View,
 
  public:
   static constexpr int kHeight = 40;
-  // The page card's inset from the window edges and its corner radius.
+  // The page card's and the header controls' inset from the window edges.
   static constexpr int kCardInset = 6;
-  static constexpr int kCardRadius = 10;
+  // Their corner radius, concentric with the window's corner where its radius
+  // is known.
+  static int CardRadius();
   // Room the traffic lights take at the header's left.
   static constexpr int kLightsWidth = 78;
 

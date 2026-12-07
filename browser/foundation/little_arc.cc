@@ -19,6 +19,7 @@
 #include "base/task/single_thread_task_runner.h"
 #include "base/time/time.h"
 #include "base/timer/timer.h"
+#include "build/build_config.h"
 #include "cc/paint/paint_flags.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/profiles/keep_alive/profile_keep_alive_types.h"
@@ -84,6 +85,10 @@
 #include "ui/views/widget/widget.h"
 #include "url/url_constants.h"
 
+#if BUILDFLAG(IS_MAC)
+#include "base/mac/mac_util.h"
+#endif
+
 namespace myarc {
 
 namespace {
@@ -96,7 +101,6 @@ constexpr int kWindowHeight = 600;
 constexpr int kCascade = 22;
 
 constexpr int kControlHeight = 28;
-constexpr int kControlRadius = 10;
 constexpr int kChipHeight = 20;
 constexpr int kGap = 8;
 
@@ -549,9 +553,11 @@ class LittleArcAddressPill final : public views::Button {
   }
 
   void PaintButtonContents(gfx::Canvas* canvas) override {
-    FillRoundRect(canvas, GetLocalBounds(), kControlRadius, palette_.pill);
+    FillRoundRect(canvas, GetLocalBounds(), LittleArcHeader::CardRadius(),
+                  palette_.pill);
     if (GetState() == STATE_HOVERED || GetState() == STATE_PRESSED) {
-      FillRoundRect(canvas, GetLocalBounds(), kControlRadius, palette_.hover);
+      FillRoundRect(canvas, GetLocalBounds(), LittleArcHeader::CardRadius(),
+                    palette_.hover);
     }
     if (!chip_bounds_.IsEmpty()) {
       FillRoundRect(canvas, chip_bounds_, 6, palette_.chip);
@@ -644,7 +650,7 @@ class LittleArcOpenInPrimaryButton final : public views::Button {
       const int pill_w =
           has_menu_segment_ ? width() + 1 + kOpenInMenuWidth : width();
       FillRoundRect(canvas, gfx::Rect(1, 1, pill_w - 2, height() - 2),
-                    kControlRadius - 1, palette_.hover);
+                    LittleArcHeader::CardRadius() - 1, palette_.hover);
       canvas->Restore();
     }
     FillRoundRect(canvas, key_bounds_, 5, palette_.hover);
@@ -699,7 +705,7 @@ class LittleArcOpenInMenuButton final : public views::Button {
       const int offset_x = parent() ? x() : 0;
       FillRoundRect(canvas,
                     gfx::Rect(1 - offset_x, 1, total_w - 2, height() - 2),
-                    kControlRadius - 1, palette_.hover);
+                    LittleArcHeader::CardRadius() - 1, palette_.hover);
       canvas->Restore();
     }
   }
@@ -760,8 +766,8 @@ class LittleArcOpenInButton final : public views::View {
   }
 
   void OnPaint(gfx::Canvas* canvas) override {
-    FillRoundRect(canvas, GetLocalBounds(), kControlRadius, palette_.button,
-                  palette_.stroke);
+    FillRoundRect(canvas, GetLocalBounds(), LittleArcHeader::CardRadius(),
+                  palette_.button, palette_.stroke);
     if (picker_available_) {
       const int divider_x = primary_->bounds().right();
       cc::PaintFlags flags;
@@ -1444,6 +1450,19 @@ bool LittleArcHeader::IsDraggableAt(const gfx::Point& point) const {
     }
   }
   return true;
+}
+
+// static
+int LittleArcHeader::CardRadius() {
+#if BUILDFLAG(IS_MAC)
+  // macOS 26 windows have a 20 pt corner (kMyarcWindowCornerRadius in
+  // browser_native_widget_mac.mm). What sits kCardInset inside it is concentric
+  // at that radius less the inset.
+  if (base::mac::MacOSMajorVersion() >= 26) {
+    return 20 - kCardInset;
+  }
+#endif
+  return 10;
 }
 
 void LittleArcHeader::Layout(PassKey) {

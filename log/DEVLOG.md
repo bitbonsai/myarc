@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-07: Concentric corners in the Little Arc header
+
+- The Open in button, the address pill and the page card sit 6 px inside a window whose corner is 20 pt on macOS 26, but used a 10 px radius, so the arcs did not share a center. `LittleArcHeader::CardRadius()` replaces `kControlRadius` and `kCardRadius` and returns 14 (20 less the 6 px inset) on macOS 26 and 10 elsewhere.
+- The 20 pt figure is `kMyarcWindowCornerRadius` in `browser_native_widget_mac.mm`, and the alpha edge of `site/screenshots-src/macos/macos-little-arc.png` fits a 20 pt circle. macOS 15 and Linux keep 10: Linux frames report a smaller top radius and square bottom corners, and no macOS 15 window was measured.
+- Checked with a syntax-only compile of `little_arc.cc` using the release build's flags. Not built or seen in a window. `browser_view.cc.patch` was edited by hand for the one call site, so the Chromium checkout needs the same edit and a fresh `export_patches.py` run after merge.
+
 ## 2026-12-07: Little Arc floats in tiling window managers, v2026.12.07.1
 
 - A user asked for Little Arc to float in AeroSpace. AeroSpace floats a window whose fullscreen button is missing or disabled, so `OpenLittleArc` now sets `can_fullscreen = false` on macOS. Entering fullscreen from the page still works, because the window bridge turns the behavior on for the transition.
