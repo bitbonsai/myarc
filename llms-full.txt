@@ -1594,6 +1594,10 @@ I liked it. It sat well next to the purple of the default sidebar... which turne
 
 A myArc user who is color blind wrote to say that the violet of a local page and the blue ring around the active pane in Split View looked the same to them. Those are two signals that mean different things, drawn in two colors that roughly 1 in 12 men can have trouble telling apart.
 
+[![Two close views of the top of a myArc window side by side. On the left, a local page with a violet outline around the page and a violet port chip in the address field. On the right, the active pane of a Split View with a blue outline of the same thickness](https://myarc.dev/blog/from-purple-to-amber/violet-and-blue.a80a2ebfd628.webp)](https://myarc.dev/blog/from-purple-to-amber/violet-and-blue.a80a2ebfd628.webp)
+
+Left, the old violet mark on a local page. Right, the blue ring around the active pane in Split View.
+
 I had looked at that outline every day for weeks and never saw it. I see both colors fine, so I had no way to notice.
 
 ## Amber
