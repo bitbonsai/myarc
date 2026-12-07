@@ -144,6 +144,8 @@ GROUPS = [
             ('local-development', 'Local development', [
                     {'id': 'macos-local-dev', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-local-dev.png'),
                      'caption': 'Pages on localhost get an amber address field, a hairline around the page and a chip with the port on every local tab.'},
+                    {'id': 'linux-local-dev', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-local-dev.png'),
+                     'caption': 'The same amber marker and port chips, with three local servers open at once.'},
             ]),
             ('agent-space', 'Agent Space', [
                     {'id': 'macos-agent-space', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-agent-space.png'),

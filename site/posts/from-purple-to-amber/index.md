@@ -21,9 +21,14 @@ Local pages are amber now, `#FF9F0A`. Amber sits on the other side of the color 
 
 ![A myArc window on macOS with three local tabs in the sidebar, each with a gray chip for its port, 4321, 5173 and 8787. The selected tab shows the myArc homepage, the address field is tinted amber with an amber 4321 chip, and a thin amber line runs around the page][local]
 
-*Three local tabs, each with its port. The page you are on gets the amber address field and a hairline around the page.*
+*On macOS, three local tabs, each with its port. The page you are on gets the amber address field and a hairline around the page.*
+
+![A myArc window on Linux with the same three local tabs on ports 4321, 5173 and 8787, an amber address field with an amber 4321 chip, and a thin amber line around the myArc homepage][local-linux]
+
+*The same on Linux.*
 
 [local]: local-tabs.png
+[local-linux]: local-tabs-linux.png
 
 ## A smaller thing while I was there
 
