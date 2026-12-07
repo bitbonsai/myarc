@@ -39,6 +39,9 @@ Keyboard-first Command Bar, Peek cards, Split View, and Little Arc.
 - **Split View** [macOS]: Place two tabs side by side or stacked in one pane, with keyboard shortcuts to swap or close.
 - **Split View on Linux** [Linux]: Two tabs side by side in one Space with per-pane URL bars and keyboard focus switching.
 - **Little Arc** [macOS]: Links from Slack, mail, or terminals open in a lightweight window you can promote to any Space.
+- **Little Arc on Linux** [Linux]: Floating Little Arc window with its own Wayland app_id and one-key promotion into any Space.
+- **Folders keep open links in view** [macOS]: A collapsed folder still lists every pinned link that is open, and hides the ones that are not.
+- **Select several tabs** [macOS]: Shift-click or Cmd-click tabs, then drag them into a folder together and they keep their order.
 
 ## Boosts, RSS & Agents
 
