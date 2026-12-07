@@ -19,7 +19,7 @@ Little Arc no longer has a fullscreen button, same as in Arc. AeroSpace now floa
 
 ## Linux has the same question
 
-Once I knew how AeroSpace made its call, I wondered what a tiling window manager does on Linux. Tiling Wayland compositors like Hyprland, Sway and niri are far more common there than tiling is on macOS, so the group affected was bigger than the one request suggested.
+Once I knew how AeroSpace made its call, I wondered what a tiling window manager does on Linux. Tiling Wayland compositors like [Hyprland](https://hypr.land), [Sway](https://swaywm.org) and [niri](https://github.com/niri-wm/niri) are far more common there than tiling is on macOS, so the group affected was bigger than the one request suggested.
 
 The fix is different on Linux. Little Arc windows now have their own `app_id`, `myarc-little-arc`, so a single compositor rule can float them.
 
@@ -35,7 +35,7 @@ Hyprland, which calls the `app_id` a class. This is the Lua config of recent rel
 hl.window_rule({ match = { class = "^myarc-little-arc$" }, float = true })
 ```
 
-niri:
+Niri:
 
 ```text
 window-rule {
