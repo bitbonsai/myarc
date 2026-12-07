@@ -3,6 +3,7 @@
 
 #include <string>
 
+#include "base/callback_list.h"
 #include "base/memory/raw_ptr.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "ui/base/metadata/metadata_header_macros.h"
@@ -17,9 +18,9 @@ class View;
 
 namespace myarc {
 
-// Vivid violet for local development pages, distinct from the #0B86FE active
-// split ring and control accent.
-inline constexpr SkColor kLocalAccent = SkColorSetRGB(0x6A, 0x3B, 0xE3);
+// Amber for local development pages, far from the #0B86FE active split ring,
+// the control accent and the default Dusk sidebar.
+inline constexpr SkColor kLocalAccent = SkColorSetRGB(0xFF, 0x9F, 0x0A);
 
 // A local development page: http or https on localhost, *.localhost,
 // *.local, 127.0.0.0/8, [::1] or 0.0.0.0. The Rust core decides the host.
@@ -33,13 +34,16 @@ SkColor LocalPagePillBackground(bool dark, bool hovered);
 // trailing chip), and keeps any non-root path, query or ref.
 std::u16string FormatLocalPageDisplayURL(const GURL& url);
 
-// While `url` is local, `card` shows a 2 px system-blue border just inside its
-// edge that follows its rounded corners. `card` paints to a layer; the border
-// sits above its children, so it draws over the page.
+// While `url` is local, `card` shows a 1 px half-opacity amber ring just
+// inside its edge that follows its rounded corners. `card` paints to a layer;
+// the ring sits above its children, so it draws over the page. The ring hides
+// while kLocalPageRingPref is false.
 void UpdateLocalPageBorder(views::View& card, const GURL& url);
 
 // Compact port tag for a local page, used at the trailing edge of the location
-// pill and on vertical sidebar tab rows.
+// pill and on vertical sidebar tab rows. In the location pill a click turns the
+// ring around local pages off or on: a filled chip means the ring shows, an
+// outlined chip means it is hidden.
 class LocalPageChip : public views::BoxLayoutView {
   METADATA_HEADER(LocalPageChip, views::BoxLayoutView)
 
@@ -67,13 +71,19 @@ class LocalPageChip : public views::BoxLayoutView {
 
   // views::View:
   void OnThemeChanged() override;
+  bool OnMousePressed(const ui::MouseEvent& event) override;
+  void OnMouseReleased(const ui::MouseEvent& event) override;
+  ui::Cursor GetCursor(const ui::MouseEvent& event) override;
+  bool HandleAccessibleAction(const ui::AXActionData& action_data) override;
 
  private:
   void ApplyStyleColors();
+  void UpdateAccessibleName();
 
   const Style style_;
   bool has_port_ = false;
   raw_ptr<views::Label> port_ = nullptr;
+  base::CallbackListSubscription ring_subscription_;
 };
 
 }  // namespace myarc
