@@ -5,7 +5,7 @@ date: 2026-12-06
 draft: false
 ---
 
-[Arc shuts down on December 22](https://arc.net/). I opened both browsers side by side while I still could and went through all six Settings tabs. Here's what made it into myArc v2026.12.05 and what's still missing.
+[Arc shuts down on December 22](https://arc.net/). I opened both browsers side by side while I still could and went through all six Settings tabs. Here's what made it into myArc v2026.12.05.2 and what's still missing.
 
 ## General
 
@@ -69,7 +69,7 @@ You can turn off Boosts across all sites without deleting them.
 
 Export Data still saves bookmarks as HTML for other browsers. It can also write `myArc Backup.json`, a single file with the Spaces, Boosts and feeds from every Profile. The backup leaves out passwords and cookies.
 
-Import from Another Browser is planned for the next build. It brings over bookmarks, history and passwords from Chrome, Safari or Firefox.
+Import from Another Browser brings over bookmarks, history and passwords from Chrome, Safari or Firefox.
 
 ![The Advanced tab with Import from Arc, Import from Another Browser and Export Data rows, an Enable Boosts on websites you visit switch that is on, and an Allow agents to control myArc switch that is off][advanced]
 
