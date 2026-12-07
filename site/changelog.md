@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.07.10 (2026-12-07)
+
+In the feed view, Show more now appears only under posts that are cut off. Short items, like Hacker News entries with a single Comments link, no longer show a button that does nothing.
+
 ## v2026.12.07.9 (2026-12-07)
 
 The port chip on a local page can now be clicked. Hovering the address field used to swap the chip for the action icons, so the pointer never reached it. The chip stays put now, with the icons to its left, and a click hides or shows the line around the page.
