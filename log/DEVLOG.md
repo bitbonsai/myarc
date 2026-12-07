@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-07: Little Arc's fullscreen button, corrected
+
+- `v2026.12.07.1` set `can_fullscreen = false` for Little Arc, but a test-hooks build showed the window's fullscreen button still enabled. On macOS `NativeWidgetNSWindowBridge::SetSizeConstraints` enables that button from `is_resizable && is_maximizable`, so `CanFullscreen` never reaches it.
+- `OpenLittleArc` now also sets `can_maximize = false` on macOS. In a hooks build the Little Arc window reports `AXFullScreenButton` disabled while the main window keeps it enabled, which is the condition AeroSpace floats on.
+- Not checked: AeroSpace itself, and video fullscreen inside a Little Arc. The zoom button is disabled as a side effect.
+
 ## 2026-12-07: Little Arc floats in tiling window managers, v2026.12.07.1
 
 - A user asked for Little Arc to float in AeroSpace. AeroSpace floats a window whose fullscreen button is missing or disabled, so `OpenLittleArc` now sets `can_fullscreen = false` on macOS. Entering fullscreen from the page still works, because the window bridge turns the behavior on for the transition.

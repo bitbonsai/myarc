@@ -971,9 +971,11 @@ BrowserWindowInterface* OpenLittleArc(Profile& profile, const GURL& url) {
   // relaunch leaves them closed.
   params.omit_from_session_restore = true;
 #if BUILDFLAG(IS_MAC)
-  // No fullscreen button, as in Arc. Tiling window managers such as AeroSpace
-  // float a window without one, which suits a small window that comes and goes.
+  // No working fullscreen button, as in Arc. Tiling window managers such as
+  // AeroSpace float a window without one, which suits a small window that comes
+  // and goes. On macOS the button follows can_maximize, not can_fullscreen.
   params.can_fullscreen = false;
+  params.can_maximize = false;
 #endif
   params.initial_bounds = InitialBounds(owner);
   BrowserWindowInterface* browser = CreateBrowserWindow(std::move(params));
