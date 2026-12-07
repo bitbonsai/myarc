@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-07: Feed actions lead a feed row's menu
+
+- A feed row's context menu listed Mark as Read and Unsubscribe last, under Close Live Page. `SidebarView` in `browser/foundation/sidebar_view.cc` now adds them first, above Copy Link, with a separator under them. The last group keeps Close Live Page for a live feed row and is left out, separator included, when the row isn't live.
+- Verified: incremental `out/MyarcRelease` build.
+- Limit: the menu was not opened in the new build. Opening a row's menu from a background capture needs a test-hooks build.
+
 ## 2026-12-07: Amber local page marker with a ring toggle
 
 - Local development pages were marked in violet `#6A3BE3`, close to the blue `#0B86FE` split ring and to the Dusk sidebar. `kLocalAccent` is now amber `#FF9F0A`. The ring around the page card went from 2 px solid to 1 px at half opacity, and the location pill's port chip uses dark text, since white on amber is under 2:1.
