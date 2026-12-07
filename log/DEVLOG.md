@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-07: macOS parity for per-shortcut website priority
+
+- Applied the five priority patches to the macOS checkout. The Linux export of `browser_native_widget_mac.mm.patch` had dropped the macOS 15 glass fallback from `f536534`, so only its shortcut hunks went in and the patch was exported again from macOS.
+- Fixed `Cmd+S` on Prefer Websites: myArc registers it as a high-priority window accelerator, which ran before the page saw the key. `chrome_command_dispatcher_delegate.mm` now skips that pass for a catalog shortcut unless `WillExecuteCommand` reports it reserved.
+- Verified on `out/MyarcRelease`: zero-warning build, `shortcut_priority_check` PASS, `export_patches.py --check` (195 patches), and synthetic key presses against a foreground window for `Cmd+S` (single, double press, page without `preventDefault()`, Prefer myArc), the locked `Quit myArc` control and `Cmd+W` on Prefer Websites. Open: synthetic events carry no key repeat, so a real held key is untested, and Close Tab does nothing on a tab opened from the command line in the capture profile, so the double-press `Cmd+W` close was seen only as the second press not reaching the page.
+
 ## 2026-12-07: Add per-shortcut Prefer Websites vs Prefer myArc priority
 
 - Added `myarc.shortcuts.priorities` and `ShortcutPriorityTracker` (`browser/foundation/shortcut_prefs.{h,cc}`, `shortcut_priority_tracker.{h,cc}`) with `Quit myArc` (`IDC_EXIT`) locked to Prefer myArc, and added the Prefer Websites / Prefer myArc segmented control to `Settings > Shortcuts`.

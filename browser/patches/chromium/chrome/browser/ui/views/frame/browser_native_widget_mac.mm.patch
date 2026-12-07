@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_native_widget_mac.mm b/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
-index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..f5197d07bceebb2f6c1b6fb59ef5d8c0a1c01172 100644
+index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65e6d8e950 100644
 --- a/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
 +++ b/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
 @@ -4,10 +4,14 @@
@@ -268,15 +268,29 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..f5197d07bceebb2f6c1b6fb59ef5d8c0
    UpdateBackgroundColor();
  }
  
-@@ -1081,17 +1192,39 @@ void BrowserNativeWidgetMac::UpdateGlassEligibility(bool is_glass_eligible) {
+@@ -1067,7 +1178,14 @@ void BrowserNativeWidgetMac::UpdateGlassEligibility(bool is_glass_eligible) {
+     return;
+   }
+ 
++  const bool myarc_material =
++      base::CommandLine::ForCurrentProcess()->HasSwitch("myarc-visual-parity");
++  bool can_install = myarc_material;
+   if (@available(macOS 26.0, *)) {
++    can_install = true;
++  }
++
++  if (can_install) {
+     GetNSWindowHost()->SetLayerAndCompositorOpaque(false);
+     [ns_window setOpaque:NO];
+ 
+@@ -1081,17 +1199,37 @@ void BrowserNativeWidgetMac::UpdateGlassEligibility(bool is_glass_eligible) {
      if (!glass_background_view_) {
        NSView* const content_view = [ns_window contentView];
  
 -      NSGlassEffectView* const glass_view =
 -          [[GlassFrameBackgroundView alloc] initWithFrame:content_view.bounds];
-+      NSView* glass_view;
-+      if (base::CommandLine::ForCurrentProcess()->HasSwitch(
-+              "myarc-visual-parity")) {
++      NSView* glass_view = nil;
++      if (myarc_material) {
 +        NSVisualEffectView* const material_view =
 +            [[MyarcMaterialBackgroundView alloc]
 +                initWithFrame:content_view.bounds];
@@ -286,7 +300,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..f5197d07bceebb2f6c1b6fb59ef5d8c0
 +        material_view.state = NSVisualEffectStateActive;
 +        glass_view = material_view;
 +        NSLog(@"myarc material: native behind-window view installed");
-+      } else {
++      } else if (@available(macOS 26.0, *)) {
 +        NSGlassEffectView* const native_glass =
 +            [[GlassFrameBackgroundView alloc]
 +                initWithFrame:content_view.bounds];
@@ -303,8 +317,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..f5197d07bceebb2f6c1b6fb59ef5d8c0
        NSView* tint_view = [[NSView alloc] initWithFrame:glass_view.bounds];
        tint_view.wantsLayer = YES;
        tint_view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-+      if (base::CommandLine::ForCurrentProcess()->HasSwitch(
-+              "myarc-visual-parity")) {
++      if (myarc_material) {
 +        CAGradientLayer* const tint = [CAGradientLayer layer];
 +        tint.startPoint = CGPointMake(0, 1);
 +        tint.endPoint = CGPointMake(1, 0);
@@ -313,7 +326,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..f5197d07bceebb2f6c1b6fb59ef5d8c0
  
        tint_view_ = tint_view;
        [glass_view addSubview:tint_view_];
-@@ -1101,16 +1234,19 @@ void BrowserNativeWidgetMac::UpdateGlassEligibility(bool is_glass_eligible) {
+@@ -1101,16 +1239,18 @@ void BrowserNativeWidgetMac::UpdateGlassEligibility(bool is_glass_eligible) {
                      positioned:NSWindowBelow
                      relativeTo:nil];
  
@@ -327,8 +340,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..f5197d07bceebb2f6c1b6fb59ef5d8c0
 -      [content_view addSubview:opaque_background_view_
 -                    positioned:NSWindowBelow
 -                    relativeTo:glass_background_view_];
-+      if (!base::CommandLine::ForCurrentProcess()->HasSwitch(
-+              "myarc-visual-parity")) {
++      if (!myarc_material) {
 +        NSView* opaque_view = [[OpaqueFrameBackgroundView alloc]
 +            initWithFrame:content_view.bounds];
 +        opaque_view.identifier =
@@ -343,28 +355,31 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..f5197d07bceebb2f6c1b6fb59ef5d8c0
      }
  
      UpdateBackgroundGeometry();
-@@ -1167,6 +1303,20 @@ void BrowserNativeWidgetMac::UpdateBackgroundGeometry() {
+@@ -1167,6 +1307,23 @@ void BrowserNativeWidgetMac::UpdateBackgroundGeometry() {
      tint_view_.frame = glass_background_view_.bounds;
    }
  
-+  if (base::CommandLine::ForCurrentProcess()->HasSwitch(
-+          "myarc-visual-parity")) {
-+    // Clip the behind-window material and tint layer directly to the window's
-+    // macOS 26 continuous corner curve, avoiding NSVisualEffectView.maskImage
-+    // (which drew a circular arc and flashed on window open). Fullscreen
-+    // windows have square corners.
-+    const bool fullscreen =
-+        (ns_window.styleMask & NSWindowStyleMaskFullScreen) != 0;
-+    CALayer* const layer = glass_background_view_.layer;
-+    layer.cornerRadius = fullscreen ? 0 : kMyarcWindowCornerRadius;
-+    layer.cornerCurve = kCACornerCurveContinuous;
-+    layer.masksToBounds = !fullscreen;
++  if (@available(macOS 26.0, *)) {
++    if (base::CommandLine::ForCurrentProcess()->HasSwitch(
++            "myarc-visual-parity")) {
++      // Clip the behind-window material and tint layer directly to the window's
++      // macOS 26 continuous corner curve, avoiding NSVisualEffectView.maskImage
++      // (which drew a circular arc and flashed on window open). Fullscreen
++      // windows have square corners. On macOS 15, AppKit clips the window
++      // frame to its standard circular corners.
++      const bool fullscreen =
++          (ns_window.styleMask & NSWindowStyleMaskFullScreen) != 0;
++      CALayer* const layer = glass_background_view_.layer;
++      layer.cornerRadius = fullscreen ? 0 : kMyarcWindowCornerRadius;
++      layer.cornerCurve = kCACornerCurveContinuous;
++      layer.masksToBounds = !fullscreen;
++    }
 +  }
 +
    if (opaque_background_view_) {
      int opaque_x = 0;
      int opaque_y = 0;
-@@ -1206,6 +1356,26 @@ void BrowserNativeWidgetMac::UpdateBackgroundColor() {
+@@ -1206,6 +1363,26 @@ void BrowserNativeWidgetMac::UpdateBackgroundColor() {
  
    const bool is_vertical_tabs = browser_view_->ShouldDrawVerticalTabStrip();
  
@@ -391,7 +406,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..f5197d07bceebb2f6c1b6fb59ef5d8c0
    auto* const glass_frame_service = GlassFrameService::GetInstance();
    const bool are_multiple_profiles_open =
        glass_frame_service && glass_frame_service->HasMultipleOpenProfiles();
-@@ -1223,8 +1393,11 @@ void BrowserNativeWidgetMac::UpdateBackgroundColor() {
+@@ -1223,8 +1400,11 @@ void BrowserNativeWidgetMac::UpdateBackgroundColor() {
    has_multiple_profiles_open_ = are_multiple_profiles_open;
  
    const double tint_opacity =
