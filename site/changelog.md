@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.07.6 (2026-12-07)
+
+A closed folder now shows only the link you are reading. Since v2026.12.07.4 it also listed links that were open in the background, which made folders look like they would not close. An open folder still lists everything in it. On a feed row, Mark as Read and Unsubscribe moved to the top of the menu. Clicking the logo or a button in the feed view no longer leaves a blue ring around it.
+
 ## v2026.12.07.5 (2026-12-07)
 
 Local development pages are now marked in amber, so they no longer look like the blue split ring or the purple sidebar. The outline around the page is thinner, and clicking the port chip in the address field hides or shows it. The header of a feed fades smoothly, where it used to show bands. On Linux, the window takes the color of the Space theme and follows light and dark mode, and the Little Arc address field reaches the left edge.
