@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.07 (2026-12-07)
+
+Settings → Shortcuts now lets you choose Prefer Websites or Prefer myArc for each shortcut. When a site uses the same keys, it gets them first, and a quick double press runs the myArc command anyway. Quit myArc always stays with myArc. A two-finger horizontal swipe over the sidebar switches Spaces, including Spaces in your other Profiles.
+
 ## v2026.12.06.1 (2026-12-06)
 
 Sites that still send retired Privacy Sandbox directives in their `Permissions-Policy` header, such as `attribution-reporting`, `private-aggregation`, `join-ad-interest-group` and `run-ad-auction`, no longer fill the console with Unrecognized feature warnings. myArc now ignores those directives silently.

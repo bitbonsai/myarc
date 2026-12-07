@@ -7,7 +7,7 @@ draft: false
 
 [Arc shuts down on December 22](https://arc.net/). After that, I won't be able to open it next to myArc to check how something behaved or where a setting lived. So while I still can, I opened both Settings windows side by side and went through all six tabs.
 
-Almost everything from those six tabs is now in myArc v2026.12.05.2, with one gap I still need to close.
+Everything I found in those six tabs is now in myArc. The last gap closed in v2026.12.07.
 
 ## General
 
@@ -63,7 +63,7 @@ Shortcuts was the biggest piece of this pass. There are 84 commands in the list 
 
 *Commands with no shortcut show three dashes until you give them one.*
 
-One Arc detail is still missing here. When a website uses the same shortcut as myArc, you still can't pick who wins the keypress.
+The last Arc detail landed in v2026.12.07. When a website uses the same shortcut as myArc, you pick who wins the keypress with a Prefer Websites or Prefer myArc setting on each shortcut, and a quick double press runs the myArc command anyway.
 
 ## Advanced
 

@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-07: Publish myArc v2026.12.07 for macOS
+
+- The macOS DMG is built from `734d78e` with the Chromium checkout at `e238b85ba4`, signed with Developer ID, notarized and stapled (app and DMG), and signed for Sparkle. It carries per-shortcut website priority and the sidebar swipe between Spaces.
+- The swipe was tried by hand on a trackpad in the release build with three seeded Spaces. The Arc parity post no longer lists the shortcut priority gap.
+- Not checked on Mac: the swipe across a Profile boundary, a real held `Cmd+S`, and the tab closing on a double `Cmd+W`. The Linux packages for the same label are cut on bb8.
+
 ## 2026-12-07: macOS parity for per-shortcut website priority
 
 - Applied the five priority patches to the macOS checkout. The Linux export of `browser_native_widget_mac.mm.patch` had dropped the macOS 15 glass fallback from `f536534`, so only its shortcut hunks went in and the patch was exported again from macOS.
