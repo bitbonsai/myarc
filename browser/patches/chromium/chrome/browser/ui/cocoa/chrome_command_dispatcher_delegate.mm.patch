@@ -1,0 +1,48 @@
+diff --git a/chrome/browser/ui/cocoa/chrome_command_dispatcher_delegate.mm b/chrome/browser/ui/cocoa/chrome_command_dispatcher_delegate.mm
+index 299294b169f6360acd348280b62ef66f5cde1976..6f9d1b1b9095586858ba5fdec3a8592227297de2 100644
+--- a/chrome/browser/ui/cocoa/chrome_command_dispatcher_delegate.mm
++++ b/chrome/browser/ui/cocoa/chrome_command_dispatcher_delegate.mm
+@@ -6,11 +6,13 @@
+ 
+ #include "base/apple/owned_objc.h"
+ #include "base/check.h"
++#include "base/command_line.h"
+ #include "chrome/app/chrome_command_ids.h"
+ #include "chrome/browser/global_keyboard_shortcuts_mac.h"
+ #include "components/input/native_web_keyboard_event.h"
+ #include "components/remote_cocoa/app_shim/native_widget_ns_window_bridge.h"
+ #include "components/remote_cocoa/common/native_widget_ns_window_host.mojom.h"
++#include "myarc/shortcut_prefs.h"
+ #include "ui/base/accelerators/accelerator_manager.h"
+ #import "ui/base/cocoa/nsmenu_additions.h"
+ #include "ui/base/window_open_disposition.h"
+@@ -76,7 +78,28 @@
+     }
+   }
+ 
+-  if ([self eventHandledByViewsFocusManager:event
++  // A myArc shortcut set to Prefer Websites goes to the page first. myArc
++  // registers some of them (Cmd+S) as high-priority window accelerators, which
++  // would run here before the page sees the key, so skip that pass unless the
++  // command is reserved right now.
++  bool defer_to_page = false;
++  if (base::CommandLine::ForCurrentProcess()->HasSwitch(
++          "myarc-visual-parity")) {
++    CommandForKeyEventResult shortcut = CommandForKeyEvent(event);
++    auto* shortcut_bridge =
++        remote_cocoa::NativeWidgetNSWindowBridge::GetFromNSWindow(window);
++    if (shortcut.found() && shortcut_bridge &&
++        myarc::FindShortcutByCommand(shortcut.chrome_command)) {
++      bool reserved = false;
++      shortcut_bridge->host()->WillExecuteCommand(
++          shortcut.chrome_command, WindowOpenDisposition::kCurrentTab,
++          /*is_before_first_responder=*/true, &reserved);
++      defer_to_page = !reserved;
++    }
++  }
++
++  if (!defer_to_page &&
++      [self eventHandledByViewsFocusManager:event
+                                    priority:ui::AcceleratorManager::
+                                                 kHighPriority]) {
+     return ui::PerformKeyEquivalentResult::kHandled;
