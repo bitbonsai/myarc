@@ -3503,6 +3503,124 @@ class ShortcutKeycapButton : public views::Button {
 BEGIN_METADATA(ShortcutKeycapButton)
 END_METADATA
 
+// Individual tactile 3D keycap tiles for the selected shortcut in the detail
+// pane (e.g. [ Alt ] [ Shift ] [ = ] on Linux or [ ⌃ ] [ ⇧ ] [ = ] on macOS).
+class ShortcutDetailKeycapsButton : public views::Button {
+  METADATA_HEADER(ShortcutDetailKeycapsButton, views::Button)
+
+ public:
+  explicit ShortcutDetailKeycapsButton(PressedCallback callback)
+      : views::Button(std::move(callback)) {
+    views::InstallRoundRectHighlightPathGenerator(this, gfx::Insets(), 10.f);
+  }
+
+  void SetDisplay(const std::vector<std::u16string>& parts,
+                  const std::u16string& accessible_text,
+                  bool recording) {
+    recording_ = recording;
+    parts_ = recording ? std::vector<std::u16string>{u"Press keys\u2026"}
+                       : (parts.empty() ? std::vector<std::u16string>{u"---"}
+                                        : parts);
+    labels_.clear();
+    RemoveAllChildViews();
+    const bool unbound =
+        !recording_ && parts_.size() == 1 && parts_[0] == u"---";
+    const SkColor text_color = recording_ ? kAccent
+                               : unbound  ? SkColorSetRGB(0x7A, 0x7E, 0x88)
+                                          : SkColorSetRGB(0x1E, 0x1E, 0x20);
+    for (const std::u16string& part : parts_) {
+      const int size =
+          recording_ ? 13 : (part.size() <= 1 ? 17 : (part.size() <= 3 ? 14 : 13));
+      const gfx::Font::Weight weight =
+          (!recording_ && part.size() <= 1) ? gfx::Font::Weight::BOLD
+                                            : gfx::Font::Weight::SEMIBOLD;
+      auto* label = AddLabel(this, part, size, weight, text_color);
+      label->SetHorizontalAlignment(gfx::ALIGN_CENTER);
+      labels_.push_back(label);
+    }
+    SetAccessibleName(recording_ ? u"Press new shortcut, Escape to cancel"
+                                 : accessible_text);
+    PreferredSizeChanged();
+    InvalidateLayout();
+    SchedulePaint();
+  }
+
+  gfx::Size CalculatePreferredSize(
+      const views::SizeBounds& available_size) const override {
+    int total_w = 0;
+    for (size_t i = 0; i < labels_.size(); ++i) {
+      if (i > 0) {
+        total_w += kCapGap;
+      }
+      total_w += CapWidth(i);
+    }
+    return gfx::Size(std::max(kCapHeight, total_w), kCapHeight);
+  }
+
+  void Layout(PassKey) override {
+    cap_rects_.clear();
+    int x = 0;
+    for (size_t i = 0; i < labels_.size(); ++i) {
+      const int w = CapWidth(i);
+      const gfx::Rect cap(x, 0, w, kCapHeight);
+      cap_rects_.push_back(cap);
+      labels_[i]->SetBounds(x + kFaceInsetX, kFaceInsetTop,
+                            std::max(0, w - kFaceInsetX * 2),
+                            kCapHeight - kFaceInsetTop - kFaceInsetBottom);
+      x += w + kCapGap;
+    }
+  }
+
+  void OnPaintBackground(gfx::Canvas* canvas) override {
+    const bool hovered = GetState() == STATE_HOVERED ||
+                         GetState() == STATE_PRESSED;
+    const SkColor base_fill = recording_ ? kAccent
+                              : hovered  ? SkColorSetRGB(0xC8, 0xD8, 0xF0)
+                                         : SkColorSetRGB(0xD8, 0xDA, 0xDF);
+    const SkColor face_fill = recording_ ? SkColorSetRGB(0xE6, 0xF2, 0xFF)
+                              : hovered  ? SkColorSetRGB(0xF0, 0xF6, 0xFF)
+                                         : SkColorSetRGB(0xF7, 0xF7, 0xF9);
+    const std::optional<SkColor> base_stroke =
+        recording_ ? std::optional<SkColor>(kAccent)
+                   : std::optional<SkColor>(SkColorSetA(SK_ColorBLACK, 0x1A));
+    for (const gfx::Rect& cap : cap_rects_) {
+      PaintPanel(canvas, cap, 10.f, base_fill, base_stroke);
+      gfx::Rect face(cap.x() + kFaceInsetX, cap.y() + kFaceInsetTop,
+                     std::max(0, cap.width() - kFaceInsetX * 2),
+                     std::max(0, cap.height() - kFaceInsetTop - kFaceInsetBottom));
+      PaintPanel(canvas, face, 7.f, face_fill, std::nullopt);
+    }
+  }
+
+  void StateChanged(ButtonState old_state) override {
+    views::Button::StateChanged(old_state);
+    SchedulePaint();
+  }
+
+ private:
+  static constexpr int kCapHeight = 46;
+  static constexpr int kCapMinWidth = 46;
+  static constexpr int kRecordingMinWidth = 148;
+  static constexpr int kCapGap = 8;
+  static constexpr int kFaceInsetX = 3;
+  static constexpr int kFaceInsetTop = 2;
+  static constexpr int kFaceInsetBottom = 5;
+
+  int CapWidth(size_t i) const {
+    const int text_w = labels_[i]->GetPreferredSize().width();
+    const int min_w = recording_ ? kRecordingMinWidth : kCapMinWidth;
+    return std::max(min_w, text_w + kFaceInsetX * 2 + 16);
+  }
+
+  bool recording_ = false;
+  std::vector<std::u16string> parts_;
+  std::vector<raw_ptr<views::Label>> labels_;
+  std::vector<gfx::Rect> cap_rects_;
+};
+
+BEGIN_METADATA(ShortcutDetailKeycapsButton)
+END_METADATA
+
 // Arc's two side-by-side blue 3D keycap tiles in the Shortcuts right pane.
 class HeroKeycapsView : public views::View {
   METADATA_HEADER(HeroKeycapsView, views::View)
@@ -3761,10 +3879,9 @@ class ShortcutsPage : public views::View, public views::TextfieldController {
     detail_status_ = AddLabel(this, u"", 12, gfx::Font::Weight::NORMAL,
                               kAdvancedRowSubtitle);
     detail_status_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-    detail_keycap_ = AddChildView(std::make_unique<ShortcutKeycapButton>(
+    detail_keycap_ = AddChildView(std::make_unique<ShortcutDetailKeycapsButton>(
         base::BindRepeating(&ShortcutsPage::ToggleRecordSelected,
-                            base::Unretained(this)),
-        34, 150));
+                            base::Unretained(this))));
     detail_hint_ = AddLabel(
         this, u"Click to record, Backspace to clear, Esc to cancel.", 11,
         gfx::Font::Weight::NORMAL, kAdvancedFootnote);
@@ -4078,7 +4195,8 @@ class ShortcutsPage : public views::View, public views::TextfieldController {
                                        : u"Default shortcut");
     detail_status_->SetEnabledColor(overridden ? kAccent
                                                : kAdvancedRowSubtitle);
-    detail_keycap_->SetDisplay(FormatShortcutKeycap(current), recording_);
+    detail_keycap_->SetDisplay(FormatShortcutKeycapParts(current),
+                               FormatShortcutKeycap(current), recording_);
 
     if (current.has_value()) {
       const ShortcutPriority priority =
@@ -4216,7 +4334,7 @@ class ShortcutsPage : public views::View, public views::TextfieldController {
 
   raw_ptr<views::Label> detail_title_ = nullptr;
   raw_ptr<views::Label> detail_status_ = nullptr;
-  raw_ptr<ShortcutKeycapButton> detail_keycap_ = nullptr;
+  raw_ptr<ShortcutDetailKeycapsButton> detail_keycap_ = nullptr;
   raw_ptr<views::Label> detail_hint_ = nullptr;
   raw_ptr<views::Label> priority_label_ = nullptr;
   raw_ptr<Panel> priority_group_ = nullptr;
