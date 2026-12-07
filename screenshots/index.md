@@ -94,6 +94,10 @@ Page customization, feed reading, Arc import and opt-in agent control, all built
 - macOS: Subscribe to feeds in the sidebar and read clean articles without a third-party service.
 - Linux: The feed view filters posts as you type and subscribes in one click.
 
+### Local development
+
+- macOS: Pages on localhost get an amber address field, a hairline around the page and a chip with the port on every local tab.
+
 ### Agent Space
 
 - macOS: AI is off by default. When you turn it on, agents work inside a dedicated Space through the CLI or MCP.
