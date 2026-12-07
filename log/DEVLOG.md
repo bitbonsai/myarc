@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-07: Little Arc floats in tiling window managers, v2026.12.07.1
+
+- A user asked for Little Arc to float in AeroSpace. AeroSpace floats a window whose fullscreen button is missing or disabled, so `OpenLittleArc` now sets `can_fullscreen = false` on macOS. Entering fullscreen from the page still works, because the window bridge turns the behavior on for the transition.
+- On Linux, `49f1ec9` from bb8 gives Little Arc the app ID and WM_CLASS `myarc-little-arc`, a hidden desktop entry and the Hyprland and Sway rules in the install docs. Both patches are applied to the macOS checkout and `export_patches.py --check` passes.
+- The macOS DMG is signed, notarized and stapled. Not checked on Mac: the Little Arc window itself. The capture harness could not open one in a release build, so the missing fullscreen button and the AeroSpace result are unverified.
+
 ## 2026-12-07: Publish myArc v2026.12.07 for macOS
 
 - The macOS DMG is built from `734d78e` with the Chromium checkout at `e238b85ba4`, signed with Developer ID, notarized and stapled (app and DMG), and signed for Sparkle. It carries per-shortcut website priority and the sidebar swipe between Spaces.
