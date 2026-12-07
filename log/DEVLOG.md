@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-07: Show more only where there is more
+
+- The feed viewer showed a Show more button under items whose content already fit, such as Hacker News items that hold one Comments link. The script already set `hidden` on those buttons, but `.expand-btn { display: inline-flex }` beat the attribute. `crates/feeds/src/render.rs` adds `.expand-btn[hidden] { display: none }`.
+- Verified: `cargo fmt`, clippy and the 39 feeds tests; incremental `out/MyarcRelease` build; a background capture of `https://news.ycombinator.com/rss` lists no Show more button in the Accessibility tree, and one of `https://daringfireball.net/feeds/main` still lists them for long posts.
+- Limit: Linux was not run.
+
 ## 2026-12-07: The port chip stays clickable on hover
 
 - Since v2026.12.07.5 a click on the port chip in the location pill hides or shows the ring around local pages, but hovering the pill swapped the chip for the hover actions, so the pointer could never reach it. Mauricio found it after the post describing the click was published. I had listed "a real mouse click on the chip" as untested and shipped anyway.
