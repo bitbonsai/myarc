@@ -5,9 +5,7 @@ date: 2026-12-07
 draft: true
 ---
 
-Someone using myArc asked me for something I would never have thought of. They run [AeroSpace](https://github.com/nikitabobko/AeroSpace), a tiling window manager for macOS, and wanted Little Arc to float instead of getting tiled into their layout. Little Arc is the small standalone window for opening a single page.
-
-<!-- TODO for Mauricio: say how the request came in (GitHub issue, Discord, email) and whether you want to thank them by name. -->
+myArc has some early adopters (Thanks y'all 🙏) and one of them, [Catalin](https://www.linkedin.com/in/catalinciubotaru/), asked me on WhatsApp for something I would never have thought of. He runs [AeroSpace](https://github.com/nikitabobko/AeroSpace), a tiling window manager for macOS, and wanted Little Arc to float instead of getting tiled into his layout. Little Arc is the small standalone window for opening a single page.
 
 I don't use a tiling window manager. My first thought was that this had to be a very small group of people. I looked into it anyway.
 
