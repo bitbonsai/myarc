@@ -1,5 +1,12 @@
 # Development log
 
+## 2026-12-07: The port chip stays clickable on hover
+
+- Since v2026.12.07.5 a click on the port chip in the location pill hides or shows the ring around local pages, but hovering the pill swapped the chip for the hover actions, so the pointer could never reach it. Mauricio found it after the post describing the click was published. I had listed "a real mouse click on the chip" as untested and shipped anyway.
+- Chromium `myarc` commit on `chrome/browser/ui/views/location_bar/location_bar_view.cc`: `show_chip` no longer depends on `reveal_myarc_actions`. The chip is the first trailing decoration, so the hover actions line up to its left and the address gives way to them.
+- Verified: incremental `out/MyarcRelease` build, `export_patches.py --check` at 196. Mauricio hovered the pill and clicked the chip in the test build on `localhost:4321`: the chip stayed, and the ring went off and came back.
+- Limit: Linux was not run.
+
 ## 2026-12-07: A swapped-out window no longer leaves its Command Bar on screen
 
 - Mauricio could see a Command Bar with a caret and not type into it: once in an empty Agent Space, once right after a launch into another Profile's Space followed by Ctrl+1, with the sidebar closed. Each Profile has its own window in a window group, and the Command Bar is a window of its own. A window that was swapped out kept its bar on screen over the window that replaced it, so the visible bar and the one holding the keyboard could be different bars. Reproduced on the pre-fix build with a keyboard-level run: sidebar closed, two bars after a relaunch, Escape closed one, and the other stayed visible with no focused element while typed text was lost.

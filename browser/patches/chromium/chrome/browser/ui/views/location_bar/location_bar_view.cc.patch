@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/location_bar/location_bar_view.cc b/chrome/browser/ui/views/location_bar/location_bar_view.cc
-index 972bd7bc04d240f23d4c527bdb6faa81272421e5..b140f0ed7d2a7d0fa7287034064d928728c30e81 100644
+index 972bd7bc04d240f23d4c527bdb6faa81272421e5..c77e83521199701232cf1a583b9c5affc1fa28d9 100644
 --- a/chrome/browser/ui/views/location_bar/location_bar_view.cc
 +++ b/chrome/browser/ui/views/location_bar/location_bar_view.cc
 @@ -6,11 +6,13 @@
@@ -229,13 +229,17 @@ index 972bd7bc04d240f23d4c527bdb6faa81272421e5..b140f0ed7d2a7d0fa7287034064d9287
    } else if (location_icon_view_->GetShowText() &&
               !ShouldChipOverrideLocationIcon()) {
      location_icon_view_->SetVisible(true);
-@@ -882,6 +1027,44 @@ void LocationBarView::Layout(PassKey) {
+@@ -882,6 +1027,48 @@ void LocationBarView::Layout(PassKey) {
      }
    };
  
 +  if (myarc_local_page_chip_) {
++    // The chip stays through hover: a click on it hides or shows the ring
++    // around local pages, so it can't leave when the pointer arrives. It is
++    // the first trailing decoration, so the hover actions line up to its left
++    // and the address gives way to them.
 +    const bool show_chip =
-+        myarc_has_page && !IsEditingOrEmpty() && !reveal_myarc_actions &&
++        myarc_has_page && !IsEditingOrEmpty() &&
 +        myarc_local_page_chip_->Update(myarc_page->GetLastCommittedURL());
 +    myarc_local_page_chip_->SetVisible(show_chip);
 +    if (show_chip) {
@@ -274,7 +278,7 @@ index 972bd7bc04d240f23d4c527bdb6faa81272421e5..b140f0ed7d2a7d0fa7287034064d9287
    if (features::IsPageActionsElevatedToolbarEnabled()) {
      if (page_action_container_ && page_action_container_->GetVisible()) {
        const bool is_capsule_active = page_action_container_->IsCapsuleActive();
-@@ -1040,6 +1223,14 @@ void LocationBarView::OnThemeChanged() {
+@@ -1040,6 +1227,14 @@ void LocationBarView::OnThemeChanged() {
    RefreshClearAllButtonIcon();
  }
  
@@ -289,7 +293,7 @@ index 972bd7bc04d240f23d4c527bdb6faa81272421e5..b140f0ed7d2a7d0fa7287034064d9287
  void LocationBarView::ChildPreferredSizeChanged(views::View* child) {
    InvalidateLayout();
    SchedulePaint();
-@@ -1073,6 +1264,9 @@ void LocationBarView::Update(WebContents* contents) {
+@@ -1073,6 +1268,9 @@ void LocationBarView::Update(WebContents* contents) {
        /*should_hide_page_actions=*/ShouldHidePageActionIcons());
  
    OnChanged();  // NOTE: Triggers layout.
@@ -299,7 +303,7 @@ index 972bd7bc04d240f23d4c527bdb6faa81272421e5..b140f0ed7d2a7d0fa7287034064d9287
  
    // A permission prompt may be suspended due to an invalid state (empty or
    // editing location bar). Restore the suspended prompt if possible.
-@@ -1125,7 +1319,8 @@ LocationBarModel* LocationBarView::GetLocationBarModel() {
+@@ -1125,7 +1323,8 @@ LocationBarModel* LocationBarView::GetLocationBarModel() {
  }
  
  WebContents* LocationBarView::GetWebContents() {
@@ -309,7 +313,7 @@ index 972bd7bc04d240f23d4c527bdb6faa81272421e5..b140f0ed7d2a7d0fa7287034064d9287
  }
  
  std::optional<bubble_anchor_util::AnchorConfiguration>
-@@ -1203,6 +1398,10 @@ SkColor LocationBarView::GetIconLabelBubbleBackgroundColor() const {
+@@ -1203,6 +1402,10 @@ SkColor LocationBarView::GetIconLabelBubbleBackgroundColor() const {
    return GetColorProvider()->GetColor(kColorLocationBarBackground);
  }
  
@@ -320,7 +324,7 @@ index 972bd7bc04d240f23d4c527bdb6faa81272421e5..b140f0ed7d2a7d0fa7287034064d9287
  bool LocationBarView::ShouldHideContentSettingImage() {
    return ShouldHidePageActionIcons();
  }
-@@ -1292,6 +1491,9 @@ bool LocationBarView::ShouldUsePopupOpenAppearance() const {
+@@ -1292,6 +1495,9 @@ bool LocationBarView::ShouldUsePopupOpenAppearance() const {
  }
  
  bool LocationBarView::ShouldHidePageActionIcons() const {
@@ -330,7 +334,7 @@ index 972bd7bc04d240f23d4c527bdb6faa81272421e5..b140f0ed7d2a7d0fa7287034064d9287
    if (!omnibox_view_) {
      return false;
    }
-@@ -1381,7 +1583,9 @@ int LocationBarView::GetMinimumTrailingWidth() const {
+@@ -1381,7 +1587,9 @@ int LocationBarView::GetMinimumTrailingWidth() const {
  }
  
  gfx::Rect LocationBarView::GetLocalBoundsWithoutEndcaps() const {
@@ -341,7 +345,7 @@ index 972bd7bc04d240f23d4c527bdb6faa81272421e5..b140f0ed7d2a7d0fa7287034064d9287
    gfx::Rect bounds_without_endcaps(GetLocalBounds());
    bounds_without_endcaps.Inset(gfx::Insets::VH(0, border_radius));
    return bounds_without_endcaps;
-@@ -1400,6 +1604,31 @@ void LocationBarView::RefreshBackground() {
+@@ -1400,6 +1608,31 @@ void LocationBarView::RefreshBackground() {
    SkColor normal = color_provider->GetColor(kColorLocationBarBackground);
    SkColor hovered =
        color_provider->GetColor(kColorLocationBarBackgroundHovered);
@@ -373,7 +377,7 @@ index 972bd7bc04d240f23d4c527bdb6faa81272421e5..b140f0ed7d2a7d0fa7287034064d9287
  
    background_color_ = gfx::Tween::ColorValueBetween(opacity, normal, hovered);
    if (is_caret_visible) {
-@@ -1440,8 +1669,12 @@ void LocationBarView::RefreshBackground() {
+@@ -1440,8 +1673,12 @@ void LocationBarView::RefreshBackground() {
    }
  
    // Keep the views::Textfield in sync. It needs an opaque background to
@@ -388,7 +392,7 @@ index 972bd7bc04d240f23d4c527bdb6faa81272421e5..b140f0ed7d2a7d0fa7287034064d9287
  
    // The divider between indicators and request chips should have the same color
    // as the omnibox.
-@@ -1792,11 +2025,54 @@ void LocationBarView::OnMouseReleased(const ui::MouseEvent& event) {
+@@ -1792,11 +2029,54 @@ void LocationBarView::OnMouseReleased(const ui::MouseEvent& event) {
    omnibox_view_->OnMouseReleased(AdjustMouseEventLocationForOmniboxView(event));
  }
  
@@ -443,7 +447,7 @@ index 972bd7bc04d240f23d4c527bdb6faa81272421e5..b140f0ed7d2a7d0fa7287034064d9287
    OnOmniboxHovered(false);
  }
  
-@@ -1812,6 +2088,9 @@ void LocationBarView::WriteDragDataForView(views::View* sender,
+@@ -1812,6 +2092,9 @@ void LocationBarView::WriteDragDataForView(views::View* sender,
              ui::DragDropTypes::DRAG_NONE);
  
    WebContents* web_contents = GetWebContents();
@@ -453,7 +457,7 @@ index 972bd7bc04d240f23d4c527bdb6faa81272421e5..b140f0ed7d2a7d0fa7287034064d9287
    favicon::FaviconDriver* favicon_driver =
        favicon::ContentFaviconDriver::FromWebContents(web_contents);
    gfx::ImageSkia favicon = favicon_driver->GetFavicon().AsImageSkia();
-@@ -1823,7 +2102,7 @@ void LocationBarView::WriteDragDataForView(views::View* sender,
+@@ -1823,7 +2106,7 @@ void LocationBarView::WriteDragDataForView(views::View* sender,
  int LocationBarView::GetDragOperationsForView(views::View* sender,
                                                const gfx::Point& p) {
    DCHECK_EQ(location_icon_view_, sender);
@@ -462,7 +466,7 @@ index 972bd7bc04d240f23d4c527bdb6faa81272421e5..b140f0ed7d2a7d0fa7287034064d9287
    return (web_contents && web_contents->GetVisibleURL().is_valid() &&
            (!GetOmniboxView()->IsEditingOrEmpty()))
               ? (ui::DragDropTypes::DRAG_COPY | ui::DragDropTypes::DRAG_LINK)
-@@ -2173,6 +2452,9 @@ bool LocationBarView::IsFullWebUiOmniboxReady() const {
+@@ -2173,6 +2456,9 @@ bool LocationBarView::IsFullWebUiOmniboxReady() const {
  }
  
  void LocationBarView::OnOmniboxHovered(bool is_hovering) {
@@ -472,7 +476,7 @@ index 972bd7bc04d240f23d4c527bdb6faa81272421e5..b140f0ed7d2a7d0fa7287034064d9287
    if (is_hovering) {
      // Only show the hover animation when omnibox is in unfocused steady state.
      if (!omnibox_view_->HasFocus()) {
-@@ -2345,11 +2627,19 @@ SkColor LocationBarView::GetSecurityChipColor(
+@@ -2345,11 +2631,19 @@ SkColor LocationBarView::GetSecurityChipColor(
    ui::ColorId id = kColorOmniboxText;
    if (security_level == security_state::DANGEROUS) {
      id = kColorOmniboxSecurityChipDangerous;
@@ -492,7 +496,7 @@ index 972bd7bc04d240f23d4c527bdb6faa81272421e5..b140f0ed7d2a7d0fa7287034064d9287
  bool LocationBarView::ShowPageInfoDialog() {
    WebContents* contents = GetWebContents();
    if (!contents) {
-@@ -2363,6 +2653,10 @@ bool LocationBarView::ShowPageInfoDialog() {
+@@ -2363,6 +2657,10 @@ bool LocationBarView::ShowPageInfoDialog() {
  
    DCHECK(GetWidget());
  
@@ -503,7 +507,7 @@ index 972bd7bc04d240f23d4c527bdb6faa81272421e5..b140f0ed7d2a7d0fa7287034064d9287
    std::unique_ptr<PageInfoBubbleSpecification> specification =
        PageInfoBubbleSpecification::Builder(views::BubbleAnchor(this),
                                             GetWidget()->GetNativeWindow(),
-@@ -2399,10 +2693,27 @@ ui::ImageModel LocationBarView::GetLocationIcon(
+@@ -2399,10 +2697,27 @@ ui::ImageModel LocationBarView::GetLocationIcon(
      return GetOmniboxController()->edit_model()->GetAddContextIcon(dip_size);
    }
  
@@ -532,7 +536,7 @@ index 972bd7bc04d240f23d4c527bdb6faa81272421e5..b140f0ed7d2a7d0fa7287034064d9287
                     View::GetColorProvider()->GetColor(
                         kColorOmniboxResultsStarterPackIcon),
                     View::GetColorProvider()->GetColor(
-@@ -2502,7 +2813,6 @@ void LocationBarView::OnAppShimChanged(const webapps::AppId& app_id) {
+@@ -2502,7 +2817,6 @@ void LocationBarView::OnAppShimChanged(const webapps::AppId& app_id) {
  }
  #endif
  
