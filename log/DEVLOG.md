@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-07: Folder fixes checked on macOS
+
+- Built `9814745` in `out/MyarcRelease` with zero warnings; `cargo test -p myarc-workspace --test multi_select` passes (14 tests).
+- Collapsed folder: a seeded folder with four pins, three of them opened, shows exactly those three when collapsed and keeps them after a Today tab outside the folder is selected. Read from the Accessibility tree of a background window.
+- Multi-select drag: Shift-selecting three Today tabs and dragging the middle one onto the folder moved all three in order; the saved workspace lists the folder's items as `1` to `7`. Mouse events were synthetic, in a foreground window.
+
 ## 2026-12-07: Fix multi-select folder drag and collapsed folder open tabs
 
 - `SidebarView::EndRowDrag` ignored `selected_rows_` on folder drops and moved only `drag.item`; it now resolves `row_selection_menu_targets(selected_rows_, drag.item)` and calls `MoveItemsToFolder` (when dropped on a folder row) or sequential `DropItem` calls (when dropped before a specific row) so all selected rows land in order.
