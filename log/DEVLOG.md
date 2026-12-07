@@ -3,7 +3,7 @@
 ## 2026-12-07: Show more only where there is more
 
 - The feed viewer showed a Show more button under items whose content already fit, such as Hacker News items that hold one Comments link. The script already set `hidden` on those buttons, but `.expand-btn { display: inline-flex }` beat the attribute. `crates/feeds/src/render.rs` adds `.expand-btn[hidden] { display: none }`.
-- Verified: `cargo fmt`, clippy and the 39 feeds tests; incremental `out/MyarcRelease` build; a background capture of `https://news.ycombinator.com/rss` lists no Show more button in the Accessibility tree, and one of `https://daringfireball.net/feeds/main` still lists them for long posts.
+- Verified: `cargo fmt`, clippy and the 39 feeds tests; incremental `out/MyarcRelease` build; a background capture of `https://news.ycombinator.com/rss` shows no Show more button under its one-link items, and one of `https://daringfireball.net/feeds/main` still shows the button under long posts. Both were read from the screenshots; the Accessibility dump does not include page content, so its count of zero proved nothing.
 - Limit: Linux was not run.
 
 ## 2026-12-07: The port chip stays clickable on hover
