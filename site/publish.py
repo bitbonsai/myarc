@@ -7,6 +7,7 @@ import hashlib
 import json
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -38,6 +39,24 @@ def artifacts(root):
 
 def blob_sha(data):
     return hashlib.sha1(b'blob ' + str(len(data)).encode() + b'\0' + data).hexdigest()
+
+
+def wait_for_pages(api, sha, timeout=180, interval=3, sleep=time.sleep, clock=time.monotonic):
+    """Block until GitHub Pages has built `sha`, so nothing requests a new file early.
+
+    Cloudflare caches a 404 on a static file for minutes, so a request made
+    before the build finishes hides the new file long after it is live.
+    """
+    start = clock()
+    while clock() - start < timeout:
+        build = api(f'repos/{REPO}/pages/builds/latest')
+        if build.get('commit') == sha:
+            if build.get('status') == 'built':
+                return clock() - start
+            if build.get('status') == 'errored':
+                raise RuntimeError('Pages build failed: ' + ((build.get('error') or {}).get('message') or 'no message'))
+        sleep(interval)
+    raise RuntimeError(f'Pages build for {sha[:7]} not finished after {timeout}s; check before requesting new files')
 
 
 def main(argv=None):
@@ -119,6 +138,7 @@ def main(argv=None):
     receipt = {'commit': commit['sha'], 'branch': BRANCH, 'url': 'https://myarc.dev/', 'artifacts': sorted(files)}
     (ROOT / '.publish-receipt.json').write_text(json.dumps(receipt, indent=2) + '\n')
     print(json.dumps(receipt, indent=2))
+    print(f'Live on {receipt["url"]} after {wait_for_pages(api, commit["sha"]):.0f}s')
 
 
 if __name__ == '__main__':
