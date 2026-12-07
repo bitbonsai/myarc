@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-07: Keycap and Space chip follow the Little Arc header's curve
+
+- The `⌘O` keycap had radius 5 and sat 6 px from the right but 5 px from top and bottom; the Space chip had radius 6. Both now take the control radius less their inset (`kKeyInset` 5, `kChipInset` 4), so on macOS 26 the window, the button and the keycap share one center.
+- An HTML mock at real sizes came first and was approved before any build. The keycap's right inset is 5 px on every platform; radii on macOS 15 and Linux stay 5 and 6.
+- Checked in a test-hooks build with captures of both header ends and a Little Arc showing the docs. The user-feedback post uses that capture.
+
 ## 2026-12-07: Little Arc's fullscreen button, corrected
 
 - `v2026.12.07.1` set `can_fullscreen = false` for Little Arc, but a test-hooks build showed the window's fullscreen button still enabled. On macOS `NativeWidgetNSWindowBridge::SetSizeConstraints` enables that button from `is_resizable && is_maximizable`, so `CanFullscreen` never reaches it.

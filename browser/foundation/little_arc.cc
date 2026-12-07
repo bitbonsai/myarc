@@ -102,6 +102,10 @@ constexpr int kCascade = 22;
 
 constexpr int kControlHeight = 28;
 constexpr int kChipHeight = 20;
+// The Space chip's and the shortcut keycap's inset inside their control. Their
+// corner radius is the control's less this, so the arcs share a center.
+constexpr int kChipInset = 4;
+constexpr int kKeyInset = 5;
 constexpr int kGap = 8;
 
 struct Palette {
@@ -530,7 +534,8 @@ class LittleArcAddressPill final : public views::Button {
       const int name_width = std::min(chip_name_->GetPreferredSize().width(),
                                       std::max(0, width() / 4));
       chip_bounds_ =
-          gfx::Rect(4, chip_y, 6 + 12 + 4 + name_width + 7, kChipHeight);
+          gfx::Rect(kChipInset, chip_y, 6 + 12 + 4 + name_width + 7,
+                    kChipHeight);
       chip_icon_->SetBounds(chip_bounds_.x() + 6,
                             chip_y + (kChipHeight - 12) / 2, 12, 12);
       chip_name_->SetBounds(chip_icon_->bounds().right() + 4, chip_y,
@@ -560,7 +565,8 @@ class LittleArcAddressPill final : public views::Button {
                     palette_.hover);
     }
     if (!chip_bounds_.IsEmpty()) {
-      FillRoundRect(canvas, chip_bounds_, 6, palette_.chip);
+      FillRoundRect(canvas, chip_bounds_,
+                    LittleArcHeader::CardRadius() - kChipInset, palette_.chip);
     }
   }
 
@@ -621,7 +627,7 @@ class LittleArcOpenInPrimaryButton final : public views::Button {
       const views::SizeBounds& available_size) const override {
     return gfx::Size(10 + prefix_->GetPreferredSize().width() + 4 +
                          std::min(name_->GetPreferredSize().width(), 160) + 6 +
-                         KeyWidth() + 6,
+                         KeyWidth() + kKeyInset,
                      kControlHeight);
   }
 
@@ -632,10 +638,10 @@ class LittleArcOpenInPrimaryButton final : public views::Button {
     x += prefix_width + 4;
     const int name_width =
         std::max(0, std::min(name_->GetPreferredSize().width(),
-                             width() - x - 6 - KeyWidth() - 6));
+                             width() - x - 6 - KeyWidth() - kKeyInset));
     name_->SetBounds(x, 0, name_width, height());
-    key_bounds_ = gfx::Rect(width() - 6 - KeyWidth(), (height() - 18) / 2,
-                            KeyWidth(), 18);
+    key_bounds_ = gfx::Rect(width() - kKeyInset - KeyWidth(),
+                            (height() - 18) / 2, KeyWidth(), 18);
     key_->SetBoundsRect(key_bounds_);
   }
 
@@ -653,7 +659,8 @@ class LittleArcOpenInPrimaryButton final : public views::Button {
                     LittleArcHeader::CardRadius() - 1, palette_.hover);
       canvas->Restore();
     }
-    FillRoundRect(canvas, key_bounds_, 5, palette_.hover);
+    FillRoundRect(canvas, key_bounds_,
+                  LittleArcHeader::CardRadius() - kKeyInset, palette_.hover);
   }
 
  private:
