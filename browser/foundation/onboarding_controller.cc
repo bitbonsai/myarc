@@ -21,6 +21,7 @@
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
 #include "components/prefs/pref_service.h"
+#include "myarc/agent_profile.h"
 #include "myarc/arc_import.h"
 #include "myarc/browser_workspace_adapter.h"
 #include "myarc/onboarding_prefs.h"
@@ -196,6 +197,11 @@ void OnboardingController::Refresh() {
   // PlayIntro()'s welcome isn't the record's, so a refresh leaves it be.
   if (showcase_ || importing_ || recolouring_ || report_open_ || revealing_ ||
       !local_state) {
+    return;
+  }
+  // The agent's window is not the user's. A welcome that is still pending
+  // waits for one of their windows, so an agent never works under it.
+  if (IsAgentProfileDir(profile_->GetPath().BaseName().AsUTF8Unsafe())) {
     return;
   }
   const auto tour = ReadOnboardingTour(*local_state);

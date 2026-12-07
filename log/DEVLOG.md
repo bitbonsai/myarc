@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-07: The agent's window never shows the welcome
+
+- A friend of Mauricio's kept seeing the welcome while using the CLI and MCP. The welcome record stays at `welcome` until Let's go or an import, and `OnboardingController::Refresh` shows it in any window while no other window has it, the Agent Profile's window included. `Refresh` now returns early for the Agent Profile (`IsAgentProfileDir`), so a pending welcome waits for one of the user's own windows. `browser/foundation/onboarding_controller.cc`, plus the `:agent_profile` dep in `BUILD.gn`.
+- Seen before the change, in a background run with a fresh profile: the welcome showed at launch, `myarc open` still succeeded behind it and created the Agent Space, and the record stayed `{"v":2,"state":"welcome"}`.
+- Verified: incremental `out/MyarcRelease` build only.
+- Limit: the fixed build was not run with a pending welcome, because the welcome dims the whole desktop and that test would cover the screen again. Whether the friend had finished the welcome is unknown; Mauricio's guess is that they had not. A welcome that returns after it was finished would be a different bug.
+- Also today, not fixed: Mauricio could not type into the Command Bar that opened by itself in an empty Agent Space with an agent running (v2026.12.07.5). Ten keyboard-level runs on the current build, covering ordinary and Agent Spaces, Cmd+T, the New Tab row, the bar opened by a closed last tab and by a launch on an empty Space, background and foreground, all accepted typing. A first "reproduction" came from a faulty test helper and its fix was reverted.
+
 ## 2026-12-07: A collapsed folder shows only the link being viewed
 
 - Mauricio reversed the rule from `9814745`: a link that is open in the background should collapse with its folder, and only the selected one stays. `is_item_open` in `SidebarView::SetModel` (`browser/foundation/sidebar_view.cc`) is back to `id == selected_anchor` for every folder, which also replaces the RSS-only rule from `726521a`. The multi-select drag fix from `9814745` is untouched.
