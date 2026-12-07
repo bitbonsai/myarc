@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-07: Smooth the feed header glow
+
+- The feed viewer's header card faded two 14% radial glows to transparent in sRGB with a single stop, which showed as concentric bands on the dark card. `crates/feeds/src/render.rs` now fades each glow over eight eased stops interpolated `in oklab`, and lays a 160 px `feTurbulence` noise tile at 6% alpha over the card to dither the remaining 8-bit steps (white speckle in dark mode, black in light). The viewer's CSP already allows `data:` images.
+- Verified: `cargo fmt`, `cargo clippy -p myarc-feeds` and `cargo test -p myarc-feeds` (39 tests) pass. Incremental `out/MyarcRelease` build, then a background capture of `https://daringfireball.net/feeds/main` at 1440x900 on a 1x display: with levels stretched to 5%-26% the header shows no bands, where the old CSS in a standalone page showed them.
+- Limit: light mode and Linux were not captured. `export_patches.py --check` still reports `browser_view.cc.patch` stale on this Mac from `e437023`, so this build does not include that Linux backdrop change.
+
 ## 2026-12-07: Paint Space theme and Dusk/Light gradients on Linux
 
 - Replaced the solid Linux `BrowserView` backdrop with `MyarcLinuxBackdropBackground` (`#if !BUILDFLAG(IS_MAC)`), painting `myarc::GetSidebarTint(dark, myarc::GetSidebarTheme(widget), /*solid=*/true)` as a diagonal linear gradient blended over the opaque base (`#1E1E2E` dark, `#F4F3F8` light).
