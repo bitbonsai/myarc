@@ -1,5 +1,13 @@
 # Development log
 
+## 2026-12-07: A swapped-out window no longer leaves its Command Bar on screen
+
+- Mauricio could see a Command Bar with a caret and not type into it: once in an empty Agent Space, once right after a launch into another Profile's Space followed by Ctrl+1, with the sidebar closed. Each Profile has its own window in a window group, and the Command Bar is a window of its own. A window that was swapped out kept its bar on screen over the window that replaced it, so the visible bar and the one holding the keyboard could be different bars. Reproduced on the pre-fix build with a keyboard-level run: sidebar closed, two bars after a relaunch, Escape closed one, and the other stayed visible with no focused element while typed text was lost.
+- Chromium `myarc` commit `cd9a8d4a24`, `chrome/browser/ui/views/frame/browser_view.cc`: `HideMyarcGroupWindow` closes the window's bar before hiding it; `DropMyarcSwapCover` hands the keyboard back to the incoming window's bar when it has one; and the two rules that open the bar by themselves (a tab closed to an empty Space, a window that opens on one) skip a window that is swapped out or not visible.
+- Verified: incremental `out/MyarcRelease` build, `export_patches.py --check` at 196. Keyboard-level foreground run with the sidebar closed, across the Default and Agent Profiles: after Ctrl+1 and Ctrl+2 no stray bar remained, every visible bar held the focused text field, and Cmd+T then typing worked. An AX probe (`AXFocusedUIElement`, window list) read the state at each step.
+- Not fixed: right after a relaunch of that test profile, both Profile windows of the group were on screen, stacked at the same position, each with its own bar (`CGWindowList` showed two 1440x900 windows). In the runs after the fix the keyboard was in a visible bar there, but the cause of the two windows showing is not found. The test profile is torn down by a kill, so this may differ from a normal quit.
+- Earlier wrong turns today, for the record: a faulty test helper (missing key codes, then a leaked Command modifier) produced a false reproduction, and a dispatcher change built on it was reverted before any commit.
+
 ## 2026-12-07: The agent's window never shows the welcome
 
 - A friend of Mauricio's kept seeing the welcome while using the CLI and MCP. The welcome record stays at `welcome` until Let's go or an import, and `OnboardingController::Refresh` shows it in any window while no other window has it, the Agent Profile's window included. `Refresh` now returns early for the Agent Profile (`IsAgentProfileDir`), so a pending welcome waits for one of the user's own windows. `browser/foundation/onboarding_controller.cc`, plus the `:agent_profile` dep in `BUILD.gn`.
