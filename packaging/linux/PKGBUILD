@@ -23,6 +23,7 @@ package() {
   cp -a "$bundle/." "$pkgdir/opt/myarc/"
   ln -s /opt/myarc/myarc "$pkgdir/usr/bin/myarc"
   install -Dm644 "$bundle/myarc.desktop" "$pkgdir/usr/share/applications/myarc.desktop"
+  install -Dm644 "$bundle/myarc-little-arc.desktop" "$pkgdir/usr/share/applications/myarc-little-arc.desktop"
   install -Dm644 "$bundle/myarc.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/myarc.png"
   install -dm755 "$pkgdir/usr/share/licenses/myarc-bin"
   cp -a "$bundle/licenses/." "$pkgdir/usr/share/licenses/myarc-bin/"

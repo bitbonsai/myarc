@@ -20,6 +20,7 @@ trap 'rm -rf "$WORK"' EXIT
 
 cp "$TARBALL" "$WORK/myArc.tar.xz"
 cp "$ROOT/packaging/linux/myarc.desktop" "$WORK/myarc.desktop"
+cp "$ROOT/packaging/linux/myarc-little-arc.desktop" "$WORK/myarc-little-arc.desktop"
 
 cat > "$WORK/myarc.spec" <<EOF
 %global debug_package %{nil}
@@ -65,6 +66,7 @@ mkdir -p %{buildroot}/usr/share/icons/hicolor/256x256/apps
 tar -xf /work/myArc.tar.xz --strip-components=1 -C %{buildroot}/opt/myarc
 ln -s /opt/myarc/myarc %{buildroot}/usr/bin/myarc
 install -m 644 /work/myarc.desktop %{buildroot}/usr/share/applications/myarc.desktop
+install -m 644 /work/myarc-little-arc.desktop %{buildroot}/usr/share/applications/myarc-little-arc.desktop
 if [ -f %{buildroot}/opt/myarc/share/icons/hicolor/256x256/apps/myarc.png ]; then
   install -m 644 %{buildroot}/opt/myarc/share/icons/hicolor/256x256/apps/myarc.png %{buildroot}/usr/share/icons/hicolor/256x256/apps/myarc.png
 elif [ -f %{buildroot}/opt/myarc/product_logo_256.png ]; then
@@ -75,6 +77,7 @@ fi
 /opt/myarc
 /usr/bin/myarc
 /usr/share/applications/myarc.desktop
+/usr/share/applications/myarc-little-arc.desktop
 /usr/share/icons/hicolor/256x256/apps/
 EOF
 

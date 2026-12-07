@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=myArc Little Arc
+Comment=Quick browser window for myArc
+Exec=env CHROME_DESKTOP=myarc.desktop /usr/bin/myarc --class=myarc --myarc-visual-parity --myarc-workspace-sidebar %U
+StartupWMClass=myarc-little-arc
+Icon=myarc
+NoDisplay=true
+Terminal=false
+Categories=Network;WebBrowser;
