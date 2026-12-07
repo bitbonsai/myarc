@@ -214,6 +214,14 @@ GROUPS = [
                 'caption': 'Links from Slack, mail, or terminals open in a lightweight window you can promote to any Space.',
                 'src': ('macos', 'macos-little-arc.png'),
             },
+            {
+                'id': 'linux-little-arc',
+                'os': 'linux',
+                'crop': False,
+                'title': 'Little Arc on Linux',
+                'caption': 'Floating Little Arc window with its own Wayland app_id and one-key promotion into any Space.',
+                'src': ('linux', 'linux-little-arc.png'),
+            },
         ],
     ),
     (
