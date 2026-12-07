@@ -1397,6 +1397,15 @@ void SidebarView::ShowContextMenuForViewImpl(
   const bool is_today = !menu_state_.is_pin && !menu_state_.is_favorite;
   const bool is_bookmarklet =
       menu_state_.is_pin && menu_state_.url.starts_with(u"javascript:");
+  // A feed row leads with its feed actions, the ones used most on it.
+  const bool is_feed = !is_today && IsRssFolderId(menu_state_.folder);
+  if (is_feed) {
+    menu_model_->AddItem(kMarkFeedRead, u"Mark as Read");
+    menu_model_->SetEnabledAt(menu_model_->GetItemCount() - 1,
+                              unread_feed_items_.contains(menu_item_id_));
+    menu_model_->AddItem(kUnsubscribeFeed, u"Unsubscribe");
+    menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
+  }
   if (!menu_state_.url.empty()) {
     menu_model_->AddItem(kCopyLink, u"Copy Link");
     menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
@@ -1503,7 +1512,10 @@ void SidebarView::ShowContextMenuForViewImpl(
     menu_model_->AddSubMenu(kMoveTo, u"Move to", folder_menu_model_.get());
   }
 
-  menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
+  // A feed row that isn't live has nothing left for the last group.
+  if (!is_feed || menu_state_.is_live) {
+    menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
+  }
   if (is_today) {
     menu_model_->AddItem(kClose,
                          private_window_ ? u"Close Tab" : u"Archive Tab");
@@ -1520,12 +1532,7 @@ void SidebarView::ShowContextMenuForViewImpl(
     if (menu_state_.is_live) {
       menu_model_->AddItem(kClose, u"Close Live Page");
     }
-    if (IsRssFolderId(menu_state_.folder)) {
-      menu_model_->AddItem(kMarkFeedRead, u"Mark as Read");
-      menu_model_->SetEnabledAt(menu_model_->GetItemCount() - 1,
-                                unread_feed_items_.contains(menu_item_id_));
-      menu_model_->AddItem(kUnsubscribeFeed, u"Unsubscribe");
-    } else {
+    if (!is_feed) {
       menu_model_->AddItem(kUnsave, menu_state_.is_pin ? u"Unpin from Space"
                                                        : u"Remove Favorite");
     }
