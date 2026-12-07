@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
-index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..9955362bbff25b6eb378b86f9a9770b02589fe0a 100644
+index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..92298016ee0b8ad98aac0e4997ab25836644463a 100644
 --- a/chrome/browser/ui/browser_command_controller.cc
 +++ b/chrome/browser/ui/browser_command_controller.cc
 @@ -15,6 +15,8 @@
@@ -19,7 +19,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..9955362bbff25b6eb378b86f9a9770b0
  #include "chrome/browser/ui/browser_actions.h"
  #include "chrome/browser/ui/browser_commands.h"
  #include "chrome/browser/ui/browser_element_identifiers.h"
-@@ -147,9 +150,17 @@
+@@ -147,9 +150,18 @@
  #include "extensions/browser/extension_registry.h"
  #include "extensions/buildflags/buildflags.h"
  #include "extensions/common/extension_urls.h"
@@ -30,6 +30,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..9955362bbff25b6eb378b86f9a9770b0
 +#include "myarc/command_ids.h"
 +#include "myarc/little_arc.h"
 +#include "myarc/peek.h"
++#include "myarc/shortcut_prefs.h"
  #include "printing/buildflags/buildflags.h"
  #include "third_party/omnibox_proto/chrome_aim_entry_point.pb.h"
  #include "ui/accessibility/accessibility_features.h"
@@ -37,7 +38,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..9955362bbff25b6eb378b86f9a9770b0
  #include "ui/actions/actions.h"
  #include "ui/base/l10n/l10n_util.h"
  #include "ui/base/ui_base_features.h"
-@@ -284,6 +295,248 @@ actions::ActionItem* FindAction(actions::ActionId action_id,
+@@ -284,6 +296,248 @@ actions::ActionItem* FindAction(actions::ActionId action_id,
    return actions::ActionManager::Get().FindAction(action_id, root_action_item);
  }
  
@@ -286,7 +287,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..9955362bbff25b6eb378b86f9a9770b0
  #if BUILDFLAG(IS_CHROMEOS)
  bool IsLockedForOnTask(BrowserWindowInterface* browser) {
    if (features::IsUseUnifiedLockedStateControllerEnabled()) {
-@@ -520,6 +773,18 @@ bool BrowserCommandController::IsReservedCommandOrKey(
+@@ -520,6 +774,18 @@ bool BrowserCommandController::IsReservedCommandOrKey(
    }
  #endif
  
@@ -305,7 +306,55 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..9955362bbff25b6eb378b86f9a9770b0
    if (window()->IsFullscreen()) {
      // In fullscreen, all commands except for IDC_FULLSCREEN and IDC_EXIT should
      // be delivered to the web page. The intent to implement and ship can be
-@@ -651,7 +916,27 @@ bool BrowserCommandController::SupportsCommand(int id) const {
+@@ -555,9 +821,47 @@ bool BrowserCommandController::IsReservedCommandOrKey(
+   }
+ #endif
+ 
++  if (myarc::FindShortcutByCommand(command_id)) {
++    if (myarc::IsShortcutPriorityLocked(command_id)) {
++      return true;
++    }
++    if (myarc::GetEffectiveShortcutPriorityForCommand(command_id) ==
++        myarc::ShortcutPriority::kPreferBrowser) {
++      return true;
++    }
++    const bool is_repeat =
++        (event.GetModifiers() & blink::WebInputEvent::kIsAutoRepeat) != 0;
++    return !is_repeat && shortcut_priority_tracker_.IsDoubleTapArmed(
++                             command_id, base::TimeTicks::Now());
++  }
++
+   return IsReservedCommand(command_id);
+ }
+ 
++void BrowserCommandController::NoteDeferredWebsiteShortcut(
++    int command_id,
++    base::TimeTicks now) {
++  if (myarc::FindShortcutByCommand(command_id) &&
++      !myarc::IsShortcutPriorityLocked(command_id) &&
++      myarc::GetEffectiveShortcutPriorityForCommand(command_id) ==
++          myarc::ShortcutPriority::kPreferWebsite) {
++    shortcut_priority_tracker_.ArmDeferredWebsiteShortcut(command_id, now);
++  } else {
++    shortcut_priority_tracker_.Disarm();
++  }
++}
++
++void BrowserCommandController::NoteNonShortcutKeyDown(
++    ui::KeyboardCode key_code) {
++  if (!myarc::IsModifierOnlyKey(key_code)) {
++    shortcut_priority_tracker_.Disarm();
++  }
++}
++
++void BrowserCommandController::DisarmShortcutDoubleTap() {
++  shortcut_priority_tracker_.Disarm();
++}
++
+ void BrowserCommandController::TabStateChanged() {
+   UpdateCommandsForTabState();
+   UpdateCommandsForWebContentsFocus();
+@@ -651,7 +955,27 @@ bool BrowserCommandController::SupportsCommand(int id) const {
  }
  
  bool BrowserCommandController::IsCommandEnabled(int id) const {
@@ -334,10 +383,11 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..9955362bbff25b6eb378b86f9a9770b0
  }
  
  bool BrowserCommandController::ExecuteCommandWithDispositionAndContext(
-@@ -659,6 +944,12 @@ bool BrowserCommandController::ExecuteCommandWithDispositionAndContext(
+@@ -659,6 +983,13 @@ bool BrowserCommandController::ExecuteCommandWithDispositionAndContext(
      WindowOpenDisposition disposition,
      std::optional<actions::ActionInvocationContext> context,
      base::TimeTicks time_stamp) {
++  shortcut_priority_tracker_.Disarm();
 +  // myArc commands are not registered with the updater; stock ones keep their
 +  // enabled state.
 +  if ((!SupportsCommand(id) || IsCommandEnabled(id)) &&
@@ -347,7 +397,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..9955362bbff25b6eb378b86f9a9770b0
    if (!SupportsCommand(id) || !IsCommandEnabled(id)) {
      return false;
    }
-@@ -671,7 +962,21 @@ bool BrowserCommandController::ExecuteCommandWithDispositionAndContext(
+@@ -671,7 +1002,21 @@ bool BrowserCommandController::ExecuteCommandWithDispositionAndContext(
    // crashes, e.g. from Windows sending WM_COMMANDs at random times during
    // window construction.  This probably could use closer examination someday.
    if (browser_->tab_strip_model()->active_index() == TabStripModel::kNoTab) {
@@ -369,7 +419,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..9955362bbff25b6eb378b86f9a9770b0
    }
  
    DCHECK(IsCommandEnabled(id)) << "Invalid/disabled command " << id;
-@@ -684,6 +989,9 @@ void BrowserCommandController::HandleCommandWithDisposition(
+@@ -684,6 +1029,9 @@ void BrowserCommandController::HandleCommandWithDisposition(
      int id,
      WindowOpenDisposition disposition,
      base::TimeTicks time_stamp) {
@@ -379,7 +429,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..9955362bbff25b6eb378b86f9a9770b0
    DCHECK(IsCommandEnabled(id)) << "Invalid/disabled command " << id;
  
    // LINT.IfChange
-@@ -783,7 +1091,7 @@ void BrowserCommandController::HandleCommandWithDisposition(
+@@ -783,7 +1131,7 @@ void BrowserCommandController::HandleCommandWithDisposition(
        CloseWindow(browser_);
        break;
      case IDC_NEW_TAB: {
@@ -388,7 +438,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..9955362bbff25b6eb378b86f9a9770b0
        break;
      }
      case IDC_NEW_TAB_TO_RIGHT: {
-@@ -1335,6 +1643,9 @@ void BrowserCommandController::HandleCommandWithDisposition(
+@@ -1335,6 +1683,9 @@ void BrowserCommandController::HandleCommandWithDisposition(
      case IDC_SAFETY_HUB_MANAGE_EXTENSIONS:
        ShowExtensions(webui::GetBrowserForOpeningWebUi(browser_));
        break;
@@ -398,7 +448,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..9955362bbff25b6eb378b86f9a9770b0
      case IDC_EXTENSIONS_SUBMENU_MANAGE_EXTENSIONS:
        ShowExtensions(webui::GetBrowserForOpeningWebUi(browser_));
        break;
-@@ -1347,6 +1658,10 @@ void BrowserCommandController::HandleCommandWithDisposition(
+@@ -1347,6 +1698,10 @@ void BrowserCommandController::HandleCommandWithDisposition(
                            chrome::kPerformanceSubPage);
        break;
      case IDC_OPTIONS:
@@ -409,7 +459,17 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..9955362bbff25b6eb378b86f9a9770b0
        ShowSettings(webui::GetBrowserForOpeningWebUi(browser_));
        break;
      case IDC_EDIT_SEARCH_ENGINES:
-@@ -2195,6 +2510,89 @@ void BrowserCommandController::UpdateCommandsForIncognitoAvailability() {
+@@ -1718,6 +2073,9 @@ void BrowserCommandController::OnTabStripModelChanged(
+     TabStripModel* tab_strip_model,
+     const TabStripModelChange& change,
+     const TabStripSelectionChange& selection) {
++  if (selection.active_tab_changed()) {
++    shortcut_priority_tracker_.Disarm();
++  }
+   UpdateCommandsForTabStripStateChanged();
+ }
+ 
+@@ -2195,6 +2553,89 @@ void BrowserCommandController::UpdateCommandsForIncognitoAvailability() {
  
    UpdateSharedCommandsForIncognitoAvailability(command_updater_.get(),
                                                 profile());
@@ -499,7 +559,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..9955362bbff25b6eb378b86f9a9770b0
    // Update the new incognito window ActionItem enabled state. Note, this cannot
    // be done in UpdateSharedCommandsForIncognitoAvailability as the method is
    // static to also handle states for NSApplication where no browser window are
-@@ -2234,6 +2632,51 @@ void BrowserCommandController::UpdateCommandsForExtensionsMenu() {
+@@ -2234,6 +2675,51 @@ void BrowserCommandController::UpdateCommandsForExtensionsMenu() {
                                           /*state=*/true);
  }
  
@@ -551,7 +611,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..9955362bbff25b6eb378b86f9a9770b0
  void BrowserCommandController::UpdateCommandsForTabState() {
    // Keep commands disabled when in locked fullscreen so users cannot exit this
    // mode. Only update navigation ones when the webapp is locked for OnTask
-@@ -2260,6 +2703,32 @@ void BrowserCommandController::UpdateCommandsForTabState() {
+@@ -2260,6 +2746,32 @@ void BrowserCommandController::UpdateCommandsForTabState() {
    command_updater_->UpdateCommandEnabled(IDC_RELOAD_BYPASSING_CACHE,
                                           can_reload);
    command_updater_->UpdateCommandEnabled(IDC_RELOAD_CLEARING_CACHE, can_reload);
@@ -584,7 +644,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..9955362bbff25b6eb378b86f9a9770b0
    if (IsInLockedFullscreenMode(/*allow_ontask=*/false)) {
      // Skip other command updates.
      // NOTE: If new commands are being added, please add them after this
-@@ -2974,8 +3443,10 @@ void BrowserCommandController::UpdateActionsForSharingHubPolicy() {
+@@ -2974,8 +3486,10 @@ void BrowserCommandController::UpdateActionsForSharingHubPolicy() {
  }
  
  void BrowserCommandController::UpdateQRCodeGeneratorActionEnabledState() {
@@ -597,7 +657,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..9955362bbff25b6eb378b86f9a9770b0
    if (auto* qr_code_action_item =
            FindAction(kActionQrCodeGenerator, browser_)) {
      qr_code_action_item->SetEnabled(qr_code_generator_enabled);
-@@ -2989,7 +3460,8 @@ void BrowserCommandController::UpdateCommandAndActionEnabled(
+@@ -2989,7 +3503,8 @@ void BrowserCommandController::UpdateCommandAndActionEnabled(
    command_updater_->UpdateCommandEnabled(command_id, enabled);
    if (!features::ShouldUseActionsForBrowserCommands()) {
      if (auto* const action = FindAction(action_id, browser_)) {
@@ -607,7 +667,7 @@ index afc3f64a97c6a8676a656fca1a3ede18eb23b1fb..9955362bbff25b6eb378b86f9a9770b0
      }
    }
  }
-@@ -3010,10 +3482,12 @@ bool BrowserCommandController::IsInLockedFullscreenMode(
+@@ -3010,10 +3525,12 @@ bool BrowserCommandController::IsInLockedFullscreenMode(
  std::unique_ptr<CommandUpdater>
  BrowserCommandController::CreateCommandUpdater() {
    if (features::ShouldUseActionsForBrowserCommands()) {

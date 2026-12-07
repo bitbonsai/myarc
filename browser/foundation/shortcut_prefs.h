@@ -23,6 +23,18 @@ namespace myarc {
 // Absent entries use their platform default.
 inline constexpr char kShortcutOverridesPref[] = "myarc.shortcuts.overrides";
 
+// Local State dictionary mapping stable shortcut action IDs to:
+//   - "browser" (Prefer myArc: intercept before the page)
+//   - "website" (Prefer Websites: let the page handle first; quick double-press
+//                triggers myArc)
+// Absent entries use DefaultShortcutPriority(command_id).
+inline constexpr char kShortcutPrioritiesPref[] = "myarc.shortcuts.priorities";
+
+enum class ShortcutPriority {
+  kPreferBrowser,
+  kPreferWebsite,
+};
+
 struct ShortcutSpec {
   const char* id;
   int command_id;
@@ -56,9 +68,36 @@ const ShortcutSpec* FindShortcutByCommand(int command_id);
 // Platform default accelerator for `spec`, or nullopt when unbound by default.
 std::optional<ui::Accelerator> DefaultShortcutFor(const ShortcutSpec& spec);
 
+// True when `key` is a bare modifier key (Shift, Ctrl, Alt, Cmd, Caps Lock).
+bool IsModifierOnlyKey(ui::KeyboardCode key);
+
 // True when `accelerator` is acceptable as a user-defined browser shortcut:
 // either a function key (F1-F12) or a non-modifier key with Cmd/Ctrl/Alt.
 bool IsValidCustomAccelerator(const ui::Accelerator& accelerator);
+
+// True when `command_id` cannot be switched to Prefer Websites (e.g. Quit).
+bool IsShortcutPriorityLocked(int command_id);
+
+// Default website-vs-myArc priority for `command_id` (mirrors Chromium's
+// reserved command set so existing behavior is preserved until changed).
+ShortcutPriority DefaultShortcutPriority(int command_id);
+
+// Effective priority for action `id` (stored override if valid, else default).
+ShortcutPriority GetEffectiveShortcutPriority(const PrefService* local_state,
+                                              std::string_view id);
+
+// Effective priority for `command_id` using the bound Local State cache.
+ShortcutPriority GetEffectiveShortcutPriorityForCommand(int command_id);
+
+// True when action `id` has a stored non-default priority in `local_state`.
+bool HasPriorityOverrideById(const PrefService* local_state,
+                             std::string_view id);
+
+// Stores `priority` for `id`, or clears the override when it matches default.
+// Ignored for unknown IDs or locked commands.
+void SetShortcutPriority(PrefService& local_state,
+                         std::string_view id,
+                         ShortcutPriority priority);
 
 // Returns true if `command_id` has an active override (remapped or explicitly
 // unbound) in the bound Local State cache. Fast and safe when unbound.
