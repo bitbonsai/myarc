@@ -46,9 +46,9 @@ GROUPS = [
             ]),
             ('space-themes', 'Space themes', [
                     {'id': 'macos-two-themes', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-two-themes.png'),
-                     'caption': 'Each Space keeps its own tint and opacity, so you can tell at a glance which one you are in.'},
+                     'caption': 'A red Work Space. Each Space keeps its own tint and opacity, so you can tell at a glance which one you are in.'},
                     {'id': 'linux-space-theme', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-space-theme.png'),
-                     'caption': 'A red Work Space. The color runs through the sidebar and around the page card.'},
+                     'caption': 'The same red runs through the sidebar and around the page card.'},
                     {'id': 'macos-theme-picker', 'os': 'macos', 'crop': True, 'src': ('macos', 'macos-theme-picker-crop.png'),
                      'caption': 'Pick any color and tint strength per Space, with a live preview in the sidebar.'},
                     {'id': 'linux-theme-picker', 'os': 'linux', 'crop': True, 'src': ('linux', 'linux-theme-picker-crop.png'),
