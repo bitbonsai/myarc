@@ -12,9 +12,10 @@ from markdown_it import MarkdownIt
 import yaml
 
 from blog import SLUG, page_shell
+from highlight import highlight_code
 
 # The blog's CommonMark settings, plus tables for the shortcut list.
-MD = MarkdownIt('commonmark', {'html': False, 'maxNesting': 20}).enable('table')
+MD = MarkdownIt('commonmark', {'html': False, 'maxNesting': 20, 'highlight': highlight_code}).enable('table')
 
 URL = 'https://myarc.dev/docs/'
 REPO = 'https://github.com/bitbonsai/myarc'
