@@ -1,5 +1,6 @@
 """Build and publish only website artifacts, preserving unrelated repository work."""
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import argparse
 import base64
@@ -41,16 +42,20 @@ def blob_sha(data):
     return hashlib.sha1(b'blob ' + str(len(data)).encode() + b'\0' + data).hexdigest()
 
 
-def wait_for_pages(api, sha, timeout=180, interval=3, sleep=time.sleep, clock=time.monotonic):
-    """Block until GitHub Pages has built `sha`, so nothing requests a new file early.
+def wait_for_pages(api, sha, since, timeout=180, interval=3, sleep=time.sleep, clock=time.monotonic):
+    """Block until GitHub Pages has built the push, so nothing requests a new file early.
 
     Cloudflare caches a 404 on a static file for minutes, so a request made
-    before the build finishes hides the new file long after it is live.
+    before the build finishes hides the new file long after it is live. The
+    builds API sometimes lists a finished build under the previous commit, so a
+    build created after `since` (an aware datetime taken just before the push)
+    counts as ours too.
     """
     start = clock()
     while clock() - start < timeout:
         build = api(f'repos/{REPO}/pages/builds/latest')
-        if build.get('commit') == sha:
+        created = datetime.fromisoformat(build.get('created_at', '1970-01-01T00:00:00Z').replace('Z', '+00:00'))
+        if build.get('commit') == sha or created >= since:
             if build.get('status') == 'built':
                 return clock() - start
             if build.get('status') == 'errored':
@@ -134,11 +139,13 @@ def main(argv=None):
         print('Website artifacts already match the deployment branch')
         return
     commit = api(f'repos/{REPO}/git/commits', 'POST', {'message': 'Publish myArc website and progress journal', 'tree': tree, 'parents': [parent], 'author': IDENTITY, 'committer': IDENTITY})
+    # A few seconds of slack for clock differences with GitHub.
+    pushed = datetime.now(timezone.utc) - timedelta(seconds=10)
     api(f'repos/{REPO}/git/refs/heads/{BRANCH}', 'PATCH', {'sha': commit['sha'], 'force': False})
     receipt = {'commit': commit['sha'], 'branch': BRANCH, 'url': 'https://myarc.dev/', 'artifacts': sorted(files)}
     (ROOT / '.publish-receipt.json').write_text(json.dumps(receipt, indent=2) + '\n')
     print(json.dumps(receipt, indent=2))
-    print(f'Live on {receipt["url"]} after {wait_for_pages(api, commit["sha"]):.0f}s')
+    print(f'Live on {receipt["url"]} after {wait_for_pages(api, commit["sha"], pushed):.0f}s')
 
 
 if __name__ == '__main__':
