@@ -4,12 +4,6 @@ HTML: https://myarc.dev/blog/
 
 December 2026
 
-## [One niche request, a better browser](https://myarc.dev/blog/user-feedback/)
-
-December 07, 2026
-
-A myArc user asked for Little Arc to float in AeroSpace. Looking into it fixed tiling on macOS and gave Linux a way to float it too.
-
 ## [Parity with Arc while there's still time](https://myarc.dev/blog/arc-parity/)
 
 December 06, 2026

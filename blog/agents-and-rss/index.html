@@ -486,6 +486,10 @@
     }
     .post-body pre { font-family: inherit; padding: 1.25rem; overflow-x: auto; background: var(--panel); color: var(--ivory); border-radius: 1rem }
     .post-body code { font-family: inherit; font-size: 1rem; overflow-wrap: anywhere }
+    .post-body pre .tk-c { color: color-mix(in srgb, var(--ivory) 58%, transparent) }
+    .post-body pre .tk-s { color: #FFAF8E }
+    .post-body pre .tk-k { color: #6CCBFF }
+    .post-body pre .tk-v { color: #C7A6FF }
     .post-body :not(pre) > code { padding: .05em .4em; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-bottom-width: 2px; border-radius: .375rem; background: color-mix(in srgb, currentColor 6%, transparent); font-size: 1rem; font-weight: 500; white-space: nowrap }
     .post-body :is(h1, h2, h3, h4) > code { padding: .04em .28em; border-color: color-mix(in srgb, currentColor 14%, transparent); border-bottom-width: 1px; border-radius: .35em; background: color-mix(in srgb, currentColor 7%, transparent); font-size: .88em; font-weight: inherit; letter-spacing: -.01em }
     .post-body a, .post-body p { overflow-wrap: anywhere }
@@ -617,18 +621,18 @@
 
 <h2>I love agent-browser, but I love myArc more ❤️</h2>
 <p>In build <code>2026.11.28.1</code>, the CLI catches up to <code>agent-browser</code> on the day-to-day commands:</p>
-<pre><code class="language-sh">myarc open -i https://mauriciowolff.com   # waits for load, prints compact refs
-myarc click -i @e1                        # -i works on actions, not just snapshot
-myarc scroll down [@e4]                   # up, down, left, right, top, bottom
-myarc wait [10000]                        # defaults to 10s
-myarc screenshot ~/Downloads/post.png     # writes PNG/JPEG straight to disk
+<pre><code class="language-sh"><span class="tk-k">myarc</span> open <span class="tk-v">-i</span> https://mauriciowolff.com   <span class="tk-c"># waits for load, prints compact refs</span>
+<span class="tk-k">myarc</span> click <span class="tk-v">-i</span> @e1                        <span class="tk-c"># -i works on actions, not just snapshot</span>
+<span class="tk-k">myarc</span> scroll down [@e4]                   <span class="tk-c"># up, down, left, right, top, bottom</span>
+<span class="tk-k">myarc</span> wait [10000]                        <span class="tk-c"># defaults to 10s</span>
+<span class="tk-k">myarc</span> screenshot ~/Downloads/post.png     <span class="tk-c"># writes PNG/JPEG straight to disk</span>
 </code></pre>
 <p>Re-running that same 5-step journey (<code>open -i</code>, <code>click -i</code>, <code>click -i</code>, <code>screenshot</code>, <code>close</code>) took <strong><code>1.12 seconds</code></strong> total. The <code>/blog</code> outline dropped from <code>12.7 KB</code> to <code>5.9 KB</code>, and the post outline went from roughly <code>4.5 KB</code> down to <code>927 bytes</code>. 😮</p>
 <h2>No separate skill to maintain</h2>
 <p>To teach an agent to use it properly, you need a skill. Like <a href="https://www.skills.sh/vercel-labs/agent-browser/agent-browser">Vercel's agent-browser</a> does.</p>
 <p>But shipping a separate skill file for <code>myarc</code> felt <em>backwards</em> once the CLI was working. External skill files go stale the moment you change a flag, and coding agents often run in sandboxes that can't fetch docs from GitHub anyway.</p>
 <p>So the agent guide now lives <strong>inside</strong> the <code>myarc</code> binary itself:</p>
-<pre><code class="language-sh">myarc skill
+<pre><code class="language-sh"><span class="tk-k">myarc</span> skill
 </code></pre>
 <p><code>myarc --help</code> points agents straight to it. It works offline inside a sandbox and always matches the build on disk. If you want your agents to reach for <code>myarc</code> automatically instead of <code>agent-browser</code>, one line in your global <code>AGENTS.md</code> or <code>CLAUDE.md</code> is enough:</p>
 <pre><code class="language-markdown">Use `myarc` for browser tasks; run `myarc skill` first.

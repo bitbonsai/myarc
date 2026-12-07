@@ -27,7 +27,6 @@ Beta builds are available now for macOS (Apple silicon, macOS 15+, signed and no
 
 ## Posts
 
-- [One niche request, a better browser](https://myarc.dev/blog/user-feedback/index.md): A myArc user asked for Little Arc to float in AeroSpace. Looking into it fixed tiling on macOS and gave Linux a way to float it too.
 - [Parity with Arc while there's still time](https://myarc.dev/blog/arc-parity/index.md): Going through all six Arc Settings tabs side by side before December 22, and what landed in myArc.
 - [Built for the details](https://myarc.dev/blog/built-for-the-details/index.md): How Split View headers sample page color, drag-to-split, RSS read state, keyboard Space switching, and borderless Liquid Glass.
 - [myArc is in Beta 🎉](https://myarc.dev/blog/beta/index.md): myArc for Apple silicon Macs moves from alpha to beta. Every required box on the alpha checklist is closed, agents get a Profile of their own, and a security audit ran before the label changed.

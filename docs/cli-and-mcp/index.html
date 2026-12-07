@@ -486,6 +486,10 @@
     }
     .post-body pre { font-family: inherit; padding: 1.25rem; overflow-x: auto; background: var(--panel); color: var(--ivory); border-radius: 1rem }
     .post-body code { font-family: inherit; font-size: 1rem; overflow-wrap: anywhere }
+    .post-body pre .tk-c { color: color-mix(in srgb, var(--ivory) 58%, transparent) }
+    .post-body pre .tk-s { color: #FFAF8E }
+    .post-body pre .tk-k { color: #6CCBFF }
+    .post-body pre .tk-v { color: #C7A6FF }
     .post-body :not(pre) > code { padding: .05em .4em; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-bottom-width: 2px; border-radius: .375rem; background: color-mix(in srgb, currentColor 6%, transparent); font-size: 1rem; font-weight: 500; white-space: nowrap }
     .post-body :is(h1, h2, h3, h4) > code { padding: .04em .28em; border-color: color-mix(in srgb, currentColor 14%, transparent); border-bottom-width: 1px; border-radius: .35em; background: color-mix(in srgb, currentColor 7%, transparent); font-size: .88em; font-weight: inherit; letter-spacing: -.01em }
     .post-body a, .post-body p { overflow-wrap: anywhere }
@@ -642,8 +646,8 @@
 <p>Browser control is off by default. Press Cmd+, to open Settings, go to Advanced and turn on Allow agents to control myArc. The switch covers every Profile. Turning it off disconnects every tool at once.</p>
 <h2 id="install-the-command">Install the command</h2>
 <p>If you installed myArc with Homebrew, <code>myarc</code> is already linked onto your <code>PATH</code>. Otherwise, link it from inside the app:</p>
-<pre><code class="language-sh">sudo mkdir -p /usr/local/bin
-sudo ln -sf &quot;/Applications/myArc.app/Contents/Helpers/myarc&quot; /usr/local/bin/myarc
+<pre><code class="language-sh"><span class="tk-k">sudo</span> <span class="tk-k">mkdir</span> <span class="tk-v">-p</span> /usr/local/bin
+<span class="tk-k">sudo</span> <span class="tk-k">ln</span> <span class="tk-v">-sf</span> <span class="tk-s">"/Applications/myArc.app/Contents/Helpers/myarc"</span> /usr/local/bin/myarc
 </code></pre>
 <p>The link points into the app, so it keeps working after you replace the app with a newer build.</p>
 <h2 id="approve-each-tool">Approve each tool</h2>
@@ -657,24 +661,24 @@ sudo ln -sf &quot;/Applications/myArc.app/Contents/Helpers/myarc&quot; /usr/loca
 link &quot;Docs&quot; [ref=e5] -&gt; /docs.html
 </code></pre>
 <p>The short commands act on the current tab and use the element references from the last outline they printed.</p>
-<pre><code class="language-sh">myarc open [-i] [--no-wait] &lt;url&gt;   # open a tab in the Agent Space, wait for load and print its outline
-myarc snapshot [-i]                 # print the outline; -i keeps only lines you can act on, with context
-myarc click [-i] @e4                # click an element
-myarc dblclick [-i] @e4             # double-click an element
-myarc hover [-i] @e4                # hover an element to reveal menus or toggles
-myarc focus [-i] @e4                # focus an element without clicking
-myarc scrollintoview [-i] @e4       # scroll an element into view
-myarc fill [-i] @e1 &quot;text&quot;          # replace a text field's value
-myarc select [-i] @e3 &quot;Pro&quot;         # pick an option by value or visible text
-myarc press [-i] Enter [@e1]        # send Enter, Tab, Escape, an arrow or one character
-myarc scroll [-i] down [@e4]        # up, down, left, right, top or bottom
-myarc wait [&lt;ms&gt;]                   # wait for loading to finish (default 10000 ms)
-myarc screenshot [&lt;path&gt;]           # save a PNG or JPEG screenshot to disk
-myarc back | forward | reload [-i]
-myarc close                         # close the current tab
-myarc tabs                          # list Agent Space tabs; * marks the current one
-myarc use t12                       # make another tab current
-myarc skill                         # print the bundled agent guide
+<pre><code class="language-sh"><span class="tk-k">myarc</span> open [<span class="tk-v">-i</span>] [<span class="tk-v">--no-wait</span>] &lt;url&gt;   <span class="tk-c"># open a tab in the Agent Space, wait for load and print its outline</span>
+<span class="tk-k">myarc</span> snapshot [<span class="tk-v">-i</span>]                 <span class="tk-c"># print the outline; -i keeps only lines you can act on, with context</span>
+<span class="tk-k">myarc</span> click [<span class="tk-v">-i</span>] @e4                <span class="tk-c"># click an element</span>
+<span class="tk-k">myarc</span> dblclick [<span class="tk-v">-i</span>] @e4             <span class="tk-c"># double-click an element</span>
+<span class="tk-k">myarc</span> hover [<span class="tk-v">-i</span>] @e4                <span class="tk-c"># hover an element to reveal menus or toggles</span>
+<span class="tk-k">myarc</span> focus [<span class="tk-v">-i</span>] @e4                <span class="tk-c"># focus an element without clicking</span>
+<span class="tk-k">myarc</span> scrollintoview [<span class="tk-v">-i</span>] @e4       <span class="tk-c"># scroll an element into view</span>
+<span class="tk-k">myarc</span> fill [<span class="tk-v">-i</span>] @e1 <span class="tk-s">"text"</span>          <span class="tk-c"># replace a text field's value</span>
+<span class="tk-k">myarc</span> select [<span class="tk-v">-i</span>] @e3 <span class="tk-s">"Pro"</span>         <span class="tk-c"># pick an option by value or visible text</span>
+<span class="tk-k">myarc</span> press [<span class="tk-v">-i</span>] Enter [@e1]        <span class="tk-c"># send Enter, Tab, Escape, an arrow or one character</span>
+<span class="tk-k">myarc</span> scroll [<span class="tk-v">-i</span>] down [@e4]        <span class="tk-c"># up, down, left, right, top or bottom</span>
+<span class="tk-k">myarc</span> wait [&lt;ms&gt;]                   <span class="tk-c"># wait for loading to finish (default 10000 ms)</span>
+<span class="tk-k">myarc</span> screenshot [&lt;path&gt;]           <span class="tk-c"># save a PNG or JPEG screenshot to disk</span>
+<span class="tk-k">myarc</span> back | <span class="tk-k">forward</span> | <span class="tk-k">reload</span> [<span class="tk-v">-i</span>]
+<span class="tk-k">myarc</span> close                         <span class="tk-c"># close the current tab</span>
+<span class="tk-k">myarc</span> tabs                          <span class="tk-c"># list Agent Space tabs; * marks the current one</span>
+<span class="tk-k">myarc</span> use t12                       <span class="tk-c"># make another tab current</span>
+<span class="tk-k">myarc</span> skill                         <span class="tk-c"># print the bundled agent guide</span>
 </code></pre>
 <p>Every action prints a status line, what changed and the new outline, so you rarely need <code>snapshot</code> after a step. <code>open</code>, <code>back</code>, <code>forward</code> and <code>reload</code> wait up to 10 seconds for the page to finish loading before printing the outline (<code>--no-wait</code> skips the wait). After a page navigates, references start again at <code>e1</code>, so always take them from the latest outline.</p>
 <p>Options that work with every short command:</p>
@@ -719,9 +723,9 @@ myarc skill                         # print the bundled agent guide
 <p>Errors go to stderr. On <code>stale</code>, run <code>myarc snapshot</code> and use the new references. On <code>outcome_unknown</code>, the action may or may not have happened, so read the page before you try again.</p>
 <h2 id="run-any-command">Run any command</h2>
 <p><code>myarc commands</code> lists every command that works. <code>myarc run</code> sends one of them with JSON parameters:</p>
-<pre><code class="language-sh">myarc run space.list
-myarc run space.create '{&quot;name&quot;:&quot;Work&quot;}'
-myarc run space.rename '{&quot;space_id&quot;:1,&quot;name&quot;:&quot;Home&quot;}'
+<pre><code class="language-sh"><span class="tk-k">myarc</span> run space.list
+<span class="tk-k">myarc</span> run space.create <span class="tk-s">'{"name":"Work"}'</span>
+<span class="tk-k">myarc</span> run space.rename <span class="tk-s">'{"space_id":1,"name":"Home"}'</span>
 </code></pre>
 <p>These commands work today:</p>
 <ul>
@@ -732,10 +736,10 @@ myarc run space.rename '{&quot;space_id&quot;:1,&quot;name&quot;:&quot;Home&quot
 <p>The Space commands reach all your Spaces in that Profile, so <code>space.rename</code> can rename one of yours. The first command runs in the window you used last. Later commands stay in that window's Profile until you turn control off or quit myArc.</p>
 <h2 id="use-it-from-an-mcp-client">Use it from an MCP client</h2>
 <p><code>myarc mcp</code> starts the MCP server. It has one tool per command, named with an underscore in place of each dot, so <code>space.create</code> is called <code>space_create</code> there. To add it to Claude Code for every project, run:</p>
-<pre><code class="language-sh">claude mcp add --scope user myarc -- &quot;/Applications/myArc.app/Contents/Helpers/myarc&quot; mcp
+<pre><code class="language-sh"><span class="tk-k">claude</span> mcp add <span class="tk-v">--scope</span> user myarc -- <span class="tk-s">"/Applications/myArc.app/Contents/Helpers/myarc"</span> mcp
 </code></pre>
 <p>For other MCP clients, use this server entry once <code>myarc</code> is on your <code>PATH</code>:</p>
-<pre><code class="language-json">{&quot;command&quot;: &quot;myarc&quot;, &quot;args&quot;: [&quot;mcp&quot;]}
+<pre><code class="language-json">{<span class="tk-k">"command"</span>: <span class="tk-s">"myarc"</span>, <span class="tk-k">"args"</span>: [<span class="tk-s">"mcp"</span>]}
 </code></pre>
 <h2 id="claude-code-skill">Claude Code skill</h2>
 <p>The repository has a <a href="https://github.com/bitbonsai/myarc/tree/main/skills/myarc-browser">Claude Code skill</a> that teaches Claude Code to drive myArc through the short commands. Copy the <code>skills/myarc-browser</code> folder into <code>~/.claude/skills/</code>.</p>
@@ -759,4 +763,4 @@ myarc run space.rename '{&quot;space_id&quot;:1,&quot;name&quot;:&quot;Home&quot
 </svg>
  by <a href="https://github.com/bitbonsai">@bitbonsai</a> for Arc enthusiasts.</p>
       </div>
-    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.97285890df78.js"></script><script defer src="../_assets/docs-search.66ee09e44160.js"></script></body></html>
+    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.97285890df78.js"></script><script defer src="../_assets/docs-search.97effa276253.js"></script></body></html>

@@ -486,6 +486,10 @@
     }
     .post-body pre { font-family: inherit; padding: 1.25rem; overflow-x: auto; background: var(--panel); color: var(--ivory); border-radius: 1rem }
     .post-body code { font-family: inherit; font-size: 1rem; overflow-wrap: anywhere }
+    .post-body pre .tk-c { color: color-mix(in srgb, var(--ivory) 58%, transparent) }
+    .post-body pre .tk-s { color: #FFAF8E }
+    .post-body pre .tk-k { color: #6CCBFF }
+    .post-body pre .tk-v { color: #C7A6FF }
     .post-body :not(pre) > code { padding: .05em .4em; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-bottom-width: 2px; border-radius: .375rem; background: color-mix(in srgb, currentColor 6%, transparent); font-size: 1rem; font-weight: 500; white-space: nowrap }
     .post-body :is(h1, h2, h3, h4) > code { padding: .04em .28em; border-color: color-mix(in srgb, currentColor 14%, transparent); border-bottom-width: 1px; border-radius: .35em; background: color-mix(in srgb, currentColor 7%, transparent); font-size: .88em; font-weight: inherit; letter-spacing: -.01em }
     .post-body a, .post-body p { overflow-wrap: anywhere }
@@ -654,7 +658,7 @@
 <p>The full ranked list is in <a href="https://github.com/bitbonsai/myarc/blob/main/docs/GAPS.md">GAPS.md</a>.</p>
 <h2>Get it and report bugs</h2>
 <p>The beta is build <a href="https://github.com/bitbonsai/myarc/releases/tag/v2026.11.30.2"><code>2026.11.30.2</code></a>. Download the DMG from the <a href="https://myarc.dev/download/">download page</a>, or install with Homebrew, which also links the <code>myarc</code> CLI onto your <code>PATH</code>:</p>
-<pre><code class="language-sh">brew install --cask bitbonsai/tap/myarc
+<pre><code class="language-sh"><span class="tk-k">brew</span> install <span class="tk-v">--cask</span> bitbonsai/tap/myarc
 </code></pre>
 <p>If you already run myArc, it checks for updates once a day. To get the beta now, pick <strong>myArc → Check for Updates…</strong>.</p>
 <p>Bugs go to <a href="https://github.com/bitbonsai/myarc/issues">GitHub issues</a>. After a crash, the next launch offers to open a prefilled issue for you. "Split View feels off" is a fine report.</p>

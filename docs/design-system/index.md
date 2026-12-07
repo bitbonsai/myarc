@@ -176,7 +176,7 @@ UI / code / footer
 
 - Section headings sit above their content and share a single scale per breakpoint.
 - Long-form prose in docs and blog posts caps at `68ch` so lines stay easy to scan.
-- Inline code keeps Outfit inside a subtly bordered pill; fenced blocks sit on `--panel` with `--ivory` text.
+- Inline code keeps Outfit inside a subtly bordered pill; fenced blocks sit on `--panel` with `--ivory` text. Blocks labelled `sh`, `json` or `ini` are colored at build time: Sky-tinted commands and keys, Coral strings, violet flags and values, and dimmed comments.
 - Space separates sections rather than horizontal divider rules.
 
 ## Layout and surfaces
