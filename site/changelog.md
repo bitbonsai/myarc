@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.07.4 (2026-12-07)
+
+Two folder fixes from user reports. Dragging several selected tabs onto a folder now moves all of them, where before only one landed. A collapsed folder keeps showing every link you have open inside it, and it used to show a single one. In Settings, the Shortcuts detail view draws each key of a shortcut as its own keycap.
+
 ## v2026.12.07.3 (2026-12-07)
 
 A small polish pass on the Little Arc header for macOS 26. The `⌘O` keycap in the Open in button and the Space chip in the address field are now rounded to nest inside their controls, so every curve at the window corner lines up.
