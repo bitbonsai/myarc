@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-07: Fix Linux light-mode sidebar backdrop in BrowserView
+
+- On `!BUILDFLAG(IS_MAC)`, `BrowserView` hardcoded `SkColorSetRGB(0x1E, 0x1E, 0x2E)` in the constructor and never updated it on theme changes, leaving light-mode sidebar labels on a dark frame.
+- `BrowserView::OnThemeChanged()` now checks `color_utils::IsDark(provider->GetColor(ui::kColorSysSurface))` under `#if !BUILDFLAG(IS_MAC)` (for non-Little Arc parity windows) and paints `#EAE8F3` in light mode or `#1E1E2E` in dark mode.
+- Built `out/MyarcLinux/chrome`, verified light mode on Wayland (`site/screenshots-src/linux/linux-light-wayland.png`), and checked the exported `browser_view.cc.patch` applies cleanly to the Chromium base revision with zero other changes.
+
 ## 2026-12-07: Folder fixes checked on macOS
 
 - Built `9814745` in `out/MyarcRelease` with zero warnings; `cargo test -p myarc-workspace --test multi_select` passes (14 tests).
