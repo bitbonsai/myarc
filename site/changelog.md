@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.07.3 (2026-12-07)
+
+A small polish pass on the Little Arc header for macOS 26. The `⌘O` keycap in the Open in button and the Space chip in the address field are now rounded to nest inside their controls, so every curve at the window corner lines up.
+
 ## v2026.12.07.2 (2026-12-07)
 
 Little Arc now really floats in AeroSpace on macOS. The previous build still had a working fullscreen button, so AeroSpace kept tiling it. The button is disabled now, along with zoom. The Open in button, the address pill and the page card in a Little Arc also follow the curve of the window corner on macOS 26.
