@@ -10478,7 +10478,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..715a36c1302a7590c00cd5fe8ae54c35
 +  multi_contents_view_->SetBoundsRect(card);
 +  multi_contents_view_->SetBackgroundRadii(
 +      fullscreen ? gfx::RoundedCornersF()
-+                 : gfx::RoundedCornersF(Header::kCardRadius));
++                 : gfx::RoundedCornersF(Header::CardRadius()));
 +}
  
 -  // Also destroy WebUI toolbar WebContents early so that its renderer process
