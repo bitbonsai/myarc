@@ -119,6 +119,7 @@ void RegisterLittleArcPrefs(PrefRegistrySimple& registry) {
       static_cast<int>(kDefaultLittleArcArchiveSecs));
   registry.RegisterBooleanPref(kPeekEnabledPref, true);
   registry.RegisterBooleanPref(kPeekShiftClickPref, true);
+  registry.RegisterBooleanPref(kLocalPageRingPref, true);
   registry.RegisterDictionaryPref(kAirTrafficControlPref);
   RegisterSiteSearchPrefs(registry);
 }

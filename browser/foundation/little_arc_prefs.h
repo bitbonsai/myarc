@@ -37,6 +37,9 @@ inline constexpr uint64_t kDefaultLittleArcArchiveSecs = 6 * 60 * 60;
 // clicking on links to other sites", where Arc keeps it. On by default. Off,
 // a link from a pinned tab or Favorite to another site opens in a new tab.
 inline constexpr char kPeekEnabledPref[] = "myarc.peek.enabled";
+// Whether a local development page shows the amber ring around its card.
+// Clicking the port chip in the location pill flips it for every window.
+inline constexpr char kLocalPageRingPref[] = "myarc.local_page.ring";
 
 // Local State pref behind Settings > Links > "Open a Peek window when
 // clicking on links with Shift held". On by default.

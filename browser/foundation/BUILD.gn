@@ -1071,10 +1071,14 @@ source_set("local_page_marker") {
   ]
   deps = [
     ":bridge",
+    ":little_arc_prefs",
     "//cc/paint",
+    "//chrome/browser:browser_process",
+    "//components/prefs",
     "//ui/accessibility",
     "//ui/color",
     "//ui/compositor",
+    "//ui/events",
     "//ui/gfx",
     "//url",
   ]

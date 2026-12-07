@@ -1,5 +1,12 @@
 # Development log
 
+## 2026-12-07: Amber local page marker with a ring toggle
+
+- Local development pages were marked in violet `#6A3BE3`, close to the blue `#0B86FE` split ring and to the Dusk sidebar. `kLocalAccent` is now amber `#FF9F0A`. The ring around the page card went from 2 px solid to 1 px at half opacity, and the location pill's port chip uses dark text, since white on amber is under 2:1.
+- Clicking the port chip in the location pill hides or shows the ring. The choice is the local-state pref `myarc.local_page.ring` (default on, registered with the Little Arc prefs so no Chromium file changed), so it covers every window and persists. A filled chip means the ring shows and an outlined chip means it is hidden. Rings and chips follow the pref through a callback list in `local_page_marker.cc`.
+- Verified: incremental `out/MyarcRelease` build. With the site served on `localhost:9000`, a background capture shows the hairline ring and filled chip; an Accessibility press on the chip hid the ring, outlined the chip, changed its name to "outline hidden" and wrote `"local_page":{"ring":false}` to Local State.
+- Limit: a real mouse click on the chip, a relaunch with the ring hidden, light mode and Linux were not run. `export_patches.py --check` still reports `browser_view.cc.patch` stale on this Mac from `e437023`.
+
 ## 2026-12-07: Smooth the feed header glow
 
 - The feed viewer's header card faded two 14% radial glows to transparent in sRGB with a single stop, which showed as concentric bands on the dark card. `crates/feeds/src/render.rs` now fades each glow over eight eased stops interpolated `in oklab`, and lays a 160 px `feTurbulence` noise tile at 6% alpha over the card to dither the remaining 8-bit steps (white speckle in dark mode, black in light). The viewer's CSP already allows `data:` images.
