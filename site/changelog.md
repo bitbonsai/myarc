@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.07.1 (2026-12-07)
+
+Little Arc now floats in tiling window managers. On macOS it no longer has a fullscreen button, so AeroSpace floats it with no setup, and video in the page can still go fullscreen. On Linux its windows have their own app ID, `myarc-little-arc`, so one Hyprland or Sway rule can float them. The Linux install docs list the rules.
+
 ## v2026.12.07 (2026-12-07)
 
 Settings → Shortcuts now lets you choose Prefer Websites or Prefer myArc for each shortcut. When a site uses the same keys, it gets them first, and a quick double press runs the myArc command anyway. Quit myArc always stays with myArc. A two-finger horizontal swipe over the sidebar switches Spaces, including Spaces in your other Profiles.
