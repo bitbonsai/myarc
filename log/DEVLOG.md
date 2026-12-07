@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-07: Paint Space theme and Dusk/Light gradients on Linux
+
+- Replaced the solid Linux `BrowserView` backdrop with `MyarcLinuxBackdropBackground` (`#if !BUILDFLAG(IS_MAC)`), painting `myarc::GetSidebarTint(dark, myarc::GetSidebarTheme(widget), /*solid=*/true)` as a diagonal linear gradient blended over the opaque base (`#1E1E2E` dark, `#F4F3F8` light).
+- Registered `myarc::SetSidebarThemeObserver` in `BrowserView::AddedToWidget()` so switching Spaces or changing a Space's `theme_color`/`theme_opacity` repaints the Linux window backdrop live.
+- Built `out/MyarcLinux/chrome`, verified a red Space (`#D9363E`, opacity 96) at `2880x1800` on Wayland (`site/screenshots-src/linux/linux-space-theme.png`), and checked `browser_view.cc.patch` applies cleanly to the Chromium base revision.
+
 ## 2026-12-07: Fix Linux light-mode sidebar backdrop in BrowserView
 
 - On `!BUILDFLAG(IS_MAC)`, `BrowserView` hardcoded `SkColorSetRGB(0x1E, 0x1E, 0x2E)` in the constructor and never updated it on theme changes, leaving light-mode sidebar labels on a dark frame.
