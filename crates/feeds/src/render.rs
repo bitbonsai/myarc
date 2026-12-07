@@ -963,6 +963,11 @@ h1 {
   cursor: pointer;
   transition: background 150ms ease, border-color 150ms ease;
 }
+/* display above would otherwise beat the hidden attribute the script sets on
+   an item whose content already fits. */
+.expand-btn[hidden] {
+  display: none;
+}
 .expand-btn:hover {
   border-color: var(--border-hover);
 }
