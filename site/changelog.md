@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.07.7 (2026-12-07)
+
+When an agent opens its window through the CLI or MCP, that window no longer shows the welcome. A welcome you have not finished waits for one of your own windows.
+
 ## v2026.12.07.6 (2026-12-07)
 
 A closed folder now shows only the link you are reading. Since v2026.12.07.4 it also listed links that were open in the background, which made folders look like they would not close. An open folder still lists everything in it. On a feed row, Mark as Read and Unsubscribe moved to the top of the menu. Clicking the logo or a button in the feed view no longer leaves a blue ring around it.
