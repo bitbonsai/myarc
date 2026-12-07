@@ -1,6 +1,6 @@
 pkgbase = myarc-bin
 	pkgdesc = myArc browser: Spaces, Profiles and Boosts on Chromium
-	pkgver = 2026.12.07
+	pkgver = 2026.12.07.1
 	pkgrel = 1
 	url = https://github.com/bitbonsai/myarc
 	arch = x86_64
@@ -35,7 +35,7 @@ pkgbase = myarc-bin
 	conflicts = myarc
 	options = !strip
 	options = !debug
-	source = https://github.com/bitbonsai/myarc/releases/download/v2026.12.07-linux.1/myArc-2026.12.07-linux-x86_64.tar.xz
-	sha256sums = 3f452e41a470b0353b240812aa1805f8be9d4725742f7032476ad61dd8d13e83
+	source = https://github.com/bitbonsai/myarc/releases/download/v2026.12.07.1-linux.1/myArc-2026.12.07.1-linux-x86_64.tar.xz
+	sha256sums = 98f5255da4ca4ac8147817b2f97e8a7198259584b6b4adda9267729413b6267b
 
 pkgname = myarc-bin
