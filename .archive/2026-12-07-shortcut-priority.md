@@ -2,7 +2,7 @@
 
 Date: 2026-12-07
 Status: Implemented (Linux build & C++ unit checks verified; macOS runtime capture pending on Mac)
-Follow-up to: [Custom Shortcuts and Settings > Shortcuts Panel](2026-12-05-custom-shortcuts.md)
+Follow-up to: [Custom Shortcuts and Settings > Shortcuts Panel](../.plans/2026-12-05-custom-shortcuts.md)
 
 ## Goal
 

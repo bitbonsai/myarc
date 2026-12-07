@@ -1,6 +1,6 @@
 # Index
 
-Tracker for active work. Release evidence lives in docs/SCORECARD.md; ranked blockers in docs/GAPS.md. Updated 2026-12-02 against `main` `4c4039b` / beta release `v2026.11.30.5`.
+Tracker for active work. Release evidence lives in docs/SCORECARD.md; ranked blockers in docs/GAPS.md. Updated 2026-12-07 against `main` `c405828` / release `v2026.12.07.3` (macOS), `v2026.12.07.1-linux.1` (Linux).
 
 ## Active
 
@@ -23,8 +23,10 @@ Tracker for active work. Release evidence lives in docs/SCORECARD.md; ranked blo
 
 ## Recently shipped
 
+- `v2026.12.07` to `v2026.12.07.3` (2026-12-07): per-shortcut Prefer Websites or Prefer myArc ([plan](../.archive/2026-12-07-shortcut-priority.md)), two-finger sidebar swipe between Spaces, Little Arc floats in tiling window managers (disabled fullscreen button on macOS, `myarc-little-arc` app ID on Linux), concentric Little Arc header corners on macOS 26. On `main`, unreleased: multi-select drag onto a folder and collapsed folders showing every open link (`9814745`), separate keycap tiles in Shortcuts (`3ab72da`).
 - On `main` since `v2026.11.30.5` (2026-11-30 to 2026-12-02): [RSS cookie-banner refusal](2026-11-30-rss-cookie-refuse.md) (`bbda34f`), onboarding coach marks removed (`6d2737d`), default-browser toast after welcome (`7ad9779`), single-frame Profile swap handover (`07996ac`), sidebar focus rings kept inside rows (`084d84d`), steady planet Space icons and global footer order across Profiles (`d51265f`, `4c4039b`), welcome page card rework and non-Mac site shortcut rewriting (`2346224`).
 - Beta release `v2026.11.30.5`: macOS 15 Sequoia sidebar material and rounded page card fallback, and closing a split pane with X keeps the sibling pane active.
 - Beta releases `v2026.11.30.1` to `v2026.11.30.4`: dedicated Agent Profile, pre-beta security audit fixes, directional splits, Actions mode (`Cmd+Shift+P`), multi-select context menu, styled DMG, sidebar clicks stay in window, launch command bar closes on page show, RSS read-card clearing and live reload, glass caught-up check, saved favicons for unloaded tabs.
 - `v2026.11.29` ([Split View controls, icons, and drag-to-split](2026-11-29-split-view-controls-and-drag.md)): Arc-parity split pane header and menu (move, separate, stack), drag-to-split in sidebar and viewport edges, cross-Profile Space shortcuts, purple localhost markers.
-- `v2026.11.25.2` to `v2026.11.28.1`: CSS-only Boosts, nested folders (up to 9 levels) with Arc import/export, built-in RSS reader and subscriptions, Library Media, Space export, dark frosted-glass dialogs, `myarc` CLI short commands (`screenshot`, `scroll`, `wait`, `skill`).
+
+Archived plans: .archive/
