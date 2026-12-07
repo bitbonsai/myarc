@@ -16,7 +16,9 @@ from bs4 import BeautifulSoup
 from PIL import Image, ImageSequence
 import yaml
 
-MD = MarkdownIt('commonmark', {'html': False, 'maxNesting': 20})
+from highlight import highlight_code
+
+MD = MarkdownIt('commonmark', {'html': False, 'maxNesting': 20, 'highlight': highlight_code})
 MAX_POSTS = 200
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 MAX_VIDEO_BYTES = 20 * 1024 * 1024
@@ -100,6 +102,10 @@ BLOG_CSS = '''
     }
     .post-body pre { font-family: inherit; padding: 1.25rem; overflow-x: auto; background: var(--panel); color: var(--ivory); border-radius: 1rem }
     .post-body code { font-family: inherit; font-size: 1rem; overflow-wrap: anywhere }
+    .post-body pre .tk-c { color: color-mix(in srgb, var(--ivory) 58%, transparent) }
+    .post-body pre .tk-s { color: #FFAF8E }
+    .post-body pre .tk-k { color: #6CCBFF }
+    .post-body pre .tk-v { color: #C7A6FF }
     .post-body :not(pre) > code { padding: .05em .4em; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-bottom-width: 2px; border-radius: .375rem; background: color-mix(in srgb, currentColor 6%, transparent); font-size: 1rem; font-weight: 500; white-space: nowrap }
     .post-body :is(h1, h2, h3, h4) > code { padding: .04em .28em; border-color: color-mix(in srgb, currentColor 14%, transparent); border-bottom-width: 1px; border-radius: .35em; background: color-mix(in srgb, currentColor 7%, transparent); font-size: .88em; font-weight: inherit; letter-spacing: -.01em }
     .post-body a, .post-body p { overflow-wrap: anywhere }

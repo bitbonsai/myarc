@@ -47,6 +47,8 @@ Every article image needs a short, explicit caption. Write an italic paragraph i
 
 Consecutive image/caption pairs form a two-column gallery automatically. Put a paragraph or section heading between images to keep them separate. Image links open a captioned lightbox when supported, with ordinary full-image links as fallback.
 
+Label fenced code blocks. Blocks labelled `sh`, `json` or `ini` get syntax colors at build time from `site/highlight.py`, with no script on the page; other labels render plain.
+
 Raw HTML is displayed as text, not executed, with one exception for a collapsed section. Write `<details>` and `<summary>Label</summary>` on two consecutive lines, a blank line, the Markdown to hide, a blank line and `</details>` on its own line. The build turns exactly that shape into a closed `details` element with a chevron that turns when it opens. Attributes such as `open` and nested sections are not supported. External screenshot URLs, paths outside the post folder and symlinked post sources are rejected. Limits: 128 KiB Markdown per post, 4 KiB metadata, 20 screenshots per post, 10 MiB/24 megapixels per screenshot and 256 MiB screenshots across the site.
 
 Build with the dependencies in [requirements.txt](../requirements.txt), then run:
