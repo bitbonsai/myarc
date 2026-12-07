@@ -8,7 +8,7 @@ December 2026
 
 December 06, 2026
 
-Rebind 84 commands, send work links to a separate Space, and back up your Spaces, Boosts and feeds in one file. A tour of what's new in myArc Settings.
+Going through all six Arc Settings tabs side by side before December 22, and what landed in myArc.
 
 ## [Built for the details](https://myarc.dev/blog/built-for-the-details/)
 
