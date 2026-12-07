@@ -2,7 +2,7 @@
 title: "One niche request, a better browser"
 summary: "A myArc user asked for Little Arc to float in AeroSpace. Looking into it fixed tiling on macOS and gave Linux a way to float it too."
 date: 2026-12-07
-draft: true
+draft: false
 ---
 
 myArc has some early adopters (Thanks y'all 🙏) and one of them, [Catalin](https://www.linkedin.com/in/catalinciubotaru/), asked me on WhatsApp for something I would never have thought of. He runs [AeroSpace](https://github.com/nikitabobko/AeroSpace), a tiling window manager for macOS, and wanted Little Arc to float instead of getting tiled into his layout. Little Arc is the small standalone window for opening a single page.
