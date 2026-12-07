@@ -887,6 +887,32 @@ class SidebarView final : public views::View,
   // Rows SettleRows gave a layer, which drop it once they land.
   void EndSettle();
   std::vector<std::unique_ptr<views::ViewTracker>> settling_rows_;
+  // Horizontal two-finger trackpad swipe across the sidebar switches Spaces
+  // (including Spaces belonging to other Profiles), matching Arc.
+  enum class SwipeAxis { kNone, kHorizontal, kVertical };
+  struct SidebarSwipeState {
+    SwipeAxis axis = SwipeAxis::kNone;
+    float dx = 0.0f;
+    float dy = 0.0f;
+    bool triggered = false;
+    base::TimeTicks last_time;
+    void Reset() {
+      axis = SwipeAxis::kNone;
+      dx = 0.0f;
+      dy = 0.0f;
+      triggered = false;
+      last_time = base::TimeTicks();
+    }
+  };
+  void OnSidebarSwipeEvent(ui::Event& event);
+  void ProcessHorizontalSwipe(ui::Event& event,
+                              float dx,
+                              float dy,
+                              base::TimeTicks timestamp,
+                              bool is_wheel);
+  void StepVisibleSpace(int delta);
+  SidebarSwipeState swipe_state_;
+  base::TimeTicks last_swipe_switch_time_;
   SEQUENCE_CHECKER(sequence_checker_);
   base::WeakPtrFactory<SidebarView> weak_factory_{this};
 };

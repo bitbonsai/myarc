@@ -2441,6 +2441,171 @@ bool SidebarView::IsFolderDescendant(uint64_t ancestor,
   return false;
 }
 
+void SidebarView::OnSidebarSwipeEvent(ui::Event& event) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (private_window_ || library_ || create_panel_ ||
+      (row_drag_ && row_drag_->lifted) ||
+      (menu_runner_ && menu_runner_->IsRunning()) || space_picker_widget_) {
+    swipe_state_.Reset();
+    return;
+  }
+  // If the footer Space strip itself overflows horizontally and the pointer is
+  // over it, let the strip scroll rather than hijacking the gesture.
+  auto* target = static_cast<views::View*>(event.target());
+  if (spaces_scroll_ && target && spaces_scroll_->Contains(target) &&
+      spaces_scroll_->contents() &&
+      spaces_scroll_->contents()->width() >
+          spaces_scroll_->GetVisibleRect().width()) {
+    return;
+  }
+  if (event.IsScrollEvent()) {
+    const auto* scroll = event.AsScrollEvent();
+    if (scroll->type() == ui::EventType::kScrollFlingStart ||
+        scroll->type() == ui::EventType::kScrollFlingCancel) {
+      swipe_state_.Reset();
+      return;
+    }
+    if (scroll->type() != ui::EventType::kScroll) {
+      return;
+    }
+    // Ignore momentum/inertial scroll so one flick never switches multiple
+    // Spaces, while still consuming horizontal momentum to prevent jitter.
+    if (scroll->momentum_phase() != ui::EventMomentumPhase::NONE) {
+      if (swipe_state_.axis == SwipeAxis::kHorizontal) {
+        event.SetHandled();
+        event.StopPropagation();
+      }
+      if (scroll->momentum_phase() == ui::EventMomentumPhase::END) {
+        swipe_state_.Reset();
+      }
+      return;
+    }
+    const auto phase = scroll->scroll_event_phase();
+    if (phase == ui::ScrollEventPhase::kBegan) {
+      swipe_state_.Reset();
+    }
+    const bool ended = phase == ui::ScrollEventPhase::kEnd;
+    ProcessHorizontalSwipe(event, scroll->x_offset(), scroll->y_offset(),
+                           scroll->time_stamp(), /*is_wheel=*/false);
+    if (ended) {
+      swipe_state_.Reset();
+    }
+    return;
+  }
+  if (event.IsMouseWheelEvent()) {
+    const auto* wheel = event.AsMouseWheelEvent();
+    ProcessHorizontalSwipe(event, static_cast<float>(wheel->x_offset()),
+                           static_cast<float>(wheel->y_offset()),
+                           wheel->time_stamp(), /*is_wheel=*/true);
+  }
+}
+
+void SidebarView::ProcessHorizontalSwipe(ui::Event& event,
+                                         float dx,
+                                         float dy,
+                                         base::TimeTicks timestamp,
+                                         bool is_wheel) {
+  constexpr base::TimeDelta kSwipeResetGap = base::Milliseconds(180);
+  constexpr base::TimeDelta kWheelSwitchCooldown = base::Milliseconds(250);
+  constexpr float kAxisLockDistance = 10.0f;
+  constexpr float kHorizontalDominance = 1.5f;
+  constexpr float kSwipeTriggerDistance = 48.0f;
+
+  if (!swipe_state_.last_time.is_null() &&
+      timestamp - swipe_state_.last_time > kSwipeResetGap) {
+    swipe_state_.Reset();
+  }
+  swipe_state_.last_time = timestamp;
+
+  if (dx == 0.0f && dy == 0.0f) {
+    return;
+  }
+  swipe_state_.dx += dx;
+  swipe_state_.dy += dy;
+
+  if (swipe_state_.axis == SwipeAxis::kNone) {
+    const float ax = std::abs(swipe_state_.dx);
+    const float ay = std::abs(swipe_state_.dy);
+    if (ax + ay < kAxisLockDistance) {
+      return;
+    }
+    swipe_state_.axis = ax >= ay * kHorizontalDominance ? SwipeAxis::kHorizontal
+                                                        : SwipeAxis::kVertical;
+  }
+  if (swipe_state_.axis != SwipeAxis::kHorizontal) {
+    return;
+  }
+
+  event.SetHandled();
+  event.StopPropagation();
+  if (swipe_state_.triggered ||
+      std::abs(swipe_state_.dx) < kSwipeTriggerDistance) {
+    return;
+  }
+  if (is_wheel && !last_swipe_switch_time_.is_null() &&
+      timestamp - last_swipe_switch_time_ < kWheelSwitchCooldown) {
+    return;
+  }
+  swipe_state_.triggered = true;
+  last_swipe_switch_time_ = timestamp;
+  // Natural scrolling: swiping fingers left produces negative x_offset and
+  // advances to the next Space (+1); swiping right goes back (-1).
+  StepVisibleSpace(swipe_state_.dx < 0.0f ? 1 : -1);
+}
+
+void SidebarView::StepVisibleSpace(int delta) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (delta == 0 || private_window_) {
+    return;
+  }
+  struct SpaceTarget {
+    std::string profile_dir;
+    uint64_t space_id = 0;
+  };
+  std::set<std::string_view> before;
+  size_t counted = 0;
+  for (const OtherSpaceEntry& other : other_spaces_) {
+    if (!other.agent && counted++ < own_shortcut_offset_) {
+      before.insert(other.profile_dir);
+    }
+  }
+  std::vector<SpaceTarget> targets;
+  int current_index = -1;
+  for (const OtherSpaceEntry& other : other_spaces_) {
+    if (!other.agent && before.contains(other.profile_dir)) {
+      targets.push_back({other.profile_dir, other.space_id});
+    }
+  }
+  for (const SpaceEntry& space : spaces_) {
+    if (!space.agent) {
+      if (space.id == current_space_id_) {
+        current_index = static_cast<int>(targets.size());
+      }
+      targets.push_back({{}, space.id});
+    }
+  }
+  for (const OtherSpaceEntry& other : other_spaces_) {
+    if (!other.agent && !before.contains(other.profile_dir)) {
+      targets.push_back({other.profile_dir, other.space_id});
+    }
+  }
+  if (targets.size() <= 1) {
+    return;
+  }
+  const int next_index =
+      current_index < 0 ? (delta > 0 ? 0 : static_cast<int>(targets.size()) - 1)
+                        : current_index + delta;
+  if (next_index < 0 || next_index >= static_cast<int>(targets.size())) {
+    return;
+  }
+  const SpaceTarget& target = targets[next_index];
+  if (target.profile_dir.empty()) {
+    delegate_->SelectSpace(target.space_id);
+  } else {
+    delegate_->SwitchToSpaceInProfile(target.profile_dir, target.space_id);
+  }
+}
+
 void SidebarView::OnRowDragEvent(ui::Event& event) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   if (event.IsKeyEvent()) {
@@ -2454,6 +2619,10 @@ void SidebarView::OnRowDragEvent(ui::Event& event) {
         event.StopPropagation();
       }
     }
+    return;
+  }
+  if (event.IsScrollEvent() || event.IsMouseWheelEvent()) {
+    OnSidebarSwipeEvent(event);
     return;
   }
   if (!event.IsMouseEvent()) {
