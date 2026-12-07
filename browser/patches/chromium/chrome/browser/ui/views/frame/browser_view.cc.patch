@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 7b568f6de760af21d6e9d2aa44415a7cef617c51..715a36c1302a7590c00cd5fe8ae54c352e2a458e 100644
+index 7b568f6de760af21d6e9d2aa44415a7cef617c51..bb0eadf35ff4452585a60353e4bf918355916a2d 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -10,7 +10,9 @@
@@ -10478,7 +10478,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..715a36c1302a7590c00cd5fe8ae54c35
 +  multi_contents_view_->SetBoundsRect(card);
 +  multi_contents_view_->SetBackgroundRadii(
 +      fullscreen ? gfx::RoundedCornersF()
-+                 : gfx::RoundedCornersF(Header::kCardRadius));
++                 : gfx::RoundedCornersF(Header::CardRadius()));
 +}
  
 -  // Also destroy WebUI toolbar WebContents early so that its renderer process
