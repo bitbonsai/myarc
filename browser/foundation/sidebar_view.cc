@@ -25,10 +25,13 @@
 #include "cc/paint/paint_flags.h"
 #include "components/vector_icons/vector_icons.h"
 #include "myarc/bridge.rs.h"
+#include "myarc/control_views.h"
+#include "myarc/controls.h"
 #include "myarc/create_menu.h"
 #include "myarc/create_space_panel.h"
 #include "myarc/downloads_stack.h"
 #include "myarc/footer_button.h"
+#include "myarc/glass_mac.h"
 #include "myarc/icons.h"
 #include "myarc/library_view.h"
 #include "myarc/local_page_marker.h"
@@ -1081,6 +1084,175 @@ void AddStatus(views::View& parent, const std::u16string& text) {
   label->SetEnabledColor(ui::kColorSysOnSurface);
 }
 
+// A storage failure in the URL pill's width and 10 DIP corners, on the
+// toast's glass: a
+// muted icon, a semibold title, an optional muted subtitle (as ToastSpec's)
+// and an optional Retry in the toast's secondary glass button. Muted gray, as
+// amber means a local page.
+class StatusCard final : public views::View {
+  METADATA_HEADER(StatusCard, views::View)
+
+ public:
+  StatusCard(const std::u16string& title,
+             const std::u16string& subtitle,
+             views::Button::PressedCallback retry,
+             const std::u16string& retry_name) {
+    auto* layout = SetLayoutManager(std::make_unique<views::BoxLayout>(
+        Orientation::kVertical, gfx::Insets::VH(10, 12), 8));
+    layout->set_cross_axis_alignment(
+        views::BoxLayout::CrossAxisAlignment::kStretch);
+    auto* top = AddChildView(Box(Orientation::kHorizontal, 8));
+    auto* top_layout = static_cast<views::BoxLayout*>(top->GetLayoutManager());
+    top_layout->set_cross_axis_alignment(
+        views::BoxLayout::CrossAxisAlignment::kStart);
+    auto* icon = top->AddChildView(std::make_unique<views::ImageView>(
+        ui::ImageModel::FromVectorIcon(kInfoIcon, ui::kColorSysOnSurfaceSubtle,
+                                       16)));
+    icon->SetProperty(views::kMarginsKey, gfx::Insets::TLBR(1, 0, 0, 0));
+    auto* text = top->AddChildView(Box(Orientation::kVertical, 2));
+    top_layout->SetFlexForView(text, 1);
+    auto* title_label =
+        text->AddChildView(std::make_unique<views::Label>(title));
+    title_label->SetFontList(title_label->font_list().DeriveWithWeight(
+        gfx::Font::Weight::SEMIBOLD));
+    title_label->SetEnabledColor(ui::kColorSysOnSurface);
+    title_label->SetSubpixelRenderingEnabled(false);
+    title_label->SetMultiLine(true);
+    title_label->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    if (!subtitle.empty()) {
+      auto* sub = text->AddChildView(std::make_unique<views::Label>(subtitle));
+      sub->SetEnabledColor(ui::kColorSysOnSurfaceSubtle);
+      sub->SetSubpixelRenderingEnabled(false);
+      sub->SetMultiLine(true);
+      sub->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    }
+    if (retry) {
+      retry_ = AddChildView(controls::MakeButton(
+          std::move(retry), u"Retry", controls::Kind::kSecondary,
+          controls::kRegular, /*dark=*/true));
+      retry_->SetFocusBehavior(views::View::FocusBehavior::ALWAYS);
+      retry_->GetViewAccessibility().SetName(retry_name);
+    }
+    GetViewAccessibility().SetRole(ax::mojom::Role::kGroup);
+    GetViewAccessibility().SetName(subtitle.empty() ? title
+                                                    : title + u" " + subtitle);
+  }
+
+  views::LabelButton* retry() { return retry_; }
+
+  // The toast's glass, without its ambient glow, which is too loud here.
+  void OnPaint(gfx::Canvas* canvas) override {
+    PaintGlassSurface(
+        canvas, gfx::RectF(GetLocalBounds()), 10,
+        {.dark = IsDark(), .ambient_glow = false, .rim = true});
+  }
+
+  void OnThemeChanged() override {
+    views::View::OnThemeChanged();
+    if (retry_) {
+      controls::StyleButton(*retry_, controls::Kind::kSecondary,
+                            controls::kRegular, IsDark());
+    }
+  }
+
+ private:
+  bool IsDark() const {
+    return GetFills(GetColorProvider()).tile_ink == SK_ColorWHITE;
+  }
+
+  raw_ptr<views::LabelButton> retry_ = nullptr;
+};
+
+BEGIN_METADATA(StatusCard)
+END_METADATA
+
+// Faint placeholder rows with a highlight sweeping across them, drawn while
+// the workspace loads. Reduced motion keeps them still.
+class ShimmerRows final : public views::View,
+                          public views::AnimationDelegateViews {
+  METADATA_HEADER(ShimmerRows, views::View)
+
+ public:
+  ShimmerRows() : views::AnimationDelegateViews(this), sweep_(this) {
+    sweep_.SetDuration(kSweep);
+    GetViewAccessibility().SetRole(ax::mojom::Role::kStatus);
+    GetViewAccessibility().SetName(u"Loading workspace");
+  }
+
+  gfx::Size CalculatePreferredSize(
+      const views::SizeBounds& available_size) const override {
+    return gfx::Size(0, kRowHeight);
+  }
+
+  void AddedToWidget() override {
+    views::View::AddedToWidget();
+    if (!gfx::Animation::PrefersReducedMotion()) {
+      sweep_.Start();
+    }
+  }
+
+  void RemovedFromWidget() override {
+    sweep_.Stop();
+    views::View::RemovedFromWidget();
+  }
+
+  void AnimationProgressed(const gfx::Animation* animation) override {
+    SchedulePaint();
+  }
+
+  void AnimationEnded(const gfx::Animation* animation) override {
+    if (GetWidget() && !gfx::Animation::PrefersReducedMotion()) {
+      sweep_.Start();
+    }
+  }
+
+  void OnPaint(gfx::Canvas* canvas) override {
+    const Fills fills = GetFills(GetColorProvider());
+    cc::PaintFlags base;
+    base.setAntiAlias(true);
+    base.setColor(fills.tile);
+    cc::PaintFlags shine;
+    const bool sweeping = sweep_.is_animating();
+    if (sweeping) {
+      // A soft band, a third of the width, runs from off the left edge to
+      // off the right one.
+      const float w = width();
+      const float x = -w / 3 + sweep_.GetCurrentValue() * (w + w / 3);
+      const SkColor ink = SkColorSetA(
+          fills.tile_ink, fills.tile_ink == SK_ColorWHITE ? 0x26 : 0x0C);
+      const SkColor clear = SkColorSetA(fills.tile_ink, 0);
+      const SkPoint points[2] = {{x, 0}, {x + w / 3, 0}};
+      const SkColor4f colors[3] = {SkColor4f::FromColor(clear),
+                                   SkColor4f::FromColor(ink),
+                                   SkColor4f::FromColor(clear)};
+      const SkScalar positions[3] = {0, 0.5f, 1};
+      shine.setAntiAlias(true);
+      shine.setShader(cc::PaintShader::MakeLinearGradient(
+          points, colors, positions, 3, SkTileMode::kClamp));
+    }
+    // The sidebar shares the window with native tabs while loading, so only
+    // the rows that fit are drawn.
+    const int rows =
+        std::clamp((height() + kGap) / (kRowHeight + kGap), 1, kRows);
+    for (int i = 0; i < rows; ++i) {
+      const gfx::RectF row(0, i * (kRowHeight + kGap), width(), kRowHeight);
+      canvas->DrawRoundRect(row, 10, base);
+      if (sweeping) {
+        canvas->DrawRoundRect(row, 10, shine);
+      }
+    }
+  }
+
+ private:
+  static constexpr int kRows = 5;
+  static constexpr int kGap = 4;
+  static constexpr base::TimeDelta kSweep = base::Milliseconds(1400);
+  gfx::LinearAnimation sweep_;
+};
+
+BEGIN_METADATA(ShimmerRows)
+END_METADATA
+
 }  // namespace
 
 // The current Space's title and rows. During a Space switch the old Space's
@@ -1219,7 +1391,7 @@ SidebarView::SidebarView(Delegate& delegate)
   row_drag_handler_ = std::make_unique<RowDragHandler>(base::BindRepeating(
       &SidebarView::OnRowDragEvent, base::Unretained(this)));
   AddPreTargetHandler(row_drag_handler_.get());
-  SetUnavailable(u"Loading workspace\u2026");
+  SetUnavailable(Unavailable::kLoading);
 }
 
 SidebarView::~SidebarView() {
@@ -3453,20 +3625,28 @@ std::unique_ptr<views::View> SidebarView::MakeTodayDivider(
   return divider;
 }
 
-views::View* SidebarView::AddStorageRetry(views::View& parent,
-                                          StorageRetry retry) {
-  auto button =
-      Button(base::BindRepeating(&Delegate::RetryWorkspaceStorage,
-                                 base::Unretained(&delegate_.get()), retry),
-             retry == StorageRetry::kLoad ? u"Retry loading" : u"Retry saving");
-  TrackFocus(button.get(), retry == StorageRetry::kLoad
-                               ? FocusAction::kRetryLoad
-                               : FocusAction::kRetrySave);
-  return parent.AddChildView(std::move(button));
+views::View* SidebarView::AddStorageCard(StorageRetry retry, size_t index) {
+  const bool save = retry == StorageRetry::kSave;
+  views::Button::PressedCallback on_retry;
+  if (retry != StorageRetry::kNone) {
+    on_retry = base::BindRepeating(&Delegate::RetryWorkspaceStorage,
+                                   base::Unretained(&delegate_.get()), retry);
+  }
+  auto* card = AddChildViewAt(
+      std::make_unique<StatusCard>(
+          save ? u"Your changes couldn't save." : u"Your Spaces couldn't load.",
+          std::u16string(), std::move(on_retry),
+          save ? u"Retry saving" : u"Retry loading"),
+      index);
+  if (!card->retry()) {
+    return card;
+  }
+  TrackFocus(card->retry(),
+             save ? FocusAction::kRetrySave : FocusAction::kRetryLoad);
+  return card->retry();
 }
 
-void SidebarView::SetUnavailable(const std::u16string& reason,
-                                 StorageRetry retry) {
+void SidebarView::SetUnavailable(Unavailable state, StorageRetry retry) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   const bool restore_focus = std::ranges::any_of(
       focus_targets_,
@@ -3483,23 +3663,20 @@ void SidebarView::SetUnavailable(const std::u16string& reason,
   current_space_id_ = 0;
   spaces_.clear();
   library_spaces_.clear();
-  auto* scroll = AddChildView(std::make_unique<views::ScrollView>());
-  scroll->ClipHeightTo(0, std::numeric_limits<int>::max());
-  scroll->SetHorizontalScrollBarMode(
-      views::ScrollView::ScrollBarMode::kDisabled);
-  scroll->SetBackgroundColor(std::nullopt);
-  scroll->SetDrawOverflowIndicator(false);
-  scroll->SetFocusBehavior(FocusBehavior::ALWAYS);
-  scroll->GetViewAccessibility().SetName(u"Workspace status");
-  TrackFocus(scroll, FocusAction::kStatus);
-  static_cast<views::BoxLayout*>(GetLayoutManager())->SetFlexForView(scroll, 1);
-  auto* body = scroll->SetContents(Box(Orientation::kVertical, 4));
-  AddStatus(*body, reason.empty() ? u"Workspace unavailable" : reason);
-  // Keep the action visible while a long error scrolls independently.
-  auto* focus =
-      retry == StorageRetry::kLoad ? AddStorageRetry(*this, retry) : scroll;
-  if (restore_focus) {
-    focus->RequestFocus();
+  switch (state) {
+    case Unavailable::kLoading:
+      static_cast<views::BoxLayout*>(GetLayoutManager())
+          ->SetFlexForView(AddChildView(std::make_unique<ShimmerRows>()), 1);
+      break;
+    case Unavailable::kLoadFailed: {
+      auto* focus = AddStorageCard(retry, 0);
+      if (restore_focus) {
+        focus->RequestFocus();
+      }
+      break;
+    }
+    case Unavailable::kClosing:
+      break;
   }
 }
 
@@ -3520,8 +3697,9 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
     RemoveChildViewT(drop_indicator_.ExtractAsDangling());
   }
   if (!model.ok) {
-    SetUnavailable(u"Workspace unavailable: " +
-                   base::UTF8ToUTF16(std::string(model.error)));
+    LOG(ERROR) << "Workspace sidebar model failed: "
+               << std::string(model.error);
+    SetUnavailable(Unavailable::kLoadFailed);
     return;
   }
   spaces_.clear();
@@ -3697,7 +3875,8 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
   static_cast<views::BoxLayout*>(GetLayoutManager())->SetFlexForView(scroll, 1);
   auto* body = scroll->SetContents(Box(Orientation::kVertical, 4));
   if (retry == StorageRetry::kSave) {
-    AddStorageRetry(*body, retry);
+    // Pinned under the rows, which stay usable.
+    AddStorageCard(retry, 1);
   }
   if (!status.empty()) {
     AddStatus(*body, status);

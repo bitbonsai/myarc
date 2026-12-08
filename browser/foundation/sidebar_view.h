@@ -76,6 +76,9 @@ class SidebarView final : public views::View,
 
  public:
   enum class StorageRetry { kNone, kLoad, kSave };
+  // The whole-sidebar states: placeholder rows, a card with the load failure
+  // (and Retry when the parent supports one), or nothing for a closing window.
+  enum class Unavailable { kLoading, kLoadFailed, kClosing };
 
   struct ItemPresentation {
     std::u16string title;
@@ -411,7 +414,7 @@ class SidebarView final : public views::View,
   void SetControlClient(std::u16string client, base::RepeatingClosure stop);
   // Drops mutation controls while loading or after a read/snapshot failure.
   // Parent supplies only a retry supported by its current storage state.
-  void SetUnavailable(const std::u16string& reason,
+  void SetUnavailable(Unavailable state,
                       StorageRetry retry = StorageRetry::kNone);
   // Fills the New Tab row while the parent's New Tab palette is open.
   void SetNewTabIntent(bool intent);
@@ -516,8 +519,7 @@ class SidebarView final : public views::View,
     kCreate,
     kLibrary,
     kRetryLoad,
-    kRetrySave,
-    kStatus
+    kRetrySave
   };
   struct ItemMenuState {
     bool is_pin;
@@ -601,7 +603,9 @@ class SidebarView final : public views::View,
   // them a step and moves the drop with them.
   void AutoscrollRowDrag();
 
-  views::View* AddStorageRetry(views::View& parent, StorageRetry retry);
+  // Inserts the storage failure card at `index` and returns the view to focus:
+  // its Retry button, or the card without one.
+  views::View* AddStorageCard(StorageRetry retry, size_t index);
   void TrackFocus(views::View* view,
                   FocusAction action,
                   uint64_t id = 0,
