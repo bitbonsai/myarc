@@ -8,7 +8,7 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 [[ "$VERSION" =~ ^[0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[0-9]+)?$ ]] || { echo 'Invalid VERSION' >&2; exit 1; }
 BUILD_DIR=$(realpath "${BUILD_DIR:-$ROOT/../../src/out/MyarcLinux}")
 CHROMIUM_SRC=${CHROMIUM_SRC:-$(realpath "$BUILD_DIR/../..")}
-TAG=${TAG:-v$VERSION-linux.1}
+TAG=${TAG:-v$VERSION}
 [[ "$TAG" =~ ^[a-zA-Z0-9._-]+$ ]] || { echo 'Invalid TAG' >&2; exit 1; }
 OUT=$(realpath -m "${OUT:-$HOME/.cache/myarc-linux-release/$TAG}")
 # Do not stage inside any checkout or copy over the build input.
