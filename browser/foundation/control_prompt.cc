@@ -26,7 +26,11 @@
 #include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/background.h"
 #include "ui/views/border.h"
+#include "base/no_destructor.h"
+#include "ui/base/accelerators/accelerator.h"
+#include "ui/events/keycodes/keyboard_codes.h"
 #include "ui/views/controls/button/button_controller.h"
+#include "ui/views/controls/button/checkbox.h"
 #include "ui/views/controls/button/label_button.h"
 #include "ui/views/controls/label.h"
 #include "ui/views/layout/box_layout.h"
@@ -142,7 +146,16 @@ class PromptView : public views::BoxLayoutView {
       close_dot_->SetProperty(views::kViewIgnoredByLayoutKey, true);
     }
     AddText(this, copy.title, 15, gfx::Font::Weight::SEMIBOLD, kTitle);
-    AddText(this, copy.body, 12, gfx::Font::Weight::NORMAL, kBody);
+    if (!copy.body.empty()) {
+      AddText(this, copy.body, 12, gfx::Font::Weight::NORMAL, kBody);
+    }
+    if (!copy.option.empty()) {
+      option_ = AddChildView(std::make_unique<views::Checkbox>(copy.option));
+      option_->SetTextColor(views::Button::STATE_NORMAL, kBody);
+      option_->SetTextColor(views::Button::STATE_HOVERED, kTitle);
+      option_->SetTextColor(views::Button::STATE_PRESSED, kTitle);
+      option_->SetProperty(views::kMarginsKey, gfx::Insets::TLBR(4, 0, 0, 0));
+    }
     auto* buttons = AddChildView(std::make_unique<views::BoxLayoutView>());
     buttons->SetBetweenChildSpacing(8);
     buttons->SetMainAxisAlignment(views::BoxLayout::MainAxisAlignment::kEnd);
@@ -151,6 +164,11 @@ class PromptView : public views::BoxLayoutView {
                          copy.decline, controls::Kind::kSecondary);
     allow_ = AddButton(buttons, base::BindRepeating(answer, true), copy.accept,
                        controls::Kind::kPrimary);
+    if (copy.activatable) {
+      allow_->SetIsDefault(true);
+      decline_answer_ = base::BindRepeating(answer, false);
+      AddAccelerator(ui::Accelerator(ui::VKEY_ESCAPE, ui::EF_NONE));
+    }
     SetPaintToLayer();
     layer()->SetFillsBoundsOpaquely(false);
   }
@@ -163,6 +181,17 @@ class PromptView : public views::BoxLayoutView {
       close_dot_->SetBounds(inset, inset, d, d);
     }
   }
+
+  bool AcceleratorPressed(const ui::Accelerator& accelerator) override {
+    if (accelerator.key_code() == ui::VKEY_ESCAPE && decline_answer_) {
+      decline_answer_.Run();
+      return true;
+    }
+    return views::BoxLayoutView::AcceleratorPressed(accelerator);
+  }
+
+  bool option_checked() const { return option_ && option_->GetChecked(); }
+  views::View* default_button() { return allow_; }
 
   void Press(bool allow) {
     views::LabelButton* button = allow ? allow_ : decline_;
@@ -184,6 +213,8 @@ class PromptView : public views::BoxLayoutView {
   raw_ptr<CloseDotButton> close_dot_ = nullptr;
   raw_ptr<views::LabelButton> allow_ = nullptr;
   raw_ptr<views::LabelButton> decline_ = nullptr;
+  raw_ptr<views::Checkbox> option_ = nullptr;
+  base::RepeatingClosure decline_answer_;
 };
 
 BEGIN_METADATA(PromptView)
@@ -287,8 +318,11 @@ ControlPrompt::ControlPrompt(views::Widget& parent, const Copy& copy, Done done)
       views::Widget::InitParams::TYPE_POPUP);
   params.SetParent(&parent);
   params.opacity = views::Widget::InitParams::WindowOpacity::kTranslucent;
-  // Clicks reach the buttons without taking focus from the user's work.
-  params.activatable = views::Widget::InitParams::Activatable::kNo;
+  // Clicks reach the buttons without taking focus from the user's work,
+  // unless the prompt asks for the keyboard.
+  params.activatable = copy.activatable
+                           ? views::Widget::InitParams::Activatable::kYes
+                           : views::Widget::InitParams::Activatable::kNo;
   params.shadow_type = views::Widget::InitParams::ShadowType::kDrop;
   params.name = "MyarcControlPrompt";
   widget_ = std::make_unique<views::Widget>(std::move(params));
@@ -307,7 +341,12 @@ ControlPrompt::ControlPrompt(views::Widget& parent, const Copy& copy, Done done)
                 base::Unretained(this))));
   const gfx::Size size = contents->GetPreferredSize();
   widget_->SetBounds(ComputePromptBounds(parent, size, copy.centered));
-  widget_->ShowInactive();
+  if (copy.activatable) {
+    widget_->Show();
+    contents->default_button()->RequestFocus();
+  } else {
+    widget_->ShowInactive();
+  }
   ApplyWidgetGlass(*widget_,
                    copy.centered ? GlassMaterial::kSheet
                                  : GlassMaterial::kPopover,
@@ -327,6 +366,10 @@ void ControlPrompt::PressForTesting(bool allow) {
 }
 
 void ControlPrompt::Finish(Answer answer) {
+  if (widget_ && answer != Answer::kClosed) {
+    option_checked_ =
+        static_cast<PromptView*>(widget_->GetContentsView())->option_checked();
+  }
   if (done_) {
     // May delete this.
     std::move(done_).Run(answer);
@@ -340,6 +383,47 @@ void ControlPrompt::OnWidgetDestroying(views::Widget* widget) {
         FROM_HERE, base::BindOnce(&ControlPrompt::Finish,
                                   weak_factory_.GetWeakPtr(), Answer::kClosed));
   }
+}
+
+namespace {
+
+std::unique_ptr<ControlPrompt>& QuitPrompt() {
+  static base::NoDestructor<std::unique_ptr<ControlPrompt>> prompt;
+  return *prompt;
+}
+
+}  // namespace
+
+bool ShowQuitPrompt(gfx::NativeWindow window,
+                    base::OnceCallback<void(bool quit, bool dont_ask)> done) {
+  views::Widget* parent = views::Widget::GetWidgetForNativeWindow(window);
+  if (!parent || parent->IsClosed() || QuitPrompt()) {
+    return false;
+  }
+  QuitPrompt() = std::make_unique<ControlPrompt>(
+      *parent,
+      ControlPrompt::Copy{
+          .title = u"Quit myArc?",
+          .decline = u"Cancel",
+          .accept = u"Quit",
+          .centered = true,
+          .option = u"Don't ask again",
+          .activatable = true,
+      },
+      base::BindOnce(
+          [](base::OnceCallback<void(bool, bool)> done,
+             ControlPrompt::Answer answer) {
+            const bool dont_ask = QuitPrompt() && QuitPrompt()->option_checked();
+            QuitPrompt().reset();
+            std::move(done).Run(answer == ControlPrompt::Answer::kAllow,
+                                dont_ask);
+          },
+          std::move(done)));
+  return true;
+}
+
+bool IsQuitPromptShowing() {
+  return !!QuitPrompt();
 }
 
 }  // namespace myarc
