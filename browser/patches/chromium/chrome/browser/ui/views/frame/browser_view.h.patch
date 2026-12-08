@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
-index 750e46c97b64dccccf4268e912df5dbdb6516b3c..7e3c79c9abec75bb3cbd18df8bafaf30f9da2cf3 100644
+index 750e46c97b64dccccf4268e912df5dbdb6516b3c..a565ae0c61ebaf00ac4426e2ff16bec7296073d5 100644
 --- a/chrome/browser/ui/views/frame/browser_view.h
 +++ b/chrome/browser/ui/views/frame/browser_view.h
 @@ -8,11 +8,14 @@
@@ -146,7 +146,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..7e3c79c9abec75bb3cbd18df8bafaf30
    base::WeakPtr<BrowserView> GetAsWeakPtr() {
      return weak_ptr_factory_.GetWeakPtr();
    }
-@@ -1253,12 +1333,388 @@ class BrowserView : public BrowserWindow,
+@@ -1253,12 +1333,390 @@ class BrowserView : public BrowserWindow,
  
    // Anchor point for help bubbles and other dialogs that want to reliably
    // anchor outside the content area of the window.
@@ -282,7 +282,9 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..7e3c79c9abec75bb3cbd18df8bafaf30
 +  void ReleaseMyarcSwapTint();
 +  // Loads the footer's other Profiles and gives each an ordered-out window in
 +  // this window's group.
++  void ScheduleMyarcPreload();
 +  void PreloadMyarcProfileWindows();
++  void PreloadNextMyarcProfile(std::vector<base::FilePath> paths);
 +  void PreloadMyarcProfileWindow(Profile& profile);
 +  void DropMyarcSwapCover();
 +  // Orders out the window the swap cover stands in for, once.
@@ -535,7 +537,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..7e3c79c9abec75bb3cbd18df8bafaf30
  
    // A mapping between accelerators and command IDs.
    std::map<ui::Accelerator, int> accelerator_table_;
-@@ -1411,6 +1867,7 @@ class BrowserView : public BrowserWindow,
+@@ -1411,6 +1869,7 @@ class BrowserView : public BrowserWindow,
    base::EnumSet<TabStripAndWebAppViewsReparentedState>
        tab_strip_web_apps_reparented_state_;
  
