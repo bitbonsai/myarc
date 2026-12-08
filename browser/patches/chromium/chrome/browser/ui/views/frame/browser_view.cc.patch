@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 7b568f6de760af21d6e9d2aa44415a7cef617c51..7065d665e6cf891e34cd48ce4b36c8d110e8d5dd 100644
+index 7b568f6de760af21d6e9d2aa44415a7cef617c51..fbb1af82274c1291b686e086ddd62ce4c222b34a 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -10,7 +10,9 @@
@@ -303,7 +303,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..7065d665e6cf891e34cd48ce4b36c8d1
  
  #if BUILDFLAG(IS_CHROMEOS)
  #include "ash/constants/ash_switches.h"
-@@ -659,4613 +779,11895 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
+@@ -659,4613 +779,11896 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
    return dst->HitTestPoint(*point);
  }
  
@@ -12501,7 +12501,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..7065d665e6cf891e34cd48ce4b36c8d1
 +                                      generation, std::move(keep_alive)));
 +      },
 +      myarc_workspace_weak_factory_.GetWeakPtr(), profile.GetWeakPtr(), space,
-+      command, direction, std::move(keep_alive)));
++      command, direction, generation, std::move(keep_alive)));
  }
  
 -bool BrowserView::ShouldDescendIntoChildForEventHandling(
@@ -12667,7 +12667,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..7065d665e6cf891e34cd48ce4b36c8d1
 +    // own. Without that the tint would change on the frame the cover drops,
 +    // jumping the sidebar from one Space's colour to the next mid-slide.
 +    myarc::SetSidebarTheme(*target->GetWidget(),
-+                           myarc::GetSidebarTheme(*GetWidget()),
++                           myarc::GetSidebarTheme(GetWidget()),
 +                           /*fade=*/false);
 +    myarc::HoldSidebarTheme(*target->GetWidget());
 +    target->myarc_swap_tint_held_ = true;
@@ -13993,7 +13993,8 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..7065d665e6cf891e34cd48ce4b36c8d1
 +                        const uint64_t created = result.id;
 +                        view->MyarcWorkspaceResult(std::move(result));
 +                        // Arc shows a new Space right away, in its Profile.
-+                        view->SwapToMyarcProfile(*profile, created);
++                        view->SwapToMyarcProfile(*profile, created, std::nullopt,
++                                                 /*direction=*/1);
 +                      }
 +                    },
 +                    view, fail, profile->GetWeakPtr(), std::move(name), kind,
@@ -15773,7 +15774,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..7065d665e6cf891e34cd48ce4b36c8d1
  
  bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
  #if BUILDFLAG(IS_MAC)
-@@ -5342,7 +12744,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
+@@ -5342,7 +12745,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
      // GetActiveWebContents can return null for example under Purify when
      // the animations are running slowly and this function is called on a timer
      // through LoadingAnimationCallback.
@@ -15783,7 +15784,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..7065d665e6cf891e34cd48ce4b36c8d1
    }
  }
  
-@@ -5471,6 +12874,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
+@@ -5471,6 +12875,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
  
  void BrowserView::UpdateUIForContents(WebContents* contents,
                                        bool should_layout_immediately) {
@@ -15794,7 +15795,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..7065d665e6cf891e34cd48ce4b36c8d1
    TRACE_EVENT0("ui", "BrowserView::UpdateUIForContents");
    bool needs_layout = MaybeShowBookmarkBar(contents);
  
-@@ -5706,6 +13113,26 @@ void BrowserView::LoadAccelerators() {
+@@ -5706,6 +13114,26 @@ void BrowserView::LoadAccelerators() {
    }
  
  #if BUILDFLAG(IS_MAC)
