@@ -16,7 +16,7 @@ index 7182077016dc6e932a039a6f0fd75f939dca50a9..0844ba5db2eb984d3cd0cd6353092a2e
  #include "printing/buildflags/buildflags.h"
  #import "ui/base/accelerators/platform_accelerator_cocoa.h"
  #import "ui/events/cocoa/cocoa_event_utils.h"
-@@ -145,6 +147,26 @@ AcceleratorsCocoa::AcceleratorsCocoa() {
+@@ -145,6 +147,26 @@
      CHECK(result.second, base::NotFatalUntil::M162);
    }
  

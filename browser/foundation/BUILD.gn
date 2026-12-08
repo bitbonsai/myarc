@@ -215,6 +215,29 @@ source_set("feed_popover") {
   ]
 }
 
+source_set("folder_popover") {
+  sources = [
+    "folder_popover.cc",
+    "folder_popover.h",
+  ]
+  public_deps = [
+    "//base",
+    "//ui/base",
+    "//ui/gfx",
+    "//ui/views",
+    "//url",
+  ]
+  deps = [
+    ":folder_popover_logic",
+    ":glass",
+    ":icons",
+    "//skia",
+    "//ui/accessibility",
+    "//ui/color",
+    "//ui/events",
+  ]
+}
+
 source_set("native_button") {
   sources = [
     "native_button.cc",
@@ -989,6 +1012,15 @@ source_set("library_logic") {
   deps = [ "//base:i18n" ]
 }
 
+source_set("folder_popover_logic") {
+  sources = [
+    "folder_popover_logic.cc",
+    "folder_popover_logic.h",
+  ]
+  public_deps = [ "//base" ]
+  deps = [ ":library_logic" ]
+}
+
 source_set("sidebar_view") {
   sources = [
     "create_menu.cc",
@@ -1020,6 +1052,7 @@ source_set("sidebar_view") {
     "space_theme_picker.h",
   ]
   public_deps = [
+    ":folder_popover",
     ":library_logic",
     ":sidebar_tint",
     "//base",
@@ -1290,6 +1323,7 @@ executable("bridge_check") {
   sources = [ "bridge_check.cc" ]
   deps = [
     ":boosts_service",
+    ":folder_popover_logic",
     ":library_logic",
     ":media_library",
     ":spaces_index",

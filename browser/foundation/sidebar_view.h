@@ -19,6 +19,7 @@
 #include "base/time/time.h"
 #include "base/timer/timer.h"
 #include "myarc/create_space_panel.h"
+#include "myarc/folder_popover.h"
 #include "myarc/space_icon_catalog.h"
 #include "ui/base/metadata/metadata_header_macros.h"
 #include "ui/base/models/image_model.h"
@@ -71,7 +72,8 @@ class SpaceRows;
 class SidebarView final : public views::View,
                           public views::AnimationDelegateViews,
                           public views::ContextMenuController,
-                          public ui::SimpleMenuModel::Delegate {
+                          public ui::SimpleMenuModel::Delegate,
+                          private FolderPopover::Delegate {
   METADATA_HEADER(SidebarView, views::View)
 
  public:
@@ -222,6 +224,12 @@ class SidebarView final : public views::View,
     virtual void RenameFolder(uint64_t folder_id) = 0;
     virtual void DeleteFolder(uint64_t folder_id) = 0;
     virtual void SetFolderOpen(uint64_t folder_id, bool open) = 0;
+    // The Profile's history's last visit to each of `urls`, in the same order
+    // and nullopt for a URL it has not seen, for the folder hover panel. The
+    // default knows none, as a window without history does.
+    virtual void LookUpLastVisits(
+        const std::vector<GURL>& urls,
+        base::OnceCallback<void(std::vector<std::optional<base::Time>>)> done);
     // Moves `folder_id` under `parent_folder_id` (0 = top-level) before
     // `before_folder_id` (0 = end). Returns false if rejected.
     virtual bool MoveFolder(uint64_t folder_id,
@@ -709,6 +717,9 @@ class SidebarView final : public views::View,
   // --myarc-capture-pin: holds `item`'s row or tile hovered, or runs its
   // reset or replace, for background captures (BC-003).
   void RunCapturePin(uint64_t item, std::string step, int tries);
+  // --myarc-capture-folder-popover: opens `folder`'s hover panel and keeps it
+  // open, looking again for its row `tries` more times.
+  void RunCaptureFolderPopover(uint64_t folder, int tries);
   // Builds the footer for spaces_ and current_space_id_, tracking its
   // controls' focus.
   void BuildFooter(const gfx::PointF& spaces_offset, bool space_changed);
@@ -733,6 +744,24 @@ class SidebarView final : public views::View,
   std::unique_ptr<views::View> MakeFolder(
       const foundation::FolderRecord& folder,
       bool unread = false);
+  // Opens or closes a folder from its row, which also closes its hover panel.
+  void ToggleFolder(uint64_t folder_id, bool open);
+  // The pointer entered or left a closed folder's row.
+  void FolderHovered(uint64_t folder_id, views::View* row, bool inside);
+  // Right Arrow on a closed folder's row: opens its panel, search focused.
+  void OpenFolderPopoverFromKeyboard(uint64_t folder_id, views::View* row);
+  void CloseFolderPopover();
+  // After the rows rebuild: keeps the open panel if its folder is still a
+  // closed folder under the pointer, else closes it.
+  void RefreshFolderPopover();
+  // FolderPopover::Delegate:
+  std::optional<FolderPopoverContent> PanelContent(uint64_t folder_id) override;
+  FolderPopoverStyle PanelStyle() override;
+  void LookUpLastVisits(
+      const std::vector<GURL>& urls,
+      base::OnceCallback<void(FolderPopover::LastVisits)> done) override;
+  void OpenLink(uint64_t item_id) override;
+  void RestoreFocus(uint64_t folder_id) override;
   // The Space menu of menu_space_id_, with New Folder on the Space title.
   void AddSpaceCommands(bool folder);
   void PickSpaceTheme(SpaceTheme theme);
@@ -766,6 +795,12 @@ class SidebarView final : public views::View,
   std::unique_ptr<RowsInputs> rows_inputs_;
   bool capture_drag_scheduled_ = false;
   bool capture_pin_scheduled_ = false;
+  bool capture_folder_popover_scheduled_ = false;
+  // The folder a capture holds the panel open for, or 0.
+  uint64_t capture_folder_popover_ = 0;
+  // The hover panel of a closed folder, and the scroll that closes it.
+  std::unique_ptr<FolderPopover> folder_popover_;
+  base::CallbackListSubscription rows_scrolled_;
   // The footer kept across row rebuilds, and the Spaces it shows.
   raw_ptr<views::View> footer_ = nullptr;
   // Float above the footer, outside the layout, and go with it.
