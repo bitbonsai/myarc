@@ -1,0 +1,20 @@
+diff --git a/chrome/browser/lifetime/browser_close_manager.cc b/chrome/browser/lifetime/browser_close_manager.cc
+index cfe99807369de9710f5ec43d87fa75cbe043fc38..f8997874d71d5d6219cb861817225b38a305927a 100644
+--- a/chrome/browser/lifetime/browser_close_manager.cc
++++ b/chrome/browser/lifetime/browser_close_manager.cc
+@@ -96,8 +96,14 @@ void BrowserCloseManager::TryToCloseBrowsers() {
+   bool should_stop = false;
+   GlobalBrowserCollection::GetInstance()->ForEach(
+       [this, &should_stop](BrowserWindowInterface* browser) {
++        // A window that isn't on screen, such as a myArc Profile window
++        // ordered out of its group, can't show a leave-page prompt, so its
++        // pages close without one when quitting.
++        BrowserWindow* window = BrowserWindow::FromBrowser(browser);
++        const bool skip_beforeunload =
++            window && !window->IsVisible() && !window->IsMinimized();
+         if (UnloadController::From(browser)->RunBeforeUnloadForShutdown(
+-                false,
++                skip_beforeunload,
+                 base::BindRepeating(
+                     &BrowserCloseManager::OnBrowserReportCloseable, this))) {
+           current_browser_ = browser;

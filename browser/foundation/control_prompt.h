@@ -8,6 +8,7 @@
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/scoped_observation.h"
+#include "ui/base/models/image_model.h"
 #include "ui/gfx/native_ui_types.h"
 #include "ui/views/widget/widget.h"
 #include "ui/views/widget/widget_observer.h"
@@ -35,6 +36,8 @@ class ControlPrompt : public views::WidgetObserver {
     std::u16string option;
     // Takes keyboard focus: Return accepts and Escape declines.
     bool activatable = false;
+    // Shown left of the title, such as the app icon.
+    ui::ImageModel icon;
   };
 
   // `client` is already cleaned for display. `done` runs once, with kClosed
@@ -68,6 +71,7 @@ class ControlPrompt : public views::WidgetObserver {
 // checked. Returns false, without running `done`, when `window` has no
 // widget. One prompt at a time.
 bool ShowQuitPrompt(gfx::NativeWindow window,
+                    const ui::ImageModel& icon,
                     base::OnceCallback<void(bool quit, bool dont_ask)> done);
 bool IsQuitPromptShowing();
 
