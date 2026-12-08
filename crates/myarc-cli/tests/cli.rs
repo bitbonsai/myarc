@@ -199,6 +199,9 @@ fn usage_errors_exit_2() {
         &["commands", "--local"][..],
         &["run", "space.list", "--all"][..],
         &["run", "space.list", "--dir", "/tmp"][..],
+        &["run", "space.list", "--force"][..],
+        &["commands", "-o", "/tmp/out.txt"][..],
+        &["run", "space.list", "-o"][..],
         &["serve-local", "--dir"][..],
         &["serve-local", "now"][..],
     ] {
@@ -329,4 +332,106 @@ fn a_declined_client_exits_4_and_says_what_to_do() {
         "{text}"
     );
     assert!(text.contains("Ask the user"), "{text}");
+}
+
+fn output_dir(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("myarc-out-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn run_saves_the_full_payload_to_an_output_file() {
+    let dir = output_dir("run");
+    let direct = myarc(&["run", "space.list", "--local"]);
+    assert_eq!(direct.status.code(), Some(0), "{}", stderr(&direct));
+
+    let path = dir.join("spaces.txt");
+    let saved = myarc(&["run", "space.list", "--local", "-o", path.to_str().unwrap()]);
+    assert_eq!(saved.status.code(), Some(0), "{}", stderr(&saved));
+    assert_eq!(
+        std::fs::read(&path).unwrap(),
+        direct.stdout,
+        "byte for byte"
+    );
+    assert_eq!(
+        stdout(&saved),
+        format!(
+            "ok space.list {} ({} bytes)\n",
+            path.display(),
+            direct.stdout.len()
+        )
+    );
+
+    // --json saves the raw response, still one complete payload.
+    let json_path = dir.join("spaces.json");
+    let saved = myarc(&[
+        "run",
+        "space.list",
+        "--local",
+        "--json",
+        "--output",
+        json_path.to_str().unwrap(),
+    ]);
+    assert_eq!(saved.status.code(), Some(0), "{}", stderr(&saved));
+    assert!(
+        stdout(&saved).starts_with("ok space.list "),
+        "{}",
+        stdout(&saved)
+    );
+    let response: Value = serde_json::from_slice(&std::fs::read(&json_path).unwrap()).unwrap();
+    assert_eq!(response["command"], "space.list");
+    assert_eq!(response["status"], "success");
+    assert_eq!(response["data"]["spaces"][0]["name"], "Everyday");
+
+    // An existing file needs --force.
+    let refused = myarc(&["run", "space.list", "--local", "-o", path.to_str().unwrap()]);
+    assert_eq!(refused.status.code(), Some(1), "{}", stderr(&refused));
+    assert!(stdout(&refused).is_empty());
+    let text = stderr(&refused);
+    assert!(text.contains("already exists"), "{text}");
+    assert!(text.contains("--force"), "{text}");
+    assert_eq!(std::fs::read(&path).unwrap(), direct.stdout, "untouched");
+
+    let forced = myarc(&[
+        "run",
+        "space.list",
+        "--local",
+        "--json",
+        "-o",
+        path.to_str().unwrap(),
+        "--force",
+    ]);
+    assert_eq!(forced.status.code(), Some(0), "{}", stderr(&forced));
+    let response: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!(response["status"], "success");
+
+    // Failures name the cause and leave no file behind.
+    let missing = dir.join("missing").join("out.txt");
+    let failed = myarc(&[
+        "run",
+        "space.list",
+        "--local",
+        "-o",
+        missing.to_str().unwrap(),
+    ]);
+    assert_eq!(failed.status.code(), Some(1), "{}", stderr(&failed));
+    assert!(stdout(&failed).is_empty());
+    assert!(
+        stderr(&failed).contains("create the directory first"),
+        "{}",
+        stderr(&failed)
+    );
+    assert!(!missing.exists());
+
+    let failed = myarc(&["run", "space.list", "--local", "-o", dir.to_str().unwrap()]);
+    assert_eq!(failed.status.code(), Some(1), "{}", stderr(&failed));
+    assert!(
+        stderr(&failed).contains("is a directory"),
+        "{}",
+        stderr(&failed)
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
 }

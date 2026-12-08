@@ -455,3 +455,213 @@ fn a_planted_state_symlink_leaves_its_target_alone() {
     assert!(meta.file_type().is_file());
     assert_eq!(stub.state()["tab"], "t1");
 }
+
+/// A stand-in browser that answers `page.text` and `page.snapshot` with one
+/// long page, so output-file tests can compare against what stdout holds.
+struct Browser {
+    base: PathBuf,
+    control: PathBuf,
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Browser {
+    fn start(text: String) -> Self {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let base = std::env::temp_dir().join(format!("mcb-{}-{n}", std::process::id()));
+        let control = base.join("control");
+        let _ = std::fs::remove_dir_all(&base);
+        let server = myarc_control::ipc::Server::bind(&control).unwrap();
+        let state_path = control.join("cli-state.json");
+        std::fs::write(&state_path, r#"{"tab":"t12","revision":"1.5"}"#).unwrap();
+        std::fs::set_permissions(&state_path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let thread_stop = stop.clone();
+        let thread = std::thread::spawn(move || {
+            server
+                .serve(
+                    move |request| {
+                        let data = match request.command.as_str() {
+                            "page.text" => json!({
+                                "tab": "t12",
+                                "title": "Long page",
+                                "url": "https://example.test/long",
+                                "total_bytes": text.len(),
+                                "offset": 0,
+                                "text": text,
+                                "truncated": false,
+                            }),
+                            _ => json!({
+                                "tab": "t12",
+                                "revision": "1.5",
+                                "title": "Long page",
+                                "url": "https://example.test/long",
+                                "loading": false,
+                                "truncated": false,
+                                "text": text,
+                            }),
+                        };
+                        myarc_control::Response {
+                            id: request.id.clone(),
+                            command: request.command.clone(),
+                            outcome: myarc_control::Outcome::Success { data },
+                        }
+                    },
+                    &thread_stop,
+                )
+                .unwrap();
+        });
+        Self {
+            base,
+            control,
+            stop,
+            thread: Some(thread),
+        }
+    }
+
+    fn myarc(&self, args: &[&str]) -> Output {
+        Command::new(env!("CARGO_BIN_EXE_myarc"))
+            .args(args)
+            .env("MYARC_CONTROL_DIR", &self.control)
+            .env("MYARC_ECHO_REQUESTS", "1")
+            .env_remove("MYARC_CLI_STATE_PATH")
+            .output()
+            .expect("myarc should start")
+    }
+}
+
+impl Drop for Browser {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+        let _ = std::fs::remove_dir_all(&self.base);
+    }
+}
+
+fn long_text() -> String {
+    let mut text = String::new();
+    for i in 0..20_000 {
+        text.push_str(&format!("line {i} of a long page\n"));
+    }
+    text
+}
+
+#[test]
+fn output_files_hold_the_exact_stdout_bytes() {
+    let text = long_text();
+    let browser = Browser::start(text.clone());
+    let direct = browser.myarc(&["text"]);
+    assert_eq!(direct.status.code(), Some(0), "{}", stderr(&direct));
+    assert!(direct.stdout.len() > 400_000, "{}", direct.stdout.len());
+
+    let path = browser.base.join("page.txt");
+    let saved = browser.myarc(&["text", "-o", path.to_str().unwrap()]);
+    assert_eq!(saved.status.code(), Some(0), "{}", stderr(&saved));
+    assert_eq!(
+        std::fs::read(&path).unwrap(),
+        direct.stdout,
+        "byte for byte"
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&saved.stdout),
+        format!(
+            "ok page.text {} ({} bytes)\n",
+            path.display(),
+            direct.stdout.len()
+        )
+    );
+    let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600);
+
+    let snapshot = browser.myarc(&["snapshot"]);
+    assert_eq!(snapshot.status.code(), Some(0), "{}", stderr(&snapshot));
+    let snapshot_path = browser.base.join("snapshot.txt");
+    let saved = browser.myarc(&["snapshot", "-o", snapshot_path.to_str().unwrap()]);
+    assert_eq!(saved.status.code(), Some(0), "{}", stderr(&saved));
+    assert_eq!(
+        std::fs::read(&snapshot_path).unwrap(),
+        snapshot.stdout,
+        "byte for byte"
+    );
+
+    // --json saves the whole response, readable back as one JSON value.
+    let json_path = browser.base.join("page.json");
+    let saved = browser.myarc(&["text", "--json", "-o", json_path.to_str().unwrap()]);
+    assert_eq!(saved.status.code(), Some(0), "{}", stderr(&saved));
+    let response: Value = serde_json::from_slice(&std::fs::read(&json_path).unwrap()).unwrap();
+    assert_eq!(response["command"], "page.text");
+    assert_eq!(response["status"], "success");
+    assert_eq!(response["data"]["text"].as_str().unwrap(), text);
+}
+
+#[test]
+fn output_files_refuse_to_overwrite_without_force() {
+    let browser = Browser::start(String::from("page text"));
+    let direct = browser.myarc(&["text"]);
+    assert_eq!(direct.status.code(), Some(0), "{}", stderr(&direct));
+
+    let path = browser.base.join("page.txt");
+    std::fs::write(&path, "keep").unwrap();
+    let refused = browser.myarc(&["text", "-o", path.to_str().unwrap()]);
+    assert_eq!(refused.status.code(), Some(1), "{}", stderr(&refused));
+    assert!(refused.stdout.is_empty());
+    let text = stderr(&refused);
+    assert!(text.contains("already exists"), "{text}");
+    assert!(text.contains("--force"), "{text}");
+    assert!(requests(&refused).is_empty(), "no request before refusal");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "keep");
+
+    let forced = browser.myarc(&["text", "-o", path.to_str().unwrap(), "--force"]);
+    assert_eq!(forced.status.code(), Some(0), "{}", stderr(&forced));
+    assert_eq!(std::fs::read(&path).unwrap(), direct.stdout);
+
+    // A directory is never a target, and a missing parent names the cause.
+    let failed = browser.myarc(&["text", "-o", browser.base.to_str().unwrap()]);
+    assert_eq!(failed.status.code(), Some(1));
+    assert!(
+        stderr(&failed).contains("is a directory"),
+        "{}",
+        stderr(&failed)
+    );
+
+    let missing = browser.base.join("missing").join("page.txt");
+    let failed = browser.myarc(&["text", "-o", missing.to_str().unwrap()]);
+    assert_eq!(failed.status.code(), Some(1));
+    assert!(failed.stdout.is_empty());
+    assert!(
+        stderr(&failed).contains("create the directory first"),
+        "{}",
+        stderr(&failed)
+    );
+    assert!(!missing.exists());
+}
+
+#[test]
+fn output_files_replace_a_symlink_without_following_it() {
+    let browser = Browser::start(String::from("page text"));
+    let direct = browser.myarc(&["text"]);
+    assert_eq!(direct.status.code(), Some(0), "{}", stderr(&direct));
+
+    let victim = browser.base.join("victim");
+    std::fs::write(&victim, "precious").unwrap();
+    let path = browser.base.join("page.txt");
+    std::os::unix::fs::symlink(&victim, &path).unwrap();
+
+    let refused = browser.myarc(&["text", "-o", path.to_str().unwrap()]);
+    assert_eq!(refused.status.code(), Some(1), "{}", stderr(&refused));
+    assert!(stderr(&refused).contains("--force"), "{}", stderr(&refused));
+
+    let forced = browser.myarc(&["text", "-o", path.to_str().unwrap(), "--force"]);
+    assert_eq!(forced.status.code(), Some(0), "{}", stderr(&forced));
+    assert_eq!(std::fs::read_to_string(&victim).unwrap(), "precious");
+    assert!(
+        !std::fs::symlink_metadata(&path)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), direct.stdout);
+}
