@@ -296,6 +296,14 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   foundation::MutationResult DuplicateItem(uint64_t item);
   // Moves a Today tab or Pin into `space` of the same Profile.
   foundation::MutationResult MoveItemToSpace(uint64_t item, uint64_t space);
+  // Moves Today tabs and Pins into `space` of another Profile. Each is added
+  // to `target` with its saved URL, title and placement first; only once every
+  // one was added are this Profile's rows and pages removed. A failure leaves
+  // this Profile's items untouched.
+  foundation::MutationResult MoveItemsToOtherSpace(
+      const std::vector<uint64_t>& items,
+      WorkspaceService& target,
+      uint64_t space);
   // Arc's multi-selection menu. New Folder with Items files `items` into a
   // new open folder of the current Space; `id` is the folder. Move to Folder
   // files them into `folder`. Both pin Today tabs at the page they show, or

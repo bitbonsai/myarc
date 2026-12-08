@@ -3019,6 +3019,123 @@ foundation::MutationResult BrowserWorkspaceAdapter::MoveItemToSpace(
   }
   return Remember(Fail("Favorites belong to the Profile, not one Space."));
 }
+
+foundation::MutationResult BrowserWorkspaceAdapter::MoveItemsToOtherSpace(
+    const std::vector<uint64_t>& items,
+    WorkspaceService& target,
+    uint64_t space) {
+  if (!ready()) {
+    return Fail(error());
+  }
+  if (items.empty()) {
+    return Fail("Choose a tab or Pin to move.");
+  }
+  if (target.storage_state() == WorkspaceService::StorageState::kLoading ||
+      target.storage_state() == WorkspaceService::StorageState::kLoadError) {
+    return Fail("That Profile's workspace is still loading.");
+  }
+  auto state = service_->ExportSnapshot();
+  if (!state) {
+    return Fail("Workspace metadata became unavailable during the move.");
+  }
+  // Read every row before touching either workspace.
+  struct Copy {
+    uint64_t item;
+    foundation::PlacementKind placement;
+    std::string url;
+    std::string title;
+  };
+  std::vector<Copy> copies;
+  copies.reserve(items.size());
+  for (const uint64_t item : items) {
+    const auto* row = FindItem(*state, item);
+    if (!row) {
+      return Fail("That tab no longer exists.");
+    }
+    if (row->placement == foundation::PlacementKind::Favorite) {
+      return Fail("Favorites belong to the Profile, not one Space.");
+    }
+    if (!row->has_url) {
+      return Fail("That tab has no page to move.");
+    }
+    const std::string url(row->canonical_url.data(), row->canonical_url.size());
+    if (!GURL(url).SchemeIsHTTPOrHTTPS()) {
+      return Fail("Only web pages can move to another Profile.");
+    }
+    std::u16string title =
+        base::UTF8ToUTF16(std::string(row->title.data(), row->title.size()));
+    if (title.empty()) {
+      if (const auto metadata = Metadata(item)) {
+        title = metadata->title;
+      }
+    }
+    copies.push_back(
+        {item, row->placement, url, base::UTF16ToUTF8(std::move(title))});
+  }
+  // The other Profile takes a copy; this one keeps every row until all did.
+  // One batch notifies the other Profile's windows once, with every copy's
+  // page and title in place.
+  std::vector<std::pair<uint64_t, bool>> added;
+  const auto rollback = [&added, &target] {
+    for (const auto& [copy_id, as_pin] : added) {
+      auto result = as_pin ? target.RemoveSavedItem(copy_id)
+                           : target.LiveTabClosed(copy_id);
+      LOG_IF(ERROR, !result.ok) << "Move to Profile rollback failed: "
+                                << std::string(result.error);
+    }
+  };
+  {
+    WorkspaceService::ScopedBatch batch(target);
+    for (const Copy& copy : copies) {
+      auto result = target.AddTemporaryItem(space);
+      if (result.ok) {
+        const uint64_t copy_id = result.id;
+        bool as_pin = false;
+        result = copy.placement == foundation::PlacementKind::Temporary
+                     ? target.SetTemporaryPage(copy_id, copy.url, copy.title)
+                     : target.SetPlacement(copy_id,
+                                           foundation::PlacementKind::Pin,
+                                           space, true, copy.url);
+        as_pin = result.ok &&
+                 copy.placement != foundation::PlacementKind::Temporary;
+        if (as_pin && !copy.title.empty()) {
+          result = target.SetTitle(copy_id, copy.title);
+        }
+        added.emplace_back(copy_id, as_pin);
+      }
+      if (!result.ok) {
+        rollback();
+        return Fail("Could not add that tab to the other Profile: " +
+                    std::string(result.error));
+      }
+    }
+  }
+  for (const Copy& copy : copies) {
+    auto result = copy.placement == foundation::PlacementKind::Temporary
+                      ? service_->LiveTabClosed(copy.item)
+                      : service_->RemoveSavedItem(copy.item);
+    if (!result.ok) {
+      return Fail("Moved the tabs to the other Profile but could not remove "
+                  "them here: " +
+                  std::string(result.error));
+    }
+  }
+  // The other Profile holds copies now, so this one's pages can close. They
+  // close without archiving, since the item already lives in the other
+  // Profile.
+  for (const Copy& copy : copies) {
+    BrowserWorkspaceAdapter* owner = nullptr;
+    content::WebContents* page = FindPage(copy.item, &owner);
+    if (!page || !owner) {
+      continue;
+    }
+    if (auto* binding = Binding::Get(*page)) {
+      binding->SkipArchive();
+    }
+    Remember(owner->CloseItem(copy.item));
+  }
+  return Ok();
+}
 bool BrowserWorkspaceAdapter::NavigatedAway(uint64_t item) const {
   const auto metadata = Metadata(item);
   return ready() && metadata &&

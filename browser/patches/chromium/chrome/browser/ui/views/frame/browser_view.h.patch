@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
-index 750e46c97b64dccccf4268e912df5dbdb6516b3c..c17c993d2b8e9122748f9a66c5834bde726278fe 100644
+index 750e46c97b64dccccf4268e912df5dbdb6516b3c..910f0f3c7d2af47f0b311091f81fecec5000f392 100644
 --- a/chrome/browser/ui/views/frame/browser_view.h
 +++ b/chrome/browser/ui/views/frame/browser_view.h
 @@ -8,11 +8,14 @@
@@ -146,7 +146,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..c17c993d2b8e9122748f9a66c5834bde
    base::WeakPtr<BrowserView> GetAsWeakPtr() {
      return weak_ptr_factory_.GetWeakPtr();
    }
-@@ -1253,12 +1333,388 @@ class BrowserView : public BrowserWindow,
+@@ -1253,12 +1333,397 @@ class BrowserView : public BrowserWindow,
  
    // Anchor point for help bubbles and other dialogs that want to reliably
    // anchor outside the content area of the window.
@@ -182,10 +182,13 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..c17c993d2b8e9122748f9a66c5834bde
 +  void RenameItem(uint64_t item) override;
 +  void ToggleMuteItem(uint64_t item) override;
 +  void DuplicateItem(uint64_t item) override;
-+  void MoveItemToSpace(uint64_t item, uint64_t space) override;
++  void MoveItemToSpace(uint64_t item,
++                       const std::string& profile_dir,
++                       uint64_t space) override;
 +  void MoveItemsToFolder(const std::vector<uint64_t>& items,
 +                         uint64_t folder) override;
 +  void MoveItemsToSpace(const std::vector<uint64_t>& items,
++                        const std::string& profile_dir,
 +                        uint64_t space) override;
 +  void NewFolderWithItems(const std::vector<uint64_t>& items) override;
 +  void ResetItem(uint64_t item) override;
@@ -213,6 +216,12 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..c17c993d2b8e9122748f9a66c5834bde
 +      uint64_t space_id,
 +      std::optional<myarc::SidebarView::SpaceCommand> command,
 +      int direction);
++  // Move to Space for another Profile: loads `profile_dir`, then has this
++  // window's adapter add `items` to `space` there and drop them here. Nothing
++  // is removed here until the other Profile accepted every item.
++  void MoveMyarcItemsToSpaceInProfile(const std::vector<uint64_t>& items,
++                                      const std::string& profile_dir,
++                                      uint64_t space);
 +  // A Space menu command on this window's `space`.
 +  void RunMyarcSpaceCommand(uint64_t space,
 +                            myarc::SidebarView::SpaceCommand command);
@@ -535,7 +544,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..c17c993d2b8e9122748f9a66c5834bde
  
    // A mapping between accelerators and command IDs.
    std::map<ui::Accelerator, int> accelerator_table_;
-@@ -1411,6 +1867,7 @@ class BrowserView : public BrowserWindow,
+@@ -1411,6 +1876,7 @@ class BrowserView : public BrowserWindow,
    base::EnumSet<TabStripAndWebAppViewsReparentedState>
        tab_strip_web_apps_reparented_state_;
  
