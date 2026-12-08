@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 7b568f6de760af21d6e9d2aa44415a7cef617c51..5054929d95c398992bb6962d714aa6ec7ebeecaf 100644
+index 7b568f6de760af21d6e9d2aa44415a7cef617c51..96be63bc7d80559b3f5b4d5e15e876ea6b4c3989 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -10,7 +10,9 @@
@@ -303,7 +303,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..5054929d95c398992bb6962d714aa6ec
  
  #if BUILDFLAG(IS_CHROMEOS)
  #include "ash/constants/ash_switches.h"
-@@ -659,4613 +779,11909 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
+@@ -659,4613 +779,11908 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
    return dst->HitTestPoint(*point);
  }
  
@@ -13110,11 +13110,10 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..5054929d95c398992bb6962d714aa6ec
 +  // crossfades to the new Space's now, as a Space switch inside one Profile
 +  // does. Run before the slide, which takes the same 200 ms.
 +  ReleaseMyarcSwapTint();
-+  if (myarc_workspace_sidebar_) {
-+    myarc_workspace_sidebar_->SlideInSpace(std::exchange(myarc_swap_rows_, {}),
-+                                           myarc_swap_rows_origin_,
-+                                           myarc_swap_slide_shift_);
-+  }
++  // The new Profile's window shows at once, with no slide: the outgoing
++  // sidebar's picture can have another width, and sliding it past this one
++  // looked wrong. Only the tint changes over time.
++  myarc_swap_rows_ = gfx::ImageSkia();
 +  OrderOutMyarcSwapOutgoing();
 +  // The swap made this window the active one after its command bar, opened
 +  // for an empty Space, took the keyboard. Hand it back to the bar.
@@ -15827,7 +15826,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..5054929d95c398992bb6962d714aa6ec
  
  bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
  #if BUILDFLAG(IS_MAC)
-@@ -5342,7 +12758,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
+@@ -5342,7 +12757,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
      // GetActiveWebContents can return null for example under Purify when
      // the animations are running slowly and this function is called on a timer
      // through LoadingAnimationCallback.
@@ -15837,7 +15836,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..5054929d95c398992bb6962d714aa6ec
    }
  }
  
-@@ -5471,6 +12888,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
+@@ -5471,6 +12887,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
  
  void BrowserView::UpdateUIForContents(WebContents* contents,
                                        bool should_layout_immediately) {
@@ -15848,7 +15847,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..5054929d95c398992bb6962d714aa6ec
    TRACE_EVENT0("ui", "BrowserView::UpdateUIForContents");
    bool needs_layout = MaybeShowBookmarkBar(contents);
  
-@@ -5706,6 +13127,26 @@ void BrowserView::LoadAccelerators() {
+@@ -5706,6 +13126,26 @@ void BrowserView::LoadAccelerators() {
    }
  
  #if BUILDFLAG(IS_MAC)
