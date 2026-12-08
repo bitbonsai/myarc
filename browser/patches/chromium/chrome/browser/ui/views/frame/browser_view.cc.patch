@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 7b568f6de760af21d6e9d2aa44415a7cef617c51..44d6f2df7ed32e35ad41b9fca9c51f95e4fc71af 100644
+index 7b568f6de760af21d6e9d2aa44415a7cef617c51..0440917ceb715b0ff82c7e35d96e7baa7e421be3 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -10,7 +10,9 @@
@@ -296,7 +296,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..44d6f2df7ed32e35ad41b9fca9c51f95
  
  #if BUILDFLAG(IS_CHROMEOS)
  #include "ash/constants/ash_switches.h"
-@@ -659,4613 +777,11771 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
+@@ -659,4613 +777,11775 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
    return dst->HitTestPoint(*point);
  }
  
@@ -12606,6 +12606,10 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..44d6f2df7ed32e35ad41b9fca9c51f95
 +  view->myarc_swapped_out_ = true;
 +  myarc::SetShownInWindowsMenu(view->GetNativeWindow(), false);
 +  view->PersistMyarcWindowGroup();
++  // The anchor saves its group too. A window that never swapped has none
++  // saved, so a relaunch would restore it apart from this window and show
++  // both.
++  anchor->PersistMyarcWindowGroup();
 +  myarc::WorkspaceLifecycle::Notify(
 +      &agent, myarc::WorkspaceLifecycle::Event::kNativeReady);
 +  return browser;
@@ -15658,7 +15662,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..44d6f2df7ed32e35ad41b9fca9c51f95
  
  bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
  #if BUILDFLAG(IS_MAC)
-@@ -5342,7 +12618,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
+@@ -5342,7 +12622,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
      // GetActiveWebContents can return null for example under Purify when
      // the animations are running slowly and this function is called on a timer
      // through LoadingAnimationCallback.
@@ -15668,7 +15672,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..44d6f2df7ed32e35ad41b9fca9c51f95
    }
  }
  
-@@ -5471,6 +12748,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
+@@ -5471,6 +12752,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
  
  void BrowserView::UpdateUIForContents(WebContents* contents,
                                        bool should_layout_immediately) {
@@ -15679,7 +15683,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..44d6f2df7ed32e35ad41b9fca9c51f95
    TRACE_EVENT0("ui", "BrowserView::UpdateUIForContents");
    bool needs_layout = MaybeShowBookmarkBar(contents);
  
-@@ -5706,6 +12987,26 @@ void BrowserView::LoadAccelerators() {
+@@ -5706,6 +12991,26 @@ void BrowserView::LoadAccelerators() {
    }
  
  #if BUILDFLAG(IS_MAC)
