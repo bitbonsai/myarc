@@ -5,7 +5,7 @@
 
 use std::io::{BufRead, BufReader};
 use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -51,16 +51,24 @@ impl Stub {
     }
 
     fn state(&self) -> Value {
-        serde_json::from_slice(&std::fs::read(self.state_path()).unwrap()).unwrap()
+        state_at(&self.state_path())
     }
 
     fn myarc(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_myarc"))
+        self.myarc_env(args, &[])
+    }
+
+    fn myarc_env(&self, args: &[&str], envs: &[(&str, &str)]) -> Output {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_myarc"));
+        command
             .args(args)
             .env("MYARC_CONTROL_DIR", self.base.join("control"))
             .env("MYARC_ECHO_REQUESTS", "1")
-            .output()
-            .expect("myarc should start")
+            .env_remove("MYARC_CLI_STATE_PATH");
+        for (key, value) in envs {
+            command.env(key, value);
+        }
+        command.output().expect("myarc should start")
     }
 }
 
@@ -68,8 +76,17 @@ impl Drop for Stub {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
+        // A test may have locked the control directory.
+        let _ = std::fs::set_permissions(
+            self.base.join("control"),
+            std::fs::Permissions::from_mode(0o700),
+        );
         let _ = std::fs::remove_dir_all(&self.base);
     }
+}
+
+fn state_at(path: &Path) -> Value {
+    serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
 }
 
 fn stderr(output: &Output) -> String {
@@ -280,6 +297,116 @@ fn short_commands_without_a_browser_exit_3() {
         assert!(stderr(&output).starts_with("myarc: myArc isn't running"));
     }
     assert!(!base.exists());
+}
+
+#[test]
+fn a_state_file_outside_a_read_only_control_dir_persists() {
+    let stub = Stub::start();
+    let control = stub.base.join("control");
+    std::fs::set_permissions(&control, std::fs::Permissions::from_mode(0o500)).unwrap();
+
+    // Without an override the read-only control directory can't hold the state.
+    let output = stub.myarc(&["use", "t1"]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("can't save"),
+        "{}",
+        stderr(&output)
+    );
+
+    let flag_path = stub.base.join("flag-state").join("cli-state.json");
+    let output = stub.myarc(&["use", "t2", "--state-file", flag_path.to_str().unwrap()]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(stderr(&output).is_empty(), "{}", stderr(&output));
+    assert_eq!(state_at(&flag_path)["tab"], "t2");
+    let mode = std::fs::metadata(&flag_path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600);
+    let mode = std::fs::metadata(flag_path.parent().unwrap())
+        .unwrap()
+        .permissions()
+        .mode()
+        & 0o777;
+    assert_eq!(mode, 0o700);
+
+    let env_path = stub.base.join("env-state").join("cli-state.json");
+    let output = stub.myarc_env(
+        &["use", "t3"],
+        &[("MYARC_CLI_STATE_PATH", env_path.to_str().unwrap())],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(stderr(&output).is_empty(), "{}", stderr(&output));
+    assert_eq!(state_at(&env_path)["tab"], "t3");
+
+    // The stored tab and revision are read back from the override path.
+    std::fs::write(&flag_path, r#"{"tab":"t12","revision":"1.5"}"#).unwrap();
+    let output = stub.myarc(&["click", "@e4", "--state-file", flag_path.to_str().unwrap()]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert_eq!(
+        requests(&output)[0]["params"],
+        json!({ "tab": "t12", "revision": "1.5", "ref": "e4" })
+    );
+
+    // The flag wins over the environment variable.
+    let output = stub.myarc_env(
+        &["use", "t4", "--state-file", flag_path.to_str().unwrap()],
+        &[("MYARC_CLI_STATE_PATH", env_path.to_str().unwrap())],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(state_at(&flag_path)["tab"], "t4");
+    assert_eq!(state_at(&env_path)["tab"], "t3");
+
+    std::fs::set_permissions(&control, std::fs::Permissions::from_mode(0o700)).unwrap();
+}
+
+#[test]
+fn unusable_state_paths_are_errors_not_fallbacks() {
+    let stub = Stub::start();
+
+    let output = stub.myarc(&["use", "t1", "--state-file", ""]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("--state-file needs a path"),
+        "{}",
+        stderr(&output)
+    );
+
+    let directory = stub.base.join("a-directory");
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let output = stub.myarc(&["use", "t1", "--state-file", directory.to_str().unwrap()]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("is a directory"),
+        "{}",
+        stderr(&output)
+    );
+
+    let locked = stub.base.join("locked");
+    std::fs::create_dir_all(&locked).unwrap();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).unwrap();
+    let locked_path = locked.join("cli-state.json");
+    let output = stub.myarc(&["use", "t1", "--state-file", locked_path.to_str().unwrap()]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("not writable"),
+        "{}",
+        stderr(&output)
+    );
+
+    let output = stub.myarc_env(
+        &["use", "t1"],
+        &[("MYARC_CLI_STATE_PATH", locked_path.to_str().unwrap())],
+    );
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("MYARC_CLI_STATE_PATH"),
+        "{}",
+        stderr(&output)
+    );
+
+    // No silent fallback: the control directory's state file stays absent.
+    assert!(!stub.state_path().exists());
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
 }
 
 #[test]

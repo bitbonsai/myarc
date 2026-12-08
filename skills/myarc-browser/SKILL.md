@@ -48,6 +48,7 @@ myarc use t12                       # switch the current tab
 ```
 
 - `--tab t12` and `--rev 1.2` replace the current tab and revision for one call. `--json` prints the raw response.
+- The current tab and revision are saved in `cli-state.json` inside the control directory. `--state-file <path>` or `MYARC_CLI_STATE_PATH` saves them elsewhere, for example when the control directory is mounted read-only. An unusable path is an error; the CLI never falls back to the control directory.
 - Put `--` before text that starts with a dash: `myarc fill @e1 -- "-5"`.
 - URLs must be http or https. `open`, `back`, `forward` and `reload` automatically wait up to 10s for loading to finish before taking the outline (`--no-wait` skips the wait).
 - `-i` keeps each ref line with its parents, the heading above it and the text line just before it, so a "Details" link keeps the item it belongs to. Link targets show only where several links share a name.
