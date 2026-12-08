@@ -1599,17 +1599,22 @@ foundation::MutationResult BrowserWorkspaceAdapter::Remember(
 }
 
 void BrowserWorkspaceAdapter::ShowActionError(std::string error) {
-  if (IsInternalActionError(error)) {
+  const bool internal = IsInternalActionError(error);
+  if (internal)
     LOG(ERROR) << error;
-    error = "That didn't work. Try again.";
-  }
   ui::BaseWindow* window = browser_->GetWindow();
   views::Widget* parent =
       window
           ? views::Widget::GetWidgetForNativeWindow(window->GetNativeWindow())
           : nullptr;
-  if (!parent)
+  // A toast on an ordered-out window would show it (ShowInactive).
+  if (!parent || !parent->IsVisible() || parent->IsClosed() || closing()) {
+    if (!internal)
+      LOG(WARNING) << "Action error not shown: " << error;
     return;
+  }
+  if (internal)
+    error = "That didn't work. Try again.";
   ToastSpec spec;
   spec.id = "action_error";
   spec.title = base::UTF8ToUTF16(error);
