@@ -8,6 +8,7 @@ Tracker for active work. Release evidence lives in docs/SCORECARD.md; ranked blo
 - [macOS 15 fallback](2026-11-30-sequoia-fallback.md): shipped in `v2026.11.30.5` with minimum macOS 15; a tester on Sequoia still has to check it.
 - Core verification still open in [ALPHA.md](../docs/ALPHA.md): Restore from Archived Tabs to the original Space.
 - Profile window group after relaunch: a test profile showed both Profile windows on screen, stacked, each with its own command bar. `cd9a8d4a24` keeps typing in the visible bar; why both windows show is not found ([DEVLOG](../log/DEVLOG.md), 2026-12-07).
+- [Folder hover panel](2026-12-08-folder-hover.md): built and on `main`; the hover, keyboard, Linux and VoiceOver checks are still open.
 - [Next steps after alpha](2026-11-23-next-steps.md): beta-readiness verification gaps and housekeeping.
 
 ## Planned

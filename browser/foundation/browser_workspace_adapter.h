@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "base/callback_list.h"
+#include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "base/sequence_checker.h"
 #include "base/task/cancelable_task_tracker.h"
@@ -129,6 +130,13 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   gfx::Image SavedIcon(const foundation::ItemRecord& item) const;
   // The same cache by canonical URL spec, which also covers Archived Tabs.
   gfx::Image CachedIcon(std::string_view url) const;
+  // The last visit the Profile's history has to each of `urls`, in order, and
+  // nullopt for one it has not seen, or for all of them in a private window,
+  // whose history is off. `done` runs once, later, and not at all if the
+  // window closes first.
+  void LookUpLastVisits(
+      const std::vector<GURL>& urls,
+      base::OnceCallback<void(std::vector<std::optional<base::Time>>)> done);
   // Starts favicon lookups for Archived Tabs not looked up yet. Call only
   // while the Library shows them; Refresh then reports found icons.
   void RequestArchivedIcons(
@@ -498,6 +506,7 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   size_t pending_icons_ = 0;
   bool icons_found_ = false;
   base::CancelableTaskTracker icon_tracker_;
+  base::CancelableTaskTracker visit_tracker_;
   // Rows newest first, for Ctrl+Tab and MRU-on-close. Not persisted.
   rust::Box<foundation::RecentTabs> recent_ = foundation::new_recent_tabs();
   bool cycling_ = false;

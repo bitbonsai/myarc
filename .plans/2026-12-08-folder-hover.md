@@ -1,7 +1,7 @@
 # Folder hover popover
 
 Date: 2026-12-08
-Status: Planned
+Status: Built on macOS; hover, keyboard, Linux and VoiceOver checks open
 
 ## Goal
 

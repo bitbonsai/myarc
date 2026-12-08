@@ -17,6 +17,7 @@
 #include "base/timer/elapsed_timer.h"
 #include "myarc/boosts_service.h"
 #include "myarc/bridge.rs.h"
+#include "myarc/folder_popover_logic.h"
 #include "myarc/library_logic.h"
 #include "myarc/media_library_service.h"
 #include "myarc/spaces_index.h"
@@ -1352,6 +1353,61 @@ bool CheckArchiveFilter() {
                                ArchiveTimeRange::kLast30Days);
 }
 
+// The folder hover panel's search matching and last-visit text.
+bool CheckFolderPopoverLogic() {
+  using namespace myarc::folder_popover;
+  // Search: name, title and host/path, any case, spaces around the query
+  // ignored; no match and an empty query.
+  const std::u16string host_path = HostAndPath("Docs.Example.test", "/Guide/Intro");
+  if (host_path != u"Docs.Example.test/Guide/Intro" ||
+      HostAndPath("example.test", "/") != u"example.test" ||
+      HostAndPath("example.test", "") != u"example.test" ||
+      !MatchesLink(u"Reading list", u"Page", host_path, u"READING") ||
+      !MatchesLink(u"", u"Design Tokens", host_path, u"tokens") ||
+      !MatchesLink(u"", u"", host_path, u"docs.example") ||
+      !MatchesLink(u"", u"", host_path, u"/guide/") ||
+      !MatchesLink(u"", u"Design", host_path, u"  design ") ||
+      !MatchesLink(u"", u"", host_path, u"") ||
+      !MatchesLink(u"", u"", host_path, u"   ") ||
+      MatchesLink(u"Reading list", u"Design Tokens", host_path, u"zebra")) {
+    return false;
+  }
+  // Last-visit text, with the unknown, live and clock-skew cases.
+  const base::Time now = base::Time::UnixEpoch() + base::Days(1000);
+  for (const auto& [age, text] :
+       {std::pair(base::Seconds(-5), u"Just now"),
+        std::pair(base::Seconds(59), u"Just now"),
+        std::pair(base::Minutes(1), u"1 minute ago"),
+        std::pair(base::Minutes(59), u"59 minutes ago"),
+        std::pair(base::Hours(1), u"1 hour ago"),
+        std::pair(base::Hours(23), u"23 hours ago"),
+        std::pair(base::Days(1), u"1 day ago"),
+        std::pair(base::Days(6), u"6 days ago"),
+        std::pair(base::Days(7), u"1 week ago"),
+        std::pair(base::Days(15), u"2 weeks ago"),
+        std::pair(base::Days(29), u"4 weeks ago"),
+        std::pair(base::Days(30), u"1 month ago"),
+        std::pair(base::Days(75), u"2 months ago"),
+        std::pair(base::Days(364), u"12 months ago"),
+        std::pair(base::Days(365), u"1 year ago"),
+        std::pair(base::Days(800), u"2 years ago")}) {
+    if (LastVisitText(now - age, false, now, u"example.test") != text) {
+      return false;
+    }
+  }
+  return LastVisitText(std::nullopt, false, now, u"example.test") ==
+             u"example.test" &&
+         LastVisitText(base::Time(), false, now, u"example.test") ==
+             u"example.test" &&
+         LastVisitText(now - base::Days(40), true, now, u"example.test") ==
+             u"Open now" &&
+         LastVisitText(std::nullopt, true, now, u"example.test") ==
+             u"Open now" &&
+         LastVisitText(std::nullopt, false, now, u"") == u"" &&
+         CountText(0) == u"No results" && CountText(1) == u"1 link" &&
+         CountText(12) == u"12 links";
+}
+
 // The Spaces index round-trips each Profile's Spaces in order, rewrites only
 // the named Profile, and reads a tampered Local State dictionary safely.
 bool CheckSpacesIndex() {
@@ -1927,6 +1983,10 @@ int main() {
   if (!CheckArchiveFilter()) {
     std::cerr << "Archive filter checks failed\n";
     return 17;
+  }
+  if (!CheckFolderPopoverLogic()) {
+    std::cerr << "Folder popover logic checks failed\n";
+    return 42;
   }
   if (!CheckDormantTemporary()) {
     std::cerr << "Dormant temporary item checks failed\n";

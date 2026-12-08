@@ -6,6 +6,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <optional>
 #include <set>
 #include <string_view>
 #include <utility>
@@ -42,6 +43,7 @@
 #include "myarc/space_theme_picker.h"
 #include "myarc/test_buildflags.h"
 #include "third_party/skia/include/core/SkColor.h"
+#include "ui/display/screen.h"
 #include "ui/base/clipboard/clipboard_url_info.h"
 #include "ui/base/clipboard/scoped_clipboard_writer.h"
 #include "ui/base/dragdrop/drag_drop_types.h"
@@ -635,6 +637,12 @@ constexpr char kCaptureDrag[] = "myarc-capture-drag";
 // the back arrow once its page left the saved URL; <item ID>:reset and
 // <item ID>:replace run Edit Pinned Page's two commands. Once, for captures.
 constexpr char kCapturePin[] = "myarc-capture-pin";
+// Opens the hover panel of folder <folder ID> and keeps it open, once, for
+// captures. The pointer never visits it, so nothing else closes it.
+constexpr char kCaptureFolderPopover[] = "myarc-capture-folder-popover";
+// Most links a folder's hover panel lists, since a folder's size is not bound
+// by the workspace.
+constexpr size_t kMaxFolderLinks = 500;
 // Clicks seeded rows with Cmd (c<item ID>) or Shift (s<item ID>) held, comma
 // separated, one every 500 ms from 3 s after the workspace loads. Once, for
 // captures of multi-select.
@@ -905,14 +913,37 @@ class FolderRow final : public views::View {
     SetNotifyEnterExitOnChild(true);
   }
 
+  // A closed folder's row also opens its hover panel: the pointer entering or
+  // leaving it, and Right Arrow on its focused button.
+  void SetPopoverHooks(
+      base::RepeatingCallback<void(views::View*, bool)> hover,
+      base::RepeatingCallback<void(views::View*)> open_with_keyboard) {
+    hover_ = std::move(hover);
+    open_with_keyboard_ = std::move(open_with_keyboard);
+  }
+
   void OnMouseEntered(const ui::MouseEvent& event) override {
     hovered_ = true;
     UpdateFill();
+    if (hover_) {
+      hover_.Run(this, true);
+    }
   }
 
   void OnMouseExited(const ui::MouseEvent& event) override {
     hovered_ = false;
     UpdateFill();
+    if (hover_) {
+      hover_.Run(this, false);
+    }
+  }
+
+  bool OnKeyPressed(const ui::KeyEvent& event) override {
+    if (open_with_keyboard_ && event.key_code() == ui::VKEY_RIGHT) {
+      open_with_keyboard_.Run(this);
+      return true;
+    }
+    return false;
   }
 
   void OnThemeChanged() override {
@@ -960,6 +991,8 @@ class FolderRow final : public views::View {
   const bool open_;
   const bool unread_;
   bool hovered_ = false;
+  base::RepeatingCallback<void(views::View*, bool)> hover_;
+  base::RepeatingCallback<void(views::View*)> open_with_keyboard_;
 };
 
 BEGIN_METADATA(FolderRow)
@@ -1391,6 +1424,8 @@ SidebarView::SidebarView(Delegate& delegate)
   row_drag_handler_ = std::make_unique<RowDragHandler>(base::BindRepeating(
       &SidebarView::OnRowDragEvent, base::Unretained(this)));
   AddPreTargetHandler(row_drag_handler_.get());
+  FolderPopover::Delegate* popover_delegate = this;
+  folder_popover_ = std::make_unique<FolderPopover>(this, popover_delegate);
   SetUnavailable(Unavailable::kLoading);
 }
 
@@ -1410,6 +1445,7 @@ void SidebarView::ShowContextMenuForViewImpl(
   if (!GetWidget() || (menu_runner_ && menu_runner_->IsRunning())) {
     return;
   }
+  CloseFolderPopover();
   menu_other_space_.reset();
   if (source == this) {
     // Right-clicking empty space in the sidebar opens the current Space's
@@ -2245,6 +2281,27 @@ void SidebarView::OpenCaptureItemMenu(int tries) {
       base::Milliseconds(300));
 }
 
+void SidebarView::RunCaptureFolderPopover(uint64_t folder, int tries) {
+  const auto zone =
+      std::ranges::find_if(drop_zones_, [folder](const DropZone& zone) {
+        return zone.is_folder_row && zone.folder == folder;
+      });
+  if (zone == drop_zones_.end()) {
+    // The folder's row isn't there yet; look again.
+    if (tries > 0) {
+      base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
+          FROM_HERE,
+          base::BindOnce(&SidebarView::RunCaptureFolderPopover,
+                         weak_factory_.GetWeakPtr(), folder, tries - 1),
+          base::Milliseconds(200));
+    }
+    return;
+  }
+  LOG(WARNING) << "myarc-capture-folder-popover " << folder;
+  capture_folder_popover_ = folder;
+  folder_popover_->Open(folder, zone->view, /*focus_search=*/false);
+}
+
 void SidebarView::RunCapturePin(uint64_t item, std::string step, int tries) {
   if (tries <= 0) {
     return;
@@ -2847,6 +2904,7 @@ void SidebarView::OnRowDragEvent(ui::Event& event) {
           return;
         }
         row_drag_->lifted = true;
+        CloseFolderPopover();
         // The press won't end in a click, so the button lets go of it.
         if (auto* button = views::Button::AsButton(target)) {
           button->SetState(views::Button::STATE_NORMAL);
@@ -3541,9 +3599,9 @@ std::unique_ptr<views::View> SidebarView::MakeFolder(
     const foundation::FolderRecord& folder,
     bool unread) {
   const std::u16string name = base::UTF8ToUTF16(std::string(folder.name));
-  auto toggle = Button(base::BindRepeating(&Delegate::SetFolderOpen,
-                                           base::Unretained(&delegate_.get()),
-                                           folder.id, !folder.open),
+  auto toggle = Button(base::BindRepeating(&SidebarView::ToggleFolder,
+                                           base::Unretained(this), folder.id,
+                                           !folder.open),
                        name);
   const bool is_feeds_folder =
       base::EqualsCaseInsensitiveASCII(std::string(folder.name), "RSS") ||
@@ -3575,7 +3633,152 @@ std::unique_ptr<views::View> SidebarView::MakeFolder(
   TrackFocus(toggle.get(), FocusAction::kFolder, folder.id);
   toggle->set_context_menu_controller(this);
   toggle->GetViewAccessibility().SetHasPopup(ax::mojom::HasPopup::kMenu);
-  return std::make_unique<FolderRow>(std::move(toggle), folder.open, unread);
+  auto row = std::make_unique<FolderRow>(std::move(toggle), folder.open, unread);
+  // A closed folder lists its links in a panel on hover. RSS folders are
+  // skipped.
+  if (!folder.open && !is_feeds_folder) {
+    row->SetPopoverHooks(
+        base::BindRepeating(&SidebarView::FolderHovered, base::Unretained(this),
+                            folder.id),
+        base::BindRepeating(&SidebarView::OpenFolderPopoverFromKeyboard,
+                            base::Unretained(this), folder.id));
+  }
+  return row;
+}
+
+void SidebarView::Delegate::LookUpLastVisits(
+    const std::vector<GURL>& urls,
+    base::OnceCallback<void(std::vector<std::optional<base::Time>>)> done) {
+  std::move(done).Run(std::vector<std::optional<base::Time>>(urls.size()));
+}
+
+void SidebarView::ToggleFolder(uint64_t folder_id, bool open) {
+  CloseFolderPopover();
+  delegate_->SetFolderOpen(folder_id, open);
+}
+
+void SidebarView::FolderHovered(uint64_t folder_id,
+                                views::View* row,
+                                bool inside) {
+  // A drag, a menu or another panel over the rows takes the pointer's meaning.
+  if (inside && (row_drag_ || library_ || create_panel_ ||
+                 (menu_runner_ && menu_runner_->IsRunning()))) {
+    return;
+  }
+  folder_popover_->RowHovered(folder_id, row, inside);
+}
+
+void SidebarView::OpenFolderPopoverFromKeyboard(uint64_t folder_id,
+                                                views::View* row) {
+  folder_popover_->Open(folder_id, row, /*focus_search=*/true);
+}
+
+void SidebarView::CloseFolderPopover() {
+  if (folder_popover_) {
+    folder_popover_->Close();
+  }
+}
+
+void SidebarView::RefreshFolderPopover() {
+  if (!folder_popover_->IsOpen()) {
+    return;
+  }
+  // Rows rebuild on title and load ticks, so the panel is keyed by folder, and
+  // follows the new row under the pointer.
+  const uint64_t id = folder_popover_->folder_id();
+  const auto zone =
+      std::ranges::find_if(drop_zones_, [id](const DropZone& zone) {
+        return zone.is_folder_row && zone.folder == id;
+      });
+  if (zone == drop_zones_.end() || !PanelContent(id)) {
+    folder_popover_->Close();
+    return;
+  }
+  const bool inside =
+      id == capture_folder_popover_ ||
+      zone->view->GetBoundsInScreen().Contains(
+          display::Screen::Get()->GetCursorScreenPoint());
+  folder_popover_->RowHovered(id, zone->view, inside);
+}
+
+std::optional<FolderPopoverContent> SidebarView::PanelContent(
+    uint64_t folder_id) {
+  if (!rows_scroll_ || !rows_inputs_ || IsRssFolderId(folder_id)) {
+    return std::nullopt;
+  }
+  const foundation::SidebarResult& model = rows_inputs_->model;
+  const auto folder = std::ranges::find(model.folders, folder_id,
+                                        &foundation::FolderRecord::id);
+  if (folder == model.folders.end() || folder->open) {
+    return std::nullopt;
+  }
+  FolderPopoverContent content;
+  content.folder_title = base::UTF8ToUTF16(std::string(folder->name));
+  // The folder's own links, then each subfolder's, as the sidebar lists them
+  // when the folder is open.
+  std::set<uint64_t> visited;
+  const auto collect = [&](const auto& self, const foundation::FolderRecord& f) {
+    if (!visited.insert(f.id).second) {
+      return;
+    }
+    for (const uint64_t id : f.items) {
+      const auto pin =
+          std::ranges::find(model.pins, id, &foundation::ItemRecord::id);
+      if (pin == model.pins.end() || content.links.size() >= kMaxFolderLinks) {
+        continue;
+      }
+      ItemPresentation presentation = Present(*pin);
+      FolderPopoverLink link;
+      link.item_id = pin->id;
+      link.name = base::UTF8ToUTF16(std::string(pin->name));
+      link.title = presentation.title;
+      link.url = GURL(std::string(pin->canonical_url));
+      link.live = presentation.is_live;
+      link.icon =
+          presentation.icon.IsEmpty()
+              ? ui::ImageModel::FromVectorIcon(vector_icons::kGlobeIcon,
+                                               ui::kColorSysOnSurface, 16)
+              : EnsureFaviconContrast(presentation.icon, space_theme_);
+      content.links.push_back(std::move(link));
+    }
+    for (const auto& child : model.folders) {
+      if (child.parent_id == f.id) {
+        self(self, child);
+      }
+    }
+  };
+  collect(collect, *folder);
+  return content;
+}
+
+FolderPopoverStyle SidebarView::PanelStyle() {
+  const Fills fills = GetFills(GetColorProvider());
+  const bool dark = fills.tile_ink == SK_ColorWHITE;
+  // A hovered folder row's fill is white over the window on a dark sidebar;
+  // on the light glass it needs a dark wash instead.
+  return {.dark = dark,
+          .title = SkColorSetA(fills.tile_ink, 0xEB),
+          .muted = fills.title,
+          .row_fill = dark ? fills.tile : SkColorSetA(SK_ColorBLACK, 0x12)};
+}
+
+void SidebarView::LookUpLastVisits(
+    const std::vector<GURL>& urls,
+    base::OnceCallback<void(FolderPopover::LastVisits)> done) {
+  delegate_->LookUpLastVisits(urls, std::move(done));
+}
+
+void SidebarView::OpenLink(uint64_t item_id) {
+  delegate_->ActivateItem(item_id);
+}
+
+void SidebarView::RestoreFocus(uint64_t folder_id) {
+  for (const FocusTarget& target : focus_targets_) {
+    if (target.action == FocusAction::kFolder && target.id == folder_id) {
+      target.view->RequestFocus();
+      return;
+    }
+  }
 }
 
 std::unique_ptr<views::View> SidebarView::MakeTodayDivider(
@@ -3648,6 +3851,7 @@ views::View* SidebarView::AddStorageCard(StorageRetry retry, size_t index) {
 
 void SidebarView::SetUnavailable(Unavailable state, StorageRetry retry) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  CloseFolderPopover();
   const bool restore_focus = std::ranges::any_of(
       focus_targets_,
       [](const FocusTarget& target) { return target.view->HasFocus(); });
@@ -3832,6 +4036,7 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
   if (space_changed) {
     selected_rows_.clear();
     selection_anchor_ = 0;
+    CloseFolderPopover();
   }
   active_item_id_ = model.selected_item_id;
   rows_scroll_ = nullptr;
@@ -4327,6 +4532,15 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
     UpdateSpaceSlide(false);
   }
 
+  // Scrolling the rows closes a folder's panel. The rebuild restored the
+  // offset above, so subscribe after that.
+  if (rows_scroll_) {
+    rows_scrolled_ = rows_scroll_->AddContentsScrolledCallback(
+        base::BindRepeating(&SidebarView::CloseFolderPopover,
+                            base::Unretained(this)));
+  }
+  RefreshFolderPopover();
+
   // Loading/title ticks rebuild rows, but leave a semantically unchanged menu
   // running. Cancel only if its item/state or Space is no longer available.
   if (menu_item_id_ && menu_runner_ && menu_runner_->IsRunning() &&
@@ -4408,6 +4622,22 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
                          to_edge || (parts.size() > 2 && parts[2] == "hold"),
                          to_edge, middle, page_side),
           base::Milliseconds(2000));
+    }
+  }
+  if (!capture_folder_popover_scheduled_ &&
+      HasMyarcTestSwitch(kCaptureFolderPopover)) {
+    capture_folder_popover_scheduled_ = true;
+    uint64_t folder = 0;
+    if (base::StringToUint64(
+            base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
+                kCaptureFolderPopover),
+            &folder)) {
+      // After the seeded pages have loaded and the rows have settled.
+      base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
+          FROM_HERE,
+          base::BindOnce(&SidebarView::RunCaptureFolderPopover,
+                         weak_factory_.GetWeakPtr(), folder, 150),
+          base::Milliseconds(5000));
     }
   }
   if (!capture_pin_scheduled_ && HasMyarcTestSwitch(kCapturePin)) {

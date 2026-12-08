@@ -2069,6 +2069,47 @@ void BrowserWorkspaceAdapter::RequestSavedIcons(
   }
 }
 
+void BrowserWorkspaceAdapter::LookUpLastVisits(
+    const std::vector<GURL>& urls,
+    base::OnceCallback<void(std::vector<std::optional<base::Time>>)> done) {
+  using Visits = std::vector<std::optional<base::Time>>;
+  history::HistoryService* history =
+      profile_->IsOffTheRecord()
+          ? nullptr
+          : HistoryServiceFactory::GetForProfile(
+                profile_, ServiceAccessType::EXPLICIT_ACCESS);
+  if (!history || urls.empty()) {
+    std::move(done).Run(Visits(urls.size()));
+    return;
+  }
+  // One lookup per URL; the last to answer runs `done`.
+  struct Pending {
+    Visits visits;
+    size_t remaining = 0;
+    base::OnceCallback<void(Visits)> done;
+  };
+  auto pending = std::make_shared<Pending>();
+  pending->visits.resize(urls.size());
+  pending->remaining = urls.size();
+  pending->done = std::move(done);
+  for (size_t i = 0; i < urls.size(); ++i) {
+    history->QueryURL(
+        urls[i],
+        base::BindOnce(
+            [](std::shared_ptr<Pending> pending, size_t index,
+               history::QueryURLResult result) {
+              if (result.success && !result.row.last_visit().is_null()) {
+                pending->visits[index] = result.row.last_visit();
+              }
+              if (--pending->remaining == 0) {
+                std::move(pending->done).Run(std::move(pending->visits));
+              }
+            },
+            pending, i),
+        &visit_tracker_);
+  }
+}
+
 void BrowserWorkspaceAdapter::RequestArchivedIcons(
     const rust::Vec<foundation::ArchivedTabRecord>& tabs) {
   auto* favicons = Favicons();
