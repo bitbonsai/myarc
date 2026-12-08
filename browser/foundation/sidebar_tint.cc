@@ -23,7 +23,10 @@ namespace myarc {
 namespace {
 
 struct SidebarThemeState {
+  // The theme the sidebar shows.
   std::optional<SpaceTheme> theme;
+  // While held, the theme to show once released.
+  std::optional<SpaceTheme> pending;
   base::RepeatingCallback<void(bool)> observer;
   bool held = false;
 };
@@ -110,18 +113,36 @@ void SetSidebarTheme(views::Widget& widget,
                      std::optional<SpaceTheme> theme,
                      bool fade) {
   SidebarThemeState* state = EnsureState(widget);
-  if (!state || state->theme == theme) {
+  if (!state) {
+    return;
+  }
+  if (state->held) {
+    state->pending = theme;
+    return;
+  }
+  if (state->theme == theme) {
     return;
   }
   state->theme = theme;
-  if (state->observer && !state->held) {
+  if (state->observer) {
     state->observer.Run(fade);
   }
 }
 
-void HoldSidebarTheme(views::Widget& widget) {
-  if (SidebarThemeState* state = EnsureState(widget)) {
+void HoldSidebarTheme(views::Widget& widget, std::optional<SpaceTheme> shown) {
+  SidebarThemeState* state = EnsureState(widget);
+  if (!state) {
+    return;
+  }
+  if (!state->held) {
+    state->pending = state->theme;
     state->held = true;
+  }
+  if (state->theme != shown) {
+    state->theme = shown;
+    if (state->observer) {
+      state->observer.Run(/*fade=*/false);
+    }
   }
 }
 
@@ -130,6 +151,10 @@ void ResumeSidebarTheme(views::Widget& widget, bool fade) {
   if (!state || !std::exchange(state->held, false)) {
     return;
   }
+  if (state->theme == state->pending) {
+    return;
+  }
+  state->theme = state->pending;
   if (state->observer) {
     state->observer.Run(fade);
   }
