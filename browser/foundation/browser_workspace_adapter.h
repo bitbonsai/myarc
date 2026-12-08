@@ -226,6 +226,9 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   // shows the newly selected Space when the request changed it. Tab commands
   // run in this window and may answer later.
   void AnswerControlRequest(rust::Box<foundation::ControlReply> reply);
+  // True once after a space.show_agent request: the caller then brings this
+  // window forward with its sidebar showing, so the user can sign in there.
+  bool TakeShowAgentRequest() { return std::exchange(show_agent_request_, false); }
   foundation::MutationResult Pin(uint64_t item);
   foundation::MutationResult Favorite(uint64_t item);
   foundation::MutationResult Unsave(uint64_t item);
@@ -492,6 +495,7 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   bool blank_ = false;
   bool closed_to_blank_ = false;
   bool launched_blank_ = false;
+  bool show_agent_request_ = false;
   bool bindings_dirty_ = true;
   bool legacy_pending_ = false;
   bool reveal_active_ = false;

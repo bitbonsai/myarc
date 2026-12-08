@@ -67,6 +67,8 @@ Short commands act on the current tab with the last outline's refs:
   myarc close                 Close the current tab
   myarc tabs                  List agent Space tabs; * marks the current one
   myarc use <tab>             Make a tab such as t12 current
+  myarc show                  Bring the Agent Space's window forward with its
+                              sidebar showing, for signing in by hand
 
   Actions print a status line, then the changed refs and the new outline.
   Refs keep their numbers while the page stays loaded.
@@ -80,6 +82,13 @@ Short commands act on the current tab with the last outline's refs:
   directory. --state-file <path> or MYARC_CLI_STATE_PATH keeps that file
   elsewhere, for example when the control directory is mounted read-only.
   Use -- before text that starts with a dash.
+
+The Agent Space lives in its own Profile window, apart from your Spaces.
+The bot icon at the bottom of the sidebar, after the other Spaces, opens
+it. myarc show brings that window to the front with the sidebar showing,
+even when the sidebar was hidden, so the user can sign in or watch. For a
+sign-in only the user can do, run myarc show and ask them to sign in;
+never assume a site is signed in without reading the page.
 
 Usage:
   myarc commands [--all] [--json]

@@ -29,6 +29,14 @@ using AgentWindowOpener = BrowserWindowInterface* (*)(BrowserWindowInterface&
 void SetAgentWindowOpener(AgentWindowOpener opener);
 AgentWindowOpener GetAgentWindowOpener();
 
+// Shows `agent`'s sidebar, expanding it when it was collapsed, and brings its
+// window to the front, also when the window was ordered out. Returns false when
+// the window can't come forward. BrowserView sets it, for the same reason as
+// the opener above.
+using AgentWindowPresenter = bool (*)(BrowserWindowInterface& agent);
+void SetAgentWindowPresenter(AgentWindowPresenter presenter);
+AgentWindowPresenter GetAgentWindowPresenter();
+
 }  // namespace myarc
 
 #endif  // MYARC_AGENT_PROFILE_H_

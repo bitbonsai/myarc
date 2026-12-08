@@ -220,6 +220,31 @@ fn short_commands_build_registry_requests() {
 }
 
 #[test]
+fn show_brings_the_agent_space_to_the_front_in_the_stub() {
+    let stub = Stub::start();
+    let output = stub.myarc(&["show"]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "ok show \"Agent\" · sidebar and window in front\n"
+    );
+    assert_eq!(
+        requests(&output),
+        [json!({ "command": "space.show_agent", "params": {} })]
+    );
+    let listed = stub.myarc(&["run", "space.list", "--json"]);
+    assert_eq!(listed.status.code(), Some(0), "{}", stderr(&listed));
+    let response: Value = serde_json::from_slice(&listed.stdout).unwrap();
+    let selected = response["data"]["spaces"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|space| space["selected"] == true)
+        .expect("a selected Space");
+    assert_eq!(selected["agent"], true);
+}
+
+#[test]
 fn use_sets_the_tab_and_actions_need_a_revision() {
     let stub = Stub::start();
     let output = stub.myarc(&["use", "t7"]);

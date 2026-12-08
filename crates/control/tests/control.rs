@@ -63,7 +63,7 @@ fn registry_ids_are_unique_and_match_the_spec_table() {
     let unique: BTreeSet<String> = ids.iter().map(|id| (*id).to_owned()).collect();
     assert_eq!(unique.len(), ids.len(), "duplicate IDs in {ids:?}");
     let spec = spec_command_ids();
-    assert_eq!(spec.len(), 43);
+    assert_eq!(spec.len(), 44);
     assert_eq!(unique, spec);
 }
 
@@ -109,6 +109,7 @@ fn registry_schemas_are_objects_and_only_tab_page_and_space_commands_are_impleme
             "space.select",
             "space.rename",
             "space.ensure_agent",
+            "space.show_agent",
             "folder.list",
             "folder.create",
             "folder.add_items",
@@ -427,6 +428,79 @@ fn renaming_the_agent_space_keeps_it_the_agent_space() {
         data(&mut service, "space.ensure_agent", Value::Null)["space"]["name"],
         "Bots"
     );
+}
+
+#[test]
+fn space_show_agent_creates_the_agent_space_and_selects_it_in_the_window() {
+    let mut workspace = Workspace::default();
+    let work = workspace
+        .create_space(DEFAULT_PROFILE_ID, "Work")
+        .expect("create Work");
+    workspace
+        .select_space(DEFAULT_WINDOW_ID, work)
+        .expect("show Work");
+    let shown = dispatch(
+        &mut workspace,
+        DEFAULT_WINDOW_ID,
+        request("space.show_agent", Value::Null),
+    );
+    let Outcome::Success { data } = shown.outcome else {
+        panic!("space.show_agent failed: {shown:?}");
+    };
+    let agent = workspace
+        .agent_space_of(DEFAULT_PROFILE_ID)
+        .expect("agent Space");
+    assert_eq!(
+        data,
+        json!({ "space": { "id": agent, "name": AGENT_SPACE_NAME, "selected": true, "agent": true } })
+    );
+    assert_eq!(
+        workspace
+            .sidebar_snapshot(DEFAULT_WINDOW_ID)
+            .expect("window")
+            .current_space
+            .id,
+        agent
+    );
+    // A second call reuses the agent Space and leaves the other Spaces alone.
+    let again = dispatch(
+        &mut workspace,
+        DEFAULT_WINDOW_ID,
+        request("space.show_agent", json!({})),
+    );
+    let Outcome::Success { data: second } = again.outcome else {
+        panic!("second space.show_agent failed: {again:?}");
+    };
+    assert_eq!(second, data);
+    let names: Vec<String> = workspace
+        .snapshot()
+        .spaces
+        .into_iter()
+        .map(|space| space.name)
+        .collect();
+    assert_eq!(names, ["Everyday", "Work", AGENT_SPACE_NAME]);
+}
+
+#[test]
+fn space_show_agent_takes_no_params_and_answers_the_local_stub() {
+    let mut service = ControlService::new();
+    let reason = invalid_reason(&mut service, "space.show_agent", json!({ "space_id": 1 }));
+    assert!(reason.contains("takes no parameters"), "{reason}");
+    assert_eq!(
+        data(&mut service, "space.show_agent", Value::Null)["space"]["agent"],
+        true
+    );
+    assert_eq!(
+        data(&mut service, "space.list", Value::Null)["selected_space_id"],
+        2
+    );
+    let spec = registry()
+        .iter()
+        .find(|spec| spec.id == "space.show_agent")
+        .expect("space.show_agent is registered");
+    assert_eq!(spec.area, Area::Workspace);
+    assert!(spec.implemented);
+    assert_eq!(spec.params["required"], json!([]));
 }
 
 #[test]

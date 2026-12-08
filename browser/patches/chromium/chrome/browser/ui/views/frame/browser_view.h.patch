@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
-index 750e46c97b64dccccf4268e912df5dbdb6516b3c..50aef6fd1b66c2daf601cbe9a41f5108a7ad4f97 100644
+index 750e46c97b64dccccf4268e912df5dbdb6516b3c..c17c993d2b8e9122748f9a66c5834bde726278fe 100644
 --- a/chrome/browser/ui/views/frame/browser_view.h
 +++ b/chrome/browser/ui/views/frame/browser_view.h
 @@ -8,11 +8,14 @@
@@ -146,7 +146,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..50aef6fd1b66c2daf601cbe9a41f5108
    base::WeakPtr<BrowserView> GetAsWeakPtr() {
      return weak_ptr_factory_.GetWeakPtr();
    }
-@@ -1253,12 +1333,384 @@ class BrowserView : public BrowserWindow,
+@@ -1253,12 +1333,388 @@ class BrowserView : public BrowserWindow,
  
    // Anchor point for help bubbles and other dialogs that want to reliably
    // anchor outside the content area of the window.
@@ -250,6 +250,10 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..50aef6fd1b66c2daf601cbe9a41f5108
 +  static BrowserWindowInterface* OpenMyarcAgentWindow(
 +      BrowserWindowInterface& from,
 +      Profile& agent);
++  // myarc::AgentWindowPresenter: shows `agent`'s sidebar and brings it to the
++  // front, for a control request that has to put the Agent Space in front of
++  // the user.
++  static bool PresentMyarcAgentWindow(BrowserWindowInterface& agent);
 +  // Each swap request gets its group's next `generation`. One that isn't the
 +  // group's latest when it gets to act drops out, so a slow Profile load
 +  // can't undo a later swap.
@@ -531,7 +535,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..50aef6fd1b66c2daf601cbe9a41f5108
  
    // A mapping between accelerators and command IDs.
    std::map<ui::Accelerator, int> accelerator_table_;
-@@ -1411,6 +1863,7 @@ class BrowserView : public BrowserWindow,
+@@ -1411,6 +1867,7 @@ class BrowserView : public BrowserWindow,
    base::EnumSet<TabStripAndWebAppViewsReparentedState>
        tab_strip_web_apps_reparented_state_;
  

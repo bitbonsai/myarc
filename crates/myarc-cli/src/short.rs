@@ -78,6 +78,7 @@ pub enum Short {
     Reload,
     Close,
     Tabs,
+    Show,
     Use {
         tab: String,
     },
@@ -178,7 +179,8 @@ pub fn parse(positional: &[&str]) -> Option<Result<Short, String>> {
         ("reload", []) => Ok(Short::Reload),
         ("close", []) => Ok(Short::Close),
         ("tabs", []) => Ok(Short::Tabs),
-        ("back" | "forward" | "reload" | "close" | "tabs", _) => {
+        ("show", []) => Ok(Short::Show),
+        ("back" | "forward" | "reload" | "close" | "tabs" | "show", _) => {
             Err(format!("{name} takes no arguments"))
         }
         ("use", [tab]) => parse_tab(tab).map(|tab| Short::Use { tab }),
@@ -874,6 +876,7 @@ pub fn request(
         Short::Reload => on_tab("tab.reload"),
         Short::Close => on_tab("tab.close"),
         Short::Tabs => Ok((String::from("tabs.list"), json!({}))),
+        Short::Show => Ok((String::from("space.show_agent"), json!({}))),
         Short::Use { tab } => Ok((String::new(), json!({ "tab": tab }))),
     }
 }
@@ -904,6 +907,7 @@ fn label(short: &Short) -> String {
         Short::Back => String::from("back"),
         Short::Forward => String::from("forward"),
         Short::Reload => String::from("reload"),
+        Short::Show => String::from("show"),
         _ => String::new(),
     }
 }
@@ -1035,6 +1039,13 @@ pub fn run(short: Short, overrides: Overrides, json_output: bool) -> ExitCode {
             }
             Short::Tabs => {
                 out.text(&render_tabs(data, state.tab.as_deref()));
+                true
+            }
+            Short::Show => {
+                out.text(&format!(
+                    "ok show {} · sidebar and window in front",
+                    quoted(&data["space"]["name"])
+                ));
                 true
             }
             Short::Close => {
@@ -1335,6 +1346,8 @@ footer
         assert!(matches!(parse(&["click"]), Some(Err(_))));
         assert!(matches!(parse(&["use", "tab12"]), Some(Err(_))));
         assert!(matches!(parse(&["back", "now"]), Some(Err(_))));
+        assert_eq!(parse(&["show"]), Some(Ok(Short::Show)));
+        assert!(matches!(parse(&["show", "extra"]), Some(Err(_))));
         assert_eq!(parse(&["run", "space.list"]), None);
         assert_eq!(parse(&[]), None);
     }
@@ -2032,6 +2045,14 @@ form
         assert_eq!(
             request(&Short::Screenshot { path: None }, &state, &none),
             Ok((String::from("page.screenshot"), json!({ "tab": "t12" })))
+        );
+    }
+
+    #[test]
+    fn show_asks_for_the_agent_space_without_a_tab() {
+        assert_eq!(
+            request(&Short::Show, &State::default(), &Overrides::default()),
+            Ok((String::from("space.show_agent"), json!({})))
         );
     }
 

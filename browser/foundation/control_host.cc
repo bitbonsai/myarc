@@ -127,19 +127,37 @@ BrowserWindowInterface* UserWindow() {
 // The most recently active window of the Agent Profile, shown or not.
 // Requests run only there, so agents never reach a user Profile's tabs,
 // cookies or logins.
-BrowserWorkspaceAdapter* AgentAdapter() {
-  BrowserWorkspaceAdapter* found = nullptr;
+BrowserWindowInterface* AgentWindow() {
+  BrowserWindowInterface* found = nullptr;
   GlobalBrowserCollection::GetInstance()->ForEach(
       [&](BrowserWindowInterface* browser) {
         Profile* profile = browser->GetProfile();
         if (!profile->IsOffTheRecord() &&
             IsAgentProfileDir(profile->GetBaseName().AsUTF8Unsafe())) {
-          found = BrowserWorkspaceAdapter::ForBrowser(*browser);
+          found = browser;
         }
         return found == nullptr;
       },
       BrowserCollection::Order::kActivation);
   return found;
+}
+
+BrowserWorkspaceAdapter* AgentAdapter() {
+  BrowserWindowInterface* window = AgentWindow();
+  return window ? BrowserWorkspaceAdapter::ForBrowser(*window) : nullptr;
+}
+
+// space.show_agent: shows the Agent Profile's sidebar and brings its window to
+// the front, even when the window was ordered out or the sidebar was hidden.
+// The request only runs for a client the user approved, and only the Agent
+// Profile's window comes forward.
+void PresentAgentWindow() {
+  BrowserWindowInterface* window = AgentWindow();
+  const AgentWindowPresenter present = GetAgentWindowPresenter();
+  if (!window || !present) {
+    return;
+  }
+  present(*window);
 }
 
 constexpr char kNoWindowReason[] =
@@ -398,6 +416,9 @@ void AnswerRequest(rust::Box<foundation::ControlReply> reply) {
     return;
   }
   adapter->AnswerControlRequest(std::move(reply));
+  if (adapter->TakeShowAgentRequest()) {
+    PresentAgentWindow();
+  }
 }
 
 // Background thread: binds the endpoint, then hands requests and hellos to

@@ -2726,6 +2726,8 @@ void BrowserWorkspaceAdapter::AnswerControlRequest(
   if (before.ok && after.ok &&
       before.current_space.id != after.current_space.id)
     ShowSelected();
+  if (plan.show_agent)
+    show_agent_request_ = true;
   if (plan.action != foundation::TabActionKind::Answered)
     RunTabAction(*this, std::move(reply), plan);
 }
