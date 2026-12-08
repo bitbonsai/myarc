@@ -258,14 +258,19 @@ class SidebarView final : public views::View,
     virtual void ToggleMuteItem(uint64_t item_id) = 0;
     // Duplicate: opens a copy of the tab's URL in the current Space.
     virtual void DuplicateItem(uint64_t item_id) = 0;
-    // Move to Space: moves a Today tab or Pin to another Space of this Profile.
-    virtual void MoveItemToSpace(uint64_t item_id, uint64_t space_id) = 0;
+    // Move to Space: moves a Today tab or Pin to another Space. An empty
+    // `profile_dir` names this Profile's Space; otherwise the parent copies
+    // the item into the other Profile and only then drops it here.
+    virtual void MoveItemToSpace(uint64_t item_id,
+                                 const std::string& profile_dir,
+                                 uint64_t space_id) = 0;
     // A selection's Move to Folder, Move to and New Folder with Items: the
     // parent moves every row in one step and reports errors. A new folder
     // starts with a placeholder name the user is asked to type over.
     virtual void MoveItemsToFolder(const std::vector<uint64_t>& item_ids,
                                    uint64_t folder_id) = 0;
     virtual void MoveItemsToSpace(const std::vector<uint64_t>& item_ids,
+                                  const std::string& profile_dir,
                                   uint64_t space_id) = 0;
     virtual void NewFolderWithItems(const std::vector<uint64_t>& item_ids) = 0;
     // BC-003. Arc's back control on a Pin or Favorite that left its saved
@@ -885,11 +890,13 @@ class SidebarView final : public views::View,
   // folder each of its entries names.
   std::unique_ptr<ui::SimpleMenuModel> folder_menu_model_;
   std::unique_ptr<ui::SimpleMenuModel> edit_pin_menu_model_;
-  // A selection's Move to: this Profile's Spaces.
+  // A selection's Move to: every Profile's Spaces.
   std::unique_ptr<ui::SimpleMenuModel> space_menu_model_;
   std::unique_ptr<ui::SimpleMenuModel> export_space_menu_model_;
   std::vector<uint64_t> menu_folder_ids_;
+  // Move to's Spaces, and their Profile directory: empty for this Profile.
   std::vector<uint64_t> menu_space_ids_;
+  std::vector<std::string> menu_space_profiles_;
   std::vector<uint64_t> menu_export_space_ids_;
   std::vector<uint64_t> menu_archive_below_ids_;
   std::vector<uint64_t> today_item_ids_;

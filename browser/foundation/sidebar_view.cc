@@ -573,6 +573,13 @@ std::u16string IndentedFolderLabel(uint32_t depth,
   prefix.append(name);
   return prefix;
 }
+
+// A Space in another Profile gets a copy of the row's page: only a web page can
+// cross the Profile boundary.
+bool IsTransferableProfileUrl(const std::u16string& url) {
+  const GURL parsed(url);
+  return parsed.is_valid() && parsed.SchemeIsHTTPOrHTTPS();
+}
 // The disclosure arrow at a folder row's right end.
 constexpr int kChevronSize = 12;
 constexpr int kChevronInset = 10;
@@ -1588,6 +1595,7 @@ void SidebarView::ShowContextMenuForViewImpl(
   space_menu_model_.reset();
   menu_folder_ids_.clear();
   menu_space_ids_.clear();
+  menu_space_profiles_.clear();
   menu_archive_below_ids_.clear();
   menu_targets_.clear();
   // A selected row's menu acts on the whole selection, as Arc's does.
@@ -1716,6 +1724,26 @@ void SidebarView::ShowContextMenuForViewImpl(
             kMoveToSpaceFirst + static_cast<int>(menu_space_ids_.size()),
             space.name);
         menu_space_ids_.push_back(space.id);
+        menu_space_profiles_.emplace_back();
+      }
+      // Another Profile gets a copy of the page, so only a web page can go.
+      const bool can_cross_profiles =
+          IsTransferableProfileUrl(menu_state_.url);
+      if (can_cross_profiles) {
+        for (const OtherSpaceEntry& space : other_spaces_) {
+          if (space.agent) {
+            continue;
+          }
+          if (!added_space_sep) {
+            folder_menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
+            added_space_sep = true;
+          }
+          folder_menu_model_->AddItem(
+              kMoveToSpaceFirst + static_cast<int>(menu_space_ids_.size()),
+              space.name + u" \u00B7 " + space.profile_name);
+          menu_space_ids_.push_back(space.space_id);
+          menu_space_profiles_.push_back(space.profile_dir);
+        }
       }
     }
     menu_model_->AddSubMenu(kMoveTo, u"Move to", folder_menu_model_.get());
@@ -1783,6 +1811,26 @@ void SidebarView::BuildSelectionMenu() {
           kMoveToSpaceFirst + static_cast<int>(menu_space_ids_.size()),
           space.name);
       menu_space_ids_.push_back(space.id);
+      menu_space_profiles_.emplace_back();
+    }
+    // Another Profile gets copies of the pages, so every row must be one.
+    const bool can_cross_profiles = std::ranges::all_of(
+        menu_targets_, [this](uint64_t id) {
+          const ItemMenuState* state = RowMenuState(id);
+          return state && !state->is_favorite && !state->in_split &&
+                 IsTransferableProfileUrl(state->url);
+        });
+    if (can_cross_profiles) {
+      for (const OtherSpaceEntry& space : other_spaces_) {
+        if (space.agent) {
+          continue;
+        }
+        space_menu_model_->AddCheckItem(
+            kMoveToSpaceFirst + static_cast<int>(menu_space_ids_.size()),
+            space.name + u" \u00B7 " + space.profile_name);
+        menu_space_ids_.push_back(space.space_id);
+        menu_space_profiles_.push_back(space.profile_dir);
+      }
     }
     menu_model_->AddSubMenu(kMoveTo, u"Move to", space_menu_model_.get());
     const bool can_file = std::ranges::all_of(menu_targets_, [this](uint64_t id) {
@@ -1845,6 +1893,8 @@ bool SidebarView::IsCommandIdChecked(int command_id) const {
   return command_id >= kMoveToSpaceFirst &&
          command_id < kExportSpaceIntoFolderFirst &&
          space < menu_space_ids_.size() &&
+         menu_space_profiles_.size() == menu_space_ids_.size() &&
+         menu_space_profiles_[space].empty() &&
          menu_space_ids_[space] == current_space_id_;
 }
 
@@ -2557,8 +2607,10 @@ void SidebarView::ExecuteCommand(int command_id, int event_flags) {
   if (command_id >= kMoveToSpaceFirst) {
     const size_t space_index =
         static_cast<size_t>(command_id - kMoveToSpaceFirst);
-    if (space_index < menu_space_ids_.size()) {
-      delegate_->MoveItemToSpace(id, menu_space_ids_[space_index]);
+    if (space_index < menu_space_ids_.size() &&
+        menu_space_profiles_.size() == menu_space_ids_.size()) {
+      delegate_->MoveItemToSpace(id, menu_space_profiles_[space_index],
+                                 menu_space_ids_[space_index]);
     }
     return;
   }
@@ -2635,10 +2687,13 @@ void SidebarView::ExecuteSelectionCommand(int command_id,
   } else if (command_id >= kMoveToSpaceFirst &&
              command_id < kExportSpaceIntoFolderFirst &&
              space < menu_space_ids_.size() &&
-             menu_space_ids_[space] != current_space_id_) {
+             menu_space_profiles_.size() == menu_space_ids_.size() &&
+             (!menu_space_profiles_[space].empty() ||
+              menu_space_ids_[space] != current_space_id_)) {
     const uint64_t space_id = menu_space_ids_[space];
+    const std::string profile_dir = menu_space_profiles_[space];
     ClearRowSelection();
-    delegate_->MoveItemsToSpace(targets, space_id);
+    delegate_->MoveItemsToSpace(targets, profile_dir, space_id);
   }
 }
 
