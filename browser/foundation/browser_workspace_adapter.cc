@@ -25,6 +25,7 @@
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_split.h"
 #include "base/task/single_thread_task_runner.h"
+#include "base/time/time.h"
 #include "base/timer/timer.h"
 #include "build/build_config.h"
 #include "chrome/browser/favicon/favicon_service_factory.h"
@@ -72,6 +73,7 @@
 #include "myarc/control_tabs.h"
 #include "myarc/site_icon_fetcher.h"
 #include "myarc/test_buildflags.h"
+#include "myarc/toast.h"
 #if !BUILDFLAG(IS_MAC)
 #include "myarc/update_check_linux.h"
 #endif
@@ -84,6 +86,7 @@
 #include "ui/gfx/geometry/size.h"
 #include "ui/gfx/image/image_skia.h"
 #include "ui/gfx/image/image_skia_operations.h"
+#include "ui/views/widget/widget.h"
 #include "url/origin.h"
 
 namespace myarc {
@@ -203,6 +206,20 @@ foundation::MutationResult Ok(uint64_t id = 0) {
 }
 foundation::MutationResult Fail(std::string_view error) {
   return {false, 0, rust::String(error.data(), error.size())};
+}
+
+// Failures the user can't act on: logged, and the toast stays generic.
+bool IsInternalActionError(std::string_view error) {
+  static constexpr std::string_view kInternal[] = {
+      "Window binding already finalized.",
+      "Native item reservations exhausted. Retry binding.",
+      "Conflicting native item binding.",
+      "Native session insertion has not completed.",
+      "Native navigation did not open in the owning window/Profile.",
+      "Workspace metadata became unavailable during binding.",
+      "Workspace item does not exist. Retry native session binding.",
+  };
+  return std::ranges::find(kInternal, error) != std::end(kInternal);
 }
 
 // Drops Archived Tabs the user deletes from history: all of them when all
@@ -712,7 +729,7 @@ foundation::MutationResult BrowserWorkspaceAdapter::BindWindow() {
     return Ok(window_id_);
   auto state = service_->ExportSnapshot();
   if (!state)
-    return Fail("Workspace metadata is still loading or failed to load.");
+    return Fail("Your Spaces are still loading.");
   // A rolled-back metadata file can generate an ID still present in native
   // restore data. Consume those IDs through Rust, never alias another window.
   auto allocate = [this](uint64_t space) {
@@ -779,7 +796,7 @@ foundation::MutationResult BrowserWorkspaceAdapter::BindWindow() {
   }
   // Zero model windows is valid; allocation uses the model's existing Space.
   if (state->spaces.empty())
-    return Fail("Workspace has no Space. Recover metadata and retry loading.");
+    return Fail("Your Spaces couldn't load.");
   auto result = allocate(state->spaces[0].id);
   if (result.ok)
     window_id_ = result.id;
@@ -798,7 +815,7 @@ foundation::MutationResult BrowserWorkspaceAdapter::ReconcileBindings(
     for (int i = 0; i < adapter->tabs_->count(); ++i) {
       auto* page = adapter->tabs_->GetWebContentsAt(i);
       if (page->GetBrowserContext() != &profile)
-        return Fail("Native page belongs to a different Profile.");
+        return Fail("That page belongs to another Profile.");
       if (!Binding::Get(*page)) {
         auto result = Binding::Set(*page, 0, 0, true);
         if (!result.ok)
@@ -808,7 +825,7 @@ foundation::MutationResult BrowserWorkspaceAdapter::ReconcileBindings(
   }
   auto state = service.ExportSnapshot();
   if (!state)
-    return Fail("Workspace metadata is still loading or failed to load.");
+    return Fail("Your Spaces are still loading.");
   std::set<uint64_t> existing;
   for (const auto& row : state->items)
     existing.insert(row.id);
@@ -837,13 +854,13 @@ foundation::MutationResult BrowserWorkspaceAdapter::BindTabs() {
   auto sidebar = service_->Sidebar(window_id_);
   auto state = service_->ExportSnapshot();
   if (!sidebar.ok || !state)
-    return Fail("Workspace window is not ready.");
+    return Fail("This window is still opening. Try again in a moment.");
   legacy_pending_ = false;
   binding_warning_.clear();
   for (int i = 0; i < tabs_->count(); ++i) {
     auto* contents = tabs_->GetWebContentsAt(i);
     if (contents->GetBrowserContext() != profile_)
-      return Fail("Native page belongs to a different Profile.");
+      return Fail("That page belongs to another Profile.");
     auto* binding = Binding::Get(*contents);
     if (!binding) {
       auto result = Binding::Set(*contents, 0, 0, true);
@@ -945,7 +962,7 @@ foundation::MutationResult BrowserWorkspaceAdapter::FinishSessionRestore(
         "Native session restore is in flight or browser is shutting down.");
   }
   if (!IsReady(service))
-    return Fail("Workspace metadata is still loading or failed to load.");
+    return Fail("Your Spaces are still loading.");
   // Only the parent may release the native-restore/hints barrier. After
   // reconciliation, allocation failures are per-window native fallback, not
   // a Profile-wide failure and never grounds for discarding native pages.
@@ -1179,7 +1196,7 @@ std::string BrowserWorkspaceAdapter::error() const {
   if (SessionRestore::IsRestoring(profile_))
     return "Native session restoration is still in flight.";
   return bound_ && ForProfile(*profile_).complete
-             ? action_error_
+             ? std::string()
              : "Waiting for native session binding.";
 }
 
@@ -1465,7 +1482,7 @@ void BrowserWorkspaceAdapter::SyncSplits() {
     }
     auto result = panes.size() == 2
                       ? service_->CreateSplit(left, right)
-                      : Fail("Split View holds two tabs in myArc.");
+                      : Fail("A split holds two tabs.");
     if (!result.ok) {
       tabs_->RemoveSplit(id);
       Remember(std::move(result));
@@ -1571,16 +1588,29 @@ void BrowserWorkspaceAdapter::ShowSelected() {
 
 foundation::MutationResult BrowserWorkspaceAdapter::Remember(
     foundation::MutationResult result) {
-  const std::string error =
-      result.ok ? std::string() : std::string(result.error);
-  if (error == action_error_)
-    return result;
-  action_error_ = error;
-  // Refresh already publishes status. Reposting from ShowSelected would spin
-  // indefinitely on a persistent selection error.
-  if (!refreshing_)
-    OnServiceChanged();
+  if (!result.ok)
+    ShowActionError(std::string(result.error));
   return result;
+}
+
+void BrowserWorkspaceAdapter::ShowActionError(std::string error) {
+  if (IsInternalActionError(error)) {
+    LOG(ERROR) << error;
+    error = "That didn't work. Try again.";
+  }
+  ui::BaseWindow* window = browser_->GetWindow();
+  views::Widget* parent =
+      window
+          ? views::Widget::GetWidgetForNativeWindow(window->GetNativeWindow())
+          : nullptr;
+  if (!parent)
+    return;
+  ToastSpec spec;
+  spec.id = "action_error";
+  spec.title = base::UTF8ToUTF16(error);
+  spec.show_close = true;
+  spec.duration = base::Seconds(5);
+  ShowToast(parent, std::move(spec));
 }
 
 void BrowserWorkspaceAdapter::OnServiceChanged() {
@@ -2103,7 +2133,7 @@ foundation::MutationResult BrowserWorkspaceAdapter::RestoreArchivedTab(
     return Fail("This archived tab no longer exists.");
   const auto sidebar = Sidebar();
   if (!sidebar.ok)
-    return Fail("Workspace window is not ready.");
+    return Fail("This window is still opening. Try again in a moment.");
   // A deleted Space's tabs reopen in the current one.
   const bool space_exists = std::ranges::any_of(
       sidebar.spaces, [&](const foundation::SpaceRecord& space) {
@@ -2133,12 +2163,12 @@ foundation::MutationResult BrowserWorkspaceAdapter::OpenDormantPage(
   if (!row.has_url ||
       (row.placement == foundation::PlacementKind::Temporary &&
        AnyPage(*profile_, item))) {
-    return Fail("Temporary page is detached or unavailable in this window.");
+    return Fail("That tab is open in another window.");
   }
   const GURL url(std::string(row.canonical_url));
   if (!url.is_valid() || url.has_username() || url.has_password() ||
       !(url.SchemeIsHTTPOrHTTPS() || url.spec() == "about:blank"))
-    return Fail("Saved URL is invalid.");
+    return Fail("This saved URL doesn't work.");
   // Native navigation owns security policy and page lifetime. Background
   // insertion avoids revealing a new item before Rust validates selection.
   NavigateParams params(browser_, url, ui::PAGE_TRANSITION_AUTO_BOOKMARK);
@@ -2169,7 +2199,7 @@ foundation::MutationResult BrowserWorkspaceAdapter::ActivateItem(
   auto state = service_->ExportSnapshot();
   const auto* row = state ? FindItem(*state, item) : nullptr;
   if (!row)
-    return Fail("Workspace item does not exist.");
+    return Fail("That tab no longer exists.");
   if (row->has_url) {
     const GURL saved_url(std::string(row->canonical_url));
     if (saved_url.SchemeIs(url::kJavaScriptScheme)) {
@@ -2210,13 +2240,13 @@ foundation::MutationResult BrowserWorkspaceAdapter::ActivateItem(
         std::unique_ptr<content::WebContents> moved =
             adapter->tabs_->DetachWebContentsAtForInsertion(index);
         if (!moved) {
-          return Fail("The tab could not move to this window.");
+          return Fail("That tab couldn't move to this window.");
         }
         moved->SetDelegate(nullptr);
         page = moved.get();
         tabs_->InsertWebContentsAt(tabs_->count(), std::move(moved), ADD_NONE);
         if (tabs_->GetIndexOfWebContents(page) < 0) {
-          return Fail("The tab could not move to this window.");
+          return Fail("That tab couldn't move to this window.");
         }
         break;
       }
@@ -2252,7 +2282,7 @@ foundation::MutationResult BrowserWorkspaceAdapter::ActivateInItsSpace(
     return Fail(error());
   const auto sidebar = Sidebar();
   if (!sidebar.ok)
-    return Fail("Workspace window is not ready.");
+    return Fail("This window is still opening. Try again in a moment.");
   const auto shown = [item](const rust::Vec<foundation::ItemRecord>& rows) {
     return std::ranges::any_of(
         rows, [item](const auto& row) { return row.id == item; });
@@ -2285,7 +2315,7 @@ foundation::MutationResult BrowserWorkspaceAdapter::OpenInCurrentSpace(
     return Fail(error());
   const auto sidebar = Sidebar();
   if (!sidebar.ok)
-    return Fail("Workspace window is not ready.");
+    return Fail("This window is still opening. Try again in a moment.");
   return OpenInSpace(url, sidebar.current_space.id, nullptr);
 }
 
@@ -2312,7 +2342,7 @@ foundation::MutationResult BrowserWorkspaceAdapter::Open(const GURL& url,
     return Fail("Enter a valid URL.");
   auto sidebar = Sidebar();
   if (!sidebar.ok)
-    return Fail("Workspace window is not ready.");
+    return Fail("This window is still opening. Try again in a moment.");
   base::AutoReset<bool> changing(&changing_, true);
   base::ScopedClosureRunner refresh_on_exit(base::BindOnce(
       &BrowserWorkspaceAdapter::OnServiceChanged, base::Unretained(this)));
@@ -2376,10 +2406,10 @@ foundation::MutationResult BrowserWorkspaceAdapter::AdoptAsTodayTab(
   if (!ready())
     return Fail(error());
   if (!page || page->GetBrowserContext() != profile_)
-    return Fail("The page belongs to another Profile.");
+    return Fail("That page belongs to another Profile.");
   auto sidebar = Sidebar();
   if (!sidebar.ok)
-    return Fail("Workspace window is not ready.");
+    return Fail("This window is still opening. Try again in a moment.");
   const uint64_t space = sidebar.current_space.id;
   base::AutoReset<bool> changing(&changing_, true);
   base::ScopedClosureRunner refresh_on_exit(base::BindOnce(
@@ -2396,7 +2426,7 @@ foundation::MutationResult BrowserWorkspaceAdapter::AdoptAsTodayTab(
   content::WebContents* contents = page.get();
   tabs_->InsertWebContentsAt(tabs_->count(), std::move(page), ADD_NONE);
   if (tabs_->GetIndexOfWebContents(contents) < 0)
-    return Fail("The page could not open as a tab.");
+    return Fail("That page couldn't open in a tab.");
   // The page loaded in Peek, so no later load saves its row's page.
   SaveTitle(*profile_, *contents, item);
   result = service_->SelectItem(window_id_, item);
@@ -2449,7 +2479,7 @@ foundation::MutationResult BrowserWorkspaceAdapter::CloseItem(uint64_t item) {
     const auto* row = state ? FindItem(*state, item) : nullptr;
     if (!row || row->placement != foundation::PlacementKind::Temporary ||
         AnyPage(*profile_, item)) {
-      return Fail("No live projection of this item in this window.");
+      return Fail("That tab is open in another window.");
     }
     const bool was_selected = IsShowingItem(item);
     RemoveRecent(item);
@@ -2623,10 +2653,10 @@ foundation::MutationResult BrowserWorkspaceAdapter::Save(
   auto state = service_->ExportSnapshot();
   const auto* row = state ? FindItem(*state, item) : nullptr;
   if (!row)
-    return Fail("Workspace item does not exist.");
+    return Fail("That tab no longer exists.");
   auto sidebar = Sidebar();
   if (!sidebar.ok)
-    return Fail("Workspace window is not ready.");
+    return Fail("This window is still opening. Try again in a moment.");
   const uint64_t owner = kind == foundation::PlacementKind::Favorite
                              ? sidebar.current_space.profile_id
                              : sidebar.current_space.id;
@@ -2637,7 +2667,7 @@ foundation::MutationResult BrowserWorkspaceAdapter::Save(
     return Remember(service_->SetPlacement(item, kind, owner, false, ""));
   }
   if (!page)
-    return Fail("Save requires an actual live page in this window.");
+    return Fail("Open the page, then save it.");
   auto result = service_->SetPlacement(item, kind, owner, true,
                                        page->GetLastCommittedURL().spec());
   // A page saved after it loaded has no later DidStopLoading.
@@ -2736,7 +2766,7 @@ foundation::MutationResult BrowserWorkspaceAdapter::CreateFolder(
     return Fail(error());
   const auto sidebar = Sidebar();
   if (!sidebar.ok)
-    return Fail("Workspace window is not ready.");
+    return Fail("This window is still opening. Try again in a moment.");
   if (parent) {
     const auto parent_it = std::ranges::find(sidebar.folders, parent,
                                              &foundation::FolderRecord::id);
@@ -2777,7 +2807,7 @@ foundation::MutationResult BrowserWorkspaceAdapter::MovePinToFolder(
   auto state = service_->ExportSnapshot();
   const auto* row = state ? FindItem(*state, item) : nullptr;
   if (!row)
-    return Fail("Workspace item does not exist.");
+    return Fail("That tab no longer exists.");
   if (folder && row->placement != foundation::PlacementKind::Pin) {
     auto pinned = Pin(item);
     if (!pinned.ok)
@@ -2819,7 +2849,7 @@ foundation::MutationResult BrowserWorkspaceAdapter::PinUrlToFolder(
     return Fail("Enter a valid URL.");
   const auto sidebar = Sidebar();
   if (!sidebar.ok)
-    return Fail("Workspace window is not ready.");
+    return Fail("This window is still opening. Try again in a moment.");
   const uint64_t space_id = sidebar.current_space.id;
   auto added = service_->AddTemporaryItem(space_id);
   if (!added.ok)
@@ -2889,7 +2919,7 @@ foundation::MutationResult BrowserWorkspaceAdapter::MoveItemToSpace(
   auto state = service_->ExportSnapshot();
   const auto* row = state ? FindItem(*state, item) : nullptr;
   if (!row) {
-    return Fail("Workspace item does not exist.");
+    return Fail("That tab no longer exists.");
   }
   if (row->placement == foundation::PlacementKind::Temporary) {
     return Remember(service_->SetPlacement(
@@ -3182,7 +3212,7 @@ foundation::MutationResult BrowserWorkspaceAdapter::NewFolderWithItems(
     return Fail(error());
   const auto sidebar = Sidebar();
   if (!sidebar.ok)
-    return Fail("Workspace window is not ready.");
+    return Fail("This window is still opening. Try again in a moment.");
   auto result = service_->NewFolderWithItems(sidebar.current_space.id, name,
                                              items, FolderPageUrls(items));
   if (result.ok)
@@ -3220,7 +3250,7 @@ foundation::MutationResult BrowserWorkspaceAdapter::DropItem(
   auto state = service_->ExportSnapshot();
   const auto* row = state ? FindItem(*state, item) : nullptr;
   if (!row)
-    return Fail("Workspace item does not exist.");
+    return Fail("That tab no longer exists.");
   // As in Save: a live Today tab pins the page it shows now. A drop within
   // Today pins nothing, so any page, such as a file:// one, can reorder.
   const bool pins = target != foundation::DropTargetKind::Today;
@@ -3336,7 +3366,7 @@ foundation::MutationResult BrowserWorkspaceAdapter::OpenInSplitView(
     auto state = service_->ExportSnapshot();
     const auto* row = state ? FindItem(*state, item) : nullptr;
     if (!row)
-      return Remember(Fail("Workspace item does not exist."));
+      return Remember(Fail("That tab no longer exists."));
     auto opened = OpenDormantPage(*row, &page);
     if (!opened.ok)
       return Remember(std::move(opened));
@@ -3458,7 +3488,7 @@ foundation::MutationResult BrowserWorkspaceAdapter::CreateSplit(
                   sidebar.split_candidates.end(),
                   item) == sidebar.split_candidates.end())
       return Remember(
-          Fail("Only Today tabs of this Space in no split can split."));
+          Fail("Only Today tabs outside a split can join one."));
   }
   auto shown = ActivateItem(left);
   if (!shown.ok)

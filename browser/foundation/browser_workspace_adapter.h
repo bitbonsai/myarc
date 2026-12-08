@@ -426,6 +426,7 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   // Looks a fetched page up again if its row still shows no icon.
   void OnSiteIconStored(const std::string& url);
   foundation::MutationResult Remember(foundation::MutationResult result);
+  void ShowActionError(std::string error);
   foundation::MutationResult StepOrSelectItem(int index, int delta);
   void OnTabStripModelChanged(
       TabStripModel* model,
@@ -480,7 +481,6 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   std::map<std::string, std::string> persisted_window_;
   std::map<int, std::map<std::string, std::string>> persisted_tabs_;
   std::string binding_error_;
-  std::string action_error_;
   std::string binding_warning_;
   base::RepeatingClosureList changed_;
   base::CallbackListSubscription service_subscription_;
