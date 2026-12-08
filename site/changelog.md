@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.08 (2026-12-08)
+
+Switching Profiles is instant and the outgoing Space's colour fades into the new one, with no grey blink, and the switch follows your swipe and your natural scrolling setting. Quitting asks in a myArc dialog with Don't ask again, and hidden windows close quietly instead of flashing over your work. Errors show as a toast in plainer words, the sidebar draws loading rows and a card with Retry when a Space won't load, and hovering a closed folder lists its links. A Profile's window group survives a relaunch, and closing a tab whose page sits in another window closes it there.
+
 ## v2026.12.07.10 (2026-12-07)
 
 In the feed view, Show more now appears only under posts that are cut off. Short items, like Hacker News entries with a single Comments link, no longer show a button that does nothing.
