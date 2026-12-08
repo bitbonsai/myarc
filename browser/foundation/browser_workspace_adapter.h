@@ -103,6 +103,9 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   // Binding this window's tabs to the workspace failed.
   bool failed() const { return !binding_error_.empty(); }
   std::string binding_warning() const { return binding_warning_; }
+  // Shows an action's failure as a toast; hidden, closing or shutting-down
+  // windows get a log line instead.
+  void ShowActionError(std::string error);
   uint64_t window_id() const { return window_id_; }
   WorkspaceService& service() const { return *service_; }
   foundation::SidebarResult Sidebar() const;
@@ -430,7 +433,6 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   // Looks a fetched page up again if its row still shows no icon.
   void OnSiteIconStored(const std::string& url);
   foundation::MutationResult Remember(foundation::MutationResult result);
-  void ShowActionError(std::string error);
   foundation::MutationResult StepOrSelectItem(int index, int delta);
   void OnTabStripModelChanged(
       TabStripModel* model,

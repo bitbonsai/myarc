@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
-index 750e46c97b64dccccf4268e912df5dbdb6516b3c..d94d406315cdf86ac35385750efe8f2442e9a3f6 100644
+index 750e46c97b64dccccf4268e912df5dbdb6516b3c..c45c03584ecf129ac4e34bc369728298adc4ef8a 100644
 --- a/chrome/browser/ui/views/frame/browser_view.h
 +++ b/chrome/browser/ui/views/frame/browser_view.h
 @@ -8,11 +8,14 @@
@@ -146,7 +146,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..d94d406315cdf86ac35385750efe8f24
    base::WeakPtr<BrowserView> GetAsWeakPtr() {
      return weak_ptr_factory_.GetWeakPtr();
    }
-@@ -1253,12 +1333,357 @@ class BrowserView : public BrowserWindow,
+@@ -1253,12 +1333,356 @@ class BrowserView : public BrowserWindow,
  
    // Anchor point for help bubbles and other dialogs that want to reliably
    // anchor outside the content area of the window.
@@ -416,7 +416,6 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..d94d406315cdf86ac35385750efe8f24
 +  raw_ptr<myarc::SidebarView> myarc_workspace_sidebar_ = nullptr;
 +  // Refreshes the sidebar when any Profile's Spaces change.
 +  PrefChangeRegistrar myarc_spaces_index_registrar_;
-+  std::u16string myarc_workspace_action_error_;
 +  std::set<std::string> myarc_workspace_live_items_;
 +  bool myarc_workspace_blank_ = false;
 +  bool myarc_workspace_active_ = false;
@@ -504,7 +503,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..d94d406315cdf86ac35385750efe8f24
  
    // A mapping between accelerators and command IDs.
    std::map<ui::Accelerator, int> accelerator_table_;
-@@ -1411,6 +1836,7 @@ class BrowserView : public BrowserWindow,
+@@ -1411,6 +1835,7 @@ class BrowserView : public BrowserWindow,
    base::EnumSet<TabStripAndWebAppViewsReparentedState>
        tab_strip_web_apps_reparented_state_;
  
