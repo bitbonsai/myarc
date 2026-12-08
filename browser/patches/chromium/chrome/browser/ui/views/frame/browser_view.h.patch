@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
-index 750e46c97b64dccccf4268e912df5dbdb6516b3c..f0d00c65496b20a6db85f69f4894f39c8409928e 100644
+index 750e46c97b64dccccf4268e912df5dbdb6516b3c..d94d406315cdf86ac35385750efe8f2442e9a3f6 100644
 --- a/chrome/browser/ui/views/frame/browser_view.h
 +++ b/chrome/browser/ui/views/frame/browser_view.h
 @@ -8,11 +8,14 @@
@@ -146,7 +146,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..f0d00c65496b20a6db85f69f4894f39c
    base::WeakPtr<BrowserView> GetAsWeakPtr() {
      return weak_ptr_factory_.GetWeakPtr();
    }
-@@ -1253,12 +1333,356 @@ class BrowserView : public BrowserWindow,
+@@ -1253,12 +1333,357 @@ class BrowserView : public BrowserWindow,
  
    // Anchor point for help bubbles and other dialogs that want to reliably
    // anchor outside the content area of the window.
@@ -280,6 +280,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..f0d00c65496b20a6db85f69f4894f39c
 +  bool ShowMyarcGroupWindow(bool activate);
 +  // Puts a restored window back in its saved group, ordered out if it was.
 +  void RestoreMyarcWindowGroup();
++  void ExpandMyarcSidebar();
 +  void PersistMyarcWindowGroup();
 +  // The user closing the group's shown window closes its ordered-out windows
 +  // too, each with its own warnings. When Chromium closes it instead, for
@@ -503,7 +504,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..f0d00c65496b20a6db85f69f4894f39c
  
    // A mapping between accelerators and command IDs.
    std::map<ui::Accelerator, int> accelerator_table_;
-@@ -1411,6 +1835,7 @@ class BrowserView : public BrowserWindow,
+@@ -1411,6 +1836,7 @@ class BrowserView : public BrowserWindow,
    base::EnumSet<TabStripAndWebAppViewsReparentedState>
        tab_strip_web_apps_reparented_state_;
  
