@@ -25,6 +25,7 @@
 #include "base/task/sequenced_task_runner.h"
 #include "cc/paint/paint_flags.h"
 #include "components/vector_icons/vector_icons.h"
+#include "myarc/app_activation.h"
 #include "myarc/bridge.rs.h"
 #include "myarc/control_views.h"
 #include "myarc/controls.h"
@@ -2753,6 +2754,16 @@ void SidebarView::ProcessHorizontalSwipe(ui::Event& event,
   }
   swipe_state_.last_time = timestamp;
 
+  // Chromium's deltas already follow the user's scrolling direction, so a
+  // mouse-style one is flipped back: fingers right goes to the previous Space
+  // whatever System Settings says, as swiping between desktops does. Read per
+  // gesture, so changing the setting applies at once.
+#if BUILDFLAG(IS_MAC)
+  if (!myarc::IsNaturalScrollEnabled()) {
+    dx = -dx;
+  }
+#endif
+
   if (dx == 0.0f && dy == 0.0f) {
     return;
   }
@@ -2784,8 +2795,8 @@ void SidebarView::ProcessHorizontalSwipe(ui::Event& event,
   }
   swipe_state_.triggered = true;
   last_swipe_switch_time_ = timestamp;
-  // Natural scrolling: swiping fingers left produces negative x_offset and
-  // advances to the next Space (+1); swiping right goes back (-1).
+  // Swiping fingers left produces negative x_offset and advances to the next
+  // Space (+1); swiping right goes back (-1).
   StepVisibleSpace(swipe_state_.dx < 0.0f ? 1 : -1);
 }
 
@@ -2838,7 +2849,9 @@ void SidebarView::StepVisibleSpace(int delta) {
   if (target.profile_dir.empty()) {
     delegate_->SelectSpace(target.space_id);
   } else {
-    delegate_->SwitchToSpaceInProfile(target.profile_dir, target.space_id);
+    delegate_->SwitchToSpaceInProfile(
+        target.profile_dir, target.space_id,
+        next_index > current_index ? 1 : -1);
   }
 }
 
@@ -3676,6 +3689,18 @@ void SidebarView::OpenFolderPopoverFromKeyboard(uint64_t folder_id,
 void SidebarView::CloseFolderPopover() {
   if (folder_popover_) {
     folder_popover_->Close();
+  }
+}
+
+void SidebarView::WatchRowsScroll(views::ScrollView* scroll) {
+  // Scrolling the rows closes a folder's panel.
+  rows_scrolled_ = scroll->AddContentsScrolledCallback(base::BindRepeating(
+      &SidebarView::CloseFolderPopover, base::Unretained(this)));
+}
+
+void SidebarView::RefreshFolderPopoverVisits() {
+  if (folder_popover_) {
+    folder_popover_->RefreshLastVisits();
   }
 }
 
@@ -4532,13 +4557,6 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
     UpdateSpaceSlide(false);
   }
 
-  // Scrolling the rows closes a folder's panel. The rebuild restored the
-  // offset above, so subscribe after that.
-  if (rows_scroll_) {
-    rows_scrolled_ = rows_scroll_->AddContentsScrolledCallback(
-        base::BindRepeating(&SidebarView::CloseFolderPopover,
-                            base::Unretained(this)));
-  }
   RefreshFolderPopover();
 
   // Loading/title ticks rebuild rows, but leave a semantically unchanged menu
@@ -4712,12 +4730,19 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
   }
 
   scroll->RegisterPostLayoutCallback(base::BindRepeating(
-      [](std::optional<gfx::PointF>& offset, views::ScrollView* scroll) {
+      [](base::WeakPtr<SidebarView> sidebar, std::optional<gfx::PointF>& offset,
+         views::ScrollView* scroll) {
         if (auto saved = std::exchange(offset, std::nullopt)) {
           scroll->ScrollToOffset(*saved);
+          // The restoration notifies like a scroll does, and a rebuild is not
+          // the user scrolling, so the folder panel's close-on-scroll starts
+          // after it.
+          if (sidebar) {
+            sidebar->WatchRowsScroll(scroll);
+          }
         }
       },
-      base::OwnedRef(std::optional(offset))));
+      weak_factory_.GetWeakPtr(), base::OwnedRef(std::optional(offset))));
   if (focus) {
     const auto target = std::ranges::find_if(
         focus_targets_, [&focus](const FocusTarget& target) {
@@ -4827,6 +4852,14 @@ void SidebarView::BuildFooter(const gfx::PointF& spaces_offset,
   }
   const size_t keyboard_spaces =
       std::ranges::count(spaces_, false, &SpaceEntry::agent);
+  // Where the current Space sits in the footer, which other Profiles' Spaces
+  // follow.
+  size_t current_position = order.size();
+  for (size_t i = 0; i < order.size(); ++i) {
+    if (spaces_[order[i]].id == current_space_id_) {
+      current_position = i;
+    }
+  }
   const auto make_own = [&](size_t position) {
     const size_t index = order[position];
     const uint64_t space_id = spaces_[index].id;
@@ -4885,10 +4918,17 @@ void SidebarView::BuildFooter(const gfx::PointF& spaces_offset,
   // global order numbers them.
   const auto make_other = [&](size_t index) {
     const OtherSpaceEntry& other = other_spaces_[index];
+    // Other Profiles' Spaces follow this Profile's, so a Space after this one
+    // slides in from the right and one before it from the left.
+    const int direction =
+        static_cast<int>(spaces_.size() + index) >
+                static_cast<int>(current_position)
+            ? 1
+            : -1;
     auto choice = IconButton<FooterButton>(
         base::BindRepeating(&Delegate::SwitchToSpaceInProfile,
                             base::Unretained(&delegate_.get()),
-                            other.profile_dir, other.space_id),
+                            other.profile_dir, other.space_id, direction),
         nullptr);
     ui::ImageModel glyph = SpaceGlyph(other.icon, false,
                                       GetFills(GetColorProvider()), other.agent);

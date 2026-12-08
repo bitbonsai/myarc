@@ -113,6 +113,10 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   base::CallbackListSubscription Subscribe(base::RepeatingClosure callback);
   // Browser control's active client changed; subscribers redraw.
   void NotifyControlChanged() { changed_.Notify(); }
+  // The Profile's history lost entries (a deletion, an expiry or a clear).
+  base::CallbackListSubscription SubscribeHistoryDeleted(
+      base::RepeatingClosure callback);
+  void NotifyHistoryDeleted() { history_deleted_.Notify(); }
 
   struct LiveMetadata {
     std::u16string title;
@@ -497,6 +501,9 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   std::string binding_error_;
   std::string binding_warning_;
   base::RepeatingClosureList changed_;
+  base::RepeatingClosureList history_deleted_;
+  // The error ShowActionError showed this turn of the message loop.
+  std::string presented_error_;
   base::CallbackListSubscription service_subscription_;
   base::CallbackListSubscription site_icon_subscription_;
   // By saved or archived canonical URL spec. An empty image marks a pending

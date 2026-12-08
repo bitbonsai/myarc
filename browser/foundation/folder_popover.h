@@ -114,6 +114,10 @@ class FolderPopover final : public views::WidgetObserver {
   // Closes the panel and any pending open at once.
   void Close();
 
+  // Clears the open panel's last-visit lines and looks them up again, after
+  // the history lost entries.
+  void RefreshLastVisits();
+
   bool IsOpen() const { return widget_ != nullptr; }
   // The open panel's folder, 0 when none.
   uint64_t folder_id() const { return widget_ ? folder_id_ : 0; }
@@ -126,7 +130,8 @@ class FolderPopover final : public views::WidgetObserver {
   void OpenPending();
   void ScheduleClose();
   void Release();
-  void ApplyLastVisits(uint64_t folder_id, LastVisits visits);
+  void RequestLastVisits();
+  void ApplyLastVisits(uint64_t generation, LastVisits visits);
   void CloseIfInactive();
   gfx::Rect PanelBounds(int height) const;
   void PlacePanel();
@@ -137,6 +142,9 @@ class FolderPopover final : public views::WidgetObserver {
   std::unique_ptr<views::Widget> widget_;
   raw_ptr<FolderPopoverPanel> panel_ = nullptr;
   uint64_t folder_id_ = 0;
+  // Counts openings, closes and lookups, so a lookup that answers after the
+  // panel closed, swapped or reopened is dropped, even for the same folder.
+  uint64_t generation_ = 0;
   // The user has been in the panel, so losing it again closes the panel.
   bool panel_activated_ = false;
   // The pointer is on the panel, so the grace timer stays off.

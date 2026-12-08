@@ -25,6 +25,7 @@ namespace {
 struct SidebarThemeState {
   std::optional<SpaceTheme> theme;
   base::RepeatingCallback<void(bool)> observer;
+  bool held = false;
 };
 
 }  // namespace
@@ -113,6 +114,22 @@ void SetSidebarTheme(views::Widget& widget,
     return;
   }
   state->theme = theme;
+  if (state->observer && !state->held) {
+    state->observer.Run(fade);
+  }
+}
+
+void HoldSidebarTheme(views::Widget& widget) {
+  if (SidebarThemeState* state = EnsureState(widget)) {
+    state->held = true;
+  }
+}
+
+void ResumeSidebarTheme(views::Widget& widget, bool fade) {
+  SidebarThemeState* state = EnsureState(widget);
+  if (!state || !std::exchange(state->held, false)) {
+    return;
+  }
   if (state->observer) {
     state->observer.Run(fade);
   }

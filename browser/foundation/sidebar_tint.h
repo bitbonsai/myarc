@@ -67,6 +67,13 @@ void SetSidebarTheme(views::Widget& widget,
                      std::optional<SpaceTheme> theme,
                      bool fade);
 std::optional<SpaceTheme> GetSidebarTheme(const views::Widget* widget);
+// Holds theme changes back, keeping the theme the widget already shows. A
+// window that is about to show a copy of another one holds them until the copy
+// goes, so the tint doesn't change colour in the middle of the swap.
+void HoldSidebarTheme(views::Widget& widget);
+// Runs the widget's observer once with the theme held since, `fade` for a
+// crossfade, and takes theme changes again. Does nothing when none were held.
+void ResumeSidebarTheme(views::Widget& widget, bool fade);
 // The frame that paints `widget`'s tint repaints from this; one per widget.
 void SetSidebarThemeObserver(views::Widget& widget,
                              base::RepeatingCallback<void(bool fade)> observer);

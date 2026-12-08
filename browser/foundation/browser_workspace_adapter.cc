@@ -222,8 +222,12 @@ bool IsInternalActionError(std::string_view error) {
   return std::ranges::find(kInternal, error) != std::end(kInternal);
 }
 
+// Tells each of `profile`'s windows its history lost entries.
+void NotifyAdaptersHistoryDeleted(Profile& profile);
+
 // Drops Archived Tabs the user deletes from history: all of them when all
 // history goes, entries in a deleted time range, and entries for deleted URLs.
+// Also tells the windows, whose folder panels show last visits from history.
 class HistoryWatcher final : public history::HistoryServiceObserver {
  public:
   explicit HistoryWatcher(Profile& profile) : profile_(&profile) {
@@ -234,6 +238,7 @@ class HistoryWatcher final : public history::HistoryServiceObserver {
   }
   void OnHistoryDeletions(history::HistoryService*,
                           const history::DeletionInfo& info) override {
+    NotifyAdaptersHistoryDeleted(*profile_);
     // History keeps visits longer than the archive's 30 days.
     if (info.is_from_expiration())
       return;
@@ -280,6 +285,14 @@ Runtime& ForProfile(Profile& profile) {
     profile.SetUserData(&kRuntimeKey, std::move(owned));
   }
   return *runtime;
+}
+
+void NotifyAdaptersHistoryDeleted(Profile& profile) {
+  // A callback can close a window, so walk a copy.
+  const auto adapters = ForProfile(profile).adapters;
+  for (const auto& adapter : adapters) {
+    adapter->NotifyHistoryDeleted();
+  }
 }
 
 size_t Count(Profile& profile, uint64_t id) {
@@ -1598,7 +1611,27 @@ foundation::MutationResult BrowserWorkspaceAdapter::Remember(
   return result;
 }
 
+base::CallbackListSubscription BrowserWorkspaceAdapter::SubscribeHistoryDeleted(
+    base::RepeatingClosure callback) {
+  return history_deleted_.Add(std::move(callback));
+}
+
 void BrowserWorkspaceAdapter::ShowActionError(std::string error) {
+  // This is the one place an action error is presented. Remember() presents a
+  // failure where it happens, and BrowserView reports the same result again
+  // when the call returns to it, so one turn shows an error once.
+  if (presented_error_ == error) {
+    return;
+  }
+  presented_error_ = error;
+  base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE, base::BindOnce(
+                     [](base::WeakPtr<BrowserWorkspaceAdapter> adapter) {
+                       if (adapter) {
+                         adapter->presented_error_.clear();
+                       }
+                     },
+                     weak_factory_.GetWeakPtr()));
   const bool internal = IsInternalActionError(error);
   if (internal)
     LOG(ERROR) << error;

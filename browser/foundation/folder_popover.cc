@@ -530,10 +530,7 @@ void FolderPopover::Open(uint64_t folder_id,
     panel_->FocusSearch();
   }
 
-  delegate_->LookUpLastVisits(
-      panel_->Urls(),
-      base::BindOnce(&FolderPopover::ApplyLastVisits, weak_factory_.GetWeakPtr(),
-                     folder_id));
+  RequestLastVisits();
 }
 
 void FolderPopover::Close() {
@@ -541,9 +538,25 @@ void FolderPopover::Close() {
   Release();
 }
 
-void FolderPopover::ApplyLastVisits(uint64_t folder_id, LastVisits visits) {
-  // A swap or a close since the lookup started makes it stale.
-  if (panel_ && folder_id == folder_id_) {
+void FolderPopover::RefreshLastVisits() {
+  if (!panel_) {
+    return;
+  }
+  panel_->SetLastVisits(LastVisits(panel_->Urls().size()));
+  RequestLastVisits();
+}
+
+void FolderPopover::RequestLastVisits() {
+  delegate_->LookUpLastVisits(
+      panel_->Urls(),
+      base::BindOnce(&FolderPopover::ApplyLastVisits, weak_factory_.GetWeakPtr(),
+                     ++generation_));
+}
+
+void FolderPopover::ApplyLastVisits(uint64_t generation, LastVisits visits) {
+  // A swap, a close, a reopening or a newer lookup since this one started makes
+  // it stale.
+  if (panel_ && generation == generation_) {
     panel_->SetLastVisits(visits);
   }
 }
@@ -564,6 +577,7 @@ void FolderPopover::Release() {
   folder_id_ = 0;
   panel_activated_ = false;
   pointer_in_panel_ = false;
+  ++generation_;
   if (widget_) {
     // Release can run inside the panel's own event handler, so hide the widget
     // now and delete it after the handler returns.
