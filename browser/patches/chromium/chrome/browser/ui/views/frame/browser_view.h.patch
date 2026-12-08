@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
-index 750e46c97b64dccccf4268e912df5dbdb6516b3c..4578ce6ff3bb10d8e8f66b5a6678d69ed35085b0 100644
+index 750e46c97b64dccccf4268e912df5dbdb6516b3c..8c62e04f685d63947578c42f39b0f1de80a5496e 100644
 --- a/chrome/browser/ui/views/frame/browser_view.h
 +++ b/chrome/browser/ui/views/frame/browser_view.h
 @@ -8,11 +8,14 @@
@@ -146,7 +146,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..4578ce6ff3bb10d8e8f66b5a6678d69e
    base::WeakPtr<BrowserView> GetAsWeakPtr() {
      return weak_ptr_factory_.GetWeakPtr();
    }
-@@ -1253,12 +1333,380 @@ class BrowserView : public BrowserWindow,
+@@ -1253,12 +1333,382 @@ class BrowserView : public BrowserWindow,
  
    // Anchor point for help bubbles and other dialogs that want to reliably
    // anchor outside the content area of the window.
@@ -494,6 +494,8 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..4578ce6ff3bb10d8e8f66b5a6678d69e
 +  bool myarc_swap_tint_held_ = false;
 +  // The swap that holds the tint, so a stale one can't release a newer hold.
 +  uint64_t myarc_swap_tint_generation_ = 0;
++  // Whether the swap activates this window once it covers the outgoing one.
++  bool myarc_swap_activate_ = false;
 +  gfx::ImageSkia myarc_swap_rows_;
 +  gfx::Point myarc_swap_rows_origin_;
 +  base::WeakPtr<BrowserView> myarc_swap_outgoing_;
@@ -527,7 +529,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..4578ce6ff3bb10d8e8f66b5a6678d69e
  
    // A mapping between accelerators and command IDs.
    std::map<ui::Accelerator, int> accelerator_table_;
-@@ -1411,6 +1859,7 @@ class BrowserView : public BrowserWindow,
+@@ -1411,6 +1861,7 @@ class BrowserView : public BrowserWindow,
    base::EnumSet<TabStripAndWebAppViewsReparentedState>
        tab_strip_web_apps_reparented_state_;
  

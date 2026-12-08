@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 7b568f6de760af21d6e9d2aa44415a7cef617c51..93e8dff39217e35509b17bdeba24d02d469182dc 100644
+index 7b568f6de760af21d6e9d2aa44415a7cef617c51..5054929d95c398992bb6962d714aa6ec7ebeecaf 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -10,7 +10,9 @@
@@ -303,7 +303,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..93e8dff39217e35509b17bdeba24d02d
  
  #if BUILDFLAG(IS_CHROMEOS)
  #include "ash/constants/ash_switches.h"
-@@ -659,4613 +779,11898 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
+@@ -659,4613 +779,11909 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
    return dst->HitTestPoint(*point);
  }
  
@@ -12932,7 +12932,12 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..93e8dff39217e35509b17bdeba24d02d
 +      FROM_HERE, kMyarcSwapTimeout,
 +      base::BindOnce(&BrowserView::DropMyarcSwapCover, base::Unretained(this)));
 +  // The outgoing window stays until the cover's first frame is on screen.
-+  if (!ShowMyarcGroupWindow(activate)) {
++  // Shown inactive: taking key now would turn the outgoing window inactive,
++  // and an inactive window drops its tint and material for the frames before
++  // this one presents, which shows as a grey blink. It activates once it
++  // covers the outgoing window.
++  myarc_swap_activate_ = activate;
++  if (!ShowMyarcGroupWindow(/*activate=*/false)) {
 +    DropMyarcSwapCover();
 +    return;
    }
@@ -12948,13 +12953,12 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..93e8dff39217e35509b17bdeba24d02d
 -        return HTCAPTION;
 -      }
 -      return HTCLIENT;
--    }
 +void BrowserView::WaitForMyarcSwapFrame(int frame) {
 +  ui::Compositor* compositor = GetWidget()->GetCompositor();
 +  if (!compositor || frame >= kMyarcSwapMaxFrames) {
 +    DropMyarcSwapCover();
 +    return;
-   }
++  }
 +  compositor->RequestSuccessfulPresentationTimeForNextFrame(base::BindOnce(
 +      [](base::WeakPtr<BrowserView> view, int frame,
 +         const viz::FrameTimingDetails&) {
@@ -12972,13 +12976,16 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..93e8dff39217e35509b17bdeba24d02d
 +    // outgoing one goes now, in the same frame, rather than once the page is
 +    // ready: a tiling window manager then never sees two windows.
 +    GetWidget()->SetOpacity(1.f);
++    if (std::exchange(myarc_swap_activate_, false)) {
++      Activate();
+     }
 +    OrderOutMyarcSwapOutgoing();
 +  }
 +  // Waits one more frame once the page is ready, so that frame is on screen.
 +  if (frame < 2 || !IsMyarcSwapContentReady()) {
 +    WaitForMyarcSwapFrame(frame + 1);
 +    return;
-+  }
+   }
 +  DropMyarcSwapCover();
 +}
  
@@ -13096,6 +13103,9 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..93e8dff39217e35509b17bdeba24d02d
 +    }
 +  }
 +  GetWidget()->SetOpacity(1.f);
++  if (std::exchange(myarc_swap_activate_, false)) {
++    Activate();
++  }
 +  // The cover carried this window's copy of the outgoing Space, so the tint
 +  // crossfades to the new Space's now, as a Space switch inside one Profile
 +  // does. Run before the slide, which takes the same 200 ms.
@@ -15817,7 +15827,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..93e8dff39217e35509b17bdeba24d02d
  
  bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
  #if BUILDFLAG(IS_MAC)
-@@ -5342,7 +12747,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
+@@ -5342,7 +12758,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
      // GetActiveWebContents can return null for example under Purify when
      // the animations are running slowly and this function is called on a timer
      // through LoadingAnimationCallback.
@@ -15827,7 +15837,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..93e8dff39217e35509b17bdeba24d02d
    }
  }
  
-@@ -5471,6 +12877,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
+@@ -5471,6 +12888,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
  
  void BrowserView::UpdateUIForContents(WebContents* contents,
                                        bool should_layout_immediately) {
@@ -15838,7 +15848,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..93e8dff39217e35509b17bdeba24d02d
    TRACE_EVENT0("ui", "BrowserView::UpdateUIForContents");
    bool needs_layout = MaybeShowBookmarkBar(contents);
  
-@@ -5706,6 +13116,26 @@ void BrowserView::LoadAccelerators() {
+@@ -5706,6 +13127,26 @@ void BrowserView::LoadAccelerators() {
    }
  
  #if BUILDFLAG(IS_MAC)
