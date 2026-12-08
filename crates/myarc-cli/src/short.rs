@@ -20,6 +20,7 @@ use serde_json::{Value, json};
 use crate::{EXIT_NOT_CONNECTED, call, connect, request_id, write_line};
 
 const ECHO_ENV: &str = "MYARC_ECHO_REQUESTS";
+const STATE_ENV: &str = "MYARC_CLI_STATE_PATH";
 const STATE_FILE: &str = "cli-state.json";
 /// Largest state file the CLI reads back.
 const MAX_STATE_BYTES: u64 = 64 * 1024;
@@ -82,12 +83,13 @@ pub enum Short {
     },
 }
 
-/// `--tab`, `--rev`, `-i`, `--no-wait`, `--offset` and `--limit` for short
-/// commands.
+/// `--tab`, `--rev`, `--state-file`, `-i`, `--no-wait`, `--offset` and
+/// `--limit` for short commands.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Overrides {
     pub tab: Option<String>,
     pub revision: Option<String>,
+    pub state_file: Option<PathBuf>,
     pub interactive: bool,
     pub no_wait: bool,
     pub offset: Option<u64>,
@@ -370,11 +372,92 @@ impl State {
     }
 }
 
-/// Where the state lives: `cli-state.json` inside the control directory,
-/// which only this user can enter. The parent of `MYARC_CONTROL_DIR` may be
-/// a shared directory such as `/tmp`, so the state never goes there.
-pub fn state_path() -> Option<PathBuf> {
-    Some(ipc::default_dir()?.join(STATE_FILE))
+/// Why the CLI has no state file to use.
+#[derive(Clone, Debug, PartialEq)]
+pub enum StatePathError {
+    /// No override was given and there is no control directory.
+    NoEndpoint,
+    /// An override was given and can't be used.
+    Unusable(String),
+}
+
+/// Where the state lives: `--state-file`, else a non-empty
+/// `MYARC_CLI_STATE_PATH`, else `cli-state.json` inside the control
+/// directory, which only this user can enter. The parent of
+/// `MYARC_CONTROL_DIR` may be a shared directory such as `/tmp`, so the
+/// default state never goes there. An override that can't be used is an
+/// error; the CLI never falls back to the control directory.
+pub fn state_path(overrides: &Overrides) -> Result<PathBuf, StatePathError> {
+    let env = std::env::var_os(STATE_ENV)
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from);
+    let default = ipc::default_dir().map(|dir| dir.join(STATE_FILE));
+    resolve_state_path(overrides.state_file.as_deref(), env.as_deref(), default)
+}
+
+fn resolve_state_path(
+    flag: Option<&Path>,
+    env: Option<&Path>,
+    default: Option<PathBuf>,
+) -> Result<PathBuf, StatePathError> {
+    if let Some(path) = flag {
+        return usable_state_path(path, "--state-file").map_err(StatePathError::Unusable);
+    }
+    if let Some(path) = env {
+        return usable_state_path(path, STATE_ENV).map_err(StatePathError::Unusable);
+    }
+    default.ok_or(StatePathError::NoEndpoint)
+}
+
+/// Makes sure an override path can hold the state, or says why not: it names
+/// a file, not a directory, in this user's directory with mode 700 that is
+/// writable, and an existing file is this user's and not a symlink.
+fn usable_state_path(path: &Path, source: &str) -> Result<PathBuf, String> {
+    if path.as_os_str().is_empty() {
+        return Err(format!("{source} needs a path to a state file"));
+    }
+    let dir = path
+        .parent()
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    match fs::metadata(path) {
+        Ok(meta) if meta.is_dir() => {
+            return Err(format!(
+                "{} is a directory; {source} needs a path to a state file",
+                path.display()
+            ));
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(format!("can't use {source} {}: {error}", path.display()));
+        }
+    }
+    ipc::ensure_private_dir(dir).map_err(|error| {
+        format!(
+            "can't use {source} {}: {error}; point it at a file in a new directory",
+            path.display()
+        )
+    })?;
+    let mode = fs::metadata(dir)
+        .map_err(|error| format!("can't use {source} {}: {error}", path.display()))?
+        .permissions()
+        .mode();
+    if mode & 0o300 != 0o300 {
+        return Err(format!(
+            "{} is not writable; run chmod 700 on it or pick another {source}",
+            dir.display()
+        ));
+    }
+    if let Err(error) = ipc::check_own_file(path)
+        && error.kind() != io::ErrorKind::NotFound
+    {
+        return Err(format!(
+            "can't use {source} {}: {error}; remove it and run the command again",
+            path.display()
+        ));
+    }
+    Ok(path.to_owned())
 }
 
 /// Sixteen random hex digits, so another process can't guess a temporary
@@ -827,15 +910,22 @@ fn label(short: &Short) -> String {
 
 /// Runs a short command against the running myArc and prints its result.
 pub fn run(short: Short, overrides: Overrides, json_output: bool) -> ExitCode {
-    let Some(path) = state_path() else {
-        write_line(
-            &mut io::stderr(),
-            &format!(
-                "myarc: can't find the control endpoint; set {} or HOME",
-                ipc::DIR_ENV
-            ),
-        );
-        return ExitCode::from(EXIT_NOT_CONNECTED);
+    let path = match state_path(&overrides) {
+        Ok(path) => path,
+        Err(StatePathError::NoEndpoint) => {
+            write_line(
+                &mut io::stderr(),
+                &format!(
+                    "myarc: can't find the control endpoint; set {} or HOME",
+                    ipc::DIR_ENV
+                ),
+            );
+            return ExitCode::from(EXIT_NOT_CONNECTED);
+        }
+        Err(StatePathError::Unusable(message)) => {
+            write_line(&mut io::stderr(), &format!("myarc: {message}"));
+            return ExitCode::FAILURE;
+        }
     };
     let mut state = State::load(&path);
     let (command, params) = match request(&short, &state, &overrides) {
@@ -1150,10 +1240,14 @@ footer
         response(command, Outcome::Success { data })
     }
 
-    fn temp_path(name: &str) -> PathBuf {
+    fn temp_base(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("myarc-unit-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
-        dir.join("nested").join(STATE_FILE)
+        dir
+    }
+
+    fn temp_path(name: &str) -> PathBuf {
+        temp_base(name).join("nested").join(STATE_FILE)
     }
 
     fn action_data() -> Value {
@@ -1575,6 +1669,122 @@ form
             render_failure(&gone),
             "invalid: The page crashed; run reload first"
         );
+    }
+
+    #[test]
+    fn state_path_prefers_the_flag_then_the_env_var_then_the_default() {
+        let base = temp_base("state-order");
+        fs::create_dir_all(&base).unwrap();
+        let flag = base.join("flag").join(STATE_FILE);
+        let env = base.join("env").join(STATE_FILE);
+        let default = base.join("control").join(STATE_FILE);
+
+        assert_eq!(
+            resolve_state_path(Some(&flag), Some(&env), Some(default.clone())),
+            Ok(flag.clone())
+        );
+        assert_eq!(
+            resolve_state_path(None, Some(&env), Some(default.clone())),
+            Ok(env.clone())
+        );
+        assert_eq!(
+            resolve_state_path(None, None, Some(default.clone())),
+            Ok(default)
+        );
+        assert_eq!(
+            resolve_state_path(None, None, None),
+            Err(StatePathError::NoEndpoint)
+        );
+        // The override's directory is created private, like the default one.
+        let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(flag.parent().unwrap()), 0o700);
+        assert_eq!(mode(env.parent().unwrap()), 0o700);
+        // The default branch creates nothing.
+        assert!(!base.join("control").exists());
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn state_path_without_an_override_stays_in_the_control_dir() {
+        if std::env::var_os(STATE_ENV).is_some() {
+            return;
+        }
+        assert_eq!(
+            state_path(&Overrides::default()),
+            ipc::default_dir()
+                .map(|dir| dir.join(STATE_FILE))
+                .ok_or(StatePathError::NoEndpoint)
+        );
+    }
+
+    #[test]
+    fn state_path_refuses_unusable_overrides() {
+        let base = temp_base("state-invalid");
+        fs::create_dir_all(&base).unwrap();
+        let unusable = |error: StatePathError| match error {
+            StatePathError::Unusable(message) => message,
+            StatePathError::NoEndpoint => panic!("expected an unusable path"),
+        };
+
+        let message = unusable(resolve_state_path(Some(Path::new("")), None, None).unwrap_err());
+        assert!(message.contains("--state-file needs a path"), "{message}");
+
+        let directory = base.join("directory");
+        fs::create_dir_all(&directory).unwrap();
+        fs::set_permissions(&directory, fs::Permissions::from_mode(0o700)).unwrap();
+        let message = unusable(resolve_state_path(Some(&directory), None, None).unwrap_err());
+        assert!(message.contains("is a directory"), "{message}");
+
+        let locked = base.join("locked");
+        fs::create_dir_all(&locked).unwrap();
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o500)).unwrap();
+        let message =
+            unusable(resolve_state_path(None, Some(&locked.join(STATE_FILE)), None).unwrap_err());
+        assert!(message.contains(STATE_ENV), "{message}");
+        assert!(message.contains("not writable"), "{message}");
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o700)).unwrap();
+
+        let shared = base.join("shared");
+        fs::create_dir_all(&shared).unwrap();
+        fs::set_permissions(&shared, fs::Permissions::from_mode(0o777)).unwrap();
+        let message =
+            unusable(resolve_state_path(Some(&shared.join(STATE_FILE)), None, None).unwrap_err());
+        assert!(message.contains("mode 700"), "{message}");
+
+        let link = base.join("link").join(STATE_FILE);
+        let link_dir = link.parent().unwrap();
+        fs::create_dir_all(link_dir).unwrap();
+        fs::set_permissions(link_dir, fs::Permissions::from_mode(0o700)).unwrap();
+        let victim = base.join("victim");
+        fs::write(&victim, "precious").unwrap();
+        std::os::unix::fs::symlink(&victim, &link).unwrap();
+        let message = unusable(resolve_state_path(Some(&link), None, None).unwrap_err());
+        assert!(message.contains("is a symlink"), "{message}");
+        assert_eq!(fs::read_to_string(&victim).unwrap(), "precious");
+
+        fs::set_permissions(&shared, fs::Permissions::from_mode(0o700)).unwrap();
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn state_round_trips_outside_a_read_only_control_dir() {
+        let base = temp_base("state-outside");
+        let control = base.join("control");
+        fs::create_dir_all(&control).unwrap();
+        fs::set_permissions(&control, fs::Permissions::from_mode(0o500)).unwrap();
+        let path =
+            resolve_state_path(Some(&base.join("state").join(STATE_FILE)), None, None).unwrap();
+        let state = State {
+            tab: Some(String::from("t12")),
+            revision: Some(String::from("1.5")),
+        };
+        state.save(&path).unwrap();
+        assert_eq!(State::load(&path), state);
+        let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+        assert_eq!(fs::read_dir(&control).unwrap().count(), 0);
+        fs::set_permissions(&control, fs::Permissions::from_mode(0o700)).unwrap();
+        let _ = fs::remove_dir_all(&base);
     }
 
     #[test]

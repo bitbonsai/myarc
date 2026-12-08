@@ -77,7 +77,9 @@ Short commands act on the current tab with the last outline's refs:
   --tab <tab> and --rev <revision> replace the current tab and the last
   revision for one call. --json prints each raw response as one line. The
   current tab and revision live in cli-state.json inside the control
-  directory. Use -- before text that starts with a dash.
+  directory. --state-file <path> or MYARC_CLI_STATE_PATH keeps that file
+  elsewhere, for example when the control directory is mounted read-only.
+  Use -- before text that starts with a dash.
 
 Usage:
   myarc commands [--all] [--json]
@@ -218,6 +220,10 @@ fn parse(args: &[String]) -> Result<Cli, String> {
                 }
                 None => return Err(String::from("--rev needs a revision such as 1.2")),
             },
+            "--state-file" => match args.next() {
+                Some(path) => overrides.state_file = Some(PathBuf::from(path)),
+                None => return Err(String::from("--state-file needs a path")),
+            },
             "-i" | "--interactive" => overrides.interactive = true,
             "--no-wait" => overrides.no_wait = true,
             "--offset" => match args.next() {
@@ -282,7 +288,7 @@ fn parse(args: &[String]) -> Result<Cli, String> {
     }
     if overrides != short::Overrides::default() {
         return Err(String::from(
-            "--tab, --rev, -i, --no-wait, --offset and --limit only apply to the short commands",
+            "--tab, --rev, --state-file, -i, --no-wait, --offset and --limit only apply to the short commands",
         ));
     }
     match positional.as_slice() {
