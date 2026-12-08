@@ -536,6 +536,7 @@ source_set("browser_workspace_adapter") {
     ":feeds_service",
     ":settings_window",
     ":test_buildflags",
+    ":toast",
     ":welcome_mark",
     ":workspace_lifecycle",
     "//chrome/browser:browser_process",
