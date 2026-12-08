@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
-index 750e46c97b64dccccf4268e912df5dbdb6516b3c..4337bbcde484581950d3d107fff2ae2a2d1170a3 100644
+index 750e46c97b64dccccf4268e912df5dbdb6516b3c..50aef6fd1b66c2daf601cbe9a41f5108a7ad4f97 100644
 --- a/chrome/browser/ui/views/frame/browser_view.h
 +++ b/chrome/browser/ui/views/frame/browser_view.h
 @@ -8,11 +8,14 @@
@@ -146,7 +146,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..4337bbcde484581950d3d107fff2ae2a
    base::WeakPtr<BrowserView> GetAsWeakPtr() {
      return weak_ptr_factory_.GetWeakPtr();
    }
-@@ -1253,12 +1333,392 @@ class BrowserView : public BrowserWindow,
+@@ -1253,12 +1333,384 @@ class BrowserView : public BrowserWindow,
  
    // Anchor point for help bubbles and other dialogs that want to reliably
    // anchor outside the content area of the window.
@@ -280,14 +280,8 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..4337bbcde484581950d3d107fff2ae2a
 +  bool IsMyarcSwapWaitingForPage() const;
 +  // Lets a held tint run again with a crossfade, once the swap's copy is gone.
 +  void ReleaseMyarcSwapTint();
-+  // Loads the footer's other Profiles and gives each an ordered-out window in
-+  // this window's group.
 +  // Runs `task` once this window's next frame is on screen.
 +  void RunAfterMyarcFrame(base::OnceClosure task);
-+  void ScheduleMyarcPreload();
-+  void PreloadMyarcProfileWindows();
-+  void PreloadNextMyarcProfile(std::vector<base::FilePath> paths);
-+  void PreloadMyarcProfileWindow(Profile& profile);
 +  void DropMyarcSwapCover();
 +  // Orders out the window the swap cover stands in for, once.
 +  void OrderOutMyarcSwapOutgoing();
@@ -504,8 +498,6 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..4337bbcde484581950d3d107fff2ae2a
 +  uint64_t myarc_swap_tint_generation_ = 0;
 +  // Whether the swap activates this window once it covers the outgoing one.
 +  bool myarc_swap_activate_ = false;
-+  // Whether this window was ever on screen, so it holds a frame to show.
-+  bool myarc_presented_ = false;
 +  gfx::ImageSkia myarc_swap_rows_;
 +  gfx::Point myarc_swap_rows_origin_;
 +  base::WeakPtr<BrowserView> myarc_swap_outgoing_;
@@ -539,7 +531,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..4337bbcde484581950d3d107fff2ae2a
  
    // A mapping between accelerators and command IDs.
    std::map<ui::Accelerator, int> accelerator_table_;
-@@ -1411,6 +1871,7 @@ class BrowserView : public BrowserWindow,
+@@ -1411,6 +1863,7 @@ class BrowserView : public BrowserWindow,
    base::EnumSet<TabStripAndWebAppViewsReparentedState>
        tab_strip_web_apps_reparented_state_;
  
