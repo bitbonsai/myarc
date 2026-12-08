@@ -36,6 +36,8 @@ Drive the app with the bundled `myarc` CLI first (`Contents/Helpers/myarc`; the 
 
 ## Distribution
 
+Since `v2026.12.08`, macOS and Linux share one tag and GitHub release. Package Linux with `TAG=v$VERSION` and use `gh release upload` on the existing release; do not create a `-linux.1` tag/release or republish the release (which would fire the Homebrew workflow).
+
 Homebrew installs use `bitbonsai/homebrew-tap` (`Casks/myarc.rb`), auto-updated on GitHub Releases via `.github/workflows/homebrew.yml` (push `site/release.json` to `main` before publishing the release, or run `tools/update_homebrew_cask.sh` locally). Submit `Casks/myarc.rb` upstream to `Homebrew/homebrew-cask` for plain `brew install --cask myarc` once `bitbonsai/myarc` reaches 75+ stars or 30+ forks/watchers.
 
 ## Commands
