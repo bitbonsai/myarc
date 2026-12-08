@@ -16,7 +16,9 @@
 //! `page.hover`, `page.focus`, `page.scroll_into_view`, `page.fill`,
 //! `page.select` and `page.press` become [`TabAction::Act`], which
 //! [`actions`] checks against the latest snapshot and answers with a new
-//! one. Commands not built yet are
+//! one. `page.text` becomes [`TabAction::Text`], which reads the page's whole
+//! text or one node's text without the outline's name limit and answers with
+//! [`text`]. Commands not built yet are
 //! listed in the registry with `implemented: false` and answer `Unsupported`.
 //! Requests are untrusted: strings are bounded, unknown parameters are
 //! rejected and no input panics.
@@ -31,6 +33,7 @@ pub mod actions;
 #[cfg(unix)]
 pub mod ipc;
 pub mod snapshot;
+pub mod text;
 
 use myarc_workspace::{
     DEFAULT_PROFILE_ID, DEFAULT_WINDOW_ID, Folder, FolderId, ItemId, ItemPage,
@@ -236,6 +239,9 @@ pub enum TabAction {
     Screenshot {
         item: ItemId,
     },
+    /// Read the page's text, or one node's text, and answer with
+    /// [`text::text_response`].
+    Text(text::TextQuery),
     /// Wait up to `timeout_ms` milliseconds for the tab to finish loading and
     /// answer with [`tab_response`].
     Wait {
@@ -513,6 +519,7 @@ fn tab_action(
             };
             Ok(TabAction::Wait { item, timeout_ms })
         }
+        "page.text" => page_text(workspace, params).map(TabAction::Text),
         "tab.navigate" => {
             let params = Params::parse(params, &["tab", "url"]).map_err(invalid)?;
             let item = agent_tab(workspace, &params)?;
@@ -536,6 +543,51 @@ fn tab_action(
             }
         }
     }
+}
+
+/// Checks the parameters of `page.text`. It reads the whole page, or one
+/// node of the latest snapshot, in a window of bytes.
+fn page_text(workspace: &Workspace, params: &Value) -> Result<text::TextQuery, Outcome> {
+    let params =
+        Params::parse(params, &["tab", "revision", "ref", "offset", "limit"]).map_err(invalid)?;
+    let item = agent_tab(workspace, &params)?;
+    let target = match (params.get("revision"), params.get("ref")) {
+        (Ok(_), Ok(_)) => {
+            let revision = params.text("revision", MAX_QUOTED_BYTES).map_err(invalid)?;
+            actions::check_revision(revision).map_err(invalid)?;
+            let element = params.text("ref", MAX_QUOTED_BYTES).map_err(invalid)?;
+            actions::check_ref(element).map_err(invalid)?;
+            Some(text::TextTarget {
+                revision: revision.to_owned(),
+                element: element.to_owned(),
+            })
+        }
+        (Err(_), Err(_)) => None,
+        _ => {
+            return Err(invalid(String::from(
+                "page.text reads one node with both revision and ref, or the whole page with neither",
+            )));
+        }
+    };
+    let offset = params
+        .optional_u64("offset", text::MAX_TEXT_OFFSET as u64)
+        .map_err(invalid)?
+        .unwrap_or(0);
+    let limit = params
+        .optional_u64("limit", text::MAX_TEXT_BYTES as u64)
+        .map_err(invalid)?
+        .unwrap_or(text::MAX_TEXT_BYTES as u64);
+    if limit == 0 {
+        return Err(invalid(String::from(
+            "limit must be at least 1 byte; omit it to read up to 512 KiB",
+        )));
+    }
+    Ok(text::TextQuery {
+        item,
+        target,
+        offset: offset as usize,
+        limit: limit as usize,
+    })
 }
 
 /// Checks the parameters of an interaction command.
@@ -1111,6 +1163,15 @@ impl<'a> Params<'a> {
         }
         Ok(value)
     }
+
+    /// An optional integer between 0 and `max`; `None` when the parameter is
+    /// missing or null.
+    fn optional_u64(&self, key: &str, max: u64) -> Result<Option<u64>, String> {
+        match self.0.and_then(|map| map.get(key)) {
+            None | Some(Value::Null) => Ok(None),
+            Some(_) => self.non_negative_u64(key, max).map(Some),
+        }
+    }
 }
 
 fn invalid(reason: String) -> Outcome {
@@ -1385,6 +1446,32 @@ fn build_registry() -> Vec<CommandSpec> {
             Observation,
             "Capture a bounded PNG or JPEG screenshot of an agent Space tab, returning base64 image data, dimensions, URL and title",
             tab_only(),
+            true,
+        ),
+        spec(
+            "page.text",
+            Observation,
+            "Full text of an agent Space tab's page, or of one node's subtree given that snapshot's revision and ref, in byte windows of at most 512 KiB with total_bytes, truncated and next_offset",
+            schema(
+                json!({
+                    "tab": tab_param(),
+                    "revision": revision(),
+                    "ref": element_ref(),
+                    "offset": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": text::MAX_TEXT_OFFSET,
+                        "description": "Byte offset the window starts at; the answer reports where it really started",
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": text::MAX_TEXT_BYTES,
+                        "description": "Most bytes of text to return, at most 524288",
+                    },
+                }),
+                &["tab"],
+            ),
             true,
         ),
         spec(

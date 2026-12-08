@@ -39,6 +39,7 @@ rust_static_library("control") {
     "control/src/ipc.rs",
     "control/src/lib.rs",
     "control/src/snapshot.rs",
+    "control/src/text.rs",
   ]
   aliased_deps = {
     myarc_workspace = ":workspace"

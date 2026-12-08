@@ -63,6 +63,7 @@ pub struct ControlReply {
     pending: Option<control::ipc::Pending>,
     approval: Option<control::ipc::Approval>,
     action: Option<control::actions::PageAction>,
+    text: Option<control::text::TextQuery>,
     taken: Option<control::snapshot::Taken>,
     profile: String,
     answered: Option<(control::ipc::Pending, control::Response)>,
@@ -583,6 +584,8 @@ mod ffi {
         Reload,
         // page.snapshot: answer with answer_snapshot_request.
         Snapshot,
+        // page.text: answer with answer_text_request.
+        Text,
         // page.screenshot: answer with answer_screenshot_request.
         Screenshot,
         // page.wait: wait for loading to finish and answer with answer_tab_request.
@@ -1287,6 +1290,18 @@ mod ffi {
             status: TabStatus,
             reason: &str,
             shot: ScreenshotRecord,
+        );
+        // Answers page.text with the tree page.snapshot formats, as the text
+        // the request's offset and limit window, of the page or of one node.
+        fn answer_text_request(
+            reply: &mut ControlReply,
+            status: TabStatus,
+            reason: &str,
+            tab: TabStateRecord,
+            document: u64,
+            root: i32,
+            source_truncated: bool,
+            nodes: Vec<AxNodeRecord>,
         );
         // Milliseconds to wait for a snapshot before answering timeout.
         fn control_snapshot_timeout_ms() -> u64;
@@ -3745,6 +3760,7 @@ pub fn next_control_request(epoch: u64) -> Box<ControlReply> {
         pending,
         approval,
         action: None,
+        text: None,
         taken: None,
         profile: String::new(),
         answered: None,
@@ -3872,6 +3888,11 @@ pub fn answer_control_request(
         TabAction::Forward { item } => (Kind::Forward, item),
         TabAction::Reload { item } => (Kind::Reload, item),
         TabAction::Snapshot { item } => (Kind::Snapshot, item),
+        TabAction::Text(query) => {
+            let item = query.item;
+            reply.text = Some(query);
+            (Kind::Text, item)
+        }
         TabAction::Screenshot { item } => (Kind::Screenshot, item),
         TabAction::Wait { item, timeout_ms } => {
             plan.timeout_ms = timeout_ms;
@@ -4007,6 +4028,51 @@ pub fn answer_screenshot_request(
     let response = control::in_profile(&reply.profile, || {
         control::screenshot_response(pending.request(), result)
     });
+    pending.reply(response);
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn answer_text_request(
+    reply: &mut ControlReply,
+    status: ffi::TabStatus,
+    reason: &str,
+    tab: ffi::TabStateRecord,
+    document: u64,
+    root: i32,
+    source_truncated: bool,
+    nodes: Vec<ffi::AxNodeRecord>,
+) {
+    use control::snapshot::{SnapshotPage, SnapshotResult};
+    let Some(pending) = reply.pending.take() else {
+        return;
+    };
+    let Some(query) = reply.text.take() else {
+        let response = control::answer_outcome(
+            pending.request(),
+            control::Outcome::Invalid {
+                reason: String::from("page.text lost its parameters; run it again"),
+            },
+        );
+        pending.reply(response);
+        return;
+    };
+    let result = if status == ffi::TabStatus::Done {
+        SnapshotResult::Done(SnapshotPage {
+            tab: tab_state(tab),
+            document,
+            root,
+            focus: 0,
+            source_truncated,
+            nodes: nodes.into_iter().map(ax_node).collect(),
+        })
+    } else {
+        SnapshotResult::Failed(failure(status, reason.to_owned()))
+    };
+    let store = SNAPSHOTS.lock().unwrap_or_else(PoisonError::into_inner);
+    let response = control::in_profile(&reply.profile, || {
+        control::text::text_response(pending.request(), &query, result, &store)
+    });
+    drop(store);
     pending.reply(response);
 }
 

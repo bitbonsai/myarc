@@ -118,6 +118,18 @@ fn short_commands_build_registry_requests() {
             json!({ "command": "page.snapshot", "params": { "tab": "t12" } }),
         ),
         (
+            &["text"][..],
+            json!({ "command": "page.text", "params": { "tab": "t12" } }),
+        ),
+        (
+            &["text", "@e4"][..],
+            json!({ "command": "page.text", "params": { "tab": "t12", "revision": "1.5", "ref": "e4" } }),
+        ),
+        (
+            &["text", "@e4", "--offset", "4096", "--limit", "2048"][..],
+            json!({ "command": "page.text", "params": { "tab": "t12", "revision": "1.5", "ref": "e4", "offset": 4096, "limit": 2048 } }),
+        ),
+        (
             &["click", "@e4"][..],
             json!({ "command": "page.click", "params": { "tab": "t12", "revision": "1.5", "ref": "e4" } }),
         ),
@@ -230,6 +242,9 @@ fn usage_errors_send_nothing() {
         &["use", "12"][..],
         &["snapshot", "--tab", "x"][..],
         &["snapshot", "--rev", "latest"][..],
+        &["text", "--offset"][..],
+        &["text", "--limit", "lots"][..],
+        &["click", "@e4", "--offset", "1"][..],
         &["run", "space.list", "--tab", "t1"][..],
         &["open", "https://example.test/", "--local"][..],
     ] {
