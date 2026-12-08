@@ -30,7 +30,11 @@
 #include "ui/base/accelerators/accelerator.h"
 #include "ui/events/keycodes/keyboard_codes.h"
 #include "ui/views/controls/button/button_controller.h"
-#include "ui/views/controls/button/checkbox.h"
+#include "third_party/skia/include/core/SkPath.h"
+#include "third_party/skia/include/core/SkPathBuilder.h"
+#include "ui/gfx/text_utils.h"
+#include "ui/views/controls/highlight_path_generator.h"
+#include "ui/views/controls/image_view.h"
 #include "ui/views/controls/button/label_button.h"
 #include "ui/views/controls/label.h"
 #include "ui/views/layout/box_layout.h"
@@ -48,6 +52,8 @@ constexpr int kInset = dialog::kPadding;
 constexpr int kTextWidth = kWidth - 2 * kInset;
 constexpr float kRadius = dialog::kCornerRadius;
 constexpr int kButtonMinWidth = dialog::kButtonMinWidth;
+// The quit prompt is a short question, so its card is narrower.
+constexpr int kQuitWidth = 320;
 // Spacing beside the sidebar next to the Agent Space footer button.
 constexpr int kAnchorGap = 10;
 constexpr int kWindowMargin = 14;
@@ -128,6 +134,90 @@ class CloseDotButton : public views::Button {
 BEGIN_METADATA(CloseDotButton)
 END_METADATA
 
+// A checkbox drawn to match the glass card: a rounded box, brand blue with a
+// white tick when checked, and its label beside it.
+class GlassCheck : public views::Button {
+  METADATA_HEADER(GlassCheck, views::Button)
+
+ public:
+  explicit GlassCheck(const std::u16string& text)
+      : views::Button(base::BindRepeating(&GlassCheck::Toggle,
+                                          base::Unretained(this))),
+        text_(text),
+        font_(Font(12, gfx::Font::Weight::NORMAL)) {
+    GetViewAccessibility().SetRole(ax::mojom::Role::kCheckBox);
+    GetViewAccessibility().SetName(text);
+    GetViewAccessibility().SetCheckedState(ax::mojom::CheckedState::kFalse);
+    SetFocusBehavior(FocusBehavior::ALWAYS);
+    views::InstallRoundRectHighlightPathGenerator(this, gfx::Insets(-2), 6);
+  }
+
+  bool checked() const { return checked_; }
+
+  gfx::Size CalculatePreferredSize(
+      const views::SizeBounds& available_size) const override {
+    return gfx::Size(kBox + kGap + gfx::GetStringWidth(text_, font_),
+                     std::max(kBox, font_.GetHeight()));
+  }
+
+  void PaintButtonContents(gfx::Canvas* canvas) override {
+    const float top = (height() - kBox) / 2.f;
+    const gfx::RectF box(0.5f, top + 0.5f, kBox - 1, kBox - 1);
+    const bool hot = GetState() == STATE_HOVERED || GetState() == STATE_PRESSED;
+    cc::PaintFlags fill;
+    fill.setAntiAlias(true);
+    if (checked_) {
+      fill.setColor(SkColorSetRGB(0x0A, 0x84, 0xFF));
+      canvas->DrawRoundRect(box, 4.5f, fill);
+      cc::PaintFlags tick;
+      tick.setAntiAlias(true);
+      tick.setStyle(cc::PaintFlags::kStroke_Style);
+      tick.setStrokeWidth(1.8f);
+      tick.setStrokeCap(cc::PaintFlags::kRound_Cap);
+      tick.setStrokeJoin(cc::PaintFlags::kRound_Join);
+      tick.setColor(SK_ColorWHITE);
+      const SkPath path =
+          SkPathBuilder()
+              .moveTo(box.x() + 4.f, box.y() + kBox / 2.f)
+              .lineTo(box.x() + 6.8f, box.y() + kBox / 2.f + 2.8f)
+              .lineTo(box.right() - 3.8f, box.y() + 4.6f)
+              .detach();
+      canvas->DrawPath(path, tick);
+    } else {
+      fill.setColor(SkColorSetA(SK_ColorWHITE, hot ? 0x24 : 0x12));
+      canvas->DrawRoundRect(box, 4.5f, fill);
+      cc::PaintFlags rim;
+      rim.setAntiAlias(true);
+      rim.setStyle(cc::PaintFlags::kStroke_Style);
+      rim.setStrokeWidth(1.f);
+      rim.setColor(SkColorSetA(SK_ColorWHITE, hot ? 0x70 : 0x48));
+      canvas->DrawRoundRect(box, 4.5f, rim);
+    }
+    canvas->DrawStringRect(
+        text_, font_, hot ? kTitle : kBody,
+        gfx::Rect(kBox + kGap, 0, width() - kBox - kGap, height()));
+  }
+
+ private:
+  static constexpr int kBox = 16;
+  static constexpr int kGap = 8;
+
+  void Toggle() {
+    checked_ = !checked_;
+    GetViewAccessibility().SetCheckedState(
+        checked_ ? ax::mojom::CheckedState::kTrue
+                 : ax::mojom::CheckedState::kFalse);
+    SchedulePaint();
+  }
+
+  std::u16string text_;
+  gfx::FontList font_;
+  bool checked_ = false;
+};
+
+BEGIN_METADATA(GlassCheck)
+END_METADATA
+
 class PromptView : public views::BoxLayoutView {
   METADATA_HEADER(PromptView, views::BoxLayoutView)
 
@@ -145,16 +235,28 @@ class PromptView : public views::BoxLayoutView {
           base::BindRepeating(answer, false)));
       close_dot_->SetProperty(views::kViewIgnoredByLayoutKey, true);
     }
-    AddText(this, copy.title, 15, gfx::Font::Weight::SEMIBOLD, kTitle);
+    if (copy.activatable) {
+      width_ = kQuitWidth;
+    }
+    if (!copy.icon.IsEmpty()) {
+      // The icon sits left of the title, and the body lines up with the title.
+      auto* header = AddChildView(std::make_unique<views::BoxLayoutView>());
+      header->SetBetweenChildSpacing(12);
+      header->SetCrossAxisAlignment(
+          views::BoxLayout::CrossAxisAlignment::kCenter);
+      auto* icon = header->AddChildView(
+          std::make_unique<views::ImageView>(copy.icon));
+      icon->SetImageSize(gfx::Size(36, 36));
+      AddText(header, copy.title, 15, gfx::Font::Weight::SEMIBOLD, kTitle);
+    } else {
+      AddText(this, copy.title, 15, gfx::Font::Weight::SEMIBOLD, kTitle);
+    }
     if (!copy.body.empty()) {
       AddText(this, copy.body, 12, gfx::Font::Weight::NORMAL, kBody);
     }
     if (!copy.option.empty()) {
-      option_ = AddChildView(std::make_unique<views::Checkbox>(copy.option));
-      option_->SetTextColor(views::Button::STATE_NORMAL, kBody);
-      option_->SetTextColor(views::Button::STATE_HOVERED, kTitle);
-      option_->SetTextColor(views::Button::STATE_PRESSED, kTitle);
-      option_->SetProperty(views::kMarginsKey, gfx::Insets::TLBR(4, 0, 0, 0));
+      option_ = AddChildView(std::make_unique<GlassCheck>(copy.option));
+      option_->SetProperty(views::kMarginsKey, gfx::Insets::TLBR(6, 0, 0, 0));
     }
     auto* buttons = AddChildView(std::make_unique<views::BoxLayoutView>());
     buttons->SetBetweenChildSpacing(8);
@@ -166,6 +268,10 @@ class PromptView : public views::BoxLayoutView {
                        controls::Kind::kPrimary);
     if (copy.activatable) {
       allow_->SetIsDefault(true);
+      // Being the default restyles the label; both buttons keep one weight.
+      controls::StyleButton(*allow_, controls::Kind::kPrimary, controls::kLarge,
+                            /*dark=*/true);
+      allow_->SetMinSize(gfx::Size(kButtonMinWidth, controls::kLarge.height));
       decline_answer_ = base::BindRepeating(answer, false);
       AddAccelerator(ui::Accelerator(ui::VKEY_ESCAPE, ui::EF_NONE));
     }
@@ -190,7 +296,7 @@ class PromptView : public views::BoxLayoutView {
     return views::BoxLayoutView::AcceleratorPressed(accelerator);
   }
 
-  bool option_checked() const { return option_ && option_->GetChecked(); }
+  bool option_checked() const { return option_ && option_->checked(); }
   views::View* default_button() { return allow_; }
 
   void Press(bool allow) {
@@ -200,8 +306,8 @@ class PromptView : public views::BoxLayoutView {
 
   gfx::Size CalculatePreferredSize(
       const views::SizeBounds& available_size) const override {
-    return gfx::Size(kWidth, views::BoxLayoutView::CalculatePreferredSize(
-                                 views::SizeBounds(kWidth, {}))
+    return gfx::Size(width_, views::BoxLayoutView::CalculatePreferredSize(
+                                 views::SizeBounds(width_, {}))
                                  .height());
   }
 
@@ -213,7 +319,8 @@ class PromptView : public views::BoxLayoutView {
   raw_ptr<CloseDotButton> close_dot_ = nullptr;
   raw_ptr<views::LabelButton> allow_ = nullptr;
   raw_ptr<views::LabelButton> decline_ = nullptr;
-  raw_ptr<views::Checkbox> option_ = nullptr;
+  raw_ptr<GlassCheck> option_ = nullptr;
+  int width_ = kWidth;
   base::RepeatingClosure decline_answer_;
 };
 
@@ -323,7 +430,11 @@ ControlPrompt::ControlPrompt(views::Widget& parent, const Copy& copy, Done done)
   params.activatable = copy.activatable
                            ? views::Widget::InitParams::Activatable::kYes
                            : views::Widget::InitParams::Activatable::kNo;
-  params.shadow_type = views::Widget::InitParams::ShadowType::kDrop;
+  // A centered sheet gets its rounded shadow from the glass; the window's own
+  // drop shadow would draw a square outline around the card.
+  params.shadow_type = copy.centered
+                           ? views::Widget::InitParams::ShadowType::kNone
+                           : views::Widget::InitParams::ShadowType::kDrop;
   params.name = "MyarcControlPrompt";
   widget_ = std::make_unique<views::Widget>(std::move(params));
   observation_.Observe(widget_.get());
@@ -395,6 +506,7 @@ std::unique_ptr<ControlPrompt>& QuitPrompt() {
 }  // namespace
 
 bool ShowQuitPrompt(gfx::NativeWindow window,
+                    const ui::ImageModel& icon,
                     base::OnceCallback<void(bool quit, bool dont_ask)> done) {
   views::Widget* parent = views::Widget::GetWidgetForNativeWindow(window);
   if (!parent || parent->IsClosed() || QuitPrompt()) {
@@ -404,11 +516,13 @@ bool ShowQuitPrompt(gfx::NativeWindow window,
       *parent,
       ControlPrompt::Copy{
           .title = u"Quit myArc?",
+          .body = u"You can turn this back on in Settings.",
           .decline = u"Cancel",
           .accept = u"Quit",
           .centered = true,
           .option = u"Don't ask again",
           .activatable = true,
+          .icon = icon,
       },
       base::BindOnce(
           [](base::OnceCallback<void(bool, bool)> done,
