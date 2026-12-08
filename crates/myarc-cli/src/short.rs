@@ -17,6 +17,7 @@ use myarc_control::ipc::{self, Client};
 use myarc_control::{Outcome, Request, Response, actions, parse_tab_handle};
 use serde_json::{Value, json};
 
+use crate::output::{Sink, Target, random_suffix};
 use crate::{EXIT_NOT_CONNECTED, call, connect, request_id, write_line};
 
 const ECHO_ENV: &str = "MYARC_ECHO_REQUESTS";
@@ -84,8 +85,8 @@ pub enum Short {
     },
 }
 
-/// `--tab`, `--rev`, `--state-file`, `-i`, `--no-wait`, `--offset` and
-/// `--limit` for short commands.
+/// `--tab`, `--rev`, `--state-file`, `-i`, `--no-wait`, `--offset`,
+/// `--limit`, `-o` and `--force` for short commands.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Overrides {
     pub tab: Option<String>,
@@ -95,6 +96,8 @@ pub struct Overrides {
     pub no_wait: bool,
     pub offset: Option<u64>,
     pub limit: Option<u64>,
+    pub output: Option<PathBuf>,
+    pub force: bool,
 }
 
 /// Parses a short command, or `None` when `positional` names another
@@ -460,14 +463,6 @@ fn usable_state_path(path: &Path, source: &str) -> Result<PathBuf, String> {
         ));
     }
     Ok(path.to_owned())
-}
-
-/// Sixteen random hex digits, so another process can't guess a temporary
-/// file's name and plant something there first.
-fn random_suffix() -> io::Result<String> {
-    let mut bytes = [0u8; 8];
-    fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
-    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 fn warn(message: &str) {
@@ -931,6 +926,16 @@ pub fn run(short: Short, overrides: Overrides, json_output: bool) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let target = match &overrides.output {
+        Some(path) => match Target::new(path.clone(), overrides.force) {
+            Ok(target) => Some(target),
+            Err(message) => {
+                write_line(&mut io::stderr(), &format!("myarc: {message}"));
+                return ExitCode::FAILURE;
+            }
+        },
+        None => None,
+    };
     let mut state = State::load(&path);
     let (command, params) = match request(&short, &state, &overrides) {
         Ok(request) => request,
@@ -946,15 +951,19 @@ pub fn run(short: Short, overrides: Overrides, json_output: bool) -> ExitCode {
         } else {
             format!("current tab {tab}")
         };
-        return finish(&state, &path, write_line(&mut io::stdout(), &text));
+        let mut out = Output::new(json_output, target);
+        let printed = out.line(&text);
+        let wrote = out.finish("use");
+        return finish(&state, &path, printed && wrote);
     }
     let mut client = match connect() {
         Ok(client) => client,
         Err(failure) => return failure.report(),
     };
+    let name = command.clone();
     let first = send(&mut client, command, params);
     state.apply(&first);
-    let mut out = Output::new(json_output);
+    let mut out = Output::new(json_output, target);
     out.response(&first);
     let navigates = matches!(
         short,
@@ -1069,7 +1078,7 @@ pub fn run(short: Short, overrides: Overrides, json_output: bool) -> ExitCode {
             false
         }
     };
-    finish(&state, &path, ok && out.printed)
+    finish(&state, &path, ok && out.printed && out.finish(&name))
 }
 
 fn finish(state: &State, path: &Path, ok: bool) -> ExitCode {
@@ -1101,17 +1110,20 @@ fn send(client: &mut Client, command: String, params: Value) -> Response {
     call(client, request).unwrap_or_else(|response| response)
 }
 
-/// Prints plain text, or each raw response as one JSON line with `--json`.
+/// Prints plain text, or each raw response as one JSON line with `--json`,
+/// to the terminal or into an `-o` file.
 struct Output {
     json: bool,
     printed: bool,
+    sink: Sink,
 }
 
 impl Output {
-    fn new(json: bool) -> Self {
+    fn new(json: bool, target: Option<Target>) -> Self {
         Self {
             json,
             printed: true,
+            sink: Sink::new(target),
         }
     }
 
@@ -1120,22 +1132,32 @@ impl Output {
             return;
         }
         let printed = match serde_json::to_string(response) {
-            Ok(text) => write_line(&mut io::stdout(), &text),
-            Err(error) => write_line(&mut io::stderr(), &format!("myarc: {error}")),
+            Ok(text) => self.sink.line(&text),
+            Err(error) => self.sink.error(&format!("myarc: {error}")),
         };
         self.printed &= printed;
     }
 
+    fn line(&mut self, text: &str) -> bool {
+        let printed = self.sink.line(text);
+        self.printed &= printed;
+        printed
+    }
+
     fn text(&mut self, text: &str) {
         if !self.json {
-            self.printed &= write_line(&mut io::stdout(), text);
+            self.printed &= self.sink.line(text);
         }
     }
 
     fn failure(&mut self, response: &Response) {
         if !self.json {
-            write_line(&mut io::stderr(), &render_failure(response));
+            self.sink.error(&render_failure(response));
         }
+    }
+
+    fn finish(self, name: &str) -> bool {
+        self.sink.finish(name)
     }
 }
 

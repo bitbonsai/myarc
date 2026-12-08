@@ -11,6 +11,7 @@
 compile_error!("myarc needs a Unix platform for its control IPC");
 
 mod mcp;
+mod output;
 mod short;
 
 use std::io::{self, ErrorKind, Write};
@@ -76,6 +77,10 @@ Short commands act on the current tab with the last outline's refs:
   --no-wait skips waiting for load after open, back, forward or reload.
   --offset <bytes> and --limit <bytes> read a later window of text, at most
   524288 bytes at a time.
+  -o <path> | --output <path> writes the command's full output to <path>
+  instead of stdout, then prints one confirmation line. An existing file is
+  never replaced unless --force is also given, and symlinks are replaced,
+  not followed.
   --tab <tab> and --rev <revision> replace the current tab and the last
   revision for one call. --json prints each raw response as one line. The
   current tab and revision live in cli-state.json inside the control
@@ -140,6 +145,8 @@ enum Cli {
         params: Value,
         json: bool,
         local: bool,
+        output: Option<PathBuf>,
+        force: bool,
     },
     Mcp {
         local: bool,
@@ -174,7 +181,21 @@ fn main() -> ExitCode {
             params,
             json,
             local,
-        }) => run(command, params, json, local),
+            output,
+            force,
+        }) => {
+            let target = match output {
+                Some(path) => match output::Target::new(path, force) {
+                    Ok(target) => Some(target),
+                    Err(message) => {
+                        write_line(&mut io::stderr(), &format!("myarc: {message}"));
+                        return ExitCode::FAILURE;
+                    }
+                },
+                None => None,
+            };
+            run(command, params, json, local, target)
+        }
         Ok(Cli::Mcp { local }) => {
             let backend = if local {
                 mcp::Backend::Local(Box::new(ControlService::new()))
@@ -233,6 +254,11 @@ fn parse(args: &[String]) -> Result<Cli, String> {
                 Some(path) => overrides.state_file = Some(PathBuf::from(path)),
                 None => return Err(String::from("--state-file needs a path")),
             },
+            "-o" | "--output" => match args.next() {
+                Some(path) => overrides.output = Some(PathBuf::from(path)),
+                None => return Err(String::from("-o needs a file path")),
+            },
+            "--force" => overrides.force = true,
             "-i" | "--interactive" => overrides.interactive = true,
             "--no-wait" => overrides.no_wait = true,
             "--offset" => match args.next() {
@@ -295,6 +321,17 @@ fn parse(args: &[String]) -> Result<Cli, String> {
             })
         });
     }
+    let force = overrides.force;
+    let output = overrides.output.take();
+    overrides.force = false;
+    if force && output.is_none() {
+        return Err(String::from("--force needs -o <path>"));
+    }
+    if output.is_some() && subcommand != Some("run") {
+        return Err(String::from(
+            "-o/--output only applies to the short commands and run",
+        ));
+    }
     if overrides != short::Overrides::default() {
         return Err(String::from(
             "--tab, --rev, --state-file, -i, --no-wait, --offset and --limit only apply to the short commands",
@@ -312,12 +349,16 @@ fn parse(args: &[String]) -> Result<Cli, String> {
             params: Value::Null,
             json,
             local,
+            output,
+            force,
         }),
         ["run", command, params] => Ok(Cli::Run {
             command: (*command).to_owned(),
             params: parse_params(params)?,
             json,
             local,
+            output,
+            force,
         }),
         ["run", ..] => Err(String::from(
             "run takes a command ID and one params argument; quote the JSON",
@@ -390,12 +431,19 @@ fn commands(json: bool, all: bool) -> String {
     lines.join("\n")
 }
 
-fn run(command: String, params: Value, json: bool, local: bool) -> ExitCode {
+fn run(
+    command: String,
+    params: Value,
+    json: bool,
+    local: bool,
+    target: Option<output::Target>,
+) -> ExitCode {
     let request = Request {
         id: request_id(),
         command,
         params,
     };
+    let name = request.command.clone();
     let response = if local {
         ControlService::new().handle(request)
     } else {
@@ -405,17 +453,18 @@ fn run(command: String, params: Value, json: bool, local: bool) -> ExitCode {
         }
     };
     let success = matches!(response.outcome, Outcome::Success { .. });
+    let mut sink = output::Sink::new(target);
     let printed = if json {
         match serde_json::to_string(&response) {
-            Ok(text) => write_line(&mut io::stdout(), &text),
-            Err(error) => write_line(&mut io::stderr(), &format!("myarc: {error}")),
+            Ok(text) => sink.line(&text),
+            Err(error) => sink.error(&format!("myarc: {error}")),
         }
     } else if success {
-        write_line(&mut io::stdout(), &readable(&response))
+        sink.line(&readable(&response))
     } else {
-        write_line(&mut io::stderr(), &readable(&response))
+        sink.error(&readable(&response))
     };
-    if success && printed {
+    if success && printed && sink.finish(&name) {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE

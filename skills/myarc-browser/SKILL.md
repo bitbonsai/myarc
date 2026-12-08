@@ -50,6 +50,7 @@ myarc use t12                       # switch the current tab
 ```
 
 - `--tab t12` and `--rev 1.2` replace the current tab and revision for one call. `--json` prints the raw response.
+- `-o <path>` or `--output <path>` writes the command's full output, including `--json`, to a file instead of stdout and prints one `ok` confirmation line. An existing file is refused unless `--force` is also given; a symlink at the path is replaced, never followed. Use it for large `myarc text`, `snapshot` or `run` results you want to process later.
 - The current tab and revision are saved in `cli-state.json` inside the control directory. `--state-file <path>` or `MYARC_CLI_STATE_PATH` saves them elsewhere, for example when the control directory is mounted read-only. An unusable path is an error; the CLI never falls back to the control directory.
 - Put `--` before text that starts with a dash: `myarc fill @e1 -- "-5"`.
 - URLs must be http or https. `open`, `back`, `forward` and `reload` automatically wait up to 10s for loading to finish before taking the outline (`--no-wait` skips the wait).
