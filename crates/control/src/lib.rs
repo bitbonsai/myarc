@@ -892,6 +892,17 @@ impl Context<'_> {
                     .map_err(workspace_error)?;
                 Ok(json!({ "space": self.space_json(id) }))
             }
+            "space.show_agent" => {
+                Params::parse(params, &[])?;
+                let id = self
+                    .workspace
+                    .ensure_agent_space(DEFAULT_PROFILE_ID)
+                    .map_err(workspace_error)?;
+                self.workspace
+                    .select_space(self.window_id, id)
+                    .map_err(workspace_error)?;
+                Ok(json!({ "space": self.space_json(id) }))
+            }
             "folder.list" => {
                 let params = Params::parse(params, &["space_id"])?;
                 let space_id = self.resolve_space_id(&params)?;
@@ -1646,6 +1657,13 @@ fn build_registry() -> Vec<CommandSpec> {
             "space.ensure_agent",
             Workspace,
             "Create the Profile's agent Space if it has none, without changing the selected Space",
+            no_params(),
+            true,
+        ),
+        spec(
+            "space.show_agent",
+            Workspace,
+            "Show the agent Space in the window and bring its window forward, so the user can sign in there",
             no_params(),
             true,
         ),

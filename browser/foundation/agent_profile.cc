@@ -4,6 +4,7 @@ namespace myarc {
 namespace {
 
 AgentWindowOpener g_opener = nullptr;
+AgentWindowPresenter g_presenter = nullptr;
 
 }  // namespace
 
@@ -17,6 +18,14 @@ void SetAgentWindowOpener(AgentWindowOpener opener) {
 
 AgentWindowOpener GetAgentWindowOpener() {
   return g_opener;
+}
+
+void SetAgentWindowPresenter(AgentWindowPresenter presenter) {
+  g_presenter = presenter;
+}
+
+AgentWindowPresenter GetAgentWindowPresenter() {
+  return g_presenter;
 }
 
 }  // namespace myarc

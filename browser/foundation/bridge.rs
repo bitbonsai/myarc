@@ -600,6 +600,9 @@ mod ffi {
     struct ControlPlan {
         // The workspace changed, so the caller saves and notifies.
         changed: bool,
+        // space.show_agent was answered: the caller then brings the Agent
+        // Profile's window forward with its sidebar showing.
+        show_agent: bool,
         action: TabActionKind,
         item: u64,
         space: u64,
@@ -3841,6 +3844,7 @@ pub fn answer_control_request(
     use ffi::TabActionKind as Kind;
     let mut plan = ffi::ControlPlan {
         changed: false,
+        show_agent: false,
         action: Kind::Answered,
         item: 0,
         space: 0,
@@ -3851,6 +3855,8 @@ pub fn answer_control_request(
     let Some(pending) = reply.pending.take() else {
         return plan;
     };
+    // Showing the agent Space is a UI effect the workspace alone can't do.
+    let show_agent = pending.request().command == "space.show_agent";
     reply.profile = control::profile_tag(profile);
     let before = workspace.0.snapshot();
     let routed = control::in_profile(&reply.profile, || {
@@ -3859,6 +3865,8 @@ pub fn answer_control_request(
     plan.changed = workspace.0.snapshot() != before;
     let action = match routed {
         control::Routed::Answered(response) => {
+            plan.show_agent =
+                show_agent && matches!(&response.outcome, control::Outcome::Success { .. });
             if plan.changed {
                 reply.answered = Some((pending, response));
             } else {

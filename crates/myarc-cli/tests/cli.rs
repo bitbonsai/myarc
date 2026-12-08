@@ -221,6 +221,29 @@ fn help_mentions_local_and_the_dev_stub() {
 }
 
 #[test]
+fn help_and_skill_point_at_the_agent_space() {
+    let output = myarc(&["--help"]);
+    assert_eq!(output.status.code(), Some(0));
+    let text = stdout(&output);
+    assert!(text.contains("myarc show"), "{text}");
+    assert!(
+        text.contains("bot icon at the bottom of the sidebar"),
+        "{text}"
+    );
+    assert!(text.contains("never assume a site is signed in"), "{text}");
+
+    let output = myarc(&["skill"]);
+    assert_eq!(output.status.code(), Some(0));
+    let text = stdout(&output);
+    assert!(text.contains("myarc show"), "{text}");
+    assert!(
+        text.contains("bot icon at the bottom of the sidebar"),
+        "{text}"
+    );
+    assert!(text.contains("Never assume a site is signed in"), "{text}");
+}
+
+#[test]
 fn skill_prints_the_embedded_agent_guide() {
     let output = myarc(&["skill"]);
     assert_eq!(output.status.code(), Some(0));
