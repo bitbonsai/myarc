@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-08: A window opens with its sidebar showing
+
+- The sidebar's collapsed state is saved per window (session) and per Profile (pref), so a hidden sidebar stayed hidden after a relaunch, and a window a Profile swap created took that Profile's last state. Mauricio wants it open whenever a Profile loads, so he can see where he is.
+- Chromium `myarc` commit 69a7420fae, `browser_view.cc`: `ExpandMyarcSidebar` runs at a window's first `ShowMyarcGroupWindow` and on the target of a Profile swap before it shows. Collapsing afterwards works as before.
+- Verified: a test profile collapsed through the sidebar toggle, quit through the menu and relaunched came back with the sidebar open (it came back without before the change). Limit: the swap path is not run, and Linux was not run.
+
 ## 2026-12-08: A relaunch keeps an agent window in its group, and Close works across windows
 
 - Mauricio relaunched after an update and found two windows for one Profile: a blank Work window with the sidebar closed, and a temporary row whose close button said "No live projection of this item in this window." Cause: `OpenMyarcAgentWindow` gave the agent window its anchor's group number and saved only the agent window's side. An anchor that never swapped had no group saved, so a relaunch restored it in a group of its own, mapped the agent window to another, and `ShowOrphanedMyarcGroupWindows` then showed the agent window beside it. A later swap found no window of the target Profile in the anchor's group and made a blank one.
