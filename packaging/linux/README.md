@@ -10,7 +10,7 @@ Needs Linux x86_64, Bash, Python 3.11+, GNU tar/xz/coreutils, binutils (`ar`, `f
 VERSION=2026.11.30.4 BUILD_DIR=/home/mwolff/myarc-linux/src/out/MyarcLinux CREDITS_FILE=/path/to/generated/credits.html packaging/linux/build.sh
 ```
 
-Defaults: `TAG=v$VERSION-linux.1`, `FORMATS=tar,deb`, output at `~/.cache/myarc-linux-release/$TAG`. The tarball is always built because it is the canonical AUR source. `OUT`, `CHROMIUM_SRC` and `SOURCE_DATE_EPOCH` can override paths and archive timestamps. Output must be outside the repositories. Missing required runtime files and wrong browser architecture fail the build. Temporary staging is deleted; the input build is read-only. The output directory has a packaging lock.
+Defaults: `TAG=v$VERSION`, `FORMATS=tar,deb`, output at `~/.cache/myarc-linux-release/$TAG`. The tarball is always built because it is the canonical AUR source. `OUT`, `CHROMIUM_SRC` and `SOURCE_DATE_EPOCH` can override paths and archive timestamps. Output must be outside the repositories. Missing required runtime files and wrong browser architecture fail the build. Temporary staging is deleted; the input build is read-only. The output directory has a packaging lock.
 
 For **local engineering artifacts only**, use `ALLOW_MISSING_CREDITS=1` instead of `CREDITS_FILE`. Do not distribute those artifacts. The checked-in `PKGBUILD` and generated `.SRCINFO` pin the engineering tarball made on 2026-12-01; regenerate them after any input changes.
 
