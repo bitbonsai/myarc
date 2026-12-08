@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-08: Upload Linux packages to the shared v2026.12.08 release
+
+- Built x86_64 and ARM64 from `6d882f01`, retaining two existing Linux tint fixes; [release evidence](../browser/evidence/linux-2026.12.08.json) preserves their exact source delta, both GN configurations and all nine asset hashes. Enabled generated Chromium credits instead of the sample page; CLI/MCP is bundled for x86_64 only, as in the previous release.
+- Uploaded both architectures' `.tar.xz`, `.deb`, `.rpm` and Arch `.pkg.tar.zst`, plus `SHA256SUMS`, to the existing `v2026.12.08` release with `gh release upload`. No new tag/release, release-body edit, macOS asset change or site publication.
+- Verified both builds, bridge checks (including folder panel logic), 280 workspace tests, shortcut checks, packaging/architecture/payload checks, an x86_64 sandbox-enabled headless renderer, all nine GitHub asset digests and the downloaded public manifest. ARM64 runtime, GUI interaction checks and new per-distro install runs remain unverified.
+
 ## 2026-12-08: A closed folder lists its links in a hover panel
 
 - Hovering a closed folder row for 300 ms opens a panel to the right of the sidebar, as in Arc: a search field and the folder's links (subfolders flat, in tree order) with favicon, title and a muted last-visit line, and a click opens the Pin while the folder stays closed. Last visit comes from the Profile's history by canonical URL ("Open now" for a live page); a link history hasn't seen shows its host. RSS folders and private windows' folders get no panel. Right Arrow on a focused closed folder row opens it with the search field focused.
