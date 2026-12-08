@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-08: A relaunch keeps an agent window in its group, and Close works across windows
+
+- Mauricio relaunched after an update and found two windows for one Profile: a blank Work window with the sidebar closed, and a temporary row whose close button said "No live projection of this item in this window." Cause: `OpenMyarcAgentWindow` gave the agent window its anchor's group number and saved only the agent window's side. An anchor that never swapped had no group saved, so a relaunch restored it in a group of its own, mapped the agent window to another, and `ShowOrphanedMyarcGroupWindows` then showed the agent window beside it. A later swap found no window of the target Profile in the anchor's group and made a blank one.
+- Chromium `myarc` commit `736e431513`, `browser_view.cc:10015`: the anchor saves its group too. `BrowserWorkspaceAdapter::CloseItem` (`browser_workspace_adapter.cc:2437`) hands the close to the window that holds the page when it is another window of the same Profile.
+- Verified in a hooks build (`out/MyarcRelease`, flipped back to release after): a fresh profile with an agent window quit through the menu came back as two groups with two windows on screen before the fix, and as one group with the agent window off screen after it, where a swap reuses it. `CloseItem` from the blank window failed with the banner text before the change and closed the page in the other window after it, called from a temporary hook. Limits: a session already split keeps its split until one window closes; an update relaunch through Sparkle, the real keyboard path and Linux were not run; `export_patches.py --check` still lists 13 macOS patches stale from before this change, and I exported only `browser_view.cc.patch`.
+
 ## 2026-12-07: Show more only where there is more
 
 - The feed viewer showed a Show more button under items whose content already fit, such as Hacker News items that hold one Comments link. The script already set `hidden` on those buttons, but `.expand-btn { display: inline-flex }` beat the attribute. `crates/feeds/src/render.rs` adds `.expand-btn[hidden] { display: none }`.

@@ -2439,6 +2439,11 @@ foundation::MutationResult BrowserWorkspaceAdapter::CloseItem(uint64_t item) {
     return Fail(error());
   auto* page = LocalPage(*tabs_, item);
   if (!page) {
+    // Temporary rows are per Space, so the page may be in another window of
+    // this Profile. That window closes it.
+    BrowserWorkspaceAdapter* owner = nullptr;
+    if (FindPage(item, &owner) && owner && owner != this)
+      return owner->CloseItem(item);
     // A dormant temporary row closes like its page would have.
     auto state = service_->ExportSnapshot();
     const auto* row = state ? FindItem(*state, item) : nullptr;
