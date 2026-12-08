@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/app_controller_mac.mm b/chrome/browser/app_controller_mac.mm
-index f251259f8293dfda0bae845202d0f4776020a618..a269faf126ec8d69a4f089637b21734bf1c72269 100644
+index f251259f8293dfda0bae845202d0f4776020a618..f5e51d246f8c819a5834070690eea690b3590877 100644
 --- a/chrome/browser/app_controller_mac.mm
 +++ b/chrome/browser/app_controller_mac.mm
 @@ -78,6 +78,7 @@
@@ -10,7 +10,15 @@ index f251259f8293dfda0bae845202d0f4776020a618..a269faf126ec8d69a4f089637b21734b
  #include "chrome/browser/ui/browser_window/public/browser_window_features.h"
  #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
  #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
-@@ -108,6 +109,7 @@
+@@ -89,6 +90,7 @@
+ #import "chrome/browser/ui/cocoa/bookmarks/bookmark_menu_bridge.h"
+ #import "chrome/browser/ui/cocoa/confirm_quit.h"
+ #import "chrome/browser/ui/cocoa/confirm_quit_panel_controller.h"
++#include "myarc/control_prompt.h"
+ #include "chrome/browser/ui/cocoa/handoff_observer.h"
+ #import "chrome/browser/ui/cocoa/history_menu_bridge.h"
+ #import "chrome/browser/ui/cocoa/profiles/profile_menu_controller.h"
+@@ -108,6 +110,7 @@
  #include "chrome/browser/ui/tabs/tab_strip_model.h"
  #include "chrome/browser/ui/tabs/vertical_tab_strip_state_controller.h"
  #include "chrome/browser/ui/ui_features.h"
@@ -18,7 +26,7 @@ index f251259f8293dfda0bae845202d0f4776020a618..a269faf126ec8d69a4f089637b21734b
  #include "chrome/browser/ui/views/color_provider_browser_helper.h"
  #include "chrome/browser/ui/webui/util/webui_util_desktop.h"
  #include "chrome/browser/web_applications/web_app_helpers.h"
-@@ -193,6 +195,20 @@ void BeginHandlingWebAuthenticationSessionRequestWithProfile(
+@@ -193,6 +196,20 @@ void BeginHandlingWebAuthenticationSessionRequestWithProfile(
  // possible and returns a pointer to the activated browser or NULL if this was
  // not possible. If the last active browser is minimized (in particular, if
  // there are only minimized windows), it will unminimize it.
@@ -39,7 +47,7 @@ index f251259f8293dfda0bae845202d0f4776020a618..a269faf126ec8d69a4f089637b21734b
  BrowserWindowInterface* ActivateBrowser(Profile* profile) {
    ProfileBrowserCollection* collection =
        ProfileBrowserCollection::GetForProfile(
-@@ -356,6 +372,32 @@ void ConfigureNSAppForKioskMode() {
+@@ -356,6 +373,32 @@ NSSet<NSWindow*>* GetBrowserWindows() {
    return result;
  }
  
@@ -72,7 +80,7 @@ index f251259f8293dfda0bae845202d0f4776020a618..a269faf126ec8d69a4f089637b21734b
  void FocusWindowSetOnCurrentSpace(NSSet<NSWindow*>* windows) {
    // This callback runs before AppKit picks its own window to
    // deminiaturize, so we get to pick one from the right set. Limit to
-@@ -435,6 +477,8 @@ void FocusWindowSetOnCurrentSpace(NSSet<NSWindow*>* windows) {
+@@ -435,6 +478,8 @@ base::FilePath GetStartupProfilePathMac() {
  
  void OpenStartupTabsInBrowserWithProfile(const StartupTabs& tabs,
                                           Profile* profile);
@@ -81,7 +89,39 @@ index f251259f8293dfda0bae845202d0f4776020a618..a269faf126ec8d69a4f089637b21734b
  
  void OpenStartupTabsInBrowser(StartupTabs tabs) {
    StartupTabs regular_tabs;
-@@ -1135,10 +1179,13 @@ - (void)windowDidBecomeMain:(NSNotification*)notify {
+@@ -1026,6 +1071,31 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
+     return ConfirmQuitResultNotPrompted;
+   }
+ 
++  // myArc asks in its own dialog rather than Chromium's hold-to-quit panel.
++  // Cmd+Q again while it shows confirms. Its Quit button quits through
++  // tryToTerminateApplication, which has no key event and so isn't asked
++  // again.
++  if (myarc::IsQuitPromptShowing()) {
++    return ConfirmQuitResultConfirmed;
++  }
++  if (BrowserWindowInterface* last =
++          GetLastActiveBrowserWindowInterfaceWithAnyProfile();
++      last && last->GetWindow() &&
++      myarc::ShowQuitPrompt(
++          last->GetWindow()->GetNativeWindow(),
++          base::BindOnce([](bool quit, bool dont_ask) {
++            if (!quit) {
++              return;
++            }
++            if (dont_ask) {
++              g_browser_process->local_state()->SetBoolean(
++                  prefs::kConfirmToQuitEnabled, false);
++            }
++            [AppController.sharedController tryToTerminateApplication];
++          }))) {
++    return ConfirmQuitResultAborted;
++  }
++
+   // In the event of a double-quit attempt (holding command and pressing 'Q'
+   // twice), we will already have a ConfirmQuitPanelController, so only create a
+   // new one if needed.
+@@ -1135,10 +1205,13 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
  
    if (browser->GetType() == BrowserWindowInterface::Type::TYPE_NORMAL) {
      if (!_tabMenuBridge) {
@@ -98,7 +138,7 @@ index f251259f8293dfda0bae845202d0f4776020a618..a269faf126ec8d69a4f089637b21734b
  
      if (auto* vertical_tab_strip_state_controller =
              tabs::VerticalTabStripStateController::From(browser)) {
-@@ -1857,6 +1904,13 @@ - (BOOL)applicationShouldHandleReopen:(NSApplication*)theApplication
+@@ -1857,6 +1930,13 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
    if (browser_shutdown::IsTryingToQuit())
      return NO;
  
@@ -112,7 +152,7 @@ index f251259f8293dfda0bae845202d0f4776020a618..a269faf126ec8d69a4f089637b21734b
    // Bring all browser windows to the front. Specifically, this brings them in
    // front of any app windows. FocusWindowSet will also unminimize the most
    // recently minimized window if no windows in the set are visible.
-@@ -1960,6 +2014,9 @@ - (void)initMenuState {
+@@ -1960,6 +2040,9 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
  - (void)initProfileMenu {
    NSMenu* mainMenu = [NSApp mainMenu];
    NSMenuItem* profileMenu = [mainMenu itemWithTag:IDC_PROFILE_MAIN_MENU];
@@ -122,7 +162,7 @@ index f251259f8293dfda0bae845202d0f4776020a618..a269faf126ec8d69a4f089637b21734b
  
    if (!profiles::IsMultipleProfilesEnabled()) {
      [mainMenu removeItem:profileMenu];
-@@ -2099,6 +2156,9 @@ - (IBAction)showPreferencesForProfile:(Profile*)profile {
+@@ -2099,6 +2182,9 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
      // Failed to load profile, show Profile Picker instead.
      return;
    }
@@ -132,7 +172,7 @@ index f251259f8293dfda0bae845202d0f4776020a618..a269faf126ec8d69a4f089637b21734b
    // Re-use an existing browser, or create a new one.
    if (BrowserWindowInterface* browser = ActivateBrowser(profile)) {
      chrome::ShowSettings(browser);
-@@ -2298,30 +2358,34 @@ - (void)setLastProfile:(Profile*)profile {
+@@ -2298,30 +2384,34 @@ class AppControllerProfileObserver : public ProfileAttributesStorage::Observer,
    if (_lastProfile == nullptr)
      return;
  
@@ -188,7 +228,7 @@ index f251259f8293dfda0bae845202d0f4776020a618..a269faf126ec8d69a4f089637b21734b
  
  
    chrome::BrowserCommandController::
-@@ -2650,6 +2714,24 @@ void OpenStartupTabsInBrowserWithProfile(const StartupTabs& tabs,
+@@ -2650,6 +2740,24 @@ void OpenStartupTabsInBrowserWithProfile(const StartupTabs& tabs,
      profile = ProfileManager::MaybeForceOffTheRecordMode(
          profile->GetOriginalProfile());
    }

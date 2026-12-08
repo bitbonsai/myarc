@@ -8,6 +8,7 @@
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/scoped_observation.h"
+#include "ui/gfx/native_ui_types.h"
 #include "ui/views/widget/widget.h"
 #include "ui/views/widget/widget_observer.h"
 
@@ -30,6 +31,10 @@ class ControlPrompt : public views::WidgetObserver {
     std::u16string accept;
     bool centered = false;
     bool show_close_dot = false;
+    // A checkbox above the buttons, such as "Don't ask again", when set.
+    std::u16string option;
+    // Takes keyboard focus: Return accepts and Escape declines.
+    bool activatable = false;
   };
 
   // `client` is already cleaned for display. `done` runs once, with kClosed
@@ -42,6 +47,8 @@ class ControlPrompt : public views::WidgetObserver {
 
   // Presses accept (Allow) or decline (Don't allow), for test hooks.
   void PressForTesting(bool allow);
+  // Whether the option checkbox was checked when the prompt was answered.
+  bool option_checked() const { return option_checked_; }
 
  private:
   void Finish(Answer answer);
@@ -50,10 +57,19 @@ class ControlPrompt : public views::WidgetObserver {
 
   std::unique_ptr<views::Widget> widget_;
   Done done_;
+  bool option_checked_ = false;
   base::ScopedObservation<views::Widget, views::WidgetObserver> observation_{
       this};
   base::WeakPtrFactory<ControlPrompt> weak_factory_{this};
 };
+
+// Asks "Quit myArc?" centered over `window`, with Cancel, Quit and a "Don't
+// ask again" checkbox. `done` gets whether to quit and whether the box was
+// checked. Returns false, without running `done`, when `window` has no
+// widget. One prompt at a time.
+bool ShowQuitPrompt(gfx::NativeWindow window,
+                    base::OnceCallback<void(bool quit, bool dont_ask)> done);
+bool IsQuitPromptShowing();
 
 }  // namespace myarc
 
