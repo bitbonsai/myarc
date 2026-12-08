@@ -2722,8 +2722,11 @@ void SidebarView::OnSidebarSwipeEvent(ui::Event& event) {
       swipe_state_.Reset();
     }
     const bool ended = phase == ui::ScrollEventPhase::kEnd;
-    ProcessHorizontalSwipe(event, scroll->x_offset(), scroll->y_offset(),
-                           scroll->time_stamp(), /*is_wheel=*/false);
+    // A trackpad gesture comes in phases; a mouse wheel's scroll events don't,
+    // and get the wheel's handling.
+    ProcessHorizontalSwipe(
+        event, scroll->x_offset(), scroll->y_offset(), scroll->time_stamp(),
+        /*is_wheel=*/phase == ui::ScrollEventPhase::kNone);
     if (ended) {
       swipe_state_.Reset();
     }
@@ -2759,7 +2762,7 @@ void SidebarView::ProcessHorizontalSwipe(ui::Event& event,
   // whatever System Settings says, as swiping between desktops does. Read per
   // gesture, so changing the setting applies at once.
 #if BUILDFLAG(IS_MAC)
-  if (!myarc::IsNaturalScrollEnabled()) {
+  if (!is_wheel && !myarc::IsNaturalScrollEnabled()) {
     dx = -dx;
   }
 #endif
@@ -4852,14 +4855,6 @@ void SidebarView::BuildFooter(const gfx::PointF& spaces_offset,
   }
   const size_t keyboard_spaces =
       std::ranges::count(spaces_, false, &SpaceEntry::agent);
-  // Where the current Space sits in the footer, which other Profiles' Spaces
-  // follow.
-  size_t current_position = order.size();
-  for (size_t i = 0; i < order.size(); ++i) {
-    if (spaces_[order[i]].id == current_space_id_) {
-      current_position = i;
-    }
-  }
   const auto make_own = [&](size_t position) {
     const size_t index = order[position];
     const uint64_t space_id = spaces_[index].id;
@@ -4918,13 +4913,18 @@ void SidebarView::BuildFooter(const gfx::PointF& spaces_offset,
   // global order numbers them.
   const auto make_other = [&](size_t index) {
     const OtherSpaceEntry& other = other_spaces_[index];
-    // Other Profiles' Spaces follow this Profile's, so a Space after this one
-    // slides in from the right and one before it from the left.
-    const int direction =
-        static_cast<int>(spaces_.size() + index) >
-                static_cast<int>(current_position)
-            ? 1
-            : -1;
+    // Profiles before this one sit left of its Spaces in the footer and slide
+    // in from the left; the rest, and agent Spaces, sit right of them.
+    bool is_before = false;
+    size_t seen = 0;
+    for (const OtherSpaceEntry& entry : other_spaces_) {
+      if (!entry.agent && seen++ < own_shortcut_offset_ &&
+          entry.profile_dir == other.profile_dir) {
+        is_before = true;
+        break;
+      }
+    }
+    const int direction = !other.agent && is_before ? -1 : 1;
     auto choice = IconButton<FooterButton>(
         base::BindRepeating(&Delegate::SwitchToSpaceInProfile,
                             base::Unretained(&delegate_.get()),
