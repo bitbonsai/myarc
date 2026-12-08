@@ -98,6 +98,10 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
 
   bool ready() const;
   std::string error() const;
+  // The window or browser is shutting down, so its sidebar shows nothing.
+  bool closing() const;
+  // Binding this window's tabs to the workspace failed.
+  bool failed() const { return !binding_error_.empty(); }
   std::string binding_warning() const { return binding_warning_; }
   uint64_t window_id() const { return window_id_; }
   WorkspaceService& service() const { return *service_; }

@@ -1189,15 +1189,20 @@ std::string BrowserWorkspaceAdapter::error() const {
   if (!IsReady(*service_))
     return service_->storage_error().empty() ? "Loading workspace metadata."
                                              : service_->storage_error();
-  if (ForProfile(*profile_).shutting_down ||
-      browser_shutdown::IsTryingToQuit() || browser_->IsDeleteScheduled() ||
-      !tabs_ || tabs_->closing_all())
+  if (closing())
     return "Browser window is closing.";
   if (SessionRestore::IsRestoring(profile_))
     return "Native session restoration is still in flight.";
   return bound_ && ForProfile(*profile_).complete
              ? std::string()
              : "Waiting for native session binding.";
+}
+
+bool BrowserWorkspaceAdapter::closing() const {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  return ForProfile(*profile_).shutting_down ||
+         browser_shutdown::IsTryingToQuit() || browser_->IsDeleteScheduled() ||
+         !tabs_ || tabs_->closing_all();
 }
 
 foundation::SidebarResult BrowserWorkspaceAdapter::Sidebar() const {

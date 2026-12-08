@@ -18,6 +18,13 @@ namespace myarc {
 void PaintDarkGlassSurface(gfx::Canvas* canvas,
                            const gfx::RectF& bounds,
                            float corner_radius) {
+  PaintGlassSurface(canvas, bounds, corner_radius, GlassStyle());
+}
+
+void PaintGlassSurface(gfx::Canvas* canvas,
+                       const gfx::RectF& bounds,
+                       float corner_radius,
+                       const GlassStyle& style) {
   const bool glass = !ShouldReduceTransparency();
   cc::PaintCanvas* paint = canvas->sk_canvas();
   const SkRect sk_rect =
@@ -30,11 +37,13 @@ void PaintDarkGlassSurface(gfx::Canvas* canvas,
   cc::PaintFlags flags;
   flags.setAntiAlias(true);
   if (glass) {
-    flags.setColor(dialog::kDarkGlassTint);
+    flags.setColor(style.dark ? dialog::kDarkGlassTint
+                              : dialog::kLightGlassTint);
     paint->drawRect(sk_rect, flags);
 
     // Subtle ribbon-tinted ambient blue & violet glows matching
     // MyarcUpdaterCanvasView.
+    if (style.ambient_glow) {
     const SkColor4f blue_colors[] = {
         {0.20f, 0.44f, 1.00f, 0.18f},
         {0.20f, 0.44f, 1.00f, 0.0f},
@@ -56,6 +65,7 @@ void PaintDarkGlassSurface(gfx::Canvas* canvas,
                       bounds.y() + bounds.height() * 0.22f),
         violet_radius, violet_colors, nullptr, 2, SkTileMode::kClamp));
     paint->drawRect(sk_rect, flags);
+    }
 
     // Top glass sheen.
     const float sheen_height = std::min(bounds.height() * 0.6f, 76.0f);
@@ -63,16 +73,33 @@ void PaintDarkGlassSurface(gfx::Canvas* canvas,
         SkPoint::Make(0, bounds.y()),
         SkPoint::Make(0, bounds.y() + sheen_height),
     };
-    const SkColor4f sheen_colors[] = {{1, 1, 1, 0.07f}, {1, 1, 1, 0.0f}};
+    const float sheen = style.dark ? 0.07f : 0.55f;
+    const SkColor4f sheen_colors[] = {{1, 1, 1, sheen}, {1, 1, 1, 0.0f}};
     flags.setShader(cc::PaintShader::MakeLinearGradient(
         sheen_pts, sheen_colors, nullptr, 2, SkTileMode::kClamp));
     paint->drawRect(sk_rect, flags);
   } else {
-    flags.setColor(SkColorSetRGB(0x22, 0x22, 0x24));
+    flags.setColor(style.dark ? SkColorSetRGB(0x22, 0x22, 0x24)
+                              : SkColorSetRGB(0xF2, 0xF2, 0xF5));
     paint->drawRect(sk_rect, flags);
   }
 
   paint->restore();
+
+  if (style.rim) {
+    // The specular rim: a hairline, brighter than the fill, inside the edge.
+    cc::PaintFlags rim;
+    rim.setAntiAlias(true);
+    rim.setStyle(cc::PaintFlags::kStroke_Style);
+    rim.setStrokeWidth(1);
+    rim.setColor(style.dark ? SkColorSetA(SK_ColorWHITE, 0x2E)
+                            : SkColorSetA(SK_ColorBLACK, 0x1A));
+    const float inset = 0.5f;
+    paint->drawRRect(
+        SkRRect::MakeRectXY(sk_rect.makeInset(inset, inset),
+                            corner_radius - inset, corner_radius - inset),
+        rim);
+  }
 }
 
 }  // namespace myarc

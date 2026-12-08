@@ -43,6 +43,24 @@ inline constexpr SkColor kLightGlassTint = SkColorSetARGB(0xD4, 0xFA, 0xFA, 0xFD
 
 }  // namespace dialog
 
+// What PaintGlassSurface draws on top of the glass fill.
+struct GlassStyle {
+  // Dark glass, or the matching light glass.
+  bool dark = true;
+  // The ambient blue and violet glows the toast and updater show.
+  bool ambient_glow = true;
+  // A 1 DIP specular rim just inside the edge.
+  bool rim = false;
+};
+
+// Paints the glass fill and top sheen, plus whatever `style` adds, inside a
+// rounded rect. Reduce Transparency draws a solid fill instead. The toast's
+// PaintDarkGlassSurface is the dark glass with the glows and no rim.
+void PaintGlassSurface(gfx::Canvas* canvas,
+                       const gfx::RectF& bounds,
+                       float corner_radius,
+                       const GlassStyle& style);
+
 // Frosted glass material presets for myArc-owned surfaces.
 enum class GlassMaterial {
   // Frosted window backdrop (e.g. Settings window).
