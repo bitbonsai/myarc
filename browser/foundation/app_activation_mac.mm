@@ -14,6 +14,14 @@ bool IsControlKeyDown() {
   return NSEvent.modifierFlags & NSEventModifierFlagControl;
 }
 
+bool IsNaturalScrollEnabled() {
+  // The key is missing until the setting is changed, and scrolling is natural
+  // then. NSUserDefaults drops its cache when another process changes it.
+  id direction = [NSUserDefaults.standardUserDefaults
+      objectForKey:@"com.apple.swipescrolldirection"];
+  return direction ? [direction boolValue] : YES;
+}
+
 void SetShownInWindowsMenu(gfx::NativeWindow window, bool shown) {
   NSWindow* ns_window = window.GetNativeNSWindow();
   ns_window.excludedFromWindowsMenu = !shown;

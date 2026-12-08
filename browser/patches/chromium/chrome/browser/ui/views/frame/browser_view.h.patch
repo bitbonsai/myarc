@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
-index 750e46c97b64dccccf4268e912df5dbdb6516b3c..eac9bd02a6473968a403014dd0d1aeebe8359dee 100644
+index 750e46c97b64dccccf4268e912df5dbdb6516b3c..27f988eb8cce39f4a24e63f67114bfbc46b216c4 100644
 --- a/chrome/browser/ui/views/frame/browser_view.h
 +++ b/chrome/browser/ui/views/frame/browser_view.h
 @@ -8,11 +8,14 @@
@@ -146,7 +146,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..eac9bd02a6473968a403014dd0d1aeeb
    base::WeakPtr<BrowserView> GetAsWeakPtr() {
      return weak_ptr_factory_.GetWeakPtr();
    }
-@@ -1253,12 +1333,360 @@ class BrowserView : public BrowserWindow,
+@@ -1253,12 +1333,378 @@ class BrowserView : public BrowserWindow,
  
    // Anchor point for help bubbles and other dialogs that want to reliably
    // anchor outside the content area of the window.
@@ -199,16 +199,20 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..eac9bd02a6473968a403014dd0d1aeeb
 +  bool DropOnPageSplit(uint64_t item, int side) override;
 +  void SelectSpace(uint64_t space) override;
 +  void SwitchToSpaceInProfile(const std::string& profile_dir,
-+                              uint64_t space_id) override;
++                              uint64_t space_id,
++                              int direction) override;
 +  void RunSpaceCommandInProfile(
 +      const std::string& profile_dir,
 +      uint64_t space_id,
 +      myarc::SidebarView::SpaceCommand command) override;
 +  // SwitchToSpaceInProfile, then `command` on the Space once it shows.
++  // `direction` is +1 when the Space follows the current one in the footer and
++  // -1 when it comes before it.
 +  void SwitchToMyarcSpace(
 +      const std::string& profile_dir,
 +      uint64_t space_id,
-+      std::optional<myarc::SidebarView::SpaceCommand> command);
++      std::optional<myarc::SidebarView::SpaceCommand> command,
++      int direction);
 +  // A Space menu command on this window's `space`.
 +  void RunMyarcSpaceCommand(uint64_t space,
 +                            myarc::SidebarView::SpaceCommand command);
@@ -239,7 +243,8 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..eac9bd02a6473968a403014dd0d1aeeb
 +  void SwapToMyarcProfile(
 +      Profile& profile,
 +      uint64_t space,
-+      std::optional<myarc::SidebarView::SpaceCommand> command = std::nullopt);
++      std::optional<myarc::SidebarView::SpaceCommand> command,
++      int direction);
 +  // myarc::AgentWindowOpener: the Agent Profile's window in `from`'s group,
 +  // opened ordered out when there is none.
 +  static BrowserWindowInterface* OpenMyarcAgentWindow(
@@ -252,6 +257,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..eac9bd02a6473968a403014dd0d1aeeb
 +      base::WeakPtr<Profile> profile,
 +      uint64_t space,
 +      std::optional<myarc::SidebarView::SpaceCommand> command,
++      int direction,
 +      uint64_t generation,
 +      std::unique_ptr<ScopedProfileKeepAlive> keep_alive);
 +  bool IsLatestMyarcSwap(uint64_t generation) const;
@@ -269,6 +275,11 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..eac9bd02a6473968a403014dd0d1aeeb
 +  void WaitForMyarcSwapFrame(int frame);
 +  void OnMyarcSwapFrame(int frame);
 +  bool IsMyarcSwapContentReady();
++  // Whether the Space on screen has a Today tab selected, whose page the swap
++  // cover waits for. A Pin or Favorite stays dormant until clicked.
++  bool IsMyarcSwapWaitingForPage() const;
++  // Lets a held tint run again with a crossfade, once the swap's copy is gone.
++  void ReleaseMyarcSwapTint();
 +  void DropMyarcSwapCover();
 +  // Orders out the window the swap cover stands in for, once.
 +  void OrderOutMyarcSwapOutgoing();
@@ -341,6 +352,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..eac9bd02a6473968a403014dd0d1aeeb
 +  float MyarcIconScale() const;
 +  // Loads past downloads for the stack and Library; Chrome defers it.
 +  void LoadMyarcDownloadHistory();
++  void OnMyarcHistoryDeleted();
 +  void LookUpLastVisits(
 +      const std::vector<GURL>& urls,
 +      base::OnceCallback<void(std::vector<std::optional<base::Time>>)> done)
@@ -414,6 +426,8 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..eac9bd02a6473968a403014dd0d1aeeb
 +  // --myarc-capture-peek clicks the active page's first link once.
 +  bool myarc_capture_peek_scheduled_ = false;
 +  base::CallbackListSubscription myarc_workspace_subscription_;
++  // Tells the sidebar's folder panel the history lost entries.
++  base::CallbackListSubscription myarc_history_subscription_;
 +  base::CallbackListSubscription myarc_media_subscription_;
 +  // Refreshes the sidebar's feed unread counts.
 +  base::CallbackListSubscription myarc_feeds_subscription_;
@@ -474,6 +488,10 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..eac9bd02a6473968a403014dd0d1aeeb
 +  // rows to slide and where they showed, the window to order out once the
 +  // cover is on screen, and a limit on the wait.
 +  std::unique_ptr<myarc::ProfileSwapCover> myarc_swap_cover_;
++  // Which way the swap's slide runs: -1 enters from the right, 1 from the left.
++  int myarc_swap_slide_shift_ = -1;
++  // Whether this swap holds the target's tint back until the cover goes.
++  bool myarc_swap_tint_held_ = false;
 +  gfx::ImageSkia myarc_swap_rows_;
 +  gfx::Point myarc_swap_rows_origin_;
 +  base::WeakPtr<BrowserView> myarc_swap_outgoing_;
@@ -507,7 +525,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..eac9bd02a6473968a403014dd0d1aeeb
  
    // A mapping between accelerators and command IDs.
    std::map<ui::Accelerator, int> accelerator_table_;
-@@ -1411,6 +1839,7 @@ class BrowserView : public BrowserWindow,
+@@ -1411,6 +1857,7 @@ class BrowserView : public BrowserWindow,
    base::EnumSet<TabStripAndWebAppViewsReparentedState>
        tab_strip_web_apps_reparented_state_;
  

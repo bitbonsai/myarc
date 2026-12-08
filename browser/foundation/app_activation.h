@@ -28,6 +28,10 @@ void OrderWindowAbove(gfx::NativeWindow window, gfx::NativeWindow other);
 void RaiseWhenAppActivates(gfx::NativeWindow window);
 // Whether the Control key is held down now, for Ctrl+Tab's cycle.
 bool IsControlKeyDown();
+// Whether a two-finger swipe moves content with the fingers: System Settings >
+// Trackpad > Scroll direction. Read for each gesture, so a change applies
+// without a relaunch.
+bool IsNaturalScrollEnabled();
 #else
 inline bool IsAppActive() {
   return true;

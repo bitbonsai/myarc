@@ -294,9 +294,12 @@ class SidebarView final : public views::View,
     // current tab there. Returns false when that was refused.
     virtual bool DropOnPageSplit(uint64_t item_id, int side) = 0;
     virtual void SelectSpace(uint64_t space_id) = 0;
-    // A footer glyph of another Profile's Space was pressed.
+    // A footer glyph of another Profile's Space was pressed. `direction` is
+    // +1 when the Space sits after the current one in the footer and -1 when
+    // it sits before: the new Space slides in from that side.
     virtual void SwitchToSpaceInProfile(const std::string& profile_dir,
-                                        uint64_t space_id) = 0;
+                                        uint64_t space_id,
+                                        int direction) = 0;
     // Its menu's `command`: the parent switches to the Space, then runs it
     // there as this window's Space menu would.
     virtual void RunSpaceCommandInProfile(const std::string& profile_dir,
@@ -507,6 +510,9 @@ class SidebarView final : public views::View,
   void OpenSpaceMenuForCapture(bool footer, int tries);
   // Reloads the downloads stack above the Library button while it shows.
   void RefreshDownloadsStack();
+  // The Profile's history lost entries: the open folder panel looks its last
+  // visits up again.
+  void RefreshFolderPopoverVisits();
   // Shows the downloads stack without hover and keeps it up, for captures.
   void ShowDownloadsStackForCapture();
 
@@ -751,6 +757,9 @@ class SidebarView final : public views::View,
   // Right Arrow on a closed folder's row: opens its panel, search focused.
   void OpenFolderPopoverFromKeyboard(uint64_t folder_id, views::View* row);
   void CloseFolderPopover();
+  // Closes the open folder panel when the rows scroll, from the first layout
+  // after a rebuild, which restores the old scroll offset.
+  void WatchRowsScroll(views::ScrollView* scroll);
   // After the rows rebuild: keeps the open panel if its folder is still a
   // closed folder under the pointer, else closes it.
   void RefreshFolderPopover();
