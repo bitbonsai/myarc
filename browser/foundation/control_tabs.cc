@@ -469,6 +469,30 @@ void AnswerSnapshot(base::WeakPtr<content::WebContents> page,
       collected.source_truncated, std::move(collected.nodes));
 }
 
+// Answers page.text with what `TakeSnapshot` collected for `page`. The text
+// itself is read from these nodes in the core, so no page script runs.
+void AnswerText(base::WeakPtr<content::WebContents> page,
+                uint64_t item,
+                rust::Box<foundation::ControlReply> reply,
+                Collected collected) {
+  foundation::TabStateRecord tab{};
+  tab.item = item;
+  if (page) {
+    if (std::string refusal = PageRefusal(*page); !refusal.empty()) {
+      foundation::answer_text_request(
+          *reply, TabStatus::Denied, rust::Str(refusal.data(), refusal.size()),
+          std::move(tab), 0, 0, false, {});
+      return;
+    }
+    tab = StateOf(item, *page);
+  }
+  foundation::answer_text_request(
+      *reply, collected.status,
+      rust::Str(collected.reason.data(), collected.reason.size()),
+      std::move(tab), collected.document, collected.root,
+      collected.source_truncated, std::move(collected.nodes));
+}
+
 // One key press on the page's focused element, as raw key down, an
 // optional character and key up, the way a keyboard delivers it.
 void PressKey(content::RenderWidgetHost& widget,
@@ -1355,6 +1379,7 @@ void RunTabAction(BrowserWorkspaceAdapter& target,
     case TabActionKind::Forward:
     case TabActionKind::Reload:
     case TabActionKind::Snapshot:
+    case TabActionKind::Text:
     case TabActionKind::Screenshot:
     case TabActionKind::Wait:
     case TabActionKind::Act:
@@ -1442,6 +1467,19 @@ void RunTabAction(BrowserWorkspaceAdapter& target,
           *page,
           base::Milliseconds(foundation::control_snapshot_timeout_ms()),
           base::BindOnce(&AnswerSnapshot, page->GetWeakPtr(), plan.item,
+                         std::move(reply)));
+      return;
+    case TabActionKind::Text:
+      if (page->IsCrashed()) {
+        Answer(*reply, TabStatus::Invalid,
+               base::StrCat({"The page crashed (", CrashDetail(*page),
+                             "); reload it with tab.reload first"}));
+        return;
+      }
+      TakeSnapshot(
+          *page,
+          base::Milliseconds(foundation::control_snapshot_timeout_ms()),
+          base::BindOnce(&AnswerText, page->GetWeakPtr(), plan.item,
                          std::move(reply)));
       return;
     case TabActionKind::Screenshot:

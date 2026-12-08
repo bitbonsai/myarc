@@ -32,6 +32,9 @@ pub enum Short {
     Snapshot {
         interactive: bool,
     },
+    Text {
+        element: Option<String>,
+    },
     Click {
         element: String,
     },
@@ -79,13 +82,16 @@ pub enum Short {
     },
 }
 
-/// `--tab`, `--rev`, `-i`, and `--no-wait` for short commands.
+/// `--tab`, `--rev`, `-i`, `--no-wait`, `--offset` and `--limit` for short
+/// commands.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Overrides {
     pub tab: Option<String>,
     pub revision: Option<String>,
     pub interactive: bool,
     pub no_wait: bool,
+    pub offset: Option<u64>,
+    pub limit: Option<u64>,
 }
 
 /// Parses a short command, or `None` when `positional` names another
@@ -99,6 +105,11 @@ pub fn parse(positional: &[&str]) -> Option<Result<Short, String>> {
         ("snapshot", []) => Ok(Short::Snapshot { interactive: false }),
         ("snapshot", ["-i"]) => Ok(Short::Snapshot { interactive: true }),
         ("snapshot", _) => Err(String::from("snapshot takes only -i")),
+        ("text", []) => Ok(Short::Text { element: None }),
+        ("text", [element]) => parse_ref(element).map(|element| Short::Text {
+            element: Some(element),
+        }),
+        ("text", _) => Err(String::from("text takes an optional ref, such as @e4")),
         ("click", [element]) => parse_ref(element).map(|element| Short::Click { element }),
         ("click", _) => Err(String::from("click takes one ref, such as @e4")),
         ("dblclick", [element]) => parse_ref(element).map(|element| Short::DoubleClick { element }),
@@ -574,6 +585,36 @@ pub fn render_snapshot(data: &Value, interactive_only: bool) -> String {
     join_nonempty(&[snapshot_header(data), text])
 }
 
+/// A `page.text` answer: a header line, the text, then what was left out and
+/// the offset that reads the rest.
+pub fn render_text(data: &Value) -> String {
+    let mut header = vec![
+        data["tab"].as_str().unwrap_or("?").to_owned(),
+        quoted(&data["title"]),
+        data["url"].as_str().unwrap_or_default().to_owned(),
+    ];
+    if let Some(element) = data["ref"].as_str() {
+        header.push(element.to_owned());
+    }
+    header.push(format!(
+        "{} bytes · offset {}",
+        data["total_bytes"].as_u64().unwrap_or(0),
+        data["offset"].as_u64().unwrap_or(0)
+    ));
+    let mut lines = vec![header.join(" · ")];
+    lines.push(data["text"].as_str().unwrap_or_default().to_owned());
+    if data["truncated"] == true {
+        lines.push(format!(
+            "truncated: --offset {} reads the rest",
+            data["next_offset"].as_u64().unwrap_or(0)
+        ));
+    }
+    if let Some(cut) = data["cut"].as_str() {
+        lines.push(format!("cut: {cut}"));
+    }
+    join_nonempty(&lines)
+}
+
 /// An action's answer: `ok click e4 · rev 1.5 · navigated`, the changes, then
 /// the new outline.
 #[cfg(test)]
@@ -702,6 +743,21 @@ pub fn request(
     match short {
         Short::Open { url } => Ok((String::from("tab.open"), json!({ "url": url }))),
         Short::Snapshot { .. } => on_tab("page.snapshot"),
+        Short::Text { element } => {
+            let tab = tab()?;
+            let mut params = json!({ "tab": tab });
+            if let Some(element) = element {
+                params["revision"] = json!(state.revision(&tab, overrides)?);
+                params["ref"] = json!(element);
+            }
+            if let Some(offset) = overrides.offset {
+                params["offset"] = json!(offset);
+            }
+            if let Some(limit) = overrides.limit {
+                params["limit"] = json!(limit);
+            }
+            Ok((String::from("page.text"), params))
+        }
         Short::Click { element } => act("page.click", Some(element)),
         Short::DoubleClick { element } => act("page.dblclick", Some(element)),
         Short::Hover { element } => act("page.hover", Some(element)),
@@ -881,6 +937,10 @@ pub fn run(short: Short, overrides: Overrides, json_output: bool) -> ExitCode {
                     data,
                     *interactive || overrides.interactive,
                 ));
+                true
+            }
+            Short::Text { .. } => {
+                out.text(&render_text(data));
                 true
             }
             Short::Tabs => {
@@ -1183,6 +1243,112 @@ footer
         assert!(matches!(parse(&["back", "now"]), Some(Err(_))));
         assert_eq!(parse(&["run", "space.list"]), None);
         assert_eq!(parse(&[]), None);
+    }
+
+    #[test]
+    fn parse_builds_text_commands() {
+        assert_eq!(parse(&["text"]), Some(Ok(Short::Text { element: None })));
+        assert_eq!(
+            parse(&["text", "@e4"]),
+            Some(Ok(Short::Text {
+                element: Some(String::from("e4"))
+            }))
+        );
+        assert!(parse(&["text", "4"]).unwrap().is_err());
+        assert!(parse(&["text", "e1", "e2"]).unwrap().is_err());
+    }
+
+    #[test]
+    fn text_requests_use_the_state_and_the_window_flags() {
+        let state = State {
+            tab: Some(String::from("t12")),
+            revision: Some(String::from("1.5")),
+        };
+        let none = Overrides::default();
+        assert_eq!(
+            request(&Short::Text { element: None }, &state, &none),
+            Ok((String::from("page.text"), json!({ "tab": "t12" })))
+        );
+        assert_eq!(
+            request(
+                &Short::Text {
+                    element: Some(String::from("e4"))
+                },
+                &state,
+                &none
+            ),
+            Ok((
+                String::from("page.text"),
+                json!({ "tab": "t12", "revision": "1.5", "ref": "e4" })
+            ))
+        );
+        let window = Overrides {
+            offset: Some(4096),
+            limit: Some(2048),
+            ..Overrides::default()
+        };
+        assert_eq!(
+            request(&Short::Text { element: None }, &state, &window),
+            Ok((
+                String::from("page.text"),
+                json!({ "tab": "t12", "offset": 4096, "limit": 2048 })
+            ))
+        );
+        // A ref needs the revision the CLI last printed for the tab.
+        assert!(
+            request(
+                &Short::Text {
+                    element: Some(String::from("e4"))
+                },
+                &State {
+                    tab: Some(String::from("t12")),
+                    revision: None,
+                },
+                &none
+            )
+            .unwrap_err()
+            .contains("no revision for t12")
+        );
+        assert!(
+            request(&Short::Text { element: None }, &State::default(), &none)
+                .unwrap_err()
+                .contains("no current tab")
+        );
+    }
+
+    #[test]
+    fn render_text_shows_the_header_the_text_and_what_is_left() {
+        let data = json!({
+            "tab": "t12",
+            "url": "https://jira.example.test/rest/api/3/search/jql",
+            "title": "Search results",
+            "text": "{\n  \"issues\": []\n}",
+            "total_bytes": 17211,
+            "offset": 0,
+            "returned_bytes": 17211,
+            "truncated": false,
+        });
+        assert_eq!(
+            render_text(&data),
+            "t12 · \"Search results\" · https://jira.example.test/rest/api/3/search/jql · 17211 bytes · offset 0\n{\n  \"issues\": []\n}"
+        );
+        let cut = json!({
+            "tab": "t12",
+            "url": "https://example.test/",
+            "title": "Page",
+            "ref": "e4",
+            "text": "abc",
+            "total_bytes": 9,
+            "offset": 4,
+            "returned_bytes": 3,
+            "truncated": true,
+            "next_offset": 7,
+            "cut": "the page has more than 5000 accessibility nodes; Chromium stopped there",
+        });
+        assert_eq!(
+            render_text(&cut),
+            "t12 · \"Page\" · https://example.test/ · e4 · 9 bytes · offset 4\nabc\ntruncated: --offset 7 reads the rest\ncut: the page has more than 5000 accessibility nodes; Chromium stopped there"
+        );
     }
 
     #[test]

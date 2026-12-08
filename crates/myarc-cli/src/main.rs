@@ -49,6 +49,8 @@ Short commands act on the current tab with the last outline's refs:
   myarc snapshot [-i]         Print the outline; -i keeps ref lines, the
                               lines they sit under and the heading and
                               text just before them
+  myarc text [<ref>]          Print the page's full text, or one ref's text,
+                              without the outline's cut at 200 characters
   myarc click <ref>           Click a ref such as @e4 or e4
   myarc dblclick <ref>        Double-click a ref
   myarc hover <ref>           Move the pointer over a ref
@@ -70,6 +72,8 @@ Short commands act on the current tab with the last outline's refs:
   Refs keep their numbers while the page stays loaded.
   -i keeps only interactive refs and their context on any outline command.
   --no-wait skips waiting for load after open, back, forward or reload.
+  --offset <bytes> and --limit <bytes> read a later window of text, at most
+  524288 bytes at a time.
   --tab <tab> and --rev <revision> replace the current tab and the last
   revision for one call. --json prints each raw response as one line. The
   current tab and revision live in cli-state.json inside the control
@@ -216,6 +220,14 @@ fn parse(args: &[String]) -> Result<Cli, String> {
             },
             "-i" | "--interactive" => overrides.interactive = true,
             "--no-wait" => overrides.no_wait = true,
+            "--offset" => match args.next() {
+                Some(bytes) => overrides.offset = Some(parse_byte_count("--offset", bytes)?),
+                None => return Err(String::from("--offset needs a byte count")),
+            },
+            "--limit" => match args.next() {
+                Some(bytes) => overrides.limit = Some(parse_byte_count("--limit", bytes)?),
+                None => return Err(String::from("--limit needs a byte count")),
+            },
             "--" => {
                 positional.extend(args.by_ref().map(String::as_str));
                 break;
@@ -255,15 +267,22 @@ fn parse(args: &[String]) -> Result<Cli, String> {
         return Err(String::from("--dir only applies to serve-local"));
     }
     if let Some(command) = short::parse(&positional) {
-        return command.map(|command| Cli::Short {
-            command,
-            overrides,
-            json,
+        return command.and_then(|command| {
+            if (overrides.offset.is_some() || overrides.limit.is_some())
+                && !matches!(command, short::Short::Text { .. })
+            {
+                return Err(String::from("--offset and --limit only apply to text"));
+            }
+            Ok(Cli::Short {
+                command,
+                overrides,
+                json,
+            })
         });
     }
     if overrides != short::Overrides::default() {
         return Err(String::from(
-            "--tab, --rev, -i and --no-wait only apply to the short commands",
+            "--tab, --rev, -i, --no-wait, --offset and --limit only apply to the short commands",
         ));
     }
     match positional.as_slice() {
@@ -303,6 +322,12 @@ fn parse_params(text: &str) -> Result<Value, String> {
         return Err(format!("params exceed {MAX_PARAMS_BYTES} bytes"));
     }
     serde_json::from_str(text).map_err(|error| format!("params are not valid JSON: {error}"))
+}
+
+/// A byte count which is a non-negative integer.
+fn parse_byte_count(flag: &str, text: &str) -> Result<u64, String> {
+    text.parse::<u64>()
+        .map_err(|_| format!("{flag} needs a byte count, such as 4096"))
 }
 
 fn commands(json: bool, all: bool) -> String {

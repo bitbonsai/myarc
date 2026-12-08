@@ -66,6 +66,8 @@ text "Read the"
 link "Docs" [ref=e5] -> /docs.html
 ```
 
+`myarc text` starts with a line such as `t12 · "Title" · URL · 12480 bytes · offset 0`, then the text itself. An outline cuts long or repeated text, so read such a page with `myarc text` rather than guessing what followed.
+
 - `[ref=eN]` marks something you can act on. Lines without one, such as headings and text, are for reading.
 - States print in brackets: `[checked]`, `[collapsed]`, `[selected]`, `[required]`, `[disabled]`, `[focused]`.
 - `value="..."` is a field's content. Password fields don't show one.
