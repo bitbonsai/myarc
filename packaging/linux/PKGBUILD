@@ -1,6 +1,6 @@
 # Maintainer: bitbonsai <44185+bitbonsai@users.noreply.github.com>
 pkgname=myarc-bin
-pkgver=2026.12.07.1
+pkgver=2026.12.08
 pkgrel=1
 pkgdesc='myArc browser: Spaces, Profiles and Boosts on Chromium'
 arch=('x86_64')
@@ -14,8 +14,8 @@ depends=('gtk3' 'nss' 'alsa-lib' 'libcups' 'libdrm' 'mesa' 'libxkbcommon'
 provides=('myarc')
 conflicts=('myarc')
 options=('!strip' '!debug')
-source=("https://github.com/bitbonsai/myarc/releases/download/v2026.12.07.1-linux.1/myArc-${pkgver}-linux-x86_64.tar.xz")
-sha256sums=('98f5255da4ca4ac8147817b2f97e8a7198259584b6b4adda9267729413b6267b')
+source=("https://github.com/bitbonsai/myarc/releases/download/v2026.12.08/myArc-${pkgver}-linux-x86_64.tar.xz")
+sha256sums=('1edb35b38128347821238adaf21928de54c9fddb67afcd93185e8c7176ac3bc6')
 
 package() {
   local bundle="$srcdir/myArc-${pkgver}-linux-x86_64"
