@@ -35,7 +35,7 @@ How to move from Arc to myArc: install myArc, import your Spaces, learn the shor
 
 - [CLI and MCP](https://myarc.dev/docs/cli-and-mcp/)
 
-  Drive myArc from a script or an AI agent with the bundled myarc command and its MCP server. It's off by default, and tab commands reach only the Agent Space.
+  Drive myArc from a script or an AI agent with the bundled myarc command and its MCP server. Read whole pages, save output to private files, and keep page text out of your context.
 
 ## Help
 

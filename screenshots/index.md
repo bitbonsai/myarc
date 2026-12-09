@@ -4,6 +4,14 @@ HTML: https://myarc.dev/screenshots/
 
 Real captures from macOS and Linux, grouped by feature so the two platforms sit side by side.
 
+## Contents
+
+- [Workspace & Themes](#workspace): [Dark mode](#dark-mode), [Light mode](#light-mode), [Space themes](#space-themes)
+- [Spaces & Profiles](#spaces-profiles): [Profiles](#profiles), [Space menu](#space-menu), [Space icons & emoji](#space-icons), [Library](#library)
+- [Navigation & Multitasking](#navigation): [Command Bar](#command-bar), [Peek](#peek), [Split View](#split-view), [Little Arc](#little-arc), [Folders](#folders), [Multi-select](#multi-select)
+- [Boosts, RSS & Agents](#extras): [Boosts](#boosts), [RSS reader](#rss), [Local development](#local-development), [Browser control approval](#browser-control-approval), [Agent Space](#agent-space), [Import from Arc](#arc-import)
+- [Settings & Shortcuts](#settings): [Shortcuts](#shortcuts), [Air Traffic Control](#air-traffic-control), [Site Search](#site-search)
+
 ## Workspace & Themes
 
 Sidebar-first browsing in light and dark mode, with a color gradient per Space.
@@ -99,9 +107,13 @@ Page customization, feed reading, Arc import and opt-in agent control, all built
 - macOS: Pages on localhost get an amber address field, a hairline around the page and a chip with the port on every local tab.
 - Linux: The same amber marker and port chips, with three local servers open at once.
 
+### Browser control approval
+
+- macOS: The first tool to connect names itself and waits for your answer before it can open tabs or read pages.
+
 ### Agent Space
 
-- macOS: AI is off by default. When you turn it on, agents work inside a dedicated Space through the CLI or MCP.
+- macOS: A connected tool works in its own Space, with a crimson Stop beside the title that revokes access before the next request.
 
 ### Import from Arc
 

@@ -21,12 +21,13 @@ Beta builds are available now for macOS (Apple silicon, macOS 15+, signed and no
 - [Keyboard shortcuts](https://myarc.dev/docs/shortcuts/index.md): The shortcuts that work in myArc today, and the Arc shortcuts that are still missing.
 - [Your data](https://myarc.dev/docs/your-data/index.md): Where myArc keeps your workspace on disk, how to back it up, and what it sends over the network. There is no account.
 - [Ad blocking](https://myarc.dev/docs/ad-blocking/index.md): How myArc blocks ads and trackers, and how to turn blocking off or on for one site.
-- [CLI and MCP](https://myarc.dev/docs/cli-and-mcp/index.md): Drive myArc from a script or an AI agent with the bundled myarc command and its MCP server. It's off by default, and tab commands reach only the Agent Space.
+- [CLI and MCP](https://myarc.dev/docs/cli-and-mcp/index.md): Drive myArc from a script or an AI agent with the bundled myarc command and its MCP server. Read whole pages, save output to private files, and keep page text out of your context.
 - [Known limitations](https://myarc.dev/docs/known-limitations/index.md): What myArc Beta can't do yet, and what to do after a crash or when something breaks.
 - [Design system](https://myarc.dev/docs/design-system/index.md): Brand identity, color tokens, typography, layout, components, native glass surfaces and the product decisions behind them.
 
 ## Posts
 
+- [Keeping untrusted web pages out of your agent's context](https://myarc.dev/blog/agent-scratchpad/index.md): Read full page text and JSON without dumping it into the model's context. myArc now has file output, private scratch files, safe JSON field and type summaries, and an easier way to ask you to sign in.
 - [One niche request, a better browser](https://myarc.dev/blog/user-feedback/index.md): A myArc user asked for Little Arc to float in AeroSpace. Looking into it fixed tiling on macOS and gave Linux a way to float it too.
 - [From purple to amber](https://myarc.dev/blog/from-purple-to-amber/index.md): A color blind myArc user couldn't tell the local page marker from the Split View ring. Local pages are amber now, and the port chip learned a new trick.
 - [Parity with Arc while there's still time](https://myarc.dev/blog/arc-parity/index.md): Going through all six Arc Settings tabs side by side before December 22, and what landed in myArc.

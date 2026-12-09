@@ -4,6 +4,12 @@ HTML: https://myarc.dev/blog/
 
 December 2026
 
+## [Keeping untrusted web pages out of your agent's context](https://myarc.dev/blog/agent-scratchpad/)
+
+December 09, 2026
+
+Read full page text and JSON without dumping it into the model's context. myArc now has file output, private scratch files, safe JSON field and type summaries, and an easier way to ask you to sign in.
+
 ## [One niche request, a better browser](https://myarc.dev/blog/user-feedback/)
 
 December 07, 2026
