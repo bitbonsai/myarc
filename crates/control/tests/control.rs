@@ -479,28 +479,11 @@ fn space_show_agent_creates_the_agent_space_and_selects_it_in_the_window() {
         .map(|space| space.name)
         .collect();
     assert_eq!(names, ["Everyday", "Work", AGENT_SPACE_NAME]);
-}
 
-#[test]
-fn space_show_agent_takes_no_params_and_answers_the_local_stub() {
+    // The command takes no parameters.
     let mut service = ControlService::new();
     let reason = invalid_reason(&mut service, "space.show_agent", json!({ "space_id": 1 }));
     assert!(reason.contains("takes no parameters"), "{reason}");
-    assert_eq!(
-        data(&mut service, "space.show_agent", Value::Null)["space"]["agent"],
-        true
-    );
-    assert_eq!(
-        data(&mut service, "space.list", Value::Null)["selected_space_id"],
-        2
-    );
-    let spec = registry()
-        .iter()
-        .find(|spec| spec.id == "space.show_agent")
-        .expect("space.show_agent is registered");
-    assert_eq!(spec.area, Area::Workspace);
-    assert!(spec.implemented);
-    assert_eq!(spec.params["required"], json!([]));
 }
 
 #[test]

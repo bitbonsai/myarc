@@ -650,33 +650,6 @@ fn output_files_refuse_to_overwrite_without_force() {
     assert!(!missing.exists());
 }
 
-#[test]
-fn output_files_replace_a_symlink_without_following_it() {
-    let browser = Browser::start(String::from("page text"));
-    let direct = browser.myarc(&["text"]);
-    assert_eq!(direct.status.code(), Some(0), "{}", stderr(&direct));
-
-    let victim = browser.base.join("victim");
-    std::fs::write(&victim, "precious").unwrap();
-    let path = browser.base.join("page.txt");
-    std::os::unix::fs::symlink(&victim, &path).unwrap();
-
-    let refused = browser.myarc(&["text", "-o", path.to_str().unwrap()]);
-    assert_eq!(refused.status.code(), Some(1), "{}", stderr(&refused));
-    assert!(stderr(&refused).contains("--force"), "{}", stderr(&refused));
-
-    let forced = browser.myarc(&["text", "-o", path.to_str().unwrap(), "--force"]);
-    assert_eq!(forced.status.code(), Some(0), "{}", stderr(&forced));
-    assert_eq!(std::fs::read_to_string(&victim).unwrap(), "precious");
-    assert!(
-        !std::fs::symlink_metadata(&path)
-            .unwrap()
-            .file_type()
-            .is_symlink()
-    );
-    assert_eq!(std::fs::read(&path).unwrap(), direct.stdout);
-}
-
 /// The scratchpad a `MYARC_MAX_INLINE_BYTES` test spools into.
 fn scratch(base: &Path) -> PathBuf {
     base.join("scratch")

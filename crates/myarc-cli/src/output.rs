@@ -575,10 +575,6 @@ mod tests {
                 body.len()
             )
         );
-    }
-
-    #[test]
-    fn a_json_array_of_objects_lists_the_first_one() {
         let summary = inspect(br#"[{"id":1,"key":"a","fields":{"secret":"x"}}]"#);
         assert_eq!(
             summary,
@@ -604,6 +600,16 @@ mod tests {
             "{}",
             inspect(text)
         );
+        let payload = concat!(
+            "t2 · \"\" · http://127.0.0.1/rest/api/3/search/jql · 90 bytes · offset 0\n",
+            "{\"\u{202e}bidi_key\":\"SECRET_VALUE\",\"total\":100}\n",
+            "Pretty print\n"
+        );
+        let summary = inspect(payload.as_bytes());
+        assert!(summary.contains("json object {"), "{summary}");
+        assert!(summary.contains("total: number"), "{summary}");
+        assert!(!summary.contains("SECRET_VALUE"), "{summary}");
+        assert!(!summary.contains('\u{202e}'), "{summary}");
     }
 
     #[test]

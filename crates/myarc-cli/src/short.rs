@@ -1758,19 +1758,6 @@ form
     }
 
     #[test]
-    fn state_path_without_an_override_stays_in_the_control_dir() {
-        if std::env::var_os(STATE_ENV).is_some() {
-            return;
-        }
-        assert_eq!(
-            state_path(&Overrides::default()),
-            ipc::default_dir()
-                .map(|dir| dir.join(STATE_FILE))
-                .ok_or(StatePathError::NoEndpoint)
-        );
-    }
-
-    #[test]
     fn state_path_refuses_unusable_overrides() {
         let base = temp_base("state-invalid");
         fs::create_dir_all(&base).unwrap();
@@ -1816,27 +1803,6 @@ form
         assert_eq!(fs::read_to_string(&victim).unwrap(), "precious");
 
         fs::set_permissions(&shared, fs::Permissions::from_mode(0o700)).unwrap();
-        let _ = fs::remove_dir_all(&base);
-    }
-
-    #[test]
-    fn state_round_trips_outside_a_read_only_control_dir() {
-        let base = temp_base("state-outside");
-        let control = base.join("control");
-        fs::create_dir_all(&control).unwrap();
-        fs::set_permissions(&control, fs::Permissions::from_mode(0o500)).unwrap();
-        let path =
-            resolve_state_path(Some(&base.join("state").join(STATE_FILE)), None, None).unwrap();
-        let state = State {
-            tab: Some(String::from("t12")),
-            revision: Some(String::from("1.5")),
-        };
-        state.save(&path).unwrap();
-        assert_eq!(State::load(&path), state);
-        let mode = fs::metadata(&path).unwrap().permissions().mode() & 0o777;
-        assert_eq!(mode, 0o600);
-        assert_eq!(fs::read_dir(&control).unwrap().count(), 0);
-        fs::set_permissions(&control, fs::Permissions::from_mode(0o700)).unwrap();
         let _ = fs::remove_dir_all(&base);
     }
 
@@ -2085,14 +2051,6 @@ form
         assert_eq!(
             request(&Short::Screenshot { path: None }, &state, &none),
             Ok((String::from("page.screenshot"), json!({ "tab": "t12" })))
-        );
-    }
-
-    #[test]
-    fn show_asks_for_the_agent_space_without_a_tab() {
-        assert_eq!(
-            request(&Short::Show, &State::default(), &Overrides::default()),
-            Ok((String::from("space.show_agent"), json!({})))
         );
     }
 

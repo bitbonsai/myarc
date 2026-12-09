@@ -305,6 +305,68 @@ fn text_responses_bound_what_they_return() {
     );
 }
 
+#[test]
+fn malformed_and_cyclic_trees_are_read_without_panicking() {
+    let mut root = node(1, "rootWebArea", "Page");
+    root.children = vec![2, 4, 5];
+    let mut container = node(2, "genericContainer", "");
+    // A self cycle, a duplicate id and an unknown child, all at once.
+    container.children = vec![2, 3, 99];
+    let page = page_with(vec![
+        root,
+        container,
+        node(3, "staticText", "alpha"),
+        node(3, "staticText", "duplicate"),
+        node(4, "staticText", "beta"),
+        node(5, "staticText", "gamma"),
+    ]);
+    let (store, _, _) = recorded(&page);
+    let data = read(&query(None, 0, MAX_TEXT_BYTES), page, &store);
+    assert_eq!(
+        data["text"].as_str().unwrap_or_default(),
+        "alpha\nbeta\ngamma"
+    );
+    assert_eq!(data["total_bytes"], "alpha\nbeta\ngamma".len());
+    assert_eq!(data["truncated"], false);
+}
+
+#[test]
+fn collection_stops_at_the_collection_limit() {
+    let line = "a".repeat(1024 * 1024);
+    let mut root = node(1, "rootWebArea", "Page");
+    root.children = (0..5).map(|index| 10 + index).collect();
+    let mut nodes = vec![root];
+    for index in 0..5 {
+        nodes.push(node(10 + index, "staticText", &line));
+    }
+    let page = page_with(nodes);
+    let (store, _, _) = recorded(&page);
+    let data = read(&query(None, 0, MAX_TEXT_BYTES), page, &store);
+    let cut = data["cut"].as_str().unwrap_or_default();
+    assert!(cut.contains("4096 KiB"), "{cut}");
+    assert!(cut.contains("collection limit"), "{cut}");
+    assert_eq!(data["truncated"], true);
+    assert!(
+        data["total_bytes"].as_u64().unwrap_or(0) as usize <= 4 * 1024 * 1024,
+        "{data}"
+    );
+}
+
+#[test]
+fn an_offset_at_the_end_returns_no_text() {
+    let page = page_with(json_page("hello"));
+    let (store, _, _) = recorded(&page);
+    let total = "hello".len();
+    let data = read(&query(None, total, MAX_TEXT_BYTES), page, &store);
+    assert_eq!(data["text"].as_str().unwrap_or_default(), "");
+    assert_eq!(data["total_bytes"], total);
+    assert_eq!(data["offset"], total);
+    assert_eq!(data["returned_bytes"], 0);
+    assert_eq!(data["truncated"], false);
+    assert!(data.get("next_offset").is_none());
+    assert!(data.get("cut").is_none());
+}
+
 fn seeded() -> (Workspace, u64) {
     let mut workspace = Workspace::default();
     let agent = workspace.ensure_agent_space(DEFAULT_PROFILE_ID).unwrap();
