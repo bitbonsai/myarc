@@ -22,6 +22,21 @@ fn normalize_feed_url(raw: &str) -> Option<String> {
     Some(without_ref.to_string())
 }
 
+/// The key subscriptions are matched by: scheme and host lowercased, path and
+/// query kept as written, fragment dropped. HTTP paths and queries can be
+/// case-sensitive, so `/News` and `/news` stay distinct feeds.
+fn url_key(raw: &str) -> Option<String> {
+    let normalized = normalize_feed_url(raw)?;
+    let (scheme, rest) = normalized.split_once("://")?;
+    let authority_end = rest.find(['/', '?']).unwrap_or(rest.len());
+    let mut key = String::with_capacity(normalized.len());
+    key.push_str(&scheme.to_ascii_lowercase());
+    key.push_str("://");
+    key.push_str(&rest[..authority_end].to_ascii_lowercase());
+    key.push_str(&rest[authority_end..]);
+    Some(key)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Subscription {
     pub id: SubscriptionId,
@@ -97,12 +112,10 @@ impl FeedStore {
     }
 
     fn position_by_url(&self, feed_url: &str) -> Option<usize> {
-        let normalized = normalize_feed_url(feed_url)?;
-        self.subscriptions.iter().position(|s| {
-            normalize_feed_url(&s.feed_url)
-                .map(|u| u.eq_ignore_ascii_case(&normalized))
-                .unwrap_or_else(|| s.feed_url.eq_ignore_ascii_case(&normalized))
-        })
+        let key = url_key(feed_url)?;
+        self.subscriptions
+            .iter()
+            .position(|s| url_key(&s.feed_url).as_deref() == Some(key.as_str()))
     }
 
     /// Unread items of the subscription at `feed_url`, or 0 when there is none.
@@ -168,12 +181,8 @@ impl FeedStore {
         now_secs: u64,
     ) -> Result<SubscriptionId, StoreError> {
         let canonical = normalize_feed_url(feed_url).ok_or(StoreError::InvalidFeedUrl)?;
-        if let Some(existing) = self.subscriptions.iter().find(|s| {
-            normalize_feed_url(&s.feed_url)
-                .map(|u| u.eq_ignore_ascii_case(&canonical))
-                .unwrap_or_else(|| s.feed_url.eq_ignore_ascii_case(&canonical))
-        }) {
-            return Ok(existing.id);
+        if let Some(index) = self.position_by_url(&canonical) {
+            return Ok(self.subscriptions[index].id);
         }
         if self.subscriptions.len() >= MAX_SUBSCRIPTIONS {
             return Err(StoreError::LimitExceeded("subscriptions"));
@@ -200,6 +209,12 @@ impl FeedStore {
             read_ids: Vec::new(),
             unread_only: false,
         });
+        self.enforce_byte_budget();
+        if self.encode_snapshot().len() > MAX_STORE_BYTES {
+            self.subscriptions.pop();
+            self.next_id = id;
+            return Err(StoreError::LimitExceeded("snapshot bytes"));
+        }
         Ok(id)
     }
 
@@ -212,17 +227,12 @@ impl FeedStore {
     }
 
     pub fn unsubscribe_by_url(&mut self, feed_url: &str) -> bool {
-        let Some(canonical) = normalize_feed_url(feed_url) else {
+        let Some(key) = url_key(feed_url) else {
             return false;
         };
         let before = self.subscriptions.len();
-        self.subscriptions.retain(|s| {
-            let sub_url = normalize_feed_url(&s.feed_url);
-            !sub_url
-                .as_deref()
-                .unwrap_or(&s.feed_url)
-                .eq_ignore_ascii_case(&canonical)
-        });
+        self.subscriptions
+            .retain(|s| url_key(&s.feed_url).as_deref() != Some(key.as_str()));
         self.subscriptions.len() != before
     }
 
@@ -264,6 +274,7 @@ impl FeedStore {
         }
         sub.seen_ids = new_seen;
         sub.unread_count = unread;
+        self.enforce_byte_budget();
         Ok(unread)
     }
 
@@ -282,6 +293,7 @@ impl FeedStore {
         }
         sub.read_ids.push(id.to_string());
         recount_unread(sub);
+        self.enforce_byte_budget();
         true
     }
 
@@ -315,7 +327,43 @@ impl FeedStore {
             }
         }
         sub.unread_count = 0;
+        self.enforce_byte_budget();
         Ok(())
+    }
+
+    /// Trims the oldest seen and read IDs until the encoded snapshot fits
+    /// [`MAX_STORE_BYTES`], so a valid store can never write a file its own
+    /// decoder rejects. The newest IDs are the ones a fetch just saw, so they
+    /// survive. Stored `unread_count` values stay as counted before the trim.
+    fn enforce_byte_budget(&mut self) {
+        let mut len = self.encode_snapshot().len();
+        while len > MAX_STORE_BYTES {
+            let over = len - MAX_STORE_BYTES;
+            let mut freed = 0usize;
+            for seen in [true, false] {
+                for sub in self.subscriptions.iter_mut() {
+                    if freed >= over {
+                        break;
+                    }
+                    let ids = if seen {
+                        &mut sub.seen_ids
+                    } else {
+                        &mut sub.read_ids
+                    };
+                    while freed < over && !ids.is_empty() {
+                        freed += ids.remove(0).len() + 3;
+                    }
+                }
+                if freed >= over {
+                    break;
+                }
+            }
+            let next = self.encode_snapshot().len();
+            if freed == 0 || next >= len {
+                break;
+            }
+            len = next;
+        }
     }
 
     pub fn encode_snapshot(&self) -> String {
@@ -431,10 +479,10 @@ impl FeedStore {
                 let read_ids = obj.get_string_list("read_ids", MAX_READ_IDS_PER_FEED);
                 let unread_only = obj.get_bool("unread_only");
 
-                if subscriptions
-                    .iter()
-                    .any(|s: &Subscription| s.feed_url.eq_ignore_ascii_case(&feed_url))
-                {
+                let key = url_key(&feed_url);
+                if subscriptions.iter().any(|s: &Subscription| {
+                    key.is_some() && url_key(&s.feed_url).as_deref() == key.as_deref()
+                }) {
                     continue;
                 }
                 subscriptions.push(Subscription {
@@ -878,5 +926,105 @@ mod tests {
         assert!(!FeedStore::decode_snapshot(old).unwrap().subscriptions()[0].unread_only);
         let bad = br#"{"version":1,"next_id":2,"subscriptions":[{"id":1,"feed_url":"https://a.test/f","title":"A","space_id":1,"unread_only":"yes"}]}"#;
         assert!(!FeedStore::decode_snapshot(bad).unwrap().subscriptions()[0].unread_only);
+    }
+
+    #[test]
+    fn feed_path_and_query_case_stay_distinct() {
+        let mut store = FeedStore::new();
+        let news = store
+            .subscribe("https://example.test/News", "News", None, 1, 1000)
+            .unwrap();
+        let lower = store
+            .subscribe("https://example.test/news", "news", None, 1, 1000)
+            .unwrap();
+        assert_ne!(news, lower);
+        assert_eq!(store.subscriptions().len(), 2);
+        assert_eq!(
+            store
+                .find_by_url("https://example.test/News#top")
+                .unwrap()
+                .id,
+            news
+        );
+        assert_eq!(
+            store.find_by_url("https://example.test/news").unwrap().id,
+            lower
+        );
+        // Scheme and host case is still ignored.
+        assert_eq!(
+            store.find_by_url("HTTPS://EXAMPLE.TEST/News").unwrap().id,
+            news
+        );
+        assert_eq!(
+            store
+                .subscribe("https://EXAMPLE.test/News", "News", None, 1, 1000)
+                .unwrap(),
+            news
+        );
+        let query = store
+            .subscribe("https://example.test/feed?tag=News", "Q", None, 1, 1000)
+            .unwrap();
+        assert_ne!(
+            query,
+            store
+                .subscribe("https://example.test/feed?tag=news", "q", None, 1, 1000)
+                .unwrap()
+        );
+
+        assert!(store.unsubscribe_by_url("https://example.test/news"));
+        assert_eq!(store.subscriptions().len(), 3);
+        assert_eq!(
+            store.find_by_url("https://example.test/News").unwrap().id,
+            news
+        );
+        assert!(store.find_by_url("https://example.test/news").is_none());
+    }
+
+    #[test]
+    fn oversized_seen_and_read_ids_still_roundtrip() {
+        let mut store = FeedStore::new();
+        let ids: Vec<String> = (0..MAX_SEEN_IDS_PER_FEED)
+            .map(|n| format!("{n:0>width$}", width = MAX_ID_BYTES))
+            .collect();
+        let feed = Feed {
+            kind: crate::FeedKind::Rss,
+            title: "Example".to_string(),
+            subtitle: None,
+            site_url: None,
+            feed_url: None,
+            icon_url: None,
+            updated: None,
+            items: ids
+                .iter()
+                .map(|id| crate::FeedItem {
+                    id: id.clone(),
+                    title: "Post".to_string(),
+                    link: None,
+                    published: None,
+                    published_display: None,
+                    author: None,
+                    categories: Vec::new(),
+                    summary_text: None,
+                    content_html: None,
+                })
+                .collect(),
+            truncated: false,
+        };
+        for feed_index in 0..9 {
+            let url = format!("https://example.test/{feed_index}/rss.xml");
+            let id = store.subscribe(&url, "Example", None, 1, 1000).unwrap();
+            store.record_fetch(id, &feed, None, None, 2000).unwrap();
+            store.mark_all_read(id).unwrap();
+        }
+
+        let encoded = store.encode_snapshot();
+        assert!(
+            encoded.len() <= MAX_STORE_BYTES,
+            "encoded {} bytes",
+            encoded.len()
+        );
+        let decoded = FeedStore::decode_snapshot(encoded.as_bytes()).unwrap();
+        assert_eq!(decoded, store);
+        assert_eq!(decoded.subscriptions().len(), 9);
     }
 }

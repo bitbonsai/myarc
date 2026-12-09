@@ -64,6 +64,11 @@ pub const MAX_LOCAL_STATE_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_WALKED_ENTRIES: usize = 50_000;
 /// Most roots walked from one sidebar file.
 pub const MAX_ROOT_REFERENCES: usize = 4_096;
+/// Longest tab name or page title kept, in bytes.
+pub const MAX_ENTRY_TEXT_BYTES: usize = 1024;
+/// Largest total name, title and excerpt text kept from one sidebar file, in
+/// bytes. Bounds the text cloned into the report.
+pub const MAX_PARSED_TEXT_BYTES: usize = 8 * 1024 * 1024;
 
 /// One Arc profile, from its marker.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -300,6 +305,8 @@ struct Reader<'a> {
 struct Budget {
     walked: Cell<usize>,
     roots: Cell<usize>,
+    /// Bytes of name, title and excerpt text kept so far.
+    text: Cell<usize>,
 }
 
 /// Where the tabs of a walk go.
@@ -393,8 +400,12 @@ impl<'a> Reader<'a> {
             match report_of(profiles, profile(marker)) {
                 Some(report) => {
                     let number = report.spaces.len() + 1;
-                    entry.label = clean(space.get("title").and_then(Value::as_str))
-                        .unwrap_or_else(|| format!("Space {number}"));
+                    let label = self.text(clean(space.get("title").and_then(Value::as_str)));
+                    entry.label = if label.is_empty() {
+                        format!("Space {number}")
+                    } else {
+                        label
+                    };
                     report.spaces.push(entry);
                 }
                 None => omit(&mut self.counts, Omission::UnknownContainer, 1),
@@ -423,7 +434,12 @@ impl<'a> Reader<'a> {
             return walk;
         }
         let mut visited = BTreeSet::from([root.to_owned()]);
-        for child in self.children(root) {
+        let children = self.children(root);
+        for child in children {
+            if !self.charge_walk() {
+                break;
+            }
+            let Some(child) = child else { continue };
             let id = child.get("id").and_then(Value::as_str).unwrap_or_default();
             if !visited.insert(id.to_owned()) {
                 continue;
@@ -439,9 +455,32 @@ impl<'a> Reader<'a> {
         walk
     }
 
+    /// Charges one examined child edge. Every edge counts, including duplicate
+    /// IDs and IDs the file doesn't define, so a root cannot point at a huge
+    /// list of references and skip the walk budget.
+    fn charge_walk(&mut self) -> bool {
+        if charge(&self.budget.walked, MAX_WALKED_ENTRIES) {
+            return true;
+        }
+        omit(&mut self.counts, Omission::UnknownContainer, 1);
+        false
+    }
+
+    /// Keeps `text` while the file's text budget lasts, cutting it at the
+    /// remaining bytes. Bounds the text cloned into the parsed report.
+    fn text(&mut self, text: Option<String>) -> String {
+        let Some(text) = text else {
+            return String::new();
+        };
+        let used = self.budget.text.get();
+        let remaining = MAX_PARSED_TEXT_BYTES.saturating_sub(used);
+        let kept = keep(&text, remaining);
+        self.budget.text.set(used + kept.len());
+        kept.to_owned()
+    }
+
     /// Builds a `Group` for folder `item` at nesting `depth` (0 = top-level),
     /// preserving nested folders up to `myarc_workspace::MAX_FOLDER_DEPTH`.
-    /// `None` once the file's work budget is spent.
     fn collect_folder(
         &mut self,
         item: &'a Value,
@@ -449,15 +488,20 @@ impl<'a> Reader<'a> {
         depth: usize,
         visited: &mut BTreeSet<String>,
     ) -> Option<Group> {
-        if !charge(&self.budget.walked, MAX_WALKED_ENTRIES) {
-            omit(&mut self.counts, Omission::UnknownContainer, 1);
-            return None;
-        }
-        let label = clean(item.get("title").and_then(Value::as_str))
-            .unwrap_or_else(|| "Untitled folder".to_owned());
+        let label = self.text(clean(item.get("title").and_then(Value::as_str)));
+        let label = if label.is_empty() {
+            "Untitled folder".to_owned()
+        } else {
+            label
+        };
         let mut entries = Vec::new();
         let mut children = Vec::new();
-        for child in self.children(id) {
+        let listed = self.children(id);
+        for child in listed {
+            if !self.charge_walk() {
+                break;
+            }
+            let Some(child) = child else { continue };
             let child_id = child.get("id").and_then(Value::as_str).unwrap_or_default();
             if !visited.insert(child_id.to_owned()) {
                 continue;
@@ -476,6 +520,7 @@ impl<'a> Reader<'a> {
         Some(Group {
             label,
             line: 0,
+            favorites: false,
             entries,
             children,
         })
@@ -489,7 +534,12 @@ impl<'a> Reader<'a> {
         visited: &mut BTreeSet<String>,
         out: &mut Vec<Entry>,
     ) {
-        for child in self.children(id) {
+        let listed = self.children(id);
+        for child in listed {
+            if !self.charge_walk() {
+                break;
+            }
+            let Some(child) = child else { continue };
             let child_id = child.get("id").and_then(Value::as_str).unwrap_or_default();
             if visited.insert(child_id.to_owned()) {
                 self.place(child, depth, visited, out);
@@ -506,10 +556,6 @@ impl<'a> Reader<'a> {
         visited: &mut BTreeSet<String>,
         out: &mut Vec<Entry>,
     ) {
-        if !charge(&self.budget.walked, MAX_WALKED_ENTRIES) {
-            omit(&mut self.counts, Omission::UnknownContainer, 1);
-            return;
-        }
         let id = item.get("id").and_then(Value::as_str).unwrap_or_default();
         match kind(item) {
             ItemKind::Tab(tab) => self.tab(item, tab, out),
@@ -533,21 +579,25 @@ impl<'a> Reader<'a> {
                 url: url.to_owned(),
                 scheme,
                 line: 0,
-                name: clean(item.get("title").and_then(Value::as_str)).unwrap_or_default(),
-                title: clean(tab.get("savedTitle").and_then(Value::as_str)).unwrap_or_default(),
+                name: self.text(clean(item.get("title").and_then(Value::as_str))),
+                title: self.text(clean(tab.get("savedTitle").and_then(Value::as_str))),
             }),
-            Err(reason) => self.counts.unrecognized.push(Unrecognized {
-                line: 0,
-                reason,
-                excerpt: excerpt(url),
-            }),
+            Err(reason) => {
+                let excerpt = self.text(Some(excerpt(url)));
+                self.counts.unrecognized.push(Unrecognized {
+                    line: 0,
+                    reason,
+                    excerpt,
+                });
+            }
         }
     }
 
     /// The children of item `id`: its `childrenIds` in order, or else the
-    /// items naming it as `parentID`, in file order.
-    fn children(&self, id: &str) -> Vec<&'a Value> {
-        let listed: Vec<&'a Value> = self
+    /// items naming it as `parentID`, in file order. Listed IDs the file
+    /// doesn't define come back as `None` so the caller still charges them.
+    fn children(&self, id: &str) -> Vec<Option<&'a Value>> {
+        let listed: Vec<Option<&'a Value>> = self
             .items
             .get(id)
             .and_then(|item| item.get("childrenIds"))
@@ -555,12 +605,15 @@ impl<'a> Reader<'a> {
             .into_iter()
             .flatten()
             .filter_map(Value::as_str)
-            .filter_map(|child| self.items.get(child).copied())
+            .map(|child| self.items.get(child).copied())
             .collect();
         if !listed.is_empty() {
             return listed;
         }
-        self.by_parent.get(id).cloned().unwrap_or_default()
+        self.by_parent
+            .get(id)
+            .map(|items| items.iter().copied().map(Some).collect())
+            .unwrap_or_default()
     }
 }
 
@@ -608,21 +661,32 @@ fn shorten(name: &str) -> String {
     name[..end].trim_end().to_owned()
 }
 
-/// A title with control characters turned into spaces and trimmed, or `None`
-/// when nothing is left.
+/// A title with control characters turned into spaces and trimmed to
+/// [`MAX_ENTRY_TEXT_BYTES`], or `None` when nothing is left. Text is bounded
+/// before it is cloned.
 fn clean(title: Option<&str>) -> Option<String> {
-    let title: String = title?
-        .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect();
-    let title = title.trim();
-    (!title.is_empty()).then(|| title.to_owned())
+    let title = title?.trim();
+    let mut cleaned = String::new();
+    for c in title.chars() {
+        let c = if c.is_control() { ' ' } else { c };
+        if cleaned.len() + c.len_utf8() > MAX_ENTRY_TEXT_BYTES {
+            break;
+        }
+        cleaned.push(c);
+    }
+    let cleaned = cleaned.trim();
+    (!cleaned.is_empty()).then(|| cleaned.to_owned())
 }
 
-fn excerpt(text: &str) -> String {
-    let mut end = text.len().min(MAX_EXCERPT_BYTES);
+/// `text` cut to `max` bytes on a character boundary.
+fn keep(text: &str, max: usize) -> &str {
+    let mut end = text.len().min(max);
     while !text.is_char_boundary(end) {
         end -= 1;
     }
-    text[..end].to_owned()
+    &text[..end]
+}
+
+fn excerpt(text: &str) -> String {
+    keep(text, MAX_EXCERPT_BYTES).to_owned()
 }
