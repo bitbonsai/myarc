@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-09: Release macOS Secure Event Input when window resigns key or hides
+
+- Change: patched upstream Chromium regression `crbug.com/577708579` in `content/browser/renderer_host/render_widget_host_view_mac.mm` (`3b43face55`, exported as patch #198): `SetActive(false)` now calls `SetTextInputActive(false)` unconditionally instead of gating on `HasFocus()` (which already returns `false` once `is_window_key_` flips), and both `OnFirstResponderChanged(false)` and `Hide()` always call `SetTextInputActive(false)` so `ScopedPasswordInputEnabler` / `DisableSecureEventInput()` cannot leak after switching apps or tabs.
+- Verified: locked `autoninja -C out/MyarcRelease chrome myarc:bridge_check`, `out/MyarcRelease/bridge_check` PASS, `python3 tools/export_patches.py --check` (198 patches match `myarc` and apply to `8d208f2074`).
+- Limit: live `ioreg` Secure Input verification against a focused password field + app switch was not run in a foreground window during this turn; verified by code-path trace matching upstream bug 577708579.
+
 ## 2026-12-09: Screenshot gallery shows the approval card and the Stop button
 
 - Added `/screenshots/` macOS captures of the browser-control approval card and an Agent Space with the crimson Stop beside its title, both at 2880x1800 over myarc.dev, and a Contents list of categories and features at the top of the page.

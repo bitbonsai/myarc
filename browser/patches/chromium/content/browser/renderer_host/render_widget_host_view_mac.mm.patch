@@ -1,0 +1,31 @@
+diff --git a/content/browser/renderer_host/render_widget_host_view_mac.mm b/content/browser/renderer_host/render_widget_host_view_mac.mm
+index d96670e866be63705f0cdee8c7d9291a3627f340..8943e676250f0355096175e5f13d9da3e8b8ba29 100644
+--- a/content/browser/renderer_host/render_widget_host_view_mac.mm
++++ b/content/browser/renderer_host/render_widget_host_view_mac.mm
+@@ -556,6 +556,7 @@ void RenderWidgetHostViewMac::ShowWithVisibility(
+ 
+ void RenderWidgetHostViewMac::Hide() {
+   is_visible_ = false;
++  SetTextInputActive(false);
+   ns_view_->SetVisible(is_visible_);
+   browser_compositor_->SetViewVisible(is_visible_);
+   WasOccluded();
+@@ -1828,7 +1829,7 @@ void RenderWidgetHostViewMac::SetActive(bool active) {
+       host()->LostFocus();
+     }
+   }
+-  if (HasFocus())
++  if (!active || HasFocus())
+     SetTextInputActive(active);
+   if (!active)
+     UnlockPointer();
+@@ -2039,8 +2040,8 @@ void RenderWidgetHostViewMac::OnFirstResponderChanged(bool is_first_responder) {
+         host()->delegate() &&
+         host()->delegate()->GetRenderWidgetHostWithPageFocus() &&
+         host()->delegate()->GetRenderWidgetHostWithPageFocus()->is_focused();
++    SetTextInputActive(false);
+     if (IsHeadless() || has_focused_widget) {
+-      SetTextInputActive(false);
+       host()->LostFocus();
+     }
+   }
