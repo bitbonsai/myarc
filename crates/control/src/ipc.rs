@@ -1271,8 +1271,8 @@ fn too_large(len: usize) -> String {
 }
 
 /// The effective uid of this process, read from a fresh socket's owner so no
-/// libc call is needed.
-fn current_uid() -> io::Result<u32> {
+/// libc call is needed. Clients name their own scratchpad with it.
+pub fn current_uid() -> io::Result<u32> {
     static UID: OnceLock<u32> = OnceLock::new();
     if let Some(&uid) = UID.get() {
         return Ok(uid);

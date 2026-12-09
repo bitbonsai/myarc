@@ -521,13 +521,22 @@ impl Browser {
     }
 
     fn myarc(&self, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_myarc"))
+        self.myarc_env(args, &[])
+    }
+
+    fn myarc_env(&self, args: &[&str], envs: &[(&str, &str)]) -> Output {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_myarc"));
+        command
             .args(args)
             .env("MYARC_CONTROL_DIR", &self.control)
             .env("MYARC_ECHO_REQUESTS", "1")
             .env_remove("MYARC_CLI_STATE_PATH")
-            .output()
-            .expect("myarc should start")
+            .env_remove("MYARC_SCRATCH_DIR")
+            .env_remove("MYARC_MAX_INLINE_BYTES");
+        for (key, value) in envs {
+            command.env(key, value);
+        }
+        command.output().expect("myarc should start")
     }
 }
 
@@ -565,14 +574,16 @@ fn output_files_hold_the_exact_stdout_bytes() {
         direct.stdout,
         "byte for byte"
     );
-    assert_eq!(
-        String::from_utf8_lossy(&saved.stdout),
-        format!(
-            "ok page.text {} ({} bytes)\n",
+    let confirmation = String::from_utf8_lossy(&saved.stdout);
+    assert!(
+        confirmation.starts_with(&format!(
+            "ok page.text {} ({} bytes, ",
             path.display(),
             direct.stdout.len()
-        )
+        )),
+        "{confirmation}"
     );
+    assert!(confirmation.ends_with(" lines)\n"), "{confirmation}");
     let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode, 0o600);
 
@@ -664,4 +675,157 @@ fn output_files_replace_a_symlink_without_following_it() {
             .is_symlink()
     );
     assert_eq!(std::fs::read(&path).unwrap(), direct.stdout);
+}
+
+/// The scratchpad a `MYARC_MAX_INLINE_BYTES` test spools into.
+fn scratch(base: &Path) -> PathBuf {
+    base.join("scratch")
+}
+
+#[test]
+fn text_over_the_inline_limit_goes_to_the_scratchpad() {
+    let text = long_text();
+    let browser = Browser::start(text.clone());
+    let direct = browser.myarc(&["text"]);
+    assert_eq!(direct.status.code(), Some(0), "{}", stderr(&direct));
+
+    let dir = scratch(&browser.base);
+    let dir_arg = dir.to_str().unwrap().to_owned();
+    let spooled = browser.myarc_env(
+        &["text"],
+        &[
+            ("MYARC_MAX_INLINE_BYTES", "100"),
+            ("MYARC_SCRATCH_DIR", &dir_arg),
+        ],
+    );
+    assert_eq!(spooled.status.code(), Some(0), "{}", stderr(&spooled));
+    let line = String::from_utf8_lossy(&spooled.stdout);
+    let path = line
+        .split(" (")
+        .next()
+        .and_then(|head| head.strip_prefix("ok page.text "))
+        .unwrap_or_else(|| panic!("{line}"));
+    assert!(path.contains("page-text-"), "{line}");
+    assert!(path.ends_with(".txt"), "{line}");
+    // The spooled file holds what stdout would have held, without the newline
+    // `write_line` adds after it.
+    let spooled_bytes = &direct.stdout[..direct.stdout.len() - 1];
+    assert!(
+        line.contains(&format!("({} bytes, ", spooled_bytes.len())),
+        "{line}"
+    );
+    assert!(line.ends_with(" lines)\n"), "{line}");
+    assert_eq!(std::fs::read(path).unwrap(), spooled_bytes, "byte for byte");
+
+    let mode = std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o700, "the scratchpad is private");
+    let mode = std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode, 0o600, "the spooled file is private");
+
+    // A snapshot spools under its own prefix.
+    let snapshot = browser.myarc_env(
+        &["snapshot"],
+        &[
+            ("MYARC_MAX_INLINE_BYTES", "100"),
+            ("MYARC_SCRATCH_DIR", &dir_arg),
+        ],
+    );
+    assert_eq!(snapshot.status.code(), Some(0), "{}", stderr(&snapshot));
+    assert!(
+        String::from_utf8_lossy(&snapshot.stdout).contains("page-snapshot-"),
+        "{}",
+        String::from_utf8_lossy(&snapshot.stdout)
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn text_under_the_inline_limit_stays_inline() {
+    let browser = Browser::start(String::from("short page text"));
+    let direct = browser.myarc(&["text"]);
+    assert_eq!(direct.status.code(), Some(0), "{}", stderr(&direct));
+    let dir = scratch(&browser.base);
+    let dir_arg = dir.to_str().unwrap().to_owned();
+    let inline = browser.myarc_env(
+        &["text"],
+        &[
+            ("MYARC_MAX_INLINE_BYTES", "1000000"),
+            ("MYARC_SCRATCH_DIR", &dir_arg),
+        ],
+    );
+    assert_eq!(inline.status.code(), Some(0), "{}", stderr(&inline));
+    assert_eq!(inline.stdout, direct.stdout);
+    assert!(!dir.exists(), "nothing is spooled below the limit");
+}
+
+#[test]
+fn an_invalid_inline_limit_is_an_error() {
+    let browser = Browser::start(String::from("short page text"));
+    for value in ["big", "0", "-1"] {
+        let failed = browser.myarc_env(&["text"], &[("MYARC_MAX_INLINE_BYTES", value)]);
+        assert_eq!(failed.status.code(), Some(1), "{value}");
+        assert!(failed.stdout.is_empty(), "{value}");
+        let text = stderr(&failed);
+        assert!(text.contains("MYARC_MAX_INLINE_BYTES"), "{text}");
+        assert!(text.contains("positive number"), "{text}");
+    }
+}
+
+#[test]
+fn an_unusable_scratchpad_is_an_error() {
+    let browser = Browser::start(long_text());
+    let shared = scratch(&browser.base);
+    std::fs::create_dir_all(&shared).unwrap();
+    std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let failed = browser.myarc_env(
+        &["text"],
+        &[
+            ("MYARC_MAX_INLINE_BYTES", "10"),
+            ("MYARC_SCRATCH_DIR", shared.to_str().unwrap()),
+        ],
+    );
+    assert_eq!(failed.status.code(), Some(1));
+    let text = stderr(&failed);
+    assert!(text.contains("MYARC_SCRATCH_DIR"), "{text}");
+    assert!(failed.stdout.is_empty());
+
+    // A symlink at the scratchpad path is refused too, never followed.
+    let linked = browser.base.join("linked");
+    std::os::unix::fs::symlink(&shared, &linked).unwrap();
+    let failed = browser.myarc_env(
+        &["text"],
+        &[
+            ("MYARC_MAX_INLINE_BYTES", "10"),
+            ("MYARC_SCRATCH_DIR", linked.to_str().unwrap()),
+        ],
+    );
+    assert_eq!(failed.status.code(), Some(1));
+    assert!(stderr(&failed).contains("MYARC_SCRATCH_DIR"));
+    std::fs::set_permissions(&shared, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let _ = std::fs::remove_dir_all(&browser.base);
+}
+
+#[test]
+fn output_files_ignore_the_inline_limit() {
+    let text = long_text();
+    let browser = Browser::start(text.clone());
+    let dir = scratch(&browser.base);
+    let path = browser.base.join("page.txt");
+    let saved = browser.myarc_env(
+        &["text", "-o", path.to_str().unwrap()],
+        &[
+            ("MYARC_MAX_INLINE_BYTES", "10"),
+            ("MYARC_SCRATCH_DIR", dir.to_str().unwrap()),
+        ],
+    );
+    assert_eq!(saved.status.code(), Some(0), "{}", stderr(&saved));
+    let direct = browser.myarc(&["text"]);
+    assert_eq!(direct.status.code(), Some(0), "{}", stderr(&direct));
+    assert_eq!(
+        std::fs::read(&path).unwrap(),
+        direct.stdout,
+        "byte for byte"
+    );
+    assert!(!dir.exists(), "-o already names the file");
 }

@@ -355,13 +355,14 @@ fn run_saves_the_full_payload_to_an_output_file() {
         direct.stdout,
         "byte for byte"
     );
-    assert_eq!(
-        stdout(&saved),
-        format!(
-            "ok space.list {} ({} bytes)\n",
+    let confirmation = stdout(&saved);
+    assert!(
+        confirmation.starts_with(&format!(
+            "ok space.list {} ({} bytes, 1 line)",
             path.display(),
             direct.stdout.len()
-        )
+        )),
+        "{confirmation}"
     );
 
     // --json saves the raw response, still one complete payload.

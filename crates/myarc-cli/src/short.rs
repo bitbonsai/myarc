@@ -17,7 +17,7 @@ use myarc_control::ipc::{self, Client};
 use myarc_control::{Outcome, Request, Response, actions, parse_tab_handle};
 use serde_json::{Value, json};
 
-use crate::output::{Sink, Target, random_suffix};
+use crate::output::{self, Sink, Target, random_suffix};
 use crate::{EXIT_NOT_CONNECTED, call, connect, request_id, write_line};
 
 const ECHO_ENV: &str = "MYARC_ECHO_REQUESTS";
@@ -1036,14 +1036,12 @@ pub fn run(short: Short, overrides: Overrides, json_output: bool) -> ExitCode {
                 true
             }
             Short::Snapshot { interactive } => {
-                out.text(&render_snapshot(
-                    data,
-                    *interactive || overrides.interactive,
-                ));
+                let text = render_snapshot(data, *interactive || overrides.interactive);
+                out.page("page-snapshot", "page.snapshot", &text);
                 true
             }
             Short::Text { .. } => {
-                out.text(&render_text(data));
+                out.page("page-text", "page.text", &render_text(data));
                 true
             }
             Short::Tabs => {
@@ -1147,6 +1145,26 @@ impl Output {
     fn text(&mut self, text: &str) {
         if !self.json {
             self.printed &= self.sink.line(text);
+        }
+    }
+
+    /// Prints page text, or spools it to the scratchpad and prints the safe
+    /// summary line when `MYARC_MAX_INLINE_BYTES` says it is too long.
+    fn page(&mut self, prefix: &str, name: &str, text: &str) {
+        if self.json || self.sink.to_file() {
+            self.text(text);
+            return;
+        }
+        match output::spool_if_large(prefix, text.as_bytes()) {
+            Ok(None) => self.text(text),
+            Ok(Some(path)) => {
+                let line = output::saved_line(name, &path, text.as_bytes());
+                self.printed &= self.sink.line(&line);
+            }
+            Err(message) => {
+                self.printed = false;
+                self.sink.error(&format!("myarc: {message}"));
+            }
         }
     }
 
