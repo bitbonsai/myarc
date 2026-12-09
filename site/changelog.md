@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.09 (2026-12-09)
+
+The sidebar's Move to menu now lists Spaces from other Profiles, opening the URL in the target Profile before removing the source tab. Browser control adds read-only `myarc text` for full pages without outline truncation, `-o` and MCP `output_path` with safe JSON key summaries, `MYARC_MAX_INLINE_BYTES` scratchpad auto-spooling, `myarc show` to bring the Agent Space forward, and `--state-file` / `MYARC_CLI_STATE_PATH` for read-only sandboxes.
+
 ## v2026.12.08 (2026-12-08)
 
 Switching Profiles is instant and the outgoing Space's colour fades into the new one, with no grey blink, and the switch follows your swipe and your natural scrolling setting. Quitting asks in a myArc dialog with Don't ask again, and hidden windows close quietly instead of flashing over your work. Errors show as a toast in plainer words, the sidebar draws loading rows and a card with Retry when a Space won't load, and hovering a closed folder lists its links. A Profile's window group survives a relaunch, and closing a tab whose page sits in another window closes it there.
