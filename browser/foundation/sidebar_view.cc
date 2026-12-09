@@ -4427,12 +4427,15 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
           label->SetFontList(
               label->font_list().DeriveWithSizeDelta(-2).DeriveWithWeight(
                   gfx::Font::Weight::SEMIBOLD));
+          label->SetAutoColorReadabilityEnabled(false);
         }
       }
+      stop->SetStyle(ui::ButtonStyle::kProminent);
       stop->SetMinSize(gfx::Size());
       stop->SetCustomPadding(gfx::Insets::VH(4, 8));
       stop->SetEnabledTextColors(SK_ColorWHITE);
-      stop->SetBgColorOverrideDeprecated(SkColorSetRGB(0xE0, 0x44, 0x3E));
+      stop->SetTextColor(views::Button::STATE_DISABLED, SK_ColorWHITE);
+      stop->SetBgColorOverrideDeprecated(SkColorSetRGB(0xD9, 0x38, 0x31));
       stop->SetCornerRadius(6);
       stop->SetTooltipText(u"Stop " + control_client_);
       stop->GetViewAccessibility().SetName(u"Stop " + control_client_);
