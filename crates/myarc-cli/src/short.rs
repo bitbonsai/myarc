@@ -340,7 +340,6 @@ impl State {
                 .open(&temp)?;
             file.set_permissions(fs::Permissions::from_mode(0o600))?;
             file.write_all(value.to_string().as_bytes())?;
-            file.sync_all()?;
             fs::rename(&temp, path)
         })();
         if written.is_err() {
@@ -994,7 +993,8 @@ pub fn run(short: Short, overrides: Overrides, json_output: bool) -> ExitCode {
         },
         None => None,
     };
-    let mut state = State::load(&path);
+    let initial_state = State::load(&path);
+    let mut state = initial_state.clone();
     let (command, params) = match request(&short, &state, &overrides) {
         Ok(request) => request,
         Err(message) => return crate::usage_error(&message),
@@ -1140,7 +1140,13 @@ pub fn run(short: Short, overrides: Overrides, json_output: bool) -> ExitCode {
             false
         }
     };
-    finish(&state, &path, ok && out.printed && out.finish(&name))
+    if state != initial_state {
+        finish(&state, &path, ok && out.printed && out.finish(&name))
+    } else if ok && out.printed && out.finish(&name) {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
 }
 
 fn finish(state: &State, path: &Path, ok: bool) -> ExitCode {
