@@ -126,9 +126,9 @@ namespace {
 SkBitmap MakeGrainTile(bool dark) {
   SkBitmap tile;
   tile.allocN32Pixels(128, 128);
-  const SkColor speck =
-      dark ? SkColorSetARGB(48, 0xFF, 0xFF, 0xFF)
-           : SkColorSetARGB(36, 0x00, 0x00, 0x00);
+  const SkPMColor speck = SkPreMultiplyColor(
+      dark ? SkColorSetARGB(40, 0xFF, 0xFF, 0xFF)
+           : SkColorSetARGB(30, 0x00, 0x00, 0x00));
   uint32_t state = 0x9E3779B9u ^ (dark ? 0x51ED270Bu : 0x2545F491u);
   for (int y = 0; y < tile.height(); ++y) {
     for (int x = 0; x < tile.width(); ++x) {
