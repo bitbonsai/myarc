@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-09: Compact Space theme picker
+
+- Change: rebuilt `space_theme_picker.{h,cc}` as a 264-DIP popover with a 240x190 dotted colour pad, one or two draggable stops, nine presets for the active stop, a labelled opacity pill slider and a labelled grain dial with drag, keyboard and click-cycle controls. Existing theme values and public entry points are preserved; the existing host supplies the frosted material.
+- Verified: incremental locked `autoninja -C out/MyarcRelease chrome myarc:bridge_check`, `bridge_check`, docs links and all 198 exported patches passed; compile-time assertions cover grain click-cycle boundaries. No Rust, bridge or upstream Chromium edits.
+- Limit: app and GUI tests were not launched, as requested. Visual balance, pointer interaction, VoiceOver and macOS/Linux gallery captures remain unverified; the user will capture the native picker next.
+
 ## 2026-12-09: Release macOS Secure Event Input when window resigns key or hides
 
 - Change: patched upstream Chromium regression `crbug.com/577708579` in `content/browser/renderer_host/render_widget_host_view_mac.mm` (`3b43face55`, exported as patch #198): `SetActive(false)` now calls `SetTextInputActive(false)` unconditionally instead of gating on `HasFocus()` (which already returns `false` once `is_window_key_` flips), and both `OnFirstResponderChanged(false)` and `Hide()` always call `SetTextInputActive(false)` so `ScopedPasswordInputEnabler` / `DisableSecureEventInput()` cannot leak after switching apps or tabs.
