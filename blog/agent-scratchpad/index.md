@@ -28,7 +28,7 @@ That unnecessary read is what **[myArc](https://myarc.dev)**'s goggles are for. 
 
 myArc writes untrusted page responses to a private scratchpad file and hands the agent a safe summary instead.
 
-It started with [a real Jira problem](https://github.com/bitbonsai/myarc/issues/3): a user needed the full response from an authenticated Jira REST URL, but the page outline cuts text at 200 characters, fine for finding a button and useless for reading JSON.
+It started with [a real Jira problem](https://github.com/bitbonsai/myarc/issues/3): a user needed the full response from an authenticated Jira REST URL, but the page outline cuts text at 200 characters, fine for finding a button and useless for reading JSON. Adding `myarc text` to return the whole page solves that, right up until an untrusted ticket or webpage hides a prompt injection inside those extra kilobytes.
 
 ## Why file output replaces inline reads
 
