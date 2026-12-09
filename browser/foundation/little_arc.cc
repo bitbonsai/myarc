@@ -851,6 +851,8 @@ class LittleArcRegistry final {
     Entry entry{.id = next_id_++};
     entry.watcher = std::make_unique<LittleArcWatcher>(browser, *page);
     const uint64_t id = entry.id;
+    entry.closed = browser.RegisterBrowserDidClose(base::BindRepeating(
+        &LittleArcRegistry::Forget, base::Unretained(this)));
     windows_.insert_or_assign(&browser, std::move(entry));
     Notify();
     return id;
@@ -889,6 +891,7 @@ class LittleArcRegistry final {
   struct Entry {
     uint64_t id = 0;
     std::unique_ptr<LittleArcWatcher> watcher;
+    base::CallbackListSubscription closed;
   };
 
   LittleArcRegistry() = default;
@@ -925,11 +928,8 @@ void LittleArcWatcher::DidStopLoading() {
 }
 
 void LittleArcWatcher::WebContentsDestroyed() {
-  // Forgetting destroys this watcher, so let the notification unwind first.
-  base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
-      FROM_HERE, base::BindOnce(&LittleArcRegistry::Forget,
-                                base::Unretained(&LittleArcRegistry::Get()),
-                                base::Unretained(browser_.get())));
+  // Forget destroys this watcher. Do not access members afterwards.
+  LittleArcRegistry::Get().Forget(browser_.get());
 }
 
 void LittleArcWatcher::Notify() {
@@ -1381,6 +1381,8 @@ bool MoveLittleArcToSpace(BrowserWindowInterface& little_arc, uint64_t space) {
       !adapter->SelectSpace(space).ok) {
     return false;
   }
+  // Detaching the last tab can close the browser while its page survives.
+  LittleArcRegistry::Get().Forget(&little_arc);
   std::unique_ptr<content::WebContents> page =
       tabs->DetachWebContentsAtForInsertion(index);
   if (!page) {
@@ -1441,6 +1443,7 @@ void FinishOpenLittleArcInWindow(
       RaiseWhenAppActivates(target->GetWindow()->GetNativeWindow());
     }
     if (little_arc && IsLittleArc(*little_arc)) {
+      LittleArcRegistry::Get().Forget(little_arc.get());
       little_arc->GetWindow()->Close();
     }
     return;
@@ -1463,6 +1466,7 @@ void FinishOpenLittleArcInWindow(
     target->GetWindow()->Show();
   }
   if (little_arc && IsLittleArc(*little_arc)) {
+    LittleArcRegistry::Get().Forget(little_arc.get());
     little_arc->GetWindow()->Close();
   }
 }

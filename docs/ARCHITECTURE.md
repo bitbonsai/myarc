@@ -90,6 +90,12 @@ Reuse the upstream browser profile, tab, password, and security machinery. Do no
 
 Browser control is a first-class product surface. CLI and MCP adapters sit outside the pure Rust workspace core and call the same control service. Pure core/preservation work stays usable without a running browser; page actions require a live authorized browser adapter. Built-in/hosted AI does not own this boundary or receive extra privileges. Follow [CONTROL-PROTOCOL.md](CONTROL-PROTOCOL.md).
 
+## Native control and feed isolation
+
+A native page batch owns its active action and destroys it before releasing the shared Rust reply. Removing an approval prompt cancels its pending callbacks; completion and timeout also check a session-monotonic prompt ID. Little Arc registry entries subscribe to browser closure and unregister before promotion detaches the page. Footer Space menus retain the Profile directory and Space ID captured when they open.
+
+Feed Viewer responses carry an enforced CSP sandbox with scripts enabled and an opaque origin. The feed website cannot read the viewer's command token through same-origin DOM access. User-click commands still use tokenized fragments; copying the feed URL uses the native clipboard because an opaque document has no Clipboard API. A failed subscription-store read or decode blocks mutations and writes until the file is recovered and the browser restarts.
+
 ## Workspace schema proposal
 
 `Workspace { schemaVersion, profiles[], spaces[], nodes[], favorites[], archives[], windows[], preferences, importReceipts[] }`
@@ -100,7 +106,9 @@ Keep private browsing data out of persistent workspace/archive storage. Account 
 
 ## Durability and performance
 
-Select a persistence mechanism after testing crash boundaries (transactional database or atomic snapshot + journal). Persist successful commands before acknowledging completion; maintain a last-known-good generation; version migrations; provide backup/restore. Reject unsupported newer formats instead of partially overwriting them.
+`WorkspaceService::Changed()` and `SetTemporaryPage()` propagate snapshot write errors outside a native `ScopedBatch`. Page-title updates remain dirty until the next write or shutdown. A batch defers its write; destructive follow-up checks `Save()` after the batch ends. Cross-Profile moves preserve custom Pin names and keep source rows until the target snapshot is written. Control replies replace prepared success with a refusal on write failure. Failed changes remain in memory for recovery. Background disk flush still leaves the documented power-loss window.
+
+Broader durability acceptance still needs crash-boundary tests. Maintain a last-known-good generation, version migrations and provide backup/restore. Reject unsupported newer formats instead of partially overwriting them.
 
 Keep dormant tabs lazy; virtualize long sidebars; build command-bar indexes per Profile; cap parser allocations; avoid a new renderer for every hidden pin. Benchmark relative to the same upstream revision and workload, not unrelated machines or Chrome marketing numbers.
 

@@ -79,6 +79,8 @@ class WorkspaceService final : public base::SupportsUserData::Data {
   void WhenLoaded(base::OnceClosure done);
   void RetryLoad();
   void RetrySave();
+  // Writes pending changes now; false means they remain only in memory.
+  bool Save();
   // Saves a change not saved yet, such as one a write error held back.
   void FlushForShutdown();
 
@@ -98,8 +100,8 @@ class WorkspaceService final : public base::SupportsUserData::Data {
   };
 
   // A successful mutation is saved to the file before it returns, or at the
-  // end of the ScopedBatch around it, unless saving failed; observe
-  // storage_state for that. All IDs
+  // end of the ScopedBatch around it. Outside a batch, write failure returns
+  // an error; after a batch, check Save() before destructive follow-up. All IDs
   // here are Rust model IDs. Profile 1 is local to each service, not a native
   // ID.
   foundation::MutationResult CreateSpace(std::string_view name);
@@ -344,9 +346,8 @@ class WorkspaceService final : public base::SupportsUserData::Data {
   void OnLoaded(internal::MetadataResult result);
   // Writes the workspace file now, on the UI thread, so nothing shows a change
   // a process kill could lose, then flushes it to the disk off the UI thread.
-  void Save();
   // Save, unless a write error holds saves back or a ScopedBatch defers it.
-  void SaveSoon();
+  bool SaveSoon();
   void EndBatch();
   void Sync();
   void OnSynced();

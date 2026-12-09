@@ -5,6 +5,7 @@
 #include <unistd.h>
 
 #include <cstdint>
+#include <limits>
 #include <list>
 #include <memory>
 #include <optional>
@@ -85,6 +86,9 @@ PrefChangeRegistrar& Registrar() {
 // A client name waiting for the user's answer, with every hello under that
 // name. The first one in the list shows its prompt.
 struct Prompt {
+  explicit Prompt(uint64_t prompt_id) : id(prompt_id) {}
+
+  const uint64_t id;
   std::string name;
   std::u16string label;
   std::vector<rust::Box<foundation::ControlReply>> hellos;
@@ -301,13 +305,15 @@ void PollActivity() {
 void ShowNextPrompt();
 
 // The user answered the first prompt, or it closed or ran out of time.
-void FinishPrompt(ControlPrompt::Answer answer) {
+void FinishPrompt(uint64_t prompt_id, ControlPrompt::Answer answer) {
   auto& prompts = Prompts();
-  if (prompts.empty()) {
+  if (prompts.empty() || prompts.front()->id != prompt_id) {
     return;
   }
   std::unique_ptr<Prompt> prompt = std::move(prompts.front());
   prompts.pop_front();
+  prompt->timeout.Stop();
+  prompt->view->Cancel();
   if (answer == ControlPrompt::Answer::kAllow) {
     Approved().insert(prompt->name);
   }
@@ -334,11 +340,12 @@ void FinishPrompt(ControlPrompt::Answer answer) {
 }
 
 // The client already got "denied: waiting for approval timed out".
-void TimeOutPrompt() {
+void TimeOutPrompt(uint64_t prompt_id) {
   auto& prompts = Prompts();
-  if (prompts.empty()) {
+  if (prompts.empty() || prompts.front()->id != prompt_id) {
     return;
   }
+  prompts.front()->view->Cancel();
   base::SingleThreadTaskRunner::GetCurrentDefault()->DeleteSoon(
       FROM_HERE, std::move(prompts.front()));
   prompts.pop_front();
@@ -373,13 +380,13 @@ void ShowNextPrompt() {
       widget->Activate();
     }
     prompt.view = std::make_unique<ControlPrompt>(
-        *widget, prompt.label, base::BindOnce(&FinishPrompt));
+        *widget, prompt.label, base::BindOnce(&FinishPrompt, prompt.id));
     // A little after the client's own deadline, which answers it.
     prompt.timeout.Start(
         FROM_HERE,
         base::Milliseconds(foundation::control_approval_timeout_ms()) +
             base::Seconds(1),
-        base::BindOnce(&TimeOutPrompt));
+        base::BindOnce(&TimeOutPrompt, prompt.id));
     return;
   }
 }
@@ -399,7 +406,9 @@ void AnswerHello(rust::Box<foundation::ControlReply> reply) {
       return;
     }
   }
-  auto prompt = std::make_unique<Prompt>();
+  static uint64_t next_prompt_id = 0;
+  CHECK_LT(next_prompt_id, std::numeric_limits<uint64_t>::max());
+  auto prompt = std::make_unique<Prompt>(++next_prompt_id);
   prompt->label = ClientLabel(name);
   const std::u16string version =
       Label(std::string(foundation::control_hello_version(*reply)));

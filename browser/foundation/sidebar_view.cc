@@ -1508,7 +1508,8 @@ void SidebarView::ShowContextMenuForViewImpl(
     menu_item_id_ = 0;
     menu_folder_id_ = 0;
     menu_space_id_ = 0;
-    menu_other_space_ = target->id;
+    const auto& entry = footer_other_spaces_[target->id];
+    menu_other_space_ = std::make_pair(entry.profile_dir, entry.space_id);
     menu_runner_.reset();
     menu_model_ = std::make_unique<ui::SimpleMenuModel>(this);
     folder_menu_model_.reset();
@@ -1541,11 +1542,7 @@ void SidebarView::ShowContextMenuForViewImpl(
     menu_runner_.reset();
     menu_model_ = std::make_unique<ui::SimpleMenuModel>(this);
     folder_menu_model_.reset();
-    menu_model_->AddItem(
-        kLittleArcOpenInSpace,
-        arc->profile_name.empty()
-            ? u"Open in Current Space"
-            : u"Open in " + arc->profile_name + u"'s Current Space");
+    menu_model_->AddItem(kLittleArcOpenInSpace, u"Open in Current Space");
     menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
     menu_model_->AddItem(kLittleArcCopyUrl, u"Copy URL");
     menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
@@ -2463,8 +2460,7 @@ void SidebarView::ExecuteCommand(int command_id, int event_flags) {
     }
     return;
   }
-  if (const std::optional<size_t> other =
-          std::exchange(menu_other_space_, std::nullopt)) {
+  if (const auto other = std::exchange(menu_other_space_, std::nullopt)) {
     std::optional<SpaceCommand> command;
     switch (command_id) {
       case kChangeIcon:
@@ -2486,9 +2482,13 @@ void SidebarView::ExecuteCommand(int command_id, int event_flags) {
         command = SpaceCommand::kDelete;
         break;
     }
-    if (command && *other < footer_other_spaces_.size()) {
-      const OtherSpaceEntry& entry = footer_other_spaces_[*other];
-      delegate_->RunSpaceCommandInProfile(entry.profile_dir, entry.space_id,
+    if (command && std::ranges::any_of(footer_other_spaces_,
+                                       [&other](const OtherSpaceEntry& entry) {
+                                         return entry.profile_dir ==
+                                                    other->first &&
+                                                entry.space_id == other->second;
+                                       })) {
+      delegate_->RunSpaceCommandInProfile(other->first, other->second,
                                           *command);
     }
     return;

@@ -1708,7 +1708,7 @@ mod ffi {
             refuse_cookie_banners: bool,
         ) -> FeedRenderResult;
         fn feed_store_new() -> Box<FeedStore>;
-        fn feed_store_load_json(bytes: &[u8]) -> Box<FeedStore>;
+        fn feed_store_load_json(store: &mut FeedStore, bytes: &[u8]) -> bool;
         fn feed_store_save_json(store: &FeedStore) -> String;
         fn feed_store_is_subscribed(store: &FeedStore, feed_url: &str) -> bool;
         fn feed_store_subscribe(
@@ -4425,6 +4425,10 @@ pub fn control_snapshot_max_nodes() -> usize {
 }
 
 pub fn refuse_control_request(reply: &mut ControlReply, reason: &str) {
+    if let Some((pending, _)) = reply.answered.take() {
+        let response = control::deny(pending.request(), reason);
+        pending.reply(response);
+    }
     if let Some(approval) = reply.approval.take() {
         approval.refuse(reason);
     }
@@ -4953,10 +4957,14 @@ pub fn feed_store_new() -> Box<FeedStore> {
     Box::new(FeedStore(feeds::FeedStore::new()))
 }
 
-pub fn feed_store_load_json(bytes: &[u8]) -> Box<FeedStore> {
-    let store =
-        feeds::FeedStore::decode_snapshot(bytes).unwrap_or_else(|_| feeds::FeedStore::new());
-    Box::new(FeedStore(store))
+pub fn feed_store_load_json(store: &mut FeedStore, bytes: &[u8]) -> bool {
+    match feeds::FeedStore::decode_snapshot(bytes) {
+        Ok(loaded) => {
+            store.0 = loaded;
+            true
+        }
+        Err(_) => false,
+    }
 }
 
 pub fn feed_store_save_json(store: &FeedStore) -> String {

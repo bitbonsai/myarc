@@ -50,6 +50,8 @@ class ControlPrompt : public views::WidgetObserver {
   ControlPrompt& operator=(const ControlPrompt&) = delete;
   ~ControlPrompt() override;
 
+  // Invalidates pending answers when the host removes this prompt.
+  void Cancel();
   // Presses accept (Allow) or decline (Don't allow), for test hooks.
   void PressForTesting(bool allow);
   // Whether the option checkbox was checked when the prompt was answered.

@@ -3050,6 +3050,7 @@ foundation::MutationResult BrowserWorkspaceAdapter::MoveItemsToOtherSpace(
     foundation::PlacementKind placement;
     std::string url;
     std::string title;
+    std::string name;
   };
   std::vector<Copy> copies;
   copies.reserve(items.size());
@@ -3075,8 +3076,9 @@ foundation::MutationResult BrowserWorkspaceAdapter::MoveItemsToOtherSpace(
         title = metadata->title;
       }
     }
-    copies.push_back(
-        {item, row->placement, url, base::UTF16ToUTF8(std::move(title))});
+    copies.push_back({item, row->placement, url,
+                      base::UTF16ToUTF8(std::move(title)),
+                      std::string(row->name)});
   }
   // The other Profile takes a copy; this one keeps every row until all did.
   // One batch notifies the other Profile's windows once, with every copy's
@@ -3107,6 +3109,9 @@ foundation::MutationResult BrowserWorkspaceAdapter::MoveItemsToOtherSpace(
         if (as_pin && !copy.title.empty()) {
           result = target.SetTitle(copy_id, copy.title);
         }
+        if (result.ok && !copy.name.empty()) {
+          result = target.RenameItem(copy_id, copy.name);
+        }
         added.emplace_back(copy_id, as_pin);
       }
       if (!result.ok) {
@@ -3115,6 +3120,14 @@ foundation::MutationResult BrowserWorkspaceAdapter::MoveItemsToOtherSpace(
                     std::string(result.error));
       }
     }
+  }
+  if (!target.Save()) {
+    WorkspaceService::ScopedBatch batch(target);
+    rollback();
+    return Fail(
+        "Could not save the other Profile. Source tabs and Pins "
+        "were kept: " +
+        target.storage_error());
   }
   for (const Copy& copy : copies) {
     auto result = copy.placement == foundation::PlacementKind::Temporary
