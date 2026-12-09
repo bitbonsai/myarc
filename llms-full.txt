@@ -1667,7 +1667,7 @@ The agent gets the issue count without reading 100 issue bodies. No string value
 
 ## The Snow Crash goggles model
 
-In Neal Stephenson's *Snow Crash*, goggles let people view dangerous data without it hitting their brain directly. Here that means inspecting the size, fields, and value types first so the raw text stays out of context.
+In Neal Stephenson's [*Snow Crash*](https://en.wikipedia.org/wiki/Snow_Crash), goggles let people view dangerous data without it hitting their brain directly. Here that means inspecting the size, fields, and value types first so the raw text stays out of context.
 
 With `MYARC_MAX_INLINE_BYTES` set, `myarc text` and `myarc snapshot` apply that boundary automatically: any response over the limit spills to a private, user-only scratchpad file (`0700` directory, `0600` random filename), and the agent gets only the path and summary.
 

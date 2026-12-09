@@ -629,7 +629,7 @@
 </code></pre>
 <p>The agent gets the issue count without reading 100 issue bodies. No string values appear in the summary, and JSON keys are cut to 24 plain ASCII characters so a hostile key cannot smuggle in an instruction.</p>
 <h2>The Snow Crash goggles model</h2>
-<p>In Neal Stephenson's <em>Snow Crash</em>, goggles let people view dangerous data without it hitting their brain directly. Here that means inspecting the size, fields, and value types first so the raw text stays out of context.</p>
+<p>In Neal Stephenson's <a href="https://en.wikipedia.org/wiki/Snow_Crash"><em>Snow Crash</em></a>, goggles let people view dangerous data without it hitting their brain directly. Here that means inspecting the size, fields, and value types first so the raw text stays out of context.</p>
 <p>With <code>MYARC_MAX_INLINE_BYTES</code> set, <code>myarc text</code> and <code>myarc snapshot</code> apply that boundary automatically: any response over the limit spills to a private, user-only scratchpad file (<code>0700</code> directory, <code>0600</code> random filename), and the agent gets only the path and summary.</p>
 <pre><code class="language-sh"><span class="tk-k">export</span> MYARC_MAX_INLINE_BYTES=16384
 <span class="tk-k">myarc</span> text
