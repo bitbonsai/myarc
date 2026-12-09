@@ -86,9 +86,10 @@ views::Label* AddText(views::View* parent,
 views::LabelButton* AddButton(views::View* parent,
                               views::Button::PressedCallback callback,
                               const std::u16string& text,
-                              controls::Kind kind) {
-  auto* button = parent->AddChildView(controls::MakeButton(
-      std::move(callback), text, kind, controls::kLarge, /*dark=*/true));
+                              bool primary,
+                              bool default_action = false) {
+  auto* button = parent->AddChildView(controls::MakeDialogButton(
+      std::move(callback), text, primary, default_action));
   button->SetMinSize(gfx::Size(kButtonMinWidth, controls::kLarge.height));
   return button;
 }
@@ -281,15 +282,10 @@ class PromptView : public views::BoxLayoutView {
                          : views::BoxLayout::MainAxisAlignment::kEnd);
     buttons->SetProperty(views::kMarginsKey, gfx::Insets::TLBR(10, 0, 0, 0));
     decline_ = AddButton(buttons, base::BindRepeating(answer, false),
-                         copy.decline, controls::Kind::kSecondary);
+                         copy.decline, /*primary=*/false);
     allow_ = AddButton(buttons, base::BindRepeating(answer, true), copy.accept,
-                       controls::Kind::kPrimary);
+                       /*primary=*/true, copy.activatable);
     if (copy.activatable) {
-      allow_->SetIsDefault(true);
-      // Being the default restyles the label; both buttons keep one weight.
-      controls::StyleButton(*allow_, controls::Kind::kPrimary, controls::kLarge,
-                            /*dark=*/true);
-      allow_->SetMinSize(gfx::Size(kButtonMinWidth, controls::kLarge.height));
       decline_answer_ = base::BindRepeating(answer, false);
       AddAccelerator(ui::Accelerator(ui::VKEY_ESCAPE, ui::EF_NONE));
     }

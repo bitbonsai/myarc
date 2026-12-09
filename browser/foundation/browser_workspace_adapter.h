@@ -279,7 +279,8 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   // Clear Cookies and Refresh, or Clear Cache and Refresh: clears the active
   // page's site, its registrable domain or its host for an IP address, then
   // reloads the page once the data is gone. Only http(s) pages have a site.
-  foundation::MutationResult ClearSiteDataAndReload(bool cookies);
+  foundation::MutationResult ClearSiteDataAndReload(bool cookies,
+                                                     bool reload = true);
   // Arc's Tabs > Clear Today: closes all temporary tabs in the current Space.
   foundation::MutationResult ClearTodayTabs();
   // Arc's Tabs > Reset all tabs in this Space: returns every navigated-away

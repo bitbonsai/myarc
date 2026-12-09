@@ -38,6 +38,14 @@ std::unique_ptr<views::LabelButton> MakeButton(
     ButtonSize size,
     bool dark);
 
+// Dialog action with a trailing Escape or Return keycap. Return is registered
+// only for an activatable prompt, so background permission cards keep focus.
+std::unique_ptr<views::LabelButton> MakeDialogButton(
+    views::Button::PressedCallback callback,
+    const std::u16string& text,
+    bool primary,
+    bool default_action);
+
 // The myArc on/off switch: a kSwitchWidth × kSwitchHeight track with a round
 // kSwitchKnob knob, brand blue when on.
 class Switch : public views::Button {

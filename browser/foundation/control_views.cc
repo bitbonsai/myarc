@@ -3,6 +3,8 @@
 #include <utility>
 
 #include "cc/paint/paint_flags.h"
+#include "myarc/icons.h"
+#include "ui/gfx/paint_vector_icon.h"
 #include "ui/accessibility/ax_enums.mojom.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/gfx/canvas.h"
@@ -77,6 +79,46 @@ class ButtonBackground : public views::Background {
   const bool dark_;
 };
 
+// Reserve trailing padding for the keycap, keeping it outside the label.
+class DialogButton final : public views::LabelButton {
+  METADATA_HEADER(DialogButton, views::LabelButton)
+
+ public:
+  DialogButton(PressedCallback callback, const std::u16string& text, bool primary)
+      : views::LabelButton(std::move(callback), text), primary_(primary) {}
+
+  void PaintButtonContents(gfx::Canvas* canvas) override {
+    const gfx::Rect badge(width() - 36, (height() - 18) / 2, 28, 18);
+    cc::PaintFlags flags;
+    flags.setAntiAlias(true);
+    flags.setColor(SkColorSetA(SK_ColorWHITE, 0x20));
+    canvas->DrawRoundRect(gfx::RectF(badge), 4, flags);
+    flags.setStyle(cc::PaintFlags::kStroke_Style);
+    flags.setStrokeWidth(1);
+    flags.setColor(SkColorSetA(SK_ColorWHITE, 0x38));
+    gfx::RectF rim(badge);
+    rim.Inset(0.5f);
+    canvas->DrawRoundRect(rim, 3.5f, flags);
+    const SkColor ink = GetEnabled() ? SK_ColorWHITE : Faded(SK_ColorWHITE);
+    if (primary_) {
+      canvas->DrawImageInt(gfx::CreateVectorIcon(kCornerDownLeftIcon, 14, ink),
+                           badge.x() + 7, badge.y() + 2);
+    } else {
+      const gfx::FontList font;
+      canvas->DrawStringRectWithFlags(
+          u"ESC", font.Derive(9 - font.GetFontSize(), gfx::Font::NORMAL,
+                               gfx::Font::Weight::MEDIUM),
+          ink, badge, gfx::Canvas::TEXT_ALIGN_CENTER);
+    }
+  }
+
+ private:
+  const bool primary_;
+};
+
+BEGIN_METADATA(DialogButton)
+END_METADATA
+
 }  // namespace
 
 SkColor TextColor(Kind kind, bool dark) {
@@ -134,6 +176,20 @@ std::unique_ptr<views::LabelButton> MakeButton(
   auto button =
       std::make_unique<views::LabelButton>(std::move(callback), text);
   StyleButton(*button, kind, size, dark);
+  return button;
+}
+
+std::unique_ptr<views::LabelButton> MakeDialogButton(
+    views::Button::PressedCallback callback,
+    const std::u16string& text,
+    bool primary,
+    bool default_action) {
+  auto button = std::make_unique<DialogButton>(std::move(callback), text, primary);
+  button->SetIsDefault(default_action);
+  StyleButton(*button, primary ? Kind::kPrimary : Kind::kSecondary, kLarge,
+              /*dark=*/true);
+  button->SetBorder(views::CreateEmptyBorder(
+      gfx::Insets::TLBR(0, kLarge.padding, 0, 44)));
   return button;
 }
 

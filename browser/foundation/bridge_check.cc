@@ -153,6 +153,40 @@ bool CheckWorkspaceRecords() {
          sidebar_snapshot(*model, 1).temporary.empty();
 }
 
+// Reset and Reveal must find canonical Pins even in closed nested folders
+// while the entire Pins section is collapsed. Other Spaces stay excluded.
+bool CheckCollapsedPinnedSnapshot() {
+  using namespace myarc::foundation;
+  auto model = new_workspace();
+  const auto parent = create_folder(*model, 1, "Parent");
+  const auto child = create_folder_in(*model, 1, parent.id, "Child");
+  const auto pin = add_temporary_item(*model, 1);
+  const auto other_space = create_space(*model, "Other");
+  const auto other_pin = add_temporary_item(*model, other_space.id);
+  if (!parent.ok || !child.ok || !pin.ok || !other_space.ok || !other_pin.ok ||
+      !set_placement(*model, pin.id, PlacementKind::Pin, 1, true,
+                     "https://example.test/saved").ok ||
+      !move_pin_to_folder(*model, pin.id, child.id, 0).ok ||
+      !set_placement(*model, other_pin.id, PlacementKind::Pin, other_space.id,
+                     true, "https://other.test/").ok ||
+      !reveal_item(*model, 1, pin.id).ok ||
+      !set_folder_open(*model, parent.id, false).ok ||
+      !set_folder_open(*model, child.id, false).ok ||
+      !set_pins_collapsed(*model, 1, true).ok) {
+    return false;
+  }
+  const auto sidebar = sidebar_snapshot(*model, 1);
+  return sidebar.ok && sidebar.pins_collapsed &&
+         sidebar.selected_item_id == pin.id && sidebar.pins.size() == 1 &&
+         sidebar.pins[0].id == pin.id && sidebar.pins[0].has_url &&
+         std::string(sidebar.pins[0].canonical_url) ==
+             "https://example.test/saved" &&
+         sidebar.folders.size() == 2 && !sidebar.folders[0].open &&
+         !sidebar.folders[1].open && sidebar.folders[1].parent_id == parent.id &&
+         sidebar.folders[1].items.size() == 1 &&
+         sidebar.folders[1].items[0] == pin.id;
+}
+
 bool CheckR2Records() {
   using namespace myarc::foundation;
   auto model = new_workspace();
@@ -2122,6 +2156,10 @@ int main() {
   if (!CheckAgentSpace()) {
     std::cerr << "Agent Space checks failed\n";
     return 24;
+  }
+  if (!CheckCollapsedPinnedSnapshot()) {
+    std::cerr << "Collapsed pinned snapshot checks failed\n";
+    return 40;
   }
   if (!CheckFolders()) {
     std::cerr << "Folder checks failed\n";

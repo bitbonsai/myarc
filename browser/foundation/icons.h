@@ -84,6 +84,17 @@ inline constexpr gfx::VectorIcon kArchiveIcon(kArchiveRep,
                                               std::size(kArchiveRep),
                                               "myarc_archive");
 
+// Lucide "corner-down-left" for dialog Return keycaps.
+inline constexpr gfx::PathElement kCornerDownLeftPath[] = {
+    gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2,
+    gfx::MOVE_TO, 9, 10, gfx::LINE_TO, 4, 15, gfx::LINE_TO, 9, 20,
+    gfx::MOVE_TO, 20, 4, gfx::V_LINE_TO, 11,
+    gfx::ARC_TO, 4, 4, 0, 0, 1, 16, 15, gfx::H_LINE_TO, 4};
+inline constexpr gfx::VectorIconRep kCornerDownLeftRep[] = {
+    {kCornerDownLeftPath}};
+inline constexpr gfx::VectorIcon kCornerDownLeftIcon(
+    kCornerDownLeftRep, std::size(kCornerDownLeftRep), "myarc_corner_down_left");
+
 // "arrow-down" for the Today divider's Clear.
 inline constexpr gfx::PathElement kArrowDownPath[] = {
     gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2,
