@@ -6,6 +6,7 @@ chromium::import! {
     "//myarc:workspace";
 }
 
+use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 pub struct Workspace(workspace::Workspace);
@@ -63,6 +64,9 @@ pub struct ControlReply {
     pending: Option<control::ipc::Pending>,
     approval: Option<control::ipc::Approval>,
     action: Option<control::actions::PageAction>,
+    // The rest of a page.batch's actions, oldest first. The browser takes
+    // them one at a time, using the same reply.
+    batch: Option<VecDeque<control::actions::PageAction>>,
     text: Option<control::text::TextQuery>,
     taken: Option<control::snapshot::Taken>,
     profile: String,
@@ -593,10 +597,15 @@ mod ffi {
         // page.click, page.fill, page.select, page.press or page.scroll: begin
         // with begin_page_action and answer with answer_action_request.
         Act,
+        // page.batch: begin each action with begin_batch_action and answer
+        // once, with answer_action_request for the last snapshot or
+        // answer_quiet_action when the batch is quiet.
+        Batch,
     }
 
     // Every item is a tab in the agent Space. `url` is set for Open and
-    // Navigate, `space` for Open, `timeout_ms` for Wait and `items` for List.
+    // Navigate, `space` for Open, `timeout_ms` for Wait, `items` for List and
+    // `quiet` for Batch.
     struct ControlPlan {
         // The workspace changed, so the caller saves and notifies.
         changed: bool,
@@ -609,6 +618,8 @@ mod ffi {
         timeout_ms: u64,
         url: String,
         items: Vec<u64>,
+        // Answer a page.batch with the state alone, without a snapshot.
+        quiet: bool,
     }
 
     enum TabStatus {
@@ -692,7 +703,9 @@ mod ffi {
     // An interaction command the core accepted against the latest snapshot.
     // `node` is the element's DOMNodeId, or 0 for page.press without ref.
     // `text` is set for Fill, `value` for Select and `key` for Press. With
-    // `focus_first`, page.press clicks the text field before the key.
+    // `focus_first`, page.press clicks the text field before the key. `quiet`
+    // leaves the outline out of the answer, and `last` says this was the
+    // last action of a page.batch.
     struct ActionStart {
         ok: bool,
         kind: PageActKind,
@@ -701,6 +714,8 @@ mod ffi {
         text: String,
         value: String,
         key: KeyRecord,
+        quiet: bool,
+        last: bool,
     }
 
     struct SelectOptionRecord {
@@ -1312,6 +1327,9 @@ mod ffi {
         // the tab's main document now, and takes its references. When `ok`
         // is false the request is answered already.
         fn begin_page_action(reply: &mut ControlReply, document: u64) -> ActionStart;
+        // The next action of a page.batch, prepared against the same
+        // snapshot. Answers the request itself when it can't begin.
+        fn begin_batch_action(reply: &mut ControlReply, document: u64) -> ActionStart;
         // page.select: the value of the option the request names among the
         // select's `options`. When `ok` is false the request is answered.
         fn choose_select_option(
@@ -1333,6 +1351,16 @@ mod ffi {
             focus: i32,
             source_truncated: bool,
             nodes: Vec<AxNodeRecord>,
+        );
+        // Answers a quiet interaction command begun with begin_page_action,
+        // or the end of a quiet page.batch: the tab and whether it
+        // navigated, with no snapshot.
+        fn answer_quiet_action(
+            reply: &mut ControlReply,
+            status: ActionStatus,
+            reason: &str,
+            tab: TabStateRecord,
+            navigated: bool,
         );
         fn control_action_limits() -> ActionLimits;
         // Most accessibility nodes to ask each frame for.
@@ -3763,6 +3791,7 @@ pub fn next_control_request(epoch: u64) -> Box<ControlReply> {
         pending,
         approval,
         action: None,
+        batch: None,
         text: None,
         taken: None,
         profile: String::new(),
@@ -3851,6 +3880,7 @@ pub fn answer_control_request(
         timeout_ms: 0,
         url: String::new(),
         items: Vec::new(),
+        quiet: false,
     };
     let Some(pending) = reply.pending.take() else {
         return plan;
@@ -3910,6 +3940,16 @@ pub fn answer_control_request(
             let item = action.item;
             reply.action = Some(action);
             (Kind::Act, item)
+        }
+        TabAction::Batch {
+            item,
+            actions,
+            quiet,
+        } => {
+            // The browser takes them one at a time with begin_batch_action.
+            reply.batch = Some(actions.into());
+            plan.quiet = quiet;
+            (Kind::Batch, item)
         }
     };
     plan
@@ -4128,6 +4168,52 @@ fn key_record(key: control::actions::KeySpec) -> ffi::KeyRecord {
 }
 
 pub fn begin_page_action(reply: &mut ControlReply, document: u64) -> ffi::ActionStart {
+    begin_action(reply, document)
+}
+
+pub fn begin_batch_action(reply: &mut ControlReply, document: u64) -> ffi::ActionStart {
+    let last = match reply.batch.as_ref().map(VecDeque::len) {
+        Some(1) => true,
+        Some(0) | None => {
+            refuse_control_request(reply, "The batch has no actions left; run page.snapshot");
+            return ffi::ActionStart {
+                ok: false,
+                kind: ffi::PageActKind::Click,
+                node: 0,
+                focus_first: false,
+                text: String::new(),
+                value: String::new(),
+                key: key_record(control::actions::KeySpec::default()),
+                quiet: true,
+                last: true,
+            };
+        }
+        Some(_) => false,
+    };
+    let Some(action) = reply.batch.as_mut().and_then(VecDeque::pop_front) else {
+        refuse_control_request(reply, "The batch has no actions left; run page.snapshot");
+        return ffi::ActionStart {
+            ok: false,
+            kind: ffi::PageActKind::Click,
+            node: 0,
+            focus_first: false,
+            text: String::new(),
+            value: String::new(),
+            key: key_record(control::actions::KeySpec::default()),
+            quiet: true,
+            last: true,
+        };
+    };
+    reply.action = Some(action);
+    let mut start = begin_action(reply, document);
+    start.last = last;
+    start
+}
+
+/// Prepares `reply.action` against the latest snapshot of `document` and
+/// describes it to the browser. Answers the request itself when the action
+/// can't begin. A batch's steps share one reply, so each one starts here.
+fn begin_action(reply: &mut ControlReply, document: u64) -> ffi::ActionStart {
     use control::actions::ActKind;
     let mut start = ffi::ActionStart {
         ok: false,
@@ -4137,6 +4223,8 @@ pub fn begin_page_action(reply: &mut ControlReply, document: u64) -> ffi::Action
         text: String::new(),
         value: String::new(),
         key: key_record(control::actions::KeySpec::default()),
+        quiet: false,
+        last: false,
     };
     if reply.pending.is_none() || reply.action.is_none() {
         refuse_control_request(reply, "No page action to begin");
@@ -4151,6 +4239,7 @@ pub fn begin_page_action(reply: &mut ControlReply, document: u64) -> ffi::Action
             start.ok = true;
             start.node = prepared.node;
             start.focus_first = prepared.focus_first;
+            start.quiet = action.quiet;
             reply.taken = Some(prepared.taken);
             start.kind = match &action.kind {
                 ActKind::Click => ffi::PageActKind::Click,
@@ -4218,6 +4307,7 @@ pub fn choose_select_option(
 
 fn finish_action(reply: &mut ControlReply, result: control::actions::ActionResult) {
     reply.action = None;
+    reply.batch = None;
     let Some(pending) = reply.pending.take() else {
         return;
     };
@@ -4270,6 +4360,50 @@ pub fn answer_action_request(
         },
     };
     finish_action(reply, result);
+}
+
+pub fn answer_quiet_action(
+    reply: &mut ControlReply,
+    status: ffi::ActionStatus,
+    reason: &str,
+    tab: ffi::TabStateRecord,
+    navigated: bool,
+) {
+    use control::actions::ActionResult;
+    use ffi::ActionStatus as Status;
+    let reason = reason.to_owned();
+    match status {
+        Status::Done => {
+            // The revision stays the latest one, since a quiet action leaves
+            // the snapshot's references in place.
+            let revision = reply
+                .action
+                .as_ref()
+                .map(|action| action.revision.clone())
+                .unwrap_or_default();
+            finish_action(
+                reply,
+                ActionResult::Quiet {
+                    tab: tab_state(tab),
+                    revision,
+                    navigated,
+                },
+            );
+        }
+        other => answer_action_request(
+            reply,
+            other,
+            &reason,
+            tab,
+            navigated,
+            false,
+            0,
+            0,
+            0,
+            false,
+            Vec::new(),
+        ),
+    }
 }
 
 pub fn control_action_limits() -> ffi::ActionLimits {

@@ -251,6 +251,14 @@ pub enum TabAction {
     /// Act on an element of the latest snapshot and answer with
     /// [`actions::action_response`].
     Act(actions::PageAction),
+    /// Run `page.batch`'s actions in order against one snapshot and answer
+    /// once, with what [`actions::action_response`] makes of the last
+    /// snapshot or the state alone when the batch is quiet.
+    Batch {
+        item: ItemId,
+        actions: Vec<actions::PageAction>,
+        quiet: bool,
+    },
 }
 
 /// Like [`dispatch`] for a host with live pages, such as the browser. Space
@@ -507,6 +515,7 @@ fn tab_action(
         | "page.select"
         | "page.press"
         | "page.scroll" => page_action(workspace, command, params).map(TabAction::Act),
+        "page.batch" => page_batch(workspace, params),
         "page.wait" => {
             let params = Params::parse(params, &["tab", "timeout_ms"]).map_err(invalid)?;
             let item = agent_tab(workspace, &params)?;
@@ -598,14 +607,18 @@ fn page_action(
 ) -> Result<actions::PageAction, Outcome> {
     use actions::ActKind;
     let extra: &[&str] = match command {
-        "page.fill" => &["tab", "revision", "ref", "text"],
-        "page.select" => &["tab", "revision", "ref", "value"],
-        "page.press" => &["tab", "revision", "ref", "key"],
-        "page.scroll" => &["tab", "revision", "ref", "direction"],
-        _ => &["tab", "revision", "ref"],
+        "page.fill" => &["tab", "revision", "ref", "text", "quiet"],
+        "page.select" => &["tab", "revision", "ref", "value", "quiet"],
+        "page.press" => &["tab", "revision", "ref", "key", "quiet"],
+        "page.scroll" => &["tab", "revision", "ref", "direction", "quiet"],
+        _ => &["tab", "revision", "ref", "quiet"],
     };
     let params = Params::parse(params, extra).map_err(invalid)?;
     let item = agent_tab(workspace, &params)?;
+    let quiet = params
+        .optional_bool("quiet")
+        .map_err(invalid)?
+        .unwrap_or(false);
     let revision = params.text("revision", MAX_QUOTED_BYTES).map_err(invalid)?;
     actions::check_revision(revision).map_err(invalid)?;
     let element = if matches!(command, "page.press" | "page.scroll") && params.get("ref").is_err() {
@@ -651,7 +664,101 @@ fn page_action(
         revision: revision.to_owned(),
         element,
         kind,
+        quiet,
     })
+}
+
+/// Checks the parameters of `page.batch`: `tab`, one `revision` and up to
+/// [`actions::MAX_BATCH_ACTIONS`] actions on that snapshot, run in order.
+/// Every step is quiet, so each one resolves its ref against the same stored
+/// snapshot and the revision stays usable until the batch's own answer.
+fn page_batch(workspace: &Workspace, params: &Value) -> Result<TabAction, Outcome> {
+    let params =
+        Params::parse(params, &["tab", "revision", "actions", "quiet"]).map_err(invalid)?;
+    let handle = params.string("tab").map_err(invalid)?;
+    let revision = params.text("revision", MAX_QUOTED_BYTES).map_err(invalid)?;
+    actions::check_revision(revision).map_err(invalid)?;
+    let quiet = params
+        .optional_bool("quiet")
+        .map_err(invalid)?
+        .unwrap_or(false);
+    let list = params
+        .get("actions")
+        .map_err(invalid)?
+        .as_array()
+        .ok_or_else(|| {
+            invalid(String::from(
+                "Parameter actions must be an array of actions",
+            ))
+        })?;
+    if list.is_empty() {
+        return Err(invalid(String::from(
+            "Parameter actions needs at least one action; run the command on its own instead",
+        )));
+    }
+    if list.len() > actions::MAX_BATCH_ACTIONS {
+        return Err(invalid(format!(
+            "Parameter actions exceeds {} actions; split the batch",
+            actions::MAX_BATCH_ACTIONS
+        )));
+    }
+    let mut steps = Vec::with_capacity(list.len());
+    for (index, step) in list.iter().enumerate() {
+        let number = index + 1;
+        let object = step.as_object().ok_or_else(|| {
+            invalid(format!(
+                "Action {number} must be an object with an action and its parameters"
+            ))
+        })?;
+        let name = object
+            .get("action")
+            .and_then(Value::as_str)
+            .ok_or_else(|| {
+                invalid(format!(
+                    "Action {number} needs an action, such as click or fill"
+                ))
+            })?;
+        let command = match name {
+            "click" => "page.click",
+            "dblclick" => "page.dblclick",
+            "hover" => "page.hover",
+            "focus" => "page.focus",
+            "scroll_into_view" => "page.scroll_into_view",
+            "fill" => "page.fill",
+            "select" => "page.select",
+            "press" => "page.press",
+            "scroll" => "page.scroll",
+            other => {
+                return Err(invalid(format!(
+                    "Action {number} has unknown action {:?}; use click, dblclick, hover, focus, \
+                     scroll_into_view, fill, select, press or scroll",
+                    bounded(other)
+                )));
+            }
+        };
+        let mut step_params = object.clone();
+        step_params.remove("action");
+        step_params.insert(String::from("tab"), json!(handle));
+        step_params.insert(String::from("revision"), json!(revision));
+        step_params.insert(String::from("quiet"), json!(true));
+        let action = page_action(workspace, command, &Value::Object(step_params))
+            .map_err(|outcome| at_step(number, outcome))?;
+        steps.push(action);
+    }
+    let item = steps[0].item;
+    Ok(TabAction::Batch {
+        item,
+        actions: steps,
+        quiet,
+    })
+}
+
+/// Names the batch step that refused `outcome`.
+fn at_step(number: usize, outcome: Outcome) -> Outcome {
+    match outcome {
+        Outcome::Invalid { reason } => invalid(format!("Action {number}: {reason}")),
+        other => other,
+    }
 }
 
 fn space_of(placement: Placement) -> Option<SpaceId> {
@@ -1183,6 +1290,17 @@ impl<'a> Params<'a> {
             Some(_) => self.non_negative_u64(key, max).map(Some),
         }
     }
+
+    /// An optional boolean; `None` when the parameter is missing or null.
+    fn optional_bool(&self, key: &str) -> Result<Option<bool>, String> {
+        match self.0.and_then(|map| map.get(key)) {
+            None | Some(Value::Null) => Ok(None),
+            Some(value) => value
+                .as_bool()
+                .map(Some)
+                .ok_or_else(|| format!("Parameter {key} must be true or false")),
+        }
+    }
 }
 
 fn invalid(reason: String) -> Outcome {
@@ -1328,6 +1446,25 @@ fn element_ref() -> Value {
 
 fn tab_only() -> Value {
     schema(json!({ "tab": tab_param() }), &["tab"])
+}
+
+/// The `quiet` parameter: answer without the outline and keep the revision.
+fn quiet_param() -> Value {
+    json!({
+        "type": "boolean",
+        "description": "Answer with the tab, URL and revision only, leaving the outline out. The revision stays usable, so chained actions can share one snapshot and take one outline at the end",
+    })
+}
+
+/// `tab`, `revision`, `ref` and `quiet` for the element actions that take
+/// nothing else.
+fn ref_params() -> Value {
+    json!({
+        "tab": tab_param(),
+        "revision": revision(),
+        "ref": element_ref(),
+        "quiet": quiet_param(),
+    })
 }
 
 fn spec(
@@ -1489,50 +1626,35 @@ fn build_registry() -> Vec<CommandSpec> {
             "page.click",
             Interaction,
             "Click an element of the latest page.snapshot after scrolling it into view, wait for the page to settle and answer with a new snapshot",
-            schema(
-                json!({ "tab": tab_param(), "revision": revision(), "ref": element_ref() }),
-                &["tab", "revision", "ref"],
-            ),
+            schema(ref_params(), &["tab", "revision", "ref"]),
             true,
         ),
         spec(
             "page.dblclick",
             Interaction,
             "Double-click an element of the latest page.snapshot after scrolling it into view, wait for the page to settle and answer with a new snapshot",
-            schema(
-                json!({ "tab": tab_param(), "revision": revision(), "ref": element_ref() }),
-                &["tab", "revision", "ref"],
-            ),
+            schema(ref_params(), &["tab", "revision", "ref"]),
             true,
         ),
         spec(
             "page.hover",
             Interaction,
             "Move the pointer over an element of the latest page.snapshot and answer with a new snapshot",
-            schema(
-                json!({ "tab": tab_param(), "revision": revision(), "ref": element_ref() }),
-                &["tab", "revision", "ref"],
-            ),
+            schema(ref_params(), &["tab", "revision", "ref"]),
             true,
         ),
         spec(
             "page.focus",
             Interaction,
             "Focus an element of the latest page.snapshot without clicking it and answer with a new snapshot",
-            schema(
-                json!({ "tab": tab_param(), "revision": revision(), "ref": element_ref() }),
-                &["tab", "revision", "ref"],
-            ),
+            schema(ref_params(), &["tab", "revision", "ref"]),
             true,
         ),
         spec(
             "page.scroll_into_view",
             Interaction,
             "Scroll an element of the latest page.snapshot into view and answer with a new snapshot",
-            schema(
-                json!({ "tab": tab_param(), "revision": revision(), "ref": element_ref() }),
-                &["tab", "revision", "ref"],
-            ),
+            schema(ref_params(), &["tab", "revision", "ref"]),
             true,
         ),
         spec(
@@ -1545,6 +1667,7 @@ fn build_registry() -> Vec<CommandSpec> {
                     "revision": revision(),
                     "ref": element_ref(),
                     "text": text("Text to type, replacing the field's value", actions::MAX_FILL_BYTES),
+                    "quiet": quiet_param(),
                 }),
                 &["tab", "revision", "ref", "text"],
             ),
@@ -1560,6 +1683,7 @@ fn build_registry() -> Vec<CommandSpec> {
                     "revision": revision(),
                     "ref": element_ref(),
                     "value": text("The option's value or visible text", MAX_STRING_PARAM_BYTES),
+                    "quiet": quiet_param(),
                 }),
                 &["tab", "revision", "ref", "value"],
             ),
@@ -1575,6 +1699,7 @@ fn build_registry() -> Vec<CommandSpec> {
                     "revision": revision(),
                     "ref": element_ref(),
                     "key": text("Enter, Tab, Escape, Backspace, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, PageUp, PageDown, Home, End, Space or one printable character", MAX_QUOTED_BYTES),
+                    "quiet": quiet_param(),
                 }),
                 &["tab", "revision", "key"],
             ),
@@ -1590,6 +1715,7 @@ fn build_registry() -> Vec<CommandSpec> {
                     "revision": revision(),
                     "ref": element_ref(),
                     "direction": { "type": "string", "enum": ["up", "down", "left", "right"] },
+                    "quiet": quiet_param(),
                 }),
                 &["tab", "revision", "direction"],
             ),
@@ -1610,6 +1736,38 @@ fn build_registry() -> Vec<CommandSpec> {
                     },
                 }),
                 &["tab", "timeout_ms"],
+            ),
+            true,
+        ),
+        spec(
+            "page.batch",
+            Interaction,
+            "Run up to 16 page actions on one snapshot in order, in one request, and answer with one snapshot after the last (or with the state alone when quiet). Stops at the first action that fails or navigates",
+            schema(
+                json!({
+                    "tab": tab_param(),
+                    "revision": revision(),
+                    "actions": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": actions::MAX_BATCH_ACTIONS,
+                        "description": "Actions to run in order; each names an action and its parameters, such as {\"action\":\"fill\",\"ref\":\"e1\",\"text\":\"x\"}",
+                        "items": {
+                            "type": "object",
+                            "required": ["action"],
+                            "properties": {
+                                "action": { "type": "string", "enum": ["click", "dblclick", "hover", "focus", "scroll_into_view", "fill", "select", "press", "scroll"] },
+                                "ref": element_ref(),
+                                "text": text("Text page.fill types", actions::MAX_FILL_BYTES),
+                                "value": text("The option's value or visible text", MAX_STRING_PARAM_BYTES),
+                                "key": text("Key page.press sends", MAX_QUOTED_BYTES),
+                                "direction": { "type": "string", "enum": ["up", "down", "left", "right"] },
+                            },
+                        },
+                    },
+                    "quiet": quiet_param(),
+                }),
+                &["tab", "revision", "actions"],
             ),
             true,
         ),

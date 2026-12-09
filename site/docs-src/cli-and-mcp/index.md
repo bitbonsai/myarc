@@ -55,6 +55,8 @@ myarc fill [-i] @e1 "text"          # replace a text field's value
 myarc select [-i] @e3 "Pro"         # pick an option by value or visible text
 myarc press [-i] Enter [@e1]        # send Enter, Tab, Escape, an arrow or one character
 myarc scroll [-i] down [@e4]        # up, down, left, right, top or bottom
+myarc batch '[...]'                 # run up to 16 actions on the current refs in one request
+myarc click -q @e4                  # act without printing the outline
 myarc wait [<ms>]                   # wait for loading to finish (default 10000 ms)
 myarc screenshot [<path>]           # save a PNG or JPEG screenshot to disk
 myarc back | forward | reload [-i]
@@ -64,12 +66,17 @@ myarc use t12                       # make another tab current
 myarc skill                         # print the bundled agent guide
 ```
 
-Every action prints a status line, what changed and the new outline, so you rarely need `snapshot` after a step. `open`, `back`, `forward` and `reload` wait up to 10 seconds for the page to finish loading before printing the outline (`--no-wait` skips the wait). After a page navigates, references start again at `e1`, so always take them from the latest outline.
+Every action prints a status line, what changed and the new outline, so you rarely need `snapshot` after a step. `-q` or `--quiet` leaves the outline out and keeps the current references usable, which is how a script chains several actions and prints one outline at the end. `myarc batch` sends up to 16 of them as one request:
+
+```sh
+myarc batch '[{"action":"fill","ref":"@e1","text":"me@example.test"},{"action":"click","ref":"@e4"}]'
+``` `open`, `back`, `forward` and `reload` wait up to 10 seconds for the page to finish loading before printing the outline (`--no-wait` skips the wait). After a page navigates, references start again at `e1`, so always take them from the latest outline.
 
 Options that work with every short command:
 
 - `-i` prints a compact interactive outline on any outline command.
 - `--tab t12` and `--rev 1.2` act on another tab or outline revision for one call.
+- `-q` or `--quiet` prints the status line only; the answer's revision is the one the references came from.
 - `--json` prints the raw response.
 - Put `--` before text that starts with a dash, as in `myarc fill @e1 -- "-5"`.
 
@@ -101,7 +108,7 @@ These commands work today:
 
 - Spaces: `space.list`, `space.create`, `space.select`, `space.rename` and `space.ensure_agent`, which creates the Agent Space if it's missing.
 - Tabs in the Agent Space: `tabs.list`, `tab.open`, `tab.activate`, `tab.close`, `tab.navigate`, `tab.back`, `tab.forward` and `tab.reload`.
-- Pages: `page.snapshot`, `page.screenshot`, `page.click`, `page.dblclick`, `page.hover`, `page.focus`, `page.scroll_into_view`, `page.fill`, `page.select`, `page.press`, `page.scroll` and `page.wait`.
+- Pages: `page.snapshot`, `page.screenshot`, `page.click`, `page.dblclick`, `page.hover`, `page.focus`, `page.scroll_into_view`, `page.fill`, `page.select`, `page.press`, `page.scroll`, `page.wait` and `page.batch`, which runs up to 16 of them on one snapshot in one request.
 
 The Space commands reach all your Spaces in that Profile, so `space.rename` can rename one of yours. The first command runs in the window you used last. Later commands stay in that window's Profile until you turn control off or quit myArc.
 

@@ -26,6 +26,16 @@ description: Drive the myArc browser through the myarc CLI. Use when the user as
 
 Actions and navigation print a fresh outline, so don't run `snapshot` after each step. Use `-i` whenever you only need interactive refs and their surrounding context; omit `-i` when you need to read full article prose.
 
+When several actions go on refs you already have, send them as one batch instead of one command each:
+
+```sh
+myarc batch '[{"action":"fill","ref":"@e1","text":"me@example.test"},{"action":"click","ref":"@e4"}]'
+myarc batch -q '[{"action":"click","ref":"@e2"},{"action":"press","key":"Enter","ref":"@e5"}]'
+myarc snapshot -i
+```
+
+A batch runs at most 16 actions in order, stops at the first one that fails or navigates, and prints one outline at the end (none with `-q`). Use single commands when you need to see the page between steps.
+
 ## Commands
 
 ```sh
@@ -40,6 +50,8 @@ myarc fill [-i] @e1 "text"          # replaces the field's value
 myarc select [-i] @e3 "Pro"         # by value or visible text
 myarc press [-i] Enter [@e1]        # Enter, Tab, Escape, arrows, one character
 myarc scroll [-i] down [@e4]        # up, down, left, right, top, bottom
+myarc batch '[...]'                 # up to 16 actions in one request
+myarc click -q @e4                  # action without the outline
 myarc wait [<ms>]                   # wait for loading to finish (default 10000 ms)
 myarc screenshot [<path>]           # save a PNG/JPEG screenshot to disk
 myarc back | forward | reload [-i]
@@ -50,6 +62,7 @@ myarc use t12                       # switch the current tab
 ```
 
 - `--tab t12` and `--rev 1.2` replace the current tab and revision for one call. `--json` prints the raw response.
+- `-q` or `--quiet` leaves the outline out of an action's answer and keeps the current revision usable, so chained actions share one snapshot. Don't use it when you need to read the page after the action.
 - `-o <path>` or `--output <path>` writes the command's full output, including `--json`, to a file instead of stdout and prints one `ok` confirmation line. An existing file is refused unless `--force` is also given; a symlink at the path is replaced, never followed. Use it for large `myarc text`, `snapshot` or `run` results you want to process later.
 - `MYARC_MAX_INLINE_BYTES=<bytes>` turns that into the default for `myarc text` and `myarc snapshot`: a longer result is spooled to a private file and the command prints its path and a description instead. `MYARC_SCRATCH_DIR` picks the directory; otherwise files go under `/tmp/myarc-scratch-<uid>-<6 hex>/`. A value that isn't a positive byte count is an error.
 - The current tab and revision are saved in `cli-state.json` inside the control directory. `--state-file <path>` or `MYARC_CLI_STATE_PATH` saves them elsewhere, for example when the control directory is mounted read-only. An unusable path is an error; the CLI never falls back to the control directory.
@@ -66,6 +79,8 @@ The Agent Space is the window of its own Profile, not one of the user's Spaces. 
 Never assume a site is signed in. Read the page with `myarc snapshot` or `myarc text`: a sign-in form or the user's account menu is evidence, a page that only looks familiar is not. When the page shows no evidence either way, ask the user.
 
 ## Reading the output
+
+A quiet action (`-q`) prints only the status line, with `quiet` at the end, such as `ok click e4 · rev 1.5 · quiet`, and the revision it reports is still the one its refs came from.
 
 An action prints a status line such as `ok click e4 · rev 1.5 · navigated`, then what changed, such as `changed e1 value` or `added e7, e8`, then the new outline. When most of the page changed it prints `changes: many (see outline)` instead. `not settled` in the status line means the wait for the page to go quiet ran out. The outline is still the latest one, so only run `snapshot` if what you need is missing. `snapshot` starts with `t12 · rev 1.2 · "Title" · URL`, and `open` prints the same line after `ok open`.
 

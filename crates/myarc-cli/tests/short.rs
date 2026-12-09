@@ -220,6 +220,75 @@ fn short_commands_build_registry_requests() {
 }
 
 #[test]
+fn quiet_keeps_the_outline_out_and_the_snapshot_shared() {
+    let stub = Stub::start();
+    stub.write_state(json!({ "tab": "t12", "revision": "1.5" }));
+    assert_eq!(
+        sent(&stub, &["click", "@e4", "-q"]),
+        json!({ "command": "page.click", "params": { "tab": "t12", "revision": "1.5", "ref": "e4", "quiet": true } })
+    );
+    assert_eq!(
+        sent(&stub, &["fill", "@e1", "hi", "--quiet"]),
+        json!({ "command": "page.fill", "params": { "tab": "t12", "revision": "1.5", "ref": "e1", "text": "hi", "quiet": true } })
+    );
+    // Without the flag nothing changes.
+    assert_eq!(
+        sent(&stub, &["click", "@e4"]),
+        json!({ "command": "page.click", "params": { "tab": "t12", "revision": "1.5", "ref": "e4" } })
+    );
+}
+
+#[test]
+fn batch_sends_one_request_of_quiet_actions() {
+    let stub = Stub::start();
+    stub.write_state(json!({ "tab": "t12", "revision": "1.5" }));
+    assert_eq!(
+        sent(
+            &stub,
+            &[
+                "batch",
+                r#"[{"action":"fill","ref":"@e1","text":"hi"},{"action":"click","ref":"@e4"}]"#,
+            ]
+        ),
+        json!({
+            "command": "page.batch",
+            "params": {
+                "tab": "t12",
+                "revision": "1.5",
+                "actions": [
+                    { "action": "fill", "ref": "@e1", "text": "hi" },
+                    { "action": "click", "ref": "@e4" },
+                ],
+                "quiet": false,
+            },
+        })
+    );
+    // -q passes through, so the batch's own answer has no outline either.
+    assert_eq!(
+        sent(
+            &stub,
+            &["batch", r#"[{"action":"click","ref":"@e4"}]"#, "-q"]
+        )["params"]["quiet"],
+        true
+    );
+}
+
+#[test]
+fn batch_takes_one_json_array_and_nothing_else() {
+    let stub = Stub::start();
+    for args in [
+        &["batch"][..],
+        &["batch", "not json"][..],
+        &["batch", r#"{"action":"click","ref":"@e4"}"#][..],
+        &["batch", r#"[{"action":"click","ref":"@e4"}]"#, "extra"][..],
+    ] {
+        let output = stub.myarc(args);
+        assert_eq!(output.status.code(), Some(2), "{args:?}");
+        assert!(requests(&output).is_empty(), "{args:?}");
+    }
+}
+
+#[test]
 fn show_brings_the_agent_space_to_the_front_in_the_stub() {
     let stub = Stub::start();
     let output = stub.myarc(&["show"]);

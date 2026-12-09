@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -13,7 +15,9 @@
 #include "base/functional/callback_helpers.h"
 #include "base/location.h"
 #include "base/logging.h"
+#include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
+#include "base/no_destructor.h"
 #include "base/process/kill.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
@@ -629,6 +633,96 @@ bool SelectOptionsOf(const blink::mojom::AIPageContent& content,
   return false;
 }
 
+// How long a control command keeps the page's renderer awake after it. Chrome
+// throttles timers, animation frames and input in a hidden window, which
+// makes a burst of commands in a background tab slow; a warm count avoids
+// that without keeping an idle tab awake forever.
+constexpr base::TimeDelta kStayAwakeIdle = base::Seconds(45);
+
+class StayAwake;
+
+std::map<content::WebContents*, std::unique_ptr<StayAwake>>& StayAwakes() {
+  static base::NoDestructor<
+      std::map<content::WebContents*, std::unique_ptr<StayAwake>>>
+      stay_awakes;
+  return *stay_awakes;
+}
+
+// Counts as capturing one tab, so its renderer treats the page as visible,
+// until the idle timeout after the last command or until the tab closes.
+class StayAwake final : public content::WebContentsObserver {
+ public:
+  explicit StayAwake(content::WebContents& page)
+      : content::WebContentsObserver(&page), page_(&page) {}
+
+  ~StayAwake() override { Release(); }
+
+  void Touch() {
+    if (!web_contents()) {
+      return;
+    }
+    if (!held_) {
+      awake_ = web_contents()->IncrementCapturerCount(
+          gfx::Size(), /*stay_hidden=*/false, /*stay_awake=*/true,
+          /*is_activity=*/true);
+      held_ = true;
+    }
+    timer_.Start(FROM_HERE, kStayAwakeIdle,
+                 base::BindOnce(&StayAwake::Idle, base::Unretained(this)));
+  }
+
+ private:
+  void Release() {
+    if (held_) {
+      held_ = false;
+      awake_.RunAndReset();
+    }
+    timer_.Stop();
+  }
+
+  void Idle() {
+    Release();
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE,
+        base::BindOnce(&StayAwake::Reap, weak_factory_.GetWeakPtr()));
+  }
+
+  // Deletes this entry once the tab is asleep again; a later command makes a
+  // new one. A command that touched it again keeps it.
+  void Reap() {
+    if (timer_.IsRunning()) {
+      return;
+    }
+    Observe(nullptr);
+    StayAwakes().erase(page_);
+  }
+
+  void WebContentsDestroyed() override {
+    Release();
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE,
+        base::BindOnce(&StayAwake::Reap, weak_factory_.GetWeakPtr()));
+  }
+
+  // The map key, kept because `web_contents()` is null once the tab closed.
+  const raw_ptr<content::WebContents, DisableDanglingPtrDetection> page_;
+  bool held_ = false;
+  base::ScopedClosureRunner awake_;
+  base::OneShotTimer timer_;
+  base::WeakPtrFactory<StayAwake> weak_factory_{this};
+};
+
+// Keeps `page` warm for a while after a command, as Chrome's own actor does
+// for the length of one action.
+void TouchStayAwake(content::WebContents& page) {
+  auto& entries = StayAwakes();
+  auto it = entries.find(&page);
+  if (it == entries.end()) {
+    it = entries.emplace(&page, std::make_unique<StayAwake>(page)).first;
+  }
+  it->second->Touch();
+}
+
 // Runs page.click, page.dblclick, page.hover, page.focus,
 // page.scroll_into_view, page.fill, page.select or page.press on an element
 // of the latest snapshot, then waits for the page to settle and answers with
@@ -648,11 +742,35 @@ class ActionRun final : public content::WebContentsObserver {
   ActionRun(content::WebContents& page,
             uint64_t item,
             rust::Box<foundation::ControlReply> reply,
-            foundation::ActionStart start)
+            foundation::ActionStart start,
+            bool watched)
+      : ActionRun(page, item, *reply, std::move(start), watched) {
+    owned_reply_ = std::move(reply);
+  }
+
+  // One step of a page.batch: it shares the batch's reply, and `done` gets
+  // the outcome instead of the reply.
+  ActionRun(content::WebContents& page,
+            uint64_t item,
+            foundation::ControlReply& reply,
+            foundation::ActionStart start,
+            bool watched,
+            base::OnceCallback<void(foundation::ActionStatus, std::string)>
+                done)
+      : ActionRun(page, item, reply, std::move(start), watched) {
+    step_done_ = std::move(done);
+  }
+
+  ActionRun(content::WebContents& page,
+            uint64_t item,
+            foundation::ControlReply& reply,
+            foundation::ActionStart start,
+            bool watched)
       : content::WebContentsObserver(&page),
         item_(item),
-        reply_(std::move(reply)),
+        reply_(&reply),
         start_(std::move(start)),
+        watched_(watched),
         limits_(foundation::control_action_limits()),
         task_id_(actor::TaskId(++last_task_id_)) {}
 
@@ -692,6 +810,16 @@ class ActionRun final : public content::WebContentsObserver {
             actor::mojom::ScrollToAction::New()));
         return;
       case Kind::Fill: {
+        if (!watched_) {
+          // Nobody is watching, so the text goes in in one step, as a paste
+          // does: no per-keystroke delays, and the page still sees the input
+          // event a user's edit fires.
+          frame_->InsertText(
+              start_.node, std::string(start_.text),
+              base::BindOnce(&ActionRun::OnInserted,
+                             weak_factory_.GetWeakPtr()));
+          return;
+        }
         auto type = actor::mojom::TypeAction::New();
         type->mode = actor::mojom::TypeAction::Mode::kDeleteExisting;
         type->text = std::string(start_.text);
@@ -732,7 +860,7 @@ class ActionRun final : public content::WebContentsObserver {
   }
 
  private:
-  enum class Phase { kActing, kSettling, kSnapshot };
+  enum class Phase { kActing, kSettling, kSnapshot, kQuiet };
 
   static actor::mojom::ToolActionPtr Click(actor::mojom::ClickCount count) {
     auto click = actor::mojom::ClickAction::New();
@@ -776,6 +904,20 @@ class ActionRun final : public content::WebContentsObserver {
       Finish(foundation::ActionStatus::Unknown,
              base::StrCat({"The action stopped partway (", Describe(*result),
                            "); take page.snapshot before retrying"}));
+      return;
+    }
+    Acted();
+  }
+
+  // The one-step fill ran, or the page refused it because the element is
+  // gone or no longer an editable field.
+  void OnInserted(bool ok) {
+    if (phase_ != Phase::kActing || done_) {
+      return;
+    }
+    if (!ok) {
+      Finish(foundation::ActionStatus::Refused,
+             "The page refused the fill; take a new page.snapshot");
       return;
     }
     Acted();
@@ -911,14 +1053,84 @@ class ActionRun final : public content::WebContentsObserver {
     if (phase_ != Phase::kActing || done_) {
       return;
     }
+    if (!step_done_.is_null()) {
+      // A batch step hands back at once: the batch snapshots once at its end.
+      Finish(foundation::ActionStatus::Done, {});
+      return;
+    }
     phase_ = Phase::kSettling;
+    if (start_.quiet) {
+      // Asked for no outline: wait only for a navigation the action started,
+      // which would make the revision unusable, and answer without one.
+      phase_ = Phase::kQuiet;
+      QuietSettle();
+      return;
+    }
     timer_.Start(FROM_HERE, base::Milliseconds(limits_.settle_cap_ms),
                  base::BindOnce(&ActionRun::OnSettleTimeout,
                                 base::Unretained(this)));
+    if (start_.kind == foundation::PageActKind::Fill && !watched_) {
+      // The one-step fill above changes the value at once, so one snapshot
+      // says what it did; there is no quiet window to wait for.
+      Snapshot();
+      return;
+    }
     MaybeSnapshot();
   }
 
+  // Answers a quiet run once nothing is loading, or at the settle cap.
+  void QuietSettle() {
+    if (done_ || phase_ != Phase::kQuiet) {
+      return;
+    }
+    timer_.Stop();
+    if (navigating_ || web_contents()->IsLoading()) {
+      timer_.Start(FROM_HERE, base::Milliseconds(limits_.settle_cap_ms),
+                   base::BindOnce(&ActionRun::AnswerQuiet,
+                                  base::Unretained(this)));
+      return;
+    }
+    AnswerQuiet();
+  }
+
+  void AnswerQuiet() {
+    if (done_) {
+      return;
+    }
+    done_ = true;
+    timer_.Stop();
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(&ActionRun::AnswerQuietAndDelete,
+                                  weak_factory_.GetWeakPtr()));
+  }
+
+  void AnswerQuietAndDelete() {
+    foundation::TabStateRecord tab{};
+    tab.item = item_;
+    foundation::ActionStatus status = foundation::ActionStatus::Done;
+    std::string reason;
+    if (auto* page = web_contents()) {
+      if (std::string refusal = PageRefusal(*page); !refusal.empty()) {
+        status = foundation::ActionStatus::Unknown;
+        reason = std::move(refusal);
+      } else {
+        tab = StateOf(item_, *page);
+      }
+    } else {
+      status = foundation::ActionStatus::Unknown;
+      reason = "The tab closed during the action";
+    }
+    foundation::answer_quiet_action(*reply_, status,
+                                    rust::Str(reason.data(), reason.size()),
+                                    std::move(tab), navigated_);
+    delete this;
+  }
+
   static constexpr base::TimeDelta kQuietWindow = base::Milliseconds(250);
+  // The same wait in a window nobody is watching: a script's next command
+  // follows at once, so a page that already settled answers sooner.
+  static constexpr base::TimeDelta kBackgroundQuietWindow =
+      base::Milliseconds(30);
 
   void Probe() {
     if (phase_ != Phase::kSettling || done_ || navigating_ || new_document_ ||
@@ -949,7 +1161,8 @@ class ActionRun final : public content::WebContentsObserver {
     if (collected.status == TabStatus::Done) {
       probe_ = std::move(collected);
     }
-    quiet_timer_.Start(FROM_HERE, kQuietWindow,
+    quiet_timer_.Start(FROM_HERE,
+                       watched_ ? kQuietWindow : kBackgroundQuietWindow,
                        base::BindOnce(&ActionRun::Probe,
                                       base::Unretained(this)));
   }
@@ -1036,11 +1249,19 @@ class ActionRun final : public content::WebContentsObserver {
     if (!handle->IsSameDocument()) {
       navigating_ = false;
     }
+    if (phase_ == Phase::kQuiet) {
+      QuietSettle();
+      return;
+    }
     MaybeSnapshot();
   }
 
   void DidStopLoading() override {
     loaded_ = true;
+    if (phase_ == Phase::kQuiet) {
+      QuietSettle();
+      return;
+    }
     MaybeSnapshot();
   }
 
@@ -1071,6 +1292,13 @@ class ActionRun final : public content::WebContentsObserver {
   }
 
   void AnswerAndDelete(foundation::ActionStatus status, std::string reason) {
+    if (!step_done_.is_null()) {
+      base::OnceCallback<void(foundation::ActionStatus, std::string)> done =
+          std::move(step_done_);
+      delete this;
+      std::move(done).Run(status, std::move(reason));
+      return;
+    }
     foundation::TabStateRecord tab{};
     tab.item = item_;
     if (auto* page = web_contents(); page && PageRefusal(*page).empty()) {
@@ -1085,8 +1313,14 @@ class ActionRun final : public content::WebContentsObserver {
   static inline int32_t last_task_id_ = 0;
 
   const uint64_t item_;
-  rust::Box<foundation::ControlReply> reply_;
+  // A standalone run owns the reply; a batch step uses the batch's.
+  std::optional<rust::Box<foundation::ControlReply>> owned_reply_;
+  raw_ptr<foundation::ControlReply, DisableDanglingPtrDetection> reply_;
+  // Set for a batch step, which reports here instead of answering.
+  base::OnceCallback<void(foundation::ActionStatus, std::string)> step_done_;
   const foundation::ActionStart start_;
+  // Whether the user is watching the window; see BrowserWorkspaceAdapter.
+  const bool watched_;
   const foundation::ActionLimits limits_;
   const actor::TaskId task_id_;
   mojo::AssociatedRemote<chrome::mojom::ChromeRenderFrame> frame_;
@@ -1108,6 +1342,240 @@ class ActionRun final : public content::WebContentsObserver {
   base::OneShotTimer timer_;
   base::OneShotTimer quiet_timer_;
   base::WeakPtrFactory<ActionRun> weak_factory_{this};
+};
+
+// Runs page.batch: up to 16 actions of one snapshot on one tab, one after
+// another through the same actor tools, and answers once, with a snapshot
+// after the last action or with the tab's state alone when the batch is
+// quiet. Stops at the first action that refuses, fails or navigates, since
+// the rest of the batch acts on the page the snapshot showed. Owns itself and
+// deletes itself after answering.
+class BatchRun final : public content::WebContentsObserver {
+ public:
+  BatchRun(content::WebContents& page,
+           uint64_t item,
+           rust::Box<foundation::ControlReply> reply,
+           bool quiet,
+           bool watched)
+      : content::WebContentsObserver(&page),
+        item_(item),
+        reply_(std::move(reply)),
+        quiet_(quiet),
+        watched_(watched),
+        limits_(foundation::control_action_limits()) {}
+
+  void Start() {
+    content::WebContents* page = web_contents();
+    if (!page) {
+      Finish(foundation::ActionStatus::Unknown,
+             "The tab closed before the batch");
+      return;
+    }
+    if (page->IsCrashed()) {
+      Finish(foundation::ActionStatus::Unknown,
+             base::StrCat({"The page crashed before the batch (",
+                           CrashDetail(*page), "); reload it and take "
+                           "page.snapshot"}));
+      return;
+    }
+    document_ = DocumentOf(*page);
+    timer_.Start(FROM_HERE, base::Milliseconds(limits_.settle_cap_ms),
+                 base::BindOnce(&BatchRun::OnTimeout, base::Unretained(this)));
+    Next();
+  }
+
+ private:
+  // Starts the next action; the core answered already when it can't begin.
+  void Next() {
+    if (done_) {
+      return;
+    }
+    content::WebContents* page = web_contents();
+    if (!page) {
+      Finish(foundation::ActionStatus::Unknown,
+             "The tab closed during the batch");
+      return;
+    }
+    const foundation::ActionStart start =
+        foundation::begin_batch_action(*reply_, DocumentOf(*page));
+    if (!start.ok) {
+      // The core answered: the reference or the parameters don't fit.
+      done_ = true;
+      timer_.Stop();
+      delete this;
+      return;
+    }
+    last_ = start.last;
+    ++step_;
+    (new ActionRun(*page, item_, *reply_, start, watched_,
+                   base::BindOnce(&BatchRun::OnStep,
+                                  weak_factory_.GetWeakPtr())))
+        ->Start();
+  }
+
+  void OnStep(foundation::ActionStatus status, std::string reason) {
+    if (done_) {
+      return;
+    }
+    if (status != foundation::ActionStatus::Done) {
+      Finish(status,
+             base::StrCat({"Action ", base::NumberToString(step_), ": ",
+                           reason}));
+      return;
+    }
+    content::WebContents* page = web_contents();
+    if (!page) {
+      Finish(foundation::ActionStatus::Unknown,
+             "The tab closed during the batch");
+      return;
+    }
+    if (DocumentOf(*page) != document_ || page->IsLoading()) {
+      // The action navigated, so the rest of the batch refers to the page it
+      // left. Answer once the new page loaded.
+      navigated_ = true;
+      waiting_ = true;
+      if (page->IsLoading()) {
+        return;
+      }
+      Answer();
+      return;
+    }
+    if (last_) {
+      Answer();
+      return;
+    }
+    Next();
+  }
+
+  // Answers with a snapshot after the last action, or with the state alone
+  // when the batch is quiet.
+  void Answer() {
+    if (done_ || answering_) {
+      return;
+    }
+    answering_ = true;
+    if (quiet_) {
+      base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+          FROM_HERE, base::BindOnce(&BatchRun::AnswerQuietAndDelete,
+                                    weak_factory_.GetWeakPtr()));
+      return;
+    }
+    TakeSnapshot(*web_contents(),
+                 base::Milliseconds(limits_.snapshot_timeout_ms),
+                 base::BindOnce(&BatchRun::OnSnapshot,
+                                weak_factory_.GetWeakPtr()));
+  }
+
+  void OnSnapshot(Collected collected) {
+    if (done_) {
+      return;
+    }
+    if (collected.status != TabStatus::Done || !web_contents()) {
+      Finish(foundation::ActionStatus::Unknown,
+             base::StrCat({"The batch ran, but the snapshot after it failed (",
+                           collected.reason, "); take page.snapshot"}));
+      return;
+    }
+    if (std::string refusal = PageRefusal(*web_contents()); !refusal.empty()) {
+      Finish(foundation::ActionStatus::Unknown,
+             base::StrCat({"The batch ran, but ", refusal}));
+      return;
+    }
+    done_ = true;
+    timer_.Stop();
+    foundation::answer_action_request(
+        *reply_, foundation::ActionStatus::Done, {},
+        StateOf(item_, *web_contents()), navigated_, settled_,
+        collected.document, collected.root, collected.focus,
+        collected.source_truncated, std::move(collected.nodes));
+    delete this;
+  }
+
+  void AnswerQuietAndDelete() {
+    foundation::TabStateRecord tab{};
+    tab.item = item_;
+    foundation::ActionStatus status = foundation::ActionStatus::Done;
+    std::string reason;
+    if (auto* page = web_contents()) {
+      if (std::string refusal = PageRefusal(*page); !refusal.empty()) {
+        status = foundation::ActionStatus::Unknown;
+        reason = std::move(refusal);
+      } else {
+        tab = StateOf(item_, *page);
+      }
+    } else {
+      status = foundation::ActionStatus::Unknown;
+      reason = "The tab closed during the batch";
+    }
+    done_ = true;
+    timer_.Stop();
+    foundation::answer_quiet_action(*reply_, status,
+                                    rust::Str(reason.data(), reason.size()),
+                                    std::move(tab), navigated_);
+    delete this;
+  }
+
+  void OnTimeout() {
+    Finish(foundation::ActionStatus::Unknown,
+           base::StrCat({"The batch did not finish within the time limit after "
+                         "action ",
+                         base::NumberToString(step_),
+                         "; take page.snapshot before retrying"}));
+  }
+
+  void DidStopLoading() override {
+    if (waiting_ && !done_) {
+      waiting_ = false;
+      Answer();
+    }
+  }
+
+  void WebContentsDestroyed() override {
+    Finish(foundation::ActionStatus::Unknown,
+           "The tab closed during the batch");
+  }
+
+  void Finish(foundation::ActionStatus status, std::string reason) {
+    if (done_) {
+      return;
+    }
+    done_ = true;
+    timer_.Stop();
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE,
+        base::BindOnce(&BatchRun::AnswerAndDelete, weak_factory_.GetWeakPtr(),
+                       status, std::move(reason)));
+  }
+
+  void AnswerAndDelete(foundation::ActionStatus status, std::string reason) {
+    foundation::TabStateRecord tab{};
+    tab.item = item_;
+    if (auto* page = web_contents()) {
+      if (PageRefusal(*page).empty()) {
+        tab = StateOf(item_, *page);
+      }
+    }
+    foundation::answer_action_request(
+        *reply_, status, rust::Str(reason.data(), reason.size()),
+        std::move(tab), navigated_, settled_, 0, 0, 0, false, {});
+    delete this;
+  }
+
+  const uint64_t item_;
+  rust::Box<foundation::ControlReply> reply_;
+  const bool quiet_;
+  const bool watched_;
+  const foundation::ActionLimits limits_;
+  uint64_t document_ = 0;
+  size_t step_ = 0;
+  bool last_ = false;
+  bool navigated_ = false;
+  bool settled_ = true;
+  bool waiting_ = false;
+  bool answering_ = false;
+  bool done_ = false;
+  base::OneShotTimer timer_;
+  base::WeakPtrFactory<BatchRun> weak_factory_{this};
 };
 
 struct EncodedScreenshot {
@@ -1383,6 +1851,7 @@ void RunTabAction(BrowserWorkspaceAdapter& target,
     case TabActionKind::Screenshot:
     case TabActionKind::Wait:
     case TabActionKind::Act:
+    case TabActionKind::Batch:
       if (const std::string refusal = PageRefusal(*page); !refusal.empty()) {
         foundation::refuse_control_request(
             *reply, rust::Str(refusal.data(), refusal.size()));
@@ -1392,6 +1861,14 @@ void RunTabAction(BrowserWorkspaceAdapter& target,
     default:
       break;
   }
+  // Keeps a background page's renderer awake for a while, so a burst of
+  // commands doesn't hit throttled timers. `watched` says whether the user
+  // has the window in front: a watched action types at human speed, an
+  // unattended one fills and settles at once.
+  TouchStayAwake(*page);
+  const bool watched =
+      target.WindowActive() &&
+      page->GetVisibility() == content::Visibility::VISIBLE;
   switch (plan.action) {
     case TabActionKind::Activate:
     case TabActionKind::Close: {
@@ -1506,7 +1983,13 @@ void RunTabAction(BrowserWorkspaceAdapter& target,
       if (!start.ok) {
         return;
       }
-      (new ActionRun(*page, plan.item, std::move(reply), std::move(start)))
+      (new ActionRun(*page, plan.item, std::move(reply), std::move(start),
+                     watched))
+          ->Start();
+      return;
+    }
+    case TabActionKind::Batch: {
+      (new BatchRun(*page, plan.item, std::move(reply), plan.quiet, watched))
           ->Start();
       return;
     }

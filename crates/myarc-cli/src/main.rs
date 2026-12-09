@@ -61,6 +61,11 @@ Short commands act on the current tab with the last outline's refs:
   myarc select <ref> <value>  Pick an option by value or visible text
   myarc press <key> [<ref>]   Send Enter, Tab, Escape or another key
   myarc scroll <dir> [<ref>]  Scroll up, down, left, right, top or bottom
+  myarc batch '<json>'        Run up to 16 actions on the current refs in
+                              one request, such as
+                              '[{\"action\":\"fill\",\"ref\":\"@e1\",
+                              \"text\":\"hi\"},{\"action\":\"click\",
+                              \"ref\":\"@e4\"}]'
   myarc wait [<ms>]           Wait for the current tab to finish loading
   myarc screenshot [<path>]   Save a PNG/JPEG screenshot to a file
   myarc back | forward | reload
@@ -72,7 +77,9 @@ Short commands act on the current tab with the last outline's refs:
                               sidebar showing, for signing in by hand
 
   Actions print a status line, then the changed refs and the new outline.
-  Refs keep their numbers while the page stays loaded.
+  Refs keep their numbers while the page stays loaded. -q or --quiet leaves
+  the outline out and keeps the revision usable, so a script can chain
+  actions on one snapshot and take one outline at the end.
   -i keeps only interactive refs and their context on any outline command.
   --no-wait skips waiting for load after open, back, forward or reload.
   --offset <bytes> and --limit <bytes> read a later window of text, at most
@@ -275,6 +282,7 @@ fn parse(args: &[String]) -> Result<Cli, String> {
             },
             "--force" => overrides.force = true,
             "-i" | "--interactive" => overrides.interactive = true,
+            "-q" | "--quiet" => overrides.quiet = true,
             "--no-wait" => overrides.no_wait = true,
             "--offset" => match args.next() {
                 Some(bytes) => overrides.offset = Some(parse_byte_count("--offset", bytes)?),
@@ -349,7 +357,7 @@ fn parse(args: &[String]) -> Result<Cli, String> {
     }
     if overrides != short::Overrides::default() {
         return Err(String::from(
-            "--tab, --rev, --state-file, -i, --no-wait, --offset and --limit only apply to the short commands",
+            "--tab, --rev, --state-file, -i, -q, --no-wait, --offset and --limit only apply to the short commands",
         ));
     }
     match positional.as_slice() {
