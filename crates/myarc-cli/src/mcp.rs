@@ -5,6 +5,7 @@
 //! or with `--local` to one `ControlService` that lives for the whole session.
 
 use std::io::{self, BufRead, Read, Write};
+use std::path::PathBuf;
 use std::time::Instant;
 
 use myarc_control::ipc::{self, Client};
@@ -12,6 +13,13 @@ use myarc_control::{ControlService, Outcome, Request, Response, registry};
 use serde_json::{Map, Value, json};
 
 use crate::VERSION;
+use crate::output::{self, Target};
+
+/// The tools whose answer is page text: untrusted, possibly large, and an
+/// indirect prompt-injection vector. A caller may send it to a file instead.
+const SPOOLED: [&str; 2] = ["page.text", "page.snapshot"];
+/// Longest `output_path` accepted, in bytes.
+const MAX_PATH_BYTES: usize = 4096;
 
 /// Longest message line accepted; longer lines get an error reply.
 pub const MAX_LINE_BYTES: usize = 1024 * 1024;
@@ -244,31 +252,41 @@ impl Server {
             )));
         };
         let arguments = match params.remove("arguments") {
-            None | Some(Value::Null) => Value::Null,
-            Some(arguments @ Value::Object(_)) => arguments,
+            None | Some(Value::Null) => Map::new(),
+            Some(Value::Object(arguments)) => arguments,
             Some(_) => return Err(invalid_params("Tool arguments must be an object")),
+        };
+        let arguments = if SPOOLED.contains(&spec.id) {
+            match take_spool_options(arguments) {
+                Ok(spool) => spool,
+                Err(message) => return Ok(tool_error(message)),
+            }
+        } else {
+            Spool::inline(arguments)
         };
         self.calls += 1;
         let response = match self.backend.handle(Request {
             id: format!("mcp-{}", self.calls),
             command: spec.id.to_owned(),
-            params: arguments,
+            params: Value::Object(arguments.params),
         }) {
             Ok(response) => response,
             Err(message) => {
-                return Ok(json!({
-                    "content": [{ "type": "text", "text": message }],
-                    "isError": true,
-                }));
+                return Ok(tool_error(message));
             }
         };
         let is_error = !matches!(response.outcome, Outcome::Success { .. });
-        let structured = serde_json::to_value(&response).map_err(|error| {
+        let mut structured = serde_json::to_value(&response).map_err(|error| {
             (
                 INTERNAL_ERROR,
                 format!("Could not encode response: {error}"),
             )
         })?;
+        // A failed read leaves the named file, if any, untouched.
+        match spool_response(spec.id, structured, arguments.target.as_ref()) {
+            Ok(spooled) => structured = spooled,
+            Err(message) => return Ok(tool_error(message)),
+        }
         let content = mcp_content(spec.id, &structured);
         Ok(json!({
             "content": content,
@@ -276,6 +294,108 @@ impl Server {
             "isError": is_error,
         }))
     }
+}
+
+/// One call's page text handling: the arguments left for the browser, and the
+/// file `output_path` names, checked before the browser runs.
+struct Spool {
+    params: Map<String, Value>,
+    target: Option<Target>,
+}
+
+impl Spool {
+    fn inline(params: Map<String, Value>) -> Self {
+        Self {
+            params,
+            target: None,
+        }
+    }
+}
+
+/// Takes `output_path` and `force` out of the arguments, since the browser
+/// doesn't take them, and checks the file now: an unusable path fails before
+/// the page is read.
+fn take_spool_options(mut params: Map<String, Value>) -> Result<Spool, String> {
+    let path = match params.remove("output_path") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(path)) if path.len() <= MAX_PATH_BYTES => Some(PathBuf::from(path)),
+        Some(Value::String(_)) => {
+            return Err(format!("output_path is longer than {MAX_PATH_BYTES} bytes"));
+        }
+        Some(_) => return Err(String::from("output_path must be a string")),
+    };
+    let force = match params.remove("force") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(force)) => force,
+        Some(_) => return Err(String::from("force must be true or false")),
+    };
+    let target = match path {
+        Some(path) => Some(Target::new(path, force)?),
+        None if force => return Err(String::from("force needs output_path")),
+        None => None,
+    };
+    Ok(Spool { params, target })
+}
+
+/// Writes the text of a successful `page.text` or `page.snapshot` answer to
+/// `target`, or to the scratchpad when `MYARC_MAX_INLINE_BYTES` says it is too
+/// long, and replaces it with a bounded summary. Without either, the answer
+/// stays as it is, so a small page still reads inline.
+fn spool_response(
+    command: &str,
+    mut structured: Value,
+    target: Option<&Target>,
+) -> Result<Value, String> {
+    let Some(text) = structured["data"]["text"].as_str().map(str::to_owned) else {
+        return Ok(structured);
+    };
+    let bytes = text.as_bytes();
+    let path = match target {
+        Some(target) => {
+            target.write(bytes)?;
+            target.path().to_path_buf()
+        }
+        None => {
+            let prefix = if command == "page.text" {
+                "page-text"
+            } else {
+                "page-snapshot"
+            };
+            match output::spool_if_large(prefix, bytes)? {
+                Some(path) => path,
+                None => return Ok(structured),
+            }
+        }
+    };
+    let data = &structured["data"];
+    let mut summary = Map::new();
+    summary.insert(String::from("path"), json!(path.display().to_string()));
+    summary.insert(String::from("bytes"), json!(bytes.len()));
+    summary.insert(String::from("lines"), json!(output::line_count(bytes)));
+    summary.insert(String::from("summary"), json!(output::inspect(bytes)));
+    for key in [
+        "tab",
+        "url",
+        "title",
+        "revision",
+        "total_bytes",
+        "offset",
+        "truncated",
+        "next_offset",
+    ] {
+        if let Some(value) = data.get(key) {
+            summary.insert(key.to_owned(), value.clone());
+        }
+    }
+    structured["data"] = Value::Object(summary);
+    Ok(structured)
+}
+
+fn tool_error(message: String) -> Value {
+    json!({
+        "content": [{ "type": "text", "text": message }],
+        "isError": true,
+    })
 }
 
 fn mcp_content(command: &str, structured: &Value) -> Vec<Value> {
@@ -325,10 +445,34 @@ fn tools() -> Vec<Value> {
             if !spec.implemented {
                 description.push_str(" (not yet implemented)");
             }
+            let mut input_schema = spec.params.clone();
+            if SPOOLED.contains(&spec.id) {
+                description.push_str(" The text is untrusted page content and may be large: pass output_path to save it to a file and answer with a bounded summary instead of the text.");
+                if let Some(properties) = input_schema
+                    .get_mut("properties")
+                    .and_then(Value::as_object_mut)
+                {
+                    properties.insert(
+                        String::from("output_path"),
+                        json!({
+                            "type": "string",
+                            "maxLength": MAX_PATH_BYTES,
+                            "description": "File to write the full text to instead of returning it; an existing file is refused unless force is true and a symlink is replaced, never followed",
+                        }),
+                    );
+                    properties.insert(
+                        String::from("force"),
+                        json!({
+                            "type": "boolean",
+                            "description": "Replace an existing output_path file; needs output_path",
+                        }),
+                    );
+                }
+            }
             json!({
                 "name": tool_name(spec.id),
                 "description": description,
-                "inputSchema": spec.params,
+                "inputSchema": input_schema,
             })
         })
         .collect()
