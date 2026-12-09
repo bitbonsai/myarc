@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/views/frame/browser_native_widget_mac.mm b/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
-index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65e6d8e950 100644
+index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..9d890125100ef7b5c0addec7d6bdcc653a7b2651 100644
 --- a/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
 +++ b/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
-@@ -4,10 +4,14 @@
+@@ -4,10 +4,15 @@
  
  #import "chrome/browser/ui/views/frame/browser_native_widget_mac.h"
  
@@ -10,6 +10,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
 +#import <QuartzCore/CAGradientLayer.h>
 +
  #include <array>
++#include <optional>
  
  #import "base/apple/foundation_util.h"
  #include "base/check_op.h"
@@ -17,7 +18,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
  #include "base/functional/bind.h"
  #include "base/i18n/rtl.h"
  #include "base/memory/raw_ptr.h"
-@@ -65,6 +69,10 @@
+@@ -65,6 +70,10 @@
  #include "components/remote_cocoa/common/native_widget_ns_window_host.mojom.h"
  #include "components/viz/common/frame_timing_details.h"
  #include "components/web_modal/web_contents_modal_dialog_host.h"
@@ -28,7 +29,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
  #include "ui/accessibility/platform/ax_platform_node.h"
  #include "ui/actions/actions.h"
  #include "ui/base/accelerators/global_accelerator_listener/global_accelerator_listener.h"
-@@ -73,6 +81,7 @@
+@@ -73,6 +82,7 @@
  #include "ui/base/mojom/window_show_state.mojom.h"
  #include "ui/base/ui_base_features.h"
  #include "ui/base/window_open_disposition.h"
@@ -36,7 +37,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
  #include "ui/compositor/compositor.h"
  #include "ui/gfx/color_utils.h"
  #include "ui/native_theme/native_theme.h"
-@@ -150,6 +159,10 @@ int GetGlassCornerPadding() {
+@@ -150,6 +160,10 @@ int GetGlassCornerPadding() {
    return GetLayoutConstant(LayoutConstant::kToolbarCornerRadius) * 2;
  }
  
@@ -47,7 +48,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
  }  // namespace
  
  // NSGlassEffectView intercepts hit testing even when added below the
-@@ -165,6 +178,15 @@ API_AVAILABLE(macos(26.0))
+@@ -165,6 +179,71 @@ API_AVAILABLE(macos(26.0))
  }
  @end
  
@@ -60,10 +61,66 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
 +}
 +@end
 +
++namespace {
++
++// The grain tile's noise as an NSImage, built once per appearance, for the
++// pattern fill below.
++NSImage* GrainImage(bool dark) {
++  static NSImage* const dark_image =
++      skia::SkBitmapToNSImage(myarc::SidebarGrainTile(true));
++  static NSImage* const light_image =
++      skia::SkBitmapToNSImage(myarc::SidebarGrainTile(false));
++  return dark ? dark_image : light_image;
++}
++
++}  // namespace
++
++// The Space theme's grain over the tint: the cached noise tile repeated across
++// the window, so the sidebar reads as textured like Arc's.
++@interface MyarcGrainView : NSView
++- (void)setGrain:(int)grain dark:(bool)dark;
++@end
++
++@implementation MyarcGrainView {
++  int _grain;
++  bool _dark;
++}
++
++- (BOOL)isOpaque {
++  return NO;
++}
++
++- (NSView*)hitTest:(NSPoint)point {
++  return nil;
++}
++
++- (void)setGrain:(int)grain dark:(bool)dark {
++  if (_grain == grain && _dark == dark) {
++    return;
++  }
++  _grain = grain;
++  _dark = dark;
++  self.needsDisplay = YES;
++}
++
++- (void)drawRect:(NSRect)dirtyRect {
++  NSImage* const image = GrainImage(_dark);
++  if (!image) {
++    return;
++  }
++  NSGraphicsContext* const context = NSGraphicsContext.currentContext;
++  // The tile's own alpha is about 19%; this keeps 100% grain at 12%.
++  CGContextSetAlpha(context.CGContext, 0.64 * _grain / 100.0);
++  [[NSColor colorWithPatternImage:image] setFill];
++  NSRectFillUsingOperation(self.bounds, NSCompositingOperationSourceOver);
++}
++
++@end
++
  @interface OpaqueFrameBackgroundView : NSView
  @end
  
-@@ -222,13 +244,22 @@ BrowserNativeWidgetMac::BrowserNativeWidgetMac(BrowserWidget* browser_widget,
+@@ -222,13 +301,22 @@ BrowserNativeWidgetMac::BrowserNativeWidgetMac(BrowserWidget* browser_widget,
      : views::NativeWidgetMac(browser_widget), browser_view_(browser_view) {
    CHECK(browser_widget);
    CHECK(browser_view);
@@ -87,7 +144,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
      if (auto* vertical_tab_strip_state_controller =
              tabs::VerticalTabStripStateController::From(
                  browser_view_->browser())) {
-@@ -288,6 +319,17 @@ void BrowserNativeWidgetMac::GetWindowFrameTitlebarHeight(
+@@ -288,6 +376,17 @@ void BrowserNativeWidgetMac::GetWindowFrameTitlebarHeight(
      if (!browser_view_->ShouldDrawTabStrip()) {
        *titlebar_height += kWebAppMenuMargin * 2;
      }
@@ -105,7 +162,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
    } else {
      *override_titlebar_height = false;
      *titlebar_height = 0;
-@@ -295,6 +337,10 @@ void BrowserNativeWidgetMac::GetWindowFrameTitlebarHeight(
+@@ -295,6 +394,10 @@ void BrowserNativeWidgetMac::GetWindowFrameTitlebarHeight(
  }
  
  std::optional<int> BrowserNativeWidgetMac::GetGlassFrameHeight() const {
@@ -116,7 +173,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
    // If vertical tabs are being drawn, the glass effect view is not restricted
    // vertically to top chrome (it spans full height).
    if (!browser_view_ || browser_view_->ShouldDrawVerticalTabStrip()) {
-@@ -318,6 +364,10 @@ std::optional<int> BrowserNativeWidgetMac::GetGlassFrameHeight() const {
+@@ -318,6 +421,10 @@ std::optional<int> BrowserNativeWidgetMac::GetGlassFrameHeight() const {
  }
  
  std::optional<int> BrowserNativeWidgetMac::GetGlassFrameWidth() const {
@@ -127,7 +184,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
    // If vertical tabs are not being drawn (e.g. horizontal tab strip mode,
    // popup/app windows, or window too narrow to render vertical tabs), the glass
    // effect view spans the full window width without horizontal restriction.
-@@ -364,6 +414,8 @@ void BrowserNativeWidgetMac::OnWindowFullscreenTransitionComplete() {
+@@ -364,6 +471,8 @@ void BrowserNativeWidgetMac::OnWindowFullscreenTransitionComplete() {
    if (browser_view_) {
      browser_view_->FullscreenStateChanged();
    }
@@ -136,7 +193,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
  }
  
  void BrowserNativeWidgetMac::OnWindowWillStartLiveResize() {
-@@ -502,6 +554,11 @@ void BrowserNativeWidgetMac::ValidateUserInterfaceItem(
+@@ -502,6 +611,11 @@ void BrowserNativeWidgetMac::ValidateUserInterfaceItem(
      default:
        result->set_toggle_state = false;
        break;
@@ -148,7 +205,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
      case IDC_SHOW_BOOKMARK_BAR: {
        PrefService* prefs = browser->GetProfile()->GetPrefs();
        result->new_toggle_state =
-@@ -640,10 +697,16 @@ bool BrowserNativeWidgetMac::WillExecuteCommand(
+@@ -640,10 +754,16 @@ bool BrowserNativeWidgetMac::WillExecuteCommand(
      // This is based on the rough approximation that reserved commands are
      // also the ones that we want to be quickly repeatable.
      // https://crbug.com/41385540.
@@ -168,7 +225,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
      if (!chrome::BrowserCommandController::From(browser)
               ->IsReservedCommandOrKey(command, dummy_event)) {
        return false;
-@@ -737,15 +800,17 @@ void BrowserNativeWidgetMac::PopulateCreateWindowParams(
+@@ -737,15 +857,17 @@ void BrowserNativeWidgetMac::PopulateCreateWindowParams(
                           NSWindowStyleMaskTitled | NSWindowStyleMaskResizable;
      params->window_title_hidden = true;
    } else if (browser_view_->GetIsNormalType() ||
@@ -189,7 +246,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
        params->window_title_hidden = true;
      }
    } else {
-@@ -788,6 +853,36 @@ void BrowserNativeWidgetMac::OnWindowInitialized() {
+@@ -788,6 +910,36 @@ void BrowserNativeWidgetMac::OnWindowInitialized() {
  
  void BrowserNativeWidgetMac::OnWidgetInitDone() {
    NativeWidgetMac::OnWidgetInitDone();
@@ -226,7 +283,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
    if (!GetWidget()->HasObserver(this)) {
      GetWidget()->AddObserver(this);
    }
-@@ -927,16 +1022,32 @@ BrowserNativeWidgetMac::PreHandleKeyboardEvent(
+@@ -927,16 +1079,32 @@ BrowserNativeWidgetMac::PreHandleKeyboardEvent(
    // it means that the event was not handled, so we must return either
    // NOT_HANDLED or NOT_HANDLED_IS_SHORTCUT.
    NSEvent* ns_event = event.os_event.Get();
@@ -259,7 +316,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
    return content::KeyboardEventProcessingResult::NOT_HANDLED;
  }
  
-@@ -978,7 +1089,7 @@ void BrowserNativeWidgetMac::AnnounceTextInInProcessWindow(
+@@ -978,7 +1146,7 @@ void BrowserNativeWidgetMac::AnnounceTextInInProcessWindow(
  void BrowserNativeWidgetMac::OnVerticalTabStripModeChanged(
      tabs::VerticalTabStripStateController* controller) {
    last_theme_color_.reset();
@@ -268,7 +325,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
    UpdateBackgroundColor();
  }
  
-@@ -1067,7 +1178,14 @@ void BrowserNativeWidgetMac::UpdateGlassEligibility(bool is_glass_eligible) {
+@@ -1067,7 +1235,14 @@ void BrowserNativeWidgetMac::UpdateGlassEligibility(bool is_glass_eligible) {
      return;
    }
  
@@ -283,7 +340,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
      GetNSWindowHost()->SetLayerAndCompositorOpaque(false);
      [ns_window setOpaque:NO];
  
-@@ -1081,17 +1199,37 @@ void BrowserNativeWidgetMac::UpdateGlassEligibility(bool is_glass_eligible) {
+@@ -1081,17 +1256,37 @@ void BrowserNativeWidgetMac::UpdateGlassEligibility(bool is_glass_eligible) {
      if (!glass_background_view_) {
        NSView* const content_view = [ns_window contentView];
  
@@ -326,7 +383,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
  
        tint_view_ = tint_view;
        [glass_view addSubview:tint_view_];
-@@ -1101,16 +1239,18 @@ void BrowserNativeWidgetMac::UpdateGlassEligibility(bool is_glass_eligible) {
+@@ -1101,16 +1296,18 @@ void BrowserNativeWidgetMac::UpdateGlassEligibility(bool is_glass_eligible) {
                      positioned:NSWindowBelow
                      relativeTo:nil];
  
@@ -355,7 +412,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
      }
  
      UpdateBackgroundGeometry();
-@@ -1167,6 +1307,23 @@ void BrowserNativeWidgetMac::UpdateBackgroundGeometry() {
+@@ -1167,6 +1364,23 @@ void BrowserNativeWidgetMac::UpdateBackgroundGeometry() {
      tint_view_.frame = glass_background_view_.bounds;
    }
  
@@ -379,7 +436,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
    if (opaque_background_view_) {
      int opaque_x = 0;
      int opaque_y = 0;
-@@ -1206,6 +1363,26 @@ void BrowserNativeWidgetMac::UpdateBackgroundColor() {
+@@ -1206,6 +1420,48 @@ void BrowserNativeWidgetMac::UpdateBackgroundColor() {
  
    const bool is_vertical_tabs = browser_view_->ShouldDrawVerticalTabStrip();
  
@@ -390,23 +447,45 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
 +    if (tint) {
 +      // Translucent over the glass, so the blurred desktop shows through;
 +      // Reduce Transparency keeps the solid fill.
-+      const myarc::SidebarTint stops = myarc::GetSidebarTint(
++      const bool dark =
 +          color_utils::IsDark(browser_view_->GetColorProvider()->GetColor(
-+              ui::kColorSysSurface)),
-+          myarc::GetSidebarTheme(GetWidget()),
++              ui::kColorSysSurface));
++      const myarc::SidebarTint stops = myarc::GetSidebarTint(
++          dark, myarc::GetSidebarTheme(GetWidget()),
 +          NSWorkspace.sharedWorkspace
 +              .accessibilityDisplayShouldReduceTransparency);
 +      tint.colors = @[
 +        (__bridge id)skia::SkColorToSRGBNSColor(stops.start).CGColor,
 +        (__bridge id)skia::SkColorToSRGBNSColor(stops.end).CGColor
 +      ];
++      // The grain sits over the gradient, as its own pattern-filled view.
++      const std::optional<myarc::SpaceTheme> theme =
++          myarc::GetSidebarTheme(GetWidget());
++      MyarcGrainView* grain_view = nil;
++      for (NSView* const view in tint_view_.subviews) {
++        if ([view.identifier isEqualToString:@"myarc-grain"]) {
++          grain_view = base::apple::ObjCCast<MyarcGrainView>(view);
++        }
++      }
++      if (theme && theme->grain > 0) {
++        if (!grain_view) {
++          grain_view = [[MyarcGrainView alloc] initWithFrame:tint.bounds];
++          grain_view.identifier = @"myarc-grain";
++          grain_view.autoresizingMask =
++              NSViewWidthSizable | NSViewHeightSizable;
++          [tint_view_ addSubview:grain_view];
++        }
++        [grain_view setGrain:theme->grain dark:dark];
++      } else if (grain_view) {
++        [grain_view removeFromSuperview];
++      }
 +    }
 +  }
 +
    auto* const glass_frame_service = GlassFrameService::GetInstance();
    const bool are_multiple_profiles_open =
        glass_frame_service && glass_frame_service->HasMultipleOpenProfiles();
-@@ -1223,8 +1400,11 @@ void BrowserNativeWidgetMac::UpdateBackgroundColor() {
+@@ -1223,8 +1479,11 @@ void BrowserNativeWidgetMac::UpdateBackgroundColor() {
    has_multiple_profiles_open_ = are_multiple_profiles_open;
  
    const double tint_opacity =

@@ -665,6 +665,15 @@ bool CheckSpaceThemes() {
     }
     return std::tuple{true, uint32_t{0xFFFFFFFF}, uint8_t{0}};
   };
+  const auto extras_of = [](const Workspace& model, uint64_t id) {
+    for (const auto& space : sidebar_snapshot(model, 1).spaces) {
+      if (space.id == id) {
+        return std::tuple{space.theme.color_2_set, space.theme.color_2,
+                          space.theme.grain};
+      }
+    }
+    return std::tuple{true, uint32_t{0xFFFFFFFF}, uint8_t{0}};
+  };
   const SpaceThemeRecord pink{true, 0xF29BBB, 60};
   auto model = new_workspace();
   auto space =
@@ -684,6 +693,23 @@ bool CheckSpaceThemes() {
       theme_of(*model, 1) != std::tuple{true, 0x6DBAD9u, uint8_t{100}}) {
     return false;
   }
+  // A second gradient stop and grain persist, and a bad one changes nothing.
+  const auto graded = set_space_theme(*model, 1,
+                                      {true, 0x6DBAD9, 100, true, 0x2B2F5E,
+                                       35});
+  if (!graded.ok ||
+      extras_of(*model, 1) !=
+          std::tuple{true, 0x2B2F5Eu, uint8_t{35}} ||
+      set_space_theme(*model, 1,
+                      {true, 0x6DBAD9, 100, true, 0x1000000, 0})
+          .ok ||
+      set_space_theme(*model, 1,
+                      {true, 0x6DBAD9, 100, false, 0, 101})
+          .ok ||
+      extras_of(*model, 1) !=
+          std::tuple{true, 0x2B2F5Eu, uint8_t{35}}) {
+    return false;
+  }
   const auto encoded = EncodeWorkspaceMetadata(export_snapshot(*model));
   if (!encoded) {
     return false;
@@ -694,13 +720,18 @@ bool CheckSpaceThemes() {
       !restore_snapshot(*restored, std::move(*decoded.snapshot)).ok ||
       theme_of(*restored, space.id) !=
           std::tuple{true, 0xF29BBBu, uint8_t{60}} ||
-      theme_of(*restored, 1) != std::tuple{true, 0x6DBAD9u, uint8_t{100}}) {
+      theme_of(*restored, 1) != std::tuple{true, 0x6DBAD9u, uint8_t{100}} ||
+      extras_of(*restored, space.id) !=
+          std::tuple{false, 0u, uint8_t{0}} ||
+      extras_of(*restored, 1) !=
+          std::tuple{true, 0x2B2F5Eu, uint8_t{35}}) {
     std::cerr << "Space theme round trip failed: " << decoded.error << '\n';
     return false;
   }
   // Unset restores the default tint and leaves no theme keys in the file.
   if (!set_space_theme(*restored, 1, {}).ok ||
       !set_space_theme(*restored, space.id, {}).ok ||
+      extras_of(*restored, 1) != std::tuple{false, 0u, uint8_t{0}} ||
       theme_of(*restored, space.id) != std::tuple{false, 0u, uint8_t{0}}) {
     return false;
   }
@@ -721,6 +752,29 @@ bool CheckSpaceThemes() {
          restore_snapshot(*loaded, std::move(*bad.snapshot)).ok &&
          theme_of(*loaded, space.id) == std::tuple{false, 0u, uint8_t{0}} &&
          theme_of(*loaded, 1) == std::tuple{true, 0x6DBAD9u, uint8_t{100}};
+}
+
+// A theme's second colour drives the gradient's end stop, whatever the
+// appearance, and the grain tile is the cached 128 pixel noise.
+bool CheckSpaceGradient() {
+  const myarc::SpaceTheme flat{SkColorSetRGB(0x2B, 0x2F, 0x5E), 70};
+  const myarc::SpaceTheme graded{SkColorSetRGB(0x2B, 0x2F, 0x5E), 70,
+                                 SkColorSetRGB(0xC6, 0x5C, 0x7A), 35};
+  for (const bool dark : {true, false}) {
+    const myarc::SidebarTint one = myarc::GetSidebarTint(dark, flat, true);
+    const myarc::SidebarTint two = myarc::GetSidebarTint(dark, graded, true);
+    if (one.start == one.end || two.start == two.end ||
+        two.start != one.start || two.end == one.end) {
+      std::cerr << "Space gradient stops wrong\n";
+      return false;
+    }
+  }
+  const SkBitmap& tile = myarc::SidebarGrainTile(true);
+  if (tile.width() != 128 || tile.height() != 128 || tile.drawsNothing()) {
+    std::cerr << "Space grain tile wrong\n";
+    return false;
+  }
+  return true;
 }
 
 // An unthemed Agent Space tints the sidebar neutral gray rather than Dusk's
@@ -2141,6 +2195,10 @@ int main() {
     std::cerr << "Space theme checks failed\n";
     return 22;
   }
+  if (!CheckSpaceGradient()) {
+    std::cerr << "Space gradient checks failed\n";
+    return 44;
+  }
   if (!CheckAgentSpaceTint()) {
     std::cerr << "Agent Space tint checks failed\n";
     return 43;
@@ -2189,8 +2247,9 @@ int main() {
                "round trips; workspace transitions, Space 1 deletion and "
                "metadata codec, saved title, Archived Tabs, Auto Archive, "
                "archive timer, Clear Archive, downloads stack, dormant "
-               "temporary item, Space reorder, Space icon, Space theme, first "
-               "Space, Spaces index, agent Space, folder, rename and drop, "
+               "temporary item, Space reorder, Space icon, Space theme, Space "
+               "gradient, first Space, Spaces index, agent Space, folder, "
+               "rename and drop, "
                "split, onboarding, and Boosts checks passed\n";
   return 0;
 }

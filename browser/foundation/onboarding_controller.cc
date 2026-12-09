@@ -103,7 +103,12 @@ std::optional<SpaceTheme> ThemeOf(Profile& profile, uint64_t space) {
     if (record.id == space && record.theme.set) {
       return SpaceTheme{
           .color = SkColorSetA(record.theme.color, SK_AlphaOPAQUE),
-          .opacity = record.theme.opacity};
+          .opacity = record.theme.opacity,
+          .color2 = record.theme.color_2_set
+                        ? std::optional(
+                              SkColorSetA(record.theme.color_2, SK_AlphaOPAQUE))
+                        : std::nullopt,
+          .grain = record.theme.grain};
     }
   }
   return std::nullopt;

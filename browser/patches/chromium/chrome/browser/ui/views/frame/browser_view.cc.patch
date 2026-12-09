@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 7b568f6de760af21d6e9d2aa44415a7cef617c51..6de35baaeca56dc53998dba822d1526162c71680 100644
+index 7b568f6de760af21d6e9d2aa44415a7cef617c51..8f8f8a4e09332d80ebb34b5a960b2bf3d4e831b7 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -10,7 +10,9 @@
@@ -304,7 +304,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..6de35baaeca56dc53998dba822d15261
  
  #if BUILDFLAG(IS_CHROMEOS)
  #include "ash/constants/ash_switches.h"
-@@ -659,4613 +780,12047 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
+@@ -659,4613 +780,12057 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
    return dst->HitTestPoint(*point);
  }
  
@@ -2824,8 +2824,10 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..6de35baaeca56dc53998dba822d15261
 +        const SkColor base =
 +            dark ? SkColorSetRGB(0x1E, 0x1E, 0x2E)
 +                 : SkColorSetRGB(0xF4, 0xF3, 0xF8);
-+        const myarc::SidebarTint tint = myarc::GetSidebarTint(
-+            dark, myarc::GetSidebarTheme(view->GetWidget()), /*solid=*/true);
++        const std::optional<myarc::SpaceTheme> theme =
++            myarc::GetSidebarTheme(view->GetWidget());
++        const myarc::SidebarTint tint =
++            myarc::GetSidebarTint(dark, theme, /*solid=*/true);
 +        const SkColor start =
 +            color_utils::GetResultingPaintColor(tint.start, base);
 +        const SkColor end = color_utils::GetResultingPaintColor(tint.end, base);
@@ -2843,6 +2845,9 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..6de35baaeca56dc53998dba822d15261
 +        flags.setShader(cc::PaintShader::MakeLinearGradient(
 +            pts, colors, nullptr, 2, SkTileMode::kClamp));
 +        canvas->DrawRect(bounds, flags);
++        if (theme) {
++          myarc::PaintSidebarGrain(canvas, bounds, theme->grain, dark);
++        }
 +      }
 +    };
 +    SetBackground(std::make_unique<MyarcLinuxBackdropBackground>());
@@ -14015,7 +14020,12 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..6de35baaeca56dc53998dba822d15261
 +  }
 +  return {.set = true,
 +          .color = static_cast<uint32_t>(theme->color & 0xFFFFFF),
-+          .opacity = static_cast<uint8_t>(std::clamp(theme->opacity, 0, 100))};
++          .opacity = static_cast<uint8_t>(std::clamp(theme->opacity, 0, 100)),
++          .color_2_set = theme->color2.has_value(),
++          .color_2 = theme->color2
++                         ? static_cast<uint32_t>(*theme->color2 & 0xFFFFFF)
++                         : 0,
++          .grain = static_cast<uint8_t>(std::clamp(theme->grain, 0, 100))};
  }
  
 -void BrowserView::OnGestureEvent(ui::GestureEvent* event) {
@@ -15970,7 +15980,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..6de35baaeca56dc53998dba822d15261
  
  bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
  #if BUILDFLAG(IS_MAC)
-@@ -5342,7 +12897,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
+@@ -5342,7 +12907,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
      // GetActiveWebContents can return null for example under Purify when
      // the animations are running slowly and this function is called on a timer
      // through LoadingAnimationCallback.
@@ -15980,7 +15990,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..6de35baaeca56dc53998dba822d15261
    }
  }
  
-@@ -5471,6 +13027,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
+@@ -5471,6 +13037,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
  
  void BrowserView::UpdateUIForContents(WebContents* contents,
                                        bool should_layout_immediately) {
@@ -15991,7 +16001,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..6de35baaeca56dc53998dba822d15261
    TRACE_EVENT0("ui", "BrowserView::UpdateUIForContents");
    bool needs_layout = MaybeShowBookmarkBar(contents);
  
-@@ -5706,6 +13266,26 @@ void BrowserView::LoadAccelerators() {
+@@ -5706,6 +13276,26 @@ void BrowserView::LoadAccelerators() {
    }
  
  #if BUILDFLAG(IS_MAC)

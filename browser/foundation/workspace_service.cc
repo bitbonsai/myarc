@@ -238,10 +238,17 @@ std::optional<std::string> EncodeWorkspaceMetadata(
       record.Set("icon_kind", static_cast<int>(space.icon_kind));
       record.Set("icon", std::string(space.icon));
     }
-    // Likewise for themes.
+    // Likewise for themes, including the gradient stop and grain only when
+    // set, so older builds read the file unchanged.
     if (space.theme.set) {
       record.Set("theme_color", static_cast<int>(space.theme.color));
       record.Set("theme_opacity", static_cast<int>(space.theme.opacity));
+      if (space.theme.color_2_set) {
+        record.Set("theme_color_2", static_cast<int>(space.theme.color_2));
+      }
+      if (space.theme.grain) {
+        record.Set("theme_grain", static_cast<int>(space.theme.grain));
+      }
     }
     // And for the agent Space's mark.
     if (space.agent) {
@@ -439,6 +446,17 @@ MetadataResult DecodeWorkspaceMetadata(std::string_view json) {
       space.theme = {.set = true,
                      .color = static_cast<uint32_t>(*theme_color),
                      .opacity = static_cast<uint8_t>(*theme_opacity)};
+      // The gradient stop and grain are optional and cosmetic: a bad value
+      // reads as unset, like a bad theme, rather than failing the file.
+      const auto theme_color_2 = record->FindInt("theme_color_2");
+      if (theme_color_2 && *theme_color_2 >= 0 && *theme_color_2 <= 0xFFFFFF) {
+        space.theme.color_2_set = true;
+        space.theme.color_2 = static_cast<uint32_t>(*theme_color_2);
+      }
+      const auto theme_grain = record->FindInt("theme_grain");
+      if (theme_grain && *theme_grain > 0 && *theme_grain <= 100) {
+        space.theme.grain = static_cast<uint8_t>(*theme_grain);
+      }
     }
     // Files written before the agent Space have no "agent" key. Rust restore
     // keeps the first mark per Profile.

@@ -4,8 +4,14 @@
 #include <optional>
 
 #include "base/functional/callback_forward.h"
+#include "third_party/skia/include/core/SkBitmap.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "ui/base/models/image_model.h"
+
+namespace gfx {
+class Canvas;
+class Rect;
+}  // namespace gfx
 
 namespace ui {
 class ColorProvider;
@@ -22,6 +28,10 @@ namespace myarc {
 struct SpaceTheme {
   SkColor color;
   int opacity;
+  // The gradient's second stop; without one the theme shades `color` alone.
+  std::optional<SkColor> color2;
+  // Monochrome noise grain over the tint, 0 to 100 percent.
+  int grain = 0;
   // Paints `color` as one even fill with no gradient: smoked glass over the
   // window's material, or opaque when solid.
   bool flat = false;
@@ -67,10 +77,24 @@ SidebarTint GetSidebarTint(bool dark,
 
 // A Space's sidebar theme: its own colour when set, the neutral gray for an
 // Agent Space with none, and no tint for any other unthemed Space.
-std::optional<SpaceTheme> SidebarThemeFor(bool agent,
-                                          bool has_theme,
-                                          SkColor color,
-                                          int opacity);
+std::optional<SpaceTheme> SidebarThemeFor(
+    bool agent,
+    bool has_theme,
+    SkColor color,
+    int opacity,
+    std::optional<SkColor> color2 = std::nullopt,
+    int grain = 0);
+
+// A tileable 128 by 128 monochrome noise bitmap, generated once for the
+// appearance. `PaintSidebarGrain` repeats it over the tint.
+const SkBitmap& SidebarGrainTile(bool dark);
+
+// Paints the theme's grain over `bounds`: a tiny tileable noise at up to 12%
+// alpha at 100%. Does nothing for 0.
+void PaintSidebarGrain(gfx::Canvas* canvas,
+                       const gfx::Rect& bounds,
+                       int grain,
+                       bool dark);
 
 // Arc paints its peeked sidebar opaque in the Space colour. This is the tint
 // where the sidebar sits, over the frame colour standing in for the material.

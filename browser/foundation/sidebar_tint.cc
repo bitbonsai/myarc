@@ -7,9 +7,15 @@
 
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
+#include "base/no_destructor.h"
+#include "cc/paint/paint_flags.h"
+#include "cc/paint/paint_image.h"
+#include "cc/paint/paint_shader.h"
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "third_party/skia/include/private/chromium/SkPMColor.h"
 #include "ui/base/class_property.h"
+#include "ui/gfx/canvas.h"
+#include "ui/gfx/geometry/rect.h"
 #include "ui/color/color_id.h"
 #include "ui/color/color_provider.h"
 #include "ui/gfx/color_utils.h"
@@ -102,12 +108,65 @@ SidebarTint GetSidebarTint(bool dark,
   const SkAlpha alpha = static_cast<SkAlpha>(
       (solid ? 230 : 170) * std::clamp(theme->opacity, 0, 100) / 100);
   // White labels need a deep shade, black ones a pale tint. The end stop is a
-  // step stronger, like the default gradient.
+  // step stronger, like the default gradient, and takes the theme's second
+  // colour when it has one.
   const SkColor base = dark ? SK_ColorBLACK : SK_ColorWHITE;
   const SkColor start = color_utils::AlphaBlend(color, base, 0.40f);
+  const SkColor end_color =
+      theme->color2 ? SkColorSetA(*theme->color2, SK_AlphaOPAQUE) : color;
   const SkColor end =
-      color_utils::AlphaBlend(color, base, dark ? 0.55f : 0.60f);
+      color_utils::AlphaBlend(end_color, base, dark ? 0.55f : 0.60f);
   return {SkColorSetA(start, alpha), SkColorSetA(end, alpha)};
+}
+
+namespace {
+
+// A 128 by 128 noise tile, the same every launch: xorshift32 from a fixed
+// seed, a quarter of the pixels faint white in dark mode or black in light.
+SkBitmap MakeGrainTile(bool dark) {
+  SkBitmap tile;
+  tile.allocN32Pixels(128, 128);
+  const SkColor speck =
+      dark ? SkColorSetARGB(48, 0xFF, 0xFF, 0xFF)
+           : SkColorSetARGB(36, 0x00, 0x00, 0x00);
+  uint32_t state = 0x9E3779B9u ^ (dark ? 0x51ED270Bu : 0x2545F491u);
+  for (int y = 0; y < tile.height(); ++y) {
+    for (int x = 0; x < tile.width(); ++x) {
+      state ^= state << 13;
+      state ^= state >> 17;
+      state ^= state << 5;
+      *tile.getAddr32(x, y) = (state & 3) ? SK_ColorTRANSPARENT : speck;
+    }
+  }
+  tile.setImmutable();
+  return tile;
+}
+
+}  // namespace
+
+const SkBitmap& SidebarGrainTile(bool dark) {
+  static const base::NoDestructor<SkBitmap> dark_tile(MakeGrainTile(true));
+  static const base::NoDestructor<SkBitmap> light_tile(MakeGrainTile(false));
+  return dark ? *dark_tile : *light_tile;
+}
+
+void PaintSidebarGrain(gfx::Canvas* canvas,
+                       const gfx::Rect& bounds,
+                       int grain,
+                       bool dark) {
+  if (!canvas || grain <= 0 || bounds.IsEmpty()) {
+    return;
+  }
+  // At 100% the noise is 12% opaque, subtle enough to read as texture.
+  const SkAlpha alpha = static_cast<SkAlpha>(
+      std::clamp(grain, 0, 100) * (255 * 12 / 100) / 100);
+  cc::PaintFlags flags;
+  flags.setAntiAlias(true);
+  flags.setAlphaf(alpha / 255.0f);
+  flags.setShader(cc::PaintShader::MakeImage(
+      cc::PaintImage::CreateFromBitmap(SidebarGrainTile(dark)),
+      SkTileMode::kRepeat, SkTileMode::kRepeat, nullptr));
+  canvas->DrawRect(bounds, flags);
 }
 
 SkColor GetSidebarPeekColor(const ui::ColorProvider& provider,
@@ -124,10 +183,16 @@ SkColor GetSidebarPeekColor(const ui::ColorProvider& provider,
 std::optional<SpaceTheme> SidebarThemeFor(bool agent,
                                           bool has_theme,
                                           SkColor color,
-                                          int opacity) {
+                                          int opacity,
+                                          std::optional<SkColor> color2,
+                                          int grain) {
   if (has_theme) {
-    return SpaceTheme{.color = SkColorSetA(color, SK_AlphaOPAQUE),
-                      .opacity = opacity};
+    return SpaceTheme{
+        .color = SkColorSetA(color, SK_AlphaOPAQUE),
+        .opacity = opacity,
+        .color2 = color2 ? std::optional(SkColorSetA(*color2, SK_AlphaOPAQUE))
+                         : std::nullopt,
+        .grain = std::clamp(grain, 0, 100)};
   }
   return agent ? std::optional(kAgentSidebarTheme) : std::nullopt;
 }
