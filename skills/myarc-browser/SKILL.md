@@ -49,7 +49,7 @@ myarc scrollintoview [-i] @e4       # scroll a ref into view
 myarc fill [-i] @e1 "text"          # replaces the field's value
 myarc select [-i] @e3 "Pro"         # by value or visible text
 myarc press [-i] Enter [@e1]        # Enter, Tab, Escape, arrows, one character
-myarc scroll [-i] down [@e4]        # up, down, left, right, top, bottom
+myarc scroll [-i] down [@e4]        # up, down, left or right
 myarc batch '[...]'                 # up to 16 actions in one request
 myarc click -q @e4                  # action without the outline
 myarc wait [<ms>]                   # wait for loading to finish (default 10000 ms)

@@ -165,7 +165,7 @@ pub fn parse(positional: &[&str]) -> Option<Result<Short, String>> {
             })
         }),
         ("scroll", _) => Err(String::from(
-            "scroll takes up|down|left|right|top|bottom and an optional ref",
+            "scroll takes up|down|left|right and an optional ref",
         )),
         ("wait", []) => Ok(Short::Wait { timeout_ms: None }),
         ("wait", [ms]) => ms
@@ -256,13 +256,9 @@ pub fn parse_tab(text: &str) -> Result<String, String> {
 
 fn parse_direction(text: &str) -> Result<String, String> {
     let lower = text.to_ascii_lowercase();
-    match lower.as_str() {
-        "up" | "down" | "left" | "right" | "top" | "bottom" => Ok(lower),
-        _ => Err(format!(
-            "{:?} is not a scroll direction (up, down, left, right, top, bottom)",
-            crate::mcp::bounded(text)
-        )),
-    }
+    // The browser validates the same four directions; reuse its parser so the
+    // CLI can't accept one it will reject.
+    myarc_control::actions::parse_direction(&lower).map(|direction| direction.as_str().to_owned())
 }
 
 /// What the CLI remembers between calls: the current tab and the revision
@@ -408,8 +404,12 @@ impl State {
         if !success {
             return;
         }
-        if let Some(revision) = data["revision"].as_str() {
-            self.revision = Some(revision.to_owned());
+        match data["revision"].as_str() {
+            Some(revision) => self.revision = Some(revision.to_owned()),
+            // A quiet action that navigated carries no revision: the old one
+            // is unusable, so forget it rather than send it again.
+            None if data["navigated"] == true => self.revision = None,
+            None => {}
         }
     }
 }
@@ -741,10 +741,10 @@ pub fn render_action(label: &str, data: &Value) -> String {
 
 pub fn render_action_with(label: &str, data: &Value, interactive_only: bool) -> String {
     let snapshot = &data["snapshot"];
-    let mut status = vec![
-        format!("ok {label}"),
-        format!("rev {}", data["revision"].as_str().unwrap_or("?")),
-    ];
+    let mut status = vec![format!("ok {label}")];
+    if let Some(revision) = data["revision"].as_str() {
+        status.push(format!("rev {revision}"));
+    }
     if data["navigated"] == true {
         status.push(String::from("navigated"));
         status.push(data["url"].as_str().unwrap_or_default().to_owned());
@@ -1033,6 +1033,7 @@ pub fn run(short: Short, overrides: Overrides, json_output: bool) -> ExitCode {
                 .as_str()
                 .unwrap_or_default()
                 .to_owned();
+            let mut wait_failure: Option<Response> = None;
             if !overrides.no_wait && data["tab"]["loading"] == true {
                 let waited = send(
                     &mut client,
@@ -1041,11 +1042,26 @@ pub fn run(short: Short, overrides: Overrides, json_output: bool) -> ExitCode {
                 );
                 state.apply(&waited);
                 out.response(&waited);
+                if !matches!(waited.outcome, Outcome::Success { .. }) {
+                    wait_failure = Some(waited);
+                }
             }
             if overrides.quiet {
                 let url = data["tab"]["url"].as_str().unwrap_or_default();
                 out.text(&format!("ok {} {handle} · {url}", label(&short)));
-                true
+                // --no-wait is the way to return early on purpose; a failed
+                // wait after a committed navigation is a failed command.
+                match &wait_failure {
+                    Some(failed) => {
+                        out.diagnostic(&format!(
+                            "myarc: {} committed {url} but page.wait did not finish: {}",
+                            label(&short),
+                            render_failure(failed)
+                        ));
+                        false
+                    }
+                    None => true,
+                }
             } else {
                 let snapshot = send(
                     &mut client,
@@ -1242,6 +1258,11 @@ impl Output {
         if !self.json {
             self.sink.error(&render_failure(response));
         }
+    }
+
+    /// Writes one diagnostic line to stderr, even with `--json`.
+    fn diagnostic(&mut self, text: &str) {
+        self.sink.error(text);
     }
 
     fn finish(self, name: &str) -> bool {
@@ -1710,6 +1731,21 @@ form
     }
 
     #[test]
+    fn a_quiet_navigation_without_a_revision_omits_the_rev_segment() {
+        let data = json!({
+            "tab": "t12",
+            "url": "https://example.test/",
+            "navigated": true,
+            "quiet": true,
+            "snapshot": { "truncated": false, "text": "" },
+        });
+        assert_eq!(
+            render_action("click e4", &data),
+            "ok click e4 · navigated · https://example.test/ · quiet"
+        );
+    }
+
+    #[test]
     fn snapshot_and_tabs_output() {
         let data = json!({
             "tab": "t12", "url": "https://example.test/", "title": "Two\nlines",
@@ -1991,6 +2027,15 @@ form
         state.apply(&success("tab.back", json!({ "tab": { "handle": "t12" } })));
         assert_eq!(state.revision, None);
 
+        // A quiet action that navigated without a replacement revision clears
+        // the stale one, so the next action doesn't send it.
+        state.revision = Some(String::from("2.2"));
+        state.apply(&success(
+            "page.click",
+            json!({ "tab": "t12", "navigated": true, "quiet": true }),
+        ));
+        assert_eq!(state.revision, None);
+
         // Closing another tab leaves the current one; closing it clears all.
         state.revision = Some(String::from("2.1"));
         state.apply(&success(
@@ -2083,6 +2128,11 @@ form
             }))
         );
         assert!(parse(&["scroll", "sideways"]).unwrap().is_err());
+        // The browser's parser only knows four directions.
+        for unsupported in ["top", "bottom"] {
+            let error = parse(&["scroll", unsupported]).unwrap().unwrap_err();
+            assert!(error.contains("use up, down, left or right"), "{error}");
+        }
         assert_eq!(parse(&["wait"]), Some(Ok(Short::Wait { timeout_ms: None })));
         assert_eq!(
             parse(&["wait", "2500"]),

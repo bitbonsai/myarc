@@ -60,7 +60,7 @@ Short commands act on the current tab with the last outline's refs:
   myarc fill <ref> <text>     Replace a text field's value
   myarc select <ref> <value>  Pick an option by value or visible text
   myarc press <key> [<ref>]   Send Enter, Tab, Escape or another key
-  myarc scroll <dir> [<ref>]  Scroll up, down, left, right, top or bottom
+  myarc scroll <dir> [<ref>]  Scroll up, down, left or right
   myarc batch '<json>'        Run up to 16 actions on the current refs in
                               one request, such as
                               '[{\"action\":\"fill\",\"ref\":\"@e1\",

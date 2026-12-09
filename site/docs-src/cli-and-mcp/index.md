@@ -165,7 +165,7 @@ myarc scrollintoview [-i] @e4       # scroll an element into view
 myarc fill [-i] @e1 "text"          # replace a text field's value
 myarc select [-i] @e3 "Pro"         # pick an option by value or visible text
 myarc press [-i] Enter [@e1]        # send Enter, Tab, Escape, an arrow or one character
-myarc scroll [-i] down [@e4]        # up, down, left, right, top or bottom
+myarc scroll [-i] down [@e4]        # up, down, left or right
 myarc wait [<ms>]                   # wait for loading to finish (default 10000 ms)
 myarc screenshot [<path>]           # save a PNG or JPEG screenshot to disk
 myarc back | forward | reload [-i]
