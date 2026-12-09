@@ -1195,6 +1195,12 @@ bool BrowserWorkspaceAdapter::ready() const {
          IsReady(*service_) && !SessionRestore::IsRestoring(profile_);
 }
 
+bool BrowserWorkspaceAdapter::WindowActive() const {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  ui::BaseWindow* window = browser_->GetWindow();
+  return window && window->IsVisible() && window->IsActive();
+}
+
 std::string BrowserWorkspaceAdapter::error() const {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   if (!binding_error_.empty())

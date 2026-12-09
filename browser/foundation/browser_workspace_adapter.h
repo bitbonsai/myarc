@@ -99,6 +99,10 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
 
   bool ready() const;
   std::string error() const;
+  // Whether the user is looking at this window right now: it is the active
+  // window and on screen. Control uses it to type at human speed when the
+  // user is watching and to fill in one step when nobody is.
+  bool WindowActive() const;
   // The window or browser is shutting down, so its sidebar shows nothing.
   bool closing() const;
   // Binding this window's tabs to the workspace failed.

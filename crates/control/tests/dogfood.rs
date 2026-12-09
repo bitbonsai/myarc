@@ -179,6 +179,7 @@ fn act(
         revision: revision.to_owned(),
         element: Some(element.to_owned()),
         kind,
+        quiet: false,
     };
     let prepared = prepare(store, document, &action).expect("the ref resolves");
     let response = action_response(

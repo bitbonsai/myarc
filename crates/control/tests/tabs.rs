@@ -532,6 +532,7 @@ fn hover_dblclick_focus_and_scroll_into_view_are_scoped_and_need_a_ref() {
                 revision: String::from("1.1"),
                 element: Some(String::from("e2")),
                 kind,
+                quiet: false,
             })
         );
         match refused(
@@ -580,6 +581,7 @@ fn scroll_and_wait_are_scoped_and_validated() {
             kind: ActKind::Scroll {
                 direction: ScrollDirection::Down,
             },
+            quiet: false,
         })
     );
     assert!(matches!(

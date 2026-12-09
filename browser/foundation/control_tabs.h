@@ -15,8 +15,10 @@ class BrowserWorkspaceAdapter;
 // the wait runs out. Snapshot answers once the page's accessibility
 // snapshot arrives, or with timeout. Act runs page.click, page.fill,
 // page.select or page.press on the element the latest snapshot showed and
-// answers with the snapshot after the page settles. Waiting never blocks the
-// UI thread.
+// answers with the snapshot after the page settles, or with the tab's state
+// alone when the action is quiet. Batch runs a page.batch's actions one at a
+// time against one snapshot and answers once. Waiting never blocks the UI
+// thread.
 void RunTabAction(BrowserWorkspaceAdapter& target,
                   rust::Box<foundation::ControlReply> reply,
                   const foundation::ControlPlan& plan);

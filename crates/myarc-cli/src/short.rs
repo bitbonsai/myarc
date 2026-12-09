@@ -83,9 +83,13 @@ pub enum Short {
     Use {
         tab: String,
     },
+    /// `page.batch`: a JSON array of actions on the current snapshot.
+    Batch {
+        steps: Value,
+    },
 }
 
-/// `--tab`, `--rev`, `--state-file`, `-i`, `--no-wait`, `--offset`,
+/// `--tab`, `--rev`, `--state-file`, `-i`, `-q`, `--no-wait`, `--offset`,
 /// `--limit`, `-o` and `--force` for short commands.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Overrides {
@@ -93,6 +97,7 @@ pub struct Overrides {
     pub revision: Option<String>,
     pub state_file: Option<PathBuf>,
     pub interactive: bool,
+    pub quiet: bool,
     pub no_wait: bool,
     pub offset: Option<u64>,
     pub limit: Option<u64>,
@@ -188,6 +193,10 @@ pub fn parse(positional: &[&str]) -> Option<Result<Short, String>> {
         }
         ("use", [tab]) => parse_tab(tab).map(|tab| Short::Use { tab }),
         ("use", _) => Err(String::from("use takes one tab handle, such as t12")),
+        ("batch", [steps]) => parse_steps(steps).map(|steps| Short::Batch { steps }),
+        ("batch", _) => Err(String::from(
+            "batch takes one JSON array of actions, such as '[{\"action\":\"click\",\"ref\":\"@e4\"}]'",
+        )),
         _ => return None,
     };
     Some(short)
@@ -204,6 +213,26 @@ pub fn parse_ref(text: &str) -> Result<String, String> {
                 crate::mcp::bounded(text)
             )
         })
+}
+
+/// Longest `batch` argument the CLI accepts.
+const MAX_BATCH_BYTES: usize = 64 * 1024;
+
+/// The JSON array `myarc batch` takes. The browser checks each action's
+/// parameters; this checks only that the argument is a JSON array.
+pub fn parse_steps(text: &str) -> Result<Value, String> {
+    if text.len() > MAX_BATCH_BYTES {
+        return Err(format!(
+            "batch actions exceed {MAX_BATCH_BYTES} bytes; split the batch"
+        ));
+    }
+    match serde_json::from_str::<Value>(text) {
+        Ok(steps @ Value::Array(_)) => Ok(steps),
+        Ok(_) => Err(String::from(
+            "batch takes a JSON array of actions, such as '[{\"action\":\"click\",\"ref\":\"@e4\"}]'",
+        )),
+        Err(error) => Err(format!("batch actions are not valid JSON: {error}")),
+    }
 }
 
 pub fn parse_tab(text: &str) -> Result<String, String> {
@@ -715,6 +744,9 @@ pub fn render_action_with(label: &str, data: &Value, interactive_only: bool) -> 
     if data["settled"] == false {
         status.push(String::from("not settled"));
     }
+    if data["quiet"] == true {
+        status.push(String::from("quiet"));
+    }
     if snapshot["truncated"] == true {
         status.push(String::from("truncated"));
     }
@@ -817,6 +849,9 @@ pub fn request(
         if let Some(element) = element {
             params["ref"] = json!(element);
         }
+        if overrides.quiet {
+            params["quiet"] = json!(true);
+        }
         Ok((command.to_owned(), params))
     };
     let on_tab = |command: &str| Ok((command.to_owned(), json!({ "tab": tab()? })));
@@ -873,6 +908,19 @@ pub fn request(
         Short::Tabs => Ok((String::from("tabs.list"), json!({}))),
         Short::Show => Ok((String::from("space.show_agent"), json!({}))),
         Short::Use { tab } => Ok((String::new(), json!({ "tab": tab }))),
+        Short::Batch { steps } => {
+            let tab = tab()?;
+            let revision = state.revision(&tab, overrides)?;
+            Ok((
+                String::from("page.batch"),
+                json!({
+                    "tab": tab,
+                    "revision": revision,
+                    "actions": steps,
+                    "quiet": overrides.quiet,
+                }),
+            ))
+        }
     }
 }
 
@@ -903,6 +951,7 @@ fn label(short: &Short) -> String {
         Short::Forward => String::from("forward"),
         Short::Reload => String::from("reload"),
         Short::Show => String::from("show"),
+        Short::Batch { .. } => String::from("batch"),
         _ => String::new(),
     }
 }
@@ -984,27 +1033,33 @@ pub fn run(short: Short, overrides: Overrides, json_output: bool) -> ExitCode {
                 state.apply(&waited);
                 out.response(&waited);
             }
-            let snapshot = send(
-                &mut client,
-                String::from("page.snapshot"),
-                json!({ "tab": handle }),
-            );
-            state.apply(&snapshot);
-            out.response(&snapshot);
-            match &snapshot.outcome {
-                Outcome::Success { data } => {
-                    out.text(&format!(
-                        "ok {} {}",
-                        label(&short),
-                        render_snapshot(data, overrides.interactive)
-                    ));
-                    true
-                }
-                _ => {
-                    let url = data["tab"]["url"].as_str().unwrap_or_default();
-                    out.text(&format!("ok {} {handle} · {url}", label(&short)));
-                    out.failure(&snapshot);
-                    false
+            if overrides.quiet {
+                let url = data["tab"]["url"].as_str().unwrap_or_default();
+                out.text(&format!("ok {} {handle} · {url}", label(&short)));
+                true
+            } else {
+                let snapshot = send(
+                    &mut client,
+                    String::from("page.snapshot"),
+                    json!({ "tab": handle }),
+                );
+                state.apply(&snapshot);
+                out.response(&snapshot);
+                match &snapshot.outcome {
+                    Outcome::Success { data } => {
+                        out.text(&format!(
+                            "ok {} {}",
+                            label(&short),
+                            render_snapshot(data, overrides.interactive)
+                        ));
+                        true
+                    }
+                    _ => {
+                        let url = data["tab"]["url"].as_str().unwrap_or_default();
+                        out.text(&format!("ok {} {handle} · {url}", label(&short)));
+                        out.failure(&snapshot);
+                        false
+                    }
                 }
             }
         }

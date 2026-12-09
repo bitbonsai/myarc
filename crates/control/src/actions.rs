@@ -36,6 +36,9 @@ pub const ACTION_SNAPSHOT_TIMEOUT_MS: u64 = 2_500;
 pub const MAX_CHANGES: usize = 20;
 /// Most options a `page.select` reads from the page.
 pub const MAX_SELECT_OPTIONS: usize = 1_000;
+/// Most actions one `page.batch` runs; each one is a round trip through the
+/// renderer's actor tools, so the batch stays inside the reply timeout.
+pub const MAX_BATCH_ACTIONS: usize = 16;
 
 /// Direction for `page.scroll`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -92,6 +95,10 @@ pub struct PageAction {
     /// The `ref` parameter. `page.press` may leave it out.
     pub element: Option<String>,
     pub kind: ActKind,
+    /// Leave the outline out of the answer. The revision stays usable, so a
+    /// script can chain actions on one snapshot and take one outline at the
+    /// end. Each step of `page.batch` is quiet this way.
+    pub quiet: bool,
 }
 
 /// A key press as the browser sends it, on a US layout. `key` and `code`
@@ -374,7 +381,13 @@ pub fn prepare(
             ActKind::Scroll { .. } => {}
         }
     }
-    let taken = store.take(document, &action.revision)?;
+    // A quiet action leaves the snapshot's references in place, so the
+    // revision stays usable for the next action.
+    let taken = if action.quiet {
+        Taken::default()
+    } else {
+        store.take(document, &action.revision)?
+    };
     Ok(Prepared {
         node: target.map_or(0, |target| target.node),
         focus_first,
@@ -449,6 +462,14 @@ pub enum ActionResult {
         navigated: bool,
         settled: bool,
     },
+    /// The action ran and the answer leaves the outline out, as `quiet`
+    /// asks. `revision` is the snapshot's, still the latest, unless the tab
+    /// navigated.
+    Quiet {
+        tab: TabState,
+        revision: String,
+        navigated: bool,
+    },
     /// The page refused the action before anything happened, such as a
     /// disabled or hidden element. The references go back to the store.
     Refused(Outcome),
@@ -493,6 +514,24 @@ pub fn action_response(
                 data["changes"] = changes(&taken.refs, &targets, lines);
             }
             data["snapshot"] = snapshot;
+            answer(req, Outcome::Success { data })
+        }
+        ActionResult::Quiet {
+            tab,
+            revision,
+            navigated,
+        } => {
+            let mut data = json!({
+                "tab": tab_handle(tab.item),
+                "url": truncate(&tab.url, crate::MAX_URL_LENGTH),
+                "navigated": navigated,
+                "quiet": true,
+            });
+            // A navigation makes the revision unusable, so only a page that
+            // stayed keeps it.
+            if !navigated && check_revision(&revision).is_ok() {
+                data["revision"] = json!(revision);
+            }
             answer(req, Outcome::Success { data })
         }
         ActionResult::Refused(outcome) => {

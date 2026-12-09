@@ -86,6 +86,7 @@ fn act(revision: &str, element: Option<&str>, kind: ActKind) -> PageAction {
         revision: revision.to_owned(),
         element: element.map(str::to_owned),
         kind,
+        quiet: false,
     }
 }
 
@@ -650,6 +651,7 @@ fn route_turns_interaction_commands_into_page_actions() {
                 revision: String::from("3.1"),
                 element: Some(String::from("e2")),
                 kind,
+                quiet: false,
             })),
             "{command}"
         );
@@ -662,6 +664,124 @@ fn route_turns_interaction_commands_into_page_actions() {
         panic!("press without ref");
     };
     assert_eq!(action.element, None);
+}
+
+#[test]
+fn route_turns_page_batch_into_quiet_steps_of_one_snapshot() {
+    let (mut workspace, agent_tab, _) = seeded();
+    let tab = format!("t{agent_tab}");
+    let routed = routed(
+        &mut workspace,
+        "page.batch",
+        json!({
+            "tab": tab,
+            "revision": "3.1",
+            "actions": [
+                { "action": "fill", "ref": "e2", "text": "hi" },
+                { "action": "click", "ref": "e3" },
+                { "action": "press", "key": "Enter" },
+            ],
+            "quiet": true,
+        }),
+    );
+    let Routed::Tab(TabAction::Batch {
+        item,
+        actions,
+        quiet,
+    }) = routed
+    else {
+        panic!("page.batch should be a batch");
+    };
+    assert_eq!(item, agent_tab);
+    assert!(quiet);
+    assert_eq!(actions.len(), 3);
+    for step in &actions {
+        assert_eq!(step.item, agent_tab);
+        assert_eq!(step.revision, "3.1");
+        assert!(step.quiet, "every step shares the snapshot's revision");
+    }
+    assert_eq!(actions[0].kind, fill("hi"));
+    assert_eq!(actions[0].element.as_deref(), Some("e2"));
+    assert_eq!(actions[2].element, None);
+}
+
+#[test]
+fn a_batch_is_bounded_and_names_the_action_that_is_wrong() {
+    let (mut workspace, agent_tab, _) = seeded();
+    let tab = format!("t{agent_tab}");
+    let mut reason = |actions: Value| match refusal(
+        &mut workspace,
+        "page.batch",
+        json!({ "tab": tab, "revision": "3.1", "actions": actions }),
+    ) {
+        Outcome::Invalid { reason } => reason,
+        other => panic!("page.batch should be invalid: {other:?}"),
+    };
+    assert!(
+        reason(json!([])).contains("at least one action"),
+        "an empty batch"
+    );
+    let many: Vec<Value> = (0..17)
+        .map(|_| json!({ "action": "click", "ref": "e2" }))
+        .collect();
+    assert!(reason(json!(many)).contains("exceeds 16 actions"));
+    assert!(
+        reason(json!([{ "action": "click", "ref": "e2" }, { "action": "jump" }]))
+            .contains("Action 2")
+    );
+    assert!(
+        reason(json!([{ "action": "click", "ref": "button" }])).contains("Action 1"),
+        "a bad ref names its action"
+    );
+    assert!(
+        reason(json!([{ "action": "click", "ref": "e2", "nonsense": 1 }])).contains("Action 1"),
+        "an unknown parameter names its action"
+    );
+    assert!(reason(json!([{ "ref": "e2" }])).contains("needs an action"));
+}
+
+#[test]
+fn quiet_actions_keep_the_revision_and_answer_without_a_snapshot() {
+    let (mut store, revision) = stored();
+    let mut action = act(&revision, Some("e1"), fill("a@b.c"));
+    action.quiet = true;
+    let prepared = prepare(&mut store, 7, &action).expect("a quiet fill prepares");
+    assert_eq!(prepared.node, 10);
+    assert!(prepared.taken.refs.is_empty());
+    // Nothing was taken, so the same revision resolves for the next action.
+    assert_eq!(store.resolve(7, &revision, "e1"), Ok(10));
+    let response = action_response(
+        &request("page.fill", json!({})),
+        ActionResult::Quiet {
+            tab: page(7, form(false), 0).tab,
+            revision: revision.clone(),
+            navigated: false,
+        },
+        prepared.taken,
+        &mut store,
+    );
+    let value = serde_json::to_value(&response).unwrap();
+    let data = &value["data"];
+    assert_eq!(data["tab"], "t4");
+    assert_eq!(data["revision"], revision.as_str());
+    assert_eq!(data["quiet"], true);
+    assert_eq!(data["navigated"], false);
+    assert!(data.get("snapshot").is_none());
+    assert!(data.get("changes").is_none());
+
+    // A navigation makes the revision unusable, so the answer leaves it out.
+    let response = action_response(
+        &request("page.click", json!({})),
+        ActionResult::Quiet {
+            tab: page(7, form(false), 0).tab,
+            revision,
+            navigated: true,
+        },
+        Taken::default(),
+        &mut store,
+    );
+    let value = serde_json::to_value(&response).unwrap();
+    assert!(value["data"].get("revision").is_none());
 }
 
 #[test]
