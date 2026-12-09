@@ -107,6 +107,15 @@ std::u16string ClientLabel(std::string_view name) {
   return label.empty() ? u"An unnamed tool" : label;
 }
 
+// Automated captures and tests launch myArc in the background and expect it
+// to stay there, so an approval prompt must not bring the app forward.
+bool GuardedLaunch() {
+  const base::CommandLine* command_line =
+      base::CommandLine::ForCurrentProcess();
+  return command_line->HasSwitch("myarc-skip-onboarding") ||
+         command_line->HasSwitch("myarc-background-launch");
+}
+
 // The most recently active window on screen that isn't private: the prompt
 // shows there, and the Agent Profile's window joins its window group.
 BrowserWindowInterface* UserWindow() {
@@ -357,6 +366,11 @@ void ShowNextPrompt() {
       }
       prompts.pop_front();
       continue;
+    }
+    if (!GuardedLaunch()) {
+      // A client run from a terminal asks while myArc is in the background; the
+      // card would wait unseen behind the terminal. Show it in front instead.
+      widget->Activate();
     }
     prompt.view = std::make_unique<ControlPrompt>(
         *widget, prompt.label, base::BindOnce(&FinishPrompt));
