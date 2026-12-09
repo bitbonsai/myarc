@@ -4431,8 +4431,8 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
       }
       stop->SetMinSize(gfx::Size());
       stop->SetCustomPadding(gfx::Insets::VH(4, 8));
-      stop->SetEnabledTextColors(fills.title);
-      stop->SetBgColorOverrideDeprecated(fills.tile);
+      stop->SetEnabledTextColors(SK_ColorWHITE);
+      stop->SetBgColorOverrideDeprecated(SkColorSetRGB(0xE0, 0x44, 0x3E));
       stop->SetCornerRadius(6);
       stop->SetTooltipText(u"Stop " + control_client_);
       stop->GetViewAccessibility().SetName(u"Stop " + control_client_);
