@@ -1,0 +1,97 @@
+{
+  "release": "v2026.12.09.1",
+  "release_url": "https://github.com/bitbonsai/myarc/releases/tag/v2026.12.09.1",
+  "source_revision": "28d3b2556067c4a41542d335349eb8f4e5c05dba",
+  "chromium_revision": "8d208f20744ac6d4ce00cc3f9de6a14a9b8b926d",
+  "upstream_patch_delta_from_previous_linux_release": "chrome/common/chrome_render_frame.mojom (InsertText), chrome/renderer/chrome_render_frame_observer.{h,cc} (InsertText), chrome/browser/ui/views/frame/browser_view.h (Little Arc methods, subscription), chrome/browser/ui/views/frame/browser_view.cc (Little Arc wiring)",
+  "linux_tint_fixes_delta": "diff --git c/chrome/browser/ui/color/chrome_color_mixers.cc w/chrome/browser/ui/color/chrome_color_mixers.cc\nindex 8432f49468..5d8de59643 100644\n--- c/chrome/browser/ui/color/chrome_color_mixers.cc\n+++ w/chrome/browser/ui/color/chrome_color_mixers.cc\n@@ -7,9 +7,11 @@\n #include <memory>\n #include <string_view>\n \n+#include \"base/command_line.h\"\n #include \"base/containers/fixed_flat_map.h\"\n #include \"base/functional/bind.h\"\n #include \"base/no_destructor.h\"\n+#include \"build/build_config.h\"\n #include \"chrome/browser/ui/color/chrome_color_id.h\"\n #include \"chrome/browser/ui/color/chrome_color_mixer.h\"\n #include \"chrome/browser/ui/color/chrome_color_provider_utils.h\"\n@@ -23,7 +25,11 @@\n #include \"chrome/browser/ui/color/omnibox_color_mixer.h\"\n #include \"chrome/browser/ui/color/product_specifications_color_mixer.h\"\n #include \"chrome/browser/ui/color/tab_strip_color_mixer.h\"\n+#include \"ui/color/color_id.h\"\n+#include \"ui/color/color_mixer.h\"\n+#include \"ui/color/color_provider.h\"\n #include \"ui/color/color_provider_utils.h\"\n+#include \"ui/color/color_recipe.h\"\n \n namespace {\n \n@@ -95,4 +101,28 @@ void AddChromeColorMixers(ui::ColorProvider* provider,\n   if (key.app_controller) {\n     key.app_controller->AddColorMixers(provider, key);\n   }\n+\n+#if BUILDFLAG(IS_LINUX)\n+  if (base::CommandLine::ForCurrentProcess()->HasSwitch(\n+          \"myarc-visual-parity\")) {\n+    // myArc paints its own Space-tinted sidebar and frame derived from\n+    // kColorSysSurface. Run after custom_theme/native mixers so header,\n+    // caption, and toolbar icons always match the painted surface polarity.\n+    ui::ColorMixer& mixer = provider->AddMixer();\n+    mixer[ui::kColorFrameActive] = {ui::kColorSysSurface};\n+    mixer[ui::kColorFrameInactive] = {ui::kColorSysSurface};\n+    mixer[kColorToolbarButtonIcon] = {ui::kColorSysOnSurfaceSecondary};\n+    mixer[kColorToolbarButtonIconHovered] = {ui::kColorSysOnSurface};\n+    mixer[kColorToolbarButtonIconPressed] = {ui::kColorSysOnSurface};\n+    mixer[kColorToolbarButtonIconDisabled] = {ui::kColorSysStateDisabled};\n+    mixer[kColorToolbarButtonIconInactive] = {ui::kColorSysOnSurfaceSecondary};\n+    mixer[kColorFrameCaptionActive] = {ui::kColorSysOnSurface};\n+    mixer[kColorFrameCaptionInactive] = {ui::kColorSysOnSurfaceSecondary};\n+    mixer[kColorTabForegroundInactiveFrameActive] = {\n+        ui::kColorSysOnSurfaceSecondary};\n+    mixer[kColorTabForegroundInactiveFrameInactive] = {\n+        ui::kColorSysOnSurfaceSecondary};\n+    mixer[kColorOmniboxSecurityChipText] = {ui::kColorSysOnSurfaceSecondary};\n+  }\n+#endif\n }\ndiff --git c/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc w/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc\nindex 167d0b9b5a..0ec17e8477 100644\n--- c/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc\n+++ w/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc\n@@ -1736,7 +1736,17 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(\n       vertical_tabs_background->SetPrimaryColor(\n           peek_color(vertical_tabs_background_color));\n     } else {\n-      vertical_tabs_background->SetPrimaryColor(peek_color(frame_color));\n+      auto vertical_tabs_background_color = frame_color;\n+#if !BUILDFLAG(IS_MAC)\n+      if (myarc_peek && animation.expand_on_hover_width <= 0.0 &&\n+          !is_fullscreen(layout_data_->window_state)) {\n+        // Let BrowserView's continuous Space-tint background show through so\n+        // the docked sidebar and page-card ring match seamlessly.\n+        vertical_tabs_background_color.opacity = 0.0f;\n+      }\n+#endif\n+      vertical_tabs_background->SetPrimaryColor(\n+          peek_color(vertical_tabs_background_color));\n     }\n \n     // Ensure that corners of the window remain rounded.\n",
+  "gn_args": {
+    "x86_64": "# myArc release build: static release build with myArc branding and\n# myArc mode on by default. Packaged and signed by tools/package_release.sh.\nis_debug = false\nis_official_build = false\n# Non-official release builds turn DCHECKs on by default, which costs startup\n# and runtime work. Release builds ship without them.\ndcheck_always_on = false\n# Dangling raw_ptr checks follow DCHECKs by default. Keep them on, as\n# browser/README.md describes.\nenable_dangling_raw_ptr_checks = true\nis_component_build = false\nsymbol_level = 0\ntarget_cpu = \"x64\"\nuse_remoteexec = false\nproprietary_codecs = true\nffmpeg_branding = \"Chrome\"\nmyarc_release = true\nbranding_file_path = \"//myarc/release/BRANDING\"\n# UnRAR's license conflicts with GPL-3.0, so RAR downloads are not scanned.\nsafe_browsing_use_unrar = false\n# Privacy defaults taken from ungoogled-chromium's flags.gn (BSD-3-Clause).\n# Ship stable feature defaults instead of the testing field trial config.\ndisable_fieldtrial_testing_config = true\n# No Reporting API or Network Error Logging uploads.\nenable_reporting = false\n# No Chrome Remote Desktop host or Hangouts services extension.\nenable_remoting = false\nenable_hangout_services_extension = false\n# Linux feasibility build on bb8.\nmyarc_version = \"2026.12.09.1\"\ngenerate_about_credits = true\n",
+    "arm64": "# myArc Linux arm64 cross-build on bb8 (x86_64 -> arm64 via Chromium Bullseye arm64 sysroot)\nis_debug = false\nis_official_build = false\ndcheck_always_on = false\nenable_dangling_raw_ptr_checks = true\nis_component_build = false\nsymbol_level = 0\ntarget_cpu = \"arm64\"\nuse_remoteexec = false\nproprietary_codecs = true\nffmpeg_branding = \"Chrome\"\nmyarc_release = true\nbranding_file_path = \"//myarc/release/BRANDING\"\nsafe_browsing_use_unrar = false\ndisable_fieldtrial_testing_config = true\nenable_reporting = false\nenable_remoting = false\nenable_hangout_services_extension = false\nmyarc_version = \"2026.12.09.1\"\ngenerate_about_credits = true\n"
+  },
+  "cli": {
+    "x86_64": "cargo build --release --locked -p myarc-cli; bundled as helpers/myarc",
+    "arm64": "Not bundled, matching the previous Linux release."
+  },
+  "checks_passed": [
+    "x86_64 and ARM64 Chromium release builds; both binaries embed 2026.12.09.1",
+    "nm shows ChromeRenderFrameObserver::InsertText and BrowserView::ActivateLittleArc compiled in",
+    "packaging/linux/check.py (checksums, AUR metadata regeneration, runtime files, modes, launcher arguments, Debian layout)",
+    "Both tarball architectures, tags, real third-party credits (5598952 bytes), bundled blocker, safe archive modes",
+    "Debian/Arch/RPM package architecture and version metadata; Arch and RPM browser payload hashes match their tarballs",
+    "x86_64 headless renderer with a disposable profile and without --no-sandbox",
+    "Nine local SHA-256 digests match GitHub uploaded asset digests",
+    "Downloaded public SHA256SUMS matches the local manifest; existing macOS DMG untouched"
+  ],
+  "not_checked": [
+    "ARM64 runtime on real hardware",
+    "GUI Profile swaps, Little Arc group, page.fill command and the new renderer IPC at runtime",
+    "New install/runtime checks on each target distro"
+  ],
+  "publication": "gh release upload to the existing v2026.12.09.1 release; no release or tag created, no release body edit, no site publish",
+  "assets": [
+    {
+      "name": "myArc-2026.12.09.1-linux-x86_64.tar.xz",
+      "role": "x86_64 tarball",
+      "sha256": "a591a4b1189584ba3bbfbfb1c2f75db2029f00a331664982f73a162c9c011d45",
+      "bytes": 169733652,
+      "url": "https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.1/myArc-2026.12.09.1-linux-x86_64.tar.xz"
+    },
+    {
+      "name": "myArc-2026.12.09.1-linux-arm64.tar.xz",
+      "role": "arm64 tarball",
+      "sha256": "5a6fa2099c833a99ddd1b729169e50ed948bc19ec6b25f25aa6e88b426f08f55",
+      "bytes": 159890712,
+      "url": "https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.1/myArc-2026.12.09.1-linux-arm64.tar.xz"
+    },
+    {
+      "name": "myArc-2026.12.09.1-linux-amd64.deb",
+      "role": "x86_64 deb",
+      "sha256": "5ca30e6200145e97c618a46e524578e2bb7638f70921f98e94abf749dd9a957c",
+      "bytes": 169795916,
+      "url": "https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.1/myArc-2026.12.09.1-linux-amd64.deb"
+    },
+    {
+      "name": "myArc-2026.12.09.1-linux-arm64.deb",
+      "role": "arm64 deb",
+      "sha256": "0dfbab775b491acc4e333cdaf9610b38498766288e4a70fd08c5dd4913cc0400",
+      "bytes": 159953404,
+      "url": "https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.1/myArc-2026.12.09.1-linux-arm64.deb"
+    },
+    {
+      "name": "myArc-2026.12.09.1-linux-x86_64.rpm",
+      "role": "x86_64 rpm",
+      "sha256": "b314556c68921c76a9f91e7cef40629f9d2670f86f26870805b9b66b0aadc084",
+      "bytes": 179800008,
+      "url": "https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.1/myArc-2026.12.09.1-linux-x86_64.rpm"
+    },
+    {
+      "name": "myArc-2026.12.09.1-linux-aarch64.rpm",
+      "role": "arm64 rpm",
+      "sha256": "c71a0ec61a99f1b4ea7397613ade37bf0979253664d1e2404bccde69b7f57945",
+      "bytes": 176811351,
+      "url": "https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.1/myArc-2026.12.09.1-linux-aarch64.rpm"
+    },
+    {
+      "name": "myarc-bin-2026.12.09.1-1-x86_64.pkg.tar.zst",
+      "role": "x86_64 Arch package",
+      "sha256": "586ed493f8fe66f24e1c36a33eae478adb3673f00a37ffd96cbc663e5a87c085",
+      "bytes": 231681734,
+      "url": "https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.1/myarc-bin-2026.12.09.1-1-x86_64.pkg.tar.zst"
+    },
+    {
+      "name": "myarc-bin-2026.12.09.1-1-aarch64.pkg.tar.zst",
+      "role": "arm64 Arch package",
+      "sha256": "46ca268c3e337f9832082e76db15fda1ee9349fef90c8ff65f90290139470eef",
+      "bytes": 230810319,
+      "url": "https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.1/myarc-bin-2026.12.09.1-1-aarch64.pkg.tar.zst"
+    },
+    {
+      "name": "SHA256SUMS",
+      "role": "manifest",
+      "sha256": "72c8350941cba412bd48d67efa513f65a6bff4003bae6dfe5a3c04920d737124",
+      "bytes": 837,
+      "url": "https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.1/SHA256SUMS"
+    }
+  ]
+}
