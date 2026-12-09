@@ -36,8 +36,10 @@ class ControlPrompt : public views::WidgetObserver {
     std::u16string option;
     // Takes keyboard focus: Return accepts and Escape declines.
     bool activatable = false;
-    // Shown left of the title, such as the app icon.
+    // Shown left of the title, such as the app icon, or centered above it when
+    // `center_icon` is set.
     ui::ImageModel icon;
+    bool center_icon = false;
   };
 
   // `client` is already cleaned for display. `done` runs once, with kClosed

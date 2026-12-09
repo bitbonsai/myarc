@@ -10,6 +10,7 @@
 #include "cc/paint/paint_flags.h"
 #include "myarc/control_views.h"
 #include "myarc/glass_mac.h"
+#include "myarc/icons.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "ui/accessibility/ax_enums.mojom.h"
 #include "ui/base/metadata/metadata_header_macros.h"
@@ -238,7 +239,18 @@ class PromptView : public views::BoxLayoutView {
     if (copy.activatable) {
       width_ = kQuitWidth;
     }
-    if (!copy.icon.IsEmpty()) {
+    if (!copy.icon.IsEmpty() && copy.center_icon) {
+      auto* icon_row = AddChildView(std::make_unique<views::BoxLayoutView>());
+      icon_row->SetMainAxisAlignment(
+          views::BoxLayout::MainAxisAlignment::kCenter);
+      icon_row->SetProperty(views::kMarginsKey, gfx::Insets::TLBR(0, 0, 4, 0));
+      auto* icon = icon_row->AddChildView(
+          std::make_unique<views::ImageView>(copy.icon));
+      icon->SetImageSize(gfx::Size(40, 40));
+      auto* title =
+          AddText(this, copy.title, 15, gfx::Font::Weight::SEMIBOLD, kTitle);
+      title->SetHorizontalAlignment(gfx::ALIGN_CENTER);
+    } else if (!copy.icon.IsEmpty()) {
       // The icon sits left of the title, and the body lines up with the title.
       auto* header = AddChildView(std::make_unique<views::BoxLayoutView>());
       header->SetBetweenChildSpacing(12);
@@ -252,7 +264,11 @@ class PromptView : public views::BoxLayoutView {
       AddText(this, copy.title, 15, gfx::Font::Weight::SEMIBOLD, kTitle);
     }
     if (!copy.body.empty()) {
-      AddText(this, copy.body, 12, gfx::Font::Weight::NORMAL, kBody);
+      auto* body =
+          AddText(this, copy.body, 12, gfx::Font::Weight::NORMAL, kBody);
+      if (copy.center_icon) {
+        body->SetHorizontalAlignment(gfx::ALIGN_CENTER);
+      }
     }
     if (!copy.option.empty()) {
       option_ = AddChildView(std::make_unique<GlassCheck>(copy.option));
@@ -260,7 +276,9 @@ class PromptView : public views::BoxLayoutView {
     }
     auto* buttons = AddChildView(std::make_unique<views::BoxLayoutView>());
     buttons->SetBetweenChildSpacing(8);
-    buttons->SetMainAxisAlignment(views::BoxLayout::MainAxisAlignment::kEnd);
+    buttons->SetMainAxisAlignment(
+        copy.center_icon ? views::BoxLayout::MainAxisAlignment::kCenter
+                         : views::BoxLayout::MainAxisAlignment::kEnd);
     buttons->SetProperty(views::kMarginsKey, gfx::Insets::TLBR(10, 0, 0, 0));
     decline_ = AddButton(buttons, base::BindRepeating(answer, false),
                          copy.decline, controls::Kind::kSecondary);
@@ -415,6 +433,10 @@ ControlPrompt::ControlPrompt(views::Widget& parent,
                       u"Space. It can’t see your other Spaces.",
               .decline = u"Don’t allow",
               .accept = u"Allow",
+              .centered = true,
+              .show_close_dot = true,
+              .icon = ui::ImageModel::FromVectorIcon(kBotIcon, kTitle, 40),
+              .center_icon = true,
           },
           std::move(done)) {}
 
