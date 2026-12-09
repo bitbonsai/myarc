@@ -43,8 +43,7 @@ use myarc_workspace::{
 
 use crate::arc_markdown::{Entry, Group, Report, Scheme};
 
-/// The group label Arc gives a Space's Favorites. Its URLs become ungrouped Pins.
-pub const FAVORITES_LABEL: &str = "Favorites";
+pub use crate::arc_markdown::FAVORITES_LABEL;
 
 /// What an import would change, computed against the current workspace.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -359,7 +358,7 @@ fn collect_group_entries<'a>(
 }
 
 fn is_favorites(group: &Group) -> bool {
-    group.label.trim() == FAVORITES_LABEL
+    group.favorites
 }
 
 /// Pins a reused Space already has, by URL, each answering for one entry.

@@ -17,13 +17,14 @@
 //! list markers are reported rather than guessed at, because nesting has not been
 //! observed in a real export yet.
 //!
-//! Labels and URLs are kept as written. `Favorites` is an ordinary group label: the
-//! format does not say whether it means Profile favorites or Space pins, so this
-//! reader leaves [`Report::favorites`] and [`Space::pins`] empty. Arc's sidebar
-//! file does say, and `arc_sidebar` fills them from it. The export
-//! carries no Profile identity and no titles, so the report has neither. URLs are
-//! never fetched or canonicalized; the reader only checks that an entry looks like
-//! `scheme:rest` and classifies the scheme.
+//! Labels and URLs are kept as written. A group labelled `Favorites` is marked
+//! [`Group::favorites`], because Arc's export names a Space's Favorites section
+//! that way. The format does not say whether those are Profile favorites or
+//! Space pins, so this reader leaves [`Report::favorites`] and [`Space::pins`]
+//! empty. Arc's sidebar file does say, and `arc_sidebar` fills them from it. The
+//! export carries no Profile identity and no titles, so the report has neither.
+//! URLs are never fetched or canonicalized; the reader only checks that an entry
+//! looks like `scheme:rest` and classifies the scheme.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -34,6 +35,9 @@ pub const MAX_INPUT_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_LABEL_BYTES: usize = 1024;
 /// Longest URL kept, in bytes. Matches the workspace model's URL bound.
 pub const MAX_URL_BYTES: usize = 8192;
+/// The label Arc's Markdown export gives a Space's Favorites section.
+pub const FAVORITES_LABEL: &str = "Favorites";
+
 /// Unrecognized lines keep at most this many bytes of their text.
 pub const MAX_EXCERPT_BYTES: usize = 256;
 
@@ -84,6 +88,9 @@ pub struct Group {
     pub label: String,
     /// 1-based line of the heading.
     pub line: usize,
+    /// Whether this is a Markdown export's `Favorites` section, which holds
+    /// tiles rather than an ordinary folder. Arc's sidebar file never sets it.
+    pub favorites: bool,
     pub entries: Vec<Entry>,
     pub children: Vec<Group>,
 }
@@ -287,9 +294,11 @@ fn place(report: &mut Report, content: &str, line: usize) -> Result<(), Reason> 
     if let Some(rest) = heading(content, "##") {
         let label = label(rest)?;
         let space = report.spaces.last_mut().ok_or(Reason::GroupOutsideSpace)?;
+        let favorites = label.trim() == FAVORITES_LABEL;
         space.groups.push(Group {
             label,
             line,
+            favorites,
             entries: Vec::new(),
             children: Vec::new(),
         });

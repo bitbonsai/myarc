@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use myarc_workspace::{MAX_FOLDER_NAME_BYTES, MAX_SPACE_NAME_BYTES};
 
 use crate::arc_markdown::{Omission, Reason, Report, Scheme};
-use crate::arc_workspace::{FAVORITES_LABEL, Preview};
+use crate::arc_workspace::Preview;
 
 /// What Arc's export never carries, so no import can bring it over.
 pub const NOT_IN_EXPORT: &str = "Arc's export has no page titles, Space icons, \
@@ -111,7 +111,7 @@ pub fn lines(report: &Report, canonical: &[Option<String>], plan: &Preview) -> V
     let mut groups = Vec::new();
     for space in &report.spaces {
         for group in &space.groups {
-            if group.label.trim() != FAVORITES_LABEL {
+            if !group.favorites {
                 group.collect_groups(&mut groups);
             }
         }

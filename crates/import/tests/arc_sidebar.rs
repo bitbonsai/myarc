@@ -599,3 +599,131 @@ fn repeated_roots_stop_at_the_walk_budget() {
     assert_eq!(report.favorites.len(), MAX_WALKED_ENTRIES);
     assert!(report.omitted[&Omission::UnknownContainer] > 0);
 }
+
+#[test]
+fn duplicate_and_missing_edges_are_charged_to_the_walk_budget() {
+    let listed = (0..100_000)
+        .map(|i| format!("\"{}\"", if i % 2 == 0 { "t" } else { "missing" }))
+        .collect::<Vec<_>>()
+        .join(",");
+    let items = format!(
+        r#"{{"id":"fav","childrenIds":[{listed}]}},
+           {{"id":"t","data":{{"tab":{{"savedURL":"https://example.test/page"}}}}}}"#
+    );
+    let roots = r#"{"default":{}},"fav","#.repeat(100);
+    let json = format!(
+        r#"{{"sidebar":{{"containers":[{{"global":{{}}}},{{
+            "topAppsContainerIDs":[{roots}"fav"],
+            "items":[{items}]}}]}}}}"#
+    );
+    let report = parse(json.as_bytes()).unwrap();
+    // The first root places one tab, then the budget stops every further edge,
+    // duplicates and missing IDs included.
+    assert_eq!(report.favorites.len(), 1);
+    assert!(report.omitted[&Omission::UnknownContainer] > 0);
+}
+
+#[test]
+fn repeated_oversized_titles_are_bounded_before_cloning() {
+    use myarc_import::arc_sidebar::{MAX_ENTRY_TEXT_BYTES, MAX_PARSED_TEXT_BYTES};
+
+    let title = "x".repeat(1024 * 1024);
+    let items = format!(
+        r#"{{"id":"fav","childrenIds":["t"]}},
+           {{"id":"t","title":"{title}","data":{{"tab":{{
+               "savedURL":"https://example.test/page","savedTitle":"{title}"}}}}}}"#
+    );
+    let roots = r#"{"default":{}},"fav","#.repeat(400);
+    let json = format!(
+        r#"{{"sidebar":{{"containers":[{{"global":{{}}}},{{
+            "topAppsContainerIDs":[{roots}"fav"],
+            "items":[{items}]}}]}}}}"#
+    );
+    let report = parse(json.as_bytes()).unwrap();
+    assert_eq!(report.favorites.len(), 400);
+    let mut total = 0;
+    for entry in &report.favorites {
+        assert!(entry.name.len() <= MAX_ENTRY_TEXT_BYTES);
+        assert!(entry.title.len() <= MAX_ENTRY_TEXT_BYTES);
+        total += entry.name.len() + entry.title.len();
+    }
+    assert!(total <= MAX_PARSED_TEXT_BYTES);
+}
+
+#[test]
+fn total_parsed_text_stays_within_the_aggregate_budget() {
+    use myarc_import::arc_sidebar::MAX_PARSED_TEXT_BYTES;
+
+    let title = "y".repeat(1024);
+    let mut items: Vec<String> = (0..12_000)
+        .map(|i| {
+            format!(
+                r#"{{"id":"t{i}","title":"{title}","data":{{"tab":{{
+                    "savedURL":"https://example.test/{i}","savedTitle":"{title}"}}}}}}"#
+            )
+        })
+        .collect();
+    let listed = (0..12_000)
+        .map(|i| format!("\"t{i}\""))
+        .collect::<Vec<_>>()
+        .join(",");
+    items.push(format!(r#"{{"id":"fav","childrenIds":[{listed}]}}"#));
+    let json = format!(
+        r#"{{"sidebar":{{"containers":[{{"global":{{}}}},{{
+            "topAppsContainerIDs":[{{"default":{{}}}},"fav"],
+            "items":[{}]}}]}}}}"#,
+        items.join(",")
+    );
+    let report = parse(json.as_bytes()).unwrap();
+    assert_eq!(report.favorites.len(), 12_000);
+    let total: usize = report
+        .favorites
+        .iter()
+        .map(|entry| entry.name.len() + entry.title.len())
+        .sum();
+    assert!(total <= MAX_PARSED_TEXT_BYTES, "{total} bytes");
+}
+
+#[test]
+fn a_space_folder_named_favorites_keeps_its_hierarchy() {
+    let json = r#"{"sidebar":{"containers":[{"global":{}},{
+        "spaces":[{"title":"Work","containerIDs":["pinned","p"]}],
+        "items":[
+            {"id":"p","childrenIds":["fav"]},
+            {"id":"fav","title":"Favorites","childrenIds":["a","sub"],
+             "data":{"list":{}}},
+            {"id":"a","data":{"tab":{"savedURL":"https://a.test/"}}},
+            {"id":"sub","title":"Nested","childrenIds":["b"],"data":{"list":{}}},
+            {"id":"b","data":{"tab":{"savedURL":"https://b.test/"}}}
+        ]}]}}"#;
+    let report = parse(json.as_bytes()).unwrap();
+    assert_eq!(report.spaces[0].groups.len(), 1);
+    assert_eq!(report.spaces[0].groups[0].label, "Favorites");
+    assert!(!report.spaces[0].groups[0].favorites);
+
+    let mut workspace = Workspace::default();
+    import(&report, &mut workspace);
+    let spaces = spaces(&workspace);
+    let work = spaces.iter().find(|space| space.0 == "Work").unwrap();
+    assert!(work.1.is_empty(), "folder Pins stay in their folder");
+    assert_eq!(
+        work.2,
+        [
+            ("Favorites".to_owned(), vec!["https://a.test/".to_owned()]),
+            ("Nested".to_owned(), vec!["https://b.test/".to_owned()]),
+        ]
+    );
+    let root = workspace
+        .folders()
+        .iter()
+        .find(|folder| folder.name == "Favorites")
+        .unwrap();
+    let nested = workspace
+        .folders()
+        .iter()
+        .find(|folder| folder.name == "Nested")
+        .unwrap();
+    assert_eq!(root.parent_id, None);
+    assert_eq!(nested.parent_id, Some(root.id));
+    assert!(favorites(&workspace).is_empty());
+}
