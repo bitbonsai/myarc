@@ -3220,19 +3220,43 @@ foundation::MutationResult BrowserWorkspaceAdapter::ExpandCurrentSplit() {
 
 namespace {
 
-// Reloads `page` once BrowsingDataRemover is done, then deletes itself.
+// Reports removal completion, optionally reloads the original site, then dies.
 class ClearSiteDataReloader final
     : public content::BrowsingDataRemover::Observer {
  public:
   ClearSiteDataReloader(content::BrowsingDataRemover& remover,
-                        content::WebContents& page)
-      : page_(page.GetWeakPtr()) {
+                        content::WebContents& page,
+                        BrowserWindowInterface& browser,
+                        std::string site,
+                        bool cookies,
+                        bool reload)
+      : page_(page.GetWeakPtr()),
+        browser_(browser.GetWeakPtr()),
+        origin_(url::Origin::Create(page.GetLastCommittedURL())),
+        site_(std::move(site)),
+        cookies_(cookies),
+        reload_(reload) {
     observation_.Observe(&remover);
   }
 
   void OnBrowsingDataRemoverDone(uint64_t failed_data_types) override {
     LOG(WARNING) << "myarc-clear-site-data done failed=" << failed_data_types;
-    if (page_) {
+    if (browser_ && browser_->GetWindow()) {
+      auto* parent = views::Widget::GetWidgetForNativeWindow(
+          browser_->GetWindow()->GetNativeWindow());
+      if (parent && parent->IsVisible() && !parent->IsClosed()) {
+        ToastSpec spec;
+        spec.id = "clear_site_data";
+        spec.title = base::UTF8ToUTF16(
+            failed_data_types ? "Couldn't clear site data for " + site_
+                              : std::string(cookies_ ? "Cleared cookies for "
+                                                     : "Cleared cache for ") +
+                                    site_);
+        ShowToast(parent, std::move(spec));
+      }
+    }
+    if (!failed_data_types && reload_ && page_ &&
+        origin_ == url::Origin::Create(page_->GetLastCommittedURL())) {
       page_->GetController().Reload(content::ReloadType::NORMAL,
                                     /*check_for_repost=*/true);
     }
@@ -3241,6 +3265,11 @@ class ClearSiteDataReloader final
 
  private:
   base::WeakPtr<content::WebContents> page_;
+  base::WeakPtr<BrowserWindowInterface> browser_;
+  const url::Origin origin_;
+  const std::string site_;
+  const bool cookies_;
+  const bool reload_;
   base::ScopedObservation<content::BrowsingDataRemover,
                           content::BrowsingDataRemover::Observer>
       observation_{this};
@@ -3249,26 +3278,32 @@ class ClearSiteDataReloader final
 }  // namespace
 
 foundation::MutationResult BrowserWorkspaceAdapter::ClearSiteDataAndReload(
-    bool cookies) {
+    bool cookies, bool reload) {
   content::WebContents* page = tabs_ ? tabs_->GetActiveWebContents() : nullptr;
   const GURL url = page ? page->GetLastCommittedURL() : GURL();
   if (!url.SchemeIsHTTPOrHTTPS() || url.host().empty())
     return Remember(Fail("Only a web page's site has cookies and a cache."));
-  // Arc clears the current site only: its registrable domain, which covers
-  // its subdomains, or the host itself for an IP address or a bare name.
+  // Domain cookies span subdomains; the HTTP cache can be scoped to origin.
+  // Use the host for cookies on an IP address or a bare name.
   std::string site = net::registry_controlled_domains::GetDomainAndRegistry(
       url, net::registry_controlled_domains::INCLUDE_PRIVATE_REGISTRIES);
   if (site.empty())
     site = url.host();
   auto filter = content::BrowsingDataFilterBuilder::Create(
       content::BrowsingDataFilterBuilder::Mode::kDelete);
-  filter->AddRegisterableDomain(site);
+  if (cookies) {
+    filter->AddRegisterableDomain(site);
+  } else {
+    filter->AddOrigin(url::Origin::Create(url));
+    site = url.host();
+  }
   content::BrowsingDataRemover* remover =
       page->GetBrowserContext()->GetBrowsingDataRemover();
   LOG(WARNING) << "myarc-clear-site-data " << (cookies ? "cookies" : "cache")
                << " " << site;
   // The reloader owns itself until the removal reports back.
-  auto* reloader = new ClearSiteDataReloader(*remover, *page);
+  auto* reloader = new ClearSiteDataReloader(*remover, *page, *browser_, site,
+                                          cookies, reload);
   remover->RemoveWithFilterAndReply(
       base::Time(), base::Time::Max(),
       cookies ? content::BrowsingDataRemover::DATA_TYPE_COOKIES
@@ -3307,11 +3342,11 @@ foundation::MutationResult BrowserWorkspaceAdapter::ResetSpaceTabs() {
     if (!row.has_url) {
       continue;
     }
+    const GURL canonical(std::string(row.canonical_url));
     BrowserWorkspaceAdapter* owner = nullptr;
     if (auto* page = FindPage(row.id, &owner);
-        page && owner == this && NavigatedAway(row.id)) {
-      content::NavigationController::LoadURLParams params(
-          GURL(std::string(row.canonical_url)));
+        page && page->GetLastCommittedURL() != canonical) {
+      content::NavigationController::LoadURLParams params(canonical);
       params.transition_type = ui::PAGE_TRANSITION_AUTO_BOOKMARK;
       page->GetController().LoadURLWithParams(params);
     }
@@ -3351,6 +3386,15 @@ foundation::MutationResult BrowserWorkspaceAdapter::RevealActiveTabFolder() {
   const auto sidebar = Sidebar();
   if (sidebar.selected_item_id == 0) {
     return Ok();
+  }
+  if (sidebar.pins_collapsed &&
+      std::ranges::any_of(sidebar.pins, [&](const auto& pin) {
+        return pin.id == sidebar.selected_item_id;
+      })) {
+    auto result = Remember(service_->SetPinsCollapsed(window_id_, false));
+    if (!result.ok) {
+      return result;
+    }
   }
   uint64_t holder = 0;
   for (const auto& folder : sidebar.folders) {

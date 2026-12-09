@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf6235edc503 100644
+index 7b568f6de760af21d6e9d2aa44415a7cef617c51..6de35baaeca56dc53998dba822d1526162c71680 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -10,7 +10,9 @@
@@ -304,7 +304,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
  
  #if BUILDFLAG(IS_CHROMEOS)
  #include "ash/constants/ash_switches.h"
-@@ -659,4613 +780,12042 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
+@@ -659,4613 +780,12047 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
    return dst->HitTestPoint(*point);
  }
  
@@ -5080,22 +5080,26 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 +
 +void BrowserView::LinkOpeningFromGesture(WindowOpenDisposition disposition) {
 +  link_opened_from_gesture_callbacks_.Notify(disposition);
- }
- 
--// static
--void BrowserView::SetDisableRevealerDelayForTesting(bool disable) {
--  g_disable_revealer_delay_for_testing = disable;
++}
++
 +bool BrowserView::AppUsesWindowControlsOverlay() const {
 +  auto* const app_controller = web_app::AppBrowserController::From(browser());
 +  return app_controller && app_controller->AppUsesWindowControlsOverlay();
  }
  
--gfx::Rect BrowserView::GetFindBarBoundingBox() const {
--  gfx::Rect contents_bounds = multi_contents_view_->ConvertRectToWidget(
--      multi_contents_view_->GetLocalBounds());
+-// static
+-void BrowserView::SetDisableRevealerDelayForTesting(bool disable) {
+-  g_disable_revealer_delay_for_testing = disable;
 +bool BrowserView::AppUsesTabbed() const {
 +  auto* const app_controller = web_app::AppBrowserController::From(browser());
 +  return app_controller && app_controller->AppUsesTabbed();
+ }
+ 
+-gfx::Rect BrowserView::GetFindBarBoundingBox() const {
+-  gfx::Rect contents_bounds = multi_contents_view_->ConvertRectToWidget(
+-      multi_contents_view_->GetLocalBounds());
++bool BrowserView::IsWindowControlsOverlayEnabled() const {
++  return window_controls_overlay_enabled_;
 +}
  
 -  // If the location bar is visible use it to position the bounding box,
@@ -5110,10 +5114,6 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 -    if (!bounding_box.IsEmpty()) {
 -      return bounding_box;
 -    }
-+bool BrowserView::IsWindowControlsOverlayEnabled() const {
-+  return window_controls_overlay_enabled_;
-+}
-+
 +void BrowserView::UpdateWindowControlsOverlayEnabled() {
 +  UpdateWindowControlsOverlayAvailable();
 +
@@ -5332,7 +5332,11 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 -}
 +void BrowserView::UpdateUnframedModeEnabled() {
 +  bool unframed_mode_enabled = AppUsesUnframedMode();
-+
+ 
+-ExclusiveAccessBubbleViewsContext*
+-BrowserView::GetExclusiveAccessBubbleViewsContextForTesting() {
+-  return exclusive_access_context_.get();
+-}
 +  // The final visibility of both the CustomTabBarView and the
 +  // InfobarContainerView is determined by BrowserView::Layout() - initially
 +  // they will start as visible by default. However BrowserView::Layout() is
@@ -5366,11 +5370,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 +                          blink::PermissionType::WINDOW_MANAGEMENT),
 +                  origin)
 +              .status;
- 
--ExclusiveAccessBubbleViewsContext*
--BrowserView::GetExclusiveAccessBubbleViewsContextForTesting() {
--  return exclusive_access_context_.get();
--}
++
 +      window_management_permission_granted_ =
 +          status == blink::mojom::PermissionStatus::GRANTED;
 +    }
@@ -5955,15 +5955,6 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 -  }
 -
 -  OnWindowDidShow();
--
--  // The fullscreen transition clears out focus, but there are some cases (for
--  // example, new window in Mac fullscreen with toolbar showing) where we need
--  // restore it.
--  if (browser_widget_->IsFullscreen() &&
--      !GetFrameView()->ShouldHideTopUIInFullscreen() && GetFocusManager() &&
--      !GetFocusManager()->GetFocusedView()) {
--    SetFocusToLocationBar(false);
--  }
 +  // It's possible to reach here before we've been notified of being added to a
 +  // widget, so |toolbar_| is still null.  Return false in this case so callers
 +  // don't assume they can access the toolbar yet.
@@ -5974,34 +5965,40 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 +         toolbar_;
 +}
  
+-  // The fullscreen transition clears out focus, but there are some cases (for
+-  // example, new window in Mac fullscreen with toolbar showing) where we need
+-  // restore it.
+-  if (browser_widget_->IsFullscreen() &&
+-      !GetFrameView()->ShouldHideTopUIInFullscreen() && GetFocusManager() &&
+-      !GetFocusManager()->GetFocusedView()) {
+-    SetFocusToLocationBar(false);
+-  }
++bool BrowserView::IsToolbarShowing() const {
++  return GetTabStripVisible();
++}
+ 
 -#if !BUILDFLAG(IS_CHROMEOS)
 -  if (!accessibility_focus_highlight_) {
 -    accessibility_focus_highlight_ =
 -        std::make_unique<AccessibilityFocusHighlight>(this);
 -  }
 -#endif  // !BUILDFLAG(IS_CHROMEOS)
-+bool BrowserView::IsToolbarShowing() const {
-+  return GetTabStripVisible();
- }
- 
--void BrowserView::ShowInactive() {
--  if (!browser_widget_->IsVisible()) {
--    browser_widget_->ShowInactive();
--  }
 +bool BrowserView::IsLocationBarVisible() const {
 +  return WindowFeatureController::From(browser_)->SupportsWindowFeature(
 +             WindowFeatureController::WindowFeature::kFeatureLocationBar) &&
 +         GetLocationBar()->IsVisible();
  }
  
--void BrowserView::Hide() {
--  browser_widget_->Hide();
+-void BrowserView::ShowInactive() {
+-  if (!browser_widget_->IsVisible()) {
+-    browser_widget_->ShowInactive();
+-  }
 +void BrowserView::ShowUpdateChromeDialog() {
 +  UpdateRecommendedMessageBox::Show(GetNativeWindow());
  }
  
--bool BrowserView::IsVisible() const {
--  return browser_widget_->IsVisible();
+-void BrowserView::Hide() {
+-  browser_widget_->Hide();
 +void BrowserView::ShowIntentPickerBubble(
 +    std::vector<IntentPickerBubbleView::AppInfo> app_info,
 +    bool show_stay_in_chrome,
@@ -6014,17 +6011,14 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 +                                   initiating_origin, std::move(callback));
  }
  
--void BrowserView::SetBounds(const gfx::Rect& bounds) {
--  if (BrowserWindowFullscreenController::From(browser())->IsForceFullscreen()) {
--    return;
--  }
+-bool BrowserView::IsVisible() const {
+-  return browser_widget_->IsVisible();
 +void BrowserView::ShowBookmarkBubble(const GURL& url, bool already_bookmarked) {
 +  toolbar_->ShowBookmarkBubble(url, already_bookmarked);
-+}
+ }
  
--  auto weak_ptr = weak_ptr_factory_.GetWeakPtr();
--  exclusive_access_context_->ExitFullscreen();
--  if (!weak_ptr) {
+-void BrowserView::SetBounds(const gfx::Rect& bounds) {
+-  if (BrowserWindowFullscreenController::From(browser())->IsForceFullscreen()) {
 +#if BUILDFLAG(IS_CHROMEOS)
 +void BrowserView::ToggleMultitaskMenu() {
 +  auto* frame_view =
@@ -6033,23 +6027,24 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
      return;
    }
 -
+-  auto weak_ptr = weak_ptr_factory_.GetWeakPtr();
+-  exclusive_access_context_->ExitFullscreen();
+-  if (!weak_ptr) {
+-    return;
++  auto* size_button = static_cast<chromeos::FrameSizeButton*>(
++      frame_view->caption_button_container()->size_button());
++  if (size_button && size_button->GetVisible()) {
++    size_button->ToggleMultitaskMenu();
+   }
++}
++#endif  // BUILDFLAG(IS_CHROMEOS)
+ 
 -  // If the BrowserFrameView has been created, give it a chance to handle the
 -  // BrowserWidget's bounds change.
 -  if (auto* const frame_view = GetFrameView()) {
 -    frame_view->SetFrameBounds(bounds);
 -  } else {
 -    browser_widget_->SetBounds(bounds);
-+  auto* size_button = static_cast<chromeos::FrameSizeButton*>(
-+      frame_view->caption_button_container()->size_button());
-+  if (size_button && size_button->GetVisible()) {
-+    size_button->ToggleMultitaskMenu();
-   }
- }
-+#endif  // BUILDFLAG(IS_CHROMEOS)
- 
--void BrowserView::Close() {
--  browser_widget_->Close();
--}
 +ShowTranslateBubbleResult BrowserView::ShowTranslateBubble(
 +    content::WebContents* web_contents,
 +    translate::TranslateStep step,
@@ -6058,6 +6053,20 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 +    translate::TranslateErrors error_type,
 +    bool is_user_gesture) {
 +  views::View* contents_view = GetActiveContentsWebView();
++
++  if (contents_view->HasFocus() && !GetLocationBar()->IsMouseHovered() &&
++      web_contents->IsFocusedElementEditable()) {
++    return ShowTranslateBubbleResult::kEditableFieldIsActive;
+   }
+-}
+ 
+-void BrowserView::Close() {
+-  browser_widget_->Close();
+-}
++  ChromeTranslateClient::FromWebContents(web_contents)
++      ->GetTranslateManager()
++      ->GetLanguageState()
++      ->SetTranslateEnabled(true);
  
 -void BrowserView::Activate() {
 -  if (browser_widget_->IsClosed()) {
@@ -6065,9 +6074,8 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 -    // been closed before the activation is ready, in this case, we don't have
 -    // to continue.
 -    return;
-+  if (contents_view->HasFocus() && !GetLocationBar()->IsMouseHovered() &&
-+      web_contents->IsFocusedElementEditable()) {
-+    return ShowTranslateBubbleResult::kEditableFieldIsActive;
++  if (IsMinimized()) {
++    return ShowTranslateBubbleResult::kBrowserWindowMinimized;
    }
  
 -  if (auto* manager = InitialWebUIManager::From(browser())) {
@@ -6075,14 +6083,20 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 -            &BrowserView::Activate, weak_ptr_factory_.GetWeakPtr()))) {
 -      return;
 -    }
-+  ChromeTranslateClient::FromWebContents(web_contents)
-+      ->GetTranslateManager()
-+      ->GetLanguageState()
-+      ->SetTranslateEnabled(true);
++  std::optional<ui::ElementIdentifier> highlight_element =
++      kTranslatePageActionElementId;
 +
-+  if (IsMinimized()) {
-+    return ShowTranslateBubbleResult::kBrowserWindowMinimized;
++  views::BubbleAnchor anchor =
++      toolbar_button_provider()->GetBubbleAnchor(kActionShowTranslate);
++  if (bubble_anchor_util::IsHighlightable(anchor)) {
++    // No need for a separate highlight.
++    highlight_element = std::nullopt;
    }
++  CHECK_DEREF(TranslateBubbleController::From(browser_.get()))
++      .ShowTranslateBubble(web_contents, anchor, highlight_element, step,
++                           source_language, target_language, error_type,
++                           is_user_gesture ? TranslateBubbleView::USER_GESTURE
++                                           : TranslateBubbleView::AUTOMATIC);
  
 -#if !BUILDFLAG(IS_WIN) && !BUILDFLAG(IS_CHROMEOS)
 -  // Update the list managed by `BrowserList` synchronously the same way
@@ -6090,32 +6104,11 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 -  BrowserActiveStateManager::From(browser_)->DidBecomeActive();
 -#endif
 -  browser_widget_->Activate();
--}
-+  std::optional<ui::ElementIdentifier> highlight_element =
-+      kTranslatePageActionElementId;
- 
--void BrowserView::Deactivate() {
--  browser_widget_->Deactivate();
--}
-+  views::BubbleAnchor anchor =
-+      toolbar_button_provider()->GetBubbleAnchor(kActionShowTranslate);
-+  if (bubble_anchor_util::IsHighlightable(anchor)) {
-+    // No need for a separate highlight.
-+    highlight_element = std::nullopt;
-+  }
-+  CHECK_DEREF(TranslateBubbleController::From(browser_.get()))
-+      .ShowTranslateBubble(web_contents, anchor, highlight_element, step,
-+                           source_language, target_language, error_type,
-+                           is_user_gesture ? TranslateBubbleView::USER_GESTURE
-+                                           : TranslateBubbleView::AUTOMATIC);
- 
--bool BrowserView::IsActive() const {
--  return browser_widget_->IsActive();
 +  return ShowTranslateBubbleResult::kSuccess;
  }
  
--void BrowserView::FlashFrame(bool flash) {
--  browser_widget_->FlashFrame(flash);
+-void BrowserView::Deactivate() {
+-  browser_widget_->Deactivate();
 +DownloadBubbleUIController* BrowserView::GetDownloadBubbleUIController() {
 +#if !BUILDFLAG(IS_CHROMEOS)
 +  if (auto* download_controller =
@@ -6126,8 +6119,8 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 +  return nullptr;
  }
  
--ui::ZOrderLevel BrowserView::GetZOrderLevel() const {
--  return browser_widget_->GetZOrderLevel();
+-bool BrowserView::IsActive() const {
+-  return browser_widget_->IsActive();
 +void BrowserView::ConfirmBrowserCloseWithPendingDownloads(
 +    int download_count,
 +    UnloadController::DownloadCloseType dialog_type,
@@ -6140,8 +6133,8 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 +                                     dialog_type, std::move(callback));
  }
  
--void BrowserView::SetZOrderLevel(ui::ZOrderLevel level) {
--  browser_widget_->SetZOrderLevel(level);
+-void BrowserView::FlashFrame(bool flash) {
+-  browser_widget_->FlashFrame(flash);
 +void BrowserView::UserChangedTheme(BrowserThemeChangeType theme_change_type) {
 +  browser_widget()->UserChangedTheme(theme_change_type);
 +  // Because the theme change may cause the browser frame to be regenerated,
@@ -6154,22 +6147,28 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 +  }
  }
  
--gfx::NativeWindow BrowserView::GetNativeWindow() const {
--  // While the browser destruction is going on, the widget can already be gone,
--  // but utility functions like BrowserCollection::FindBrowserWithWindow will
--  // still call this.
--  return GetWidget() ? GetWidget()->GetNativeWindow() : gfx::NativeWindow();
+-ui::ZOrderLevel BrowserView::GetZOrderLevel() const {
+-  return browser_widget_->GetZOrderLevel();
+-}
 +void BrowserView::ShowAppMenu() {
 +  auto* control = ToolbarButtonProvider::From(browser_)->GetAppMenuControl();
 +  if (!control) {
 +    return;
 +  }
-+
+ 
+-void BrowserView::SetZOrderLevel(ui::ZOrderLevel level) {
+-  browser_widget_->SetZOrderLevel(level);
+-}
 +  // Keep the top-of-window views revealed as long as the app menu is visible.
 +  std::unique_ptr<ImmersiveRevealedLock> revealed_lock =
 +      ImmersiveModeController::From(browser())->GetRevealedLock(
 +          ImmersiveModeController::ANIMATE_REVEAL_NO);
-+
+ 
+-gfx::NativeWindow BrowserView::GetNativeWindow() const {
+-  // While the browser destruction is going on, the widget can already be gone,
+-  // but utility functions like BrowserCollection::FindBrowserWithWindow will
+-  // still call this.
+-  return GetWidget() ? GetWidget()->GetNativeWindow() : gfx::NativeWindow();
 +  control->ShowMenu();
  }
  
@@ -6274,22 +6273,21 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 +    // might not be able to see a subsequent Char event. See
 +    // blink::WidgetBaseInputHandler::HandleInputEvent for details.
 +    return content::KeyboardEventProcessingResult::NOT_HANDLED;
-+  }
-+
-+#if BUILDFLAG(IS_CHROMEOS)
-+  if (ash::AcceleratorController::Get()->IsDeprecated(accelerator)) {
-+    return (event.GetType() == blink::WebInputEvent::Type::kRawKeyDown)
-+               ? content::KeyboardEventProcessingResult::NOT_HANDLED_IS_SHORTCUT
-+               : content::KeyboardEventProcessingResult::NOT_HANDLED;
    }
 -}
--
+ 
 -bool BrowserView::DoBrowserControlsShrinkRendererSize(
 -    const content::WebContents* contents) const {
 -  return top_controls_slide_controller_ &&
 -         top_controls_slide_controller_->DoBrowserControlsShrinkRendererSize(
 -             contents);
 -}
++#if BUILDFLAG(IS_CHROMEOS)
++  if (ash::AcceleratorController::Get()->IsDeprecated(accelerator)) {
++    return (event.GetType() == blink::WebInputEvent::Type::kRawKeyDown)
++               ? content::KeyboardEventProcessingResult::NOT_HANDLED_IS_SHORTCUT
++               : content::KeyboardEventProcessingResult::NOT_HANDLED;
++  }
 +#endif  // BUILDFLAG(IS_CHROMEOS)
  
 -ui::NativeTheme* BrowserView::GetNativeTheme() {
@@ -6574,6 +6572,11 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 -  const views::View* root_view = this;
 -  while (root_view->parent()) {
 -    root_view = root_view->parent();
+-  }
+-  views::View::ConvertPointToTarget(this, root_view, &browser_view_origin);
+-  return gfx::Point(
+-      -browser_view_origin.x(),
+-      ThemeProperties::kFrameHeightAboveTabs - browser_view_origin.y());
 +WebContentsModalDialogHost* BrowserView::GetWebContentsModalDialogHost() {
 +  return GetBrowserViewLayout()->GetWebContentsModalDialogHost();
 +}
@@ -6589,11 +6592,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 +    return contents_container_view->web_contents_modal_dialog_host();
 +  } else {
 +    return GetActiveContentsContainerView()->web_contents_modal_dialog_host();
-   }
--  views::View::ConvertPointToTarget(this, root_view, &browser_view_origin);
--  return gfx::Point(
--      -browser_view_origin.x(),
--      ThemeProperties::kFrameHeightAboveTabs - browser_view_origin.y());
++  }
  }
  
 -bool BrowserView::IsLoadingAnimationRunning() const {
@@ -7110,6 +7109,8 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 -  multi_contents_view_->SetProperty(views::kWidgetForAnchoringKey,
 -                                    widget_for_anchoring);
 -  GetFrameView()->OnFullscreenStateChanged();
+-
+-#endif  // BUILDFLAG(IS_MAC)
 +std::u16string BrowserView::GetAccessibleWindowTitle() const {
 +  if (IsMyarcWorkspaceBlank()) {
 +    return GetWindowTitle();
@@ -7123,14 +7124,16 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 +    return tab_modal->widget_delegate()->GetAccessibleWindowTitle();
 +  }
  
--#endif  // BUILDFLAG(IS_MAC)
+-  ExclusiveAccessManager::From(browser_)
+-      ->fullscreen_controller()
+-      ->WindowFullscreenStateChanged();
 +  return GetAccessibleWindowTitleForChannelAndProfile(chrome::GetChannel(),
 +                                                      browser_->GetProfile());
 +}
  
--  ExclusiveAccessManager::From(browser_)
--      ->fullscreen_controller()
--      ->WindowFullscreenStateChanged();
+-  if (base::FeatureList::IsEnabled(features::kAsyncFullscreenWindowState)) {
+-    ToolbarSizeChanged(false);
+-    GetFrameView()->OnFullscreenStateChanged();
 +std::u16string BrowserView::GetAccessibleWindowTitleForChannelAndProfile(
 +    version_info::Channel channel,
 +    Profile* profile) const {
@@ -7147,9 +7150,12 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 +                ->GetWindowTitleForCurrentTab(false /* include_app_name */);
 +  }
  
--  if (base::FeatureList::IsEnabled(features::kAsyncFullscreenWindowState)) {
--    ToolbarSizeChanged(false);
--    GetFrameView()->OnFullscreenStateChanged();
+-    // Reshow the split view after completing the toolbar sizing.
+-    const tabs::TabInterface* active_tab =
+-        browser_->GetTabStripModel()->GetActiveTab();
+-    if (!IsFullscreen() && active_tab && active_tab->IsSplit()) {
+-      ShowSplitView(GetActiveContentsWebView()->HasFocus() ||
+-                    !GetFocusManager()->GetFocusedView());
 +  // Add the name of the browser, unless this is an app window.
 +  if (browser()->GetType() == BrowserWindowInterface::Type::TYPE_NORMAL ||
 +      browser()->GetType() == BrowserWindowInterface::Type::TYPE_POPUP) {
@@ -7171,13 +7177,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 +    }
 +    title = l10n_util::GetStringFUTF16(message_id, title);
 +  }
- 
--    // Reshow the split view after completing the toolbar sizing.
--    const tabs::TabInterface* active_tab =
--        browser_->GetTabStripModel()->GetActiveTab();
--    if (!IsFullscreen() && active_tab && active_tab->IsSplit()) {
--      ShowSplitView(GetActiveContentsWebView()->HasFocus() ||
--                    !GetFocusManager()->GetFocusedView());
++
 +  // Finally annotate with the user - add Incognito or guest if it's an
 +  // incognito or guest window, otherwise use the avatar name.
 +  ProfileManager* profile_manager = g_browser_process->profile_manager();
@@ -7695,6 +7695,8 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 -void BrowserView::OnWindowDidShow() {
 -  if (window_has_shown_) {
 -    return;
+-  }
+-  window_has_shown_ = true;
 +bool BrowserView::ShouldSaveWindowPlacement() const {
 +  // If IsFullscreen() is true, we've just changed into fullscreen mode, and
 +  // we're catching the going-into-fullscreen sizing and positioning calls,
@@ -7702,11 +7704,16 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 +  return !IsFullscreen() && browser_widget_->ShouldSaveWindowPlacement() &&
 +         chrome::ShouldSaveWindowPlacement(browser_.get());
 +}
-+
+ 
+-  startup_metric_utils::GetBrowser().RecordBrowserWindowDisplay(
+-      base::TimeTicks::Now());
 +void BrowserView::SaveWindowPlacement(const gfx::Rect& bounds,
 +                                      ui::mojom::WindowShowState show_state) {
 +  CHECK(ShouldSaveWindowPlacement(), base::NotFatalUntil::M162);
-+
+ 
+-  // Nothing to do for non-tabbed windows.
+-  if (browser_->GetType() != BrowserWindowInterface::Type::TYPE_NORMAL) {
+-    return;
 +  WidgetDelegate::SaveWindowPlacement(bounds, show_state);
 +  gfx::Rect saved_bounds = bounds;
 +  if (chrome::SavedBoundsAreContentBounds(browser_.get())) {
@@ -7717,12 +7724,9 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 +    }
 +    saved_bounds.set_size(client_size);
    }
--  window_has_shown_ = true;
 +  chrome::SaveWindowPlacement(browser_.get(), saved_bounds, show_state);
 +}
- 
--  startup_metric_utils::GetBrowser().RecordBrowserWindowDisplay(
--      base::TimeTicks::Now());
++
 +bool BrowserView::GetSavedWindowPlacement(
 +    const views::Widget* widget,
 +    gfx::Rect* bounds,
@@ -7767,20 +7771,16 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 +    auto display = display::Screen::Get()->GetDisplayMatching(rect);
 +    rect.AdjustToFit(display.work_area());
  
--  // Nothing to do for non-tabbed windows.
--  if (browser_->GetType() != BrowserWindowInterface::Type::TYPE_NORMAL) {
--    return;
-+    *bounds = rect;
-+    *show_state = ui::mojom::WindowShowState::kNormal;
-   }
- 
 -  // Show any pending global error bubble.
 -  GlobalErrorService* service =
 -      GlobalErrorServiceFactory::GetForProfile(browser_->GetProfile());
 -  GlobalError* error = service->GetFirstGlobalErrorWithBubbleView();
 -  if (error) {
 -    error->ShowBubbleView(browser_);
--  }
++    *bounds = rect;
++    *show_state = ui::mojom::WindowShowState::kNormal;
+   }
++
 +  // We return true because we can _always_ locate reasonable bounds using the
 +  // WindowSizer, and we don't want to trigger the Window's built-in "size to
 +  // default" handling because the browser window has no default preferred size.
@@ -7996,15 +7996,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 -              CreatePermissionDescriptorForPermissionType(
 -                  blink::PermissionType::WINDOW_MANAGEMENT),
 -          origin));
-+        // Set initial focus change on the first activation if there is no
-+        // modal dialog.
-+        if (!WidgetHasChildModalDialog(GetWidget())) {
-+          RestoreFocus();
-+        }
-+      }
-+    }
-+  }
- 
+-
 -  // It is safe to bind base::Unretained(this) because WebContents is
 -  // owned by BrowserView.
 -  window_management_subscription_ =
@@ -8016,9 +8008,15 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 -          /*should_include_device_status=*/false,
 -          base::BindRepeating(&BrowserView::UpdateWindowManagementPermission,
 -                              base::Unretained(this)));
-+  ExtensionKeybindingRegistryViews::From(browser_)->OnHostActivationChanged(
-+      active);
- }
+-}
++        // Set initial focus change on the first activation if there is no
++        // modal dialog.
++        if (!WidgetHasChildModalDialog(GetWidget())) {
++          RestoreFocus();
++        }
++      }
++    }
++  }
  
 -void BrowserView::ToggleWindowControlsOverlayEnabled(base::OnceClosure done) {
 -  web_app::AppBrowserController::From(browser())
@@ -8026,9 +8024,8 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 -          base::BindOnce(&BrowserView::UpdateWindowControlsOverlayEnabled,
 -                         weak_ptr_factory_.GetWeakPtr())
 -              .Then(std::move(done)));
-+void BrowserView::OnWidgetBoundsChanged(views::Widget* widget,
-+                                        const gfx::Rect& new_bounds) {
-+  TryNotifyWindowBoundsChanged(new_bounds);
++  ExtensionKeybindingRegistryViews::From(browser_)->OnHostActivationChanged(
++      active);
  }
  
 -bool BrowserView::WidgetOwnedByAnchorContainsPoint(
@@ -8045,6 +8042,13 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 -    return widget != anchor_widget && widget->IsVisible() &&
 -           widget->GetWindowBoundsInScreen().Contains(point_in_screen_coords);
 -  });
++void BrowserView::OnWidgetBoundsChanged(views::Widget* widget,
++                                        const gfx::Rect& new_bounds) {
++  TryNotifyWindowBoundsChanged(new_bounds);
+ }
+ 
+-bool BrowserView::IsUnframedModeEnabled() const {
+-  return unframed_mode_enabled_ && window_management_permission_granted_;
 +void BrowserView::OnWindowBeginUserBoundsChange() {
 +  if (interactive_resize_in_progress_) {
 +    return;
@@ -8056,16 +8060,16 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 +  interactive_resize_in_progress_ = true;
  }
  
--bool BrowserView::IsUnframedModeEnabled() const {
--  return unframed_mode_enabled_ && window_management_permission_granted_;
+-void BrowserView::ShowChromeLabs() {
+-  CHECK(IsChromeLabsEnabled());
+-  ChromeLabsCoordinator::From(browser_)->ShowOrHide();
 +void BrowserView::OnWindowEndUserBoundsChange() {
 +  interactive_resize_in_progress_ = false;
 +  TryNotifyWindowBoundsChanged(GetWidget()->GetWindowBoundsInScreen());
  }
  
--void BrowserView::ShowChromeLabs() {
--  CHECK(IsChromeLabsEnabled());
--  ChromeLabsCoordinator::From(browser_)->ShowOrHide();
+-views::WebView* BrowserView::GetActiveContentsWebView() {
+-  return multi_contents_view_->GetActiveContentsView();
 -}
 +void BrowserView::OnWidgetMove() {
 +  if (!initialized_) {
@@ -8074,17 +8078,14 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 +    return;
 +  }
  
--views::WebView* BrowserView::GetActiveContentsWebView() {
--  return multi_contents_view_->GetActiveContentsView();
--}
+-BrowserView* BrowserView::AsBrowserView() {
+-  return this;
 +  // There may be no status bubbles if this is invoked during construction.
 +  std::vector<StatusBubble*> status_bubbles = GetStatusBubbles();
 +  for (StatusBubble* status_bubble : status_bubbles) {
 +    static_cast<StatusBubbleViews*>(status_bubble)->Reposition();
 +  }
- 
--BrowserView* BrowserView::AsBrowserView() {
--  return this;
++
 +  BookmarkBubbleView::Hide();
 +
 +  // Close the omnibox popup, if any.
@@ -8624,17 +8625,12 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 -  if (contents_view->HasFocus() && !GetLocationBar()->IsMouseHovered() &&
 -      web_contents->IsFocusedElementEditable()) {
 -    return ShowTranslateBubbleResult::kEditableFieldIsActive;
--  }
 +    // Draggable regions are defined relative to the web contents.
 +    gfx::Point point_in_contents_web_view_coords(location);
 +    views::View::ConvertPointToTarget(GetWidget()->GetRootView(),
 +                                      GetActiveContentsWebView(),
 +                                      &point_in_contents_web_view_coords);
- 
--  ChromeTranslateClient::FromWebContents(web_contents)
--      ->GetTranslateManager()
--      ->GetLanguageState()
--      ->SetTranslateEnabled(true);
++
 +    // Draggable regions should be ignored for clicks into any browser view's
 +    // owned widgets, for example alerts, permission prompts or find bar.
 +    return !controller->draggable_region()->contains(
@@ -8642,9 +8638,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 +               point_in_contents_web_view_coords.y()) ||
 +           WidgetOwnedByAnchorContainsPoint(point_in_browser_view_coords);
 +  }
- 
--  if (IsMinimized()) {
--    return ShowTranslateBubbleResult::kBrowserWindowMinimized;
++
 +  if (organizer_tray_ && organizer_tray_->GetVisible()) {
 +    const gfx::Point point_in_tray_coords = views::View::ConvertPointToTarget(
 +        GetWidget()->GetRootView(), organizer_tray_, location);
@@ -8654,16 +8648,15 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 +    }
    }
  
--  std::optional<ui::ElementIdentifier> highlight_element =
--      kTranslatePageActionElementId;
+-  ChromeTranslateClient::FromWebContents(web_contents)
+-      ->GetTranslateManager()
+-      ->GetLanguageState()
+-      ->SetTranslateEnabled(true);
 +  return true;
 +}
  
--  views::BubbleAnchor anchor =
--      toolbar_button_provider()->GetBubbleAnchor(kActionShowTranslate);
--  if (bubble_anchor_util::IsHighlightable(anchor)) {
--    // No need for a separate highlight.
--    highlight_element = std::nullopt;
+-  if (IsMinimized()) {
+-    return ShowTranslateBubbleResult::kBrowserWindowMinimized;
 +bool BrowserView::RotatePaneFocusFromView(views::View* focused_view,
 +                                          bool forward,
 +                                          bool enable_wrapping) {
@@ -8685,22 +8678,18 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 +    // clear and not mangled up with wrapping.
 +    return enable_wrapping;
    }
--  CHECK_DEREF(TranslateBubbleController::From(browser_.get()))
--      .ShowTranslateBubble(web_contents, anchor, highlight_element, step,
--                           source_language, target_language, error_type,
--                           is_user_gesture ? TranslateBubbleView::USER_GESTURE
--                                           : TranslateBubbleView::AUTOMATIC);
  
--  return ShowTranslateBubbleResult::kSuccess;
+-  std::optional<ui::ElementIdentifier> highlight_element =
+-      kTranslatePageActionElementId;
 +  return views::WidgetDelegate::RotatePaneFocusFromView(focused_view, forward,
 +                                                        enable_wrapping);
- }
++}
  
--DownloadBubbleUIController* BrowserView::GetDownloadBubbleUIController() {
--#if !BUILDFLAG(IS_CHROMEOS)
--  if (auto* download_controller =
--          DownloadToolbarUIController::From(browser_.get())) {
--    return download_controller->bubble_controller();
+-  views::BubbleAnchor anchor =
+-      toolbar_button_provider()->GetBubbleAnchor(kActionShowTranslate);
+-  if (bubble_anchor_util::IsHighlightable(anchor)) {
+-    // No need for a separate highlight.
+-    highlight_element = std::nullopt;
 +///////////////////////////////////////////////////////////////////////////////
 +// BrowserView, views::ClientView overrides:
 +
@@ -8709,6 +8698,35 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 +  // session.
 +  if (tab_strip_view() && !tab_strip_view()->IsTabStripCloseable()) {
 +    return views::CloseRequestResult::kCannotClose;
+   }
+-  CHECK_DEREF(TranslateBubbleController::From(browser_.get()))
+-      .ShowTranslateBubble(web_contents, anchor, highlight_element, step,
+-                           source_language, target_language, error_type,
+-                           is_user_gesture ? TranslateBubbleView::USER_GESTURE
+-                                           : TranslateBubbleView::AUTOMATIC);
+ 
+-  return ShowTranslateBubbleResult::kSuccess;
+-}
++  // Give beforeunload handlers, the user, or policy the chance to cancel the
++  // close before we hide the window below.
++  if (!UnloadController::From(browser_)->HandleBeforeClose()) {
++    ShowMyarcWindowForCloseWarning();
++    return views::CloseRequestResult::kCannotClose;
++  }
++  CloseMyarcWindowGroup();
+ 
+-DownloadBubbleUIController* BrowserView::GetDownloadBubbleUIController() {
+-#if !BUILDFLAG(IS_CHROMEOS)
+-  if (auto* download_controller =
+-          DownloadToolbarUIController::From(browser_.get())) {
+-    return download_controller->bubble_controller();
++  views::CloseRequestResult result = views::CloseRequestResult::kCanClose;
++  if (!browser_->GetTabStripModel()->empty()) {
++    // Tab strip isn't empty.  Hide the frame (so it appears to have closed
++    // immediately) and close all the tabs, allowing the renderers to shut
++    // down. When the tab strip is empty we'll be called back again.
++    browser_widget_->Hide();
++    result = views::CloseRequestResult::kCannotClose;
    }
 -#endif
 -  return nullptr;
@@ -8725,13 +8743,10 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 -  DownloadInProgressDialogView::Show(GetNativeWindow(), download_count,
 -                                     dialog_type, std::move(callback));
 -}
-+  // Give beforeunload handlers, the user, or policy the chance to cancel the
-+  // close before we hide the window below.
-+  if (!UnloadController::From(browser_)->HandleBeforeClose()) {
-+    ShowMyarcWindowForCloseWarning();
-+    return views::CloseRequestResult::kCannotClose;
-+  }
-+  CloseMyarcWindowGroup();
++  // Layout must be suppressed during teardown permanently once window closing
++  // has started to prevent any subsequent layout passes while tabs and child
++  // views are torn down.
++  suppress_layout_for_teardown_ = true;
  
 -void BrowserView::UserChangedTheme(BrowserThemeChangeType theme_change_type) {
 -  browser_widget()->UserChangedTheme(theme_change_type);
@@ -8742,20 +8757,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 -  if (theme_change_type == BrowserThemeChangeType::kBrowserTheme) {
 -    views::ElementTrackerViews::GetInstance()->NotifyCustomEvent(
 -        kBrowserThemeChangedEventId, this);
-+  views::CloseRequestResult result = views::CloseRequestResult::kCanClose;
-+  if (!browser_->GetTabStripModel()->empty()) {
-+    // Tab strip isn't empty.  Hide the frame (so it appears to have closed
-+    // immediately) and close all the tabs, allowing the renderers to shut
-+    // down. When the tab strip is empty we'll be called back again.
-+    browser_widget_->Hide();
-+    result = views::CloseRequestResult::kCannotClose;
-   }
-+
-+  // Layout must be suppressed during teardown permanently once window closing
-+  // has started to prevent any subsequent layout passes while tabs and child
-+  // views are torn down.
-+  suppress_layout_for_teardown_ = true;
-+
+-  }
 +  UnloadController::From(browser_)->OnWindowClosing();
 +  return result;
  }
@@ -9386,11 +9388,11 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 +        GetElementContext());
    }
 -}
- 
+-
 -void BrowserView::OnTabChangedAt(tabs::TabInterface* tab,
 -                                 TabChangeType change_type) {
 -  content::WebContents* contents = tab->GetContents();
--
+ 
 -  if (change_type != TabChangeType::kLoadingOnly || contents->IsLoading()) {
 -    return;
 +  // Mark the first layout pass as complete. This initial layout allows the
@@ -10655,10 +10657,15 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
 +      }
 +      if (auto* controller =
 +              tabs::VerticalTabStripStateController::From(browser());
-+        controller && controller->IsCollapsed()) {
-+      controller->RequestCollapse(false);
-+    }
-+      myarc_workspace_adapter_->RevealActiveTabFolder();
++          controller && controller->IsCollapsed()) {
++        controller->RequestCollapse(false);
++      }
++      myarc_workspace_sidebar_->CloseLibrary();
++      if (!myarc_workspace_adapter_->RevealActiveTabFolder().ok) {
++        return false;
++      }
++      RefreshMyarcWorkspaceSidebar();
++      GetWidget()->LayoutRootViewIfNecessary();
 +      myarc_workspace_sidebar_->RevealCurrentRow();
 +      return true;
 +    case IDC_MYARC_COMMAND_BAR_ACTIONS:
@@ -15963,7 +15970,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
  
  bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
  #if BUILDFLAG(IS_MAC)
-@@ -5342,7 +12892,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
+@@ -5342,7 +12897,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
      // GetActiveWebContents can return null for example under Purify when
      // the animations are running slowly and this function is called on a timer
      // through LoadingAnimationCallback.
@@ -15973,7 +15980,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
    }
  }
  
-@@ -5471,6 +13022,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
+@@ -5471,6 +13027,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
  
  void BrowserView::UpdateUIForContents(WebContents* contents,
                                        bool should_layout_immediately) {
@@ -15984,7 +15991,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..95a96f0ef530c3898d3f8f1a17ecbf62
    TRACE_EVENT0("ui", "BrowserView::UpdateUIForContents");
    bool needs_layout = MaybeShowBookmarkBar(contents);
  
-@@ -5706,6 +13261,26 @@ void BrowserView::LoadAccelerators() {
+@@ -5706,6 +13266,26 @@ void BrowserView::LoadAccelerators() {
    }
  
  #if BUILDFLAG(IS_MAC)

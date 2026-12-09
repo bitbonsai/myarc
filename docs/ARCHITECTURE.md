@@ -24,6 +24,14 @@ The [native row/footer slice](../browser/experiments/native-sidebar-row-footer.m
 
 The [recovery-anchor fix](../browser/experiments/native-recovery-anchor.md) gives the opt-in shell a noninteractive BrowserView-owned popup anchor at the existing fallback coordinates, independent of sidebar visibility and startup element registration. [Manual native evidence](../browser/evidence/recovery-anchor.json) covers popup startup and hide/resize, with button invocation. [One explicit clean restart](../browser/evidence/workspace-clean-restart.json) retained native pages, Spaces and stable IDs. Crash restoration and durability remain unaccepted. The [two-process developer checkpoint/verify probe](../tests/fixtures/browser/README.md#two-process-workspace-crash-probe) now compares real fixture-page projection with retained on-disk workspace IDs and a form canary. Its local tests use API doubles only; the parent owns actual crash/relaunch/Restore and native acceptance. It neither controls browser lifetime nor exposes a product control endpoint.
 
+## Native dialog and site actions
+
+`control_prompt.cc` shares dialog buttons from `control_views.cc`, with trailing Escape and Lucide Return keycaps. Activatable prompts register Return and Escape; background permission cards retain their existing focus behavior.
+
+`site_control_center_view.cc` lists matching Boosts in a height-limited scroll view and calls the Profile's `BoostsService` for each toggle. The global Boosts kill switch disables these toggles. Site-data actions use `BrowserWorkspaceAdapter` and Chromium's `BrowsingDataRemover`: cache removal filters by origin, cookies by registrable domain (or host). Completion shows a success or failure toast. The popover actions keep the page loaded; the existing refresh commands reload only after successful removal while the page remains on the original origin.
+
+The native Tabs menu calls the same adapter. Reset visits live Pins in the current Space's snapshot, including closed-folder Pins, and navigates changed pages to their canonical URLs. Reveal opens the Pins section and ancestor folders, then refreshes and lays out the sidebar before scrolling the selected row into view.
+
 ## Profiles, Spaces and window groups
 
 Each myarc Profile is a Chromium Profile with its own directory under the user data dir, so cookies, storage, history and extensions stay with it. Its workspace file, `myarc-workspace-v1.json` in that directory, holds the Profile's Spaces, Favorites and windows; the Profile's `WorkspaceService` loads and saves it through the Rust core. Several Spaces can share a Profile. Favorites belong to the Profile, Pins to a Space.

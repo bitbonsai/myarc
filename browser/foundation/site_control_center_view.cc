@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -44,6 +45,7 @@
 #include "myarc/boost_editor_view.h"
 #include "myarc/boosts_service.h"
 #include "myarc/bridge.rs.h"
+#include "myarc/browser_workspace_adapter.h"
 #include "myarc/command_ids.h"
 #include "myarc/glass_mac.h"
 #include "myarc/icons.h"
@@ -76,6 +78,7 @@
 #include "ui/views/controls/button/button.h"
 #include "ui/views/controls/image_view.h"
 #include "ui/views/controls/label.h"
+#include "ui/views/controls/scroll_view.h"
 #include "ui/views/controls/menu/menu_runner.h"
 #include "ui/views/layout/box_layout.h"
 #include "ui/views/layout/box_layout_view.h"
@@ -260,7 +263,7 @@ class CircleToggleButton final : public views::Button {
     canvas->DrawCircle(bounds.CenterPoint(), bounds.width() / 2.f, fill);
 
     const SkColor ink =
-        active_ ? kCircleIconDark : SkColorSetA(kCircleIconDark, 0xCC);
+        active_ ? kCircleIconDark : kTextSecondary;
     const gfx::ImageSkia img =
         gfx::CreateVectorIcon(*icon_, icon_size_, ink);
     const int x = (width() - img.width()) / 2;
@@ -635,6 +638,8 @@ class SiteControlCenterView final : public views::View,
     switch (command_id) {
       case kCmdNewBoost:
         return CanBoostWebContents(contents);
+      case kCmdClearCache:
+      case kCmdClearCookies:
       case kCmdAllSiteSettings:
         return url.SchemeIsHTTPOrHTTPS();
       default:
@@ -656,12 +661,12 @@ class SiteControlCenterView final : public views::View,
     }
     switch (command_id) {
       case kCmdClearCache:
-        chrome::ExecuteCommand(weak_browser.get(),
-                               IDC_MYARC_CLEAR_CACHE_RELOAD);
-        break;
       case kCmdClearCookies:
-        chrome::ExecuteCommand(weak_browser.get(),
-                               IDC_MYARC_CLEAR_COOKIES_RELOAD);
+        if (auto* adapter =
+                BrowserWorkspaceAdapter::ForBrowser(*weak_browser)) {
+          adapter->ClearSiteDataAndReload(command_id == kCmdClearCookies,
+                                         /*reload=*/false);
+        }
         break;
       case kCmdManageBoosts:
         chrome::ExecuteCommand(weak_browser.get(), IDC_MYARC_VIEW_BOOSTS);
@@ -778,7 +783,11 @@ class SiteControlCenterView final : public views::View,
                             base::Unretained(this), IDC_MYARC_VIEW_BOOSTS),
         u"Manage"));
 
-    boosts_container_ = AddChildView(std::make_unique<views::BoxLayoutView>());
+    auto* boosts_scroll = AddChildView(std::make_unique<views::ScrollView>());
+    boosts_scroll->ClipHeightTo(0, kMaxBoostRows * (kCircleSize + 10) - 10);
+    boosts_scroll->SetBackgroundColor(std::nullopt);
+    boosts_container_ = boosts_scroll->SetContents(
+        std::make_unique<views::BoxLayoutView>());
     boosts_container_->SetOrientation(Orientation::kVertical);
     boosts_container_->SetCrossAxisAlignment(CrossAxis::kStretch);
     boosts_container_->SetBetweenChildSpacing(10);
@@ -944,16 +953,13 @@ class SiteControlCenterView final : public views::View,
       auto* body = row->AddChildView(std::make_unique<ControlRowBodyButton>(
           base::BindRepeating(&SiteControlCenterView::OnTopBoostPressed,
                               base::Unretained(this)),
-          u"New Boost", u"Customize this site", /*show_chevron=*/true));
+          u"+ New Boost", u"No Boost for this site", /*show_chevron=*/true));
       layout->SetFlexForView(body, 1);
       SizeToContentsIfReady();
       return;
     }
 
-    const size_t count =
-        std::min(static_cast<size_t>(kMaxBoostRows), matching.size());
-    for (size_t i = 0; i < count; ++i) {
-      const auto& boost = matching[i];
+    for (const auto& boost : matching) {
       const uint64_t boost_id = boost.id;
       const bool active = boost.enabled && global_enabled;
       const std::u16string name =
@@ -968,11 +974,20 @@ class SiteControlCenterView final : public views::View,
           Orientation::kHorizontal, gfx::Insets(0), 12));
       layout->set_cross_axis_alignment(CrossAxis::kCenter);
 
-      row->AddChildView(std::make_unique<CircleToggleButton>(
+      auto* toggle = row->AddChildView(std::make_unique<CircleToggleButton>(
           base::BindRepeating(&SiteControlCenterView::OnToggleBoost,
-                              base::Unretained(this), boost_id, !active),
+                              base::Unretained(this), boost_id, !boost.enabled),
           kBrushIcon, 16, active,
           active ? u"Disable Boost" : u"Enable Boost"));
+      // Respect the global kill switch; a site action must not enable other sites.
+      toggle->GetViewAccessibility().SetRole(ax::mojom::Role::kSwitch);
+      toggle->GetViewAccessibility().SetCheckedState(
+          active ? ax::mojom::CheckedState::kTrue
+                 : ax::mojom::CheckedState::kFalse);
+      toggle->SetEnabled(global_enabled);
+      if (!global_enabled) {
+        toggle->SetTooltipText(u"Boosts are turned off in Settings");
+      }
 
       auto* body = row->AddChildView(std::make_unique<ControlRowBodyButton>(
           base::BindRepeating(&SiteControlCenterView::OnOpenBoostEditor,
@@ -1017,8 +1032,8 @@ class SiteControlCenterView final : public views::View,
     if (!boosts_service_) {
       return;
     }
-    if (enable && !boosts_service_->GlobalEnabled()) {
-      boosts_service_->SetGlobalEnabled(true);
+    if (!boosts_service_->GlobalEnabled()) {
+      return;
     }
     boosts_service_->SetBoostEnabled(boost_id, enable);
   }
