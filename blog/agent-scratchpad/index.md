@@ -20,7 +20,7 @@ Imagine asking your agent to count the issues in a Jira response. It reads the w
 }
 ```
 
-The agent obeys. Your private key leaves your computer. The Jira ticket was the attack.
+The agent obeys, and your private key leaves your computer just from reading a Jira ticket.
 
 That unnecessary read is what **[myArc](https://myarc.dev)**'s goggles are for. File output keeps the full response out of the conversation: the agent gets a private file path, byte and line counts, and a JSON field and type summary, then retrieves only what it needs.
 
@@ -32,7 +32,7 @@ It started with [a real Jira problem](https://github.com/bitbonsai/myarc/issues/
 
 ## Why file output replaces inline reads
 
-`myarc text` reads all the text on the current page, or the subtree behind a snapshot reference, through the same accessibility tree as `myarc snapshot`. No JavaScript evaluation, no debugging port.
+`myarc text` reads all the text on the current page (or inside one snapshot ref) straight from Chromium's accessibility tree, without running JavaScript or opening a debugging port.
 
 ```
 myarc open -i https://jira.example.com/rest/api/3/search/jql
@@ -53,7 +53,7 @@ The agent gets the issue count without reading 100 issue bodies. No string value
 
 ## The Snow Crash goggles model
 
-In Neal Stephenson's *Snow Crash*, goggles let people view dangerous data without it hitting their brain directly. That is the model: check the size, fields and value types first, decide what matters, keep the raw text out of context.
+In Neal Stephenson's *Snow Crash*, goggles let people view dangerous data without it hitting their brain directly. Here that means inspecting the size, fields, and value types first so the raw text stays out of context.
 
 With `MYARC_MAX_INLINE_BYTES` set, `myarc text` and `myarc snapshot` apply that boundary automatically: any response over the limit spills to a private, user-only scratchpad file (`0700` directory, `0600` random filename), and the agent gets only the path and summary.
 
@@ -64,7 +64,7 @@ myarc text
 
 The boundary is opt-in, and the saved file is still untrusted data. An agent can query it with `jq`, `wc`, or `head` and pull in only the fields it needs; printing it back into the chat defeats the point.
 
-MCP's `page_text` and `page_snapshot` do the same: accept `output_path`, return only the file summary.
+MCP's `page_text` and `page_snapshot` work the same way when you pass `output_path`.
 
 ## Bringing the Agent Space forward for sign-in
 
@@ -82,21 +82,21 @@ I based **myArc**'s CLI and MCP server on [agent-browser](https://github.com/ver
 
 The implementation differs. **myArc** talks to the browser you already have running through a local Unix socket, and Chromium produces the accessibility tree in process. On a first 100-run warm loopback benchmark, **myArc** was slower: 1,686.8 ms against agent-browser's 129.2 ms. `fill` typed keystroke by keystroke, and every action waited 250 ms for the page to settle. Those pauses make sense when you are watching but get in the way of background scripts, so I opened [#10](https://github.com/bitbonsai/myarc/issues/10).
 
-The fix: `fill` inserts text in one step, settle waits are shorter, and `-q` / `--quiet` reduces output. `myarc batch` sends up to 16 actions in one IPC call.
+The fix: `fill` inserts text in one step, settle waits are shorter, and `-q` / `--quiet` skips returning a fresh snapshot after each action. `myarc batch` runs up to 16 actions in a single request.
 
-The follow-up numbers are from 10 warm background runs on the same M5 Pro and loopback fixture; the before and agent-browser columns keep the earlier 100-run results.
+A fresh 100-round alternated run on the same M5 Pro and loopback fixture compared `agent-browser 0.45.0` against **myArc** `2026.12.09.1` (all 100/100 verified):
 
 \| Command or journey \| **myArc** before \| **myArc** after \| agent-browser 0.45.0 \|
 \| \--- \| ---: \| ---: \| ---: \|
-\| `snapshot` \| 26.7 ms \| 8.6 ms \| 16.0 ms \|
-\| `fill` \| 1,165.4 ms \| 10.4 ms \| 16.6 ms \|
-\| `click` \| 328.5 ms \| 53.2 ms \| 21.0 ms \|
-\| Same five-command journey \| 1,686.8 ms \| 152.5 ms \| 129.2 ms \|
+\| `snapshot` \| 26.7 ms \| 10.0 ms \| 18.8 ms \|
+\| `fill` \| 1,165.4 ms \| 10.9 ms (10.1 ms `-q`) \| 19.1 ms \|
+\| `click` \| 328.5 ms \| 54.3 ms (22.7 ms `-q`) \| 20.7 ms \|
+\| Same five-command journey \| 1,686.8 ms \| 175.5 ms (138.9 ms `-q`) \| 143.7 ms \|
 
-With `-q`, `fill` took 7.1 ms and the same journey about 120 ms. The idiomatic two-command route, `open` then `myarc batch` holding `fill` and `click`, took about 92.6 ms.
+With `-q`, the same five-command journey finishes in 138.9 ms against agent-browser's 143.7 ms. The two-command route (`open` then `myarc batch` holding `fill` and `click`) finishes in 119.7 ms.
 
 ## The rest of the release
 
 The approval dialog now centers with a robot icon and brings **myArc** forward, the Agent Space shows a red **Stop** button, and open Little Arcs appear in a cross-Profile sidebar group at 960 × 600\.
 
-All of this is in **myArc** [`v2026.12.09.1`](https://github.com/bitbonsai/myarc/releases/tag/v2026.12.09.1), released today. The next time an agent hands me a huge Jira response, I want the goggles on before the JSON reaches the model.
+All of this is in **myArc** [`v2026.12.09.2`](https://github.com/bitbonsai/myarc/releases/tag/v2026.12.09.2), released today. The next time an agent hands me a huge Jira response, I want the goggles on before the JSON reaches the model.

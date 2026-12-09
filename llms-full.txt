@@ -271,129 +271,129 @@ Pick your distro package below (x86\_64 \& ARM64). myArc notifies you in-app whe
 
 .pkg.tar.zst
 
-x86\_64[Download myarc-bin-2026.12.09.1-1-x86\_64.pkg.tar.zst](https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.1/myarc-bin-2026.12.09.1-1-x86_64.pkg.tar.zst)
+x86\_64[Download myarc-bin-2026.12.09.2-1-x86\_64.pkg.tar.zst](https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.2/myarc-bin-2026.12.09.2-1-x86_64.pkg.tar.zst)
 
 Install directly with pacman:
 
 ```
-sudo pacman -U https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.1/myarc-bin-2026.12.09.1-1-x86_64.pkg.tar.zst
+sudo pacman -U https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.2/myarc-bin-2026.12.09.2-1-x86_64.pkg.tar.zst
 ```
 
 Copy
 
 SHA-256 checksum
 
-SHA-256 `586ed493f8fe66f24e1c36a33eae478adb3673f00a37ffd96cbc663e5a87c085`
+SHA-256 `f15e43c8575483b73d753d650d5544141ff1dd68a0f42273ed190257b910f012`
 
-ARM64[Download myarc-bin-2026.12.09.1-1-aarch64.pkg.tar.zst](https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.1/myarc-bin-2026.12.09.1-1-aarch64.pkg.tar.zst)
+ARM64[Download myarc-bin-2026.12.09.2-1-aarch64.pkg.tar.zst](https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.2/myarc-bin-2026.12.09.2-1-aarch64.pkg.tar.zst)
 
 Install directly with pacman:
 
 ```
-sudo pacman -U https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.1/myarc-bin-2026.12.09.1-1-aarch64.pkg.tar.zst
+sudo pacman -U https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.2/myarc-bin-2026.12.09.2-1-aarch64.pkg.tar.zst
 ```
 
 Copy
 
 SHA-256 checksum
 
-SHA-256 `46ca268c3e337f9832082e76db15fda1ee9349fef90c8ff65f90290139470eef`
+SHA-256 `d8cc28fff36448db922e19c526f92af91677d872a7b184bdbb730474a8fe1282`
 
 ### Debian / Ubuntu
 
 .deb
 
-x86\_64[Download myArc-2026.12.09.1-linux-amd64.deb](https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.1/myArc-2026.12.09.1-linux-amd64.deb)
+x86\_64[Download myArc-2026.12.09.2-linux-amd64.deb](https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.2/myArc-2026.12.09.2-linux-amd64.deb)
 
 Install from the folder you saved it in:
 
 ```
-sudo apt install ./myArc-2026.12.09.1-linux-amd64.deb
+sudo apt install ./myArc-2026.12.09.2-linux-amd64.deb
 ```
 
 Copy
 
 SHA-256 checksum
 
-SHA-256 `5ca30e6200145e97c618a46e524578e2bb7638f70921f98e94abf749dd9a957c`
+SHA-256 `f2430ec99753ad89b786ff678a0c9abbd2415a9f30300e863da25fd251e15665`
 
-ARM64[Download myArc-2026.12.09.1-linux-arm64.deb](https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.1/myArc-2026.12.09.1-linux-arm64.deb)
+ARM64[Download myArc-2026.12.09.2-linux-arm64.deb](https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.2/myArc-2026.12.09.2-linux-arm64.deb)
 
 Install from the folder you saved it in:
 
 ```
-sudo apt install ./myArc-2026.12.09.1-linux-arm64.deb
+sudo apt install ./myArc-2026.12.09.2-linux-arm64.deb
 ```
 
 Copy
 
 SHA-256 checksum
 
-SHA-256 `0dfbab775b491acc4e333cdaf9610b38498766288e4a70fd08c5dd4913cc0400`
+SHA-256 `99ed3c48911bfb0abeb89d4aa1edf2b47c9fe6aa74711ec0b9a6e990eb4bc189`
 
 ### Fedora / openSUSE
 
 .rpm
 
-x86\_64[Download myArc-2026.12.09.1-linux-x86\_64.rpm](https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.1/myArc-2026.12.09.1-linux-x86_64.rpm)
+x86\_64[Download myArc-2026.12.09.2-linux-x86\_64.rpm](https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.2/myArc-2026.12.09.2-linux-x86_64.rpm)
 
 Install with dnf or zypper:
 
 ```
-sudo dnf install ./myArc-2026.12.09.1-linux-x86_64.rpm
+sudo dnf install ./myArc-2026.12.09.2-linux-x86_64.rpm
 ```
 
 Copy
 
 SHA-256 checksum
 
-SHA-256 `b314556c68921c76a9f91e7cef40629f9d2670f86f26870805b9b66b0aadc084`
+SHA-256 `0bbd6007e4b4676c011106e234c8682f23519402b36265ffb96753a8469710a6`
 
-ARM64[Download myArc-2026.12.09.1-linux-aarch64.rpm](https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.1/myArc-2026.12.09.1-linux-aarch64.rpm)
+ARM64[Download myArc-2026.12.09.2-linux-aarch64.rpm](https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.2/myArc-2026.12.09.2-linux-aarch64.rpm)
 
 Install with dnf or zypper:
 
 ```
-sudo dnf install ./myArc-2026.12.09.1-linux-aarch64.rpm
+sudo dnf install ./myArc-2026.12.09.2-linux-aarch64.rpm
 ```
 
 Copy
 
 SHA-256 checksum
 
-SHA-256 `c71a0ec61a99f1b4ea7397613ade37bf0979253664d1e2404bccde69b7f57945`
+SHA-256 `c2472dc8059184c37d168616b0346783b25e81bb1d50bdd5f89b2b55e3e23677`
 
 ### Other Linux distros
 
 .tar.xz
 
-x86\_64[Download myArc-2026.12.09.1-linux-x86\_64.tar.xz](https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.1/myArc-2026.12.09.1-linux-x86_64.tar.xz)
+x86\_64[Download myArc-2026.12.09.2-linux-x86\_64.tar.xz](https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.2/myArc-2026.12.09.2-linux-x86_64.tar.xz)
 
 Extract and run:
 
 ```
-tar -xf myArc-2026.12.09.1-linux-x86_64.tar.xz && ./myArc-2026.12.09.1-linux-x86_64/myarc
+tar -xf myArc-2026.12.09.2-linux-x86_64.tar.xz && ./myArc-2026.12.09.2-linux-x86_64/myarc
 ```
 
 Copy
 
 SHA-256 checksum
 
-SHA-256 `a591a4b1189584ba3bbfbfb1c2f75db2029f00a331664982f73a162c9c011d45`
+SHA-256 `9026c231c92c3794e9a795e043d93beea3aea48da04bba2ceb1488e0e54f9ebb`
 
-ARM64[Download myArc-2026.12.09.1-linux-arm64.tar.xz](https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.1/myArc-2026.12.09.1-linux-arm64.tar.xz)
+ARM64[Download myArc-2026.12.09.2-linux-arm64.tar.xz](https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.2/myArc-2026.12.09.2-linux-arm64.tar.xz)
 
 Extract and run:
 
 ```
-tar -xf myArc-2026.12.09.1-linux-arm64.tar.xz && ./myArc-2026.12.09.1-linux-arm64/myarc
+tar -xf myArc-2026.12.09.2-linux-arm64.tar.xz && ./myArc-2026.12.09.2-linux-arm64/myarc
 ```
 
 Copy
 
 SHA-256 checksum
 
-SHA-256 `5a6fa2099c833a99ddd1b729169e50ed948bc19ec6b25f25aa6e88b426f08f55`
+SHA-256 `c6f7d8aeea65d7d26f47f79a60117c9d55f455963e1dae429d634c558f883d98`
 
 - [Feedback and chat](https://app.slirc.org/#myarc-general)
 
@@ -1634,7 +1634,7 @@ Imagine asking your agent to count the issues in a Jira response. It reads the w
 }
 ```
 
-The agent obeys. Your private key leaves your computer. The Jira ticket was the attack.
+The agent obeys, and your private key leaves your computer just from reading a Jira ticket.
 
 That unnecessary read is what **[myArc](https://myarc.dev)**'s goggles are for. File output keeps the full response out of the conversation: the agent gets a private file path, byte and line counts, and a JSON field and type summary, then retrieves only what it needs.
 
@@ -1646,7 +1646,7 @@ It started with [a real Jira problem](https://github.com/bitbonsai/myarc/issues/
 
 ## Why file output replaces inline reads
 
-`myarc text` reads all the text on the current page, or the subtree behind a snapshot reference, through the same accessibility tree as `myarc snapshot`. No JavaScript evaluation, no debugging port.
+`myarc text` reads all the text on the current page (or inside one snapshot ref) straight from Chromium's accessibility tree, without running JavaScript or opening a debugging port.
 
 ```
 myarc open -i https://jira.example.com/rest/api/3/search/jql
@@ -1667,7 +1667,7 @@ The agent gets the issue count without reading 100 issue bodies. No string value
 
 ## The Snow Crash goggles model
 
-In Neal Stephenson's *Snow Crash*, goggles let people view dangerous data without it hitting their brain directly. That is the model: check the size, fields and value types first, decide what matters, keep the raw text out of context.
+In Neal Stephenson's *Snow Crash*, goggles let people view dangerous data without it hitting their brain directly. Here that means inspecting the size, fields, and value types first so the raw text stays out of context.
 
 With `MYARC_MAX_INLINE_BYTES` set, `myarc text` and `myarc snapshot` apply that boundary automatically: any response over the limit spills to a private, user-only scratchpad file (`0700` directory, `0600` random filename), and the agent gets only the path and summary.
 
@@ -1678,7 +1678,7 @@ myarc text
 
 The boundary is opt-in, and the saved file is still untrusted data. An agent can query it with `jq`, `wc`, or `head` and pull in only the fields it needs; printing it back into the chat defeats the point.
 
-MCP's `page_text` and `page_snapshot` do the same: accept `output_path`, return only the file summary.
+MCP's `page_text` and `page_snapshot` work the same way when you pass `output_path`.
 
 ## Bringing the Agent Space forward for sign-in
 
@@ -1696,24 +1696,24 @@ I based **myArc**'s CLI and MCP server on [agent-browser](https://github.com/ver
 
 The implementation differs. **myArc** talks to the browser you already have running through a local Unix socket, and Chromium produces the accessibility tree in process. On a first 100-run warm loopback benchmark, **myArc** was slower: 1,686.8 ms against agent-browser's 129.2 ms. `fill` typed keystroke by keystroke, and every action waited 250 ms for the page to settle. Those pauses make sense when you are watching but get in the way of background scripts, so I opened [#10](https://github.com/bitbonsai/myarc/issues/10).
 
-The fix: `fill` inserts text in one step, settle waits are shorter, and `-q` / `--quiet` reduces output. `myarc batch` sends up to 16 actions in one IPC call.
+The fix: `fill` inserts text in one step, settle waits are shorter, and `-q` / `--quiet` skips returning a fresh snapshot after each action. `myarc batch` runs up to 16 actions in a single request.
 
-The follow-up numbers are from 10 warm background runs on the same M5 Pro and loopback fixture; the before and agent-browser columns keep the earlier 100-run results.
+A fresh 100-round alternated run on the same M5 Pro and loopback fixture compared `agent-browser 0.45.0` against **myArc** `2026.12.09.1` (all 100/100 verified):
 
 \| Command or journey \| **myArc** before \| **myArc** after \| agent-browser 0.45.0 \|
 \| \--- \| ---: \| ---: \| ---: \|
-\| `snapshot` \| 26.7 ms \| 8.6 ms \| 16.0 ms \|
-\| `fill` \| 1,165.4 ms \| 10.4 ms \| 16.6 ms \|
-\| `click` \| 328.5 ms \| 53.2 ms \| 21.0 ms \|
-\| Same five-command journey \| 1,686.8 ms \| 152.5 ms \| 129.2 ms \|
+\| `snapshot` \| 26.7 ms \| 10.0 ms \| 18.8 ms \|
+\| `fill` \| 1,165.4 ms \| 10.9 ms (10.1 ms `-q`) \| 19.1 ms \|
+\| `click` \| 328.5 ms \| 54.3 ms (22.7 ms `-q`) \| 20.7 ms \|
+\| Same five-command journey \| 1,686.8 ms \| 175.5 ms (138.9 ms `-q`) \| 143.7 ms \|
 
-With `-q`, `fill` took 7.1 ms and the same journey about 120 ms. The idiomatic two-command route, `open` then `myarc batch` holding `fill` and `click`, took about 92.6 ms.
+With `-q`, the same five-command journey finishes in 138.9 ms against agent-browser's 143.7 ms. The two-command route (`open` then `myarc batch` holding `fill` and `click`) finishes in 119.7 ms.
 
 ## The rest of the release
 
 The approval dialog now centers with a robot icon and brings **myArc** forward, the Agent Space shows a red **Stop** button, and open Little Arcs appear in a cross-Profile sidebar group at 960 × 600\.
 
-All of this is in **myArc** [`v2026.12.09.1`](https://github.com/bitbonsai/myarc/releases/tag/v2026.12.09.1), released today. The next time an agent hands me a huge Jira response, I want the goggles on before the JSON reaches the model.
+All of this is in **myArc** [`v2026.12.09.2`](https://github.com/bitbonsai/myarc/releases/tag/v2026.12.09.2), released today. The next time an agent hands me a huge Jira response, I want the goggles on before the JSON reaches the model.
 
 
 ---

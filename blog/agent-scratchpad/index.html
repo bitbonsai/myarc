@@ -610,13 +610,13 @@
   }
 }
 </code></pre>
-<p>The agent obeys. Your private key leaves your computer. The Jira ticket was the attack.</p>
+<p>The agent obeys, and your private key leaves your computer just from reading a Jira ticket.</p>
 <p>That unnecessary read is what <strong><a href="https://myarc.dev">myArc</a></strong>'s goggles are for. File output keeps the full response out of the conversation: the agent gets a private file path, byte and line counts, and a JSON field and type summary, then retrieves only what it needs.</p>
 <figure><a href="scratchpad-flow.768f7727ffd4.webp"><img alt="Illustration showing an untrusted web page with warning signs filtered through the myArc logo into a clean Scratchpad card with summary, key facts, and safe for agent" decoding="async" fetchpriority="high" height="916" loading="eager" sizes="(max-width: 48rem) calc(100vw - 3rem), 50rem" src="scratchpad-flow.768f7727ffd4.webp" srcset="scratchpad-flow.768f7727ffd4.960.webp 960w, scratchpad-flow.768f7727ffd4.webp 1641w" width="1641"/></a><figcaption>myArc writes untrusted page responses to a private scratchpad file and hands the agent a safe summary instead.</figcaption></figure>
 
 <p>It started with <a href="https://github.com/bitbonsai/myarc/issues/3">a real Jira problem</a>: a user needed the full response from an authenticated Jira REST URL, but the page outline cuts text at 200 characters, fine for finding a button and useless for reading JSON.</p>
 <h2>Why file output replaces inline reads</h2>
-<p><code>myarc text</code> reads all the text on the current page, or the subtree behind a snapshot reference, through the same accessibility tree as <code>myarc snapshot</code>. No JavaScript evaluation, no debugging port.</p>
+<p><code>myarc text</code> reads all the text on the current page (or inside one snapshot ref) straight from Chromium's accessibility tree, without running JavaScript or opening a debugging port.</p>
 <pre><code class="language-sh"><span class="tk-k">myarc</span> open <span class="tk-v">-i</span> https://jira.example.com/rest/api/3/search/jql
 <span class="tk-k">myarc</span> text <span class="tk-v">-o</span> /tmp/myarc-scratch-&lt;uid&gt;-&lt;6hex&gt;/jira-response.txt
 </code></pre>
@@ -629,13 +629,13 @@
 </code></pre>
 <p>The agent gets the issue count without reading 100 issue bodies. No string values appear in the summary, and JSON keys are cut to 24 plain ASCII characters so a hostile key cannot smuggle in an instruction.</p>
 <h2>The Snow Crash goggles model</h2>
-<p>In Neal Stephenson's <em>Snow Crash</em>, goggles let people view dangerous data without it hitting their brain directly. That is the model: check the size, fields and value types first, decide what matters, keep the raw text out of context.</p>
+<p>In Neal Stephenson's <em>Snow Crash</em>, goggles let people view dangerous data without it hitting their brain directly. Here that means inspecting the size, fields, and value types first so the raw text stays out of context.</p>
 <p>With <code>MYARC_MAX_INLINE_BYTES</code> set, <code>myarc text</code> and <code>myarc snapshot</code> apply that boundary automatically: any response over the limit spills to a private, user-only scratchpad file (<code>0700</code> directory, <code>0600</code> random filename), and the agent gets only the path and summary.</p>
 <pre><code class="language-sh"><span class="tk-k">export</span> MYARC_MAX_INLINE_BYTES=16384
 <span class="tk-k">myarc</span> text
 </code></pre>
 <p>The boundary is opt-in, and the saved file is still untrusted data. An agent can query it with <code>jq</code>, <code>wc</code>, or <code>head</code> and pull in only the fields it needs; printing it back into the chat defeats the point.</p>
-<p>MCP's <code>page_text</code> and <code>page_snapshot</code> do the same: accept <code>output_path</code>, return only the file summary.</p>
+<p>MCP's <code>page_text</code> and <code>page_snapshot</code> work the same way when you pass <code>output_path</code>.</p>
 <h2>Bringing the Agent Space forward for sign-in</h2>
 <p>The agent lives in a dedicated Agent Profile, so signing in never shares cookies or storage with your other Profiles. When a login needs you, one command brings that window forward:</p>
 <pre><code class="language-sh"><span class="tk-k">myarc</span> show
@@ -644,18 +644,18 @@
 <h2>How this compares to agent-browser</h2>
 <p>I based <strong>myArc</strong>'s CLI and MCP server on <a href="https://github.com/vercel-labs/agent-browser">agent-browser</a>. Most core commands (<code>open</code>, <code>snapshot</code>, <code>click</code>, <code>fill</code>, <code>select</code>, <code>press</code>, <code>scroll</code>, <code>wait</code>) match on purpose, so any agent that knows agent-browser feels at home.</p>
 <p>The implementation differs. <strong>myArc</strong> talks to the browser you already have running through a local Unix socket, and Chromium produces the accessibility tree in process. On a first 100-run warm loopback benchmark, <strong>myArc</strong> was slower: 1,686.8 ms against agent-browser's 129.2 ms. <code>fill</code> typed keystroke by keystroke, and every action waited 250 ms for the page to settle. Those pauses make sense when you are watching but get in the way of background scripts, so I opened <a href="https://github.com/bitbonsai/myarc/issues/10">#10</a>.</p>
-<p>The fix: <code>fill</code> inserts text in one step, settle waits are shorter, and <code>-q</code> / <code>--quiet</code> reduces output. <code>myarc batch</code> sends up to 16 actions in one IPC call.</p>
-<p>The follow-up numbers are from 10 warm background runs on the same M5 Pro and loopback fixture; the before and agent-browser columns keep the earlier 100-run results.</p>
+<p>The fix: <code>fill</code> inserts text in one step, settle waits are shorter, and <code>-q</code> / <code>--quiet</code> skips returning a fresh snapshot after each action. <code>myarc batch</code> runs up to 16 actions in a single request.</p>
+<p>A fresh 100-round alternated run on the same M5 Pro and loopback fixture compared <code>agent-browser 0.45.0</code> against <strong>myArc</strong> <code>2026.12.09.1</code> (all 100/100 verified):</p>
 <p>| Command or journey | <strong>myArc</strong> before | <strong>myArc</strong> after | agent-browser 0.45.0 |
 | --- | ---: | ---: | ---: |
-| <code>snapshot</code> | 26.7 ms | 8.6 ms | 16.0 ms |
-| <code>fill</code> | 1,165.4 ms | 10.4 ms | 16.6 ms |
-| <code>click</code> | 328.5 ms | 53.2 ms | 21.0 ms |
-| Same five-command journey | 1,686.8 ms | 152.5 ms | 129.2 ms |</p>
-<p>With <code>-q</code>, <code>fill</code> took 7.1 ms and the same journey about 120 ms. The idiomatic two-command route, <code>open</code> then <code>myarc batch</code> holding <code>fill</code> and <code>click</code>, took about 92.6 ms.</p>
+| <code>snapshot</code> | 26.7 ms | 10.0 ms | 18.8 ms |
+| <code>fill</code> | 1,165.4 ms | 10.9 ms (10.1 ms <code>-q</code>) | 19.1 ms |
+| <code>click</code> | 328.5 ms | 54.3 ms (22.7 ms <code>-q</code>) | 20.7 ms |
+| Same five-command journey | 1,686.8 ms | 175.5 ms (138.9 ms <code>-q</code>) | 143.7 ms |</p>
+<p>With <code>-q</code>, the same five-command journey finishes in 138.9 ms against agent-browser's 143.7 ms. The two-command route (<code>open</code> then <code>myarc batch</code> holding <code>fill</code> and <code>click</code>) finishes in 119.7 ms.</p>
 <h2>The rest of the release</h2>
 <p>The approval dialog now centers with a robot icon and brings <strong>myArc</strong> forward, the Agent Space shows a red <strong>Stop</strong> button, and open Little Arcs appear in a cross-Profile sidebar group at 960 × 600.</p>
-<p>All of this is in <strong>myArc</strong> <a href="https://github.com/bitbonsai/myarc/releases/tag/v2026.12.09.1"><code>v2026.12.09.1</code></a>, released today. The next time an agent hands me a huge Jira response, I want the goggles on before the JSON reaches the model.</p>
+<p>All of this is in <strong>myArc</strong> <a href="https://github.com/bitbonsai/myarc/releases/tag/v2026.12.09.2"><code>v2026.12.09.2</code></a>, released today. The next time an agent hands me a huge Jira response, I want the goggles on before the JSON reaches the model.</p>
 </article></main><footer class="end">
       <a class="mark plain" href="#main" aria-label="Back to top"><img class="ribbon" src="../_assets/logo-matte.adbb3c7ddc14.webp" alt="" width="1254" height="1254"><picture><source media="(prefers-color-scheme: dark)" srcset="../_assets/wordmark-ivory.3a99cf025832.svg"><img class="wordmark" src="../_assets/wordmark-ink.18b9e7ae3785.svg" alt="myArc" width="3056" height="1049"></picture></a>
       <div class="end-copy">
