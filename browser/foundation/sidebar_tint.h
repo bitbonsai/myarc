@@ -25,8 +25,18 @@ struct SpaceTheme {
   // Paints `color` as one even fill with no gradient: smoked glass over the
   // window's material, or opaque when solid.
   bool flat = false;
+  // An Agent Space with no theme colour: GetSidebarTint draws its fixed
+  // neutral gray stops instead of shading `color`.
+  bool agent_default = false;
   bool operator==(const SpaceTheme&) const = default;
 };
+
+// An Agent Space with no theme colour: neutral graphite in dark mode, cool
+// light gray in light mode, unlike Dusk's indigo and plum.
+inline constexpr SpaceTheme kAgentSidebarTheme{
+    .color = SkColorSetRGB(0x1F, 0x21, 0x26),
+    .opacity = 100,
+    .agent_default = true};
 
 // Private windows: a smoked near-black sidebar unlike any Space's tint.
 inline constexpr SpaceTheme kPrivateSidebarTheme{
@@ -54,6 +64,13 @@ struct SidebarTint {
 SidebarTint GetSidebarTint(bool dark,
                            const std::optional<SpaceTheme>& theme,
                            bool solid = false);
+
+// A Space's sidebar theme: its own colour when set, the neutral gray for an
+// Agent Space with none, and no tint for any other unthemed Space.
+std::optional<SpaceTheme> SidebarThemeFor(bool agent,
+                                          bool has_theme,
+                                          SkColor color,
+                                          int opacity);
 
 // Arc paints its peeked sidebar opaque in the Space colour. This is the tint
 // where the sidebar sits, over the frame colour standing in for the material.

@@ -78,6 +78,18 @@ SidebarTint GetSidebarTint(bool dark,
     return SidebarTint{SkColorSetARGB(166, 227, 224, 242),
                        SkColorSetARGB(166, 240, 230, 240)};
   }
+  if (theme->agent_default) {
+    // Neutral graphite over the glass, a touch louder when solid; cool light
+    // gray in light mode, where the alpha keeps the desktop faintly visible.
+    if (dark) {
+      return solid ? SidebarTint{SkColorSetARGB(242, 0x1D, 0x1F, 0x24),
+                                 SkColorSetARGB(242, 0x26, 0x28, 0x2F)}
+                   : SidebarTint{SkColorSetARGB(217, 0x16, 0x18, 0x1D),
+                                 SkColorSetARGB(217, 0x20, 0x22, 0x29)};
+    }
+    return SidebarTint{SkColorSetARGB(166, 0xE4, 0xE5, 0xE9),
+                       SkColorSetARGB(166, 0xEC, 0xEE, 0xF2)};
+  }
   const SkColor color = SkColorSetA(theme->color, SK_AlphaOPAQUE);
   if (theme->flat) {
     // Dark enough to read as private at a glance, with the blurred desktop
@@ -107,6 +119,17 @@ SkColor GetSidebarPeekColor(const ui::ColorProvider& provider,
   const SkColor sidebar = color_utils::AlphaBlend(tint.end, tint.start, 0.25f);
   return color_utils::GetResultingPaintColor(
       sidebar, provider.GetColor(ui::kColorFrameActive));
+}
+
+std::optional<SpaceTheme> SidebarThemeFor(bool agent,
+                                          bool has_theme,
+                                          SkColor color,
+                                          int opacity) {
+  if (has_theme) {
+    return SpaceTheme{.color = SkColorSetA(color, SK_AlphaOPAQUE),
+                      .opacity = opacity};
+  }
+  return agent ? std::optional(kAgentSidebarTheme) : std::nullopt;
 }
 
 void SetSidebarTheme(views::Widget& widget,
