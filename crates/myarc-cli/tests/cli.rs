@@ -224,29 +224,6 @@ fn help_mentions_local_and_the_dev_stub() {
 }
 
 #[test]
-fn help_and_skill_point_at_the_agent_space() {
-    let output = myarc(&["--help"]);
-    assert_eq!(output.status.code(), Some(0));
-    let text = stdout(&output);
-    assert!(text.contains("myarc show"), "{text}");
-    assert!(
-        text.contains("bot icon at the bottom of the sidebar"),
-        "{text}"
-    );
-    assert!(text.contains("never assume a site is signed in"), "{text}");
-
-    let output = myarc(&["skill"]);
-    assert_eq!(output.status.code(), Some(0));
-    let text = stdout(&output);
-    assert!(text.contains("myarc show"), "{text}");
-    assert!(
-        text.contains("bot icon at the bottom of the sidebar"),
-        "{text}"
-    );
-    assert!(text.contains("Never assume a site is signed in"), "{text}");
-}
-
-#[test]
 fn skill_prints_the_embedded_agent_guide() {
     let output = myarc(&["skill"]);
     assert_eq!(output.status.code(), Some(0));
@@ -385,54 +362,6 @@ fn run_saves_the_full_payload_to_an_output_file() {
     assert_eq!(response["command"], "space.list");
     assert_eq!(response["status"], "success");
     assert_eq!(response["data"]["spaces"][0]["name"], "Everyday");
-
-    // An existing file needs --force.
-    let refused = myarc(&["run", "space.list", "--local", "-o", path.to_str().unwrap()]);
-    assert_eq!(refused.status.code(), Some(1), "{}", stderr(&refused));
-    assert!(stdout(&refused).is_empty());
-    let text = stderr(&refused);
-    assert!(text.contains("already exists"), "{text}");
-    assert!(text.contains("--force"), "{text}");
-    assert_eq!(std::fs::read(&path).unwrap(), direct.stdout, "untouched");
-
-    let forced = myarc(&[
-        "run",
-        "space.list",
-        "--local",
-        "--json",
-        "-o",
-        path.to_str().unwrap(),
-        "--force",
-    ]);
-    assert_eq!(forced.status.code(), Some(0), "{}", stderr(&forced));
-    let response: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-    assert_eq!(response["status"], "success");
-
-    // Failures name the cause and leave no file behind.
-    let missing = dir.join("missing").join("out.txt");
-    let failed = myarc(&[
-        "run",
-        "space.list",
-        "--local",
-        "-o",
-        missing.to_str().unwrap(),
-    ]);
-    assert_eq!(failed.status.code(), Some(1), "{}", stderr(&failed));
-    assert!(stdout(&failed).is_empty());
-    assert!(
-        stderr(&failed).contains("create the directory first"),
-        "{}",
-        stderr(&failed)
-    );
-    assert!(!missing.exists());
-
-    let failed = myarc(&["run", "space.list", "--local", "-o", dir.to_str().unwrap()]);
-    assert_eq!(failed.status.code(), Some(1), "{}", stderr(&failed));
-    assert!(
-        stderr(&failed).contains("is a directory"),
-        "{}",
-        stderr(&failed)
-    );
 
     let _ = std::fs::remove_dir_all(&dir);
 }

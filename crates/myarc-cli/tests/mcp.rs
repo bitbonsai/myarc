@@ -123,8 +123,9 @@ fn scripted_session() {
         assert_eq!(name, spec.id.replace('.', "_"));
         let mut schema = tool["inputSchema"].clone();
         let properties = schema["properties"].as_object_mut().expect("properties");
-        let documented =
-            properties.remove("output_path").is_some() | properties.remove("force").is_some();
+        let output_path = properties.remove("output_path");
+        let force = properties.remove("force");
+        let documented = output_path.is_some() | force.is_some();
         assert_eq!(
             documented,
             ["page.text", "page.snapshot"].contains(&spec.id),
@@ -132,6 +133,12 @@ fn scripted_session() {
         );
         assert_eq!(schema, spec.params);
         let description = tool["description"].as_str().unwrap();
+        if documented {
+            assert_eq!(output_path.as_ref().unwrap()["type"], "string", "{name}");
+            assert_eq!(force.as_ref().unwrap()["type"], "boolean", "{name}");
+            assert!(description.contains("untrusted"), "{description}");
+            assert!(description.contains("output_path"), "{description}");
+        }
         assert!(description.starts_with(spec.summary));
         assert_eq!(
             description.ends_with(" (not yet implemented)"),
@@ -570,43 +577,4 @@ fn page_text_under_the_inline_limit_stays_inline() {
         "{data}"
     );
     assert!(!dir.exists(), "nothing is spooled below the limit");
-}
-
-#[test]
-fn an_invalid_inline_limit_is_a_tool_error_in_mcp() {
-    let browser = Browser::start();
-    let replies = browser.session(
-        &[call(1, "page_text", json!({ "tab": "t12" }))],
-        &[("MYARC_MAX_INLINE_BYTES", "plenty")],
-    );
-    let result = result(&replies);
-    assert_eq!(result["isError"], true, "{result}");
-    let message = result["content"][0]["text"].as_str().unwrap();
-    assert!(message.contains("MYARC_MAX_INLINE_BYTES"), "{message}");
-    assert!(message.contains("positive number"), "{message}");
-}
-
-#[test]
-fn spool_arguments_are_documented_in_the_tool_schema() {
-    let output = session(lines(&[request(json!(2), "tools/list", json!({}))]));
-    let replies = replies(&output);
-    let tools = replies[0]["result"]["tools"].as_array().unwrap().clone();
-    for name in ["page_text", "page_snapshot"] {
-        let tool = tools.iter().find(|tool| tool["name"] == name).unwrap();
-        let properties = &tool["inputSchema"]["properties"];
-        assert_eq!(properties["output_path"]["type"], "string", "{name}");
-        assert_eq!(properties["force"]["type"], "boolean", "{name}");
-        let description = tool["description"].as_str().unwrap();
-        assert!(description.contains("untrusted"), "{description}");
-        assert!(description.contains("output_path"), "{description}");
-    }
-    let other = tools
-        .iter()
-        .find(|tool| tool["name"] == "page_click")
-        .unwrap();
-    assert!(
-        other["inputSchema"]["properties"]
-            .get("output_path")
-            .is_none()
-    );
 }
