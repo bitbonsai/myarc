@@ -1,0 +1,99 @@
+{
+  "release": "v2026.12.09.3",
+  "release_url": "https://github.com/bitbonsai/myarc/releases/tag/v2026.12.09.3",
+  "source_revision": "851c205634809e4df8357a0820ace01556330745",
+  "source_myarc_commit": "206f745c (Linux build tree; release commit 851c2056 on main)",
+  "chromium_revision": "8d208f20744ac6d4ce00cc3f9de6a14a9b8b926d",
+  "upstream_patch_delta_from_previous_linux_release": "chrome/browser/ui/views/frame/browser_view.cc (Space Theme Picker second colour, angle-driven gradient endpoints and grain overlay in the Linux sidebar backdrop, plus the Tabs menu Reset/Reveal ordering); chrome/browser/ui/views/frame/browser_native_widget_mac.mm (macOS-only). Other patches unchanged.",
+  "linux_tint_fixes_delta": "Carried forward unchanged from the v2026.12.09.2 evidence: chrome_color_mixers.cc --myarc-visual-parity color overrides and browser_view_tabbed_layout_impl.cc non-Mac page-card radius plus transparent docked vertical-tabs background.",
+  "gn_args": {
+    "x86_64": "# myArc release build: static release build with myArc branding and\n# myArc mode on by default. Packaged and signed by tools/package_release.sh.\nis_debug = false\nis_official_build = false\n# Non-official release builds turn DCHECKs on by default, which costs startup\n# and runtime work. Release builds ship without them.\ndcheck_always_on = false\n# Dangling raw_ptr checks follow DCHECKs by default. Keep them on, as\n# browser/README.md describes.\nenable_dangling_raw_ptr_checks = true\nis_component_build = false\nsymbol_level = 0\ntarget_cpu = \"x64\"\nuse_remoteexec = false\nproprietary_codecs = true\nffmpeg_branding = \"Chrome\"\nmyarc_release = true\nbranding_file_path = \"//myarc/release/BRANDING\"\n# UnRAR's license conflicts with GPL-3.0, so RAR downloads are not scanned.\nsafe_browsing_use_unrar = false\n# Privacy defaults taken from ungoogled-chromium's flags.gn (BSD-3-Clause).\n# Ship stable feature defaults instead of the testing field trial config.\ndisable_fieldtrial_testing_config = true\n# No Reporting API or Network Error Logging uploads.\nenable_reporting = false\n# No Chrome Remote Desktop host or Hangouts services extension.\nenable_remoting = false\nenable_hangout_services_extension = false\n# Linux feasibility build on bb8.\nmyarc_version = \"2026.12.09.3\"\ngenerate_about_credits = true\n",
+    "arm64": "# myArc Linux arm64 cross-build on bb8 (x86_64 -> arm64 via Chromium Bullseye arm64 sysroot)\nis_debug = false\nis_official_build = false\ndcheck_always_on = false\nenable_dangling_raw_ptr_checks = true\nis_component_build = false\nsymbol_level = 0\ntarget_cpu = \"arm64\"\nuse_remoteexec = false\nproprietary_codecs = true\nffmpeg_branding = \"Chrome\"\nmyarc_release = true\nbranding_file_path = \"//myarc/release/BRANDING\"\nsafe_browsing_use_unrar = false\ndisable_fieldtrial_testing_config = true\nenable_reporting = false\nenable_remoting = false\nenable_hangout_services_extension = false\nmyarc_version = \"2026.12.09.3\"\ngenerate_about_credits = true\n"
+  },
+  "cli": {
+    "x86_64": "cargo build --release --locked -p myarc-cli; bundled as helpers/myarc",
+    "arm64": "Not bundled, matching the previous Linux release."
+  },
+  "checks_passed": [
+    "x86_64 and ARM64 Chromium release builds; both binaries embed 2026.12.09.3",
+    "nm shows ChromeRenderFrameObserver::InsertText and BrowserView::ActivateLittleArc compiled in",
+    "nm shows myarc::GetSidebarGradientEndpoints and myarc::PaintSidebarGrain compiled into the packaged x86_64 chrome",
+    "packaging/linux/check.py (checksums, AUR metadata regeneration, runtime files, modes, launcher arguments, Debian layout)",
+    "Both tarball architectures, tags, real third-party credits (5598952 bytes), bundled blocker, safe archive modes",
+    "Debian/Arch/RPM package architecture and version metadata; Arch and RPM browser payload hashes match their tarballs",
+    "x86_64 headless renderer with a disposable profile and without --no-sandbox; bundled helpers/myarc answers --version",
+    "Nine local SHA-256 digests match GitHub uploaded asset digests",
+    "Downloaded public SHA256SUMS matches the local manifest; existing macOS DMG untouched"
+  ],
+  "not_checked": [
+    "ARM64 runtime on real hardware",
+    "GUI Profile swaps, Little Arc group, Space Theme Picker gradients and grain at runtime",
+    "New install/runtime checks on each target distro"
+  ],
+  "publication": "gh release upload to the existing v2026.12.09.3 release; no release or tag created, no release body edit, no site publish",
+  "assets": [
+    {
+      "name": "myArc-2026.12.09.3-linux-x86_64.tar.xz",
+      "role": "x86_64 tarball",
+      "sha256": "c51c8703877e4aa099038e401509548a1938d6e255689e1e58a400633053a43a",
+      "bytes": 169754844,
+      "url": "https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.3/myArc-2026.12.09.3-linux-x86_64.tar.xz"
+    },
+    {
+      "name": "myArc-2026.12.09.3-linux-arm64.tar.xz",
+      "role": "arm64 tarball",
+      "sha256": "01db8503818ee49684743fe820fa9de198be97eb32548a9ee7ad1255fbf200b6",
+      "bytes": 159918672,
+      "url": "https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.3/myArc-2026.12.09.3-linux-arm64.tar.xz"
+    },
+    {
+      "name": "myArc-2026.12.09.3-linux-amd64.deb",
+      "role": "x86_64 deb",
+      "sha256": "988ce7e15e72dccaecf4d800b42172258dab125840db1cd3b07326734cf1dc24",
+      "bytes": 169787848,
+      "url": "https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.3/myArc-2026.12.09.3-linux-amd64.deb"
+    },
+    {
+      "name": "myArc-2026.12.09.3-linux-arm64.deb",
+      "role": "arm64 deb",
+      "sha256": "493d535319715e764ad0c5970494a37d5a98d739a5e26a663cc32067572a76c4",
+      "bytes": 159961284,
+      "url": "https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.3/myArc-2026.12.09.3-linux-arm64.deb"
+    },
+    {
+      "name": "myArc-2026.12.09.3-linux-x86_64.rpm",
+      "role": "x86_64 rpm",
+      "sha256": "8c8495824ab00d2614ff627785a1f9d377f8429295e3f874d50be32135e201b3",
+      "bytes": 180637191,
+      "url": "https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.3/myArc-2026.12.09.3-linux-x86_64.rpm"
+    },
+    {
+      "name": "myArc-2026.12.09.3-linux-aarch64.rpm",
+      "role": "arm64 rpm",
+      "sha256": "e50b6bf8bc5f319f8e2f7465fdee18a4e6e2e57385128a5f6ca9fe3a5be836be",
+      "bytes": 176820129,
+      "url": "https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.3/myArc-2026.12.09.3-linux-aarch64.rpm"
+    },
+    {
+      "name": "myarc-bin-2026.12.09.3-1-x86_64.pkg.tar.zst",
+      "role": "x86_64 Arch package",
+      "sha256": "2f9bfc7608b13e65a39bcbc7e4120c96f9c3ea375fd756ee0c82ebc62ba30fa3",
+      "bytes": 232042701,
+      "url": "https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.3/myarc-bin-2026.12.09.3-1-x86_64.pkg.tar.zst"
+    },
+    {
+      "name": "myarc-bin-2026.12.09.3-1-aarch64.pkg.tar.zst",
+      "role": "arm64 Arch package",
+      "sha256": "93bf86b515bc361b49ff35b322c286ee65fff9a9f0788418c9e3d1c7d8f7725d",
+      "bytes": 230306410,
+      "url": "https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.3/myarc-bin-2026.12.09.3-1-aarch64.pkg.tar.zst"
+    },
+    {
+      "name": "SHA256SUMS",
+      "role": "manifest",
+      "sha256": "61d7182396eac35cb9421524a1c2248776a9fc4393d6be8b99f04ac57a623a81",
+      "bytes": 837,
+      "url": "https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.3/SHA256SUMS"
+    }
+  ]
+}
