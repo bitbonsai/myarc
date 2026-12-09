@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "base/callback_list.h"
 #include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ref.h"
@@ -13,6 +14,7 @@
 #include "third_party/skia/include/core/SkColor.h"
 #include "ui/base/metadata/metadata_header_macros.h"
 #include "ui/base/mojom/menu_source_type.mojom-forward.h"
+#include "ui/gfx/image/image.h"
 #include "ui/menus/simple_menu_model.h"
 #include "ui/views/view.h"
 #include "url/gurl.h"
@@ -85,6 +87,42 @@ bool MoveLittleArcToSpace(BrowserWindowInterface& little_arc, uint64_t space);
 bool MoveLittleArcToSpaceInProfile(BrowserWindowInterface& little_arc,
                                    const std::string& profile_dir,
                                    uint64_t space);
+
+// An open Little Arc as a sidebar lists it. Its ID names the window for the
+// calls below and lasts as long as the window.
+struct OpenLittleArcEntry {
+  uint64_t id = 0;
+  std::u16string title;  // The page's title, or a label of its URL.
+  GURL url;
+  gfx::Image icon;       // Empty until the page has a favicon.
+  bool same_profile = true;
+  // The owning Profile's name; empty for the viewing Profile.
+  std::u16string profile_name;
+  // The directory of the Profile whose current Space PromoteLittleArc() opens
+  // it into: its own, or the viewing Profile's across Profiles.
+  std::string target_profile_dir;
+  bool operator==(const OpenLittleArcEntry&) const = default;
+};
+
+// Every open Little Arc window of any Profile but the agent Profile's, most
+// recently used first, as `viewer`'s sidebar lists them. UI thread only.
+std::vector<OpenLittleArcEntry> OpenLittleArcs(Profile& viewer);
+// `callback` runs when a Little Arc opens, changes page or closes, so every
+// main window's sidebar redraws. Stops when the subscription drops.
+base::CallbackListSubscription SubscribeOpenLittleArcsChanged(
+    base::RepeatingClosure callback);
+// Shows the Little Arc `id` and brings it in front. Does nothing once it has
+// closed.
+void ActivateLittleArc(uint64_t id);
+// Closes the Little Arc `id`, as its close button does.
+void CloseLittleArc(uint64_t id);
+// "Open in <Current Space>": moves the Little Arc `id`'s page into the current
+// Space of `target_profile_dir`'s most recently used window, loading that
+// Profile first, and closes the Little Arc once the Space has the page.
+// Across Profiles it opens the URL there, so cookies and sessions stay apart.
+// Returns false, changing nothing, when the window has closed or no Profile
+// can take the page.
+bool PromoteLittleArc(uint64_t id, const std::string& target_profile_dir);
 
 // Option-Cmd-O (or the chevron beside "Open in"): a menu of Spaces grouped by
 // Profile under the "Open in" button. Picking one moves or opens the page

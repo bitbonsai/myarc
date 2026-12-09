@@ -1,6 +1,7 @@
 #include "myarc/little_arc.h"
 
 #include <algorithm>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -42,7 +43,12 @@
 #include "components/prefs/pref_service.h"
 #include "components/security_state/core/security_state.h"
 #include "components/url_formatter/url_formatter.h"
+#include "content/public/browser/favicon_status.h"
+#include "content/public/browser/navigation_controller.h"
+#include "content/public/browser/navigation_entry.h"
+#include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/web_contents.h"
+#include "content/public/browser/web_contents_observer.h"
 #include "myarc/agent_profile.h"
 #include "myarc/app_activation.h"
 #include "myarc/bridge.rs.h"
@@ -94,8 +100,9 @@ namespace myarc {
 namespace {
 
 // Arc's Little Arc is a small window. No capture of a real one exists yet;
-// this size fits Arc's Settings illustration of it on a 14-inch screen.
-constexpr int kWindowWidth = 760;
+// this size is 16:10, as Arc's Settings illustration of it shows, and wide
+// enough for a page's desktop layout.
+constexpr int kWindowWidth = 960;
 constexpr int kWindowHeight = 600;
 // Each further Little Arc opens this far down and right of the last.
 constexpr int kCascade = 22;
@@ -800,6 +807,135 @@ bool IsLittleArc(const BrowserWindowInterface& browser) {
 
 namespace {
 
+class LittleArcRegistry;
+
+// Follows one Little Arc's page so every main window's sidebar redraws on its
+// title, favicon or URL, and forgets the window once its page is gone.
+class LittleArcWatcher final : public content::WebContentsObserver {
+ public:
+  LittleArcWatcher(BrowserWindowInterface& browser,
+                   content::WebContents& page);
+
+  // content::WebContentsObserver:
+  void TitleWasSet(content::NavigationEntry* entry) override;
+  void DidFinishNavigation(content::NavigationHandle* handle) override;
+  void DidStopLoading() override;
+  void WebContentsDestroyed() override;
+
+ private:
+  void Notify();
+
+  const raw_ptr<BrowserWindowInterface> browser_;
+  base::WeakPtrFactory<LittleArcWatcher> weak_factory_{this};
+};
+
+// Every open Little Arc window across Profiles, with its stable ID and the
+// watcher that follows its page. UI thread only.
+class LittleArcRegistry final {
+ public:
+  static LittleArcRegistry& Get() {
+    static base::NoDestructor<LittleArcRegistry> registry;
+    return *registry;
+  }
+
+  // Starts following `browser`, a new Little Arc, and returns its ID.
+  uint64_t Track(BrowserWindowInterface& browser) {
+    if (const auto entry = windows_.find(&browser); entry != windows_.end()) {
+      return entry->second.id;
+    }
+    content::WebContents* page =
+        browser.GetTabStripModel()->GetActiveWebContents();
+    if (!page) {
+      return 0;
+    }
+    Entry entry{.id = next_id_++};
+    entry.watcher = std::make_unique<LittleArcWatcher>(browser, *page);
+    const uint64_t id = entry.id;
+    windows_.insert_or_assign(&browser, std::move(entry));
+    Notify();
+    return id;
+  }
+
+  uint64_t IdFor(const BrowserWindowInterface& browser) const {
+    const auto entry =
+        windows_.find(const_cast<BrowserWindowInterface*>(&browser));
+    return entry == windows_.end() ? 0 : entry->second.id;
+  }
+
+  BrowserWindowInterface* Find(uint64_t id) const {
+    for (const auto& [browser, entry] : windows_) {
+      if (entry.id == id) {
+        return browser;
+      }
+    }
+    return nullptr;
+  }
+
+  void Forget(BrowserWindowInterface* browser) {
+    if (windows_.erase(browser)) {
+      Notify();
+    }
+  }
+
+  base::CallbackListSubscription Subscribe(base::RepeatingClosure callback) {
+    return changed_.Add(std::move(callback));
+  }
+
+  void Notify() { changed_.Notify(); }
+
+ private:
+  friend class base::NoDestructor<LittleArcRegistry>;
+
+  struct Entry {
+    uint64_t id = 0;
+    std::unique_ptr<LittleArcWatcher> watcher;
+  };
+
+  LittleArcRegistry() = default;
+  ~LittleArcRegistry() = default;
+
+  // The ID `Track` handed out last; never reused, so a row can't name another
+  // window's Little Arc.
+  uint64_t next_id_ = 1;
+  std::map<BrowserWindowInterface*, Entry> windows_;
+  base::RepeatingClosureList changed_;
+};
+
+LittleArcWatcher::LittleArcWatcher(BrowserWindowInterface& browser,
+                                   content::WebContents& page)
+    : content::WebContentsObserver(&page), browser_(&browser) {}
+
+void LittleArcWatcher::TitleWasSet(content::NavigationEntry* entry) {
+  Notify();
+}
+
+void LittleArcWatcher::DidFinishNavigation(content::NavigationHandle* handle) {
+  if (handle->IsInPrimaryMainFrame()) {
+    Notify();
+  }
+}
+
+void LittleArcWatcher::DidStopLoading() {
+  Notify();
+  // A page's favicon usually arrives just after its load ends.
+  base::SingleThreadTaskRunner::GetCurrentDefault()->PostDelayedTask(
+      FROM_HERE,
+      base::BindOnce(&LittleArcWatcher::Notify, weak_factory_.GetWeakPtr()),
+      base::Seconds(1));
+}
+
+void LittleArcWatcher::WebContentsDestroyed() {
+  // Forgetting destroys this watcher, so let the notification unwind first.
+  base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE, base::BindOnce(&LittleArcRegistry::Forget,
+                                base::Unretained(&LittleArcRegistry::Get()),
+                                base::Unretained(browser_.get())));
+}
+
+void LittleArcWatcher::Notify() {
+  LittleArcRegistry::Get().Notify();
+}
+
 uint64_t NowEpochSecs() {
   const double secs = base::Time::Now().InSecondsFSinceUnixEpoch();
   return secs > 0 ? static_cast<uint64_t>(secs) : 0;
@@ -1008,6 +1144,7 @@ BrowserWindowInterface* OpenLittleArc(Profile& profile, const GURL& url) {
   // was key before over the Little Arc.
   RaiseWhenAppActivates(browser->GetWindow()->GetNativeWindow());
   LittleArcArchiveManager::Get().Touch(browser);
+  LittleArcRegistry::Get().Track(*browser);
   return browser;
 }
 
@@ -1097,6 +1234,102 @@ bool OpenLinkFromOtherApp(Profile& profile, const GURL& url) {
     default:
       return false;
   }
+}
+
+std::vector<OpenLittleArcEntry> OpenLittleArcs(Profile& viewer) {
+  std::vector<OpenLittleArcEntry> arcs;
+  const std::string viewer_dir = viewer.GetBaseName().AsUTF8Unsafe();
+  ProfileManager* manager = g_browser_process->profile_manager();
+  ProfileAttributesStorage* storage =
+      manager ? &manager->GetProfileAttributesStorage() : nullptr;
+  ForEachCurrentBrowserWindowInterfaceOrderedByActivation(
+      [&](BrowserWindowInterface* browser) {
+        if (!IsLittleArc(*browser)) {
+          return true;
+        }
+        Profile* profile = browser->GetProfile();
+        if (!profile) {
+          return true;
+        }
+        const std::string dir = profile->GetBaseName().AsUTF8Unsafe();
+        if (IsAgentProfileDir(dir)) {
+          return true;
+        }
+        const uint64_t id = LittleArcRegistry::Get().IdFor(*browser);
+        if (!id) {
+          return true;
+        }
+        OpenLittleArcEntry arc;
+        arc.id = id;
+        arc.same_profile = dir == viewer_dir;
+        arc.target_profile_dir = arc.same_profile ? dir : viewer_dir;
+        if (!arc.same_profile) {
+          const ProfileAttributesEntry* entry =
+              storage ? storage->GetProfileAttributesWithPath(
+                            profile->GetPath())
+                      : nullptr;
+          arc.profile_name = entry ? ProfileDisplayName(*entry, *manager)
+                                   : base::UTF8ToUTF16(dir);
+        }
+        content::WebContents* page =
+            browser->GetTabStripModel()->GetActiveWebContents();
+        if (page) {
+          arc.url = page->GetVisibleURL();
+          arc.title = page->GetTitle();
+          if (auto* entry = page->GetController().GetVisibleEntry();
+              entry && entry->GetFavicon().valid) {
+            arc.icon = entry->GetFavicon().image;
+          }
+        }
+        if (arc.title.empty()) {
+          arc.title =
+              arc.url.is_valid() && arc.url.has_host()
+                  ? base::UTF8ToUTF16(
+                        url_formatter::StripWWW(std::string(arc.url.host())))
+                  : u"New Tab";
+        }
+        arcs.push_back(std::move(arc));
+        return true;
+      });
+  return arcs;
+}
+
+base::CallbackListSubscription SubscribeOpenLittleArcsChanged(
+    base::RepeatingClosure callback) {
+  return LittleArcRegistry::Get().Subscribe(std::move(callback));
+}
+
+void ActivateLittleArc(uint64_t id) {
+  BrowserWindowInterface* browser = LittleArcRegistry::Get().Find(id);
+  ui::BaseWindow* window = browser ? browser->GetWindow() : nullptr;
+  if (!window) {
+    return;
+  }
+  window->Show();
+  window->Activate();
+  RaiseWhenAppActivates(window->GetNativeWindow());
+  LittleArcArchiveManager::Get().Touch(browser);
+}
+
+void CloseLittleArc(uint64_t id) {
+  BrowserWindowInterface* browser = LittleArcRegistry::Get().Find(id);
+  ui::BaseWindow* window = browser ? browser->GetWindow() : nullptr;
+  if (window) {
+    window->Close();
+  }
+}
+
+bool PromoteLittleArc(uint64_t id, const std::string& target_profile_dir) {
+  BrowserWindowInterface* browser = LittleArcRegistry::Get().Find(id);
+  if (!browser || !IsLittleArc(*browser)) {
+    return false;
+  }
+  const std::string own_dir =
+      browser->GetProfile()->GetBaseName().AsUTF8Unsafe();
+  if (target_profile_dir.empty() || target_profile_dir == own_dir) {
+    return MoveLittleArcToSpace(*browser);
+  }
+  return MoveLittleArcToSpaceInProfile(*browser, target_profile_dir, 0);
 }
 
 BrowserWindowInterface* LittleArcMoveTarget(
