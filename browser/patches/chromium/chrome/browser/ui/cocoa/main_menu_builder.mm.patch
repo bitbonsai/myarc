@@ -22,7 +22,7 @@ index 047674248727a122fb3aee712981eefd0a4c3049..31a82e3e450ad22845032dc3357fdd00
  #include "ui/base/accelerators/platform_accelerator_cocoa.h"
  #import "ui/base/cocoa/macos27_sdk.h"
  #include "ui/base/l10n/l10n_util.h"
-@@ -34,6 +40,39 @@
+@@ -34,6 +40,39 @@ namespace {
  
  using Item = internal::MenuItemBuilder;
  
@@ -62,7 +62,7 @@ index 047674248727a122fb3aee712981eefd0a4c3049..31a82e3e450ad22845032dc3357fdd00
  // Capitalization Policy (go/chrome-capitalization):
  // Native macOS system menu bar items follow Apple Human Interface
  // Guidelines (HIG) and must use Title Case (via `_MAC` string variants or
-@@ -107,6 +146,10 @@
+@@ -107,6 +146,10 @@ NSMenuItem* BuildAppMenu(NSApplication* nsapp,
  
    nsapp.servicesMenu = services_item.submenu;
  
@@ -73,7 +73,7 @@ index 047674248727a122fb3aee712981eefd0a4c3049..31a82e3e450ad22845032dc3357fdd00
    return item;
  }
  
-@@ -361,6 +404,50 @@
+@@ -361,6 +404,50 @@ NSMenuItem* BuildViewMenu(NSApplication* nsapp,
          })
          .Build();
    // clang-format on
@@ -124,7 +124,7 @@ index 047674248727a122fb3aee712981eefd0a4c3049..31a82e3e450ad22845032dc3357fdd00
    return item;
  }
  
-@@ -500,6 +587,18 @@
+@@ -500,6 +587,18 @@ NSMenuItem* BuildWindowMenu(NSApplication* nsapp,
            })
            .Build();
    // clang-format on
@@ -143,7 +143,7 @@ index 047674248727a122fb3aee712981eefd0a4c3049..31a82e3e450ad22845032dc3357fdd00
    nsapp.windowsMenu = item.submenu;
    return item;
  }
-@@ -637,6 +736,10 @@
+@@ -637,6 +736,10 @@ NSMenu* BuildMainMenu(NSApplication* nsapp,
      }
    }
  

@@ -637,7 +637,7 @@ bool SelectOptionsOf(const blink::mojom::AIPageContent& content,
 // throttles timers, animation frames and input in a hidden window, which
 // makes a burst of commands in a background tab slow; a warm count avoids
 // that without keeping an idle tab awake forever.
-constexpr base::TimeDelta kStayAwakeIdle = base::Seconds(45);
+constexpr base::TimeDelta kStayAwakeIdle = base::Seconds(15);
 
 class StayAwake;
 
@@ -909,15 +909,19 @@ class ActionRun final : public content::WebContentsObserver {
     Acted();
   }
 
-  // The one-step fill ran, or the page refused it because the element is
-  // gone or no longer an editable field.
+  // The one-step fill ran, or declined (e.g. a contenteditable rich editor or
+  // an element that needs scrolling first), in which case fall back to
+  // TypeAction's full key synthesis.
   void OnInserted(bool ok) {
     if (phase_ != Phase::kActing || done_) {
       return;
     }
     if (!ok) {
-      Finish(foundation::ActionStatus::Refused,
-             "The page refused the fill; take a new page.snapshot");
+      auto type = actor::mojom::TypeAction::New();
+      type->mode = actor::mojom::TypeAction::Mode::kDeleteExisting;
+      type->text = std::string(start_.text);
+      type->follow_by_enter = false;
+      Initialize(actor::mojom::ToolAction::NewType(std::move(type)));
       return;
     }
     Acted();

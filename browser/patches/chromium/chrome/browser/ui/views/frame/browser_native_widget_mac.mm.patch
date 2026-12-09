@@ -47,7 +47,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
  }  // namespace
  
  // NSGlassEffectView intercepts hit testing even when added below the
-@@ -165,6 +178,15 @@ - (NSView*)hitTest:(NSPoint)point {
+@@ -165,6 +178,15 @@ API_AVAILABLE(macos(26.0))
  }
  @end
  
@@ -63,7 +63,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
  @interface OpaqueFrameBackgroundView : NSView
  @end
  
-@@ -222,13 +244,22 @@ - (NSTouchBar*)makeTouchBar {
+@@ -222,13 +244,22 @@ BrowserNativeWidgetMac::BrowserNativeWidgetMac(BrowserWidget* browser_widget,
      : views::NativeWidgetMac(browser_widget), browser_view_(browser_view) {
    CHECK(browser_widget);
    CHECK(browser_view);
@@ -87,7 +87,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
      if (auto* vertical_tab_strip_state_controller =
              tabs::VerticalTabStripStateController::From(
                  browser_view_->browser())) {
-@@ -288,6 +319,17 @@ - (NSTouchBar*)makeTouchBar {
+@@ -288,6 +319,17 @@ void BrowserNativeWidgetMac::GetWindowFrameTitlebarHeight(
      if (!browser_view_->ShouldDrawTabStrip()) {
        *titlebar_height += kWebAppMenuMargin * 2;
      }
@@ -105,7 +105,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
    } else {
      *override_titlebar_height = false;
      *titlebar_height = 0;
-@@ -295,6 +337,10 @@ - (NSTouchBar*)makeTouchBar {
+@@ -295,6 +337,10 @@ void BrowserNativeWidgetMac::GetWindowFrameTitlebarHeight(
  }
  
  std::optional<int> BrowserNativeWidgetMac::GetGlassFrameHeight() const {
@@ -116,7 +116,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
    // If vertical tabs are being drawn, the glass effect view is not restricted
    // vertically to top chrome (it spans full height).
    if (!browser_view_ || browser_view_->ShouldDrawVerticalTabStrip()) {
-@@ -318,6 +364,10 @@ - (NSTouchBar*)makeTouchBar {
+@@ -318,6 +364,10 @@ std::optional<int> BrowserNativeWidgetMac::GetGlassFrameHeight() const {
  }
  
  std::optional<int> BrowserNativeWidgetMac::GetGlassFrameWidth() const {
@@ -127,7 +127,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
    // If vertical tabs are not being drawn (e.g. horizontal tab strip mode,
    // popup/app windows, or window too narrow to render vertical tabs), the glass
    // effect view spans the full window width without horizontal restriction.
-@@ -364,6 +414,8 @@ - (NSTouchBar*)makeTouchBar {
+@@ -364,6 +414,8 @@ void BrowserNativeWidgetMac::OnWindowFullscreenTransitionComplete() {
    if (browser_view_) {
      browser_view_->FullscreenStateChanged();
    }
@@ -136,7 +136,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
  }
  
  void BrowserNativeWidgetMac::OnWindowWillStartLiveResize() {
-@@ -502,6 +554,11 @@ - (NSTouchBar*)makeTouchBar {
+@@ -502,6 +554,11 @@ void BrowserNativeWidgetMac::ValidateUserInterfaceItem(
      default:
        result->set_toggle_state = false;
        break;
@@ -148,7 +148,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
      case IDC_SHOW_BOOKMARK_BAR: {
        PrefService* prefs = browser->GetProfile()->GetPrefs();
        result->new_toggle_state =
-@@ -640,10 +697,16 @@ - (NSTouchBar*)makeTouchBar {
+@@ -640,10 +697,16 @@ bool BrowserNativeWidgetMac::WillExecuteCommand(
      // This is based on the rough approximation that reserved commands are
      // also the ones that we want to be quickly repeatable.
      // https://crbug.com/41385540.
@@ -168,7 +168,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
      if (!chrome::BrowserCommandController::From(browser)
               ->IsReservedCommandOrKey(command, dummy_event)) {
        return false;
-@@ -737,15 +800,17 @@ - (NSTouchBar*)makeTouchBar {
+@@ -737,15 +800,17 @@ void BrowserNativeWidgetMac::PopulateCreateWindowParams(
                           NSWindowStyleMaskTitled | NSWindowStyleMaskResizable;
      params->window_title_hidden = true;
    } else if (browser_view_->GetIsNormalType() ||
@@ -189,7 +189,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
        params->window_title_hidden = true;
      }
    } else {
-@@ -788,6 +853,36 @@ - (NSTouchBar*)makeTouchBar {
+@@ -788,6 +853,36 @@ void BrowserNativeWidgetMac::OnWindowInitialized() {
  
  void BrowserNativeWidgetMac::OnWidgetInitDone() {
    NativeWidgetMac::OnWidgetInitDone();
@@ -226,7 +226,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
    if (!GetWidget()->HasObserver(this)) {
      GetWidget()->AddObserver(this);
    }
-@@ -927,16 +1022,32 @@ - (NSTouchBar*)makeTouchBar {
+@@ -927,16 +1022,32 @@ BrowserNativeWidgetMac::PreHandleKeyboardEvent(
    // it means that the event was not handled, so we must return either
    // NOT_HANDLED or NOT_HANDLED_IS_SHORTCUT.
    NSEvent* ns_event = event.os_event.Get();
@@ -259,7 +259,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
    return content::KeyboardEventProcessingResult::NOT_HANDLED;
  }
  
-@@ -978,7 +1089,7 @@ - (NSTouchBar*)makeTouchBar {
+@@ -978,7 +1089,7 @@ void BrowserNativeWidgetMac::AnnounceTextInInProcessWindow(
  void BrowserNativeWidgetMac::OnVerticalTabStripModeChanged(
      tabs::VerticalTabStripStateController* controller) {
    last_theme_color_.reset();
@@ -268,7 +268,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
    UpdateBackgroundColor();
  }
  
-@@ -1067,7 +1178,14 @@ - (NSTouchBar*)makeTouchBar {
+@@ -1067,7 +1178,14 @@ void BrowserNativeWidgetMac::UpdateGlassEligibility(bool is_glass_eligible) {
      return;
    }
  
@@ -283,7 +283,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
      GetNSWindowHost()->SetLayerAndCompositorOpaque(false);
      [ns_window setOpaque:NO];
  
-@@ -1081,17 +1199,37 @@ - (NSTouchBar*)makeTouchBar {
+@@ -1081,17 +1199,37 @@ void BrowserNativeWidgetMac::UpdateGlassEligibility(bool is_glass_eligible) {
      if (!glass_background_view_) {
        NSView* const content_view = [ns_window contentView];
  
@@ -326,7 +326,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
  
        tint_view_ = tint_view;
        [glass_view addSubview:tint_view_];
-@@ -1101,16 +1239,18 @@ - (NSTouchBar*)makeTouchBar {
+@@ -1101,16 +1239,18 @@ void BrowserNativeWidgetMac::UpdateGlassEligibility(bool is_glass_eligible) {
                      positioned:NSWindowBelow
                      relativeTo:nil];
  
@@ -355,7 +355,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
      }
  
      UpdateBackgroundGeometry();
-@@ -1167,6 +1307,23 @@ - (NSTouchBar*)makeTouchBar {
+@@ -1167,6 +1307,23 @@ void BrowserNativeWidgetMac::UpdateBackgroundGeometry() {
      tint_view_.frame = glass_background_view_.bounds;
    }
  
@@ -379,7 +379,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
    if (opaque_background_view_) {
      int opaque_x = 0;
      int opaque_y = 0;
-@@ -1206,6 +1363,26 @@ - (NSTouchBar*)makeTouchBar {
+@@ -1206,6 +1363,26 @@ void BrowserNativeWidgetMac::UpdateBackgroundColor() {
  
    const bool is_vertical_tabs = browser_view_->ShouldDrawVerticalTabStrip();
  
@@ -406,7 +406,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..8e7d222d0b3c0b0f625d71cc7b198a65
    auto* const glass_frame_service = GlassFrameService::GetInstance();
    const bool are_multiple_profiles_open =
        glass_frame_service && glass_frame_service->HasMultipleOpenProfiles();
-@@ -1223,8 +1400,11 @@ - (NSTouchBar*)makeTouchBar {
+@@ -1223,8 +1400,11 @@ void BrowserNativeWidgetMac::UpdateBackgroundColor() {
    has_multiple_profiles_open_ = are_multiple_profiles_open;
  
    const double tint_opacity =
