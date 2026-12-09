@@ -227,7 +227,16 @@ pub fn parse_steps(text: &str) -> Result<Value, String> {
         ));
     }
     match serde_json::from_str::<Value>(text) {
-        Ok(steps @ Value::Array(_)) => Ok(steps),
+        Ok(Value::Array(mut steps)) => {
+            for step in &mut steps {
+                if let Some(Value::String(element)) = step.get_mut("ref")
+                    && let Some(stripped) = element.strip_prefix('@')
+                {
+                    *element = stripped.to_owned();
+                }
+            }
+            Ok(Value::Array(steps))
+        }
         Ok(_) => Err(String::from(
             "batch takes a JSON array of actions, such as '[{\"action\":\"click\",\"ref\":\"@e4\"}]'",
         )),

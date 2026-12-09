@@ -256,8 +256,8 @@ fn batch_sends_one_request_of_quiet_actions() {
                 "tab": "t12",
                 "revision": "1.5",
                 "actions": [
-                    { "action": "fill", "ref": "@e1", "text": "hi" },
-                    { "action": "click", "ref": "@e4" },
+                    { "action": "fill", "ref": "e1", "text": "hi" },
+                    { "action": "click", "ref": "e4" },
                 ],
                 "quiet": false,
             },
