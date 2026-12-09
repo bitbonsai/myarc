@@ -401,6 +401,8 @@ mod tests {
             name: name.into(),
             icon: None,
             theme: None,
+            theme_color_2: None,
+            theme_grain: 0,
             agent: false,
         }
     }

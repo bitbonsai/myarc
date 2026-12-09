@@ -1127,6 +1127,8 @@ fn old_snapshot_with_space_one_loads_unchanged() {
                 name: "Everyday".into(),
                 icon: None,
                 theme: None,
+                theme_color_2: None,
+                theme_grain: 0,
                 agent: false,
             },
             Space {
@@ -1135,6 +1137,8 @@ fn old_snapshot_with_space_one_loads_unchanged() {
                 name: "Work".into(),
                 icon: None,
                 theme: None,
+                theme_color_2: None,
+                theme_grain: 0,
                 agent: false,
             },
         ],

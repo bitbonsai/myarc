@@ -13,6 +13,7 @@ Tracker for active work. Release evidence lives in docs/SCORECARD.md; ranked blo
 
 ## Planned
 
+- [Arc parity: Downloads, Archive, Screenshot, Media](ARC-PARITY-NEXT.md): relative download timestamps and file-type thumbnails, week-aware date grouping and Space/host search in Archived Tabs, a working Site Controls screenshot button, and the Library Media grid.
 - [Advanced settings parity and better Export Data](2026-12-05-advanced-settings.md): full portable backup export plus Boosts kill switch, session restore toggle, tab reorder haptics, top-of-page window drag, top toolbar + full URL toggle, and auto Picture-in-Picture.
 - [CLI gaps that push agents to agent-browser](2026-11-29-cli-test-gaps.md): reach outside the Agent Space, test-build `eval` and pre-approved test profiles.
 - [CLI parity with agent-browser](2026-11-29-cli-parity.md): Phase 1 (`hover`, `dblclick`, `focus`, `scroll_into_view`) shipped in `v2026.11.30.1`; test-build Space scoping, `eval` and the P1 journeys follow.
