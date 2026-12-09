@@ -541,6 +541,10 @@ enum ItemCommand {
   kCopyLinks,
   kNewFolderWithItems,
   kCloseSelected,
+  // A Little Arc row's menu.
+  kLittleArcOpenInSpace,
+  kLittleArcCopyUrl,
+  kLittleArcClose,
   // Move to Folder's entries: this plus the folder's index in folders_.
   kMoveToFolderFirst = 1000,
   // Move to Space's entries: this plus the space's index in menu_space_ids_.
@@ -1410,6 +1414,7 @@ struct SidebarView::RowsInputs {
   std::u16string status;
   StorageRetry retry = StorageRetry::kNone;
   std::vector<OtherSpaceEntry> other_spaces;
+  std::vector<LittleArcEntry> little_arcs;
   size_t own_shortcut_offset = 0;
   size_t total_keyboard_spaces = 0;
   std::u16string control_client;
@@ -1455,6 +1460,7 @@ void SidebarView::ShowContextMenuForViewImpl(
   }
   CloseFolderPopover();
   menu_other_space_.reset();
+  menu_little_arc_ = 0;
   if (source == this) {
     // Right-clicking empty space in the sidebar opens the current Space's
     // menu (including New Folder) instead of falling through to Chromium's
@@ -1516,6 +1522,34 @@ void SidebarView::ShowContextMenuForViewImpl(
     menu_model_->AddItem(kManageSpaces, u"Manage Spaces\u2026");
     menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
     menu_model_->AddItem(kDeleteSpace, u"Delete Space");
+    RunMenu(point, source_type);
+    return;
+  }
+  if (target != focus_targets_.end() &&
+      target->action == FocusAction::kLittleArc) {
+    // A Little Arc row offers moving its page into a Space, its URL and
+    // closing it.
+    const auto arc =
+        std::ranges::find(little_arcs_, target->id, &LittleArcEntry::id);
+    if (arc == little_arcs_.end()) {
+      return;
+    }
+    menu_item_id_ = 0;
+    menu_folder_id_ = 0;
+    menu_space_id_ = 0;
+    menu_little_arc_ = arc->id;
+    menu_runner_.reset();
+    menu_model_ = std::make_unique<ui::SimpleMenuModel>(this);
+    folder_menu_model_.reset();
+    menu_model_->AddItem(
+        kLittleArcOpenInSpace,
+        arc->profile_name.empty()
+            ? u"Open in Current Space"
+            : u"Open in " + arc->profile_name + u"'s Current Space");
+    menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
+    menu_model_->AddItem(kLittleArcCopyUrl, u"Copy URL");
+    menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
+    menu_model_->AddItem(kLittleArcClose, u"Close Little Arc");
     RunMenu(point, source_type);
     return;
   }
@@ -2123,6 +2157,11 @@ void SidebarView::SetOtherSpaces(std::vector<OtherSpaceEntry> spaces,
   total_keyboard_spaces_ = total_keyboard_spaces;
 }
 
+void SidebarView::SetLittleArcs(std::vector<LittleArcEntry> arcs) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  little_arcs_ = std::move(arcs);
+}
+
 void SidebarView::SetCreateSpaceProfiles(std::vector<ProfileChoice> profiles,
                                          const std::string& selected_id) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
@@ -2405,6 +2444,23 @@ void SidebarView::ExecuteCommand(int command_id, int event_flags) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   if (command_id == kStopControl) {
     StopControl();
+    return;
+  }
+  if (command_id == kLittleArcOpenInSpace || command_id == kLittleArcCopyUrl ||
+      command_id == kLittleArcClose) {
+    const uint64_t id = std::exchange(menu_little_arc_, 0);
+    const auto arc = std::ranges::find(little_arcs_, id, &LittleArcEntry::id);
+    if (arc == little_arcs_.end()) {
+      return;
+    }
+    if (command_id == kLittleArcOpenInSpace) {
+      delegate_->PromoteLittleArc(id, arc->target_profile_dir);
+    } else if (command_id == kLittleArcCopyUrl) {
+      ui::ScopedClipboardWriter(ui::ClipboardBuffer::kCopyPaste)
+          .WriteText(base::UTF8ToUTF16(arc->url.spec()));
+    } else {
+      delegate_->CloseLittleArc(id);
+    }
     return;
   }
   if (const std::optional<size_t> other =
@@ -3717,6 +3773,62 @@ std::unique_ptr<views::View> SidebarView::MakeFolder(
   return row;
 }
 
+std::unique_ptr<views::View> SidebarView::MakeLittleArc(
+    const LittleArcEntry& arc) {
+  const ui::ColorVariant foreground = ui::kColorSysOnSurface;
+  auto activate = Button(
+      base::BindRepeating(&Delegate::ActivateLittleArc,
+                          base::Unretained(&delegate_.get()), arc.id),
+      arc.title);
+  activate->SetImageModel(
+      views::Button::STATE_NORMAL,
+      arc.icon.IsEmpty() ? ui::ImageModel::FromVectorIcon(
+                               vector_icons::kGlobeIcon, foreground, 16)
+                         : arc.icon);
+  activate->SetImageLabelSpacing(8);
+  activate->SetMinSize(gfx::Size(0, kRowHeight));
+  AlignRowContents(*activate, 16);
+  activate->SetTooltipText(arc.title);
+  activate->GetViewAccessibility().SetName(arc.title);
+  activate->GetViewAccessibility().SetDescription(
+      arc.profile_name.empty()
+          ? u"Open Little Arc window"
+          : u"Open Little Arc window in " + arc.profile_name);
+  TrackFocus(activate.get(), FocusAction::kLittleArc, arc.id);
+  activate->set_context_menu_controller(this);
+  activate->GetViewAccessibility().SetHasPopup(ax::mojom::HasPopup::kMenu);
+
+  // A window glyph marks the row as its own window, and another Profile's name
+  // follows it. Both step aside for the close target on hover.
+  auto hint = Box(Orientation::kHorizontal, 4);
+  hint->SetCanProcessEventsWithinSubtree(false);
+  hint->AddChildView(std::make_unique<views::ImageView>(
+      ui::ImageModel::FromVectorIcon(vector_icons::kDesktopWindowsIcon,
+                                     ui::kColorSysOnSurfaceSubtle, 12)));
+  if (!arc.profile_name.empty()) {
+    auto* name =
+        hint->AddChildView(std::make_unique<views::Label>(arc.profile_name));
+    name->SetSubpixelRenderingEnabled(false);
+    name->SetEnabledColor(ui::kColorSysOnSurfaceSubtle);
+    name->SetFontList(name->font_list().DeriveWithSizeDelta(-2));
+    name->SetElideBehavior(gfx::ELIDE_TAIL);
+    name->SetMaximumWidth(72);
+  }
+
+  auto close = IconButton(
+      base::BindRepeating(&Delegate::CloseLittleArc,
+                          base::Unretained(&delegate_.get()), arc.id),
+      &vector_icons::kCloseIcon);
+  views::InstallRoundRectHighlightPathGenerator(close.get(), gfx::Insets(4), 6);
+  const std::u16string close_name = u"Close Little Arc: " + arc.title;
+  close->SetTooltipText(close_name);
+  close->GetViewAccessibility().SetName(close_name);
+  TrackFocus(close.get(), FocusAction::kClose, arc.id);
+  return std::make_unique<ItemRow>(std::move(activate), std::move(close),
+                                   /*selected=*/false, ui::ImageModel(),
+                                   /*port_chip=*/nullptr, std::move(hint));
+}
+
 void SidebarView::Delegate::LookUpLastVisits(
     const std::vector<GURL>& urls,
     base::OnceCallback<void(std::vector<std::optional<base::Time>>)> done) {
@@ -4047,6 +4159,7 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
       .status = status,
       .retry = retry,
       .other_spaces = other_spaces_,
+      .little_arcs = little_arcs_,
       .own_shortcut_offset = own_shortcut_offset_,
       .total_keyboard_spaces = total_keyboard_spaces_,
       .control_client = control_client_});
@@ -4060,6 +4173,7 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
       rows_inputs_->status == inputs->status &&
       rows_inputs_->retry == inputs->retry &&
       rows_inputs_->other_spaces == inputs->other_spaces &&
+      rows_inputs_->little_arcs == inputs->little_arcs &&
       rows_inputs_->own_shortcut_offset == inputs->own_shortcut_offset &&
       rows_inputs_->total_keyboard_spaces == inputs->total_keyboard_spaces &&
       rows_inputs_->control_client == inputs->control_client &&
@@ -4583,6 +4697,26 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
                            .next = i + 1 < model.temporary.size()
                                        ? model.temporary[i + 1].id
                                        : 0});
+  }
+  // Open Little Arcs follow Today, as Arc lists them. None open leaves no
+  // heading, row or gap.
+  if (!private_window_ && !little_arcs_.empty()) {
+    auto* arcs = body->AddChildView(Box(Orientation::kVertical, 2));
+    arcs->SetProperty(views::kMarginsKey, gfx::Insets::TLBR(8, 0, 0, 0));
+    auto* heading =
+        arcs->AddChildView(std::make_unique<views::Label>(u"Little Arc"));
+    heading->SetSubpixelRenderingEnabled(false);
+    heading->SetFontList(
+        heading->font_list().DeriveWithWeight(gfx::Font::Weight::SEMIBOLD));
+    heading->SetEnabledColor(fills.title);
+    heading->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    // Its text lines up with the rows' titles.
+    heading->SetBorder(views::CreateEmptyBorder(
+        gfx::Insets::TLBR(4, kRowTextStart, 2, 8)));
+    heading->GetViewAccessibility().SetRole(ax::mojom::Role::kHeading);
+    for (const LittleArcEntry& arc : little_arcs_) {
+      arcs->AddChildView(MakeLittleArc(arc));
+    }
   }
   // Rows that closed or left the view leave the selection.
   if (!selected_rows_.empty()) {

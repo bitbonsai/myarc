@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
-index 750e46c97b64dccccf4268e912df5dbdb6516b3c..910f0f3c7d2af47f0b311091f81fecec5000f392 100644
+index 750e46c97b64dccccf4268e912df5dbdb6516b3c..9dfd6c36cfb0fd7f0bca236be6d99530816021ea 100644
 --- a/chrome/browser/ui/views/frame/browser_view.h
 +++ b/chrome/browser/ui/views/frame/browser_view.h
 @@ -8,11 +8,14 @@
@@ -146,7 +146,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..910f0f3c7d2af47f0b311091f81fecec
    base::WeakPtr<BrowserView> GetAsWeakPtr() {
      return weak_ptr_factory_.GetWeakPtr();
    }
-@@ -1253,12 +1333,397 @@ class BrowserView : public BrowserWindow,
+@@ -1253,12 +1333,403 @@ class BrowserView : public BrowserWindow,
  
    // Anchor point for help bubbles and other dialogs that want to reliably
    // anchor outside the content area of the window.
@@ -356,6 +356,10 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..910f0f3c7d2af47f0b311091f81fecec
 +                            bool hold = false);
 +  void MoveSpace(uint64_t space, uint64_t before) override;
 +  void NewTab() override;
++  void ActivateLittleArc(uint64_t id) override;
++  void PromoteLittleArc(uint64_t id,
++                        const std::string& target_profile_dir) override;
++  void CloseLittleArc(uint64_t id) override;
 +  void RetryWorkspaceStorage(myarc::SidebarView::StorageRetry retry) override;
 +  void OpenDownloads() override;
 +  std::vector<myarc::SidebarView::DownloadPresentation> GetRecentDownloads()
@@ -446,6 +450,8 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..910f0f3c7d2af47f0b311091f81fecec
 +  base::CallbackListSubscription myarc_media_subscription_;
 +  // Refreshes the sidebar's feed unread counts.
 +  base::CallbackListSubscription myarc_feeds_subscription_;
++  // Refreshes the sidebar when a Little Arc opens, changes page or closes.
++  base::CallbackListSubscription myarc_little_arcs_subscription_;
 +  raw_ptr<myarc::SidebarView> myarc_workspace_sidebar_ = nullptr;
 +  // Refreshes the sidebar when any Profile's Spaces change.
 +  PrefChangeRegistrar myarc_spaces_index_registrar_;
@@ -544,7 +550,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..910f0f3c7d2af47f0b311091f81fecec
  
    // A mapping between accelerators and command IDs.
    std::map<ui::Accelerator, int> accelerator_table_;
-@@ -1411,6 +1876,7 @@ class BrowserView : public BrowserWindow,
+@@ -1411,6 +1882,7 @@ class BrowserView : public BrowserWindow,
    base::EnumSet<TabStripAndWebAppViewsReparentedState>
        tab_strip_web_apps_reparented_state_;
  

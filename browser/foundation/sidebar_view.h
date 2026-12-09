@@ -180,6 +180,21 @@ class SidebarView final : public views::View,
     bool operator==(const OtherSpaceEntry&) const = default;
   };
 
+  // An open Little Arc window as the Little Arc group lists it, most recently
+  // used first.
+  struct LittleArcEntry {
+    uint64_t id = 0;        // Names the window for the Delegate's calls.
+    std::u16string title;   // The page's title, or a label of its URL.
+    GURL url;               // Copy URL writes this.
+    ui::ImageModel icon;    // Favicon, or empty until the page has one.
+    // The owning Profile's name, empty for this window's Profile.
+    std::u16string profile_name;
+    // The Profile whose current Space promoting it opens into: its own, or
+    // this window's across Profiles.
+    std::string target_profile_dir;
+    bool operator==(const LittleArcEntry&) const = default;
+  };
+
   // A Space menu command, for a Space the window may not show yet.
   enum class SpaceCommand {
     kChangeIcon,
@@ -353,6 +368,13 @@ class SidebarView final : public views::View,
     virtual void MoveSpace(uint64_t space_id, uint64_t before_id) = 0;
     virtual void NewTab() = 0;  // Parent opens its real New Tab/palette flow.
     virtual void OpenDownloads() = 0;  // Exact owning browser's Chrome command.
+    // The Little Arc group's rows. Shows the window and raises it; moves its
+    // page into the current Space of the Profile `target_profile_dir` names,
+    // which closes the Little Arc once that Space has it; or closes it.
+    virtual void ActivateLittleArc(uint64_t id) = 0;
+    virtual void PromoteLittleArc(uint64_t id,
+                                  const std::string& target_profile_dir) = 0;
+    virtual void CloseLittleArc(uint64_t id) = 0;
     // Newest first, bounded by the parent. Lookup only, except that the
     // parent may start loading missing file icons and then calls
     // RefreshDownloadsStack.
@@ -423,6 +445,10 @@ class SidebarView final : public views::View,
   void SetOtherSpaces(std::vector<OtherSpaceEntry> spaces,
                       size_t own_shortcut_offset = 0,
                       size_t total_keyboard_spaces = 0);
+  // Open Little Arc windows, most recently used first. The group shows below
+  // Today, with no heading or rows while none is open. Takes effect with the
+  // next SetModel.
+  void SetLittleArcs(std::vector<LittleArcEntry> arcs);
   // The browser control client using this Profile's agent Space, or empty.
   // While set, the agent Space's footer glyph carries a dot, and its context
   // menu and a Stop button in its title run `stop`. Takes effect with the
@@ -532,6 +558,8 @@ class SidebarView final : public views::View,
     kFolder,
     kNewTab,
     kClearToday,
+    // A Little Arc row; the id names the window.
+    kLittleArc,
     kSpaces,
     // Another Profile's Space; the id indexes footer_other_spaces_.
     kOtherSpace,
@@ -755,6 +783,9 @@ class SidebarView final : public views::View,
   std::unique_ptr<views::View> MakeFolder(
       const foundation::FolderRecord& folder,
       bool unread = false);
+  // A Little Arc's row: its favicon and title, a window glyph with the owning
+  // Profile's name for another Profile's, and a close target while hovered.
+  std::unique_ptr<views::View> MakeLittleArc(const LittleArcEntry& arc);
   // Opens or closes a folder from its row, which also closes its hover panel.
   void ToggleFolder(uint64_t folder_id, bool open);
   // The pointer entered or left a closed folder's row.
@@ -877,6 +908,9 @@ class SidebarView final : public views::View,
   std::vector<FolderEntry> folders_;
   std::vector<SpaceEntry> spaces_;
   std::vector<OtherSpaceEntry> other_spaces_;
+  std::vector<LittleArcEntry> little_arcs_;
+  // The Little Arc an open row menu acts on, or 0.
+  uint64_t menu_little_arc_ = 0;
   size_t own_shortcut_offset_ = 0;
   size_t total_keyboard_spaces_ = 0;
   // The same Spaces with their Pins, for the Library's cards.
