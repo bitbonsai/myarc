@@ -108,7 +108,10 @@ std::optional<SpaceTheme> ThemeOf(Profile& profile, uint64_t space) {
                         ? std::optional(
                               SkColorSetA(record.theme.color_2, SK_AlphaOPAQUE))
                         : std::nullopt,
-          .grain = record.theme.grain};
+          .grain = record.theme.grain,
+          .angle = record.theme.angle_set
+                       ? std::optional(static_cast<int>(record.theme.angle))
+                       : std::nullopt};
     }
   }
   return std::nullopt;

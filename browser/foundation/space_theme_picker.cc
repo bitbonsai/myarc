@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <numbers>
 #include <string>
 #include <utility>
 
@@ -271,6 +272,19 @@ public:
     active_dot_ = 0;
     UpdateControls();
     SchedulePaint();
+  }
+
+  // Direction from the primary dot to the second one, clockwise from left to
+  // right, 0 to 359. Unset without a second dot.
+  std::optional<int> AngleDegrees() const {
+    if (!color2_) {
+      return std::nullopt;
+    }
+    const double radians =
+        std::atan2(static_cast<double>(pos2_.y() - pos1_.y()),
+                   static_cast<double>(pos2_.x() - pos1_.x()));
+    int degrees = static_cast<int>(std::lround(radians * 180.0 / std::numbers::pi));
+    return (degrees % 360 + 360) % 360;
   }
 
   void SetActiveDot(int dot_index) {
@@ -945,10 +959,15 @@ class GrainSampleView final : public views::View {
                             full.width(), kTrackHeight);
     const float radius = kTrackHeight / 2.0f;
 
-    // Base fill using the active Space gradient stops.
+    // Base fill using the active Space gradient stops, tilted like the window.
     const SidebarTint stops = GetSidebarTint(dark, theme_, /*solid=*/true);
-    const SkPoint pts[2] = {SkPoint::Make(bounds.x(), bounds.y()),
-                            SkPoint::Make(bounds.right(), bounds.bottom())};
+    const SidebarGradientEndpoints ends =
+        GetSidebarGradientEndpoints(theme_.angle);
+    const SkPoint pts[2] = {
+        SkPoint::Make(bounds.x() + ends.start.x() * bounds.width(),
+                      bounds.y() + ends.start.y() * bounds.height()),
+        SkPoint::Make(bounds.x() + ends.end.x() * bounds.width(),
+                      bounds.y() + ends.end.y() * bounds.height())};
     const SkColor4f colors[2] = {
         SkColor4f::FromColor(SkColorSetA(stops.start, SK_AlphaOPAQUE)),
         SkColor4f::FromColor(SkColorSetA(stops.end, SK_AlphaOPAQUE))};
@@ -994,7 +1013,8 @@ SpaceThemePickerView::SpaceThemePickerView(
       color1_(current ? current->color : kChipColors[0]),
       color2_(current ? current->color2 : std::nullopt),
       opacity_(current ? std::clamp(current->opacity, 0, 100) : 100),
-      grain_(current ? std::clamp(current->grain, 0, 100) : 0) {
+      grain_(current ? std::clamp(current->grain, 0, 100) : 0),
+      angle_(current ? current->angle : std::nullopt) {
   SetLayoutManager(std::make_unique<views::BoxLayout>(
       views::BoxLayout::Orientation::kVertical, gfx::Insets(kOuterInset),
       kSectionGap));
@@ -1010,6 +1030,10 @@ SpaceThemePickerView::SpaceThemePickerView(
                           base::Unretained(this)),
       base::BindRepeating(&SpaceThemePickerView::RemoveSecondColor,
                           base::Unretained(this))));
+  // A gradient saved before angles kept its dots; their direction is the angle.
+  if (color2_ && !angle_) {
+    angle_ = pad_->AngleDegrees();
+  }
 
   // 2. Single row of nine evenly spaced presets.
   auto *presets = AddChildView(std::make_unique<views::View>());
@@ -1112,6 +1136,7 @@ SpaceTheme SpaceThemePickerView::Theme() const {
       .opacity = opacity_,
       .color2 = color2_,
       .grain = grain_,
+      .angle = angle_,
   };
 }
 
@@ -1144,6 +1169,8 @@ void SpaceThemePickerView::PickPreset(size_t index) {
     color1_ = color;
     pad_->SetDotColorAndPosition(0, color);
   }
+  // A preset moves the dot, which turns the gradient with it.
+  angle_ = pad_->AngleDegrees();
   Update();
   change_.Run(Theme());
 }
@@ -1156,6 +1183,7 @@ void SpaceThemePickerView::OnPadColorChanged(int dot_index, SkColor color) {
     active_dot_ = 0;
     color1_ = color;
   }
+  angle_ = pad_->AngleDegrees();
   Update();
   change_.Run(Theme());
 }
@@ -1171,6 +1199,7 @@ void SpaceThemePickerView::AddSecondColor() {
   }
   color2_ = pad_->AddSecondDot();
   active_dot_ = 1;
+  angle_ = pad_->AngleDegrees();
   Update();
   change_.Run(Theme());
 }
@@ -1181,6 +1210,7 @@ void SpaceThemePickerView::RemoveSecondColor() {
   }
   color2_.reset();
   active_dot_ = 0;
+  angle_.reset();
   pad_->RemoveSecondDot();
   Update();
   change_.Run(Theme());

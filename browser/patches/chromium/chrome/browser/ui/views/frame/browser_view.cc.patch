@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 7b568f6de760af21d6e9d2aa44415a7cef617c51..8f8f8a4e09332d80ebb34b5a960b2bf3d4e831b7 100644
+index 7b568f6de760af21d6e9d2aa44415a7cef617c51..d15b549c13b54c1b0074694ba63013b9d1d15ed2 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -10,7 +10,9 @@
@@ -304,7 +304,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..8f8f8a4e09332d80ebb34b5a960b2bf3
  
  #if BUILDFLAG(IS_CHROMEOS)
  #include "ash/constants/ash_switches.h"
-@@ -659,4613 +780,12057 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
+@@ -659,4613 +780,12062 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
    return dst->HitTestPoint(*point);
  }
  
@@ -2832,10 +2832,15 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..8f8f8a4e09332d80ebb34b5a960b2bf3
 +            color_utils::GetResultingPaintColor(tint.start, base);
 +        const SkColor end = color_utils::GetResultingPaintColor(tint.end, base);
 +        const gfx::Rect bounds = view->GetLocalBounds();
++        // The theme's angle turns the gradient, the same way as on macOS.
++        const myarc::SidebarGradientEndpoints ends =
++            myarc::GetSidebarGradientEndpoints(theme ? theme->angle
++                                                     : std::nullopt);
 +        const SkPoint pts[2] = {
-+            SkPoint::Make(0.f, 0.f),
-+            SkPoint::Make(static_cast<float>(bounds.width()),
-+                          static_cast<float>(bounds.height())),
++            SkPoint::Make(ends.start.x() * bounds.width(),
++                          ends.start.y() * bounds.height()),
++            SkPoint::Make(ends.end.x() * bounds.width(),
++                          ends.end.y() * bounds.height()),
 +        };
 +        const SkColor4f colors[2] = {
 +            SkColor4f::FromColor(start),
@@ -15980,7 +15985,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..8f8f8a4e09332d80ebb34b5a960b2bf3
  
  bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
  #if BUILDFLAG(IS_MAC)
-@@ -5342,7 +12907,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
+@@ -5342,7 +12912,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
      // GetActiveWebContents can return null for example under Purify when
      // the animations are running slowly and this function is called on a timer
      // through LoadingAnimationCallback.
@@ -15990,7 +15995,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..8f8f8a4e09332d80ebb34b5a960b2bf3
    }
  }
  
-@@ -5471,6 +13037,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
+@@ -5471,6 +13042,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
  
  void BrowserView::UpdateUIForContents(WebContents* contents,
                                        bool should_layout_immediately) {
@@ -16001,7 +16006,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..8f8f8a4e09332d80ebb34b5a960b2bf3
    TRACE_EVENT0("ui", "BrowserView::UpdateUIForContents");
    bool needs_layout = MaybeShowBookmarkBar(contents);
  
-@@ -5706,6 +13276,26 @@ void BrowserView::LoadAccelerators() {
+@@ -5706,6 +13281,26 @@ void BrowserView::LoadAccelerators() {
    }
  
  #if BUILDFLAG(IS_MAC)

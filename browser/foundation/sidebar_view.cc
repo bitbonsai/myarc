@@ -167,7 +167,10 @@ std::optional<SpaceTheme> SpaceThemeOf(const foundation::SpaceRecord& space) {
       space.theme.color_2_set
           ? std::optional<SkColor>(SkColorSetA(space.theme.color_2, 0xFF))
           : std::nullopt,
-      space.theme.grain);
+      space.theme.grain,
+      space.theme.angle_set
+          ? std::optional(static_cast<int>(space.theme.angle))
+          : std::nullopt);
 }
 
 SpaceIconChoice SpaceIconOf(const foundation::SpaceRecord& space) {

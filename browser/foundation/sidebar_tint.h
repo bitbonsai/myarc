@@ -7,6 +7,7 @@
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "ui/base/models/image_model.h"
+#include "ui/gfx/geometry/point_f.h"
 
 namespace gfx {
 class Canvas;
@@ -32,6 +33,9 @@ struct SpaceTheme {
   std::optional<SkColor> color2;
   // Monochrome noise grain over the tint, 0 to 100 percent.
   int grain = 0;
+  // Direction of the gradient in degrees, clockwise from left to right, under
+  // one full turn. Unset draws the default diagonal.
+  std::optional<int> angle;
   // Paints `color` as one even fill with no gradient: smoked glass over the
   // window's material, or opaque when solid.
   bool flat = false;
@@ -62,6 +66,18 @@ struct SidebarTint {
   SkColor end;
 };
 
+// The ends of a theme's gradient in normalized view coordinates: x grows to the
+// right and y grows down, and both ends stay inside [0, 1]. Without an angle
+// the gradient runs from the top-leading corner to the bottom-trailing one;
+// with one it is centered on the view and turned clockwise from left to right,
+// so 0 is left to right, 90 top to bottom and 45 the default diagonal.
+struct SidebarGradientEndpoints {
+  gfx::PointF start;
+  gfx::PointF end;
+};
+SidebarGradientEndpoints GetSidebarGradientEndpoints(
+    std::optional<int> angle_deg);
+
 // Without a theme, fixed stops per appearance, Dusk's indigo to plum in
 // dark mode. A theme shades its colour toward black in dark mode and toward
 // white in light mode, so the sidebar's labels stay readable, and scales the
@@ -83,7 +99,8 @@ std::optional<SpaceTheme> SidebarThemeFor(
     SkColor color,
     int opacity,
     std::optional<SkColor> color2 = std::nullopt,
-    int grain = 0);
+    int grain = 0,
+    std::optional<int> angle = std::nullopt);
 
 // A tileable 128 by 128 monochrome noise bitmap, generated once for the
 // appearance. `PaintSidebarGrain` repeats it over the tint.

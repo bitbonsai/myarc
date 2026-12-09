@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <limits>
 #include <optional>
@@ -669,11 +670,15 @@ bool CheckSpaceThemes() {
     for (const auto& space : sidebar_snapshot(model, 1).spaces) {
       if (space.id == id) {
         return std::tuple{space.theme.color_2_set, space.theme.color_2,
-                          space.theme.grain};
+                          space.theme.grain, space.theme.angle_set,
+                          space.theme.angle};
       }
     }
-    return std::tuple{true, uint32_t{0xFFFFFFFF}, uint8_t{0}};
+    return std::tuple{true, uint32_t{0xFFFFFFFF}, uint8_t{0}, true,
+                      uint16_t{0}};
   };
+  const auto no_extras =
+      std::tuple{false, 0u, uint8_t{0}, false, uint16_t{0}};
   const SpaceThemeRecord pink{true, 0xF29BBB, 60};
   auto model = new_workspace();
   auto space =
@@ -693,21 +698,25 @@ bool CheckSpaceThemes() {
       theme_of(*model, 1) != std::tuple{true, 0x6DBAD9u, uint8_t{100}}) {
     return false;
   }
-  // A second gradient stop and grain persist, and a bad one changes nothing.
-  const auto graded = set_space_theme(*model, 1,
-                                      {true, 0x6DBAD9, 100, true, 0x2B2F5E,
-                                       35});
+  // A second gradient stop, grain and angle persist, and a bad one changes
+  // nothing.
+  const auto graded =
+      set_space_theme(*model, 1,
+                      {true, 0x6DBAD9, 100, true, 0x2B2F5E, 35, true, 135});
   if (!graded.ok ||
       extras_of(*model, 1) !=
-          std::tuple{true, 0x2B2F5Eu, uint8_t{35}} ||
+          std::tuple{true, 0x2B2F5Eu, uint8_t{35}, true, uint16_t{135}} ||
       set_space_theme(*model, 1,
-                      {true, 0x6DBAD9, 100, true, 0x1000000, 0})
+                      {true, 0x6DBAD9, 100, true, 0x1000000, 0, false, 0})
           .ok ||
       set_space_theme(*model, 1,
-                      {true, 0x6DBAD9, 100, false, 0, 101})
+                      {true, 0x6DBAD9, 100, false, 0, 101, false, 0})
+          .ok ||
+      set_space_theme(*model, 1,
+                      {true, 0x6DBAD9, 100, true, 0x2B2F5E, 35, true, 360})
           .ok ||
       extras_of(*model, 1) !=
-          std::tuple{true, 0x2B2F5Eu, uint8_t{35}}) {
+          std::tuple{true, 0x2B2F5Eu, uint8_t{35}, true, uint16_t{135}}) {
     return false;
   }
   const auto encoded = EncodeWorkspaceMetadata(export_snapshot(*model));
@@ -721,17 +730,16 @@ bool CheckSpaceThemes() {
       theme_of(*restored, space.id) !=
           std::tuple{true, 0xF29BBBu, uint8_t{60}} ||
       theme_of(*restored, 1) != std::tuple{true, 0x6DBAD9u, uint8_t{100}} ||
-      extras_of(*restored, space.id) !=
-          std::tuple{false, 0u, uint8_t{0}} ||
+      extras_of(*restored, space.id) != no_extras ||
       extras_of(*restored, 1) !=
-          std::tuple{true, 0x2B2F5Eu, uint8_t{35}}) {
+          std::tuple{true, 0x2B2F5Eu, uint8_t{35}, true, uint16_t{135}}) {
     std::cerr << "Space theme round trip failed: " << decoded.error << '\n';
     return false;
   }
   // Unset restores the default tint and leaves no theme keys in the file.
   if (!set_space_theme(*restored, 1, {}).ok ||
       !set_space_theme(*restored, space.id, {}).ok ||
-      extras_of(*restored, 1) != std::tuple{false, 0u, uint8_t{0}} ||
+      extras_of(*restored, 1) != no_extras ||
       theme_of(*restored, space.id) != std::tuple{false, 0u, uint8_t{0}}) {
     return false;
   }
@@ -772,6 +780,26 @@ bool CheckSpaceGradient() {
   const SkBitmap& tile = myarc::SidebarGrainTile(true);
   if (tile.width() != 128 || tile.height() != 128 || tile.drawsNothing()) {
     std::cerr << "Space grain tile wrong\n";
+    return false;
+  }
+  // Without an angle the gradient keeps its corner-to-corner diagonal; with
+  // one it turns clockwise from left to right around the view's centre.
+  const auto near = [](const gfx::PointF& point, float x, float y) {
+    return std::abs(point.x() - x) < 0.01f && std::abs(point.y() - y) < 0.01f;
+  };
+  const auto diagonal = myarc::GetSidebarGradientEndpoints(std::nullopt);
+  if (!near(diagonal.start, 0.0f, 0.0f) || !near(diagonal.end, 1.0f, 1.0f)) {
+    std::cerr << "Default gradient ends wrong\n";
+    return false;
+  }
+  const auto right = myarc::GetSidebarGradientEndpoints(0);
+  const auto down = myarc::GetSidebarGradientEndpoints(90);
+  const auto turned = myarc::GetSidebarGradientEndpoints(45);
+  if (!near(right.start, 0.0f, 0.5f) || !near(right.end, 1.0f, 0.5f) ||
+      !near(down.start, 0.5f, 0.0f) || !near(down.end, 0.5f, 1.0f) ||
+      !near(turned.start, 0.1464f, 0.1464f) ||
+      !near(turned.end, 0.8536f, 0.8536f)) {
+    std::cerr << "Angled gradient ends wrong\n";
     return false;
   }
   return true;

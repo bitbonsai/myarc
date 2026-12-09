@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_native_widget_mac.mm b/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
-index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..9d890125100ef7b5c0addec7d6bdcc653a7b2651 100644
+index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..57492e18d80e7724f18cde624acf4e325883319f 100644
 --- a/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
 +++ b/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
 @@ -4,10 +4,15 @@
@@ -436,7 +436,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..9d890125100ef7b5c0addec7d6bdcc65
    if (opaque_background_view_) {
      int opaque_x = 0;
      int opaque_y = 0;
-@@ -1206,6 +1420,48 @@ void BrowserNativeWidgetMac::UpdateBackgroundColor() {
+@@ -1206,6 +1420,55 @@ void BrowserNativeWidgetMac::UpdateBackgroundColor() {
  
    const bool is_vertical_tabs = browser_view_->ShouldDrawVerticalTabStrip();
  
@@ -450,17 +450,24 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..9d890125100ef7b5c0addec7d6bdcc65
 +      const bool dark =
 +          color_utils::IsDark(browser_view_->GetColorProvider()->GetColor(
 +              ui::kColorSysSurface));
++      const std::optional<myarc::SpaceTheme> theme =
++          myarc::GetSidebarTheme(GetWidget());
 +      const myarc::SidebarTint stops = myarc::GetSidebarTint(
-+          dark, myarc::GetSidebarTheme(GetWidget()),
++          dark, theme,
 +          NSWorkspace.sharedWorkspace
 +              .accessibilityDisplayShouldReduceTransparency);
 +      tint.colors = @[
 +        (__bridge id)skia::SkColorToSRGBNSColor(stops.start).CGColor,
 +        (__bridge id)skia::SkColorToSRGBNSColor(stops.end).CGColor
 +      ];
++      // The theme's angle turns the gradient. Its ends run top-down; the
++      // layer's unit space runs bottom-up.
++      const myarc::SidebarGradientEndpoints ends =
++          myarc::GetSidebarGradientEndpoints(theme ? theme->angle
++                                                   : std::nullopt);
++      tint.startPoint = CGPointMake(ends.start.x(), 1.0 - ends.start.y());
++      tint.endPoint = CGPointMake(ends.end.x(), 1.0 - ends.end.y());
 +      // The grain sits over the gradient, as its own pattern-filled view.
-+      const std::optional<myarc::SpaceTheme> theme =
-+          myarc::GetSidebarTheme(GetWidget());
 +      MyarcGrainView* grain_view = nil;
 +      for (NSView* const view in tint_view_.subviews) {
 +        if ([view.identifier isEqualToString:@"myarc-grain"]) {
@@ -485,7 +492,7 @@ index fd4cc9a121ef9a7bf20e1269bcb381eabf6fa055..9d890125100ef7b5c0addec7d6bdcc65
    auto* const glass_frame_service = GlassFrameService::GetInstance();
    const bool are_multiple_profiles_open =
        glass_frame_service && glass_frame_service->HasMultipleOpenProfiles();
-@@ -1223,8 +1479,11 @@ void BrowserNativeWidgetMac::UpdateBackgroundColor() {
+@@ -1223,8 +1486,11 @@ void BrowserNativeWidgetMac::UpdateBackgroundColor() {
    has_multiple_profiles_open_ = are_multiple_profiles_open;
  
    const double tint_opacity =
