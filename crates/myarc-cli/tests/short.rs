@@ -7,8 +7,11 @@ use std::io::{BufRead, BufReader};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
+use myarc_control::ipc::Server;
+use myarc_control::{Outcome, Request, Response};
 use serde_json::{Value, json};
 
 /// A `serve-local` process whose control directory sits alone in a temp
@@ -119,6 +122,82 @@ fn sent(stub: &Stub, args: &[&str]) -> Value {
     let mut requests = requests(&output);
     assert_eq!(requests.len(), 1, "{args:?}");
     requests.remove(0)
+}
+
+/// A control endpoint that answers each command with `answer`, so a test can
+/// stage answers `serve-local` never produces.
+struct FakeBrowser {
+    dir: PathBuf,
+    stop: Arc<AtomicBool>,
+    serve: Option<std::thread::JoinHandle<()>>,
+}
+
+impl FakeBrowser {
+    fn start(answer: fn(&str) -> Outcome) -> Self {
+        static NEXT: AtomicU32 = AtomicU32::new(1_000);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("mcf-{}-{n}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let server = Server::bind(&dir).unwrap();
+        let stop = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&stop);
+        let serve = std::thread::spawn(move || {
+            server
+                .serve(
+                    |request: Request| Response {
+                        id: request.id,
+                        command: request.command.clone(),
+                        outcome: answer(&request.command),
+                    },
+                    &flag,
+                )
+                .unwrap();
+        });
+        Self {
+            dir,
+            stop,
+            serve: Some(serve),
+        }
+    }
+
+    fn myarc(&self, args: &[&str]) -> Output {
+        Command::new(env!("CARGO_BIN_EXE_myarc"))
+            .args(args)
+            .env("MYARC_CONTROL_DIR", &self.dir)
+            .env_remove("MYARC_CLI_STATE_PATH")
+            .output()
+            .expect("myarc should start")
+    }
+}
+
+impl Drop for FakeBrowser {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+        if let Some(serve) = self.serve.take() {
+            let _ = serve.join();
+        }
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+#[test]
+fn a_quiet_open_whose_wait_fails_exits_non_zero() {
+    let browser = FakeBrowser::start(|command| match command {
+        "tab.open" => Outcome::Success {
+            data: json!({
+                "tab": { "handle": "t12", "url": "https://example.test/", "loading": true },
+            }),
+        },
+        "page.wait" => Outcome::Timeout,
+        other => panic!("unexpected {other}"),
+    });
+    let output = browser.myarc(&["open", "--quiet", "https://example.test/"]);
+    assert_eq!(output.status.code(), Some(1), "{}", stderr(&output));
+    let text = stderr(&output);
+    assert!(text.contains("https://example.test/"), "{text}");
+    assert!(text.contains("timeout"), "{text}");
+    let printed = String::from_utf8_lossy(&output.stdout).into_owned();
+    assert!(printed.contains("https://example.test/"), "{printed}");
 }
 
 #[test]

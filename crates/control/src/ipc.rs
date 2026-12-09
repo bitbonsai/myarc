@@ -50,6 +50,8 @@ pub const DIR_ENV: &str = "MYARC_CONTROL_DIR";
 pub const ENDPOINT_FILE: &str = "control.json";
 /// Unix socket the server listens on in the control directory.
 pub const SOCKET_FILE: &str = "control.sock";
+/// Lock file that serializes startup and cleanup in the control directory.
+const LOCK_FILE: &str = "control.lock";
 /// Largest frame body either side accepts.
 pub const MAX_FRAME_BYTES: usize = 1024 * 1024;
 /// A connection with no incoming bytes for this long is closed.
@@ -266,6 +268,9 @@ impl Server {
     /// directory it didn't create.
     pub fn bind(dir: &Path) -> io::Result<Server> {
         ensure_private_dir(dir)?;
+        // Held until this start is fully published, so a concurrent start
+        // can't unlink the socket or endpoint of a server already bound.
+        let lock = lock_dir(dir)?;
         let socket = dir.join(SOCKET_FILE);
         let endpoint = dir.join(ENDPOINT_FILE);
         clear_stale(&socket, &endpoint)?;
@@ -284,8 +289,12 @@ impl Server {
             .and_then(|()| server.write_endpoint());
         if let Err(error) = published {
             let _ = fs::remove_file(&server.socket);
+            // Server::drop takes the same lock, so release it first.
+            drop(server);
+            drop(lock);
             return Err(error);
         }
+        drop(lock);
         Ok(server)
     }
 
@@ -408,6 +417,9 @@ impl Server {
 
 impl Drop for Server {
     fn drop(&mut self) {
+        // The startup lock keeps a concurrent start from replacing our files
+        // between the ownership check below and the removal.
+        let _lock = lock_dir(&self.dir).ok();
         // Remove only an endpoint this server wrote, never a newer one.
         let ours = read_endpoint(&self.endpoint)
             .is_ok_and(|file| file.token.matches(&self.token) && file.socket == self.socket);
@@ -914,7 +926,7 @@ pub fn check_private_dir(dir: &Path) -> io::Result<()> {
 /// `PermissionDenied` when it is a symlink, another kind of file or someone
 /// else's.
 pub fn check_own_file(path: &Path) -> io::Result<()> {
-    let meta = fs::symlink_metadata(path)?;
+    let meta = fs::symlink_metadata(without_trailing_dots(path))?;
     let unsafe_file = |detail: String| {
         Err(io::Error::new(
             ErrorKind::PermissionDenied,
@@ -937,7 +949,24 @@ pub fn check_own_file(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Removes a socket nothing listens on, and the endpoint file with it.
+/// Takes the exclusive interprocess lock that serializes stale cleanup, bind
+/// and endpoint publication in `dir`, so two simultaneous starts can't unlink
+/// each other's live socket or discovery file. The returned file releases the
+/// lock when it drops.
+fn lock_dir(dir: &Path) -> io::Result<File> {
+    let lock = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .open(dir.join(LOCK_FILE))?;
+    lock.lock()?;
+    Ok(lock)
+}
+
+/// Removes a socket nothing listens on, and the endpoint file with it. The
+/// caller holds the directory lock from [`lock_dir`].
 fn clear_stale(socket: &Path, endpoint: &Path) -> io::Result<()> {
     if fs::symlink_metadata(socket).is_ok() {
         if UnixStream::connect(socket).is_ok() {
@@ -1051,6 +1080,10 @@ impl Shared<'_> {
         reader.revoked = Some(&admitted.session.revoked);
         reader.last_progress = Instant::now();
         loop {
+            // Check again between frames, not only when a read retries.
+            if reader.check().is_err() {
+                return;
+            }
             let bytes = match read_frame(&mut reader) {
                 Ok(Frame::Message(bytes)) => bytes,
                 Ok(Frame::TooLarge(len)) => {
@@ -1155,9 +1188,50 @@ struct PollingReader<'a> {
     deadline: Option<Instant>,
 }
 
+impl PollingReader<'_> {
+    /// Fails once serving stopped, the host revoked this client, the hello
+    /// deadline passed or the connection idled out. Checked before every
+    /// read and between frames, so a client that keeps sending bytes more
+    /// often than the socket timeout can't outlive them or hold shutdown.
+    fn check(&self) -> io::Result<()> {
+        if self.stop.load(Ordering::Acquire) {
+            return Err(io::Error::new(
+                ErrorKind::ConnectionAborted,
+                "the control server is stopping",
+            ));
+        }
+        if self
+            .revoked
+            .is_some_and(|revoked| revoked.load(Ordering::Acquire))
+        {
+            return Err(io::Error::new(
+                ErrorKind::ConnectionAborted,
+                "myArc stopped this client",
+            ));
+        }
+        if self
+            .deadline
+            .is_some_and(|deadline| Instant::now() >= deadline)
+        {
+            return Err(io::Error::new(
+                ErrorKind::TimedOut,
+                "the control connection did not say hello in time",
+            ));
+        }
+        if self.last_progress.elapsed() >= self.idle_timeout {
+            return Err(io::Error::new(
+                ErrorKind::TimedOut,
+                "the control connection was idle too long",
+            ));
+        }
+        Ok(())
+    }
+}
+
 impl Read for PollingReader<'_> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         loop {
+            self.check()?;
             let mut stream = self.stream;
             match stream.read(buf) {
                 Ok(read) => {
@@ -1168,33 +1242,7 @@ impl Read for PollingReader<'_> {
                     if matches!(
                         error.kind(),
                         ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted
-                    ) =>
-                {
-                    if self.stop.load(Ordering::Acquire) {
-                        return Err(io::Error::new(
-                            ErrorKind::ConnectionAborted,
-                            "the control server is stopping",
-                        ));
-                    }
-                    if self
-                        .revoked
-                        .is_some_and(|revoked| revoked.load(Ordering::Acquire))
-                    {
-                        return Err(io::Error::new(
-                            ErrorKind::ConnectionAborted,
-                            "myArc stopped this client",
-                        ));
-                    }
-                    let now = Instant::now();
-                    if self.deadline.is_some_and(|deadline| now >= deadline)
-                        || now.duration_since(self.last_progress) >= self.idle_timeout
-                    {
-                        return Err(io::Error::new(
-                            ErrorKind::TimedOut,
-                            "the control connection was idle too long",
-                        ));
-                    }
-                }
+                    ) => {}
                 Err(error) => return Err(error),
             }
         }
@@ -1321,7 +1369,7 @@ enum PathProblem {
 /// Checks that `path` is a `kind` (not a symlink), owned by this user and
 /// closed to group and others.
 fn check_private(path: &Path, kind: Kind) -> Result<(), PathProblem> {
-    let meta = match fs::symlink_metadata(path) {
+    let meta = match fs::symlink_metadata(without_trailing_dots(path)) {
         Ok(meta) => meta,
         Err(error) if error.kind() == ErrorKind::NotFound => return Err(PathProblem::Missing),
         Err(error) => return Err(PathProblem::Io(error)),
@@ -1349,6 +1397,25 @@ fn check_private(path: &Path, kind: Kind) -> Result<(), PathProblem> {
         )));
     }
     Ok(())
+}
+
+/// `path` without trailing `/` and `/.` components. POSIX makes
+/// `symlink_metadata("link/")` and `"link/."` follow a final directory
+/// symlink, so validation must look at the link itself.
+fn without_trailing_dots(path: &Path) -> PathBuf {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let mut text = path.as_os_str().as_bytes();
+    loop {
+        if text.len() > 1 && text.ends_with(b"/.") {
+            text = &text[..text.len() - 2];
+        } else if text.len() > 1 && text.ends_with(b"/") {
+            text = &text[..text.len() - 1];
+        } else {
+            return PathBuf::from(OsStr::from_bytes(text));
+        }
+    }
 }
 
 fn read_endpoint(path: &Path) -> io::Result<EndpointFile> {
@@ -1658,8 +1725,8 @@ impl Client {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
     use std::sync::atomic::AtomicU32;
+    use std::sync::{Arc, Barrier};
     use std::thread::JoinHandle;
 
     use serde_json::{Value, json};
@@ -2383,6 +2450,178 @@ mod tests {
         assert_eq!(host.active_client().as_deref(), Some("plain"));
         pending.reply(ControlService::new().handle(request("space.list", Value::Null)));
         assert!(calling.join().unwrap().is_ok());
+    }
+
+    /// Writes a frame header announcing a body, then one body byte every
+    /// 10 ms: traffic far more often than the server's socket poll interval.
+    fn stream_partial_frame(stream: &UnixStream) -> JoinHandle<()> {
+        let mut writer = stream.try_clone().unwrap();
+        thread::spawn(move || {
+            if writer
+                .write_all(&(MAX_FRAME_BYTES as u32).to_be_bytes())
+                .is_err()
+            {
+                return;
+            }
+            while writer.write_all(b"{").is_ok() {
+                thread::sleep(Duration::from_millis(10));
+            }
+        })
+    }
+
+    #[test]
+    fn a_streaming_client_hits_the_hello_deadline() {
+        let (stream, mut peer) = UnixStream::pair().unwrap();
+        stream.set_read_timeout(Some(POLL_INTERVAL)).unwrap();
+        let stopping = AtomicBool::new(false);
+        let dribbling = thread::spawn(move || {
+            if peer
+                .write_all(&(MAX_FRAME_BYTES as u32).to_be_bytes())
+                .is_err()
+            {
+                return;
+            }
+            while peer.write_all(b"{").is_ok() {
+                thread::sleep(Duration::from_millis(10));
+            }
+        });
+        let mut reader = PollingReader {
+            stream: &stream,
+            stop: &stopping,
+            revoked: None,
+            idle_timeout: IDLE_TIMEOUT,
+            last_progress: Instant::now(),
+            deadline: Some(Instant::now() + Duration::from_millis(250)),
+        };
+        let started = Instant::now();
+        let error = match read_frame(&mut reader) {
+            Ok(_) => panic!("the streaming client outlived its hello deadline"),
+            Err(error) => error,
+        };
+        assert_eq!(error.kind(), ErrorKind::TimedOut, "{error}");
+        assert!(
+            started.elapsed() < Duration::from_secs(2),
+            "the deadline took {:?}",
+            started.elapsed()
+        );
+        drop(stream);
+        dribbling.join().unwrap();
+    }
+
+    #[test]
+    fn a_streaming_client_cannot_hold_up_host_stop() {
+        let dir = TempDir::new();
+        let host = Host::start(&dir.0, REPLY_TIMEOUT).unwrap();
+        let mut stream = raw(&dir.0, &hello(&endpoint(&dir.0).token, PROTOCOL_VERSION));
+        assert_eq!(read_json(&mut stream)["type"], "welcome");
+        let dribbling = stream_partial_frame(&stream);
+        thread::sleep(Duration::from_millis(150));
+        let started = Instant::now();
+        host.stop();
+        let took = started.elapsed();
+        assert!(took < Duration::from_secs(2), "stop took {took:?}");
+        assert!(closed(&mut stream));
+        dribbling.join().unwrap();
+    }
+
+    #[test]
+    fn a_streaming_client_ends_when_revoked() {
+        let dir = TempDir::new();
+        let host = Host::start_gated(&dir.0, REPLY_TIMEOUT, APPROVAL_TIMEOUT).unwrap();
+        let mut stream = raw(&dir.0, &hello(&endpoint(&dir.0).token, PROTOCOL_VERSION));
+        hello_of(&host).decide(true);
+        assert_eq!(read_json(&mut stream)["type"], "welcome");
+        let dribbling = stream_partial_frame(&stream);
+        thread::sleep(Duration::from_millis(150));
+        assert_eq!(host.revoke("test"), 1);
+        let started = Instant::now();
+        assert!(closed(&mut stream));
+        assert!(
+            started.elapsed() < Duration::from_secs(2),
+            "revocation took {:?}",
+            started.elapsed()
+        );
+        dribbling.join().unwrap();
+        assert!(host.active_client().is_none());
+    }
+
+    #[test]
+    fn concurrent_starts_leave_one_live_server() {
+        let dir = TempDir::new();
+        ensure_private_dir(&dir.0).unwrap();
+        let starts = 6;
+        let barrier = Arc::new(Barrier::new(starts));
+        let threads: Vec<_> = (0..starts)
+            .map(|_| {
+                let path = dir.0.clone();
+                let barrier = Arc::clone(&barrier);
+                thread::spawn(move || {
+                    barrier.wait();
+                    Server::bind(&path)
+                })
+            })
+            .collect();
+        let mut live = Vec::new();
+        for thread in threads {
+            match thread.join().unwrap() {
+                Ok(server) => live.push(server),
+                Err(error) => assert_eq!(error.kind(), ErrorKind::AddrInUse, "{error}"),
+            }
+        }
+        assert_eq!(
+            live.len(),
+            1,
+            "{} servers bound in one directory",
+            live.len()
+        );
+        let server = live.pop().unwrap();
+        // The published endpoint is the live server's, untouched by the loses.
+        assert!(endpoint(&dir.0).token.matches(&server.token));
+        let _running = start(server);
+        let mut client = Client::connect(&dir.0).unwrap();
+        assert!(client.call(request("space.list", Value::Null)).is_ok());
+    }
+
+    #[test]
+    fn a_failed_publication_releases_the_start_lock() {
+        let dir = TempDir::new();
+        ensure_private_dir(&dir.0).unwrap();
+        // A directory in the endpoint's place makes the publish rename fail.
+        fs::create_dir(dir.0.join(ENDPOINT_FILE)).unwrap();
+        let (done, result) = mpsc::channel();
+        let path = dir.0.clone();
+        thread::spawn(move || {
+            let _ = done.send(Server::bind(&path).err().map(|error| error.kind()));
+        });
+        let failed = result
+            .recv_timeout(Duration::from_secs(5))
+            .expect("bind kept the start lock after failing to publish");
+        assert!(failed.is_some(), "bind published over a directory");
+        // The lock is free, so a later start works once the obstacle is gone.
+        fs::remove_dir(dir.0.join(ENDPOINT_FILE)).unwrap();
+        drop(Server::bind(&dir.0).unwrap());
+    }
+
+    #[test]
+    fn trailing_slash_and_dot_stay_on_the_symlink() {
+        let base = TempDir::new();
+        ensure_private_dir(&base.0).unwrap();
+        let real = base.0.join("real");
+        fs::create_dir(&real).unwrap();
+        fs::set_permissions(&real, Permissions::from_mode(0o700)).unwrap();
+        let link = base.0.join("link");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        for suffix in ["", "/", "/."] {
+            let path = PathBuf::from(format!("{}{suffix}", link.display()));
+            let error = check_private_dir(&path).unwrap_err();
+            assert_eq!(error.kind(), ErrorKind::PermissionDenied, "{path:?}");
+            let error = check_own_file(&path).unwrap_err();
+            assert_eq!(error.kind(), ErrorKind::PermissionDenied, "{path:?}");
+            assert!(
+                error.to_string().contains("is a symlink"),
+                "{path:?}: {error}"
+            );
+        }
     }
 
     #[test]
