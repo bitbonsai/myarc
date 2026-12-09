@@ -39,19 +39,22 @@ const std::array<SkColor, SpaceThemePickerView::kChipCount>
         SkColorSetRGB(0xA6, 0x72, 0x9E), SkColorSetRGB(0xF2, 0x5E, 0x6C),
         SkColorSetRGB(0xFF, 0x86, 0x57), SkColorSetRGB(0xF8, 0xD5, 0x58),
         SkColorSetRGB(0x33, 0xE8, 0x95), SkColorSetRGB(0x6D, 0xBA, 0xD9),
-        SkColorSetRGB(0x66, 0x67, 0x89),
+        SkColorSetRGB(0x66, 0x67, 0x89), SkColorSetRGB(0xB7, 0xC9, 0xA8),
+        SkColorSetRGB(0x8F, 0xBF, 0xE0), SkColorSetRGB(0xE8, 0xA0, 0xB4),
 };
 
 namespace {
 
 constexpr std::array<const char16_t*, SpaceThemePickerView::kChipCount>
-    kChipNames = {u"Cream",  u"Pink",  u"Purple", u"Red",  u"Orange",
-                  u"Yellow", u"Green", u"Blue",   u"Slate"};
+    kChipNames = {u"Cream", u"Pink",  u"Purple", u"Red",  u"Orange", u"Yellow",
+                  u"Green", u"Blue",  u"Slate",  u"Sage", u"Sky",    u"Rose"};
 
 // Arc's chips are 24 DIP across, 29.5 DIP apart; the cell leaves room for
-// the selection ring.
+// the selection ring. The second colour's chips are a size smaller.
 constexpr int kChipDiameter = 24;
 constexpr int kChipCell = 30;
+constexpr int kGradientDiameter = 18;
+constexpr int kGradientCell = 24;
 constexpr int kTrackHeight = 8;
 constexpr int kKnobRadius = 7;
 constexpr int kCheckerSize = 4;
@@ -68,9 +71,17 @@ class ThemeChip : public views::Button {
   METADATA_HEADER(ThemeChip, views::Button)
 
  public:
-  ThemeChip(SkColor color, PressedCallback callback)
-      : views::Button(std::move(callback)), color_(color) {
-    SetPreferredSize(gfx::Size(kChipCell, kChipCell));
+  ThemeChip(SkColor color,
+            int cell,
+            int diameter,
+            bool none,
+            PressedCallback callback)
+      : views::Button(std::move(callback)),
+        color_(color),
+        cell_(cell),
+        diameter_(diameter),
+        none_(none) {
+    SetPreferredSize(gfx::Size(cell_, cell_));
     views::InstallCircleHighlightPathGenerator(this);
   }
 
@@ -81,23 +92,38 @@ class ThemeChip : public views::Button {
   }
 
   void PaintButtonContents(gfx::Canvas* canvas) override {
+    const bool dark = IsDark(GetColorProvider());
     const gfx::PointF center = gfx::RectF(GetLocalBounds()).CenterPoint();
+    const float radius = diameter_ / 2.0f;
     cc::PaintFlags flags;
     flags.setAntiAlias(true);
-    flags.setColor(color_);
-    canvas->DrawCircle(center, kChipDiameter / 2.0f, flags);
+    if (none_) {
+      // The clear chip: an empty ring with a slash through it.
+      flags.setStyle(cc::PaintFlags::kStroke_Style);
+      flags.setStrokeWidth(1.5f);
+      flags.setColor(SkColorSetA(dark ? SK_ColorWHITE : SK_ColorBLACK, 0x66));
+      canvas->DrawCircle(center, radius, flags);
+      const float inset = radius * 0.55f;
+      canvas->DrawLine(
+          gfx::PointF(center.x() - inset, center.y() + inset),
+          gfx::PointF(center.x() + inset, center.y() - inset), flags);
+    } else {
+      flags.setColor(color_);
+      canvas->DrawCircle(center, radius, flags);
+    }
     if (selected_) {
       flags.setStyle(cc::PaintFlags::kStroke_Style);
       flags.setStrokeWidth(2);
-      flags.setColor(IsDark(GetColorProvider())
-                         ? SK_ColorWHITE
-                         : SkColorSetRGB(0x33, 0x33, 0x33));
-      canvas->DrawCircle(center, kChipDiameter / 2.0f + 2.5f, flags);
+      flags.setColor(dark ? SK_ColorWHITE : SkColorSetRGB(0x33, 0x33, 0x33));
+      canvas->DrawCircle(center, radius + 2.5f, flags);
     }
   }
 
  private:
   const SkColor color_;
+  const int cell_;
+  const int diameter_;
+  const bool none_;
   bool selected_ = false;
 };
 
@@ -105,7 +131,7 @@ BEGIN_METADATA(ThemeChip)
 END_METADATA
 
 // Arc's opacity slider: a checkerboard track fading into the colour and a
-// round thumb.
+// round thumb. In solid mode the track is one translucent colour, for grain.
 class OpacitySlider : public views::Slider {
   METADATA_HEADER(OpacitySlider, views::Slider)
 
@@ -121,13 +147,25 @@ class OpacitySlider : public views::Slider {
     SchedulePaint();
   }
 
+  void SetSolid(bool solid) {
+    solid_ = solid;
+    SchedulePaint();
+  }
+
   void OnPaint(gfx::Canvas* canvas) override {
     const bool dark = IsDark(GetColorProvider());
     const gfx::Rect content = GetContentsBounds();
     const gfx::RectF track(content.x(),
                            content.CenterPoint().y() - kTrackHeight / 2.0f,
                            content.width(), kTrackHeight);
-    {
+    if (solid_) {
+      // The grain track: one shade that does not imply transparency.
+      cc::PaintFlags fill;
+      fill.setAntiAlias(true);
+      fill.setColor(SkColorSetA(color_,
+                                dark ? SkAlpha{0x59} : SkAlpha{0x40}));
+      canvas->DrawRect(track, fill);
+    } else {
       gfx::ScopedCanvas scoped(canvas);
       canvas->ClipPath(SkPath::RRect(gfx::RectFToSkRect(track),
                                      kTrackHeight / 2.0f, kTrackHeight / 2.0f),
@@ -172,6 +210,7 @@ class OpacitySlider : public views::Slider {
 
  private:
   SkColor color_ = SK_ColorWHITE;
+  bool solid_ = false;
 };
 
 BEGIN_METADATA(OpacitySlider)
@@ -182,22 +221,56 @@ SpaceThemePickerView::SpaceThemePickerView(
     ChangeCallback change)
     : change_(std::move(change)) {
   SetLayoutManager(std::make_unique<views::BoxLayout>(
-      views::BoxLayout::Orientation::kVertical, gfx::Insets::VH(14, 14), 12));
-  auto* chips = AddChildView(std::make_unique<views::View>());
-  chips->SetLayoutManager(std::make_unique<views::BoxLayout>(
-      views::BoxLayout::Orientation::kHorizontal));
-  for (size_t i = 0; i < kChipCount; ++i) {
-    chips_[i] = chips->AddChildView(std::make_unique<ThemeChip>(
-        kChipColors[i], base::BindRepeating(&SpaceThemePickerView::PickChip,
-                                            base::Unretained(this), i)));
-    chips_[i]->GetViewAccessibility().SetName(kChipNames[i]);
-    chips_[i]->SetTooltipText(kChipNames[i]);
-    if (current && current->color == kChipColors[i]) {
-      chip_ = i;
+      views::BoxLayout::Orientation::kVertical, gfx::Insets::VH(14, 14), 10));
+  // Two rows of six, so the 12 colours stay a neat grid.
+  auto* grid = AddChildView(std::make_unique<views::View>());
+  grid->SetLayoutManager(std::make_unique<views::BoxLayout>(
+      views::BoxLayout::Orientation::kVertical, gfx::Insets(), 0));
+  for (size_t row = 0; row < 2; ++row) {
+    auto* chips = grid->AddChildView(std::make_unique<views::View>());
+    chips->SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kHorizontal));
+    for (size_t column = 0; column < kChipCount / 2; ++column) {
+      const size_t i = row * (kChipCount / 2) + column;
+      chips_[i] = chips->AddChildView(std::make_unique<ThemeChip>(
+          kChipColors[i], kChipCell, kChipDiameter, /*none=*/false,
+          base::BindRepeating(&SpaceThemePickerView::PickChip,
+                              base::Unretained(this), i)));
+      chips_[i]->GetViewAccessibility().SetName(kChipNames[i]);
+      chips_[i]->SetTooltipText(kChipNames[i]);
+      if (current && current->color == kChipColors[i]) {
+        chip_ = i;
+      }
     }
   }
+
+  // The gradient's end colour: a clear chip, then the same palette smaller.
+  auto* gradient = AddChildView(std::make_unique<views::View>());
+  gradient->SetLayoutManager(std::make_unique<views::BoxLayout>(
+      views::BoxLayout::Orientation::kHorizontal));
+  no_gradient_ = gradient->AddChildView(std::make_unique<ThemeChip>(
+      SK_ColorTRANSPARENT, kGradientCell, kGradientDiameter, /*none=*/true,
+      base::BindRepeating(&SpaceThemePickerView::PickGradientChip,
+                          base::Unretained(this), std::nullopt)));
+  no_gradient_->GetViewAccessibility().SetName(u"No gradient");
+  no_gradient_->SetTooltipText(u"No second colour");
+  for (size_t i = 0; i < kChipCount; ++i) {
+    gradient_chips_[i] = gradient->AddChildView(std::make_unique<ThemeChip>(
+        kChipColors[i], kGradientCell, kGradientDiameter, /*none=*/false,
+        base::BindRepeating(&SpaceThemePickerView::PickGradientChip,
+                            base::Unretained(this), std::optional(i))));
+    gradient_chips_[i]->GetViewAccessibility().SetName(
+        std::u16string(u"Gradient ") + kChipNames[i]);
+    gradient_chips_[i]->SetTooltipText(std::u16string(u"Gradient ") +
+                                       kChipNames[i]);
+    if (current && current->color2 && *current->color2 == kChipColors[i]) {
+      gradient_chip_ = i;
+    }
+  }
+
   if (current) {
     opacity_ = std::clamp(current->opacity, 0, 100);
+    grain_ = std::clamp(current->grain, 0, 100);
   }
 
   auto* row = AddChildView(std::make_unique<views::View>());
@@ -216,6 +289,27 @@ SpaceThemePickerView::SpaceThemePickerView(
   slider_->GetViewAccessibility().SetName(u"Theme opacity");
   row_layout->SetFlexForView(slider_, 1);
   slider_->SetValue(opacity_ / 100.0f);
+
+  auto* grain_row = AddChildView(std::make_unique<views::View>());
+  auto* grain_layout =
+      grain_row->SetLayoutManager(std::make_unique<views::BoxLayout>(
+          views::BoxLayout::Orientation::kHorizontal, gfx::Insets::VH(0, 2),
+          8));
+  grain_layout->set_cross_axis_alignment(
+      views::BoxLayout::CrossAxisAlignment::kCenter);
+  grain_percent_ = grain_row->AddChildView(std::make_unique<views::Label>());
+  grain_percent_->SetFontList(gfx::FontList().Derive(1, gfx::Font::NORMAL,
+                                                    gfx::Font::Weight::NORMAL));
+  grain_percent_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+  grain_percent_->SetAutoColorReadabilityEnabled(false);
+  grain_percent_->SetBackgroundColor(SK_ColorTRANSPARENT);
+  grain_percent_->SetPreferredSize(gfx::Size(44, 20));
+  grain_slider_ = grain_row->AddChildView(std::make_unique<OpacitySlider>(this));
+  grain_slider_->GetViewAccessibility().SetName(u"Theme grain");
+  grain_slider_->SetSolid(true);
+  grain_layout->SetFlexForView(grain_slider_, 1);
+  grain_slider_->SetValue(grain_ / 100.0f);
+
   Update();
 }
 
@@ -232,6 +326,17 @@ void SpaceThemePickerView::OnThemeChanged() {
   const bool dark = IsDark(GetColorProvider());
   percent_->SetEnabledColor(SkColorSetA(dark ? SK_ColorWHITE : SK_ColorBLACK,
                                         0x80));
+  grain_percent_->SetEnabledColor(
+      SkColorSetA(dark ? SK_ColorWHITE : SK_ColorBLACK, 0x80));
+}
+
+SpaceTheme SpaceThemePickerView::Theme() const {
+  return SpaceTheme{
+      .color = chip_ ? kChipColors[*chip_] : kChipColors[0],
+      .opacity = opacity_,
+      .color2 = gradient_chip_ ? std::optional(kChipColors[*gradient_chip_])
+                               : std::nullopt,
+      .grain = grain_};
 }
 
 void SpaceThemePickerView::SliderValueChanged(
@@ -239,14 +344,21 @@ void SpaceThemePickerView::SliderValueChanged(
     float value,
     float old_value,
     views::SliderChangeReason reason) {
-  const int opacity = static_cast<int>(std::lround(value * 100));
-  if (opacity == opacity_) {
-    return;
+  const int percent = static_cast<int>(std::lround(value * 100));
+  if (sender == grain_slider_) {
+    if (percent == grain_) {
+      return;
+    }
+    grain_ = percent;
+  } else {
+    if (percent == opacity_) {
+      return;
+    }
+    opacity_ = percent;
   }
-  opacity_ = opacity;
   Update();
   if (chip_) {
-    change_.Run({kChipColors[*chip_], opacity_});
+    change_.Run(Theme());
   }
 }
 
@@ -256,16 +368,33 @@ void SpaceThemePickerView::PickChip(size_t index) {
   }
   chip_ = index;
   Update();
-  change_.Run({kChipColors[index], opacity_});
+  change_.Run(Theme());
+}
+
+void SpaceThemePickerView::PickGradientChip(std::optional<size_t> index) {
+  if (index && *index >= kChipCount) {
+    return;
+  }
+  gradient_chip_ = index;
+  Update();
+  if (chip_) {
+    change_.Run(Theme());
+  }
 }
 
 void SpaceThemePickerView::Update() {
   for (size_t i = 0; i < kChipCount; ++i) {
     chips_[i]->SetSelected(chip_ == i);
+    gradient_chips_[i]->SetSelected(gradient_chip_ == i);
   }
+  no_gradient_->SetSelected(!gradient_chip_);
   percent_->SetText(base::NumberToString16(opacity_) + u"%");
-  slider_->SetColor(chip_ ? kChipColors[*chip_] : SK_ColorWHITE);
+  grain_percent_->SetText(base::NumberToString16(grain_) + u"%");
+  const SkColor color = chip_ ? kChipColors[*chip_] : SK_ColorWHITE;
+  slider_->SetColor(color);
   slider_->SetEnabled(chip_.has_value());
+  grain_slider_->SetColor(color);
+  grain_slider_->SetEnabled(chip_.has_value());
 }
 
 BEGIN_METADATA(SpaceThemePickerView)
