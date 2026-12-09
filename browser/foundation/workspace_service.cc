@@ -764,7 +764,9 @@ foundation::MutationResult WorkspaceService::Changed(
   if (result.ok) {
     if (!ephemeral_) {
       dirty_ = true;
-      SaveSoon();
+      if (!SaveSoon()) {
+        result = Failure(storage_error_);
+      }
       // A tab in an unused Profile's empty Space, or emptying a Profile,
       // changes what the Spaces index lists.
       if (foundation::workspace_unused(*workspace_) != indexed_unused_) {
@@ -792,13 +794,13 @@ WorkspaceService::ScopedBatch::~ScopedBatch() {
   }
 }
 
-void WorkspaceService::SaveSoon() {
+bool WorkspaceService::SaveSoon() {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   if (batch_depth_) {
     batch_save_ = true;
-  } else if (storage_state_ != StorageState::kWriteError) {
-    Save();
+    return true;
   }
+  return storage_state_ != StorageState::kWriteError && Save();
 }
 
 void WorkspaceService::EndBatch() {
@@ -848,10 +850,13 @@ void WorkspaceService::UpdateSpacesIndex() {
   WriteIndexedSpaces(*local_state, profile_dir_, spaces);
 }
 
-void WorkspaceService::Save() {
+bool WorkspaceService::Save() {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!CanMutate()) {
+    return false;
+  }
   if (ephemeral_ || !dirty_) {
-    return;
+    return true;
   }
   // The write goes into the kernel without waiting for the disk: about 5 ms
   // with encoding for 1,000 Pins (bridge_check), under 1 ms for a few dozen.
@@ -875,7 +880,7 @@ void WorkspaceService::Save() {
     storage_error_ =
         "Workspace metadata write failed. Changes remain in "
         "memory. Check disk space/permissions and retry saving.";
-    return;
+    return false;
   }
   VLOG(1) << "Workspace saved in " << timer.Elapsed().InMicroseconds()
           << " us, " << json->size() << " bytes";
@@ -883,6 +888,7 @@ void WorkspaceService::Save() {
   storage_state_ = StorageState::kWritten;
   storage_error_.clear();
   Sync();
+  return true;
 }
 
 void WorkspaceService::Sync() {
@@ -970,8 +976,14 @@ foundation::ControlPlan WorkspaceService::AnswerControlRequest(
   }
   auto plan = foundation::answer_control_request(reply, *workspace_, window,
                                                  profile_dir_);
-  if (plan.changed)
-    SpacesChanged(foundation::MutationResult{true, 0, {}});
+  if (plan.changed) {
+    const auto saved = SpacesChanged(foundation::MutationResult{true, 0, {}});
+    // A nested UI loop may dispatch control while another task holds a batch.
+    if (!saved.ok || !Save()) {
+      foundation::refuse_control_request(reply, storage_error_);
+      return {};
+    }
+  }
   // Only now, with the change in the file, does the client hear of it.
   foundation::send_control_answer(reply);
   return plan;
@@ -1329,7 +1341,9 @@ foundation::MutationResult WorkspaceService::SetTemporaryPage(
   // now so a crash keeps the row reopenable.
   if (result.ok && result.id && !ephemeral_) {
     dirty_ = true;
-    SaveSoon();
+    if (!SaveSoon()) {
+      return Failure(storage_error_);
+    }
   }
   return result;
 }
@@ -1655,7 +1669,11 @@ foundation::ArcImportPreview WorkspaceService::ApplyArcImport(
   if (result.ok &&
       (result.new_spaces || result.new_pins || result.new_favorites ||
        result.new_folders || result.moved_pins)) {
-    SpacesChanged({true, 0, rust::String()});
+    auto saved = SpacesChanged({true, 0, rust::String()});
+    if (!saved.ok) {
+      result.ok = false;
+      result.error = std::move(saved.error);
+    }
   }
   return result;
 }

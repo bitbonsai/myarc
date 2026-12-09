@@ -33,8 +33,6 @@
 #include "content/public/browser/render_widget_host_view.h"
 #include "content/public/browser/web_contents.h"
 #include "crypto/random.h"
-#include "myarc/feed_prefs.h"
-#include "myarc/glass_mac.h"
 #include "mojo/public/cpp/bindings/pending_receiver.h"
 #include "mojo/public/cpp/bindings/pending_remote.h"
 #include "mojo/public/cpp/bindings/receiver.h"
@@ -44,7 +42,10 @@
 #include "mojo/public/cpp/system/data_pipe_producer.h"
 #include "mojo/public/cpp/system/string_data_source.h"
 #include "myarc/bridge.rs.h"
+#include "myarc/feed_prefs.h"
+#include "myarc/feed_viewer_policy.h"
 #include "myarc/feeds_service.h"
+#include "myarc/glass_mac.h"
 #include "myarc/local_page_marker.h"
 #include "net/base/net_errors.h"
 #include "net/http/http_content_disposition.h"
@@ -54,20 +55,18 @@
 #include "services/network/public/cpp/resource_request.h"
 #include "services/network/public/cpp/url_loader_completion_status.h"
 #include "services/network/public/mojom/fetch_api.mojom.h"
+#include "services/network/public/mojom/parsed_headers.mojom.h"
 #include "services/network/public/mojom/url_loader.mojom.h"
 #include "services/network/public/mojom/url_response_head.mojom.h"
 #include "third_party/blink/public/common/loader/url_loader_throttle.h"
 #include "third_party/rust/cxx/v1/cxx.h"
+#include "ui/base/clipboard/scoped_clipboard_writer.h"
 
 namespace myarc {
 namespace {
 
 FeedOpenInSplitHandler g_open_in_split_handler = nullptr;
 FeedSubscribeHandler g_subscribe_handler = nullptr;
-
-constexpr char kViewerCsp[] =
-    "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
-    "img-src https: http: data:; base-uri 'none'; form-action 'none';";
 
 bool IsCandidateFeedMime(std::string_view mime_type) {
   return base::EqualsCaseInsensitiveASCII(mime_type, "application/rss+xml") ||
@@ -324,21 +323,21 @@ class FeedViewerURLLoaderThrottle final : public blink::URLLoaderThrottle,
         response_head_->headers->RemoveHeader(
             "content-security-policy-report-only");
         response_head_->headers->AddHeader("Content-Security-Policy",
-                                           kViewerCsp);
+                                           kFeedViewerCsp);
         response_head_->headers->RemoveHeader("content-length");
         response_head_->headers->RemoveHeader("content-encoding");
       }
       // Navigation enforces the parsed policies, not the raw header, so
       // parse the viewer's own policy in place of the feed's.
-      if (response_head_->parsed_headers) {
-        auto& policies =
-            response_head_->parsed_headers->content_security_policy;
-        policies.clear();
-        if (response_head_->headers) {
-          network::AddContentSecurityPolicyFromHeaders(
-              *response_head_->headers, response_url_, &policies);
-        }
+      if (!response_head_->parsed_headers) {
+        response_head_->parsed_headers = network::mojom::ParsedHeaders::New();
       }
+      response_head_->parsed_headers->content_security_policy =
+          network::ParseContentSecurityPolicies(
+              kFeedViewerCsp,
+              network::mojom::ContentSecurityPolicyType::kEnforce,
+              network::mojom::ContentSecurityPolicySource::kHTTP,
+              response_url_);
     } else if (!overflowed_) {
       payload.assign(reinterpret_cast<const char*>(buffer_.data()),
                      buffer_.size());
@@ -659,7 +658,8 @@ void FeedTabHelper::RunViewerCommand(
   // commands from a click. A link in the feed, or another page navigating
   // this one to a fragment, has neither.
   constexpr std::string_view kCommandPrefix = "myarc-";
-  std::string_view command = navigation_handle.GetURL().ref();  if (active_feed_token_.empty() || !navigation_handle.HasUserGesture() ||
+  std::string_view command = navigation_handle.GetURL().ref();
+  if (active_feed_token_.empty() || !navigation_handle.HasUserGesture() ||
       !base::StartsWith(command, kCommandPrefix)) {
     return;
   }
@@ -670,6 +670,11 @@ void FeedTabHelper::RunViewerCommand(
     return;
   }
   command.remove_prefix(active_feed_token_.size() + 1);
+  if (command == "copy-url") {
+    ui::ScopedClipboardWriter(ui::ClipboardBuffer::kCopyPaste)
+        .WriteText(base::UTF8ToUTF16(active_feed_url_->spec()));
+    return;
+  }
   if (command == "feed-back") {
     base::WeakPtr<content::WebContents> weak_contents =
         web_contents()->GetWeakPtr();

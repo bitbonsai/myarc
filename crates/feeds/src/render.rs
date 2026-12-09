@@ -1356,7 +1356,11 @@ if (copyUrl) {
   copyUrl.addEventListener('click', async () => {
     const url = copyUrl.dataset.url || window.location.href
     try {
-      await navigator.clipboard.writeText(url)
+      if (window.location.protocol === 'file:') {
+        await navigator.clipboard.writeText(url)
+      } else {
+        tellBrowser('copy-url')
+      }
       const prev = copyUrl.textContent
       copyUrl.textContent = 'Copied'
       setTimeout(() => {

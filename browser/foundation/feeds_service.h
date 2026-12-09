@@ -89,6 +89,8 @@ class FeedsService final : public base::SupportsUserData::Data {
   void OnFetched(std::string feed_url, std::optional<std::string> body);
 
   bool ephemeral_ = false;
+  // Preserve an unreadable/corrupt snapshot until the user recovers it.
+  bool load_failed_ = false;
   raw_ptr<Profile> profile_;
   base::FilePath path_;
   scoped_refptr<base::SequencedTaskRunner> io_runner_;

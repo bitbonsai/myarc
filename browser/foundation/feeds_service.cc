@@ -3,9 +3,11 @@
 #include <string>
 #include <utility>
 
+#include "base/files/file.h"
 #include "base/files/file_util.h"
 #include "base/files/important_file_writer.h"
 #include "base/functional/bind.h"
+#include "base/logging.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/task/task_traits.h"
 #include "base/task/thread_pool.h"
@@ -91,12 +93,23 @@ FeedsService::FeedsService(Profile& profile)
     io_runner_ = base::ThreadPool::CreateSequencedTaskRunner(
         {base::MayBlock(), base::TaskPriority::USER_VISIBLE,
          base::TaskShutdownBehavior::BLOCK_SHUTDOWN});
-    std::string raw;
-    if (base::ReadFileToStringWithMaxSize(path_, &raw,
-                                          foundation::feed_max_bytes())) {
-      rust::Slice<const uint8_t> slice(
-          reinterpret_cast<const uint8_t*>(raw.data()), raw.size());
-      store_ = foundation::feed_store_load_json(slice);
+    base::File file(path_, base::File::FLAG_OPEN | base::File::FLAG_READ);
+    if (file.IsValid()) {
+      std::string raw;
+      load_failed_ =
+          !base::ReadFileToStringWithMaxSize(path_, &raw,
+                                             foundation::feed_max_bytes()) ||
+          !foundation::feed_store_load_json(
+              *store_,
+              rust::Slice<const uint8_t>(
+                  reinterpret_cast<const uint8_t*>(raw.data()), raw.size()));
+    } else {
+      load_failed_ = file.error_details() != base::File::FILE_ERROR_NOT_FOUND;
+    }
+    if (load_failed_) {
+      LOG(ERROR) << "Feed store could not be loaded. Subscriptions are "
+                    "read-only; recover "
+                 << path_ << " and restart myArc.";
     }
     // Private and Guest stores never touch the network on their own.
     startup_poll_.Start(
@@ -122,6 +135,11 @@ foundation::MutationResult FeedsService::Subscribe(std::string_view feed_url,
                                                    std::string_view site_url,
                                                    uint64_t space_id) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (load_failed_) {
+    return {false, 0,
+            "Feed store could not be loaded. Recover the file and "
+            "restart myArc before changing subscriptions."};
+  }
   auto result = foundation::feed_store_subscribe(
       *store_, std::string(feed_url), std::string(title), std::string(site_url),
       space_id, NowUnixSecs());
@@ -133,6 +151,9 @@ foundation::MutationResult FeedsService::Subscribe(std::string_view feed_url,
 
 bool FeedsService::UnsubscribeByUrl(std::string_view feed_url) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (load_failed_) {
+    return false;
+  }
   const bool removed =
       foundation::feed_store_unsubscribe_url(*store_, std::string(feed_url));
   if (removed) {
@@ -157,6 +178,9 @@ foundation::FeedFetchRecord FeedsService::RecordFetch(
     std::string_view feed_url,
     base::span<const uint8_t> body) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (load_failed_) {
+    return {};
+  }
   const std::string url(feed_url);
   const uint32_t before = foundation::feed_store_unread_count(*store_, url);
   rust::Slice<const uint8_t> slice(body.data(), body.size());
@@ -181,8 +205,8 @@ bool FeedsService::MarkItemRead(std::string_view feed_url,
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   const std::string url(feed_url);
   const uint32_t before = foundation::feed_store_unread_count(*store_, url);
-  if (!foundation::feed_store_mark_item_read(*store_, url,
-                                             std::string(item_id))) {
+  if (load_failed_ || !foundation::feed_store_mark_item_read(
+                          *store_, url, std::string(item_id))) {
     return false;
   }
   SaveNow();
@@ -197,8 +221,8 @@ bool FeedsService::MarkItemUnread(std::string_view feed_url,
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   const std::string url(feed_url);
   const uint32_t before = foundation::feed_store_unread_count(*store_, url);
-  if (!foundation::feed_store_mark_item_unread(*store_, url,
-                                               std::string(item_id))) {
+  if (load_failed_ || !foundation::feed_store_mark_item_unread(
+                          *store_, url, std::string(item_id))) {
     return false;
   }
   SaveNow();
@@ -210,8 +234,8 @@ bool FeedsService::MarkItemUnread(std::string_view feed_url,
 
 bool FeedsService::SetUnreadOnly(std::string_view feed_url, bool unread_only) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  if (!foundation::feed_store_set_unread_only(*store_, std::string(feed_url),
-                                              unread_only)) {
+  if (load_failed_ || !foundation::feed_store_set_unread_only(
+                          *store_, std::string(feed_url), unread_only)) {
     return false;
   }
   SaveNow();
@@ -220,6 +244,9 @@ bool FeedsService::SetUnreadOnly(std::string_view feed_url, bool unread_only) {
 
 bool FeedsService::MarkAllRead(const std::vector<std::string>& feed_urls) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (load_failed_) {
+    return false;
+  }
   bool changed = false;
   for (const std::string& url : feed_urls) {
     changed |= foundation::feed_store_mark_all_read_url(*store_, url);
@@ -243,7 +270,7 @@ void FeedsService::NotifyUnreadChanged() {
 
 void FeedsService::PollAll() {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  if (ephemeral_ || !poll_queue_.empty() || loader_) {
+  if (ephemeral_ || load_failed_ || !poll_queue_.empty() || loader_) {
     return;  // The last round is still running.
   }
   for (const rust::String& url : foundation::feed_store_feed_urls(*store_)) {
@@ -313,10 +340,16 @@ void FeedsService::OnFetched(std::string feed_url,
 }
 
 void FeedsService::SaveNow() {
-  if (ephemeral_ || !io_runner_) {
+  if (ephemeral_ || load_failed_ || !io_runner_) {
     return;
   }
   std::string json(foundation::feed_store_save_json(*store_));
+  // Never write a snapshot this build cannot reload.
+  if (json.size() > foundation::feed_max_bytes()) {
+    LOG(ERROR)
+        << "Feed store exceeds the file size limit; preserving saved file.";
+    return;
+  }
   io_runner_->PostTask(
       FROM_HERE,
       base::BindOnce(&WriteFeedsFileBlocking, path_, std::move(json)));

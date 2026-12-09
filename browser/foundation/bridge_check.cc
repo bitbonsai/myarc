@@ -17,13 +17,65 @@
 #include "base/timer/elapsed_timer.h"
 #include "myarc/boosts_service.h"
 #include "myarc/bridge.rs.h"
+#include "myarc/feed_viewer_policy.h"
 #include "myarc/folder_popover_logic.h"
 #include "myarc/library_logic.h"
 #include "myarc/media_library_service.h"
 #include "myarc/spaces_index.h"
 #include "myarc/workspace_service.h"
+#include "services/network/public/cpp/content_security_policy/content_security_policy.h"
+#include "services/network/public/mojom/content_security_policy.mojom.h"
+#include "services/network/public/mojom/web_sandbox_flags.mojom.h"
 
 namespace {
+
+bool CheckFeedStoreLoadFailures() {
+  using namespace myarc::foundation;
+  auto store = feed_store_new();
+  if (!feed_store_subscribe(*store, "https://example.test/rss", "Kept", "", 1,
+                            1)
+           .ok) {
+    return false;
+  }
+  const std::string before(feed_store_save_json(*store));
+  const auto load = [&](const std::string& bytes) {
+    return feed_store_load_json(
+        *store,
+        rust::Slice<const uint8_t>(
+            reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size()));
+  };
+  if (load("{broken") || std::string(feed_store_save_json(*store)) != before ||
+      load(std::string(feed_max_bytes() + 1, ' ')) ||
+      std::string(feed_store_save_json(*store)) != before) {
+    return false;
+  }
+  auto empty = feed_store_new();
+  return load(std::string(feed_store_save_json(*empty))) &&
+         !feed_store_is_subscribed(*store, "https://example.test/rss") &&
+         load(before) &&
+         feed_store_is_subscribed(*store, "https://example.test/rss");
+}
+
+bool CheckFeedViewerPolicy() {
+  using namespace network::mojom;
+  const auto policies = network::ParseContentSecurityPolicies(
+      myarc::kFeedViewerCsp, ContentSecurityPolicyType::kEnforce,
+      ContentSecurityPolicySource::kHTTP, GURL("https://example.test/rss"));
+  if (policies.size() != 1 || !policies[0]->parsing_errors.empty()) {
+    return false;
+  }
+  const auto flags = static_cast<uint32_t>(policies[0]->sandbox);
+  const auto script = policies[0]->directives.find(CSPDirectiveName::ScriptSrc);
+  // Opaque origin, inline scripts enabled, article popups leave the sandbox.
+  return script != policies[0]->directives.end() &&
+         script->second->allow_inline &&
+         (flags & static_cast<uint32_t>(WebSandboxFlags::kOrigin)) &&
+         !(flags & static_cast<uint32_t>(WebSandboxFlags::kScripts)) &&
+         !(flags & static_cast<uint32_t>(WebSandboxFlags::kPopups)) &&
+         !(flags &
+           static_cast<uint32_t>(
+               WebSandboxFlags::kPropagatesToAuxiliaryBrowsingContexts));
+}
 
 bool CheckWorkspaceRecords() {
   using namespace myarc::foundation;
@@ -1899,6 +1951,10 @@ bool CheckMediaScan() {
 }  // namespace
 
 int main() {
+  if (!CheckFeedStoreLoadFailures() || !CheckFeedViewerPolicy()) {
+    std::cerr << "Feed store preservation or viewer sandbox checks failed\n";
+    return 70;
+  }
   auto workspace = myarc::foundation::new_workspace();
   auto second = myarc::foundation::new_workspace();
   if (std::string(myarc::foundation::current_name(*workspace)) != "Everyday") {

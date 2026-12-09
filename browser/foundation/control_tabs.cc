@@ -774,6 +774,12 @@ class ActionRun final : public content::WebContentsObserver {
         limits_(foundation::control_action_limits()),
         task_id_(actor::TaskId(++last_task_id_)) {}
 
+  ~ActionRun() override {
+    if (frame_.is_bound()) {
+      frame_->CancelTool(task_id_);
+    }
+  }
+
   void Start() {
     content::RenderFrameHost* frame = web_contents()->GetPrimaryMainFrame();
     if (!frame->IsRenderFrameLive()) {
@@ -1008,10 +1014,8 @@ class ActionRun final : public content::WebContentsObserver {
     const foundation::ChoiceResult choice =
         foundation::choose_select_option(*reply_, std::move(options));
     if (!choice.ok) {
-      // Answered already.
-      done_ = true;
-      base::SingleThreadTaskRunner::GetCurrentDefault()->DeleteSoon(FROM_HERE,
-                                                                    this);
+      // The core answered already; finish through the owner for batch steps.
+      Finish(foundation::ActionStatus::Refused, {});
       return;
     }
     auto select = actor::mojom::SelectAction::New();
@@ -1299,7 +1303,7 @@ class ActionRun final : public content::WebContentsObserver {
     if (!step_done_.is_null()) {
       base::OnceCallback<void(foundation::ActionStatus, std::string)> done =
           std::move(step_done_);
-      delete this;
+      // The batch owns this step and destroys it in OnStep.
       std::move(done).Run(status, std::move(reason));
       return;
     }
@@ -1411,13 +1415,14 @@ class BatchRun final : public content::WebContentsObserver {
     }
     last_ = start.last;
     ++step_;
-    (new ActionRun(*page, item_, *reply_, start, watched_,
-                   base::BindOnce(&BatchRun::OnStep,
-                                  weak_factory_.GetWeakPtr())))
-        ->Start();
+    child_ = std::make_unique<ActionRun>(
+        *page, item_, *reply_, start, watched_,
+        base::BindOnce(&BatchRun::OnStep, weak_factory_.GetWeakPtr()));
+    child_->Start();
   }
 
   void OnStep(foundation::ActionStatus status, std::string reason) {
+    child_.reset();
     if (done_) {
       return;
     }
@@ -1545,6 +1550,7 @@ class BatchRun final : public content::WebContentsObserver {
     }
     done_ = true;
     timer_.Stop();
+    child_.reset();
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
         FROM_HERE,
         base::BindOnce(&BatchRun::AnswerAndDelete, weak_factory_.GetWeakPtr(),
@@ -1567,6 +1573,8 @@ class BatchRun final : public content::WebContentsObserver {
 
   const uint64_t item_;
   rust::Box<foundation::ControlReply> reply_;
+  // Destroy the step (invalidating its callbacks) before freeing its reply.
+  std::unique_ptr<ActionRun> child_;
   const bool quiet_;
   const bool watched_;
   const foundation::ActionLimits limits_;

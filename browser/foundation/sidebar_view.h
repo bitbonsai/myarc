@@ -875,8 +875,8 @@ class SidebarView final : public views::View,
   // Create a Space panel previews another.
   std::optional<SpaceTheme> space_theme_;
   uint64_t menu_space_id_ = 0;
-  // The open menu's other Profile's Space, an index in footer_other_spaces_.
-  std::optional<size_t> menu_other_space_;
+  // Stable identity of the other Profile's Space when its menu opened.
+  std::optional<std::pair<std::string, uint64_t>> menu_other_space_;
   uint64_t menu_item_id_ = 0;
   // The selected rows an open row menu acts on, when it opened on one.
   std::vector<uint64_t> menu_targets_;

@@ -488,8 +488,14 @@ ControlPrompt::ControlPrompt(views::Widget& parent, const Copy& copy, Done done)
 }
 
 ControlPrompt::~ControlPrompt() {
+  Cancel();
   observation_.Reset();
   widget_.reset();
+}
+
+void ControlPrompt::Cancel() {
+  weak_factory_.InvalidateWeakPtrs();
+  done_.Reset();
 }
 
 void ControlPrompt::PressForTesting(bool allow) {

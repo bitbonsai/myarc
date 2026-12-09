@@ -141,6 +141,7 @@ source_set("feed_viewer") {
   sources = [
     "feed_viewer.cc",
     "feed_viewer.h",
+    "feed_viewer_policy.h",
   ]
   public_deps = [
     "//base",
@@ -162,6 +163,7 @@ source_set("feed_viewer") {
     "//services/network/public/cpp",
     "//services/network/public/mojom",
     "//third_party/blink/public/common",
+    "//ui/base/clipboard",
   ]
 }
 
@@ -1321,7 +1323,10 @@ source_set("settings_window") {
 
 executable("bridge_check") {
   testonly = true
-  sources = [ "bridge_check.cc" ]
+  sources = [
+    "bridge_check.cc",
+    "feed_viewer_policy.h",
+  ]
   deps = [
     ":boosts_service",
     ":folder_popover_logic",
@@ -1329,6 +1334,8 @@ executable("bridge_check") {
     ":media_library",
     ":spaces_index",
     ":workspace_service",
+    "//services/network/public/cpp",
+    "//services/network/public/mojom",
   ]
 }
 
