@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.09.1 (2026-12-09)
+
+Background agent control is much faster: fills insert in one step when nobody is watching (keeping typed input when the window is frontmost and on rich editors), `-q` skips intermediate outlines, `myarc batch` runs up to 16 actions in one call, and the IPC server wakes immediately with 0% idle CPU. The approval dialog now centers with a robot icon and brings myArc forward, the Agent Space has a red Stop button, and open Little Arcs appear in a sidebar group at 960×600.
+
 ## v2026.12.09 (2026-12-09)
 
 The sidebar's Move to menu now lists Spaces from other Profiles, opening the URL in the target Profile before removing the source tab. Browser control adds read-only `myarc text` for full pages without outline truncation, `-o` and MCP `output_path` with safe JSON key summaries, `MYARC_MAX_INLINE_BYTES` scratchpad auto-spooling, `myarc show` to bring the Agent Space forward, and `--state-file` / `MYARC_CLI_STATE_PATH` for read-only sandboxes.
