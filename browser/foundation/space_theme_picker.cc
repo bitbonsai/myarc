@@ -94,7 +94,7 @@ constexpr float kThumbHeight = 20.0f;
 constexpr int kCheckerSize = 4;
 
 // Grain rotary dial: 38x38 circular dotted arc with rotating notch.
-constexpr int kDialSize = 38;
+constexpr int kDialSize = 26;
 constexpr int kDialDotCount = 13;
 constexpr float kDialArcStartDeg = 135.0f;
 constexpr float kDialArcSweepDeg = 270.0f;
@@ -823,7 +823,7 @@ public:
     const float t_value = grain_ / 100.0f;
 
     // Circular dotted arc (135 deg -> 405 deg clockwise).
-    constexpr float kArcRadius = 16.0f;
+    constexpr float kArcRadius = 11.0f;
     const SkColor dot_lit =
         dark ? SK_ColorWHITE : SkColorSetRGB(0x24, 0x24, 0x28);
     const SkColor dot_dim =
@@ -838,11 +838,11 @@ public:
                           center.y() + std::sin(rad) * kArcRadius);
       const bool lit = grain_ > 0 && frac <= t_value + 0.001f;
       dot_flags.setColor(lit ? dot_lit : dot_dim);
-      canvas->DrawCircle(p, 1.2f, dot_flags);
+      canvas->DrawCircle(p, 1.0f, dot_flags);
     }
 
     // Inner circular dial body.
-    constexpr float kKnobRadius = 11.0f;
+    constexpr float kKnobRadius = 7.5f;
     cc::PaintFlags knob;
     knob.setAntiAlias(true);
     knob.setColor(SkColorSetRGB(0x2A, 0x2A, 0x30));
@@ -864,12 +864,12 @@ public:
     cc::PaintFlags notch;
     notch.setAntiAlias(true);
     notch.setStyle(cc::PaintFlags::kStroke_Style);
-    notch.setStrokeWidth(1.8f);
+    notch.setStrokeWidth(1.5f);
     notch.setStrokeCap(cc::PaintFlags::kRound_Cap);
     notch.setColor(SK_ColorWHITE);
     canvas->DrawLine(
-        gfx::PointF(center.x() + cos_a * 4.2f, center.y() + sin_a * 4.2f),
-        gfx::PointF(center.x() + cos_a * 8.8f, center.y() + sin_a * 8.8f),
+        gfx::PointF(center.x() + cos_a * 2.6f, center.y() + sin_a * 2.6f),
+        gfx::PointF(center.x() + cos_a * 6.0f, center.y() + sin_a * 6.0f),
         notch);
   }
 
@@ -928,7 +928,7 @@ class GrainSampleView final : public views::View {
 
  public:
   GrainSampleView() {
-    SetPreferredSize(gfx::Size(36, 13));
+    SetPreferredSize(gfx::Size(36, kSliderHeight));
     SetTooltipText(u"Grain");
     GetViewAccessibility().SetName(u"Grain preview");
   }
@@ -940,8 +940,10 @@ class GrainSampleView final : public views::View {
 
   void OnPaint(gfx::Canvas* canvas) override {
     const bool dark = IsDark(GetColorProvider());
-    const gfx::RectF bounds(GetLocalBounds());
-    const float radius = bounds.height() * 0.5f;
+    const gfx::RectF full(GetLocalBounds());
+    const gfx::RectF bounds(full.x(), full.CenterPoint().y() - kTrackHeight / 2.0f,
+                            full.width(), kTrackHeight);
+    const float radius = kTrackHeight / 2.0f;
 
     // Base fill using the active Space gradient stops.
     const SidebarTint stops = GetSidebarTint(dark, theme_, /*solid=*/true);
@@ -1027,7 +1029,7 @@ SpaceThemePickerView::SpaceThemePickerView(
       bottom->SetLayoutManager(std::make_unique<views::BoxLayout>(
           views::BoxLayout::Orientation::kHorizontal, gfx::Insets(), 12));
   bottom_layout->set_cross_axis_alignment(
-      views::BoxLayout::CrossAxisAlignment::kCenter);
+      views::BoxLayout::CrossAxisAlignment::kEnd);
 
   const gfx::FontList tiny_font =
       gfx::FontList().Derive(-2, gfx::Font::NORMAL, gfx::Font::Weight::MEDIUM);
