@@ -147,9 +147,13 @@ GROUPS = [
                     {'id': 'linux-local-dev', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-local-dev.png'),
                      'caption': 'The same amber marker and port chips, with three local servers open at once.'},
             ]),
+            ('browser-control-approval', 'Browser control approval', [
+                    {'id': 'macos-control-approval', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-control-approval.png'),
+                     'caption': 'The first tool to connect names itself and waits for your answer before it can open tabs or read pages.'},
+            ]),
             ('agent-space', 'Agent Space', [
                     {'id': 'macos-agent-space', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-agent-space.png'),
-                     'caption': 'AI is off by default. When you turn it on, agents work inside a dedicated Space through the CLI or MCP.'},
+                     'caption': 'A connected tool works in its own Space, with a crimson Stop beside the title that revokes access before the next request.'},
             ]),
             ('arc-import', 'Import from Arc', [
                     {'id': 'macos-arc-import', 'os': 'macos', 'crop': True, 'src': ('macos', 'macos-arc-import-crop.png'),
@@ -259,6 +263,18 @@ CSS = '''
     .sc-hero { max-width: 48rem }
     .screenshots-page h1 { font-size: 4rem; line-height: 1.02; letter-spacing: -.045em }
     .sc-lede { margin-top: 1.125rem; color: var(--quiet); font-size: 1.25rem; line-height: 1.48 }
+
+    /* Contents: categories and their features, every one an anchor */
+    .sc-toc { margin-top: 2.25rem; padding: 1.25rem 1.5rem 1.375rem; border-radius: 1.25rem; border: 1px solid var(--sc-border); background: color-mix(in srgb, currentColor 3%, transparent) }
+    .sc-toc-title { font-size: .8125rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--quiet) }
+    .sc-toc-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .25rem 2rem; margin-top: .875rem; list-style: none }
+    .sc-toc-groups > li { padding: .375rem 0; border-top: 1px solid color-mix(in srgb, currentColor 8%, transparent) }
+    .sc-toc-groups a { color: inherit; text-decoration: none }
+    .sc-toc-groups > li > a { font-size: 1rem; font-weight: 600; letter-spacing: -.01em }
+    .sc-toc-groups a:hover, .sc-toc-groups a:focus-visible { color: var(--link-solid) }
+    .sc-toc-features { display: flex; flex-wrap: wrap; gap: .125rem .75rem; margin-top: .375rem; list-style: none }
+    .sc-toc-features a { color: var(--quiet); font-size: .875rem; line-height: 1.5 }
+    @media (max-width: 52rem) { .sc-toc-groups { grid-template-columns: minmax(0, 1fr) } }
 
     /* Platform filter pills */
     .sc-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-top: 2rem; padding-bottom: 1.25rem; border-bottom: 1px solid var(--sc-border) }
@@ -453,7 +469,18 @@ def build_screenshots(root, template, embed):
 
     counts = {'all': 0, 'macos': 0, 'linux': 0}
     sections_html = []
-    md_lines = [f'HTML: {URL}', '', f'# {TITLE}', '', LEDE, '']
+    md_lines = [f'HTML: {URL}', '', f'# {TITLE}', '', LEDE, '', '## Contents', '']
+    for slug, group_title, _, features in GROUPS:
+        md_lines.append(f'- [{group_title}](#{slug}): '
+                        + ', '.join(f'[{feature[1]}](#{feature[0]})' for feature in features))
+    md_lines.append('')
+    toc_html = ['<nav class="sc-toc" aria-label="Screenshot categories">',
+                '<h2 class="sc-toc-title">Contents</h2>', '<ol class="sc-toc-groups">']
+    for slug, group_title, _, features in GROUPS:
+        links = ''.join(f'<li><a href="#{feature[0]}">{escape(feature[1])}</a></li>' for feature in features)
+        toc_html.append(f'<li><a href="#{slug}">{escape(group_title)}</a>'
+                        f'<ul class="sc-toc-features">{links}</ul></li>')
+    toc_html += ['</ol>', '</nav>']
 
     for slug, group_title, subtitle, features in GROUPS:
         features_html = []
@@ -502,7 +529,8 @@ def build_screenshots(root, template, embed):
         f'<h1 class="rise">{TITLE}</h1>'
         f'<p class="sc-lede rise">{escape(LEDE)}</p>'
         '</div>'
-        '<div class="sc-controls" role="region" aria-label="Filter screenshots by platform">'
+        + ''.join(toc_html)
+        + '<div class="sc-controls" role="region" aria-label="Filter screenshots by platform">'
         '<div class="sc-filters">'
         f'<button type="button" class="sc-filter" data-filter="all" aria-pressed="true">All <span class="sc-count">{counts["all"]}</span></button>'
         f'<button type="button" class="sc-filter" data-filter="macos" aria-pressed="false">macOS <span class="sc-count">{counts["macos"]}</span></button>'

@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-09: Screenshot gallery shows the approval card and the Stop button
+
+- Added `/screenshots/` macOS captures of the browser-control approval card and an Agent Space with the crimson Stop beside its title, both at 2880x1800 over myarc.dev, and a Contents list of categories and features at the top of the page.
+- Captured from the release build in the background: the CLI triggered a real hello, `bgcapture press` answered Allow, then the sidebar's Agent Space button switched to the Agent window for the Stop shot. No hooks build, no `site/release.json` or changelog change.
+- Verified with `mise run site-check` (build, 59 unit tests, gallery JS tests, HTML/SEO checks) and a headless render of the page. Not done: Linux parity shots (approval card, agent Space) for `bb8`, and Little Arc, whose capture still needs a hooks build.
+
 ## 2026-12-09: Upload Linux packages to the shared v2026.12.09.1 release
 
 - Built x86_64 and ARM64 from `28d3b255`, adding the `InsertText` renderer IPC and the Little Arc sidebar hooks to the patches while retaining the two local Linux tint fixes; [release evidence](../browser/evidence/linux-2026.12.09.1.json) keeps the exact source delta, both GN configurations and all nine asset hashes. CLI/MCP is bundled for x86_64 only, as before.
