@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.09.2 (2026-12-09)
+
+Fixes macOS Secure Keyboard Entry staying active after switching away from a password field (which blocked AeroSpace and other global shortcuts) and makes the Agent Space Stop label crisp white. Hardens browser control, persistence, and imports: batch timeouts and Little Arc promotion no longer leave dangling references, approval prompts bind to prompt IDs, Feed Viewer runs in an opaque sandbox, feed stores stay under 4 MiB and keep path case, Cross-Profile moves keep custom Pin names and check saves, Arc imports keep Favorites folders, and CLI quiet waits/revisions/scroll flags align.
+
 ## v2026.12.09.1 (2026-12-09)
 
 Background agent control is much faster: fills insert in one step when nobody is watching (keeping typed input when the window is frontmost and on rich editors), `-q` skips intermediate outlines, `myarc batch` runs up to 16 actions in one call, and the IPC server wakes immediately with 0% idle CPU. The approval dialog now centers with a robot icon and brings myArc forward, the Agent Space has a red Stop button, and open Little Arcs appear in a sidebar group at 960×600.
