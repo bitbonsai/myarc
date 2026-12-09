@@ -159,13 +159,11 @@ Fills GetFills(const ui::ColorProvider* provider) {
                       SkColorSetA(SK_ColorBLACK, 0x99)};
 }
 
-// A Space record's icon. Unknown kinds read as none.
+// A Space record's theme: its own colour, or the neutral gray of an Agent
+// Space with none.
 std::optional<SpaceTheme> SpaceThemeOf(const foundation::SpaceRecord& space) {
-  if (!space.theme.set) {
-    return std::nullopt;
-  }
-  return SpaceTheme{.color = SkColorSetA(space.theme.color, SK_AlphaOPAQUE),
-                    .opacity = space.theme.opacity};
+  return SidebarThemeFor(space.agent, space.theme.set, space.theme.color,
+                         space.theme.opacity);
 }
 
 SpaceIconChoice SpaceIconOf(const foundation::SpaceRecord& space) {

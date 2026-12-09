@@ -1332,6 +1332,7 @@ executable("bridge_check") {
     ":folder_popover_logic",
     ":library_logic",
     ":media_library",
+    ":sidebar_tint",
     ":spaces_index",
     ":workspace_service",
     "//services/network/public/cpp",

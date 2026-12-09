@@ -21,6 +21,7 @@
 #include "myarc/folder_popover_logic.h"
 #include "myarc/library_logic.h"
 #include "myarc/media_library_service.h"
+#include "myarc/sidebar_tint.h"
 #include "myarc/spaces_index.h"
 #include "myarc/workspace_service.h"
 #include "services/network/public/cpp/content_security_policy/content_security_policy.h"
@@ -686,6 +687,52 @@ bool CheckSpaceThemes() {
          restore_snapshot(*loaded, std::move(*bad.snapshot)).ok &&
          theme_of(*loaded, space.id) == std::tuple{false, 0u, uint8_t{0}} &&
          theme_of(*loaded, 1) == std::tuple{true, 0x6DBAD9u, uint8_t{100}};
+}
+
+// An unthemed Agent Space tints the sidebar neutral gray rather than Dusk's
+// indigo and plum, in both appearances and when solid, and its colour wins
+// once set.
+bool CheckAgentSpaceTint() {
+  constexpr SkColor kDarkSolidStart = SkColorSetARGB(242, 0x1D, 0x1F, 0x24);
+  constexpr SkColor kDarkSolidEnd = SkColorSetARGB(242, 0x26, 0x28, 0x2F);
+  constexpr SkColor kDarkGlassStart = SkColorSetARGB(217, 0x16, 0x18, 0x1D);
+  constexpr SkColor kDarkGlassEnd = SkColorSetARGB(217, 0x20, 0x22, 0x29);
+  constexpr SkColor kLightStart = SkColorSetARGB(166, 0xE4, 0xE5, 0xE9);
+  constexpr SkColor kLightEnd = SkColorSetARGB(166, 0xEC, 0xEE, 0xF2);
+  const auto agent = myarc::SidebarThemeFor(/*agent=*/true, /*has_theme=*/false,
+                                           SK_ColorTRANSPARENT, 0);
+  const auto plain = myarc::SidebarThemeFor(
+      /*agent=*/false, /*has_theme=*/false, SK_ColorTRANSPARENT, 0);
+  if (!agent || !agent->agent_default || plain) {
+    std::cerr << "Agent Space default tint missing\n";
+    return false;
+  }
+  const auto same = [](const myarc::SidebarTint& tint, SkColor start,
+                       SkColor end) {
+    return tint.start == start && tint.end == end;
+  };
+  const myarc::SidebarTint dark = myarc::GetSidebarTint(true, agent, true);
+  if (!same(dark, kDarkSolidStart, kDarkSolidEnd) ||
+      !same(myarc::GetSidebarTint(true, agent), kDarkGlassStart,
+            kDarkGlassEnd) ||
+      !same(myarc::GetSidebarTint(false, agent), kLightStart, kLightEnd)) {
+    std::cerr << "Agent Space neutral tint wrong\n";
+    return false;
+  }
+  const myarc::SidebarTint dusk =
+      myarc::GetSidebarTint(true, std::nullopt, true);
+  if (dark.start == dusk.start || dark.end == dusk.end) {
+    std::cerr << "Agent Space still shows Dusk\n";
+    return false;
+  }
+  const auto custom = myarc::SidebarThemeFor(
+      /*agent=*/true, /*has_theme=*/true, 0xF29BBBu, 60);
+  if (!custom || custom->agent_default ||
+      myarc::GetSidebarTint(true, custom, true).start == dark.start) {
+    std::cerr << "Agent Space custom colour ignored\n";
+    return false;
+  }
+  return true;
 }
 
 // A fresh Profile's first Space replaces the untouched default Space in one
@@ -2059,6 +2106,10 @@ int main() {
   if (!CheckSpaceThemes()) {
     std::cerr << "Space theme checks failed\n";
     return 22;
+  }
+  if (!CheckAgentSpaceTint()) {
+    std::cerr << "Agent Space tint checks failed\n";
+    return 43;
   }
   if (!CheckFirstSpace()) {
     std::cerr << "First Space checks failed\n";
