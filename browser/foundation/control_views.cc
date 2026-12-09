@@ -91,15 +91,16 @@ class DialogButton final : public views::LabelButton {
     const gfx::Rect badge(width() - 36, (height() - 18) / 2, 28, 18);
     cc::PaintFlags flags;
     flags.setAntiAlias(true);
-    flags.setColor(SkColorSetA(SK_ColorWHITE, 0x20));
+    flags.setColor(SkColorSetA(SK_ColorWHITE, 0x14));
     canvas->DrawRoundRect(gfx::RectF(badge), 4, flags);
     flags.setStyle(cc::PaintFlags::kStroke_Style);
     flags.setStrokeWidth(1);
-    flags.setColor(SkColorSetA(SK_ColorWHITE, 0x38));
+    flags.setColor(SkColorSetA(SK_ColorWHITE, 0x26));
     gfx::RectF rim(badge);
     rim.Inset(0.5f);
     canvas->DrawRoundRect(rim, 3.5f, flags);
-    const SkColor ink = GetEnabled() ? SK_ColorWHITE : Faded(SK_ColorWHITE);
+    const SkColor ink =
+        GetEnabled() ? SkColorSetA(SK_ColorWHITE, 0xBF) : Faded(SK_ColorWHITE);
     if (primary_) {
       canvas->DrawImageInt(gfx::CreateVectorIcon(kCornerDownLeftIcon, 14, ink),
                            badge.x() + 7, badge.y() + 2);
