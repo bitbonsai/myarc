@@ -55,6 +55,8 @@ pub const MAX_SPACE_NAME_BYTES: usize = 128;
 pub const MAX_SPACE_ICON_BYTES: usize = 64;
 /// A Space theme's opacity runs from 0 to this, in percent.
 pub const MAX_SPACE_THEME_OPACITY: u8 = 100;
+/// A Space theme's noise grain runs from 0 to this, in percent.
+pub const MAX_SPACE_THEME_GRAIN: u8 = 100;
 pub const MAX_URL_BYTES: usize = 8192;
 pub const MAX_TITLE_BYTES: usize = 1024;
 pub const MAX_SPACES: usize = 64;
@@ -250,6 +252,13 @@ pub struct Space {
     /// `None` keeps the default sidebar tint. Snapshots from before themes
     /// have none.
     pub theme: Option<SpaceTheme>,
+    /// Second stop of the sidebar gradient, 0xRRGGBB. `None` draws a flat
+    /// theme. Snapshots from before gradients have none.
+    pub theme_color_2: Option<u32>,
+    /// Monochrome noise grain over the sidebar gradient, 0 to
+    /// `MAX_SPACE_THEME_GRAIN` percent. Zero draws none. Snapshots from before
+    /// grain have 0.
+    pub theme_grain: u8,
     /// Marks the Profile's agent Space, where external agents open their
     /// tabs. At most one Space per Profile carries it. Renaming the Space or
     /// changing its icon keeps it; deleting the Space drops it.
@@ -421,6 +430,8 @@ impl Default for Workspace {
                     name: String::from(DEFAULT_SPACE_NAME),
                     icon: None,
                     theme: None,
+                    theme_color_2: None,
+                    theme_grain: 0,
                     agent: false,
                 }],
                 items: Vec::new(),
@@ -543,6 +554,8 @@ impl Workspace {
             name: name.to_owned(),
             icon,
             theme,
+            theme_color_2: None,
+            theme_grain: 0,
             agent: false,
         });
         self.state.next_space_id = next;
@@ -697,23 +710,46 @@ impl Workspace {
     }
 
     /// Replace a Space's theme; `None` restores the default tint. Returns
-    /// whether it changed, so adapters can skip writes.
+    /// whether it changed, so adapters can skip writes. A flat theme clears the
+    /// gradient's second stop and its grain.
     pub fn set_space_theme(
         &mut self,
         id: SpaceId,
         theme: Option<SpaceTheme>,
     ) -> Result<bool, WorkspaceError> {
+        self.set_space_theme_extended(id, theme, None, 0)
+    }
+
+    /// Like `set_space_theme`, with the sidebar gradient's second stop
+    /// (`color_2`, 0xRRGGBB) and its monochrome noise grain (`grain`, 0 to
+    /// `MAX_SPACE_THEME_GRAIN` percent). Clearing the theme resets both.
+    /// Atomic: a bad colour, opacity or grain leaves the Space unchanged.
+    pub fn set_space_theme_extended(
+        &mut self,
+        id: SpaceId,
+        theme: Option<SpaceTheme>,
+        color_2: Option<u32>,
+        grain: u8,
+    ) -> Result<bool, WorkspaceError> {
         validate_theme(theme)?;
+        validate_theme_extras(color_2, grain)?;
+        // Extras describe a gradient that a cleared theme does not have.
+        let (color_2, grain) = match theme {
+            Some(_) => (color_2, grain),
+            None => (None, 0),
+        };
         let space = self
             .state
             .spaces
             .iter_mut()
             .find(|space| space.id == id)
             .ok_or(WorkspaceError::UnknownSpace(id))?;
-        if space.theme == theme {
+        if space.theme == theme && space.theme_color_2 == color_2 && space.theme_grain == grain {
             return Ok(false);
         }
         space.theme = theme;
+        space.theme_color_2 = color_2;
+        space.theme_grain = grain;
         Ok(true)
     }
 
@@ -1609,6 +1645,17 @@ impl Workspace {
             if validate_theme(space.theme).is_err() {
                 space.theme = None;
             }
+            if space.theme.is_none() {
+                space.theme_color_2 = None;
+                space.theme_grain = 0;
+            } else {
+                if space.theme_color_2.is_some_and(|color| color > 0xFF_FFFF) {
+                    space.theme_color_2 = None;
+                }
+                if space.theme_grain > MAX_SPACE_THEME_GRAIN {
+                    space.theme_grain = 0;
+                }
+            }
         }
     }
 
@@ -1837,6 +1884,13 @@ fn validate_theme(theme: Option<SpaceTheme>) -> Result<(), WorkspaceError> {
         }
         _ => Ok(()),
     }
+}
+
+fn validate_theme_extras(color_2: Option<u32>, grain: u8) -> Result<(), WorkspaceError> {
+    if color_2.is_some_and(|color| color > 0xFF_FFFF) || grain > MAX_SPACE_THEME_GRAIN {
+        return Err(WorkspaceError::InvalidTheme);
+    }
+    Ok(())
 }
 
 /// Control characters become spaces; the text is cut to `MAX_TITLE_BYTES` on a
@@ -2488,6 +2542,8 @@ mod tests {
             name: "Work".into(),
             icon: None,
             theme: None,
+            theme_color_2: None,
+            theme_grain: 0,
             agent: false,
         });
         legacy.next_space_id = 3;
@@ -2526,6 +2582,102 @@ mod tests {
         assert_eq!(restored.space_theme_of(DEFAULT_SPACE_ID), None);
         assert_eq!(workspace.set_space_theme(plain, None), Ok(true));
         assert_eq!(workspace.space_theme_of(plain), None);
+    }
+
+    #[test]
+    fn space_gradient_and_grain_round_trip_through_snapshot() {
+        let mut workspace = Workspace::default();
+        let space = workspace
+            .create_styled_space(DEFAULT_PROFILE_ID, "Dusk", None, theme(0x2B2F5E, 70))
+            .unwrap();
+        // A flat theme carries no gradient stop and no grain.
+        assert_eq!(workspace.snapshot().spaces[1].theme_color_2, None);
+        assert_eq!(workspace.snapshot().spaces[1].theme_grain, 0);
+
+        assert_eq!(
+            workspace.set_space_theme_extended(space, theme(0x2B2F5E, 70), Some(0xC65C7A), 35),
+            Ok(true)
+        );
+        // Repeating the same gradient is not a change.
+        assert_eq!(
+            workspace.set_space_theme_extended(space, theme(0x2B2F5E, 70), Some(0xC65C7A), 35),
+            Ok(false)
+        );
+        let restored = Workspace::from_snapshot(workspace.snapshot()).unwrap();
+        assert_eq!(restored, workspace);
+        assert_eq!(restored.space_theme_of(space), theme(0x2B2F5E, 70));
+        assert_eq!(restored.snapshot().spaces[1].theme_color_2, Some(0xC65C7A));
+        assert_eq!(restored.snapshot().spaces[1].theme_grain, 35);
+
+        // Clearing the theme drops the gradient and its grain.
+        assert_eq!(workspace.set_space_theme(space, None), Ok(true));
+        assert_eq!(workspace.space_theme_of(space), None);
+        assert_eq!(workspace.snapshot().spaces[1].theme_color_2, None);
+        assert_eq!(workspace.snapshot().spaces[1].theme_grain, 0);
+    }
+
+    #[test]
+    fn rejects_invalid_gradient_and_grain_without_mutation() {
+        let mut workspace = Workspace::default();
+        let space = workspace
+            .create_styled_space(DEFAULT_PROFILE_ID, "Two", None, theme(0x336699, 50))
+            .unwrap();
+        workspace
+            .set_space_theme_extended(space, theme(0x336699, 50), Some(0x224466), 20)
+            .unwrap();
+        let before = workspace.snapshot();
+        for (color_2, grain) in [
+            (Some(0x100_0000), 20),
+            (Some(u32::MAX), 0),
+            (Some(0x224466), 101),
+            (None, u8::MAX),
+        ] {
+            assert_eq!(
+                workspace.set_space_theme_extended(space, theme(0x336699, 50), color_2, grain),
+                Err(WorkspaceError::InvalidTheme),
+                "{color_2:?} {grain}"
+            );
+        }
+        assert_eq!(
+            workspace.set_space_theme_extended(99, theme(0, 0), None, 0),
+            Err(WorkspaceError::UnknownSpace(99))
+        );
+        assert_eq!(workspace.snapshot(), before);
+    }
+
+    #[test]
+    fn snapshot_with_bad_gradient_or_grain_loads_without_extras() {
+        let mut legacy = Workspace::default().snapshot();
+        legacy.spaces.push(Space {
+            id: 2,
+            profile_id: DEFAULT_PROFILE_ID,
+            name: "Work".into(),
+            icon: None,
+            theme: theme(0x123456, 40),
+            theme_color_2: Some(0x100_0000),
+            theme_grain: 101,
+            agent: false,
+        });
+        legacy.spaces.push(Space {
+            id: 3,
+            profile_id: DEFAULT_PROFILE_ID,
+            name: "Plain".into(),
+            icon: None,
+            theme: None,
+            theme_color_2: Some(0x123456),
+            theme_grain: 12,
+            agent: false,
+        });
+        legacy.next_space_id = 4;
+        let workspace = Workspace::from_snapshot(legacy).unwrap();
+        // The theme survives; only its bad extras fall back.
+        assert_eq!(workspace.space_theme_of(2), theme(0x123456, 40));
+        assert_eq!(workspace.snapshot().spaces[1].theme_color_2, None);
+        assert_eq!(workspace.snapshot().spaces[1].theme_grain, 0);
+        // Extras without a theme vanish with it.
+        assert_eq!(workspace.space_theme_of(3), None);
+        assert_eq!(workspace.snapshot().spaces[2].theme_color_2, None);
+        assert_eq!(workspace.snapshot().spaces[2].theme_grain, 0);
     }
 
     #[test]
@@ -2640,6 +2792,8 @@ mod tests {
             name: "Work".into(),
             icon: emoji("☕"),
             theme: None,
+            theme_color_2: None,
+            theme_grain: 0,
             agent: false,
         });
         legacy.next_space_id = 3;
