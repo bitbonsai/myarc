@@ -57,6 +57,8 @@ pub const MAX_SPACE_ICON_BYTES: usize = 64;
 pub const MAX_SPACE_THEME_OPACITY: u8 = 100;
 /// A Space theme's noise grain runs from 0 to this, in percent.
 pub const MAX_SPACE_THEME_GRAIN: u8 = 100;
+/// A Space theme's gradient angle stays below this, in degrees.
+pub const MAX_SPACE_THEME_ANGLE: u16 = 360;
 pub const MAX_URL_BYTES: usize = 8192;
 pub const MAX_TITLE_BYTES: usize = 1024;
 pub const MAX_SPACES: usize = 64;
@@ -259,6 +261,11 @@ pub struct Space {
     /// `MAX_SPACE_THEME_GRAIN` percent. Zero draws none. Snapshots from before
     /// grain have 0.
     pub theme_grain: u8,
+    /// Direction of the sidebar gradient in degrees, 0 to
+    /// `MAX_SPACE_THEME_ANGLE - 1`, clockwise from left-to-right. `None` draws
+    /// the default top-leading to bottom-trailing diagonal. Snapshots from
+    /// before angles have none.
+    pub theme_angle: Option<u16>,
     /// Marks the Profile's agent Space, where external agents open their
     /// tabs. At most one Space per Profile carries it. Renaming the Space or
     /// changing its icon keeps it; deleting the Space drops it.
@@ -432,6 +439,7 @@ impl Default for Workspace {
                     theme: None,
                     theme_color_2: None,
                     theme_grain: 0,
+                    theme_angle: None,
                     agent: false,
                 }],
                 items: Vec::new(),
@@ -556,6 +564,7 @@ impl Workspace {
             theme,
             theme_color_2: None,
             theme_grain: 0,
+            theme_angle: None,
             agent: false,
         });
         self.state.next_space_id = next;
@@ -717,26 +726,29 @@ impl Workspace {
         id: SpaceId,
         theme: Option<SpaceTheme>,
     ) -> Result<bool, WorkspaceError> {
-        self.set_space_theme_extended(id, theme, None, 0)
+        self.set_space_theme_extended(id, theme, None, 0, None)
     }
 
     /// Like `set_space_theme`, with the sidebar gradient's second stop
-    /// (`color_2`, 0xRRGGBB) and its monochrome noise grain (`grain`, 0 to
-    /// `MAX_SPACE_THEME_GRAIN` percent). Clearing the theme resets both.
-    /// Atomic: a bad colour, opacity or grain leaves the Space unchanged.
+    /// (`color_2`, 0xRRGGBB), its monochrome noise grain (`grain`, 0 to
+    /// `MAX_SPACE_THEME_GRAIN` percent) and its `angle` in degrees, below
+    /// `MAX_SPACE_THEME_ANGLE`. Clearing the theme resets all three.
+    /// Atomic: a bad colour, opacity, grain or angle leaves the Space
+    /// unchanged.
     pub fn set_space_theme_extended(
         &mut self,
         id: SpaceId,
         theme: Option<SpaceTheme>,
         color_2: Option<u32>,
         grain: u8,
+        angle: Option<u16>,
     ) -> Result<bool, WorkspaceError> {
         validate_theme(theme)?;
-        validate_theme_extras(color_2, grain)?;
+        validate_theme_extras(color_2, grain, angle)?;
         // Extras describe a gradient that a cleared theme does not have.
-        let (color_2, grain) = match theme {
-            Some(_) => (color_2, grain),
-            None => (None, 0),
+        let (color_2, grain, angle) = match theme {
+            Some(_) => (color_2, grain, angle),
+            None => (None, 0, None),
         };
         let space = self
             .state
@@ -744,12 +756,17 @@ impl Workspace {
             .iter_mut()
             .find(|space| space.id == id)
             .ok_or(WorkspaceError::UnknownSpace(id))?;
-        if space.theme == theme && space.theme_color_2 == color_2 && space.theme_grain == grain {
+        if space.theme == theme
+            && space.theme_color_2 == color_2
+            && space.theme_grain == grain
+            && space.theme_angle == angle
+        {
             return Ok(false);
         }
         space.theme = theme;
         space.theme_color_2 = color_2;
         space.theme_grain = grain;
+        space.theme_angle = angle;
         Ok(true)
     }
 
@@ -1648,12 +1665,19 @@ impl Workspace {
             if space.theme.is_none() {
                 space.theme_color_2 = None;
                 space.theme_grain = 0;
+                space.theme_angle = None;
             } else {
                 if space.theme_color_2.is_some_and(|color| color > 0xFF_FFFF) {
                     space.theme_color_2 = None;
                 }
                 if space.theme_grain > MAX_SPACE_THEME_GRAIN {
                     space.theme_grain = 0;
+                }
+                if space
+                    .theme_angle
+                    .is_some_and(|angle| angle >= MAX_SPACE_THEME_ANGLE)
+                {
+                    space.theme_angle = None;
                 }
             }
         }
@@ -1886,8 +1910,15 @@ fn validate_theme(theme: Option<SpaceTheme>) -> Result<(), WorkspaceError> {
     }
 }
 
-fn validate_theme_extras(color_2: Option<u32>, grain: u8) -> Result<(), WorkspaceError> {
-    if color_2.is_some_and(|color| color > 0xFF_FFFF) || grain > MAX_SPACE_THEME_GRAIN {
+fn validate_theme_extras(
+    color_2: Option<u32>,
+    grain: u8,
+    angle: Option<u16>,
+) -> Result<(), WorkspaceError> {
+    if color_2.is_some_and(|color| color > 0xFF_FFFF)
+        || grain > MAX_SPACE_THEME_GRAIN
+        || angle.is_some_and(|angle| angle >= MAX_SPACE_THEME_ANGLE)
+    {
         return Err(WorkspaceError::InvalidTheme);
     }
     Ok(())
@@ -2544,6 +2575,7 @@ mod tests {
             theme: None,
             theme_color_2: None,
             theme_grain: 0,
+            theme_angle: None,
             agent: false,
         });
         legacy.next_space_id = 3;
@@ -2595,12 +2627,24 @@ mod tests {
         assert_eq!(workspace.snapshot().spaces[1].theme_grain, 0);
 
         assert_eq!(
-            workspace.set_space_theme_extended(space, theme(0x2B2F5E, 70), Some(0xC65C7A), 35),
+            workspace.set_space_theme_extended(
+                space,
+                theme(0x2B2F5E, 70),
+                Some(0xC65C7A),
+                35,
+                Some(45)
+            ),
             Ok(true)
         );
         // Repeating the same gradient is not a change.
         assert_eq!(
-            workspace.set_space_theme_extended(space, theme(0x2B2F5E, 70), Some(0xC65C7A), 35),
+            workspace.set_space_theme_extended(
+                space,
+                theme(0x2B2F5E, 70),
+                Some(0xC65C7A),
+                35,
+                Some(45)
+            ),
             Ok(false)
         );
         let restored = Workspace::from_snapshot(workspace.snapshot()).unwrap();
@@ -2608,38 +2652,48 @@ mod tests {
         assert_eq!(restored.space_theme_of(space), theme(0x2B2F5E, 70));
         assert_eq!(restored.snapshot().spaces[1].theme_color_2, Some(0xC65C7A));
         assert_eq!(restored.snapshot().spaces[1].theme_grain, 35);
+        assert_eq!(restored.snapshot().spaces[1].theme_angle, Some(45));
 
-        // Clearing the theme drops the gradient and its grain.
+        // Clearing the theme drops the gradient, its grain and its angle.
         assert_eq!(workspace.set_space_theme(space, None), Ok(true));
         assert_eq!(workspace.space_theme_of(space), None);
         assert_eq!(workspace.snapshot().spaces[1].theme_color_2, None);
         assert_eq!(workspace.snapshot().spaces[1].theme_grain, 0);
+        assert_eq!(workspace.snapshot().spaces[1].theme_angle, None);
     }
 
     #[test]
-    fn rejects_invalid_gradient_and_grain_without_mutation() {
+    fn rejects_invalid_gradient_grain_and_angle_without_mutation() {
         let mut workspace = Workspace::default();
         let space = workspace
             .create_styled_space(DEFAULT_PROFILE_ID, "Two", None, theme(0x336699, 50))
             .unwrap();
         workspace
-            .set_space_theme_extended(space, theme(0x336699, 50), Some(0x224466), 20)
+            .set_space_theme_extended(space, theme(0x336699, 50), Some(0x224466), 20, Some(90))
             .unwrap();
         let before = workspace.snapshot();
-        for (color_2, grain) in [
-            (Some(0x100_0000), 20),
-            (Some(u32::MAX), 0),
-            (Some(0x224466), 101),
-            (None, u8::MAX),
+        for (color_2, grain, angle) in [
+            (Some(0x100_0000), 20, Some(90)),
+            (Some(u32::MAX), 0, None),
+            (Some(0x224466), 101, None),
+            (None, u8::MAX, None),
+            (Some(0x224466), 20, Some(360)),
+            (Some(0x224466), 20, Some(u16::MAX)),
         ] {
             assert_eq!(
-                workspace.set_space_theme_extended(space, theme(0x336699, 50), color_2, grain),
+                workspace.set_space_theme_extended(
+                    space,
+                    theme(0x336699, 50),
+                    color_2,
+                    grain,
+                    angle
+                ),
                 Err(WorkspaceError::InvalidTheme),
-                "{color_2:?} {grain}"
+                "{color_2:?} {grain} {angle:?}"
             );
         }
         assert_eq!(
-            workspace.set_space_theme_extended(99, theme(0, 0), None, 0),
+            workspace.set_space_theme_extended(99, theme(0, 0), None, 0, None),
             Err(WorkspaceError::UnknownSpace(99))
         );
         assert_eq!(workspace.snapshot(), before);
@@ -2656,6 +2710,7 @@ mod tests {
             theme: theme(0x123456, 40),
             theme_color_2: Some(0x100_0000),
             theme_grain: 101,
+            theme_angle: Some(400),
             agent: false,
         });
         legacy.spaces.push(Space {
@@ -2666,6 +2721,7 @@ mod tests {
             theme: None,
             theme_color_2: Some(0x123456),
             theme_grain: 12,
+            theme_angle: None,
             agent: false,
         });
         legacy.next_space_id = 4;
@@ -2674,10 +2730,12 @@ mod tests {
         assert_eq!(workspace.space_theme_of(2), theme(0x123456, 40));
         assert_eq!(workspace.snapshot().spaces[1].theme_color_2, None);
         assert_eq!(workspace.snapshot().spaces[1].theme_grain, 0);
+        assert_eq!(workspace.snapshot().spaces[1].theme_angle, None);
         // Extras without a theme vanish with it.
         assert_eq!(workspace.space_theme_of(3), None);
         assert_eq!(workspace.snapshot().spaces[2].theme_color_2, None);
         assert_eq!(workspace.snapshot().spaces[2].theme_grain, 0);
+        assert_eq!(workspace.snapshot().spaces[2].theme_angle, None);
     }
 
     #[test]
@@ -2794,6 +2852,7 @@ mod tests {
             theme: None,
             theme_color_2: None,
             theme_grain: 0,
+            theme_angle: None,
             agent: false,
         });
         legacy.next_space_id = 3;

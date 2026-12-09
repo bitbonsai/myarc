@@ -1,7 +1,9 @@
 #include "myarc/sidebar_tint.h"
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
+#include <numbers>
 #include <utility>
 #include <vector>
 
@@ -66,6 +68,20 @@ SidebarThemeState* EnsureState(views::Widget& widget) {
 }
 
 }  // namespace
+
+SidebarGradientEndpoints GetSidebarGradientEndpoints(
+    std::optional<int> angle_deg) {
+  if (!angle_deg) {
+    return {gfx::PointF(0.0f, 0.0f), gfx::PointF(1.0f, 1.0f)};
+  }
+  // Screen degrees: clockwise from the rightward ray, with y growing down.
+  const int turned = ((*angle_deg % 360) + 360) % 360;
+  const double radians =
+      static_cast<double>(turned) * std::numbers::pi / 180.0;
+  const float dx = static_cast<float>(std::cos(radians)) * 0.5f;
+  const float dy = static_cast<float>(std::sin(radians)) * 0.5f;
+  return {gfx::PointF(0.5f - dx, 0.5f - dy), gfx::PointF(0.5f + dx, 0.5f + dy)};
+}
 
 SidebarTint GetSidebarTint(bool dark,
                            const std::optional<SpaceTheme>& theme,
@@ -185,14 +201,17 @@ std::optional<SpaceTheme> SidebarThemeFor(bool agent,
                                           SkColor color,
                                           int opacity,
                                           std::optional<SkColor> color2,
-                                          int grain) {
+                                          int grain,
+                                          std::optional<int> angle) {
   if (has_theme) {
     return SpaceTheme{
         .color = SkColorSetA(color, SK_AlphaOPAQUE),
         .opacity = opacity,
         .color2 = color2 ? std::optional(SkColorSetA(*color2, SK_AlphaOPAQUE))
                          : std::nullopt,
-        .grain = std::clamp(grain, 0, 100)};
+        .grain = std::clamp(grain, 0, 100),
+        .angle = angle ? std::optional(std::clamp(*angle, 0, 359))
+                       : std::nullopt};
   }
   return agent ? std::optional(kAgentSidebarTheme) : std::nullopt;
 }

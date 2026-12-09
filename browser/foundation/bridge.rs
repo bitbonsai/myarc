@@ -411,7 +411,7 @@ mod ffi {
     }
 
     // A Space's sidebar colour. `set` false is the default tint, with zero
-    // `color`, `opacity`, `color_2` and `grain`.
+    // `color`, `opacity`, `color_2`, `grain` and `angle`.
     #[derive(PartialEq)]
     struct SpaceThemeRecord {
         set: bool,
@@ -425,6 +425,9 @@ mod ffi {
         color_2: u32,
         // Monochrome noise grain, 0 to 100 percent.
         grain: u8,
+        // Direction of the gradient, in degrees, under one full turn.
+        angle_set: bool,
+        angle: u16,
     }
 
     #[derive(PartialEq)]
@@ -2768,11 +2771,13 @@ fn space_theme(theme: &ffi::SpaceThemeRecord) -> Option<workspace::SpaceTheme> {
     })
 }
 
-// The gradient's second stop and the grain, checked before a mutation so a bad
-// value never leaves a Space half themed.
-fn space_theme_extras(theme: &ffi::SpaceThemeRecord) -> Result<(Option<u32>, u8), &'static str> {
+// The gradient's second stop, its grain and its angle, checked before a
+// mutation so a bad value never leaves a Space half themed.
+fn space_theme_extras(
+    theme: &ffi::SpaceThemeRecord,
+) -> Result<(Option<u32>, u8, Option<u16>), &'static str> {
     if !theme.set {
-        return Ok((None, 0));
+        return Ok((None, 0, None));
     }
     if theme.color_2_set && theme.color_2 > 0xFF_FFFF {
         return Err("Invalid Space theme gradient colour");
@@ -2780,22 +2785,30 @@ fn space_theme_extras(theme: &ffi::SpaceThemeRecord) -> Result<(Option<u32>, u8)
     if theme.grain > workspace::MAX_SPACE_THEME_GRAIN {
         return Err("Invalid Space theme grain");
     }
-    Ok((theme.color_2_set.then_some(theme.color_2), theme.grain))
+    if theme.angle_set && theme.angle >= workspace::MAX_SPACE_THEME_ANGLE {
+        return Err("Invalid Space theme angle");
+    }
+    Ok((
+        theme.color_2_set.then_some(theme.color_2),
+        theme.grain,
+        theme.angle_set.then_some(theme.angle),
+    ))
 }
 
-// Adds the gradient and grain to a freshly created Space. The extras were
-// checked already, so the set cannot fail.
+// Adds the gradient, grain and angle to a freshly created Space. The extras
+// were checked already, so the set cannot fail.
 fn apply_theme_extras(
     workspace: &mut Workspace,
     id: u64,
     theme: &ffi::SpaceThemeRecord,
     color_2: Option<u32>,
     grain: u8,
+    angle: Option<u16>,
 ) {
-    if color_2.is_some() || grain > 0 {
+    if color_2.is_some() || grain > 0 || angle.is_some() {
         let _ = workspace
             .0
-            .set_space_theme_extended(id, space_theme(theme), color_2, grain);
+            .set_space_theme_extended(id, space_theme(theme), color_2, grain, angle);
     }
 }
 
@@ -2806,10 +2819,11 @@ pub fn create_styled_space(
     icon: &str,
     theme: ffi::SpaceThemeRecord,
 ) -> ffi::MutationResult {
-    let (icon, (color_2, grain)) = match (space_icon(icon_kind, icon), space_theme_extras(&theme)) {
-        (Ok(icon), Ok(extras)) => (icon, extras),
-        (Err(error), _) | (_, Err(error)) => return reject(error),
-    };
+    let (icon, (color_2, grain, angle)) =
+        match (space_icon(icon_kind, icon), space_theme_extras(&theme)) {
+            (Ok(icon), Ok(extras)) => (icon, extras),
+            (Err(error), _) | (_, Err(error)) => return reject(error),
+        };
     outcome(
         workspace
             .0
@@ -2820,7 +2834,7 @@ pub fn create_styled_space(
                 space_theme(&theme),
             )
             .map(|id| {
-                apply_theme_extras(workspace, id, &theme, color_2, grain);
+                apply_theme_extras(workspace, id, &theme, color_2, grain, angle);
                 id
             }),
     )
@@ -2833,10 +2847,11 @@ pub fn create_first_space(
     icon: &str,
     theme: ffi::SpaceThemeRecord,
 ) -> ffi::MutationResult {
-    let (icon, (color_2, grain)) = match (space_icon(icon_kind, icon), space_theme_extras(&theme)) {
-        (Ok(icon), Ok(extras)) => (icon, extras),
-        (Err(error), _) | (_, Err(error)) => return reject(error),
-    };
+    let (icon, (color_2, grain, angle)) =
+        match (space_icon(icon_kind, icon), space_theme_extras(&theme)) {
+            (Ok(icon), Ok(extras)) => (icon, extras),
+            (Err(error), _) | (_, Err(error)) => return reject(error),
+        };
     outcome(
         workspace
             .0
@@ -2847,7 +2862,7 @@ pub fn create_first_space(
                 space_theme(&theme),
             )
             .map(|id| {
-                apply_theme_extras(workspace, id, &theme, color_2, grain);
+                apply_theme_extras(workspace, id, &theme, color_2, grain, angle);
                 id
             }),
     )
@@ -2883,10 +2898,10 @@ pub fn set_space_theme(
     theme: ffi::SpaceThemeRecord,
 ) -> ffi::MutationResult {
     match space_theme_extras(&theme) {
-        Ok((color_2, grain)) => outcome(
+        Ok((color_2, grain, angle)) => outcome(
             workspace
                 .0
-                .set_space_theme_extended(space_id, space_theme(&theme), color_2, grain)
+                .set_space_theme_extended(space_id, space_theme(&theme), color_2, grain, angle)
                 .map(u64::from),
         ),
         Err(error) => reject(error),
@@ -2897,6 +2912,7 @@ fn theme_record(
     theme: Option<workspace::SpaceTheme>,
     color_2: Option<u32>,
     grain: u8,
+    angle: Option<u16>,
 ) -> ffi::SpaceThemeRecord {
     match theme {
         Some(theme) => ffi::SpaceThemeRecord {
@@ -2906,6 +2922,8 @@ fn theme_record(
             color_2_set: color_2.is_some(),
             color_2: color_2.unwrap_or(0),
             grain,
+            angle_set: angle.is_some(),
+            angle: angle.unwrap_or(0),
         },
         None => ffi::SpaceThemeRecord {
             set: false,
@@ -2914,6 +2932,8 @@ fn theme_record(
             color_2_set: false,
             color_2: 0,
             grain: 0,
+            angle_set: false,
+            angle: 0,
         },
     }
 }
@@ -3539,7 +3559,12 @@ fn space_record(space: workspace::Space) -> ffi::SpaceRecord {
         name: space.name,
         icon_kind,
         icon,
-        theme: theme_record(space.theme, space.theme_color_2, space.theme_grain),
+        theme: theme_record(
+            space.theme,
+            space.theme_color_2,
+            space.theme_grain,
+            space.theme_angle,
+        ),
         agent: space.agent,
     }
 }
@@ -3601,7 +3626,7 @@ pub fn sidebar_snapshot(workspace: &Workspace, window_id: u64) -> ffi::SidebarRe
                 name: String::new(),
                 icon_kind: ffi::SpaceIconKind::Unset,
                 icon: String::new(),
-                theme: theme_record(None, None, 0),
+                theme: theme_record(None, None, 0, None),
                 agent: false,
             },
             selected_item_id: 0,
@@ -3725,6 +3750,8 @@ pub fn restore_snapshot(
                         // restore too.
                         theme_color_2: space.theme.color_2_set.then_some(space.theme.color_2),
                         theme_grain: space.theme.grain,
+                        // And a bad angle too.
+                        theme_angle: space.theme.angle_set.then_some(space.theme.angle),
                         // The core keeps one mark per Profile on restore.
                         agent: space.agent,
                         name: space.name,

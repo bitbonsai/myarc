@@ -70,6 +70,9 @@ private:
   int active_dot_ = 0;
   int opacity_ = 100;
   int grain_ = 0;
+  // The gradient's direction as set from the two dots, until the user drags
+  // one; cleared when the second dot goes.
+  std::optional<int> angle_;
 
   raw_ptr<ColorPadView> pad_ = nullptr;
   std::array<raw_ptr<ThemeChip>, kVisibleChipCount> chips_ = {};

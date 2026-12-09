@@ -1129,6 +1129,7 @@ fn old_snapshot_with_space_one_loads_unchanged() {
                 theme: None,
                 theme_color_2: None,
                 theme_grain: 0,
+                theme_angle: None,
                 agent: false,
             },
             Space {
@@ -1139,6 +1140,7 @@ fn old_snapshot_with_space_one_loads_unchanged() {
                 theme: None,
                 theme_color_2: None,
                 theme_grain: 0,
+                theme_angle: None,
                 agent: false,
             },
         ],
