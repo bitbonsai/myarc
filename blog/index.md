@@ -4,6 +4,12 @@ HTML: https://myarc.dev/blog/
 
 December 2026
 
+## [Space themes and the details that stick](https://myarc.dev/blog/space-themes-and-polish/)
+
+December 09, 2026
+
+Arc parity is the goal, and improving on Arc wherever we can. The Space Theme Picker, dialog keycaps and workflow fixes in v2026.12.09.3 show how that plays out in the details.
+
 ## [Keeping untrusted web pages out of your agent's context](https://myarc.dev/blog/agent-scratchpad/)
 
 December 09, 2026

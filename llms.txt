@@ -27,6 +27,7 @@ Beta builds are available now for macOS (Apple silicon, macOS 15+, signed and no
 
 ## Posts
 
+- [Space themes and the details that stick](https://myarc.dev/blog/space-themes-and-polish/index.md): Arc parity is the goal, and improving on Arc wherever we can. The Space Theme Picker, dialog keycaps and workflow fixes in v2026.12.09.3 show how that plays out in the details.
 - [Keeping untrusted web pages out of your agent's context](https://myarc.dev/blog/agent-scratchpad/index.md): Read full page text and JSON without dumping it into the model's context. myArc now has file output, private scratch files, safe JSON field and type summaries, and an easier way to ask you to sign in.
 - [One niche request, a better browser](https://myarc.dev/blog/user-feedback/index.md): A myArc user asked for Little Arc to float in AeroSpace. Looking into it fixed tiling on macOS and gave Linux a way to float it too.
 - [From purple to amber](https://myarc.dev/blog/from-purple-to-amber/index.md): A color blind myArc user couldn't tell the local page marker from the Split View ring. Local pages are amber now, and the port chip learned a new trick.
