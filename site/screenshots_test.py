@@ -44,6 +44,15 @@ class ScreenshotsTests(unittest.TestCase):
             self.assertTrue(section.select('.sc-card'))
         self.assertIsNone(soup.select_one('.sc-card h3'))
 
+    def test_contents_lists_every_section_it_links_to(self):
+        soup = BeautifulSoup((ROOT / 'screenshots/index.html').read_text(), 'html.parser')
+        toc = soup.select_one('nav.sc-toc[aria-label="Screenshot categories"]')
+        self.assertIsNotNone(toc, 'the gallery needs a contents list')
+        ids = {section['id'] for section in soup.select('details.sc-group, details.sc-feature')}
+        links = [a['href'] for a in toc.select('a')]
+        self.assertEqual(len(links), len(ids))
+        self.assertEqual({link.lstrip('#') for link in links}, ids)
+
 
 if __name__ == '__main__':
     unittest.main()
