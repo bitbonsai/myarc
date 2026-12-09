@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-09: Upload Linux packages to the shared v2026.12.09.1 release
+
+- Built x86_64 and ARM64 from `28d3b255`, adding the `InsertText` renderer IPC and the Little Arc sidebar hooks to the patches while retaining the two local Linux tint fixes; [release evidence](../browser/evidence/linux-2026.12.09.1.json) keeps the exact source delta, both GN configurations and all nine asset hashes. CLI/MCP is bundled for x86_64 only, as before.
+- Uploaded both architectures' `.tar.xz`, `.deb`, `.rpm` and Arch `.pkg.tar.zst`, plus `SHA256SUMS`, to the existing `v2026.12.09.1` release with `gh release upload`. No new tag/release, release-body edit, macOS asset change or site publication; `site/release.json` now points the Linux block at these packages.
+- Verified both builds, both binaries' embedded version and new symbols, `packaging/linux/check.py`, architecture/credits/blocker/archive checks, arch and RPM payload hashes against their tarballs, an x86_64 sandbox-enabled headless renderer, and all nine GitHub asset digests with the downloaded public manifest. ARM64 runtime, GUI Little Arc/page.fill checks and new per-distro install runs remain unverified.
+
 ## 2026-12-08: Upload Linux packages to the shared v2026.12.08 release
 
 - Built x86_64 and ARM64 from `6d882f01`, retaining two existing Linux tint fixes; [release evidence](../browser/evidence/linux-2026.12.08.json) preserves their exact source delta, both GN configurations and all nine asset hashes. Enabled generated Chromium credits instead of the sample page; CLI/MCP is bundled for x86_64 only, as in the previous release.
