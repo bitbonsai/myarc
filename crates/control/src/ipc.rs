@@ -336,6 +336,9 @@ impl Server {
             while !stop.load(Ordering::Acquire) {
                 match self.listener.accept() {
                     Ok((stream, _)) => {
+                        if stop.load(Ordering::Acquire) {
+                            break;
+                        }
                         last_accept = Some(Instant::now());
                         if shared.active.fetch_add(1, Ordering::AcqRel) >= MAX_CONNECTIONS {
                             shared.active.fetch_sub(1, Ordering::AcqRel);
@@ -423,6 +426,7 @@ impl Drop for Server {
 #[derive(Debug)]
 pub struct Host {
     stop: Arc<AtomicBool>,
+    socket: PathBuf,
     queue: Mutex<mpsc::Receiver<Incoming>>,
     serve: Mutex<Option<thread::JoinHandle<()>>>,
     clients: Arc<Clients>,
@@ -667,6 +671,10 @@ impl Host {
         approval_timeout: Option<Duration>,
     ) -> io::Result<Host> {
         let server = Server::bind(dir)?;
+        // Host owns its stop() path and wakes accept() via a self-connect, so
+        // blocking accept() gives 0% idle CPU and instant wakeup on every call.
+        server.listener.set_nonblocking(false)?;
+        let socket = server.socket.clone();
         let stop = Arc::new(AtomicBool::new(false));
         let clients = Arc::new(Clients::default());
         let (queue, receiver) = mpsc::channel();
@@ -689,6 +697,7 @@ impl Host {
             })?;
         Ok(Host {
             stop,
+            socket,
             queue: Mutex::new(receiver),
             serve: Mutex::new(Some(serve)),
             clients,
@@ -748,6 +757,8 @@ impl Host {
     /// once the socket and `control.json` are gone. Safe to call again.
     pub fn stop(&self) {
         self.stop.store(true, Ordering::Release);
+        // Unblock the listener thread's blocking accept().
+        let _ = UnixStream::connect(&self.socket);
         let serve = self
             .serve
             .lock()

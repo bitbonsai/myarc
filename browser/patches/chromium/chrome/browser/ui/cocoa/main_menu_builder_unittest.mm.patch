@@ -15,7 +15,7 @@ index 03f128044c43b1f09a430b15f984fbd674695b4e..4a645ed179f4c26c42b3c1a2130734e1
  #include "testing/gtest/include/gtest/gtest.h"
  #include "testing/gtest_mac.h"
  #include "ui/base/l10n/l10n_util.h"
-@@ -134,4 +137,101 @@
+@@ -134,4 +137,101 @@ TEST(MainMenuBuilderTest, CloseWindowKeyEquivalentApp) {
    EXPECT_TRUE([@"w" isEqualToString:closeWindowMenuItem.keyEquivalent]);
  }
  

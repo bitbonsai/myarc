@@ -65,7 +65,7 @@ index 4e41528d09564f6b11c0d691565568c36aa25dc3..85078b7a4c01e590b6107b386fe87119
    return *keys;
  }
  
-@@ -145,7 +164,10 @@ CommandForKeyEventResult ShortcutCommand(int cmd) {
+@@ -145,7 +164,10 @@ const std::vector<KeyboardShortcutData>& GetShortcutsNotPresentInMainMenu() {
  
        {true,  true,  false, false, kVK_ANSI_M,            IDC_SHOW_AVATAR_MENU},
        {true,  false, false, true,  kVK_ANSI_L,            IDC_SHOW_DOWNLOADS},
@@ -77,7 +77,7 @@ index 4e41528d09564f6b11c0d691565568c36aa25dc3..85078b7a4c01e590b6107b386fe87119
        {true,  false, false, true,  kVK_ANSI_C,            IDC_DEV_TOOLS_INSPECT},
        {true,  false, false, true,  kVK_DownArrow,         IDC_FOCUS_NEXT_PANE},
        {true,  false, false, true,  kVK_UpArrow,           IDC_FOCUS_PREVIOUS_PANE},
-@@ -165,6 +187,58 @@ CommandForKeyEventResult ShortcutCommand(int cmd) {
+@@ -165,6 +187,58 @@ const std::vector<KeyboardShortcutData>& GetShortcutsNotPresentInMainMenu() {
      keys.push_back(
          {true, false, true, false, kVK_ANSI_Z, IDC_FOCUS_PREV_TAB_GROUP});
  

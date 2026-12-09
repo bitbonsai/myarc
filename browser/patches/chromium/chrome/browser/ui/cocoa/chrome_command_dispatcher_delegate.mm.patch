@@ -16,7 +16,7 @@ index 299294b169f6360acd348280b62ef66f5cde1976..6f9d1b1b9095586858ba5fdec3a85922
  #include "ui/base/accelerators/accelerator_manager.h"
  #import "ui/base/cocoa/nsmenu_additions.h"
  #include "ui/base/window_open_disposition.h"
-@@ -76,7 +78,28 @@ - (BOOL)eventHandledByViewsFocusManager:(NSEvent*)event
+@@ -76,7 +78,28 @@
      }
    }
  

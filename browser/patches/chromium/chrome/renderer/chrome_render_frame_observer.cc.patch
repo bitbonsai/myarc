@@ -1,5 +1,5 @@
 diff --git a/chrome/renderer/chrome_render_frame_observer.cc b/chrome/renderer/chrome_render_frame_observer.cc
-index 0cd3d2a1fba35de50087e570209f74c04d33e0cc..822e798a1a46a2950ec0d0f8703f9e823d0873f3 100644
+index 0cd3d2a1fba35de50087e570209f74c04d33e0cc..94912d5f474a9a5c7fb3c3e6e36fb91f2e0bd746 100644
 --- a/chrome/renderer/chrome_render_frame_observer.cc
 +++ b/chrome/renderer/chrome_render_frame_observer.cc
 @@ -337,6 +337,7 @@ void ChromeRenderFrameObserver::DidFinishLoad() {
@@ -10,7 +10,7 @@ index 0cd3d2a1fba35de50087e570209f74c04d33e0cc..822e798a1a46a2950ec0d0f8703f9e82
  #if BUILDFLAG(ENABLE_OFFLINE_PAGES)
    DCHECK(render_frame());
    if (!render_frame()->IsMainFrame())
-@@ -783,6 +784,75 @@ void ChromeRenderFrameObserver::PdfPageCaptured(const std::u16string& contents,
+@@ -783,6 +784,77 @@ void ChromeRenderFrameObserver::PdfPageCaptured(const std::u16string& contents,
  }
  #endif
  
@@ -65,7 +65,9 @@ index 0cd3d2a1fba35de50087e570209f74c04d33e0cc..822e798a1a46a2950ec0d0f8703f9e82
 +      blink::WebNode::FromDomNodeId(dom_node_id).DynamicTo<blink::WebElement>();
 +  if (!frame || element.IsNull() || !element.GetDocument().GetFrame() ||
 +      element.GetDocument().GetFrame()->LocalRoot() != frame->LocalRoot() ||
-+      !element.IsEditable()) {
++      !element.IsEditable() ||
++      (!element.HasHTMLTagName("input") &&
++       !element.HasHTMLTagName("textarea"))) {
 +    std::move(callback).Run(false);
 +    return;
 +  }
