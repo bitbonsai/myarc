@@ -76,8 +76,12 @@ pub const MAX_LABEL_CHARS: usize = 40;
 const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long a client waits for the welcome, which may wait for the user.
 const CLIENT_WELCOME_TIMEOUT: Duration = Duration::from_secs(APPROVAL_TIMEOUT.as_secs() + 10);
-/// How often blocked server reads and accepts check the stop flag.
+/// How often blocked server reads and idle accepts check the stop flag.
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
+/// Fast accept poll while a client is actively sending back-to-back commands.
+const ACTIVE_ACCEPT_POLL: Duration = Duration::from_millis(1);
+/// How long after the last accepted connection to keep fast accept polling.
+const ACTIVE_ACCEPT_WINDOW: Duration = Duration::from_secs(5);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long a client waits for a reply. Above the longest bounded wait a
 /// command can ask for (`page.wait` allows 30 seconds).
@@ -328,9 +332,11 @@ impl Server {
             sessions: AtomicU64::new(0),
         };
         thread::scope(|scope| {
+            let mut last_accept: Option<Instant> = None;
             while !stop.load(Ordering::Acquire) {
                 match self.listener.accept() {
                     Ok((stream, _)) => {
+                        last_accept = Some(Instant::now());
                         if shared.active.fetch_add(1, Ordering::AcqRel) >= MAX_CONNECTIONS {
                             shared.active.fetch_sub(1, Ordering::AcqRel);
                             let _ = stream.set_nonblocking(false);
@@ -356,7 +362,13 @@ impl Server {
                         }
                     }
                     Err(error) if error.kind() == ErrorKind::Interrupted => {}
-                    Err(_) => thread::sleep(POLL_INTERVAL),
+                    Err(_) => {
+                        let wait = match last_accept {
+                            Some(at) if at.elapsed() < ACTIVE_ACCEPT_WINDOW => ACTIVE_ACCEPT_POLL,
+                            _ => POLL_INTERVAL,
+                        };
+                        thread::sleep(wait);
+                    }
                 }
             }
         });
