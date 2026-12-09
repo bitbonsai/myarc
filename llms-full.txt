@@ -1638,6 +1638,10 @@ The agent obeys. Your private key leaves your computer. The Jira ticket was the 
 
 That unnecessary read is what **[myArc](https://myarc.dev)**'s goggles are for. File output keeps the full response out of the conversation: the agent gets a private file path, byte and line counts, and a JSON field and type summary, then retrieves only what it needs.
 
+[![Illustration showing an untrusted web page with warning signs filtered through the myArc logo into a clean Scratchpad card with summary, key facts, and safe for agent](https://myarc.dev/blog/agent-scratchpad/scratchpad-flow.768f7727ffd4.webp)](https://myarc.dev/blog/agent-scratchpad/scratchpad-flow.768f7727ffd4.webp)
+
+myArc writes untrusted page responses to a private scratchpad file and hands the agent a safe summary instead.
+
 It started with [a real Jira problem](https://github.com/bitbonsai/myarc/issues/3): a user needed the full response from an authenticated Jira REST URL, but the page outline cuts text at 200 characters, fine for finding a button and useless for reading JSON.
 
 ## Why file output replaces inline reads
