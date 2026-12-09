@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.09.3 (2026-12-09)
+
+The Space Theme Picker now has a 2D dotted color pad with draggable 2-color gradients (tilting along the line between both dots), 9 presets, an Opacity slider, and a tactile Grain dial with a live noise preview pill. Unthemed Agent Spaces now use a distinct neutral gray, custom dialogs show translucent ESC and Return keycaps, Site Controls gains inline Boost toggles plus per-site Clear Cache and Clear Cookies, and the Tabs menu adds Reset all tabs in this Space and Reveal Tab in Sidebar.
+
 ## v2026.12.09.2 (2026-12-09)
 
 Fixes macOS Secure Keyboard Entry staying active after switching away from a password field (which blocked AeroSpace and other global shortcuts) and makes the Agent Space Stop label crisp white. Hardens browser control, persistence, and imports: batch timeouts and Little Arc promotion no longer leave dangling references, approval prompts bind to prompt IDs, Feed Viewer runs in an opaque sandbox, feed stores stay under 4 MiB and keep path case, Cross-Profile moves keep custom Pin names and check saves, Arc imports keep Favorites folders, and CLI quiet waits/revisions/scroll flags align.
