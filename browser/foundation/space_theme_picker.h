@@ -19,6 +19,7 @@ namespace myarc {
 
 class ColorPadView;
 class GrainDialView;
+class GrainSampleView;
 class OpacitySlider;
 class ThemeChip;
 
@@ -76,7 +77,7 @@ private:
   raw_ptr<views::Label> percent_ = nullptr;
   raw_ptr<OpacitySlider> slider_ = nullptr;
   raw_ptr<GrainDialView> grain_dial_ = nullptr;
-  raw_ptr<views::Label> grain_label_ = nullptr;
+  raw_ptr<GrainSampleView> grain_sample_ = nullptr;
 };
 
 } // namespace myarc

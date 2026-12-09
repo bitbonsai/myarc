@@ -921,6 +921,71 @@ private:
 BEGIN_METADATA(GrainDialView)
 END_METADATA
 
+// Compact live sample pill under the grain dial showing the current Space
+// gradient and noise intensity as the user turns the dial.
+class GrainSampleView final : public views::View {
+  METADATA_HEADER(GrainSampleView, views::View)
+
+ public:
+  GrainSampleView() {
+    SetPreferredSize(gfx::Size(36, 13));
+    SetTooltipText(u"Grain");
+    GetViewAccessibility().SetName(u"Grain preview");
+  }
+
+  void SetTheme(const SpaceTheme& theme) {
+    theme_ = theme;
+    SchedulePaint();
+  }
+
+  void OnPaint(gfx::Canvas* canvas) override {
+    const bool dark = IsDark(GetColorProvider());
+    const gfx::RectF bounds(GetLocalBounds());
+    const float radius = bounds.height() * 0.5f;
+
+    // Base fill using the active Space gradient stops.
+    const SidebarTint stops = GetSidebarTint(dark, theme_, /*solid=*/true);
+    const SkPoint pts[2] = {SkPoint::Make(bounds.x(), bounds.y()),
+                            SkPoint::Make(bounds.right(), bounds.bottom())};
+    const SkColor4f colors[2] = {
+        SkColor4f::FromColor(SkColorSetA(stops.start, SK_AlphaOPAQUE)),
+        SkColor4f::FromColor(SkColorSetA(stops.end, SK_AlphaOPAQUE))};
+    cc::PaintFlags bg;
+    bg.setAntiAlias(true);
+    bg.setShader(cc::PaintShader::MakeLinearGradient(
+        pts, colors, nullptr, 2, SkTileMode::kClamp));
+    canvas->DrawRoundRect(bounds, radius, bg);
+
+    // Live grain preview scaled so 0% is smooth and 100% is clearly legible
+    // inside this small pill.
+    if (theme_.grain > 0) {
+      cc::PaintFlags noise;
+      noise.setAntiAlias(true);
+      noise.setAlphaf(std::clamp(theme_.grain, 0, 100) / 100.0f);
+      noise.setShader(cc::PaintShader::MakeImage(
+          cc::PaintImage::CreateFromBitmap(SidebarGrainTile(dark)),
+          SkTileMode::kRepeat, SkTileMode::kRepeat, nullptr));
+      canvas->DrawRoundRect(bounds, radius, noise);
+    }
+
+    // Subtle hairline rim.
+    cc::PaintFlags rim;
+    rim.setAntiAlias(true);
+    rim.setStyle(cc::PaintFlags::kStroke_Style);
+    rim.setStrokeWidth(1.0f);
+    rim.setColor(SkColorSetA(dark ? SK_ColorWHITE : SK_ColorBLACK, 0x38));
+    gfx::RectF inset = bounds;
+    inset.Inset(0.5f);
+    canvas->DrawRoundRect(inset, radius - 0.5f, rim);
+  }
+
+ private:
+  SpaceTheme theme_;
+};
+
+BEGIN_METADATA(GrainSampleView)
+END_METADATA
+
 SpaceThemePickerView::SpaceThemePickerView(
     const std::optional<SpaceTheme> &current, ChangeCallback change)
     : change_(std::move(change)),
@@ -1006,12 +1071,8 @@ SpaceThemePickerView::SpaceThemePickerView(
       grain_, base::BindRepeating(&SpaceThemePickerView::OnGrainChanged,
                                   base::Unretained(this))));
 
-  grain_label_ =
-      grain_col->AddChildView(std::make_unique<views::Label>(u"Grain"));
-  grain_label_->SetFontList(tiny_font);
-  grain_label_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
-  grain_label_->SetAutoColorReadabilityEnabled(false);
-  grain_label_->SetBackgroundColor(SK_ColorTRANSPARENT);
+  grain_sample_ =
+      grain_col->AddChildView(std::make_unique<GrainSampleView>());
 
   Update();
 }
@@ -1040,7 +1101,7 @@ void SpaceThemePickerView::OnThemeChanged() {
       SkColorSetA(dark ? SK_ColorWHITE : SK_ColorBLACK, SkAlpha{0x88});
   opacity_label_->SetEnabledColor(muted);
   percent_->SetEnabledColor(muted);
-  grain_label_->SetEnabledColor(muted);
+  grain_sample_->SchedulePaint();
 }
 
 SpaceTheme SpaceThemePickerView::Theme() const {
@@ -1144,6 +1205,7 @@ void SpaceThemePickerView::Update() {
   slider_->GetViewAccessibility().SetValue(pct);
   slider_->SetColor(color1_);
   grain_dial_->SetGrain(grain_);
+  grain_sample_->SetTheme(Theme());
 }
 
 BEGIN_METADATA(SpaceThemePickerView)
