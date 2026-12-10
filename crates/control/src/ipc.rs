@@ -93,15 +93,35 @@ const MAX_CLIENT_FIELD_BYTES: usize = 64;
 const TOKEN_BYTES: usize = 32;
 
 /// The control directory clients look in: `$MYARC_CONTROL_DIR`, or else
-/// `~/Library/Application Support/myarc/control`. `None` when neither that
-/// variable nor `HOME` is set.
+/// `~/Library/Application Support/myarc/control` on macOS and
+/// `$XDG_CONFIG_HOME/myarc/control` (else `~/.config/myarc/control`) on other
+/// Unix platforms. `None` when neither that variable nor `HOME` is set.
 pub fn default_dir() -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os(DIR_ENV).filter(|dir| !dir.is_empty()) {
         return Some(PathBuf::from(dir));
     }
-    std::env::var_os("HOME")
-        .filter(|home| !home.is_empty())
-        .map(|home| PathBuf::from(home).join("Library/Application Support/myarc/control"))
+    default_dir_in(
+        std::env::var_os("HOME").map(PathBuf::from),
+        std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from),
+        cfg!(target_os = "macos"),
+    )
+}
+
+/// Platform-specific part of [`default_dir`], split out so it can be tested
+/// without touching the process environment.
+fn default_dir_in(
+    home: Option<PathBuf>,
+    xdg_config_home: Option<PathBuf>,
+    macos: bool,
+) -> Option<PathBuf> {
+    let home = home.filter(|home| !home.as_os_str().is_empty())?;
+    if macos {
+        return Some(home.join("Library/Application Support/myarc/control"));
+    }
+    match xdg_config_home.filter(|dir| !dir.as_os_str().is_empty()) {
+        Some(xdg) => Some(xdg.join("myarc/control")),
+        None => Some(home.join(".config/myarc/control")),
+    }
 }
 
 /// Session secret. Its `Debug` output is redacted and it has no `Display`.
@@ -2622,6 +2642,29 @@ mod tests {
                 "{path:?}: {error}"
             );
         }
+    }
+
+    #[test]
+    fn default_dir_is_platform_specific() {
+        let home = PathBuf::from("/home/u");
+        assert_eq!(
+            default_dir_in(Some(home.clone()), None, true),
+            Some(home.join("Library/Application Support/myarc/control"))
+        );
+        assert_eq!(
+            default_dir_in(Some(home.clone()), None, false),
+            Some(home.join(".config/myarc/control"))
+        );
+        assert_eq!(
+            default_dir_in(Some(home.clone()), Some(PathBuf::from("/xdg")), false),
+            Some(PathBuf::from("/xdg/myarc/control"))
+        );
+        assert_eq!(
+            default_dir_in(Some(home), Some(PathBuf::new()), false),
+            Some(PathBuf::from("/home/u/.config/myarc/control")),
+            "an empty XDG_CONFIG_HOME is ignored"
+        );
+        assert_eq!(default_dir_in(None, None, true), None);
     }
 
     #[test]
