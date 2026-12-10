@@ -2,6 +2,7 @@
 
 #include <utility>
 
+#include "base/scoped_observation.h"
 #include "cc/paint/paint_flags.h"
 #include "myarc/icons.h"
 #include "ui/gfx/paint_vector_icon.h"
@@ -16,9 +17,11 @@
 #include "ui/views/background.h"
 #include "ui/views/border.h"
 #include "ui/views/controls/button/label_button.h"
+#include "ui/views/controls/button/md_text_button.h"
 #include "ui/views/controls/highlight_path_generator.h"
 #include "ui/views/controls/label.h"
 #include "ui/views/view_utils.h"
+#include "ui/views/view_observer.h"
 
 namespace myarc::controls {
 namespace {
@@ -79,6 +82,64 @@ class ButtonBackground : public views::Background {
   const bool dark_;
 };
 
+void PaintDialogKeycap(gfx::Canvas* canvas,
+                       const gfx::Rect& badge,
+                       bool primary,
+                       bool enabled) {
+  cc::PaintFlags flags;
+  flags.setAntiAlias(true);
+  flags.setColor(SkColorSetA(SK_ColorWHITE, 0x14));
+  canvas->DrawRoundRect(gfx::RectF(badge), 4, flags);
+  flags.setStyle(cc::PaintFlags::kStroke_Style);
+  flags.setStrokeWidth(1);
+  flags.setColor(SkColorSetA(SK_ColorWHITE, 0x26));
+  gfx::RectF rim(badge);
+  rim.Inset(0.5f);
+  canvas->DrawRoundRect(rim, 3.5f, flags);
+  const SkColor ink =
+      enabled ? SkColorSetA(SK_ColorWHITE, 0xBF) : Faded(SK_ColorWHITE);
+  if (primary) {
+    canvas->DrawImageInt(gfx::CreateVectorIcon(kCornerDownLeftIcon, 14, ink),
+                         badge.x() + 7, badge.y() + 2);
+  } else {
+    const gfx::FontList font;
+    canvas->DrawStringRectWithFlags(
+        u"ESC", font.Derive(9 - font.GetFontSize(), gfx::Font::NORMAL,
+                             gfx::Font::Weight::MEDIUM),
+        ink, badge, gfx::Canvas::TEXT_ALIGN_CENTER);
+  }
+}
+
+class DialogKeycap final : public views::View, public views::ViewObserver {
+  METADATA_HEADER(DialogKeycap, views::View)
+
+ public:
+  DialogKeycap(views::View& button, bool primary) : primary_(primary) {
+    observation_.Observe(&button);
+    SetCanProcessEventsWithinSubtree(false);
+    GetViewAccessibility().SetIsIgnored(true);
+  }
+
+  void OnPaint(gfx::Canvas* canvas) override {
+    PaintDialogKeycap(canvas, GetLocalBounds(), primary_,
+                       GetEnabledInViewsSubtree());
+  }
+
+  void OnViewBoundsChanged(views::View* button) override {
+    SetBounds(button->GetMirroredXWithWidthInView(button->width() - 36, 28),
+              (button->height() - 18) / 2, 28, 18);
+  }
+
+  void OnViewIsDeleting(views::View* view) override { observation_.Reset(); }
+
+ private:
+  const bool primary_;
+  base::ScopedObservation<views::View, views::ViewObserver> observation_{this};
+};
+
+BEGIN_METADATA(DialogKeycap)
+END_METADATA
+
 // Reserve trailing padding for the keycap, keeping it outside the label.
 class DialogButton final : public views::LabelButton {
   METADATA_HEADER(DialogButton, views::LabelButton)
@@ -89,28 +150,7 @@ class DialogButton final : public views::LabelButton {
 
   void PaintButtonContents(gfx::Canvas* canvas) override {
     const gfx::Rect badge(width() - 36, (height() - 18) / 2, 28, 18);
-    cc::PaintFlags flags;
-    flags.setAntiAlias(true);
-    flags.setColor(SkColorSetA(SK_ColorWHITE, 0x14));
-    canvas->DrawRoundRect(gfx::RectF(badge), 4, flags);
-    flags.setStyle(cc::PaintFlags::kStroke_Style);
-    flags.setStrokeWidth(1);
-    flags.setColor(SkColorSetA(SK_ColorWHITE, 0x26));
-    gfx::RectF rim(badge);
-    rim.Inset(0.5f);
-    canvas->DrawRoundRect(rim, 3.5f, flags);
-    const SkColor ink =
-        GetEnabled() ? SkColorSetA(SK_ColorWHITE, 0xBF) : Faded(SK_ColorWHITE);
-    if (primary_) {
-      canvas->DrawImageInt(gfx::CreateVectorIcon(kCornerDownLeftIcon, 14, ink),
-                           badge.x() + 7, badge.y() + 2);
-    } else {
-      const gfx::FontList font;
-      canvas->DrawStringRectWithFlags(
-          u"ESC", font.Derive(9 - font.GetFontSize(), gfx::Font::NORMAL,
-                               gfx::Font::Weight::MEDIUM),
-          ink, badge, gfx::Canvas::TEXT_ALIGN_CENTER);
-    }
+    PaintDialogKeycap(canvas, badge, primary_, GetEnabled());
   }
 
  private:
@@ -192,6 +232,15 @@ std::unique_ptr<views::LabelButton> MakeDialogButton(
   button->SetBorder(views::CreateEmptyBorder(
       gfx::Insets::TLBR(0, kLarge.padding, 0, 44)));
   return button;
+}
+
+void AddDialogButtonKeycap(views::MdTextButton& button, bool primary) {
+  const gfx::Insets padding = button.GetInsets();
+  button.SetCustomPadding(gfx::Insets::TLBR(
+      padding.top(), kLarge.padding, padding.bottom(), 44));
+  auto* keycap = button.AddChildView(
+      std::make_unique<DialogKeycap>(button, primary));
+  keycap->OnViewBoundsChanged(&button);
 }
 
 Switch::Switch(PressedCallback callback,

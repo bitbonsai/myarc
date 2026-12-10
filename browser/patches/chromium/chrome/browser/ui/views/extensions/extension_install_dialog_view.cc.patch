@@ -1,0 +1,132 @@
+diff --git a/chrome/browser/ui/views/extensions/extension_install_dialog_view.cc b/chrome/browser/ui/views/extensions/extension_install_dialog_view.cc
+index 396b18bf343e4674d6601a7c99011bf3dbbc171d..83011488105c733b8c2a54bfd03c0f502dacc03a 100644
+--- a/chrome/browser/ui/views/extensions/extension_install_dialog_view.cc
++++ b/chrome/browser/ui/views/extensions/extension_install_dialog_view.cc
+@@ -5,9 +5,11 @@
+ #include "chrome/browser/ui/views/extensions/extension_install_dialog_view.h"
+ 
+ #include <memory>
++#include <optional>
+ #include <string>
+ #include <utility>
+ 
++#include "base/command_line.h"
+ #include "base/functional/bind.h"
+ #include "base/i18n/message_formatter.h"
+ #include "base/memory/raw_ptr.h"
+@@ -33,6 +35,7 @@
+ #include "extensions/common/constants.h"
+ #include "extensions/common/extension.h"
+ #include "extensions/common/extension_urls.h"
++#include "myarc/control_views.h"
+ #include "ui/accessibility/ax_enums.mojom.h"
+ #include "ui/base/l10n/l10n_util.h"
+ #include "ui/base/metadata/metadata_header_macros.h"
+@@ -279,6 +282,14 @@ ExtensionInstallDialogView::ExtensionInstallDialogView(
+       views::DISTANCE_MODAL_DIALOG_PREFERRED_WIDTH));
+ 
+   SetDefaultButton(default_button);
++  if (base::CommandLine::ForCurrentProcess()->HasSwitch(
++          "myarc-visual-parity")) {
++    // Keep Cancel as the keyboard default without flattening the action
++    // hierarchy.
++    SetButtonStyle(ui::mojom::DialogButton::kOk, ui::ButtonStyle::kProminent);
++    SetButtonStyle(ui::mojom::DialogButton::kCancel, ui::ButtonStyle::kTonal);
++    set_title_margins(gfx::Insets::TLBR(42, 24, 0, 24));
++  }
+   SetButtons(buttons);
+   SetAcceptCallback(base::BindOnce(
+       &ExtensionInstallDialogView::OnDialogAccepted, base::Unretained(this)));
+@@ -354,6 +365,14 @@ void ExtensionInstallDialogView::VisibilityChanged(views::View* starting_from,
+   // sequentially. Timers should be started only at the first notification of
+   // visibility change.
+   if (is_visible && !install_result_timer_) {
++    if (base::CommandLine::ForCurrentProcess()->HasSwitch("myarc-visual-parity")) {
++      if (auto* cancel = GetCancelButton()) {
++        myarc::controls::AddDialogButtonKeycap(*cancel, /*primary=*/false);
++      }
++      if (auto* accept = GetOkButton()) {
++        myarc::controls::AddDialogButtonKeycap(*accept, /*primary=*/true);
++      }
++    }
+     install_result_timer_ = base::ElapsedTimer();
+ 
+     if (!install_button_enabled_) {
+@@ -537,12 +556,15 @@ ExtensionInstallDialogView::CreateExtensionInfoContainer(
+   const ChromeLayoutProvider* provider = ChromeLayoutProvider::Get();
+   const gfx::Insets content_insets = provider->GetDialogInsetsForContentType(
+       views::DialogContentType::kControl, views::DialogContentType::kControl);
++  const bool myarc_parity =
++      base::CommandLine::ForCurrentProcess()->HasSwitch("myarc-visual-parity");
+ 
+   auto extension_info_container =
+       views::Builder<views::BoxLayoutView>()
+           .SetOrientation(views::BoxLayout::Orientation::kVertical)
+-          .SetInsideBorderInsets(gfx::Insets::TLBR(0, content_insets.left(), 0,
+-                                                   content_insets.right()))
++          .SetInsideBorderInsets(
++              gfx::Insets::TLBR(myarc_parity ? 8 : 0, content_insets.left(),
++                                myarc_parity ? 12 : 0, content_insets.right()))
+           .SetBetweenChildSpacing(provider->GetDistanceMetric(
+               views::DISTANCE_UNRELATED_CONTROL_VERTICAL));
+ 
+@@ -604,33 +626,47 @@ ExtensionInstallDialogView::CreateExtensionInfoContainer(
+                     .SetGroup(kRadioGroupId)));
+   }
+ 
+-  return views::Builder<views::ScrollView>()
+-      .SetHorizontalScrollBarMode(views::ScrollView::ScrollBarMode::kDisabled)
+-      .ClipHeightTo(0, provider->GetDistanceMetric(
+-                           views::DISTANCE_DIALOG_SCROLLABLE_AREA_MAX_HEIGHT))
+-      .SetContents(extension_info_container)
+-      .Build();
++  auto scroll =
++      views::Builder<views::ScrollView>()
++          .SetHorizontalScrollBarMode(
++              views::ScrollView::ScrollBarMode::kDisabled)
++          .ClipHeightTo(0,
++                        provider->GetDistanceMetric(
++                            views::DISTANCE_DIALOG_SCROLLABLE_AREA_MAX_HEIGHT))
++          .SetContents(extension_info_container)
++          .Build();
++  if (myarc_parity) {
++    // A transparent color still marks ScrollView's layers opaque; no fill
++    // clears both the viewport background and the contents' opacity hint.
++    scroll->SetBackgroundColor(std::nullopt);
++    scroll->SetDrawOverflowIndicator(false);
++  }
++  return scroll;
+ }
+ 
+ std::unique_ptr<views::TableLayoutView>
+ ExtensionInstallDialogView::CreateTitleContainer() {
+   ChromeLayoutProvider* provider = ChromeLayoutProvider::Get();
+   constexpr int icon_size = extension_misc::EXTENSION_ICON_SMALL;
++  const bool myarc_parity =
++      base::CommandLine::ForCurrentProcess()->HasSwitch("myarc-visual-parity");
++  const auto vertical_alignment = myarc_parity ? views::LayoutAlignment::kCenter
++                                               : views::LayoutAlignment::kStart;
+ 
+   auto title_container =
+       views::Builder<views::TableLayoutView>()
+-          .AddColumn(views::LayoutAlignment::kCenter,
+-                     views::LayoutAlignment::kStart,
++          .AddColumn(views::LayoutAlignment::kCenter, vertical_alignment,
+                      views::TableLayout::kFixedSize,
+                      views::TableLayout::ColumnSize::kFixed, icon_size, 0)
+-          // Equalize padding on the left and the right of the icon.
++          // Keep the glass header compact without changing Chromium's spacing.
+           .AddPaddingColumn(
+               views::TableLayout::kFixedSize,
+-              provider->GetInsetsMetric(views::INSETS_DIALOG).left())
++              myarc_parity
++                  ? 12
++                  : provider->GetInsetsMetric(views::INSETS_DIALOG).left())
+           // Set a resize weight so that the message label will be expanded to
+           // the available width.
+-          .AddColumn(views::LayoutAlignment::kStretch,
+-                     views::LayoutAlignment::kStart, 1.0,
++          .AddColumn(views::LayoutAlignment::kStretch, vertical_alignment, 1.0,
+                      views::TableLayout::ColumnSize::kUsePreferred, 0, 0)
+           .AddRows(1, views::TableLayout::kFixedSize, 0);
+ 

@@ -462,6 +462,15 @@ bool ApplyBubbleGlass(views::Widget& widget,
   const bool show_close_dot =
       applied && material == GlassMaterial::kSheet && !has_visible_arrow;
   ApplyModalCloseDot(window, ns_insets, show_close_dot);
+  if (show_close_dot && insets.IsEmpty()) {
+    // Clip the native backing too: its almost-transparent rectangular surface
+    // otherwise casts a square outline beyond the rounded compositor content.
+    NSView* host = window.contentView.superview;
+    host.wantsLayer = YES;
+    host.layer.cornerRadius = radius;
+    host.layer.masksToBounds = YES;
+    [window invalidateShadow];
+  }
   if (show_close_dot && frame && frame->close_button()) {
     frame->close_button()->SetVisible(false);
   }

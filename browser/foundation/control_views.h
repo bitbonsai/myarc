@@ -11,6 +11,7 @@
 namespace views {
 class Background;
 class LabelButton;
+class MdTextButton;
 }  // namespace views
 
 namespace myarc::controls {
@@ -45,6 +46,10 @@ std::unique_ptr<views::LabelButton> MakeDialogButton(
     const std::u16string& text,
     bool primary,
     bool default_action);
+
+// Adds the same visual keycap to a Chromium dialog button, preserving its
+// callback, input protection and default-key policy.
+void AddDialogButtonKeycap(views::MdTextButton& button, bool primary);
 
 // The myArc on/off switch: a kSwitchWidth × kSwitchHeight track with a round
 // kSwitchKnob knob, brand blue when on.
