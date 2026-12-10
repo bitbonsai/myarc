@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.10 (2026-12-10)
+
+`myarc import` now brings your browsing over on its own: Arc imports, HTML bookmark files and myArc backups, each with a dry run and an undo. Linux plays DRM video with opt-in Widevine, and macOS shows a native Open in Safari dialog when a site needs DRM. Site Controls gains Copy Screenshot with a confirmation toast, the extension install dialog is polished, and Archive Restore works again.
+
 ## v2026.12.09.3 (2026-12-09)
 
 The Space Theme Picker now has a 2D dotted color pad with draggable 2-color gradients (tilting along the line between both dots), 9 presets, an Opacity slider, and a tactile Grain dial with a live noise preview pill. Unthemed Agent Spaces now use a distinct neutral gray, custom dialogs show translucent ESC and Return keycaps, Site Controls gains inline Boost toggles plus per-site Clear Cache and Clear Cookies, and the Tabs menu adds Reset all tabs in this Space and Reveal Tab in Sidebar.
