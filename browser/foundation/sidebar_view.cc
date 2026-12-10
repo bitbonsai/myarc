@@ -3817,7 +3817,7 @@ std::unique_ptr<views::View> SidebarView::MakeLittleArc(
     name->SetEnabledColor(ui::kColorSysOnSurfaceSubtle);
     name->SetFontList(name->font_list().DeriveWithSizeDelta(-2));
     name->SetElideBehavior(gfx::ELIDE_TAIL);
-    name->SetMaximumWidth(72);
+    name->SetMaximumWidthSingleLine(72);
   }
 
   auto close = IconButton(

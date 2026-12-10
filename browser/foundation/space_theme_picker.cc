@@ -40,6 +40,7 @@
 #include "ui/views/controls/highlight_path_generator.h"
 #include "ui/views/controls/label.h"
 #include "ui/views/layout/box_layout.h"
+#include "ui/views/layout/fill_layout.h"
 
 namespace myarc {
 
@@ -101,30 +102,44 @@ constexpr float kDialArcStartDeg = 135.0f;
 constexpr float kDialArcSweepDeg = 270.0f;
 constexpr float kDialClickThreshold = 3.0f;
 
-// Hue runs left to right; bright, saturated colours soften and deepen below.
-constexpr double kLightnessTop = 0.80;
-constexpr double kLightnessSpan = 0.48;
-
 bool IsDark(const ui::ColorProvider *provider) {
   return !provider ||
          color_utils::IsDark(provider->GetColor(ui::kColorSysSurface));
 }
 
-SkColor PadPositionToColor(float nx, float ny) {
-  const double h = static_cast<double>(std::clamp(nx, 0.0f, 1.0f));
-  const double y = static_cast<double>(std::clamp(ny, 0.0f, 1.0f));
-  const double l = kLightnessTop - kLightnessSpan * y;
-  const double s = 0.95 - 0.55 * y;
+// Places two stops symmetrically around the pad center along `angle_deg`
+// (0° = right, 90° = down).
+void InitialPositionsForAngle(int angle_deg, gfx::PointF *p1,
+                              gfx::PointF *p2) {
+  const double rad = static_cast<double>(angle_deg) * kPi / 180.0;
+  constexpr float kRadius = 0.24f;
+  const float dx = static_cast<float>(std::cos(rad)) * kRadius;
+  const float dy = static_cast<float>(std::sin(rad)) * kRadius;
+  *p1 = gfx::PointF(std::clamp(0.5f - dx, 0.12f, 0.88f),
+                    std::clamp(0.46f - dy, 0.12f, 0.88f));
+  *p2 = gfx::PointF(std::clamp(0.5f + dx, 0.12f, 0.88f),
+                    std::clamp(0.46f + dy, 0.12f, 0.88f));
+}
+
+SkColor ContrastingSecondColor(SkColor base) {
+  color_utils::HSL hsl{};
+  color_utils::SkColorToHSL(base, &hsl);
+  const double h = std::fmod(hsl.h + 0.38, 1.0);
+  const double s = std::clamp(hsl.s < 0.25 ? 0.68 : hsl.s, 0.55, 0.85);
+  const double l = std::clamp(hsl.l > 0.75 ? 0.54 : hsl.l, 0.44, 0.66);
   return color_utils::HSLToSkColor({h, s, l}, SK_AlphaOPAQUE);
 }
 
-gfx::PointF ColorToPadPosition(SkColor color) {
+SkColor ShiftColorToHue(SkColor base, double hue) {
   color_utils::HSL hsl{};
-  color_utils::SkColorToHSL(color, &hsl);
-  const float nx = std::clamp(static_cast<float>(hsl.h), 0.0f, 1.0f);
-  const float ny = std::clamp(
-      static_cast<float>((kLightnessTop - hsl.l) / kLightnessSpan), 0.0f, 1.0f);
-  return gfx::PointF(nx, ny);
+  color_utils::SkColorToHSL(base, &hsl);
+  const double h = std::clamp(hue, 0.0, 1.0);
+  // If coming from a near-neutral preset (Cream, Slate), lift saturation and
+  // clamp lightness so sliding the rainbow bar immediately yields vivid color.
+  const double s = hsl.s < 0.30 ? 0.78 : std::clamp(hsl.s, 0.50, 0.92);
+  const double l =
+      (hsl.s < 0.30 || hsl.l > 0.82 || hsl.l < 0.28) ? 0.58 : hsl.l;
+  return color_utils::HSLToSkColor({h, s, l}, SK_AlphaOPAQUE);
 }
 
 constexpr int NextGrainStep(int grain) {
@@ -227,116 +242,184 @@ private:
 BEGIN_METADATA(PadStepButton)
 END_METADATA
 
-// Circular gradient-angle control anchored next to - / + / ⇄ inside
-// ColorPadView. Click rotates +45°, drag aims continuously 0..359°.
-class PadAngleDial final : public views::View {
-  METADATA_HEADER(PadAngleDial, views::View)
+// Rainbow wheel chip sitting in the 9th slot of the presets row; clicking
+// flips the row into the inline Hue slider.
+class RainbowChip final : public views::Button {
+  METADATA_HEADER(RainbowChip, views::Button)
 
 public:
-  using AngleCallback = base::RepeatingCallback<void(int)>;
-
-  explicit PadAngleDial(AngleCallback on_change)
-      : on_change_(std::move(on_change)) {
-    SetPreferredSize(gfx::Size(kPadButtonSize, kPadButtonSize));
+  explicit RainbowChip(PressedCallback callback)
+      : views::Button(std::move(callback)) {
+    SetPreferredSize(gfx::Size(kPresetCell, kPresetCell));
     SetFocusBehavior(FocusBehavior::ACCESSIBLE_ONLY);
-    views::FocusRing::Install(this);
     views::InstallCircleHighlightPathGenerator(this);
-    GetViewAccessibility().SetRole(ax::mojom::Role::kSlider);
-    UpdateMetadata();
+    GetViewAccessibility().SetName(u"Custom color");
+    SetTooltipText(u"Custom color");
   }
 
-  void SetAngle(std::optional<int> angle) {
-    const bool enabled = angle.has_value();
-    const int normalized =
-        enabled ? ((*angle % 360) + 360) % 360 : 135;
-    if (enabled == GetEnabled() && normalized == angle_) {
-      return;
-    }
-    SetEnabled(enabled);
-    angle_ = normalized;
-    UpdateMetadata();
+  ui::Cursor GetCursor(const ui::MouseEvent &event) override {
+    return ui::mojom::CursorType::kHand;
+  }
+
+  void PaintButtonContents(gfx::Canvas *canvas) override {
+    const gfx::RectF bounds(GetLocalBounds());
+    const gfx::PointF center = bounds.CenterPoint();
+    const float r = kPresetDiameter / 2.0f;
+    const SkColor4f stops[] = {
+        SkColor4f::FromColor(SkColorSetRGB(0xF2, 0x5E, 0x6C)),
+        SkColor4f::FromColor(SkColorSetRGB(0xFF, 0x86, 0x57)),
+        SkColor4f::FromColor(SkColorSetRGB(0xF8, 0xD5, 0x58)),
+        SkColor4f::FromColor(SkColorSetRGB(0x33, 0xE8, 0x95)),
+        SkColor4f::FromColor(SkColorSetRGB(0x59, 0xB8, 0xE6)),
+        SkColor4f::FromColor(SkColorSetRGB(0x4C, 0x5F, 0xD9)),
+        SkColor4f::FromColor(SkColorSetRGB(0xC9, 0x6E, 0xE0)),
+        SkColor4f::FromColor(SkColorSetRGB(0xF2, 0x5E, 0x6C)),
+    };
+    cc::PaintFlags fill;
+    fill.setAntiAlias(true);
+    fill.setShader(cc::PaintShader::MakeSweepGradient(
+        center.x(), center.y(), stops, nullptr, std::size(stops),
+        SkTileMode::kClamp, 0.0f, 360.0f));
+    canvas->DrawCircle(center, r, fill);
+
+    cc::PaintFlags rim;
+    rim.setAntiAlias(true);
+    rim.setStyle(cc::PaintFlags::kStroke_Style);
+    rim.setStrokeWidth(1.2f);
+    rim.setColor(SkColorSetA(
+        SK_ColorWHITE,
+        (GetState() == STATE_HOVERED || GetState() == STATE_PRESSED)
+            ? SkAlpha{0x99}
+            : SkAlpha{0x55}));
+    canvas->DrawCircle(center, r - 0.6f, rim);
+  }
+};
+
+BEGIN_METADATA(RainbowChip)
+END_METADATA
+
+// Compact ‹ back button sitting on the left of the inline Hue row.
+class HueBackButton final : public views::Button {
+  METADATA_HEADER(HueBackButton, views::Button)
+
+public:
+  explicit HueBackButton(PressedCallback callback)
+      : views::Button(std::move(callback)) {
+    SetPreferredSize(gfx::Size(22, 22));
+    SetFocusBehavior(FocusBehavior::ACCESSIBLE_ONLY);
+    views::InstallCircleHighlightPathGenerator(this);
+    GetViewAccessibility().SetName(u"Back to presets");
+    SetTooltipText(u"Back to presets");
+  }
+
+  ui::Cursor GetCursor(const ui::MouseEvent &event) override {
+    return ui::mojom::CursorType::kHand;
+  }
+
+  void PaintButtonContents(gfx::Canvas *canvas) override {
+    const gfx::RectF bounds(GetLocalBounds());
+    const gfx::PointF center = bounds.CenterPoint();
+    const bool active =
+        GetState() == STATE_HOVERED || GetState() == STATE_PRESSED;
+    const float r = bounds.width() / 2.0f - 0.5f;
+
+    cc::PaintFlags fill;
+    fill.setAntiAlias(true);
+    fill.setColor(SkColorSetA(SK_ColorWHITE, active ? SkAlpha{0x28}
+                                                    : SkAlpha{0x14}));
+    canvas->DrawCircle(center, r, fill);
+
+    cc::PaintFlags border;
+    border.setAntiAlias(true);
+    border.setStyle(cc::PaintFlags::kStroke_Style);
+    border.setStrokeWidth(1.0f);
+    border.setColor(SkColorSetA(SK_ColorWHITE, 0x2E));
+    canvas->DrawCircle(center, r, border);
+
+    cc::PaintFlags chevron;
+    chevron.setAntiAlias(true);
+    chevron.setStyle(cc::PaintFlags::kStroke_Style);
+    chevron.setStrokeWidth(1.6f);
+    chevron.setStrokeCap(cc::PaintFlags::kRound_Cap);
+    chevron.setStrokeJoin(cc::PaintFlags::kRound_Join);
+    chevron.setColor(SkColorSetA(SK_ColorWHITE, 0xE6));
+    canvas->DrawLine(gfx::PointF(center.x() + 1.5f, center.y() - 3.6f),
+                     gfx::PointF(center.x() - 2.0f, center.y()), chevron);
+    canvas->DrawLine(gfx::PointF(center.x() - 2.0f, center.y()),
+                     gfx::PointF(center.x() + 1.5f, center.y() + 3.6f),
+                     chevron);
+  }
+};
+
+BEGIN_METADATA(HueBackButton)
+END_METADATA
+
+} // namespace
+
+// Full-spectrum inline rainbow Hue slider for the active dot.
+class HueSliderView final : public views::View {
+  METADATA_HEADER(HueSliderView, views::View)
+
+public:
+  using ColorCallback = base::RepeatingCallback<void(SkColor)>;
+
+  HueSliderView(ColorCallback on_change, base::RepeatingClosure on_escape)
+      : on_change_(std::move(on_change)), on_escape_(std::move(on_escape)) {
+    SetPreferredSize(gfx::Size(200, kPresetCell));
+    SetFocusBehavior(FocusBehavior::ACCESSIBLE_ONLY);
+    views::FocusRing::Install(this);
+    GetViewAccessibility().SetRole(ax::mojom::Role::kSlider);
+    GetViewAccessibility().SetName(u"Color hue");
+  }
+
+  void SetColor(SkColor color) {
+    color_ = color;
+    color_utils::HSL hsl{};
+    color_utils::SkColorToHSL(color, &hsl);
+    hue_ = std::clamp(hsl.h, 0.0, 1.0);
+    UpdateAccessibility();
     SchedulePaint();
   }
 
   ui::Cursor GetCursor(const ui::MouseEvent &event) override {
-    return GetEnabled() ? ui::mojom::CursorType::kHand
-                        : ui::mojom::CursorType::kPointer;
-  }
-
-  void OnMouseEntered(const ui::MouseEvent &event) override {
-    hovered_ = true;
-    SchedulePaint();
-  }
-
-  void OnMouseExited(const ui::MouseEvent &event) override {
-    hovered_ = false;
-    SchedulePaint();
+    return ui::mojom::CursorType::kHand;
   }
 
   bool OnMousePressed(const ui::MouseEvent &event) override {
-    if (!GetEnabled() || !event.IsOnlyLeftMouseButton()) {
+    if (!event.IsOnlyLeftMouseButton()) {
       return false;
     }
     dragging_ = true;
-    moved_ = false;
-    press_pt_ = gfx::PointF(event.location());
-    SchedulePaint();
+    SetHueFromX(event.x());
     return true;
   }
 
   bool OnMouseDragged(const ui::MouseEvent &event) override {
-    if (!dragging_ || !GetEnabled()) {
+    if (!dragging_) {
       return false;
     }
-    const gfx::PointF pt(event.location());
-    if (!moved_ && (pt - press_pt_).Length() < kDialClickThreshold) {
-      return true;
-    }
-    moved_ = true;
-    const gfx::PointF center(GetLocalBounds().CenterPoint());
-    const gfx::Vector2dF delta = pt - center;
-    if (delta.Length() > 1.0f) {
-      const double rad = std::atan2(static_cast<double>(delta.y()),
-                                    static_cast<double>(delta.x()));
-      const int deg =
-          (static_cast<int>(std::lround(rad * 180.0 / kPi)) % 360 + 360) % 360;
-      CommitAngle(deg);
-    }
+    SetHueFromX(event.x());
     return true;
   }
 
   void OnMouseReleased(const ui::MouseEvent &event) override {
-    if (!dragging_) {
-      return;
-    }
     dragging_ = false;
-    if (!moved_ && GetEnabled()) {
-      CommitAngle((angle_ + 45) % 360);
-    }
-    SchedulePaint();
   }
 
-  void OnMouseCaptureLost() override {
-    dragging_ = false;
-    SchedulePaint();
-  }
+  void OnMouseCaptureLost() override { dragging_ = false; }
 
   bool OnKeyPressed(const ui::KeyEvent &event) override {
-    if (!GetEnabled()) {
-      return false;
-    }
     switch (event.key_code()) {
     case ui::VKEY_LEFT:
     case ui::VKEY_DOWN:
-      CommitAngle((angle_ - 15 + 360) % 360);
+      CommitHue(std::fmod(hue_ - 1.0 / 36.0 + 1.0, 1.0));
       return true;
     case ui::VKEY_RIGHT:
     case ui::VKEY_UP:
-      CommitAngle((angle_ + 15) % 360);
+      CommitHue(std::fmod(hue_ + 1.0 / 36.0, 1.0));
       return true;
-    case ui::VKEY_RETURN:
-    case ui::VKEY_SPACE:
-      CommitAngle((angle_ + 45) % 360);
+    case ui::VKEY_ESCAPE:
+      on_escape_.Run();
       return true;
     default:
       return false;
@@ -344,115 +427,129 @@ public:
   }
 
   void OnPaint(gfx::Canvas *canvas) override {
-    const gfx::RectF bounds(GetLocalBounds());
-    const gfx::PointF center = bounds.CenterPoint();
-    const bool enabled = GetEnabled();
-    const bool active = enabled && (hovered_ || dragging_);
-    const float radius = bounds.width() / 2.0f - 0.5f;
+    const gfx::RectF full(GetLocalBounds());
+    constexpr float kBarH = 12.0f;
+    constexpr float kThumbR = 7.5f;
+    const float bar_y = full.CenterPoint().y() - kBarH / 2.0f;
+    const gfx::RectF bar(full.x(), bar_y, full.width(), kBarH);
+    const float bar_r = kBarH / 2.0f;
+
+    const SkPoint pts[2] = {SkPoint::Make(bar.x(), bar.CenterPoint().y()),
+                            SkPoint::Make(bar.right(), bar.CenterPoint().y())};
+    const SkColor4f stops[] = {
+        SkColor4f::FromColor(SkColorSetRGB(0xF2, 0x5E, 0x6C)),
+        SkColor4f::FromColor(SkColorSetRGB(0xFF, 0x86, 0x57)),
+        SkColor4f::FromColor(SkColorSetRGB(0xF8, 0xD5, 0x58)),
+        SkColor4f::FromColor(SkColorSetRGB(0x33, 0xE8, 0x95)),
+        SkColor4f::FromColor(SkColorSetRGB(0x59, 0xB8, 0xE6)),
+        SkColor4f::FromColor(SkColorSetRGB(0x4C, 0x5F, 0xD9)),
+        SkColor4f::FromColor(SkColorSetRGB(0xC9, 0x6E, 0xE0)),
+        SkColor4f::FromColor(SkColorSetRGB(0xF2, 0x5E, 0x6C)),
+    };
+    cc::PaintFlags track;
+    track.setAntiAlias(true);
+    track.setShader(cc::PaintShader::MakeLinearGradient(
+        pts, stops, nullptr, std::size(stops), SkTileMode::kClamp));
+    canvas->DrawRoundRect(bar, bar_r, track);
+
+    cc::PaintFlags rim;
+    rim.setAntiAlias(true);
+    rim.setStyle(cc::PaintFlags::kStroke_Style);
+    rim.setStrokeWidth(1.0f);
+    rim.setColor(SkColorSetA(SK_ColorWHITE, 0x28));
+    gfx::RectF inset = bar;
+    inset.Inset(0.5f);
+    canvas->DrawRoundRect(inset, bar_r - 0.5f, rim);
+
+    // Circular white-ringed thumb at current hue.
+    const float usable = std::max(1.0f, bar.width() - kThumbR * 2.0f);
+    const float cx =
+        bar.x() + kThumbR + static_cast<float>(std::clamp(hue_, 0.0, 1.0)) * usable;
+    const gfx::PointF center(cx, full.CenterPoint().y());
 
     cc::PaintFlags fill;
     fill.setAntiAlias(true);
-    fill.setColor(SkColorSetA(
-        SK_ColorWHITE,
-        enabled ? (active ? SkAlpha{0x2E} : SkAlpha{0x1A}) : SkAlpha{0x0A}));
-    canvas->DrawCircle(center, radius, fill);
+    fill.setColor(color_);
+    canvas->DrawCircle(center, kThumbR - 1.25f, fill);
 
-    cc::PaintFlags border;
-    border.setAntiAlias(true);
-    border.setStyle(cc::PaintFlags::kStroke_Style);
-    border.setStrokeWidth(1.0f);
-    border.setColor(
-        SkColorSetA(SK_ColorWHITE, enabled ? SkAlpha{0x33} : SkAlpha{0x14}));
-    canvas->DrawCircle(center, radius, border);
+    cc::PaintFlags ring;
+    ring.setAntiAlias(true);
+    ring.setStyle(cc::PaintFlags::kStroke_Style);
+    ring.setStrokeWidth(2.5f);
+    ring.setColor(SK_ColorWHITE);
+    canvas->DrawCircle(center, kThumbR - 1.25f, ring);
 
-    // Directional arrow pointing along `angle_` (0° = right, 90° = down).
-    const double rad = static_cast<double>(angle_) * kPi / 180.0;
-    const float dx = static_cast<float>(std::cos(rad));
-    const float dy = static_cast<float>(std::sin(rad));
-    const float px = -dy;
-    const float py = dx;
-
-    const gfx::PointF tail(center.x() - dx * 4.4f, center.y() - dy * 4.4f);
-    const gfx::PointF tip(center.x() + dx * 4.6f, center.y() + dy * 4.6f);
-    const gfx::PointF wing1(tip.x() - dx * 2.8f + px * 2.4f,
-                            tip.y() - dy * 2.8f + py * 2.4f);
-    const gfx::PointF wing2(tip.x() - dx * 2.8f - px * 2.4f,
-                            tip.y() - dy * 2.8f - py * 2.4f);
-
-    cc::PaintFlags glyph;
-    glyph.setAntiAlias(true);
-    glyph.setStyle(cc::PaintFlags::kStroke_Style);
-    glyph.setStrokeWidth(1.5f);
-    glyph.setStrokeCap(cc::PaintFlags::kRound_Cap);
-    glyph.setStrokeJoin(cc::PaintFlags::kRound_Join);
-    glyph.setColor(
-        SkColorSetA(SK_ColorWHITE, enabled ? SkAlpha{0xEC} : SkAlpha{0x4A}));
-    canvas->DrawLine(tail, tip, glyph);
-    canvas->DrawLine(wing1, tip, glyph);
-    canvas->DrawLine(wing2, tip, glyph);
+    cc::PaintFlags shadow;
+    shadow.setAntiAlias(true);
+    shadow.setStyle(cc::PaintFlags::kStroke_Style);
+    shadow.setStrokeWidth(1.0f);
+    shadow.setColor(SkColorSetA(SK_ColorBLACK, 0x55));
+    canvas->DrawCircle(center, kThumbR, shadow);
   }
 
 private:
-  void CommitAngle(int deg) {
-    const int normalized = ((deg % 360) + 360) % 360;
-    if (normalized == angle_) {
-      return;
-    }
-    angle_ = normalized;
-    UpdateMetadata();
+  void SetHueFromX(int x) {
+    constexpr float kThumbR = 7.5f;
+    const float usable = std::max(1.0f, width() - kThumbR * 2.0f);
+    const double h =
+        std::clamp((static_cast<double>(x) - kThumbR) / usable, 0.0, 1.0);
+    CommitHue(h);
+  }
+
+  void CommitHue(double h) {
+    hue_ = std::clamp(h, 0.0, 1.0);
+    color_ = ShiftColorToHue(color_, hue_);
+    UpdateAccessibility();
     SchedulePaint();
-    on_change_.Run(angle_);
+    on_change_.Run(color_);
   }
 
-  void UpdateMetadata() {
-    const std::u16string deg_str = base::NumberToString16(angle_) + u"°";
-    GetViewAccessibility().SetName(u"Gradient angle");
-    GetViewAccessibility().SetValue(deg_str);
-    SetTooltipText(u"Gradient angle (" + deg_str +
-                   u") — click to rotate, drag to aim");
+  void UpdateAccessibility() {
+    const int deg = static_cast<int>(std::lround(hue_ * 360.0));
+    GetViewAccessibility().SetValue(base::NumberToString16(deg) + u" degrees");
   }
 
-  AngleCallback on_change_;
-  int angle_ = 135;
-  bool hovered_ = false;
+  ColorCallback on_change_;
+  base::RepeatingClosure on_escape_;
+  SkColor color_ = SK_ColorWHITE;
+  double hue_ = 0.0;
   bool dragging_ = false;
-  bool moved_ = false;
-  gfx::PointF press_pt_;
 };
 
-BEGIN_METADATA(PadAngleDial)
+BEGIN_METADATA(HueSliderView)
 END_METADATA
 
-} // namespace
-
-// 240x190 rounded dark dotted Skia pad with 1 or 2 draggable colour dots and
-// native accessible +/- buttons bottom-center inside the pad.
+// Always-spatial 240x190 gradient pad with 1 or 2 draggable stops (colors stay
+// locked while dragging to aim the gradient) and - / + / ⇄ buttons.
 class ColorPadView final : public views::View {
   METADATA_HEADER(ColorPadView, views::View)
 
 public:
-  using ColorChangeCallback = base::RepeatingCallback<void(int, SkColor)>;
   using ActiveDotCallback = base::RepeatingCallback<void(int)>;
   using AngleChangeCallback = base::RepeatingCallback<void(int)>;
 
   ColorPadView(SkColor color1, std::optional<SkColor> color2,
                std::optional<int> angle,
-               ColorChangeCallback on_color_change,
                ActiveDotCallback on_active_dot_change,
                base::RepeatingClosure on_add, base::RepeatingClosure on_remove,
                base::RepeatingClosure on_swap,
                AngleChangeCallback on_angle_change)
-      : color1_(color1), color2_(color2), pos1_(ColorToPadPosition(color1)),
-        pos2_(color2 ? ColorToPadPosition(*color2) : gfx::PointF(0.65f, 0.45f)),
-        on_color_change_(std::move(on_color_change)),
-        on_active_dot_change_(std::move(on_active_dot_change)) {
+      : color1_(color1), color2_(color2),
+        on_active_dot_change_(std::move(on_active_dot_change)),
+        on_angle_change_(std::move(on_angle_change)) {
+    if (color2_) {
+      InitialPositionsForAngle(angle.value_or(135), &pos1_, &pos2_);
+    } else {
+      pos1_ = gfx::PointF(0.5f, 0.46f);
+      pos2_ = gfx::PointF(0.68f, 0.68f);
+    }
     SetPreferredSize(gfx::Size(kPadWidth, kPadHeight));
     SetFocusBehavior(FocusBehavior::ACCESSIBLE_ONLY);
     views::FocusRing::Install(this);
     views::InstallRoundRectHighlightPathGenerator(this, gfx::Insets(),
                                                   kPadRadius);
     GetViewAccessibility().SetRole(ax::mojom::Role::kSlider);
-    GetViewAccessibility().SetName(u"Theme color pad");
+    GetViewAccessibility().SetName(u"Gradient direction pad");
 
     remove_button_ = AddChildView(std::make_unique<PadStepButton>(
         PadStepButton::Kind::kRemove, std::move(on_remove)));
@@ -469,31 +566,22 @@ public:
     swap_button_->GetViewAccessibility().SetName(u"Swap gradient colors");
     swap_button_->SetTooltipText(u"Swap gradient colors");
 
-    angle_dial_ = AddChildView(
-        std::make_unique<PadAngleDial>(std::move(on_angle_change)));
-    angle_dial_->SetAngle(color2_ ? angle : std::nullopt);
-
     UpdateControls();
   }
 
-  void SetDotColorAndPosition(int dot_index, SkColor color) {
+  void SetDotColor(int dot_index, SkColor color) {
     if (dot_index == 1 && color2_) {
       color2_ = color;
-      pos2_ = ColorToPadPosition(color);
     } else {
       color1_ = color;
-      pos1_ = ColorToPadPosition(color);
     }
     UpdateAccessibility();
     SchedulePaint();
   }
 
   SkColor AddSecondDot() {
-    const float nx = std::fmod(pos1_.x() + 0.16f, 1.0f);
-    const float ny = std::clamp(pos1_.y() + (pos1_.y() > 0.5f ? -0.16f : 0.16f),
-                                0.15f, 0.85f);
-    pos2_ = gfx::PointF(nx, ny);
-    color2_ = PadPositionToColor(nx, ny);
+    color2_ = ContrastingSecondColor(color1_);
+    InitialPositionsForAngle(135, &pos1_, &pos2_);
     active_dot_ = 1;
     UpdateControls();
     SchedulePaint();
@@ -512,13 +600,8 @@ public:
       return;
     }
     std::swap(color1_, *color2_);
-    std::swap(pos1_, pos2_);
     UpdateAccessibility();
     SchedulePaint();
-  }
-
-  void SetAngle(std::optional<int> angle) {
-    angle_dial_->SetAngle(color2_ ? angle : std::nullopt);
   }
 
   // Direction from the primary dot to the second one, clockwise from left to
@@ -530,7 +613,8 @@ public:
     const double radians =
         std::atan2(static_cast<double>(pos2_.y() - pos1_.y()),
                    static_cast<double>(pos2_.x() - pos1_.x()));
-    int degrees = static_cast<int>(std::lround(radians * 180.0 / std::numbers::pi));
+    int degrees =
+        static_cast<int>(std::lround(radians * 180.0 / std::numbers::pi));
     return (degrees % 360 + 360) % 360;
   }
 
@@ -543,15 +627,14 @@ public:
   // views::View:
   void Layout(PassKey) override {
     LayoutSuperclass<views::View>(this);
-    constexpr int kCount = 4;
+    constexpr int kCount = 3;
     const int total_w = kPadButtonSize * kCount + kPadButtonGap * (kCount - 1);
-    int x = (width() - total_w) / 2;
+    const int x = (width() - total_w) / 2;
     const int y = height() - kPadButtonBottomInset - kPadButtonSize;
     const int step = kPadButtonSize + kPadButtonGap;
     remove_button_->SetBounds(x, y, kPadButtonSize, kPadButtonSize);
     add_button_->SetBounds(x + step, y, kPadButtonSize, kPadButtonSize);
     swap_button_->SetBounds(x + step * 2, y, kPadButtonSize, kPadButtonSize);
-    angle_dial_->SetBounds(x + step * 3, y, kPadButtonSize, kPadButtonSize);
   }
 
   ui::Cursor GetCursor(const ui::MouseEvent &event) override {
@@ -564,8 +647,7 @@ public:
     }
     if (remove_button_->bounds().Contains(event.location()) ||
         add_button_->bounds().Contains(event.location()) ||
-        swap_button_->bounds().Contains(event.location()) ||
-        angle_dial_->bounds().Contains(event.location())) {
+        swap_button_->bounds().Contains(event.location())) {
       return false;
     }
     dragging_ = true;
@@ -651,13 +733,31 @@ public:
         SkPath::RRect(gfx::RectFToSkRect(bounds), kPadRadius, kPadRadius),
         /*do_anti_alias=*/true);
 
-    // Dark pad base surface.
+    // Dark pad base surface + live gradient preview.
     cc::PaintFlags bg;
     bg.setAntiAlias(true);
-    bg.setColor(SkColorSetRGB(0x18, 0x18, 0x1D));
+    bg.setColor(SkColorSetRGB(0x16, 0x17, 0x1D));
     canvas->DrawRect(bounds, bg);
 
-    // Subtle ambient radial glow under each dot.
+    if (color2_) {
+      const SidebarGradientEndpoints ends =
+          GetSidebarGradientEndpoints(AngleDegrees());
+      const SkPoint pts[2] = {
+          SkPoint::Make(bounds.x() + ends.start.x() * bounds.width(),
+                        bounds.y() + ends.start.y() * bounds.height()),
+          SkPoint::Make(bounds.x() + ends.end.x() * bounds.width(),
+                        bounds.y() + ends.end.y() * bounds.height())};
+      const SkColor4f stops[2] = {
+          SkColor4f::FromColor(SkColorSetA(color1_, 0x78)),
+          SkColor4f::FromColor(SkColorSetA(*color2_, 0x78))};
+      cc::PaintFlags grad;
+      grad.setAntiAlias(true);
+      grad.setShader(cc::PaintShader::MakeLinearGradient(
+          pts, stops, nullptr, 2, SkTileMode::kClamp));
+      canvas->DrawRect(bounds, grad);
+    }
+
+    // Ambient radial glow under each dot.
     PaintDotGlow(canvas, NormalizedToPoint(pos1_), color1_);
     if (color2_) {
       PaintDotGlow(canvas, NormalizedToPoint(pos2_), *color2_);
@@ -671,6 +771,31 @@ public:
     for (float y = 11.0f; y < bounds.height() - 6.0f; y += kGridStep) {
       for (float x = 12.0f; x < bounds.width() - 6.0f; x += kGridStep) {
         canvas->DrawCircle(gfx::PointF(x, y), 1.1f, grid_dot);
+      }
+    }
+
+    // Subtle dashed connector between the two spatial stops.
+    if (color2_) {
+      const gfx::PointF p1 = NormalizedToPoint(pos1_);
+      const gfx::PointF p2 = NormalizedToPoint(pos2_);
+      const gfx::Vector2dF delta = p2 - p1;
+      const float len = delta.Length();
+      if (len > 4.0f) {
+        const float ux = delta.x() / len;
+        const float uy = delta.y() / len;
+        cc::PaintFlags dash;
+        dash.setAntiAlias(true);
+        dash.setStyle(cc::PaintFlags::kStroke_Style);
+        dash.setStrokeWidth(1.4f);
+        dash.setStrokeCap(cc::PaintFlags::kRound_Cap);
+        dash.setColor(SkColorSetA(SK_ColorWHITE, 0x6E));
+        for (float d = 0.0f; d < len; d += 7.0f) {
+          const float seg_end = std::min(d + 3.2f, len);
+          canvas->DrawLine(gfx::PointF(p1.x() + ux * d, p1.y() + uy * d),
+                           gfx::PointF(p1.x() + ux * seg_end,
+                                       p1.y() + uy * seg_end),
+                           dash);
+        }
       }
     }
 
@@ -728,18 +853,17 @@ private:
   }
 
   void SetActiveDotNormalized(const gfx::PointF &norm) {
-    const SkColor color = PadPositionToColor(norm.x(), norm.y());
     if (active_dot_ == 1 && color2_) {
       pos2_ = norm;
-      color2_ = color;
     } else {
       active_dot_ = 0;
       pos1_ = norm;
-      color1_ = color;
     }
     UpdateAccessibility();
     SchedulePaint();
-    on_color_change_.Run(active_dot_, color);
+    if (const auto angle = AngleDegrees()) {
+      on_angle_change_.Run(*angle);
+    }
   }
 
   void PaintDotGlow(gfx::Canvas *canvas, const gfx::PointF &center,
@@ -787,21 +911,15 @@ private:
     remove_button_->SetEnabled(color2_.has_value());
     add_button_->SetEnabled(!color2_.has_value());
     swap_button_->SetEnabled(color2_.has_value());
-    angle_dial_->SetEnabled(color2_.has_value());
     UpdateAccessibility();
   }
 
   void UpdateAccessibility() {
-    const gfx::PointF pos = active_dot_ == 1 && color2_ ? pos2_ : pos1_;
-    const int hue_deg = static_cast<int>(std::lround(pos.x() * 360.0f));
-    color_utils::HSL hsl{};
-    color_utils::SkColorToHSL(active_dot_ == 1 && color2_ ? *color2_ : color1_,
-                              &hsl);
-    const int tone_pct = static_cast<int>(std::lround(hsl.l * 100.0));
     std::u16string value =
-        (active_dot_ == 1 && color2_) ? u"Second color, " : u"Primary color, ";
-    value += u"hue " + base::NumberToString16(hue_deg) +
-             u" degrees, lightness " + base::NumberToString16(tone_pct) + u"%";
+        (active_dot_ == 1 && color2_) ? u"Second stop" : u"Primary stop";
+    if (const auto angle = AngleDegrees()) {
+      value += u", angle " + base::NumberToString16(*angle) + u" degrees";
+    }
     GetViewAccessibility().SetValue(value);
   }
 
@@ -812,12 +930,11 @@ private:
   int active_dot_ = 0;
   bool dragging_ = false;
 
-  ColorChangeCallback on_color_change_;
   ActiveDotCallback on_active_dot_change_;
+  AngleChangeCallback on_angle_change_;
   raw_ptr<PadStepButton> remove_button_ = nullptr;
   raw_ptr<PadStepButton> add_button_ = nullptr;
   raw_ptr<PadStepButton> swap_button_ = nullptr;
-  raw_ptr<PadAngleDial> angle_dial_ = nullptr;
 };
 
 BEGIN_METADATA(ColorPadView)
@@ -831,7 +948,7 @@ public:
   ThemeChip(SkColor color, PressedCallback callback)
       : views::Button(std::move(callback)), color_(color) {
     SetPreferredSize(gfx::Size(kPresetCell, kPresetCell));
-    SetFocusBehavior(FocusBehavior::ALWAYS);
+    SetFocusBehavior(FocusBehavior::ACCESSIBLE_ONLY);
     views::InstallCircleHighlightPathGenerator(this);
   }
 
@@ -883,7 +1000,7 @@ public:
       : views::Slider(listener) {
     SetValueIndicatorRadius(kThumbWidth / 2.0f);
     SetPreferredSize(gfx::Size(0, kSliderHeight));
-    SetFocusBehavior(FocusBehavior::ALWAYS);
+    SetFocusBehavior(FocusBehavior::ACCESSIBLE_ONLY);
     views::FocusRing::Install(this);
     views::InstallRoundRectHighlightPathGenerator(this, gfx::Insets(),
                                                   kTrackHeight / 2.0f);
@@ -982,7 +1099,7 @@ public:
   GrainDialView(int grain, ChangeCallback on_change)
       : grain_(std::clamp(grain, 0, 100)), on_change_(std::move(on_change)) {
     SetPreferredSize(gfx::Size(kDialSize, kDialSize));
-    SetFocusBehavior(FocusBehavior::ALWAYS);
+    SetFocusBehavior(FocusBehavior::ACCESSIBLE_ONLY);
     views::FocusRing::Install(this);
     views::InstallCircleHighlightPathGenerator(this);
     GetViewAccessibility().SetRole(ax::mojom::Role::kSlider);
@@ -1008,7 +1125,6 @@ public:
     if (!event.IsOnlyLeftMouseButton()) {
       return false;
     }
-    RequestFocus();
     pressing_ = true;
     drag_mode_ = DragMode::kPending;
     press_point_ = gfx::PointF(event.location());
@@ -1243,16 +1359,6 @@ class GrainSampleView final : public views::View {
           SkTileMode::kRepeat, SkTileMode::kRepeat, nullptr));
       canvas->DrawRoundRect(bounds, radius, noise);
     }
-
-    // Subtle hairline rim.
-    cc::PaintFlags rim;
-    rim.setAntiAlias(true);
-    rim.setStyle(cc::PaintFlags::kStroke_Style);
-    rim.setStrokeWidth(1.0f);
-    rim.setColor(SkColorSetA(dark ? SK_ColorWHITE : SK_ColorBLACK, 0x38));
-    gfx::RectF inset = bounds;
-    inset.Inset(0.5f);
-    canvas->DrawRoundRect(inset, radius - 0.5f, rim);
   }
 
  private:
@@ -1274,11 +1380,9 @@ SpaceThemePickerView::SpaceThemePickerView(
       views::BoxLayout::Orientation::kVertical, gfx::Insets(kOuterInset),
       kSectionGap));
 
-  // 1. 240x190 rounded dark dotted colour pad with -/+ / swap / angle controls.
+  // 1. Always-spatial 240x190 gradient pad with - / + / ⇄ controls.
   pad_ = AddChildView(std::make_unique<ColorPadView>(
       color1_, color2_, angle_,
-      base::BindRepeating(&SpaceThemePickerView::OnPadColorChanged,
-                          base::Unretained(this)),
       base::BindRepeating(&SpaceThemePickerView::OnActiveDotChanged,
                           base::Unretained(this)),
       base::BindRepeating(&SpaceThemePickerView::AddSecondColor,
@@ -1289,76 +1393,73 @@ SpaceThemePickerView::SpaceThemePickerView(
                           base::Unretained(this)),
       base::BindRepeating(&SpaceThemePickerView::OnAngleChanged,
                           base::Unretained(this))));
-  // A gradient saved before angles kept its dots; seed once from their vector.
   if (color2_ && !angle_) {
     angle_ = pad_->AngleDegrees();
-    pad_->SetAngle(angle_);
   }
 
-  // 2. Single row of nine evenly spaced presets.
-  auto *presets = AddChildView(std::make_unique<views::View>());
-  presets->SetLayoutManager(std::make_unique<views::BoxLayout>(
+  // 2. Single 24px slot toggling between 8 presets + rainbow wheel and the
+  // inline Hue bar ([ ‹ | rainbow ]).
+  auto *swatch_slot = AddChildView(std::make_unique<views::View>());
+  swatch_slot->SetLayoutManager(std::make_unique<views::FillLayout>());
+  swatch_slot->SetPreferredSize(gfx::Size(kPadWidth, kPresetCell));
+
+  presets_row_ = swatch_slot->AddChildView(std::make_unique<views::View>());
+  presets_row_->SetLayoutManager(std::make_unique<views::BoxLayout>(
       views::BoxLayout::Orientation::kHorizontal, gfx::Insets(), kPresetGap));
   for (size_t i = 0; i < kVisibleChipCount; ++i) {
-    chips_[i] = presets->AddChildView(std::make_unique<ThemeChip>(
+    chips_[i] = presets_row_->AddChildView(std::make_unique<ThemeChip>(
         kChipColors[i], base::BindRepeating(&SpaceThemePickerView::PickPreset,
                                             base::Unretained(this), i)));
     chips_[i]->GetViewAccessibility().SetName(kPresetNames[i]);
     chips_[i]->SetTooltipText(kPresetNames[i]);
   }
+  presets_row_->AddChildView(std::make_unique<RainbowChip>(
+      base::BindRepeating(&SpaceThemePickerView::SetHueMode,
+                          base::Unretained(this), true)));
 
-  // 3. Bottom row: opacity slider (left) + circular grain dial (right).
+  hue_row_ = swatch_slot->AddChildView(std::make_unique<views::View>());
+  auto *hue_layout =
+      hue_row_->SetLayoutManager(std::make_unique<views::BoxLayout>(
+          views::BoxLayout::Orientation::kHorizontal, gfx::Insets(), 8));
+  hue_layout->set_cross_axis_alignment(
+      views::BoxLayout::CrossAxisAlignment::kCenter);
+  hue_row_->AddChildView(std::make_unique<HueBackButton>(
+      base::BindRepeating(&SpaceThemePickerView::SetHueMode,
+                          base::Unretained(this), false)));
+  hue_slider_ = hue_row_->AddChildView(std::make_unique<HueSliderView>(
+      base::BindRepeating(&SpaceThemePickerView::OnHueChanged,
+                          base::Unretained(this)),
+      base::BindRepeating(&SpaceThemePickerView::SetHueMode,
+                          base::Unretained(this), false)));
+  hue_layout->SetFlexForView(hue_slider_, 1);
+  hue_row_->SetVisible(false);
+
+  // 3. Bottom row: opacity slider (left) + grain dial & borderless sample pill.
   auto *bottom = AddChildView(std::make_unique<views::View>());
   auto *bottom_layout =
       bottom->SetLayoutManager(std::make_unique<views::BoxLayout>(
-          views::BoxLayout::Orientation::kHorizontal, gfx::Insets(), 12));
+          views::BoxLayout::Orientation::kHorizontal, gfx::Insets(), 10));
   bottom_layout->set_cross_axis_alignment(
-      views::BoxLayout::CrossAxisAlignment::kEnd);
+      views::BoxLayout::CrossAxisAlignment::kCenter);
 
-  const gfx::FontList tiny_font =
-      gfx::FontList().Derive(-2, gfx::Font::NORMAL, gfx::Font::Weight::MEDIUM);
-
-  auto *opacity_col = bottom->AddChildView(std::make_unique<views::View>());
-  opacity_col->SetLayoutManager(std::make_unique<views::BoxLayout>(
-      views::BoxLayout::Orientation::kVertical, gfx::Insets(), 4));
-  bottom_layout->SetFlexForView(opacity_col, 1);
-
-  auto *opacity_header =
-      opacity_col->AddChildView(std::make_unique<views::View>());
-  auto *opacity_header_layout =
-      opacity_header->SetLayoutManager(std::make_unique<views::BoxLayout>(
-          views::BoxLayout::Orientation::kHorizontal));
-  opacity_label_ =
-      opacity_header->AddChildView(std::make_unique<views::Label>(u"Opacity"));
-  opacity_label_->SetFontList(tiny_font);
-  opacity_label_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-  opacity_label_->SetAutoColorReadabilityEnabled(false);
-  opacity_label_->SetBackgroundColor(SK_ColorTRANSPARENT);
-  opacity_header_layout->SetFlexForView(opacity_label_, 1);
-
-  percent_ = opacity_header->AddChildView(std::make_unique<views::Label>());
-  percent_->SetFontList(tiny_font);
-  percent_->SetHorizontalAlignment(gfx::ALIGN_RIGHT);
-  percent_->SetAutoColorReadabilityEnabled(false);
-  percent_->SetBackgroundColor(SK_ColorTRANSPARENT);
-
-  slider_ = opacity_col->AddChildView(std::make_unique<OpacitySlider>(this));
+  slider_ = bottom->AddChildView(std::make_unique<OpacitySlider>(this));
   slider_->GetViewAccessibility().SetName(u"Theme opacity");
   slider_->SetValue(opacity_ / 100.0f);
+  bottom_layout->SetFlexForView(slider_, 1);
 
-  auto *grain_col = bottom->AddChildView(std::make_unique<views::View>());
+  auto *grain_group = bottom->AddChildView(std::make_unique<views::View>());
   auto *grain_layout =
-      grain_col->SetLayoutManager(std::make_unique<views::BoxLayout>(
-          views::BoxLayout::Orientation::kVertical, gfx::Insets(), 2));
+      grain_group->SetLayoutManager(std::make_unique<views::BoxLayout>(
+          views::BoxLayout::Orientation::kHorizontal, gfx::Insets(), 6));
   grain_layout->set_cross_axis_alignment(
       views::BoxLayout::CrossAxisAlignment::kCenter);
 
-  grain_dial_ = grain_col->AddChildView(std::make_unique<GrainDialView>(
+  grain_dial_ = grain_group->AddChildView(std::make_unique<GrainDialView>(
       grain_, base::BindRepeating(&SpaceThemePickerView::OnGrainChanged,
                                   base::Unretained(this))));
 
   grain_sample_ =
-      grain_col->AddChildView(std::make_unique<GrainSampleView>());
+      grain_group->AddChildView(std::make_unique<GrainSampleView>());
 
   Update();
 }
@@ -1375,18 +1476,13 @@ void SpaceThemePickerView::Select(size_t index, int opacity) {
   active_dot_ = 0;
   color1_ = kChipColors[index];
   pad_->SetActiveDot(0);
-  pad_->SetDotColorAndPosition(0, color1_);
+  pad_->SetDotColor(0, color1_);
   Update();
   change_.Run(Theme());
 }
 
 void SpaceThemePickerView::OnThemeChanged() {
   views::View::OnThemeChanged();
-  const bool dark = IsDark(GetColorProvider());
-  const SkColor muted =
-      SkColorSetA(dark ? SK_ColorWHITE : SK_ColorBLACK, SkAlpha{0x88});
-  opacity_label_->SetEnabledColor(muted);
-  percent_->SetEnabledColor(muted);
   grain_sample_->SchedulePaint();
 }
 
@@ -1423,26 +1519,32 @@ void SpaceThemePickerView::PickPreset(size_t index) {
   const SkColor color = kChipColors[index];
   if (active_dot_ == 1 && color2_) {
     color2_ = color;
-    pad_->SetDotColorAndPosition(1, color);
+    pad_->SetDotColor(1, color);
   } else {
     active_dot_ = 0;
     color1_ = color;
-    pad_->SetDotColorAndPosition(0, color);
+    pad_->SetDotColor(0, color);
   }
   Update();
   change_.Run(Theme());
 }
 
-void SpaceThemePickerView::OnPadColorChanged(int dot_index, SkColor color) {
-  if (dot_index == 1 && color2_) {
-    active_dot_ = 1;
+void SpaceThemePickerView::OnHueChanged(SkColor color) {
+  if (active_dot_ == 1 && color2_) {
     color2_ = color;
+    pad_->SetDotColor(1, color);
   } else {
     active_dot_ = 0;
     color1_ = color;
+    pad_->SetDotColor(0, color);
   }
   Update();
   change_.Run(Theme());
+}
+
+void SpaceThemePickerView::SetHueMode(bool show_hue) {
+  presets_row_->SetVisible(!show_hue);
+  hue_row_->SetVisible(show_hue);
 }
 
 void SpaceThemePickerView::OnActiveDotChanged(int dot_index) {
@@ -1456,8 +1558,7 @@ void SpaceThemePickerView::AddSecondColor() {
   }
   color2_ = pad_->AddSecondDot();
   active_dot_ = 1;
-  angle_ = angle_.value_or(135);
-  pad_->SetAngle(angle_);
+  angle_ = pad_->AngleDegrees().value_or(135);
   Update();
   change_.Run(Theme());
 }
@@ -1470,7 +1571,6 @@ void SpaceThemePickerView::RemoveSecondColor() {
   active_dot_ = 0;
   angle_.reset();
   pad_->RemoveSecondDot();
-  pad_->SetAngle(std::nullopt);
   Update();
   change_.Run(Theme());
 }
@@ -1514,8 +1614,8 @@ void SpaceThemePickerView::Update() {
   for (size_t i = 0; i < kVisibleChipCount; ++i) {
     chips_[i]->SetSelected(active_color == kChipColors[i]);
   }
+  hue_slider_->SetColor(active_color);
   const std::u16string pct = base::NumberToString16(opacity_) + u"%";
-  percent_->SetText(pct);
   slider_->GetViewAccessibility().SetValue(pct);
   slider_->SetColor(color1_);
   grain_dial_->SetGrain(grain_);
