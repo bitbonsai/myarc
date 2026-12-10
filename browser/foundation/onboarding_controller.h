@@ -105,6 +105,7 @@ class OnboardingController final : public views::ViewObserver {
 
  private:
   void ShowWelcome(bool offers_import);
+  void StartWelcome(bool replay);
   void CloseWelcome();
   // Gives focus back to the window if the sheet holds it.
   void ReleaseFocus();

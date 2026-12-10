@@ -801,6 +801,7 @@ source_set("onboarding") {
     "onboarding_controller.cc",
     "onboarding_controller.h",
     "welcome_intro.h",
+    "welcome_layout.h",
     "welcome_palette.h",
     "welcome_ribbon.h",
     "welcome_sound.h",

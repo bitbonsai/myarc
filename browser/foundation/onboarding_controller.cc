@@ -117,7 +117,6 @@ std::optional<SpaceTheme> ThemeOf(Profile& profile, uint64_t space) {
   return std::nullopt;
 }
 
-#if BUILDFLAG(IS_MAC)
 // The welcome window's frame in `work`, a display's visible area: 16:10,
 // as wide as three quarters of the area allows, at most 1440 pt, centred.
 gfx::Rect WelcomeFrame(const gfx::Rect& work) {
@@ -127,7 +126,6 @@ gfx::Rect WelcomeFrame(const gfx::Rect& work) {
   frame.ClampToCenteredSize(gfx::Size(width, width * 10 / 16));
   return frame;
 }
-#endif  // BUILDFLAG(IS_MAC)
 
 }  // namespace
 
@@ -304,9 +302,6 @@ void OnboardingController::ShowWelcome(bool offers_import) {
     gfx::Animation::SetPrefersReducedMotionForTesting(true);
   }
 #endif  // BUILDFLAG(MYARC_TEST_HOOKS)
-  // Replay keeps the window where it is and as big as it is. Only the macOS
-  // welcome path below reads it.
-  [[maybe_unused]] const bool replay = std::exchange(replaying_, false);
   sheet_ = host_->AddChildView(std::make_unique<WelcomeView>(
       base::BindRepeating(
           [](base::WeakPtr<OnboardingController> controller,
@@ -335,26 +330,34 @@ void OnboardingController::ShowWelcome(bool offers_import) {
                               weak_factory_.GetWeakPtr()));
 #endif  // BUILDFLAG(MYARC_TEST_HOOKS)
   }
+  // New-window setup can still replace the frame in this task, especially
+  // after closing the last window. Size and play once that setup finishes.
+  base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE, base::BindOnce(&OnboardingController::StartWelcome,
+                                weak_factory_.GetWeakPtr(),
+                                std::exchange(replaying_, false)));
+}
+
+void OnboardingController::StartWelcome(bool replay) {
+  if (!sheet_ || !host_ || !host_->GetWidget()) {
+    return;
+  }
+  if (!showcase_) {
+    display::Screen* screen = display::Screen::Get();
+    const gfx::Rect work = (replay ? screen->GetDisplayNearestView(
+                                         host_->GetWidget()->GetNativeView())
+                                   : screen->GetPrimaryDisplay())
+                               .work_area();
+    // Reduce Motion skips the blob, not the window's final size.
+    host_->GetWidget()->SetBounds(WelcomeFrame(work));
+  }
+  OnViewBoundsChanged(area_);
   // The sound, the desktop dim and the blob start together at t = 0 of
   // welcome_timeline.h, the blob grows into the window and the welcome plays
   // on the same times. Reduce Motion plays it at once, as a fade, silently.
   base::TimeTicks start = base::TimeTicks::Now();
 #if BUILDFLAG(IS_MAC)
   if (!gfx::Animation::PrefersReducedMotion() && host_->GetWidget()) {
-    // The welcome window is 16:10, three quarters of the display's visible
-    // area where that fits and at most 1440 pt wide, centred, so the blob at
-    // the display's centre grows into it and an ultrawide display doesn't
-    // stretch it into a band. First run uses the main display, Replay the
-    // window's own.
-    display::Screen* screen = display::Screen::Get();
-    const gfx::Rect work = (replay ? screen->GetDisplayNearestView(
-                                         host_->GetWidget()->GetNativeView())
-                                   : screen->GetPrimaryDisplay())
-                               .work_area();
-    // PlayIntro() leaves the user's window as it is.
-    if (!showcase_) {
-      host_->GetWidget()->SetBounds(WelcomeFrame(work));
-    }
     bool log = false;
 #if BUILDFLAG(MYARC_TEST_HOOKS)
     log =
