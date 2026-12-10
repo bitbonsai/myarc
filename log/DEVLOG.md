@@ -2924,3 +2924,7 @@ Keep significant outcomes, failures and next actions reproducible. Newest entry 
 - 2026-12-10 welcome issues #12/#13: size on both platforms and under Reduce Motion after new-window setup, before playback; replace stale queued dock transforms when layout changes; compact the logo and gaps in short windows with a shared, compiler-tested column calculation. Zero upstream Chromium patches.
 - Verified: MyarcRelease build under lockf; background red-close/reopen twice on one disposable profile, resize during intro, and Reduce Motion initial/reopen sizing at 1134x708 without overlap; 14,408 layout cases and check_docs passed. Clean macOS screenshot saved to the requested scratch/welcome-fixed.png.
 - Limit: macOS clamps native resize requests to 660x495, so 600x340 and smaller heights have compiled layout coverage only; Linux runtime remains unchecked. Bundled CLI is absent and native welcome/window control needs Accessibility, used with capture_native.sh. No commits or pushes.
+
+Welcome: Dia directory detection and bookmark-import fallback entry point; solid imports, ghost start, focused A/D/Return shortcuts and keycaps.
+Layout: 1–3 buttons, 21,612 cases passed; narrowed buttons to 200 DIP after visual feedback.
+Verification: MyarcRelease chrome built; macOS welcome-keycaps.png captured and inspected. Linux and live keyboard/import checks pending; no commit or push.

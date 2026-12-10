@@ -938,6 +938,16 @@ void HasArcData(base::OnceCallback<void(bool)> callback) {
       std::move(callback));
 }
 
+void HasDiaData(base::OnceCallback<void(bool)> callback) {
+  base::ThreadPool::PostTaskAndReplyWithResult(
+      FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_BLOCKING},
+      base::BindOnce([] {
+        return base::DirectoryExists(base::GetHomeDir().Append(
+            FILE_PATH_LITERAL("Library/Application Support/Dia/User Data")));
+      }),
+      std::move(callback));
+}
+
 void ImportArcFileForCapture(Profile& profile,
                              gfx::NativeWindow parent,
                              const base::FilePath& path,

@@ -115,6 +115,8 @@ class OnboardingController final : public views::ViewObserver {
   void ShowImported(uint64_t space);
   void OpenImport();
   void OnArcDetected(bool found);
+  void OnDiaDetected(bool found);
+  void ImportFromDia();
   void OnReportClosed();
   // The welcome fades away while the rows settle, then FinishReveal feeds
   // `reveal_done`.

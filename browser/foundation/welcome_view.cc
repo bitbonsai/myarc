@@ -14,6 +14,8 @@
 #include "cc/paint/paint_flags.h"
 #include "cc/paint/paint_shader.h"
 #include "myarc/control_views.h"
+#include "myarc/icons.h"
+#include "ui/gfx/paint_vector_icon.h"
 #include "myarc/welcome_layout.h"
 #include "myarc/welcome_mark.h"
 #include "myarc/welcome_palette.h"
@@ -85,7 +87,7 @@ constexpr int kMarkSize = 120;
 // The ribbon video's frames: the mark fills about two thirds of them, so
 // they show this big, centred on the logo's box, to match its size.
 constexpr int kRibbonSize = 180;
-constexpr int kButtonWidth = 240;
+constexpr int kButtonWidth = 200;
 constexpr int kButtonHeight = 42;
 constexpr int kButtonRadius = static_cast<int>(controls::kHero.radius);
 // The base in dark mode, myarc.dev's dark page.
@@ -181,8 +183,10 @@ class SheetButton : public views::LabelButton {
   METADATA_HEADER(SheetButton, views::LabelButton)
 
  public:
-  SheetButton(PressedCallback callback, const std::u16string& text, int radius)
-      : views::LabelButton(std::move(callback), text) {
+  SheetButton(PressedCallback callback, const std::u16string& text, int radius,
+              WelcomeView& welcome, char16_t key)
+      : views::LabelButton(std::move(callback), text),
+        welcome_(&welcome), key_(key) {
     SetFocusBehavior(FocusBehavior::ALWAYS);
     SetHorizontalAlignment(gfx::ALIGN_CENTER);
     // The welcome keeps its contrast while another app is active, as on a
@@ -202,19 +206,41 @@ class SheetButton : public views::LabelButton {
   }
 
   bool OnKeyPressed(const ui::KeyEvent& event) override {
-    if (event.key_code() == ui::VKEY_RETURN) {
-      if (GetEnabled() && !event.is_repeat()) {
-        NotifyClick(event);
-      }
-      return true;
-    }
-    return views::LabelButton::OnKeyPressed(event);
+    return welcome_->OnKeyPressed(event) ||
+           views::LabelButton::OnKeyPressed(event);
   }
+  void PaintButtonContents(gfx::Canvas* canvas) override {
+    const gfx::Rect badge(width() - 36, (height() - 18) / 2, 28, 18);
+    cc::PaintFlags flags;
+    flags.setAntiAlias(true);
+    flags.setColor(SkColorSetA(SK_ColorWHITE, 0x14));
+    canvas->DrawRoundRect(gfx::RectF(badge), 4, flags);
+    flags.setStyle(cc::PaintFlags::kStroke_Style);
+    flags.setStrokeWidth(1);
+    flags.setColor(SkColorSetA(SK_ColorWHITE, 0x26));
+    gfx::RectF rim(badge);
+    rim.Inset(0.5f);
+    canvas->DrawRoundRect(rim, 3.5f, flags);
+    const SkColor ink = SkColorSetA(SK_ColorWHITE, GetEnabled() ? 0xBF : 0x66);
+    if (key_) {
+      canvas->DrawStringRectWithFlags(std::u16string(1, key_),
+          Font(0, gfx::Font::Weight::MEDIUM), ink, badge,
+          gfx::Canvas::TEXT_ALIGN_CENTER);
+    } else {
+      canvas->DrawImageInt(gfx::CreateVectorIcon(kCornerDownLeftIcon, 14, ink),
+                           badge.x() + 7, badge.y() + 2);
+    }
+  }
+
   // Keeps Return from reaching the window's accelerators first.
   bool SkipDefaultKeyEventProcessing(const ui::KeyEvent& event) override {
     return event.key_code() == ui::VKEY_RETURN ||
            views::LabelButton::SkipDefaultKeyEventProcessing(event);
   }
+
+ private:
+  const raw_ptr<WelcomeView> welcome_;
+  const char16_t key_;
 };
 
 BEGIN_METADATA(SheetButton)
@@ -373,22 +399,26 @@ WelcomeView::WelcomeView(ActionCallback action)
   };
   import_ = content_->AddChildView(std::make_unique<SheetButton>(
       base::BindRepeating(pressed, base::Unretained(this), Action::kImport),
-      kImport, kButtonRadius));
+      kImport, kButtonRadius, *this, u'A'));
   import_->SetVisible(false);
+  dia_ = content_->AddChildView(std::make_unique<SheetButton>(
+      base::BindRepeating(pressed, base::Unretained(this), Action::kImportDia),
+      u"Import from Dia", kButtonRadius, *this, u'D'));
+  dia_->SetVisible(false);
   start_ = content_->AddChildView(std::make_unique<SheetButton>(
       base::BindRepeating(pressed, base::Unretained(this),
                           Action::kStartBrowsing),
-      kStart, kButtonRadius));
+      kStart, kButtonRadius, *this, 0));
   // Let's go starts as the sole primary blue button; ShowImportFromArc()
   // promotes Import from Arc above it when Arc is detected on this Mac.
-  for (views::LabelButton* button : {import_.get(), start_.get()}) {
+  for (views::LabelButton* button : {import_.get(), dia_.get(), start_.get()}) {
     button->SetBackground(controls::CreateButtonBackground(
         controls::Kind::kPrimary, controls::kHero, /*dark=*/true));
     button->SetEnabledTextColors(SK_ColorWHITE);
     button->SetTextColor(views::Button::STATE_DISABLED,
                          SkColorSetA(SK_ColorWHITE, 0x99));
     button->SetPreferredSize(gfx::Size(kButtonWidth, kButtonHeight));
-    button->SetBorder(views::CreateEmptyBorder(gfx::Insets()));
+    button->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 40)));
     SetButtonFont(*button, Font(1, gfx::Font::Weight::SEMIBOLD));
     button->SetPaintToLayer();
     button->layer()->SetFillsBoundsOpaquely(false);
@@ -398,7 +428,7 @@ WelcomeView::WelcomeView(ActionCallback action)
   mark_docked_ = reduced_motion_;
   // Before Play(): only the background shows.
   for (views::View* view : std::initializer_list<views::View*>{
-           mark_, headline_blur_, headline_, import_, start_}) {
+           mark_, headline_blur_, headline_, import_, dia_, start_}) {
     view->layer()->SetOpacity(0);
   }
   if (!reduced_motion_) {
@@ -430,7 +460,7 @@ void WelcomeView::Play(base::TimeTicks start) {
     views::AnimationSequenceBlock& fade =
         builder.Once().SetDuration(kReducedFade);
     for (views::View* view : std::initializer_list<views::View*>{
-             mark_, headline_, import_, start_}) {
+             mark_, headline_, import_, dia_, start_}) {
       fade.SetOpacity(view->layer(), 1, gfx::Tween::EASE_OUT);
     }
     return;
@@ -494,7 +524,7 @@ void WelcomeView::Play(base::TimeTicks start) {
   // moves while it can be pressed.
   block = &block->At(at(kChoiceAt)).SetDuration(kChoiceFade);
   for (views::View* view :
-       std::initializer_list<views::View*>{import_, start_}) {
+       std::initializer_list<views::View*>{import_, dia_, start_}) {
     block->SetOpacity(view->layer(), 1, gfx::Tween::EASE_OUT);
   }
   // The fields hold still until the window shows, so the blob's copy of
@@ -554,18 +584,25 @@ void WelcomeView::NextRibbonFrame() {
 }
 
 void WelcomeView::ShowImportFromArc() {
+  ShowImportButton(*import_);
+}
+
+void WelcomeView::ShowImportFromDia() {
+  ShowImportButton(*dia_);
+}
+
+void WelcomeView::ShowImportButton(views::LabelButton& button) {
   if (!import_->GetEnabled() || exiting_) {
     return;
   }
   const bool move_focus = start_->HasFocus();
-  import_->SetVisible(true);
+  button.SetVisible(true);
   start_->SetBackground(controls::CreateButtonBackground(
-      controls::Kind::kSecondary, controls::kHero, /*dark=*/true));
-  start_->SetEnabledTextColors(
-      controls::TextColor(controls::Kind::kSecondary, /*dark=*/true));
+      controls::Kind::kQuiet, controls::kHero, /*dark=*/true));
+  start_->SetEnabledTextColors(kInk);
   InvalidateLayout();
   if (move_focus) {
-    import_->RequestFocus();
+    GetDefaultFocusableChild()->RequestFocus();
   }
 }
 
@@ -576,7 +613,7 @@ void WelcomeView::FinishIntro() {
   ribbon_timer_.Stop();
   ribbon_.reset();
   for (views::View* view : std::initializer_list<views::View*>{
-           mark_, headline_blur_, headline_, import_, start_}) {
+           mark_, headline_blur_, headline_, import_, dia_, start_}) {
     view->layer()->GetAnimator()->StopAnimating();
   }
   mark_docked_ = true;
@@ -585,7 +622,7 @@ void WelcomeView::FinishIntro() {
   headline_blur_->layer()->SetTransform(gfx::Transform());
   headline_->layer()->SetTransform(gfx::Transform());
   for (views::View* view : std::initializer_list<views::View*>{
-           mark_, headline_, import_, start_}) {
+           mark_, headline_, import_, dia_, start_}) {
     view->layer()->SetOpacity(1);
   }
   if (drift_timer_.IsRunning()) {
@@ -599,6 +636,7 @@ void WelcomeView::CrossfadeTo(SidebarTint tint, base::OnceClosure done) {
   import_->SetText(kImported);
   import_->GetViewAccessibility().SetName(std::u16string(kImported));
   import_->SetEnabled(false);
+  dia_->SetEnabled(false);
   InvalidateLayout();
   views::AsViewClass<Theme>(theme_.get())->SetTint(tint);
   const base::TimeDelta fade = reduced_motion_ ? kReducedFade : kThemeFade;
@@ -656,9 +694,9 @@ void WelcomeView::Layout(PassKey) {
   // logo is laid out at the centre, where it rises in, and moves up to the
   // stack's top.
   const gfx::Size headline = headline_->GetPreferredSize();
-  const bool show_import = import_->GetVisible();
+  const int buttons = 1 + import_->GetVisible() + dia_->GetVisible();
   const welcome::ColumnLayout column =
-      welcome::LayoutColumn(h, headline.height(), show_import);
+      welcome::LayoutColumn(h, headline.height(), buttons);
   // Ribbon frames overhang the visible logo evenly, including when shrunk.
   const int mark_size = mark_view_size_ * column.mark / kMarkSize;
   mark_->SetImageSize(gfx::Size(mark_size, mark_size));
@@ -672,11 +710,12 @@ void WelcomeView::Layout(PassKey) {
                     column.headline);
   }
   y += column.headline + column.choice_gap;
-  if (show_import) {
-    import_->SetBounds((w - kButtonWidth) / 2, y, kButtonWidth, column.button);
-    y += column.button + column.button_gap;
+  for (views::LabelButton* button : {import_.get(), dia_.get(), start_.get()}) {
+    if (button->GetVisible()) {
+      button->SetBounds((w - kButtonWidth) / 2, y, kButtonWidth, column.button);
+      y += column.button + column.button_gap;
+    }
   }
-  start_->SetBounds((w - kButtonWidth) / 2, y, kButtonWidth, column.button);
   // Bounds or late Arc detection can invalidate a queued dock destination.
   ui::LayerAnimator* animator = mark_->layer()->GetAnimator();
   if (mark_docked_ && animator->GetTargetTransform() != MarkDocked()) {
@@ -711,9 +750,44 @@ bool WelcomeView::AcceleratorPressed(const ui::Accelerator& accelerator) {
 }
 
 views::View* WelcomeView::GetDefaultFocusableChild() {
-  // Return picks the primary button.
-  return import_->GetVisible() && import_->GetEnabled() ? import_.get()
-                                                        : start_.get();
+  for (views::LabelButton* button : {import_.get(), dia_.get(), start_.get()}) {
+    if (button->GetVisible() && button->GetEnabled()) {
+      return button;
+    }
+  }
+  return start_;
+}
+
+bool WelcomeView::OnKeyPressed(const ui::KeyEvent& event) {
+  const auto* focus = GetFocusManager();
+  if (exiting_ || !focus || !Contains(focus->GetFocusedView()) ||
+      event.IsCommandDown() || event.IsControlDown() || event.IsAltDown()) {
+    return false;
+  }
+  views::LabelButton* button = nullptr;
+  Action action = Action::kStartBrowsing;
+  switch (event.key_code()) {
+    case ui::VKEY_A:
+      button = import_;
+      action = Action::kImport;
+      break;
+    case ui::VKEY_D:
+      button = dia_;
+      action = Action::kImportDia;
+      break;
+    case ui::VKEY_RETURN:
+      button = start_;
+      break;
+    default:
+      return false;
+  }
+  if (!button->GetVisible() || !button->GetEnabled()) {
+    return false;
+  }
+  if (!event.is_repeat()) {
+    Press(action);
+  }
+  return true;
 }
 
 void WelcomeView::OnPaint(gfx::Canvas* canvas) {
