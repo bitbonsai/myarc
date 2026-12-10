@@ -50,6 +50,8 @@ No proprietary source, brand assets, browsing screenshots, real profiles, export
 
 ## Gotchas
 
+- Glass ScrollViews: `SetBackgroundColor(SK_ColorTRANSPARENT)` still marks viewport/content layers opaque and paints black. Use `std::nullopt`. Install-dialog buttons do not exist during contents `AddedToWidget`; attach badges on first visible notification.
+
 - `RenderWidgetHostView::CopyFromSurface` callback: `viz::CopyOutputBitmapWithMetadata` is forward-declared in `render_widget_host_view.h` and breaks `base::BindPostTask`. Include `components/viz/common/frame_sinks/copy_output_result.h` (`//components/viz/common`), extract value in callback, then `PostTask` to UI runner.
 - Release builds (`myarc_release = true`) strip `MYARC_TEST_HOOKS` (`--myarc-test-onboarding`); pass `--myarc-skip-onboarding` on short-lived captures/checks so onboarding + desktop dim never flash over the desktop.
 - `SplitPaneHeader` sits above `WebView` (`y = 0..34`), not over it: translucent fill bleeds window frame, not page content; floating it covers fixed navbars (`ft.com`, `iana.org`).
