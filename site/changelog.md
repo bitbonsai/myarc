@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.10.3 (2026-12-10)
+
+Little Arc no longer crashes on Chromium 159 when an external link arrives while several Profiles are open. After a crash, Restore pages no longer hangs on its shimmer: it shows a centered frosted dialog in myArc's own copy. The Space Theme Picker keeps its gradient angle when you reopen it, and its pad is now always spatial, with the rainbow-wheel Hue toggle inline and a borderless grain pill.
+
 ## v2026.12.10.2 (2026-12-10)
 
 The Space Theme Picker now separates its gradient angle from the dot positions: drag either dot as before, then tilt the gradient with a new Angle control that turns 45 degrees on a click or 0 to 359 degrees when you drag. A circular Swap button sits beside the minus and plus buttons, and the pad no longer shows a mouse-click focus ring. The macOS glass popover now clips its backing layers, removing the square outline at its corners.
