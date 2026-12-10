@@ -8,6 +8,16 @@
 #include <vector>
 
 #include "base/files/file_util.h"
+#include "build/build_config.h"
+#if BUILDFLAG(IS_POSIX)
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include "base/files/file.h"
+#include "base/files/scoped_file.h"
+#include "base/posix/eintr_wrapper.h"
+#endif
 #include "base/functional/bind.h"
 #include "base/logging.h"
 #include "base/memory/ref_counted.h"
@@ -114,6 +124,7 @@ struct ReadResult {
   std::string content_hash;
   // Arc's sidebar file rather than its Markdown export.
   bool sidebar = false;
+  bool dia = false;
 };
 
 // Arc's sidebar file, which keeps Favorites apart from Space pins. Read only
@@ -166,6 +177,85 @@ ReadResult ReadExport(const base::FilePath& path) {
           WorkspaceService::ParseArcExport(base::as_byte_span(bytes), sidebar,
                                            base::as_byte_span(local_state)),
           base::HexEncodeLower(crypto::hash::Sha256(bytes)), sidebar};
+}
+
+constexpr char kDiaUserDataDir[] = "Library/Application Support/Dia/User Data";
+
+// Open each component relative to an open directory, refusing symlinks even
+// when a directory is replaced while reading.
+bool ReadDiaFile(const base::FilePath& path,
+                 size_t max,
+                 std::string& bytes,
+                 bool* missing = nullptr) {
+#if BUILDFLAG(IS_POSIX)
+  const auto components = path.GetComponents();
+  base::ScopedFD directory(
+      HANDLE_EINTR(open("/", O_RDONLY | O_DIRECTORY | O_CLOEXEC)));
+  if (!directory.is_valid() || !path.IsAbsolute()) {
+    return false;
+  }
+  for (size_t i = 1; i < components.size(); ++i) {
+    const bool last = i + 1 == components.size();
+    base::ScopedFD next(
+        HANDLE_EINTR(openat(directory.get(), components[i].c_str(),
+                            O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK |
+                                (last ? 0 : O_DIRECTORY))));
+    if (!next.is_valid()) {
+      if (missing) {
+        *missing = errno == ENOENT;
+      }
+      return false;
+    }
+    if (!last) {
+      directory = std::move(next);
+      continue;
+    }
+    struct stat info;
+    if (fstat(next.get(), &info) != 0 || !S_ISREG(info.st_mode) ||
+        info.st_size < 0 || static_cast<uint64_t>(info.st_size) > max) {
+      return false;
+    }
+    base::File file(next.release());
+    bytes.resize(static_cast<size_t>(info.st_size));
+    return file.ReadAtCurrentPosAndCheck(base::as_writable_byte_span(bytes));
+  }
+#endif
+  return false;
+}
+
+ReadResult ReadDiaExport() {
+  const base::FilePath root = base::GetHomeDir().AppendASCII(kDiaUserDataDir);
+  std::string state;
+  bool missing = false;
+  if (!ReadDiaFile(root.AppendASCII("Local State"),
+                   foundation::dia_local_state_max_bytes(), state, &missing) &&
+      !missing) {
+    return {
+        "myArc couldn't safely read Dia's Local State. Symbolic links and "
+        "oversized files aren't accepted.",
+        std::nullopt};
+  }
+  const auto profile =
+      foundation::dia_profile_directory(rust::Slice<const uint8_t>(
+          reinterpret_cast<const uint8_t*>(state.data()), state.size()));
+  if (profile.empty()) {
+    return {"Dia's last-used profile directory is invalid.", std::nullopt};
+  }
+  std::string bytes;
+  if (!ReadDiaFile(
+          root.Append(base::FilePath::FromUTF8Unsafe(std::string(profile)))
+              .AppendASCII("Bookmarks"),
+          foundation::dia_bookmarks_max_bytes(), bytes)) {
+    return {
+        "myArc couldn't safely read Dia's bookmarks. Check that the "
+        "last-used profile has a Bookmarks file. Symbolic links and "
+        "oversized files aren't accepted.",
+        std::nullopt};
+  }
+  return {std::string(),
+          WorkspaceService::ParseArcExport(base::as_byte_span(bytes), false, {},
+                                           true),
+          base::HexEncodeLower(crypto::hash::Sha256(bytes)), false, true};
 }
 
 // Worker sequence: the workspace of each Profile in `dirs` that isn't loaded,
@@ -305,9 +395,10 @@ views::Widget* Show(std::unique_ptr<ui::DialogModel> model,
 
 void ShowMessage(std::u16string message,
                  gfx::NativeWindow parent,
-                 bool inactive) {
+                 bool inactive,
+                 bool dia) {
   Show(ui::DialogModel::Builder()
-           .SetTitle(kTitle)
+           .SetTitle(dia ? u"Import from Dia" : kTitle)
            .AddParagraph(ui::DialogModelLabel(std::move(message)))
            .AddOkButton(base::DoNothing(),
                         ui::DialogModel::Button::Params().SetLabel(u"OK"))
@@ -366,7 +457,8 @@ class Session : public base::RefCounted<Session> {
         confirmed_(std::move(confirmed)),
         export_(std::move(*read.export_data)),
         content_hash_(std::move(read.content_hash)),
-        sidebar_(read.sidebar) {}
+        sidebar_(read.sidebar),
+        dia_(read.dia) {}
   Session(const Session&) = delete;
   Session& operator=(const Session&) = delete;
 
@@ -428,7 +520,7 @@ class Session : public base::RefCounted<Session> {
                             : manager->GetProfileByPath(target.dir);
       if (loaded) {
         target.preview = WorkspaceService::ForProfile(*loaded).PreviewArcImport(
-            *export_, part);
+            *export_, part, dia_);
         continue;
       }
       // A new Profile, or one not loaded: its workspace from the file, or a
@@ -447,7 +539,7 @@ class Session : public base::RefCounted<Session> {
     }
 
     ui::DialogModel::Builder builder;
-    builder.SetTitle(kTitle);
+    builder.SetTitle(dia_ ? u"Import from Dia" : kTitle);
     Counts total;
     std::u16string error;
     for (const Target& target : targets_) {
@@ -489,7 +581,13 @@ class Session : public base::RefCounted<Session> {
       }
       builder.AddParagraph(
           ui::DialogModelLabel(
-              sidebar_
+              dia_ ? u"Dia bookmarks become pinned tabs in a Dia Bookmarks "
+                     u"Space. "
+                     u"Folders keep their nesting. Spaces, pinned tabs, "
+                     u"history, "
+                     u"passwords and extensions aren't imported. Nothing opens "
+                     u"until you click it."
+              : sidebar_
                   ? u"Favorites stay Favorites, pinned tabs keep their names, "
                     u"and Arc folders keep their nested structure in each "
                     u"Space. Nothing opens until you click it."
@@ -583,14 +681,14 @@ class Session : public base::RefCounted<Session> {
       return;
     }
     auto result = WorkspaceService::ForProfile(*profile_).ApplyArcImport(
-        *export_, 0, false);
+        *export_, 0, false, dia_);
     if (!result.ok) {
       // Post: the preview is still closing.
       base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
           FROM_HERE, base::BindOnce(&ShowMessage,
                                     base::StrCat({u"Nothing was imported. ",
                                                   Utf16(result.error)}),
-                                    parent_, inactive_));
+                                    parent_, inactive_, dia_));
       if (confirmed_) {
         std::move(confirmed_).Run(0);
       }
@@ -671,7 +769,7 @@ class Session : public base::RefCounted<Session> {
       return;
     }
     auto result = WorkspaceService::ForProfile(*profile).ApplyArcImport(
-        *export_, part, targets_[part].create);
+        *export_, part, targets_[part].create, dia_);
     if (result.ok) {
       added_.Add(result);
       added_.new_profiles += targets_[part].create;
@@ -696,7 +794,7 @@ class Session : public base::RefCounted<Session> {
     if (waited_on) {
       builder.SetDialogDestroyingCallback(std::move(closed));
     }
-    builder.SetTitle(kTitle);
+    builder.SetTitle(dia_ ? u"Import from Dia" : kTitle);
     const std::u16string adds = added_.Additions();
     builder.AddParagraph(ui::DialogModelLabel(
         adds.empty() ? std::u16string(u"Import finished.")
@@ -774,6 +872,7 @@ class Session : public base::RefCounted<Session> {
   rust::Box<foundation::ArcExport> export_;
   const std::string content_hash_;
   const bool sidebar_;
+  const bool dia_;
   std::vector<Target> targets_;
   // What Import has written so far, and the myArc Profiles it couldn't open.
   Counts added_;
@@ -791,7 +890,7 @@ void Begin(base::WeakPtr<Profile> profile,
     return;
   }
   if (!read.export_data) {
-    ShowMessage(base::UTF8ToUTF16(read.error), parent, inactive);
+    ShowMessage(base::UTF8ToUTF16(read.error), parent, inactive, read.dia);
     return;
   }
   base::MakeRefCounted<Session>(std::move(profile), parent, inactive,
@@ -926,6 +1025,22 @@ void ImportFromArc(Profile& profile,
       }),
       base::BindOnce(&OnArcDataFound, profile.GetWeakPtr(), parent,
                      MakeOutcome(std::move(done), std::move(report_closed))));
+}
+
+void ImportFromDia(Profile& profile,
+                   gfx::NativeWindow parent,
+                   ArcImportDone done,
+                   base::OnceClosure report_closed) {
+  base::ThreadPool::PostTaskAndReplyWithResult(
+      FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
+      base::BindOnce([] {
+        auto read = ReadDiaExport();
+        read.dia = true;
+        return read;
+      }),
+      base::BindOnce(&Begin, profile.GetWeakPtr(), parent, false,
+                     MakeOutcome(std::move(done), std::move(report_closed)),
+                     Confirmed()));
 }
 
 void HasArcData(base::OnceCallback<void(bool)> callback) {

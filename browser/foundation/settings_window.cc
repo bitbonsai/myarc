@@ -1352,6 +1352,7 @@ class AdvancedPage : public views::View, public BoostsService::Observer {
                PrefService* local_state,
                base::RepeatingClosure more_settings,
                base::RepeatingClosure import_arc,
+               base::RepeatingClosure import_dia,
                base::RepeatingClosure import_other,
                base::RepeatingClosure export_pins,
                base::RepeatingClosure replay_tour)
@@ -1369,6 +1370,10 @@ class AdvancedPage : public views::View, public BoostsService::Observer {
         u"Import from Arc",
         u"Bring over Spaces, folders, pins and Favorites from Arc",
         MakeActionButton(std::move(import_arc), u"Import", /*primary=*/true));
+    data_group_->AddRow(
+        u"Import from Dia",
+        u"Bring over bookmarks and folders from Dia's last-used profile",
+        MakeActionButton(std::move(import_dia), u"Import", /*primary=*/true));
     data_group_->AddRow(
         u"Import from Another Browser",
         u"Bring over bookmarks, history and passwords from Chrome, Safari or "
@@ -5067,6 +5072,7 @@ class SettingsView : public views::View {
                base::RepeatingClosure more_settings,
                base::RepeatingClosure open_site,
                base::RepeatingClosure import_arc,
+               base::RepeatingClosure import_dia,
                base::RepeatingClosure import_other,
                base::RepeatingClosure export_pins,
                base::RepeatingClosure replay_tour,
@@ -5106,7 +5112,7 @@ class SettingsView : public views::View {
         std::make_unique<ShortcutsPage>(local_state, std::move(open_site)));
     advanced_ = AddChildView(std::make_unique<AdvancedPage>(
         profile, local_state, more_settings, std::move(import_arc),
-        std::move(import_other), std::move(export_pins),
+        std::move(import_dia), std::move(import_other), std::move(export_pins),
         std::move(replay_tour)));
     // The pages fill the whole view, so the tabs go above them or the shown
     // page takes their clicks.
@@ -5339,6 +5345,8 @@ void SettingsWindow::Show(Section section, bool inactive) {
                             weak_factory_.GetWeakPtr()),
         base::BindRepeating(&SettingsWindow::ImportFromArc,
                             weak_factory_.GetWeakPtr()),
+        base::BindRepeating(&SettingsWindow::ImportFromDia,
+                            weak_factory_.GetWeakPtr()),
         base::BindRepeating(&SettingsWindow::ImportFromOtherBrowsers,
                             weak_factory_.GetWeakPtr()),
         base::BindRepeating(&SettingsWindow::ExportPins,
@@ -5444,6 +5452,12 @@ void SettingsWindow::ImportFromArc() {
   // The preview sits over Settings, which stays open.
   if (widget_) {
     myarc::ImportFromArc(*profile_, widget_->GetNativeWindow());
+  }
+}
+
+void SettingsWindow::ImportFromDia() {
+  if (widget_) {
+    myarc::ImportFromDia(*profile_, widget_->GetNativeWindow());
   }
 }
 

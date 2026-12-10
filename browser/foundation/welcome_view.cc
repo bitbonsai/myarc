@@ -631,10 +631,14 @@ void WelcomeView::FinishIntro() {
   StartDrift();
 }
 
-void WelcomeView::CrossfadeTo(SidebarTint tint, base::OnceClosure done) {
+void WelcomeView::CrossfadeTo(SidebarTint tint,
+                              bool dia,
+                              base::OnceClosure done) {
   FinishIntro();
-  import_->SetText(kImported);
-  import_->GetViewAccessibility().SetName(std::u16string(kImported));
+  views::LabelButton* imported = dia ? dia_.get() : import_.get();
+  const std::u16string text = dia ? u"Imported from Dia" : kImported;
+  imported->SetText(text);
+  imported->GetViewAccessibility().SetName(text);
   import_->SetEnabled(false);
   dia_->SetEnabled(false);
   InvalidateLayout();

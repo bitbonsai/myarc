@@ -141,6 +141,7 @@ class SettingsWindow {
   void OpenMoreSettings();
   void OpenSite();
   void ImportFromArc();
+  void ImportFromDia();
   void ImportFromOtherBrowsers();
   void ExportPins();
   void ReplayTour();

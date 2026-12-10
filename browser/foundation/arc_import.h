@@ -49,6 +49,14 @@ void ImportFromArc(Profile& profile,
                    ArcImportDone done = ArcImportDone(),
                    base::OnceClosure report_closed = base::OnceClosure());
 
+// Imports only the last-used Dia profile's bookmarks, using the same preview,
+// canonical URL checks, idempotent apply and completion callbacks as Arc.
+// Local State and Bookmarks reads are bounded and refuse symbolic links.
+void ImportFromDia(Profile& profile,
+                   gfx::NativeWindow parent,
+                   ArcImportDone done = ArcImportDone(),
+                   base::OnceClosure report_closed = base::OnceClosure());
+
 // Checks off the UI sequence whether Arc's sidebar file exists on this Mac,
 // without reading it, and runs `callback` on the UI sequence.
 void HasArcData(base::OnceCallback<void(bool)> callback);

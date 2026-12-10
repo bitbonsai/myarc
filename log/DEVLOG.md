@@ -2932,3 +2932,7 @@ Verification: MyarcRelease chrome built; macOS welcome-keycaps.png captured and 
 - 2026-12-10 Dia importer in `crates/import/src/dia.rs`: bounded Chromium `Bookmarks` parser behind a new `dia` feature (off in the Chromium GN build), mapping `bookmark_bar`/`other`/`synced` folders into one idempotent Space, with `Local State` profile discovery and `--from dia` in `myarc import`.
 - Verified: `cargo fmt --check`, `rustfmt --check browser/foundation/bridge.rs`, clippy and tests on the workspace, `check_docs.py`, and a read-only smoke run against the real Dia `User Data` (3 profile dirs, 3 links in the last-used profile, 9 across all profiles; no URLs or titles printed).
 - Limit: Dia Spaces, pinned tabs and archived tabs live outside `Bookmarks` and are not imported; only macOS has a default source path. Committed on `feat/dia-importer`; not pushed.
+
+Dia bridge: welcome and Settings import last-used Dia bookmarks through bounded Rust parsing, shared native preview and idempotent saved apply; path reads refuse symlinks.
+Checks: Cargo fmt, bridge rustfmt, workspace Clippy/tests, MyarcRelease chrome build and bridge_check --dia passed. Full bridge_check reaches unrelated workspace record/transition failure.
+Scope: bookmarks and nested folders only; no native interactive import, Linux runtime, or crash/power-loss test in this task.
