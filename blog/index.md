@@ -4,6 +4,12 @@ HTML: https://myarc.dev/blog/
 
 December 2026
 
+## [Shipping Chromium 159 two days after Google](https://myarc.dev/blog/shipping-chromium-159/)
+
+December 10, 2026
+
+Chromium 159.0.8154.58 went stable two days ago. myArc is already running on it, built with a rented 48-core Hetzner box for Linux and a roaring M5 Pro on my desk for macOS.
+
 ## [Space themes and the details that stick](https://myarc.dev/blog/space-themes-and-polish/)
 
 December 09, 2026

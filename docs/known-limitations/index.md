@@ -4,11 +4,11 @@ HTML: https://myarc.dev/docs/known-limitations/
 
 What myArc Beta can't do yet, and what to do after a crash or when something breaks.
 
-myArc is a beta build on Chromium 158 dev. Expect rough edges, and Chromium security fixes arrive with the next release.
+myArc is a beta build on Chromium 159\. Expect rough edges, and Chromium security fixes arrive with the next release.
 
 ## Safety and updates
 
-- Each build is based on a Chromium 158 development revision, before Chromium ships it as a stable release.
+- Each build is based on a Chromium 159 stable release (`159.0.8154.58`).
 - There are no separate security updates between builds. myArc updates itself from myarc.dev; older `myArc Nightly` builds need `myArc.app` installed by hand once. [Install myArc](https://myarc.dev/docs/install/) covers both.
 - Saved-password and credential guarantees aren't verified yet.
 - Safe Browsing doesn't scan RAR downloads, because the UnRAR license conflicts with GPL-3.0, the license myArc uses.
@@ -16,7 +16,7 @@ myArc is a beta build on Chromium 158 dev. Expect rough edges, and Chromium secu
 
 ## Video and media
 
-- On macOS, Widevine DRM (needed by Netflix, Spotify Web Player and Disney\+) is not available yet because it requires commercial VMP signing. On Linux (x86\_64), Widevine is available as an opt-in in Settings \> General (off by default; downloads Google's Widevine component on opt-in and activates after a restart).
+- On macOS, Widevine DRM (needed by Netflix, Spotify Web Player and Disney\+) is not available yet because it requires commercial VMP signing. When a page requests Widevine on macOS, myArc offers an Open in Safari dialog once per origin per session. On Linux (x86\_64), Widevine is available as an opt-in in Settings \> General (off by default; downloads Google's Widevine component on opt-in and activates after a restart).
 - H.264 and AAC are included, so most other web video plays.
 
 ## What doesn't work yet
