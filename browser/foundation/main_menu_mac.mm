@@ -112,6 +112,9 @@ void UpdateEditMenu(NSMenu* main_menu) {
                                      NSEventModifierFlagShift |
                                      NSEventModifierFlagControl)
          atIndex:insert_at++];
+  [edit_menu
+      insertItem:MakeCommandItem(@"Copy Screenshot", IDC_MYARC_COPY_SCREENSHOT)
+         atIndex:insert_at++];
 }
 
 void UpdateViewMenu(NSMenu* main_menu) {

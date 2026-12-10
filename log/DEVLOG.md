@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-10: Site Controls screenshot copy and Archive Restore live confirmation
+
+- Change: extracted shared screenshot sizing and PNG/JPEG encoding, wired the Site Controls camera and Copy Screenshot menus to bounded cross-platform clipboard capture with existing toasts; retained CLI reply limits and private-window disk isolation.
+- Verified: locked release Chrome build, focused `bridge_check --screenshot`, live camera copy (1202×880, 66,502 PNG bytes) with `screenshot-toast.png` saved in the session scratch directory, and live CLI screenshot (65,774 PNG bytes); Library > Archived Tabs restored a seeded local HTTP page to Archive Lab (Space 2), rendered it and persisted selected URL/ownership after clean Quit. Exported patch application and docs checks passed.
+- Limit: Linux clipboard/restore, private-window runtime and failure-path runtime remain unchecked; the full `bridge_check` stops at workspace record/transition checks before reaching screenshot tests. The source app lacks a bundled CLI, so the live CLI check used `target/release/myarc`; native camera and Library controls used Accessibility because the CLI cannot operate those panels.
+
 ## 2026-12-10: Opt-in Widevine DRM on Linux
 
 - Change: added `widevine_prefs.{h,cc}` (`myarc.drm.widevine_enabled`, default `false`), gated `RegisterWidevineCdmComponent` on it, added a Linux-only opt-in toggle with on-demand download + **Restart myArc** button to Settings > General, added GPL-3.0 section 7 permission to `LICENSE`, updated `known-limitations`, and fixed foreground `OnDemandUpdate` queueing (`update_client_->Install()`) and fresh-profile `net::IDLE` stalls (`net::LOW`) across 9 exported Chromium patches.

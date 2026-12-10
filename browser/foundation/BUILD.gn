@@ -396,6 +396,7 @@ source_set("site_control_center") {
     ":glass",
     ":icons",
     ":local_page_marker",
+    ":screenshot",
     "//cc/paint",
     "//chrome/app:command_ids",
     "//chrome/browser/content_settings:content_settings_factory",
@@ -562,6 +563,7 @@ source_set("browser_workspace_adapter") {
     ":arc_import",
     ":control_prompt",
     ":feeds_service",
+    ":screenshot",
     ":settings_window",
     ":test_buildflags",
     ":toast",
@@ -1191,6 +1193,29 @@ source_set("toast") {
   ]
 }
 
+source_set("screenshot") {
+  sources = [
+    "screenshot.cc",
+    "screenshot.h",
+  ]
+  public_deps = [
+    "//base",
+    "//skia",
+    "//ui/gfx/geometry",
+    "//url",
+  ]
+  deps = [
+    ":icons",
+    ":toast",
+    "//components/viz/common",
+    "//content/public/browser",
+    "//ui/base/clipboard",
+    "//ui/base/clipboard:clipboard_types",
+    "//ui/gfx/codec",
+    "//ui/views",
+  ]
+}
+
 # Linux's in-app update check: reads the published release listing and offers a
 # newer build in a toast. macOS keeps Sparkle, in updater_mac.mm.
 if (!is_mac) {
@@ -1349,6 +1374,7 @@ executable("bridge_check") {
     ":folder_popover_logic",
     ":library_logic",
     ":media_library",
+    ":screenshot",
     ":sidebar_tint",
     ":spaces_index",
     ":workspace_service",

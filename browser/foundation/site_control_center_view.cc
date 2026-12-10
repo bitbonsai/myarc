@@ -50,6 +50,7 @@
 #include "myarc/glass_mac.h"
 #include "myarc/icons.h"
 #include "myarc/local_page_marker.h"
+#include "myarc/screenshot.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "ui/accessibility/ax_enums.mojom.h"
 #include "ui/base/cursor/cursor.h"
@@ -743,8 +744,9 @@ class SiteControlCenterView final : public views::View,
     boost_btn->SetEnabled(can_boost);
     auto* camera_btn = top_row->AddChildView(std::make_unique<ActionTileButton>(
         base::BindRepeating(&SiteControlCenterView::RunBrowserCommandAndClose,
-                            base::Unretained(this), IDC_SHARING_HUB_SCREENSHOT),
+                            base::Unretained(this), IDC_MYARC_COPY_SCREENSHOT),
         kCameraIcon, 17, u"Capture Screenshot", /*bordered=*/true));
+    camera_btn->SetEnabled(CanCaptureScreenshot(contents));
     auto* reader_btn = top_row->AddChildView(std::make_unique<ActionTileButton>(
         base::BindRepeating(&SiteControlCenterView::RunBrowserCommandAndClose,
                             base::Unretained(this), IDC_SHOW_READING_MODE),
