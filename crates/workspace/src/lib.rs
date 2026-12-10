@@ -38,6 +38,7 @@ pub mod blocker;
 pub mod command_bar;
 pub mod drag;
 pub mod folder;
+pub mod json_codec;
 pub mod site_search;
 pub mod split;
 pub mod store;
@@ -1095,7 +1096,7 @@ impl Workspace {
                 let url = canonical_url
                     .or(item.canonical_url.as_deref())
                     .ok_or(WorkspaceError::CanonicalUrlRequired)?;
-                if canonical_url.is_none() && is_bookmarklet_url(url) {
+                if is_bookmarklet_url(url) {
                     if self.space(space_id)?.agent {
                         return Err(WorkspaceError::InvalidUrl);
                     }
