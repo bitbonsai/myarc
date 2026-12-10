@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 7b568f6de760af21d6e9d2aa44415a7cef617c51..d15b549c13b54c1b0074694ba63013b9d1d15ed2 100644
+index 7b568f6de760af21d6e9d2aa44415a7cef617c51..9edec8f130feb180347460923a53e4feccb46ebb 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -10,7 +10,9 @@
@@ -180,7 +180,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..d15b549c13b54c1b0074694ba63013b9
  #include "components/version_info/channel.h"
  #include "components/web_modal/web_contents_modal_dialog_manager.h"
  #include "content/public/browser/browser_accessibility_state.h"
-@@ -309,8 +367,44 @@
+@@ -309,8 +367,45 @@
  #include "content/public/common/content_features.h"
  #include "content/public/common/content_switches.h"
  #include "content/public/common/drop_data.h"
@@ -214,6 +214,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..d15b549c13b54c1b0074694ba63013b9
 +#include "myarc/peek.h"
 +#include "myarc/private_canvas.h"
 +#include "myarc/profile_swap_cover.h"
++#include "myarc/screenshot.h"
 +#include "myarc/settings_window.h"
 +#include "myarc/sidebar_tint.h"
 +#include "myarc/space_icon_catalog.h"
@@ -225,7 +226,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..d15b549c13b54c1b0074694ba63013b9
  #include "third_party/blink/public/common/features.h"
  #include "third_party/blink/public/common/permissions/permission_utils.h"
  #include "ui/accessibility/ax_enums.mojom-shared.h"
-@@ -319,11 +413,14 @@
+@@ -319,11 +414,14 @@
  #include "ui/accessibility/platform/ax_mode_observer.h"
  #include "ui/accessibility/platform/ax_platform.h"
  #include "ui/base/accelerators/accelerator.h"
@@ -240,7 +241,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..d15b549c13b54c1b0074694ba63013b9
  #include "ui/base/models/image_model.h"
  #include "ui/base/mojom/window_show_state.mojom.h"
  #include "ui/base/resource/resource_bundle.h"
-@@ -333,32 +430,54 @@
+@@ -333,32 +431,54 @@
  #include "ui/base/window_open_disposition.h"
  #include "ui/base/window_open_disposition_utils.h"
  #include "ui/color/color_id.h"
@@ -295,7 +296,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..d15b549c13b54c1b0074694ba63013b9
  #include "ui/views/layout/fill_layout.h"
  #include "ui/views/view.h"
  #include "ui/views/view_class_properties.h"
-@@ -370,6 +489,8 @@
+@@ -370,6 +490,8 @@
  #include "ui/views/widget/widget.h"
  #include "ui/views/window/dialog_delegate.h"
  #include "ui/views/window/hit_test_utils.h"
@@ -304,7 +305,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..d15b549c13b54c1b0074694ba63013b9
  
  #if BUILDFLAG(IS_CHROMEOS)
  #include "ash/constants/ash_switches.h"
-@@ -659,4613 +780,12062 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
+@@ -659,4613 +781,12067 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
    return dst->HitTestPoint(*point);
  }
  
@@ -10375,13 +10376,10 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..d15b549c13b54c1b0074694ba63013b9
 +  if (myarc_workspace_adapter_) {
 +    myarc_workspace_adapter_->KeepWindowOpen();
    }
--
--  return chrome::ExecuteCommand(browser_.get(), command_id);
 +  return false;
- }
++}
  
--std::string BrowserView::GetWindowName() const {
--  return chrome::GetWindowName(browser_.get());
+-  return chrome::ExecuteCommand(browser_.get(), command_id);
 +bool BrowserView::ShowMyarcCopiedUrlToast() {
 +  if (!base::CommandLine::ForCurrentProcess()->HasSwitch(
 +          "myarc-visual-parity") ||
@@ -10397,6 +10395,13 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..d15b549c13b54c1b0074694ba63013b9
 +  myarc::ShowCopiedUrlToast(GetWidget(),
 +                            HasMyarcTestSwitch(kMyarcCaptureCopyUrl), links);
 +  return true;
+ }
+ 
+-std::string BrowserView::GetWindowName() const {
+-  return chrome::GetWindowName(browser_.get());
++void BrowserView::CaptureScreenshot(bool copy_to_clipboard) {
++  myarc::CapturePageScreenshot(GetWidget(), GetActiveWebContents(),
++                               IsMyarcWorkspaceBlank(), copy_to_clipboard);
  }
  
 -bool BrowserView::ShouldSaveWindowPlacement() const {
@@ -15985,7 +15990,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..d15b549c13b54c1b0074694ba63013b9
  
  bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
  #if BUILDFLAG(IS_MAC)
-@@ -5342,7 +12912,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
+@@ -5342,7 +12918,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
      // GetActiveWebContents can return null for example under Purify when
      // the animations are running slowly and this function is called on a timer
      // through LoadingAnimationCallback.
@@ -15995,7 +16000,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..d15b549c13b54c1b0074694ba63013b9
    }
  }
  
-@@ -5471,6 +13042,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
+@@ -5471,6 +13048,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
  
  void BrowserView::UpdateUIForContents(WebContents* contents,
                                        bool should_layout_immediately) {
@@ -16006,7 +16011,7 @@ index 7b568f6de760af21d6e9d2aa44415a7cef617c51..d15b549c13b54c1b0074694ba63013b9
    TRACE_EVENT0("ui", "BrowserView::UpdateUIForContents");
    bool needs_layout = MaybeShowBookmarkBar(contents);
  
-@@ -5706,6 +13281,26 @@ void BrowserView::LoadAccelerators() {
+@@ -5706,6 +13287,26 @@ void BrowserView::LoadAccelerators() {
    }
  
  #if BUILDFLAG(IS_MAC)

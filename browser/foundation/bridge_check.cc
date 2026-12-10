@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/base64.h"
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
 #include "base/files/scoped_temp_dir.h"
@@ -22,12 +23,16 @@
 #include "myarc/folder_popover_logic.h"
 #include "myarc/library_logic.h"
 #include "myarc/media_library_service.h"
+#include "myarc/screenshot.h"
 #include "myarc/sidebar_tint.h"
 #include "myarc/spaces_index.h"
 #include "myarc/workspace_service.h"
 #include "services/network/public/cpp/content_security_policy/content_security_policy.h"
 #include "services/network/public/mojom/content_security_policy.mojom.h"
 #include "services/network/public/mojom/web_sandbox_flags.mojom.h"
+#include "third_party/skia/include/core/SkBitmap.h"
+#include "third_party/skia/include/core/SkColor.h"
+#include "url/gurl.h"
 
 namespace {
 
@@ -2111,9 +2116,104 @@ bool CheckMediaScan() {
   return true;
 }
 
+bool CheckScreenshotHelpers() {
+  // Scaling preserves small sizes, caps the long side at 1280, never collapses
+  // the minor axis to 0, and rejects empty/non-positive inputs.
+  if (!myarc::ScaleScreenshotSize(gfx::Size(0, 500)).IsEmpty() ||
+      !myarc::ScaleScreenshotSize(gfx::Size(500, 0)).IsEmpty() ||
+      !myarc::ScaleScreenshotSize(gfx::Size(500, 500), 0).IsEmpty() ||
+      myarc::ScaleScreenshotSize(gfx::Size(800, 600)) != gfx::Size(800, 600) ||
+      myarc::ScaleScreenshotSize(gfx::Size(1280, 1280)) !=
+          gfx::Size(1280, 1280) ||
+      myarc::ScaleScreenshotSize(gfx::Size(2560, 1600)) !=
+          gfx::Size(1280, 800) ||
+      myarc::ScaleScreenshotSize(gfx::Size(1000, 2560)) !=
+          gfx::Size(500, 1280) ||
+      myarc::ScaleScreenshotSize(gfx::Size(10000, 2)) != gfx::Size(1280, 1)) {
+    return false;
+  }
+
+  // URL eligibility accepts only valid http(s) URLs.
+  if (!myarc::IsCapturableScreenshotUrl(GURL("https://example.com/")) ||
+      !myarc::IsCapturableScreenshotUrl(GURL("http://127.0.0.1:8080/page")) ||
+      myarc::IsCapturableScreenshotUrl(GURL()) ||
+      myarc::IsCapturableScreenshotUrl(GURL("about:blank")) ||
+      myarc::IsCapturableScreenshotUrl(GURL("chrome://settings")) ||
+      myarc::IsCapturableScreenshotUrl(GURL("file:///tmp/page.html")) ||
+      myarc::IsCapturableScreenshotUrl(GURL("view-source:https://example.com/")) ||
+      myarc::IsCapturableScreenshotUrl(GURL("data:text/html,hi")) ||
+      myarc::IsCapturableScreenshotUrl(GURL("javascript:alert(1)"))) {
+    return false;
+  }
+
+  // Resize handles empty, within-limit, and oversized bitmaps.
+  if (!myarc::ResizeScreenshotBitmap(SkBitmap()).drawsNothing()) {
+    return false;
+  }
+  SkBitmap small;
+  small.allocN32Pixels(64, 48);
+  small.eraseColor(SkColorSetRGB(0x20, 0x40, 0x80));
+  const SkBitmap kept = myarc::ResizeScreenshotBitmap(small);
+  if (kept.drawsNothing() || kept.width() != 64 || kept.height() != 48) {
+    return false;
+  }
+  SkBitmap large;
+  large.allocN32Pixels(1600, 800);
+  large.eraseColor(SkColorSetRGB(0x40, 0x80, 0xC0));
+  const SkBitmap scaled = myarc::ResizeScreenshotBitmap(large);
+  if (scaled.drawsNothing() || scaled.width() != 1280 ||
+      scaled.height() != 640) {
+    return false;
+  }
+
+  // Encoding returns empty for empty bitmaps, PNG for compact frames, and JPEG
+  // fallback within the 600 KiB limit when PNG exceeds it.
+  if (!myarc::EncodeScreenshotBitmap(SkBitmap()).data_base64.empty()) {
+    return false;
+  }
+  const myarc::EncodedScreenshot png = myarc::EncodeScreenshotBitmap(small);
+  std::string decoded_png;
+  if (png.mime_type != "image/png" || png.width != 64 || png.height != 48 ||
+      png.data_base64.empty() ||
+      !base::Base64Decode(png.data_base64, &decoded_png) ||
+      decoded_png.size() > myarc::kScreenshotMaxEncodedBytes) {
+    return false;
+  }
+  SkBitmap noisy;
+  noisy.allocN32Pixels(700, 500);
+  uint32_t rng = 0x12345678u;
+  for (int y = 0; y < noisy.height(); ++y) {
+    for (int x = 0; x < noisy.width(); ++x) {
+      rng ^= rng << 13;
+      rng ^= rng >> 17;
+      rng ^= rng << 5;
+      *noisy.getAddr32(x, y) = SkColorSetARGB(0xFF, static_cast<uint8_t>(rng),
+                              static_cast<uint8_t>(rng >> 8),
+                              static_cast<uint8_t>(rng >> 16));
+    }
+  }
+  const myarc::EncodedScreenshot jpg = myarc::EncodeScreenshotBitmap(noisy);
+  std::string decoded_jpg;
+  if (jpg.mime_type != "image/jpeg" || jpg.width != 700 || jpg.height != 500 ||
+      jpg.data_base64.empty() ||
+      !base::Base64Decode(jpg.data_base64, &decoded_jpg) ||
+      decoded_jpg.size() > myarc::kScreenshotMaxEncodedBytes) {
+    return false;
+  }
+  return true;
+}
+
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
+  if (argc == 2 && std::string(argv[1]) == "--screenshot") {
+    if (!CheckScreenshotHelpers()) {
+      std::cerr << "Screenshot helper checks failed\n";
+      return 1;
+    }
+    std::cout << "Screenshot helper checks passed\n";
+    return 0;
+  }
   if (!CheckFeedStoreLoadFailures() || !CheckFeedViewerPolicy()) {
     std::cerr << "Feed store preservation or viewer sandbox checks failed\n";
     return 70;
@@ -2270,6 +2370,10 @@ int main() {
   if (!CheckMediaScan()) {
     std::cerr << "Media scan checks failed\n";
     return 30;
+  }
+  if (!CheckScreenshotHelpers()) {
+    std::cerr << "Screenshot helper checks failed\n";
+    return 31;
   }
   std::cout << "7 legacy C++/Rust checks passed, including 1000 ownership "
                "round trips; workspace transitions, Space 1 deletion and "

@@ -10,7 +10,6 @@
 #include <utility>
 #include <vector>
 
-#include "base/base64.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
 #include "base/location.h"
@@ -47,6 +46,7 @@
 #include "mojo/public/cpp/bindings/associated_remote.h"
 #include "mojo/public/cpp/bindings/remote.h"
 #include "myarc/browser_workspace_adapter.h"
+#include "myarc/screenshot.h"
 #include "services/service_manager/public/cpp/interface_provider.h"
 #include "third_party/blink/public/common/associated_interfaces/associated_interface_provider.h"
 #include "third_party/blink/public/common/input/web_input_event.h"
@@ -62,8 +62,6 @@
 #include "ui/events/keycodes/dom/dom_code.h"
 #include "ui/events/keycodes/dom/dom_key.h"
 #include "ui/events/keycodes/dom/keycode_converter.h"
-#include "ui/gfx/codec/jpeg_codec.h"
-#include "ui/gfx/codec/png_codec.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/size.h"
 #include "url/gurl.h"
@@ -1590,39 +1588,6 @@ class BatchRun final : public content::WebContentsObserver {
   base::WeakPtrFactory<BatchRun> weak_factory_{this};
 };
 
-struct EncodedScreenshot {
-  std::string mime_type;
-  std::string data_base64;
-  uint32_t width = 0;
-  uint32_t height = 0;
-};
-
-EncodedScreenshot EncodeScreenshotBitmap(SkBitmap bitmap) {
-  constexpr size_t kMaxEncodedBytes = 600 * 1024;
-  EncodedScreenshot out;
-  if (bitmap.drawsNothing()) {
-    return out;
-  }
-  out.width = static_cast<uint32_t>(bitmap.width());
-  out.height = static_cast<uint32_t>(bitmap.height());
-  if (auto png = gfx::PNGCodec::FastEncodeBGRASkBitmap(
-          bitmap, /*discard_transparency=*/true);
-      png && png->size() <= kMaxEncodedBytes) {
-    out.mime_type = "image/png";
-    out.data_base64 = base::Base64Encode(*png);
-    return out;
-  }
-  for (int quality : {82, 60}) {
-    if (auto jpg = gfx::JPEGCodec::Encode(bitmap, quality);
-        jpg && jpg->size() <= kMaxEncodedBytes) {
-      out.mime_type = "image/jpeg";
-      out.data_base64 = base::Base64Encode(*jpg);
-      return out;
-    }
-  }
-  return out;
-}
-
 class ScreenshotTaker final : public content::WebContentsObserver {
  public:
   ScreenshotTaker(content::WebContents& page,
@@ -1643,15 +1608,7 @@ class ScreenshotTaker final : public content::WebContentsObserver {
                   "The tab has no rendered view yet; retry once it loads");
       return;
     }
-    gfx::Size target = view->GetViewBounds().size();
-    constexpr int kMaxDim = 1280;
-    if (target.width() > kMaxDim || target.height() > kMaxDim) {
-      const double scale =
-          static_cast<double>(kMaxDim) /
-          static_cast<double>(std::max(target.width(), target.height()));
-      target.SetSize(std::max(1, static_cast<int>(target.width() * scale)),
-                     std::max(1, static_cast<int>(target.height() * scale)));
-    }
+    const gfx::Size target = ScaleScreenshotSize(view->GetViewBounds().size());
     timer_.Start(FROM_HERE, timeout,
                  base::BindOnce(&ScreenshotTaker::FinishError,
                                 base::Unretained(this), TabStatus::TimedOut,

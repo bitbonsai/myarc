@@ -1,0 +1,25 @@
+diff --git a/chrome/browser/ui/toolbar/app_menu_model.cc b/chrome/browser/ui/toolbar/app_menu_model.cc
+index 49ef721d9e96f3ccf699e64bce19a8263ec6bd06..a6b0ccc212810f7593967bbfd250baf48533d706 100644
+--- a/chrome/browser/ui/toolbar/app_menu_model.cc
++++ b/chrome/browser/ui/toolbar/app_menu_model.cc
+@@ -158,6 +158,7 @@
+ #include "content/public/common/url_constants.h"
+ #include "extensions/common/extension_features.h"
+ #include "media/base/media_switches.h"
++#include "myarc/command_ids.h"
+ #include "ui/actions/actions.h"
+ #include "ui/base/accelerators/menu_label_accelerator_util.h"
+ #include "ui/base/l10n/l10n_util.h"
+@@ -895,6 +896,12 @@ SaveAndShareSubMenuModel::SaveAndShareSubMenuModel(
+           this, IDC_COPY_URL, IDS_APP_MENU_COPY_LINK,
+           features::IsRoundedIconsEnabled() ? vector_icons::kLinkIcon
+                                             : kLinkChromeRefreshOldIcon);
++      AddItemWithIcon(
++          IDC_MYARC_COPY_SCREENSHOT, u"Copy Screenshot",
++          ui::ImageModel::FromVectorIcon(
++              features::IsRoundedIconsEnabled() ? kScreenshotRegionIcon
++                                                : kSharingHubScreenshotOldIcon,
++              ui::kColorMenuIcon, kDefaultIconSize));
+ 
+       BuildSendTabToSelfItem(browser);
+ 

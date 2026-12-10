@@ -1,8 +1,16 @@
 diff --git a/chrome/browser/ui/toolbar/BUILD.gn b/chrome/browser/ui/toolbar/BUILD.gn
-index 875dde19521876fcf09954b6dce705052d05e9d4..6d1605f70e49018b00331fb1f6ebb2bdb44c6d24 100644
+index 875dde19521876fcf09954b6dce705052d05e9d4..5f360b7f6c748c138550f95c3711ca2fd1a96388 100644
 --- a/chrome/browser/ui/toolbar/BUILD.gn
 +++ b/chrome/browser/ui/toolbar/BUILD.gn
-@@ -271,6 +271,7 @@ source_set("impl") {
+@@ -207,6 +207,7 @@ source_set("impl") {
+       "//components/favicon_base",
+       "//components/feature_engagement/public",
+       "//components/feature_engagement/public:feature_constants",
++      "//myarc:command_ids",
+       "//components/lens:features",
+       "//components/omnibox/browser",
+       "//components/omnibox/browser:vector_icons",
+@@ -271,6 +272,7 @@ source_set("impl") {
        "//chrome/common:constants",
        "//content/public/browser",
        "//extensions/common",
