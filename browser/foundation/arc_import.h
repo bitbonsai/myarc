@@ -53,6 +53,9 @@ void ImportFromArc(Profile& profile,
 // without reading it, and runs `callback` on the UI sequence.
 void HasArcData(base::OnceCallback<void(bool)> callback);
 
+// Checks for Dia's User Data directory without reading any profile data.
+void HasDiaData(base::OnceCallback<void(bool)> callback);
+
 // For background captures: skips auto-detection and the file picker, reads
 // `path` and shows the preview without taking focus. A non-null `confirmed`
 // presses Import after a short delay and gets the export's first Space, or 0

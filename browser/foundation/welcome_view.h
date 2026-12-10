@@ -47,7 +47,7 @@ class WelcomeView : public views::AccessiblePaneView {
   METADATA_HEADER(WelcomeView, views::AccessiblePaneView)
 
  public:
-  enum class Action { kStartBrowsing, kImport, kSkipTour };
+  enum class Action { kStartBrowsing, kImport, kImportDia, kSkipTour };
   using ActionCallback = base::RepeatingCallback<void(Action)>;
 
   // Starts with Let's go as the sole primary button; call ShowImportFromArc()
@@ -60,6 +60,7 @@ class WelcomeView : public views::AccessiblePaneView {
   // Shows Import from Arc as the primary button above Let's go. Does nothing
   // once an import has committed or the view is exiting.
   void ShowImportFromArc();
+  void ShowImportFromDia();
 
   // Puts focus on the primary button, keeps Tab inside the window and says
   // what it shows.
@@ -93,6 +94,7 @@ class WelcomeView : public views::AccessiblePaneView {
   // views::AccessiblePaneView:
   bool AcceleratorPressed(const ui::Accelerator& accelerator) override;
   bool OnMousePressed(const ui::MouseEvent& event) override;
+  bool OnKeyPressed(const ui::KeyEvent& event) override;
   void OnPaint(gfx::Canvas* canvas) override;
   void Layout(PassKey) override;
 
@@ -101,6 +103,7 @@ class WelcomeView : public views::AccessiblePaneView {
 
  private:
   void Press(Action action);
+  void ShowImportButton(views::LabelButton& button);
   // Starts the fields' drift once the view has a size and is playing.
   void StartDrift();
   // The ribbon video's frames, one per tick, from its start.
@@ -121,6 +124,7 @@ class WelcomeView : public views::AccessiblePaneView {
   raw_ptr<views::Label> headline_blur_ = nullptr;
   raw_ptr<views::LabelButton> import_ = nullptr;
   raw_ptr<views::LabelButton> start_ = nullptr;
+  raw_ptr<views::LabelButton> dia_ = nullptr;
   // Read once, when the view is made.
   const bool reduced_motion_;
   bool playing_ = false;

@@ -15,11 +15,11 @@ struct ColumnLayout {
   int button_gap;
 };
 
-inline ColumnLayout LayoutColumn(int height, int headline, bool import) {
+inline ColumnLayout LayoutColumn(int height, int headline, int buttons) {
   height = std::max(0, height);
-  const int buttons = import ? 2 : 1;
+  buttons = std::clamp(buttons, 1, 3);
   const int fixed = headline + buttons * 42;
-  const int flexible = 120 + 28 + 36 + (import ? 12 : 0);
+  const int flexible = 120 + 28 + 36 + (buttons - 1) * 12;
   // Preserve readable text and buttons, spending spare height on art and gaps.
   const double space = std::clamp(
       static_cast<double>(height - fixed) / flexible, 0.0, 1.0);
@@ -29,10 +29,10 @@ inline ColumnLayout LayoutColumn(int height, int headline, bool import) {
                       static_cast<int>(headline * text),
                       static_cast<int>(36 * space),
                       static_cast<int>(42 * text),
-                      import ? static_cast<int>(12 * space) : 0};
+                      buttons > 1 ? static_cast<int>(12 * space) : 0};
   const int total = column.mark + column.mark_gap + column.headline +
                     column.choice_gap + buttons * column.button +
-                    column.button_gap;
+                    (buttons - 1) * column.button_gap;
   column.top = (height - total) / 2;
   return column;
 }

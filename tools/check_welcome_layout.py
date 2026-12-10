@@ -19,16 +19,21 @@ with tempfile.TemporaryDirectory(prefix='myarc-welcome-layout-') as temp:
 #include "browser/foundation/welcome_layout.h"
 int main() {
   for (int headline : {30, 36, 48, 64}) {
-    for (bool import : {false, true}) {
+    for (int buttons : {1, 2, 3}) {
       for (int height = 0; height <= 1800; ++height) {
-        const auto c = myarc::welcome::LayoutColumn(height, headline, import);
+        const auto c = myarc::welcome::LayoutColumn(height, headline, buttons);
         assert(c.top >= 0 && c.mark >= 0 && c.mark_gap >= 0);
         assert(c.headline >= 0 && c.choice_gap >= 0);
         assert(c.button >= 0 && c.button_gap >= 0);
         int bottom = c.top + c.mark + c.mark_gap + c.headline + c.choice_gap;
-        bottom += c.button + (import ? c.button_gap + c.button : 0);
+        for (int button = 0; button < buttons; ++button) {
+          const int top = bottom;
+          bottom += c.button;
+          assert(bottom >= top);
+          if (button + 1 < buttons) bottom += c.button_gap;
+        }
         assert(bottom <= height);
-        if (height >= headline + (import ? 84 : 42)) {
+        if (height >= headline + buttons * 42) {
           assert(c.headline == headline && c.button == 42);
         }
         if (height >= 600) {
@@ -37,11 +42,11 @@ int main() {
       }
     }
   }
-  const auto small = myarc::welcome::LayoutColumn(280, 36, true);
+  const auto small = myarc::welcome::LayoutColumn(280, 36, 3);
   assert(small.mark < 120 && small.button == 42 && small.headline == 36);
 }
 ''', encoding='utf-8')
     subprocess.run([compiler, '-std=c++20', '-Wall', '-Wextra', '-Werror',
                     '-I', str(root), str(source), '-o', str(binary)], check=True)
     subprocess.run([str(binary)], check=True)
-print('Welcome layout: 14,408 height/font/import cases passed')
+print('Welcome layout: 21,612 height/font/button-count cases passed')

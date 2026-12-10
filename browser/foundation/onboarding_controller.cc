@@ -18,6 +18,7 @@
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/shell_integration.h"
+#include "chrome/browser/ui/chrome_pages.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
 #include "components/prefs/pref_service.h"
@@ -315,6 +316,8 @@ void OnboardingController::ShowWelcome(bool offers_import) {
           weak_factory_.GetWeakPtr())));
   OnViewBoundsChanged(area_);
   if (offers_import) {
+    HasDiaData(base::BindOnce(&OnboardingController::OnDiaDetected,
+                              weak_factory_.GetWeakPtr()));
 #if BUILDFLAG(MYARC_TEST_HOOKS)
     const base::CommandLine& cmd = *base::CommandLine::ForCurrentProcess();
     if (cmd.HasSwitch(kMyarcTestNoArc)) {
@@ -496,6 +499,9 @@ void OnboardingController::OnAction(WelcomeView::Action action) {
     case WelcomeView::Action::kImport:
       Run(Feed(*local_state, Event(EventKind::ImportStarted)));
       break;
+    case WelcomeView::Action::kImportDia:
+      ImportFromDia();
+      break;
     case WelcomeView::Action::kSkipTour:
       Run(Feed(*local_state, Event(EventKind::SkipTour)));
       break;
@@ -642,6 +648,28 @@ void OnboardingController::OpenImport() {
 #endif  // BUILDFLAG(MYARC_TEST_HOOKS)
   ImportFromArc(*profile_, host_->GetWidget()->GetNativeWindow(),
                 std::move(done), std::move(report_closed));
+}
+
+void OnboardingController::ImportFromDia() {
+  // shortcut: Dia's Rust bridge is pending, offer Chromium's bookmark import
+  // until the native Dia parser is connected here.
+  ForEachCurrentBrowserWindowInterfaceOrderedByActivation(
+      [&](BrowserWindowInterface* browser) {
+        if (browser->GetProfile() != profile_) {
+          return true;
+        }
+        if (PrefService* local_state = LocalState()) {
+          Run(Feed(*local_state, Event(EventKind::StartBrowsing)));
+        }
+        chrome::ShowImportDialog(browser);
+        return false;
+      });
+}
+
+void OnboardingController::OnDiaDetected(bool found) {
+  if (found && sheet_) {
+    sheet_->ShowImportFromDia();
+  }
 }
 
 void OnboardingController::OnArcDetected(bool found) {
