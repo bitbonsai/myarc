@@ -53,10 +53,14 @@ Pick the source with `--from`:
 myarc import --from arc                                # Arc's sidebar file or export
 myarc import --from bookmarks ./bookmarks.html         # a browser's bookmarks file
 myarc import --from bookmarks ./bookmarks.html --space Work
+myarc import --from dia                                # Dia's User Data directory
+myarc import --from dia --source "$HOME/Library/Application Support/Dia/User Data/Profile 1"
 myarc import --from backup ./myarc-backup.json         # a myArc backup
 ```
 
 `--from bookmarks` reads the HTML bookmarks file that Chrome, Safari, Firefox and Edge export, and puts every link in one Space. `--space <name>` names that Space and creates it when it doesn't exist. `--from backup` restores a backup made by myArc's export.
+
+`--from dia` reads Dia's Chromium `Bookmarks` file, from `~/Library/Application Support/Dia/User Data`. It imports the profile Dia used last; `--source` points at another profile directory or at a single `Bookmarks` file. A profile other than `Default` gets its own Space name, `Dia Profile 1` for example, unless `--space` names one, so two Dia profiles can share a workspace. All three Chromium roots, the bookmarks bar, other bookmarks and synced bookmarks, arrive in that Space, folders and all. Only http and https links come over; bookmarklets are counted unless `--allow-bookmarklets` keeps them. Dia's pinned tabs, archived tabs and Spaces live in other files and do not come over. The import never reads passwords, cookies, history or extensions, and refuses a symbolic link in place of a source file.
 
 These options change where the command looks:
 

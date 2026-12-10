@@ -209,14 +209,14 @@ The Space commands reach all your Spaces in that Profile, so `space.rename` can 
 
 ## Importing Spaces and bookmarks
 
-`myarc import` moves Spaces, folders, pinned tabs and Favorites from Arc, a bookmarks file or a myArc backup. It previews by default and writes nothing until you add `--apply`:
+`myarc import` moves Spaces, folders, pinned tabs and Favorites from Arc, Dia, a bookmarks file or a myArc backup. It previews by default and writes nothing until you add `--apply`:
 
 ```sh
 myarc import --from arc
 myarc import --from arc --apply
 ```
 
-`--from bookmarks <file.html>` reads a browser's exported bookmarks, and `--space <name>` puts them in one Space. `--from backup <file.json>` reads a myArc backup. `--source <path>` reads another file than the default, and `--profile <dir>` imports into another Profile's workspace. `--allow-bookmarklets` keeps `javascript:` bookmarklets, which are left out otherwise.
+`--from bookmarks <file.html>` reads a browser's exported bookmarks, and `--space <name>` puts them in one Space. `--from dia` reads Dia's bookmarks, importing the profile Dia used last unless `--source` names another. `--from backup <file.json>` reads a myArc backup. `--source <path>` reads another file than the default, and `--profile <dir>` imports into another Profile's workspace. `--allow-bookmarklets` keeps `javascript:` bookmarklets, which are left out otherwise.
 
 `myarc import --undo` restores the workspace copy myArc saved as `.pre-import.bak` before the last import.
 

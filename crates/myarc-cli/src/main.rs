@@ -134,17 +134,25 @@ Usage:
   myarc import --from bookmarks <file.html> [--space <name>]
                [--profile <dir>] [--user-data-dir <dir>] [--apply]
                [--json] [--allow-bookmarklets]
+  myarc import --from dia [--source <User Data dir or Bookmarks file>]
+               [--space <name>] [--profile <dir>]
+               [--user-data-dir <dir>] [--apply] [--json]
+               [--allow-bookmarklets]
   myarc import --from backup <file.json> [--profile <dir>]
                [--user-data-dir <dir>] [--apply] [--json]
                [--allow-bookmarklets]
   myarc import --undo [--profile <dir>] [--user-data-dir <dir>] [--json]
-      Bring Spaces, folders, Pins and Favorites from Arc, a bookmarks
-      HTML file or a myArc Backup into a Profile. A dry run by default:
+      Bring Spaces, folders, Pins and Favorites from Arc, Dia, a
+      bookmarks HTML file or a myArc Backup into a Profile. A dry run by default:
       it prints the source, the target Profile and the counts, and
       writes only with --apply. Re-running --apply is safe: existing
       Spaces, folders and URLs are reused rather than duplicated.
       --from arc defaults to Arc's StorableSidebar.json. --from
       bookmarks puts the file's links into --space, else its own title.
+      --from dia defaults to Dia's User Data directory and imports the
+      profile Dia used last; --source picks another profile directory or
+      a Bookmarks file. A non-default profile gets its own Space name
+      unless --space is given.
       --undo restores myarc-workspace-v1.json.pre-import.bak.
       --json prints the same plan or result as one JSON object.
       Secrets are never imported: no passwords, cookies or history.
