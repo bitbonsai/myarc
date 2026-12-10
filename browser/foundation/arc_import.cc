@@ -371,10 +371,16 @@ Counts CountsOf(const foundation::ArcImportPreview& preview) {
 views::Widget* Show(std::unique_ptr<ui::DialogModel> model,
                     gfx::NativeWindow parent,
                     bool inactive) {
-  views::Widget* widget = constrained_window::CreateBrowserModalDialogViews(
-      views::BubbleDialogModelHost::CreateModal(std::move(model),
-                                                ui::mojom::ModalType::kWindow),
-      parent);
+  auto* parent_widget = views::Widget::GetWidgetForNativeWindow(parent);
+  auto host = views::BubbleDialogModelHost::CreateModal(
+      std::move(model), ui::mojom::ModalType::kWindow);
+  if (parent_widget) {
+    host->SetAnchorRect(parent_widget->GetWindowBoundsInScreen());
+    host->SetArrow(views::BubbleBorder::FLOAT);
+  }
+  views::Widget* widget = views::DialogDelegate::CreateDialogWidget(
+      std::move(host), parent,
+      parent_widget ? parent_widget->GetNativeView() : gfx::NativeView());
   const ui::ColorProvider* provider = widget->GetColorProvider();
   const bool dark =
       !provider ||
@@ -389,6 +395,15 @@ views::Widget* Show(std::unique_ptr<ui::DialogModel> model,
     widget->ShowInactive();
   } else {
     widget->Show();
+  }
+  if (parent_widget) {
+    const gfx::Rect parent_bounds = parent_widget->GetWindowBoundsInScreen();
+    const gfx::Size size = widget->GetWindowBoundsInScreen().size();
+    if (!parent_bounds.IsEmpty() && !size.IsEmpty()) {
+      gfx::Rect centered = parent_bounds;
+      centered.ClampToCenteredSize(size);
+      widget->SetBounds(centered);
+    }
   }
   return widget;
 }

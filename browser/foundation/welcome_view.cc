@@ -620,6 +620,8 @@ void WelcomeView::ShowImportButton(views::LabelButton& button) {
   }
   const bool move_focus = start_->HasFocus();
   button.SetVisible(true);
+  dia_->SetBackground(controls::CreateButtonBackground(
+      controls::Kind::kSecondary, controls::kHero, /*dark=*/true));
   start_->SetBackground(controls::CreateButtonBackground(
       controls::Kind::kQuiet, controls::kHero, /*dark=*/true));
   start_->SetEnabledTextColors(kInk);
