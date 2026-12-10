@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.10.1 (2026-12-10)
+
+myArc now runs on Chromium 159.0.8154.58. A new Dia bookmarks importer brings your browsing across, from `myarc import --from dia` or one click on the welcome screen and in Settings. The welcome screen is reworked with Import from Arc [A], Import from Dia [D], and a ghost Let's go [↩]. It also fixes the welcome window reopening on top of itself and its sizing on Linux and with Reduce Motion (#12, #13).
+
 ## v2026.12.10 (2026-12-10)
 
 `myarc import` now brings your browsing over on its own: Arc imports, HTML bookmark files and myArc backups, each with a dry run and an undo. Linux plays DRM video with opt-in Widevine, and macOS shows a native Open in Safari dialog when a site needs DRM. Site Controls gains Copy Screenshot with a confirmation toast, the extension install dialog is polished, and Archive Restore works again.
