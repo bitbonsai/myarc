@@ -1,0 +1,711 @@
+#![forbid(unsafe_code)]
+
+//! `myarc import`: brings Spaces, folders, Pins and Favorites from Arc, a
+//! bookmarks file or a myArc Backup into a Profile's workspace file.
+//!
+//! This is a command-line migration tool, not a browser command: it never
+//! opens a tab, fetches a URL or touches the running browser's control
+//! endpoint, and it is not part of the MCP tool list. It reads untrusted
+//! files through `myarc_import`'s bounded parsers, merges them into the
+//! workspace with the same idempotent mapping the browser uses, and writes
+//! the workspace file itself. Credentials, cookies and history are never
+//! read: only the metadata files named below.
+//!
+//! A run is a dry run unless `--apply` is given, so the default answers what
+//! would change without writing anything. `--apply` and `--undo` refuse to
+//! run while the browser holds the user data directory's `SingletonLock`.
+//! Saving keeps the workspace from before the first import as
+//! `myarc-workspace-v1.json.pre-import.bak`, which `--undo` restores.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use myarc_import::arc_markdown::{Entry, Group, Report, Scheme, Space};
+use myarc_import::arc_workspace::{self, Preview};
+use myarc_import::{arc_sidebar, backup_export, netscape_bookmarks};
+use myarc_workspace::json_codec::{
+    FILE_NAME, decode_workspace_json, load_workspace_json, restore_pre_import_backup,
+    save_workspace_json,
+};
+use myarc_workspace::{Placement, Workspace, WorkspaceSnapshot};
+use serde_json::{Value, json};
+
+/// Exit code for a refused write while the browser is running, the same code
+/// the rest of the CLI uses when myArc cannot be reached.
+const EXIT_BROWSER_RUNNING: u8 = 3;
+
+pub struct Invocation {
+    pub command: Command,
+}
+
+pub enum Command {
+    Import(Import),
+    Undo(Options),
+}
+
+pub struct Import {
+    pub source: Source,
+    pub options: Options,
+}
+
+pub enum Source {
+    /// Arc's `StorableSidebar.json`; `None` uses the default location.
+    Arc { source: Option<PathBuf> },
+    /// A Netscape bookmarks HTML file, optionally naming the target Space.
+    Bookmarks {
+        file: PathBuf,
+        space: Option<String>,
+    },
+    /// A `myArc Backup.json` written by Export.
+    Backup { file: PathBuf },
+}
+
+#[derive(Default)]
+pub struct Options {
+    pub profile: Option<PathBuf>,
+    pub user_data_dir: Option<PathBuf>,
+    pub apply: bool,
+    pub json: bool,
+    pub allow_bookmarklets: bool,
+}
+
+pub fn parse(args: &[String]) -> Result<Invocation, String> {
+    let mut from: Option<String> = None;
+    let mut source: Option<PathBuf> = None;
+    let mut space: Option<String> = None;
+    let mut files: Vec<PathBuf> = Vec::new();
+    let mut options = Options::default();
+    let mut undo = false;
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        let mut value = |flag: &str| {
+            args.next()
+                .map(|value| value.to_owned())
+                .ok_or_else(|| format!("{flag} needs a value"))
+        };
+        match arg.as_str() {
+            "--from" => from = Some(value("--from")?),
+            "--source" => source = Some(PathBuf::from(value("--source")?)),
+            "--space" => space = Some(value("--space")?),
+            "--profile" => options.profile = Some(PathBuf::from(value("--profile")?)),
+            "--user-data-dir" => {
+                options.user_data_dir = Some(PathBuf::from(value("--user-data-dir")?));
+            }
+            "--apply" => options.apply = true,
+            "--json" => options.json = true,
+            "--allow-bookmarklets" => options.allow_bookmarklets = true,
+            "--undo" => undo = true,
+            flag if flag.starts_with('-') => {
+                return Err(format!("unknown option {flag}"));
+            }
+            other => files.push(PathBuf::from(other)),
+        }
+    }
+    if options.profile.is_some() && options.user_data_dir.is_some() {
+        return Err(String::from(
+            "use --profile or --user-data-dir, not both: --profile names the Profile folder inside it",
+        ));
+    }
+    if undo {
+        if from.is_some() || source.is_some() || space.is_some() || !files.is_empty() {
+            return Err(String::from(
+                "--undo takes no --from, --source, --space or file",
+            ));
+        }
+        return Ok(Invocation {
+            command: Command::Undo(options),
+        });
+    }
+    let from = from.ok_or(String::from(
+        "import needs --from arc, bookmarks or backup; myarc --help lists the forms",
+    ))?;
+    if source.is_some() && !files.is_empty() {
+        return Err(String::from(
+            "give the file either as --source or as an argument, not both",
+        ));
+    }
+    let file = source.or_else(|| files.pop());
+    if !files.is_empty() {
+        return Err(String::from("import takes one file"));
+    }
+    let source = match from.as_str() {
+        "arc" => {
+            if space.is_some() {
+                return Err(String::from("--space only applies to --from bookmarks"));
+            }
+            Source::Arc { source: file }
+        }
+        "bookmarks" => Source::Bookmarks {
+            file: file.ok_or(String::from("--from bookmarks needs the HTML file"))?,
+            space,
+        },
+        "backup" => {
+            if space.is_some() {
+                return Err(String::from("--space only applies to --from bookmarks"));
+            }
+            Source::Backup {
+                file: file.ok_or(String::from("--from backup needs the backup file"))?,
+            }
+        }
+        other => {
+            return Err(format!(
+                "unknown import source {other:?}; use arc, bookmarks or backup"
+            ));
+        }
+    };
+    Ok(Invocation {
+        command: Command::Import(Import { source, options }),
+    })
+}
+
+pub fn run(invocation: Invocation) -> ExitCode {
+    match invocation.command {
+        Command::Import(import) => match import.run() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(Failure::BrowserRunning(message)) => {
+                write_error(&message);
+                ExitCode::from(EXIT_BROWSER_RUNNING)
+            }
+            Err(Failure::Other(message)) => {
+                write_error(&message);
+                ExitCode::FAILURE
+            }
+        },
+        Command::Undo(options) => match undo(&options) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(Failure::BrowserRunning(message)) => {
+                write_error(&message);
+                ExitCode::from(EXIT_BROWSER_RUNNING)
+            }
+            Err(Failure::Other(message)) => {
+                write_error(&message);
+                ExitCode::FAILURE
+            }
+        },
+    }
+}
+
+fn write_error(message: &str) {
+    use std::io::Write as _;
+    let _ = writeln!(std::io::stderr(), "myarc import: {message}");
+}
+
+enum Failure {
+    BrowserRunning(String),
+    Other(String),
+}
+
+impl From<String> for Failure {
+    fn from(message: String) -> Self {
+        Self::Other(message)
+    }
+}
+
+/// Paths one import resolves before it reads or writes anything.
+struct Target {
+    profile: PathBuf,
+    workspace_file: PathBuf,
+    user_data_dir: PathBuf,
+}
+
+fn default_user_data_dir() -> Result<PathBuf, Failure> {
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .ok_or_else(|| Failure::Other(String::from("cannot find HOME; pass --user-data-dir")))?;
+    Ok(if cfg!(target_os = "macos") {
+        home.join("Library/Application Support/myarc")
+    } else {
+        home.join(".config/myarc")
+    })
+}
+
+fn target(options: &Options) -> Result<Target, Failure> {
+    let user_data_dir = match (&options.user_data_dir, &options.profile) {
+        (Some(dir), _) => dir.clone(),
+        (None, Some(profile)) => profile
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| PathBuf::from(".")),
+        (None, None) => default_user_data_dir()?,
+    };
+    let profile = options
+        .profile
+        .clone()
+        .unwrap_or_else(|| user_data_dir.join("Default"));
+    Ok(Target {
+        workspace_file: profile.join(FILE_NAME),
+        profile,
+        user_data_dir,
+    })
+}
+
+fn default_arc_source() -> Result<PathBuf, Failure> {
+    if !cfg!(target_os = "macos") {
+        return Err(Failure::Other(String::from(
+            "Arc is macOS-only, so there is no default sidebar file; pass --source <StorableSidebar.json>",
+        )));
+    }
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .ok_or_else(|| Failure::Other(String::from("cannot find HOME")))?;
+    Ok(home.join("Library/Application Support/Arc/StorableSidebar.json"))
+}
+
+/// Reads `path`, refusing a file larger than `max` before allocating.
+fn read_bounded(path: &Path, max: usize, what: &str) -> Result<Vec<u8>, Failure> {
+    let metadata = fs::metadata(path).map_err(|error| {
+        Failure::Other(format!("cannot read {what} {}: {error}", path.display()))
+    })?;
+    if metadata.len() > max as u64 {
+        return Err(Failure::Other(format!(
+            "{what} {} is {} bytes; the limit is {max} bytes",
+            path.display(),
+            metadata.len()
+        )));
+    }
+    fs::read(path)
+        .map_err(|error| Failure::Other(format!("cannot read {what} {}: {error}", path.display())))
+}
+
+impl Import {
+    fn run(self) -> Result<(), Failure> {
+        let target = target(&self.options)?;
+        let (report, source_label) = self.report()?;
+        let bookmarklets_skipped = report
+            .entries()
+            .filter(|entry| entry.scheme == Scheme::Other(String::from("javascript")))
+            .count();
+        let canonical = canonical_urls(&report, self.options.allow_bookmarklets);
+
+        let snapshot = load_workspace_json(&target.workspace_file)
+            .map_err(|error| Failure::Other(error.to_string()))?;
+        let fresh = snapshot.is_none();
+        let mut workspace = match snapshot {
+            Some(snapshot) => Workspace::from_snapshot(snapshot)
+                .map_err(|error| Failure::Other(error.to_string()))?,
+            None => Workspace::default(),
+        };
+        let preview = arc_workspace::preview(&report, &canonical, &workspace)
+            .map_err(|error| Failure::Other(error.to_string()))?;
+
+        if self.options.apply {
+            if let Some(message) = browser_running(&target.user_data_dir) {
+                return Err(Failure::BrowserRunning(message));
+            }
+            if fresh {
+                fs::create_dir_all(&target.profile).map_err(|error| {
+                    Failure::Other(format!(
+                        "cannot create Profile folder {}: {error}",
+                        target.profile.display()
+                    ))
+                })?;
+            }
+            let applied = if fresh {
+                arc_workspace::apply_to_new_profile(&report, &canonical, &mut workspace)
+            } else {
+                arc_workspace::apply(&report, &canonical, &mut workspace)
+            };
+            applied.map_err(|error| Failure::Other(error.to_string()))?;
+            save_workspace_json(&target.workspace_file, &workspace.snapshot())
+                .map_err(|error| Failure::Other(error.to_string()))?;
+        }
+
+        let bookmarklets_skipped = if self.options.allow_bookmarklets {
+            0
+        } else {
+            bookmarklets_skipped
+        };
+        if self.options.json {
+            print_json(&plan_json(
+                &source_label,
+                &target,
+                &preview,
+                bookmarklets_skipped,
+                self.options.apply,
+            ));
+        } else {
+            print_plan(
+                &source_label,
+                &target,
+                &preview,
+                bookmarklets_skipped,
+                self.options.apply,
+            );
+        }
+        Ok(())
+    }
+
+    fn report(&self) -> Result<(Report, String), Failure> {
+        match &self.source {
+            Source::Arc { source } => {
+                let path = match source {
+                    Some(path) => path.clone(),
+                    None => default_arc_source()?,
+                };
+                let bytes = read_arc(&path)?;
+                let mut profiles = arc_sidebar::parse_profiles(&bytes).map_err(|error| {
+                    Failure::Other(format!(
+                        "cannot read Arc sidebar {}: {error}",
+                        path.display()
+                    ))
+                })?;
+                let index = profiles
+                    .iter()
+                    .position(|profile| profile.profile == arc_sidebar::ArcProfile::Main)
+                    .unwrap_or(0);
+                let profile = profiles.drain(..).nth(index).ok_or_else(|| {
+                    Failure::Other(String::from("Arc sidebar file has no profile to import"))
+                })?;
+                Ok((profile.report, path.display().to_string()))
+            }
+            Source::Bookmarks { file, space } => {
+                let bytes =
+                    read_bounded(file, netscape_bookmarks::MAX_INPUT_BYTES, "bookmarks file")?;
+                let report = netscape_bookmarks::parse(&bytes, space.as_deref())
+                    .map_err(|error| Failure::Other(error.to_string()))?;
+                Ok((report, file.display().to_string()))
+            }
+            Source::Backup { file } => {
+                let bytes = read_bounded(file, backup_export::MAX_BACKUP_BYTES, "backup file")?;
+                let snapshot = backup_workspace(&bytes, file)?;
+                Ok((report_from_snapshot(&snapshot), file.display().to_string()))
+            }
+        }
+    }
+}
+
+fn read_arc(path: &Path) -> Result<Vec<u8>, Failure> {
+    if !path.exists() {
+        return Err(Failure::Other(format!(
+            "Arc sidebar file not found: {}. Open Arc once, or pass --source <StorableSidebar.json>",
+            path.display()
+        )));
+    }
+    read_bounded(path, arc_sidebar::MAX_INPUT_BYTES, "Arc sidebar file")
+}
+
+/// The first Profile of a `myArc Backup.json` that carries a workspace.
+fn backup_workspace(bytes: &[u8], path: &Path) -> Result<WorkspaceSnapshot, Failure> {
+    let value: Value = serde_json::from_slice(bytes).map_err(|error| {
+        Failure::Other(format!(
+            "backup file {} is not JSON: {error}",
+            path.display()
+        ))
+    })?;
+    let format = value.get("format").and_then(Value::as_str);
+    let version = value.get("version").and_then(Value::as_u64);
+    if format != Some(backup_export::FORMAT) || version != Some(u64::from(backup_export::VERSION)) {
+        return Err(Failure::Other(format!(
+            "{} is not a myArc Backup file (format {:?}, version {:?})",
+            path.display(),
+            format,
+            version
+        )));
+    }
+    let profiles = value
+        .get("profiles")
+        .and_then(Value::as_array)
+        .filter(|profiles| !profiles.is_empty())
+        .ok_or_else(|| Failure::Other(String::from("backup file has no Profiles")))?;
+    let workspace = profiles
+        .iter()
+        .find_map(|profile| {
+            profile
+                .get("workspace")
+                .filter(|workspace| workspace.is_object())
+        })
+        .ok_or_else(|| {
+            Failure::Other(String::from("backup file has no Profile with a workspace"))
+        })?;
+    let encoded = serde_json::to_vec(workspace)
+        .map_err(|error| Failure::Other(format!("cannot read backup workspace: {error}")))?;
+    decode_workspace_json(&encoded).map_err(|error| Failure::Other(error.to_string()))
+}
+
+/// The backup's workspace as an import report, so the same idempotent merge
+/// applies: Spaces by name, folders by name and parent, and URLs per owner.
+fn report_from_snapshot(snapshot: &WorkspaceSnapshot) -> Report {
+    let mut report = Report {
+        spaces: Vec::new(),
+        favorites: Vec::new(),
+        unrecognized: Vec::new(),
+        omitted: BTreeMap::new(),
+    };
+    for item in &snapshot.items {
+        if item.placement
+            == (Placement::Favorite {
+                profile_id: snapshot.profile_id,
+            })
+        {
+            if let Some(entry) = entry_for(item, false) {
+                report.favorites.push(entry);
+            }
+        }
+    }
+    for space in &snapshot.spaces {
+        let mut pins = Vec::new();
+        for item in &snapshot.items {
+            if item.placement != (Placement::Pin { space_id: space.id }) {
+                continue;
+            }
+            if snapshot
+                .folders
+                .iter()
+                .any(|folder| folder.items.contains(&item.id))
+            {
+                continue;
+            }
+            if let Some(entry) = entry_for(item, true) {
+                pins.push(entry);
+            }
+        }
+        let groups = groups_in(snapshot, space.id, None);
+        report.spaces.push(Space {
+            label: space.name.clone(),
+            line: 0,
+            pins,
+            groups,
+        });
+    }
+    report
+}
+
+fn entry_for(item: &myarc_workspace::Item, allow_bookmarklets: bool) -> Option<Entry> {
+    let url = item.canonical_url.as_deref()?;
+    let scheme = scheme_of(url)?;
+    if matches!(scheme, Scheme::Other(ref name) if name == "javascript") && !allow_bookmarklets {
+        return None;
+    }
+    Some(Entry {
+        url: url.to_owned(),
+        scheme,
+        line: 0,
+        name: item.name.clone(),
+        title: item.title.clone(),
+    })
+}
+
+fn groups_in(
+    snapshot: &WorkspaceSnapshot,
+    space_id: myarc_workspace::SpaceId,
+    parent: Option<myarc_workspace::FolderId>,
+) -> Vec<Group> {
+    let mut groups = Vec::new();
+    for folder in snapshot
+        .folders
+        .iter()
+        .filter(|folder| folder.space_id == space_id && folder.parent_id == parent)
+    {
+        let entries = folder
+            .items
+            .iter()
+            .filter_map(|id| snapshot.items.iter().find(|item| item.id == *id))
+            .filter_map(|item| entry_for(item, true))
+            .collect();
+        groups.push(Group {
+            label: folder.name.clone(),
+            line: 0,
+            favorites: false,
+            entries,
+            children: groups_in(snapshot, space_id, Some(folder.id)),
+        });
+    }
+    groups
+}
+
+fn scheme_of(url: &str) -> Option<Scheme> {
+    let (name, rest) = url.split_once(':')?;
+    if rest.is_empty()
+        || url.chars().any(|ch| ch.is_control() || ch.is_whitespace())
+        || !name.starts_with(|ch: char| ch.is_ascii_alphabetic())
+        || !name
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '+' | '-' | '.'))
+    {
+        return None;
+    }
+    let name = name.to_ascii_lowercase();
+    Some(match name.as_str() {
+        "http" => Scheme::Http,
+        "https" => Scheme::Https,
+        _ => Scheme::Other(name),
+    })
+}
+
+/// One slot per report entry, in [`Report::entries`] order: the URL as written
+/// for HTTP(S) Pins, and for `javascript:` Pins only with
+/// `--allow-bookmarklets`. Favorites cannot hold a bookmarklet, so one there
+/// is left out.
+fn canonical_urls(report: &Report, allow_bookmarklets: bool) -> Vec<Option<String>> {
+    let favorite_count = report.favorites.len();
+    report
+        .entries()
+        .enumerate()
+        .map(|(index, entry)| match entry.scheme {
+            Scheme::Http | Scheme::Https => Some(entry.url.clone()),
+            _ if allow_bookmarklets
+                && index >= favorite_count
+                && entry.scheme == Scheme::Other(String::from("javascript")) =>
+            {
+                Some(entry.url.clone())
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Why a write must wait, when the browser holds the user data directory.
+fn browser_running(user_data_dir: &Path) -> Option<String> {
+    let lock = user_data_dir.join("SingletonLock");
+    let metadata = fs::symlink_metadata(&lock).ok()?;
+    if metadata.file_type().is_symlink() {
+        if let Ok(target) = fs::read_link(&lock) {
+            if let Some(pid) = target
+                .to_string_lossy()
+                .rsplit_once('-')
+                .and_then(|(_, pid)| pid.parse::<u32>().ok())
+            {
+                if !process_alive(pid) {
+                    // The lock outlived a crash; writing is safe.
+                    return None;
+                }
+            }
+        }
+    }
+    Some(format!(
+        "myArc appears to be running ({}) - quit it, then run this again; the workspace file is not written while it is open",
+        lock.display()
+    ))
+}
+
+fn process_alive(pid: u32) -> bool {
+    match std::process::Command::new("kill")
+        .args(["-0", &pid.to_string()])
+        .output()
+    {
+        Ok(output) => {
+            output.status.success()
+                || !String::from_utf8_lossy(&output.stderr).contains("No such process")
+        }
+        // Without a way to ask, treat the lock as held rather than risk a
+        // concurrent writer.
+        Err(_) => true,
+    }
+}
+
+fn undo(options: &Options) -> Result<(), Failure> {
+    let target = target(options)?;
+    if let Some(message) = browser_running(&target.user_data_dir) {
+        return Err(Failure::BrowserRunning(message));
+    }
+    if !target.workspace_file.exists()
+        && !myarc_workspace::json_codec::pre_import_backup_path(&target.workspace_file).exists()
+    {
+        return Err(Failure::Other(format!(
+            "nothing to undo: no workspace or pre-import backup in {}",
+            target.profile.display()
+        )));
+    }
+    let restored = restore_pre_import_backup(&target.workspace_file)
+        .map_err(|error| Failure::Other(error.to_string()))?;
+    if !restored {
+        return Err(Failure::Other(format!(
+            "nothing to undo: {} has no pre-import backup",
+            target.workspace_file.display()
+        )));
+    }
+    if options.json {
+        print_json(&json!({
+            "mode": "undo",
+            "profile": target.profile.display().to_string(),
+            "workspace": target.workspace_file.display().to_string(),
+            "restored": true,
+        }));
+    } else {
+        println!("restored: {}", target.workspace_file.display());
+    }
+    Ok(())
+}
+
+fn plan_json(
+    source: &str,
+    target: &Target,
+    preview: &Preview,
+    bookmarklets_skipped: usize,
+    applied: bool,
+) -> Value {
+    let folders_total = preview.total_folder_count();
+    let folders_new = preview.new_folder_count();
+    json!({
+        "mode": "import",
+        "source": source,
+        "profile": target.profile.display().to_string(),
+        "workspace": target.workspace_file.display().to_string(),
+        "applied": applied,
+        "counts": {
+            "spaces": {"new": preview.new_space_count(), "existing": preview.spaces.len() - preview.new_space_count()},
+            "folders": {"new": folders_new, "existing": folders_total - folders_new},
+            "pins": {"new": preview.new_pin_count(), "existing": preview.kept_pin_count()},
+            "favorites": {"new": preview.new_favorite_count(), "existing": preview.kept_favorites},
+            "skipped_duplicates": preview.kept_pin_count() + preview.kept_favorites,
+            "bookmarklets_skipped": bookmarklets_skipped,
+        },
+        "secrets": 0,
+    })
+}
+
+fn print_json(value: &Value) {
+    println!("{value}");
+}
+
+fn print_plan(
+    source: &str,
+    target: &Target,
+    preview: &Preview,
+    bookmarklets_skipped: usize,
+    applied: bool,
+) {
+    let folders_total = preview.total_folder_count();
+    let folders_new = preview.new_folder_count();
+    println!("source: {source}");
+    println!("profile: {}", target.profile.display());
+    println!("workspace: {}", target.workspace_file.display());
+    println!(
+        "spaces: {} new, {} already present",
+        preview.new_space_count(),
+        preview.spaces.len() - preview.new_space_count()
+    );
+    println!(
+        "folders: {folders_new} new, {} already present",
+        folders_total - folders_new
+    );
+    println!(
+        "pins: {} new, {} already present",
+        preview.new_pin_count(),
+        preview.kept_pin_count()
+    );
+    println!(
+        "favorites: {} new, {} already present",
+        preview.new_favorite_count(),
+        preview.kept_favorites
+    );
+    println!(
+        "skipped duplicates: {}",
+        preview.kept_pin_count() + preview.kept_favorites
+    );
+    if bookmarklets_skipped > 0 {
+        println!(
+            "bookmarklets skipped: {bookmarklets_skipped} (pass --allow-bookmarklets to import them)"
+        );
+    } else {
+        println!("bookmarklets skipped: 0");
+    }
+    println!("secrets: 0 (passwords, cookies, and history are never imported)");
+    if applied {
+        println!("applied: workspace written");
+    } else {
+        println!("applied: no (dry run; pass --apply to write)");
+    }
+}

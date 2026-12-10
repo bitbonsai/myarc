@@ -15,3 +15,4 @@ pub mod arc_workspace;
 #[cfg(feature = "arc-sidebar")]
 pub mod backup_export;
 pub mod bookmarks_html;
+pub mod netscape_bookmarks;

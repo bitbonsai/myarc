@@ -394,7 +394,8 @@ fn urls_are_bounded_and_gated_before_saving() {
     let too_long = format!("https://example.test/{}", "x".repeat(MAX_URL_BYTES));
     for url in [
         "",
-        "javascript:alert(1)",
+        "javascript:",
+        "javascript:   ",
         "file:///tmp/private",
         "https://",
         "https:///missing-host",
@@ -413,7 +414,13 @@ fn urls_are_bounded_and_gated_before_saving() {
     }
     let prefix = "https://example.test/";
     let maximum = format!("{prefix}{}", "x".repeat(MAX_URL_BYTES - prefix.len()));
-    for url in [maximum.as_str(), "http://example.test/", "about:blank"] {
+    for url in [
+        maximum.as_str(),
+        "http://example.test/",
+        "about:blank",
+        // A Pin may be a bookmarklet, as dragging one in makes it.
+        "javascript:alert(1)",
+    ] {
         workspace
             .set_placement(item, Placement::Pin { space_id: S1 }, Some(url))
             .unwrap();
@@ -424,6 +431,30 @@ fn urls_are_bounded_and_gated_before_saving() {
             Some(url)
         );
     }
+    // The agent Space stays free of them, whichever path sets the URL.
+    let agent_id = workspace.ensure_agent_space(P1).unwrap();
+    assert_eq!(
+        workspace
+            .snapshot()
+            .spaces
+            .iter()
+            .find(|space| space.id == agent_id)
+            .unwrap()
+            .name,
+        AGENT_SPACE_NAME
+    );
+    let other = workspace.add_temporary_item(agent_id).unwrap();
+    unchanged(
+        &mut workspace,
+        |w| {
+            w.set_placement(
+                other,
+                Placement::Pin { space_id: agent_id },
+                Some("javascript:alert(1)"),
+            )
+        },
+        WorkspaceError::InvalidUrl,
+    );
 }
 
 #[test]

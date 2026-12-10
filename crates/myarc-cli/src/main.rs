@@ -10,6 +10,7 @@
 #[cfg(not(unix))]
 compile_error!("myarc needs a Unix platform for its control IPC");
 
+mod import;
 mod mcp;
 mod output;
 mod short;
@@ -127,6 +128,28 @@ Usage:
       Serve the commands as MCP tools over stdio. page.text and
       page.snapshot also take output_path and force: the text goes to that
       file, and the answer describes it instead of carrying it.
+  myarc import --from arc [--source <path>] [--profile <dir>]
+               [--user-data-dir <dir>] [--apply] [--json]
+               [--allow-bookmarklets]
+  myarc import --from bookmarks <file.html> [--space <name>]
+               [--profile <dir>] [--user-data-dir <dir>] [--apply]
+               [--json] [--allow-bookmarklets]
+  myarc import --from backup <file.json> [--profile <dir>]
+               [--user-data-dir <dir>] [--apply] [--json]
+               [--allow-bookmarklets]
+  myarc import --undo [--profile <dir>] [--user-data-dir <dir>] [--json]
+      Bring Spaces, folders, Pins and Favorites from Arc, a bookmarks
+      HTML file or a myArc Backup into a Profile. A dry run by default:
+      it prints the source, the target Profile and the counts, and
+      writes only with --apply. Re-running --apply is safe: existing
+      Spaces, folders and URLs are reused rather than duplicated.
+      --from arc defaults to Arc's StorableSidebar.json. --from
+      bookmarks puts the file's links into --space, else its own title.
+      --undo restores myarc-workspace-v1.json.pre-import.bak.
+      --json prints the same plan or result as one JSON object.
+      Secrets are never imported: no passwords, cookies or history.
+      --apply and --undo refuse with exit code 3 while myArc is running
+      (its user-data-dir SingletonLock exists); quit it first.
   myarc skill
       Print the agent usage guide (workflow, outline format, error handling
       and safety rules) matching this build of myarc.
@@ -150,12 +173,13 @@ The first time a tool connects in a browser session, myArc asks the user to
 allow it. The command waits up to 60 seconds for that answer.
 
 Exit codes: 0 success, 1 the command returned an error, 2 usage error,
-3 myArc couldn't be reached, 4 myArc refused control, for example because
-the user declined.
+3 myArc couldn't be reached (myarc import uses 3 for a running myArc),
+4 myArc refused control, for example because the user declined.
 ";
 
 enum Cli {
     Help,
+    Import(import::Invocation),
     Version,
     Skill,
     Commands {
@@ -197,6 +221,7 @@ fn main() -> ExitCode {
             "myarc {VERSION} (control protocol {PROTOCOL_VERSION})"
         )),
         Ok(Cli::Skill) => print(SKILL_GUIDE.trim_end()),
+        Ok(Cli::Import(invocation)) => import::run(invocation),
         Ok(Cli::Commands { json, all }) => print(&commands(json, all)),
         Ok(Cli::Run {
             command,
@@ -243,6 +268,10 @@ fn main() -> ExitCode {
 }
 
 fn parse(args: &[String]) -> Result<Cli, String> {
+    // `import` has its own flags and file arguments, so it parses the rest.
+    if args.first().is_some_and(|arg| arg == "import") {
+        return import::parse(&args[1..]).map(Cli::Import);
+    }
     let mut json = false;
     let mut all = false;
     let mut local = false;
