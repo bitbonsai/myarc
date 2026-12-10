@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-10: Fix post-crash SessionCrashedBubble shimmer deadlock
+
+- Change: updated `chrome/browser/ui/views/session_crashed_bubble_view.cc` (`b2b35fc8ba`, re-exported patch) so `SessionCrashedBubbleView::ShowBubble` floats centered over `browser_view->GetWidget()` with `BubbleBorder::FLOAT` and `ApplyBubbleGlass` (instead of anchoring to Chromium's hidden top toolbar/app menu button), always includes a Cancel button, and closes immediately if `!widget->IsVisible()` so `kRecoveryChoiceStarted` and `crashed_lock_` can never deadlock the sidebar on the loading shimmer after consecutive crashes.
+- Verified: locked incremental `autoninja -C out/MyarcRelease chrome` (24s), relaunch tests with `exit_type=Crashed` + `exited_cleanly=false` + `crashed_launches=1` loaded the sidebar cleanly without hanging on shimmer, `python3 tools/export_patches.py --check` (216 patches match `dddaafb376`), and `python3 tools/check_docs.py`.
+- Limit: foreground interactive Restore/Cancel click of the double-crash dialog and Linux runtime remain unchecked; verified the sidebar never deadlocks in background captures.
+
 ## 2026-12-10: Decouple Space theme gradient angle and fix popover corner clipping
 
 - Change: decoupled `SpaceTheme::angle` from pad dot positions in `space_theme_picker.{h,cc}`, added circular Swap (`⇄`) and rotatable Angle (`↗`, click +45° / drag 0°–359°) controls beside `−`/`+`, switched pad focus to `ACCESSIBLE_ONLY` to drop the mouse-click focus ring, and clipped `NSWindow` glass backing on arrowless popovers in `glass_mac.mm` (`ApplyBubbleGlass`) to eliminate the square corner outline.
