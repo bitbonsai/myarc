@@ -1,0 +1,72 @@
+diff --git a/chrome/browser/chrome_browser_interface_binders.cc b/chrome/browser/chrome_browser_interface_binders.cc
+index ec0cde4e5ed9484112ba5024e1b1ee49655b561a..e91d4dac08433ebbc45189df572839bf45e29a0e 100644
+--- a/chrome/browser/chrome_browser_interface_binders.cc
++++ b/chrome/browser/chrome_browser_interface_binders.cc
+@@ -169,10 +169,55 @@
+ #include "components/spellcheck/common/spellcheck.mojom.h"
+ #endif
+ 
++#if BUILDFLAG(IS_MAC)
++#include "third_party/widevine/cdm/buildflags.h"
++#if !BUILDFLAG(ENABLE_WIDEVINE)
++#include "base/memory/self_deleting.h"
++#include "chrome/common/chrome_render_frame.mojom.h"
++#include "content/public/browser/document_service.h"
++#include "content/public/browser/web_contents.h"
++#include "myarc/drm_fallback_dialog.h"
++#endif
++#endif
++
+ namespace chrome::internal {
+ 
+ namespace {
+ 
++#if BUILDFLAG(IS_MAC) && !BUILDFLAG(ENABLE_WIDEVINE)
++class WidevineFallbackNotifierImpl
++    : public content::DocumentService<chrome::mojom::WidevineFallbackNotifier> {
++ public:
++  static void Create(
++      content::RenderFrameHost* frame_host,
++      mojo::PendingReceiver<chrome::mojom::WidevineFallbackNotifier> receiver) {
++    CHECK(frame_host);
++    base::MakeSelfDeleting<WidevineFallbackNotifierImpl>(*frame_host,
++                                                         std::move(receiver));
++  }
++
++  WidevineFallbackNotifierImpl(
++      content::RenderFrameHost& frame_host,
++      mojo::PendingReceiver<chrome::mojom::WidevineFallbackNotifier> receiver,
++      base::SelfDeletingPassKey key)
++      : DocumentService(frame_host, std::move(receiver), key) {}
++
++  void NotifyUnsupportedWidevine() override {
++    if (!render_frame_host().IsActive()) {
++      return;
++    }
++    content::WebContents* web_contents =
++        content::WebContents::FromRenderFrameHost(&render_frame_host());
++    if (web_contents) {
++      myarc::MaybeShowDrmFallbackDialog(web_contents);
++    }
++  }
++
++ private:
++  ~WidevineFallbackNotifierImpl() override = default;
++};
++#endif  // BUILDFLAG(IS_MAC) && !BUILDFLAG(ENABLE_WIDEVINE)
++
+ #if BUILDFLAG(ENABLE_UNHANDLED_TAP)
+ void BindUnhandledTapWebContentsObserver(
+     content::RenderFrameHost* const host,
+@@ -636,6 +681,11 @@ void PopulateChromeFrameBinders(
+             frame_host->GetProcess()->GetDeprecatedID(), std::move(receiver));
+       });
+ #endif  // BUILDFLAG(ENABLE_SPELLCHECK)
++
++#if BUILDFLAG(IS_MAC) && !BUILDFLAG(ENABLE_WIDEVINE)
++  map->Add<chrome::mojom::WidevineFallbackNotifier>(
++      &WidevineFallbackNotifierImpl::Create);
++#endif
+ }
+ 
+ }  // namespace chrome::internal

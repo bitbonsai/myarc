@@ -1483,6 +1483,60 @@ bundle_data("blocker_bundle_data") {
 }
 
 if (is_mac) {
+  source_set("drm_fallback_policy") {
+    sources = [
+      "drm_fallback_policy.cc",
+      "drm_fallback_policy.h",
+      "open_in_safari_mac.h",
+      "open_in_safari_mac.mm",
+    ]
+    public_deps = [ "//url" ]
+    deps = [ "//base" ]
+    frameworks = [
+      "AppKit.framework",
+      "Foundation.framework",
+    ]
+  }
+
+  source_set("drm_fallback_dialog") {
+    sources = [
+      "drm_fallback_dialog.cc",
+      "drm_fallback_dialog.h",
+    ]
+    public_deps = [
+      ":drm_fallback_policy",
+      "//base",
+      "//url",
+    ]
+    deps = [
+      ":controls",
+      ":glass",
+      "//cc/paint",
+      "//chrome/browser/ui/browser_window",
+      "//chrome/browser/ui/navigator",
+      "//components/tabs:public",
+      "//content/public/browser",
+      "//skia",
+      "//ui/accessibility",
+      "//ui/base",
+      "//ui/compositor",
+      "//ui/events",
+      "//ui/gfx",
+      "//ui/gfx/geometry",
+      "//ui/views",
+    ]
+  }
+
+  executable("drm_fallback_dialog_check") {
+    testonly = true
+    sources = [ "drm_fallback_dialog_check.cc" ]
+    deps = [
+      ":drm_fallback_policy",
+      "//base",
+      "//url",
+    ]
+  }
+
   source_set("main_menu") {
     sources = [
       "main_menu_mac.h",

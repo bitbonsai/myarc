@@ -28,6 +28,8 @@ The [recovery-anchor fix](../browser/experiments/native-recovery-anchor.md) give
 
 `control_prompt.cc` shares dialog buttons from `control_views.cc`, with trailing Escape and Lucide Return keycaps. Activatable prompts register Return and Escape; background permission cards retain their existing focus behavior.
 
+On macOS builds without Widevine (`!ENABLE_WIDEVINE`), a `kUnsupportedKeySystem` rejection for `com.widevine.alpha` in Blink's `WebEncryptedMediaClientImpl` notifies the browser over a frame-associated Mojo interface (`chrome::mojom::WidevineFallbackNotifier`). The browser handler invokes `drm_fallback_dialog.cc` only for an active, visible HTTP(S) tab, suppresses repeat prompts per `url::Origin` in a process-global session set before showing, and validates both `GURL` and `NSURL` schemes before launching Safari via `open_in_safari_mac.mm`.
+
 `site_control_center_view.cc` lists matching Boosts in a height-limited scroll view and calls the Profile's `BoostsService` for each toggle. The global Boosts kill switch disables these toggles. Site-data actions use `BrowserWorkspaceAdapter` and Chromium's `BrowsingDataRemover`: cache removal filters by origin, cookies by registrable domain (or host). Completion shows a success or failure toast. The popover actions keep the page loaded; the existing refresh commands reload only after successful removal while the page remains on the original origin.
 
 The native Tabs menu calls the same adapter. Reset visits live Pins in the current Space's snapshot, including closed-folder Pins, and navigates changed pages to their canonical URLs. Reveal opens the Pins section and ancestor folders, then refreshes and lays out the sidebar before scrolling the selected row into view.

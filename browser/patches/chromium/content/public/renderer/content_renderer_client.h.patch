@@ -1,0 +1,18 @@
+diff --git a/content/public/renderer/content_renderer_client.h b/content/public/renderer/content_renderer_client.h
+index 6f5ac6b22e249eb9dd6fc16c39e263a8e6d3d626..ae24c8f9d414bf8f998522549d4126fa169247cd 100644
+--- a/content/public/renderer/content_renderer_client.h
++++ b/content/public/renderer/content_renderer_client.h
+@@ -308,6 +308,13 @@ class CONTENT_EXPORT ContentRendererClient {
+   GetSupportedKeySystems(RenderFrame* render_frame,
+                          media::GetSupportedKeySystemsCB cb);
+ 
++#if BUILDFLAG(IS_MAC)
++  // Notifies the embedder that a frame's requestMediaKeySystemAccess() call
++  // was rejected because `key_system` is unsupported.
++  virtual void OnUnsupportedKeySystem(RenderFrame* render_frame,
++                                      const std::string& key_system) {}
++#endif
++
+   // Allows embedder to describe customized audio decoder capabilities.
+   virtual bool IsDecoderSupportedAudioType(const media::AudioType& type);
+ 
