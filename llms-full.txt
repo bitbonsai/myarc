@@ -7,7 +7,7 @@ HTML: https://myarc.dev/
 An open-source browser bringing back Arc, with no account required and optional AI.
 
 [Download for macOS](https://myarc.dev/download/)[Download for Linux](https://myarc.dev/download/#linux)
-[v2026.12.09.3](https://github.com/bitbonsai/myarc/releases)
+[v2026.12.10](https://github.com/bitbonsai/myarc/releases)
 
 ## How you browse is part of how you work. It should outlast the company behind your browser.
 
@@ -47,7 +47,7 @@ Your browser cannot play this video. [Download the MP4](https://myarc.dev/myarc-
 
   Windows builds, plus optional AI with a local model, your own API key, or a hosted option.
 
-[Download myArc Beta 2026.12.09.3 →](https://myarc.dev/download/) [Full alpha checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
+[Download myArc Beta 2026.12.10 →](https://myarc.dev/download/) [Full alpha checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
 
 ## Read along
 
@@ -215,13 +215,13 @@ Arc's workflow on Chromium with ungoogled-chromium privacy patches and Chrome ex
 
 [See macOS \& Linux screenshots →](https://myarc.dev/screenshots/)
 
-v2026.12.09.3Beta
+v2026.12.10Beta
 
-December 9, 2026
+December 10, 2026
 
-[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v2026.12.09.3/myArc-2026.12.09.3-arm64.dmg)[Download for Linux](https://myarc.dev/download/#linux)
+[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v2026.12.10/myArc-2026.12.10-arm64.dmg)[Download for Linux](https://myarc.dev/download/#linux)
 
-183.0 MB · Apple silicon · macOS 15\+ · Notarized
+183.1 MB · Apple silicon · macOS 15\+ · Notarized
 
 Or install with Homebrew
 
@@ -237,10 +237,10 @@ Verify download (SHA-256)
 
 SHA-256
 
-`62239a44d33660185f62f8503f3573039ef777c5d0eb339dc782f3d8db0caec9`
+`06bccdcc2236b3ef296a69a839dd58f57990d32cdc66df3b5adcc3c871c97ccb`
 
 ```
-shasum -a 256 ~/Downloads/myArc-2026.12.09.3-arm64.dmg
+shasum -a 256 ~/Downloads/myArc-2026.12.10-arm64.dmg
 ```
 
 Copy
@@ -407,7 +407,7 @@ SHA-256 `01db8503818ee49684743fe820fa9de198be97eb32548a9ee7ad1255fbf200b6`
 - [Report a problem](https://github.com/bitbonsai/myarc/issues)
 
   Include your myArc and OS versions, and leave out private pages.
-- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v2026.12.09.3)
+- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v2026.12.10)
 
   Every published build.
 - [Build from source](https://github.com/bitbonsai/myarc/blob/main/browser/README.md)
@@ -607,6 +607,47 @@ myArc refuses a sidebar file over 32 MB and an export over 8 MB.
 Importing the same file a second time adds nothing. myArc reuses Spaces and folders by name and keeps the pinned tabs they already have. Pinned tabs from an import made before myArc had folders move into their folder. If you export from Arc again later, the next import adds only the new Spaces and links.
 
 An import never removes anything. If it fails partway, nothing changes, because myArc tries every import on a copy of your workspace before it writes.
+
+## Automate migration from the CLI
+
+`myarc import` does the same import without the Settings window, so a script can move a whole setup in one step. Read the preview first, then apply it.
+
+```
+myarc import --from arc
+myarc import --from arc --apply
+```
+
+A command without `--apply` reads the file, prints the same preview the Settings window shows and writes nothing. `--apply` writes the changes. `--json` prints the preview or the report as JSON for a script or an agent to read.
+
+Pick the source with `--from`:
+
+```
+myarc import --from arc                                # Arc's sidebar file or export
+myarc import --from bookmarks ./bookmarks.html         # a browser's bookmarks file
+myarc import --from bookmarks ./bookmarks.html --space Work
+myarc import --from backup ./myarc-backup.json         # a myArc backup
+```
+
+`--from bookmarks` reads the HTML bookmarks file that Chrome, Safari, Firefox and Edge export, and puts every link in one Space. `--space <name>` names that Space and creates it when it doesn't exist. `--from backup` restores a backup made by myArc's export.
+
+These options change where the command looks:
+
+- `--source <path>` reads a file other than the default one, for example another Arc profile's `StorableSidebar.json`.
+- `--profile <dir>` imports into another Profile's workspace instead of the one you used last.
+- `--allow-bookmarklets` keeps `javascript:` bookmarklets as pinned tabs. Without it they are left out and counted, because a click runs their code.
+
+Undo the last import with:
+
+```
+myarc import --undo
+```
+
+`--undo` puts back the workspace copy myArc wrote next to the file as `.pre-import.bak`, so the import's Spaces, folders and pinned tabs go away and anything the import moved returns to where it was. Keep that file until you're sure about the import.
+
+The command follows the same rules as the Settings window: it is idempotent, so running it again on the same file adds nothing, and it never imports passwords, cookies, history or extensions. Two rules are its own:
+
+- It stops with an error while myArc is running (`SingletonLock` in the profile directory), because a running browser would overwrite the import. Quit myArc first.
+- Only the CLI can import. The command is not an MCP tool, so an agent driving myArc cannot rewrite your sidebar on its own.
 
 [Next: Spaces and Profiles →](https://myarc.dev/docs/spaces-and-profiles/)
 
@@ -1040,6 +1081,21 @@ The Space commands reach all your Spaces in that Profile, so `space.rename` can 
 
 `myarc commands --all` adds the rest of the registry and a column saying which commands run. `myarc run <command> --json` prints the full response, and `--local` runs against a fresh in-memory workspace instead of the browser.
 
+## Importing Spaces and bookmarks
+
+`myarc import` moves Spaces, folders, pinned tabs and Favorites from Arc, a bookmarks file or a myArc backup. It previews by default and writes nothing until you add `--apply`:
+
+```
+myarc import --from arc
+myarc import --from arc --apply
+```
+
+`--from bookmarks <file.html>` reads a browser's exported bookmarks, and `--space <name>` puts them in one Space. `--from backup <file.json>` reads a myArc backup. `--source <path>` reads another file than the default, and `--profile <dir>` imports into another Profile's workspace. `--allow-bookmarklets` keeps `javascript:` bookmarklets, which are left out otherwise.
+
+`myarc import --undo` restores the workspace copy myArc saved as `.pre-import.bak` before the last import.
+
+Add `--json` to read the preview or the report in a script. The command quits with an error while myArc is running, so quit the app first, and it is not an MCP tool: an agent can't import on its own. Re-running an import adds nothing, and passwords, cookies and history never come over. [Import from Arc](https://myarc.dev/docs/import-from-arc/) covers what an import carries.
+
 ## Exit codes
 
 | Code | Meaning |
@@ -1081,7 +1137,7 @@ myArc is a beta build on Chromium 158 dev. Expect rough edges, and Chromium secu
 
 ## Video and media
 
-- There is no Widevine, the copy protection that Netflix, Spotify and Disney\+ need, so those services won't play.
+- On macOS, Widevine DRM (needed by Netflix, Spotify Web Player and Disney\+) is not available yet because it requires commercial VMP signing. On Linux (x86\_64), Widevine is available as an opt-in in Settings \> General (off by default; downloads Google's Widevine component on opt-in and activates after a restart).
 - H.264 and AAC are included, so most other web video plays.
 
 ## What doesn't work yet

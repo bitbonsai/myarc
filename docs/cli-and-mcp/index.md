@@ -206,6 +206,21 @@ The Space commands reach all your Spaces in that Profile, so `space.rename` can 
 
 `myarc commands --all` adds the rest of the registry and a column saying which commands run. `myarc run <command> --json` prints the full response, and `--local` runs against a fresh in-memory workspace instead of the browser.
 
+## Importing Spaces and bookmarks
+
+`myarc import` moves Spaces, folders, pinned tabs and Favorites from Arc, a bookmarks file or a myArc backup. It previews by default and writes nothing until you add `--apply`:
+
+```
+myarc import --from arc
+myarc import --from arc --apply
+```
+
+`--from bookmarks <file.html>` reads a browser's exported bookmarks, and `--space <name>` puts them in one Space. `--from backup <file.json>` reads a myArc backup. `--source <path>` reads another file than the default, and `--profile <dir>` imports into another Profile's workspace. `--allow-bookmarklets` keeps `javascript:` bookmarklets, which are left out otherwise.
+
+`myarc import --undo` restores the workspace copy myArc saved as `.pre-import.bak` before the last import.
+
+Add `--json` to read the preview or the report in a script. The command quits with an error while myArc is running, so quit the app first, and it is not an MCP tool: an agent can't import on its own. Re-running an import adds nothing, and passwords, cookies and history never come over. [Import from Arc](https://myarc.dev/docs/import-from-arc/) covers what an import carries.
+
 ## Exit codes
 
 | Code | Meaning |

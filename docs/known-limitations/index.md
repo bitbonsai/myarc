@@ -16,7 +16,7 @@ myArc is a beta build on Chromium 158 dev. Expect rough edges, and Chromium secu
 
 ## Video and media
 
-- There is no Widevine, the copy protection that Netflix, Spotify and Disney\+ need, so those services won't play.
+- On macOS, Widevine DRM (needed by Netflix, Spotify Web Player and Disney\+) is not available yet because it requires commercial VMP signing. On Linux (x86\_64), Widevine is available as an opt-in in Settings \> General (off by default; downloads Google's Widevine component on opt-in and activates after a restart).
 - H.264 and AAC are included, so most other web video plays.
 
 ## What doesn't work yet

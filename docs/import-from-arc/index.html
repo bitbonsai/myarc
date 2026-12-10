@@ -665,7 +665,35 @@
 <h2 id="import-again">Import again</h2>
 <p>Importing the same file a second time adds nothing. myArc reuses Spaces and folders by name and keeps the pinned tabs they already have. Pinned tabs from an import made before myArc had folders move into their folder. If you export from Arc again later, the next import adds only the new Spaces and links.</p>
 <p>An import never removes anything. If it fails partway, nothing changes, because myArc tries every import on a copy of your workspace before it writes.</p>
-</article><p class="docs-next"><a href="../spaces-and-profiles/" rel="next">Next: Spaces and Profiles &rarr;</a></p></main><nav class="docs-side docs-toc" aria-labelledby="toc-title"><p class="docs-label" id="toc-title">On this page</p><ul><li class="toc-h2"><a href="#import-into-myarc">Import into myArc</a></li><li class="toc-h2"><a href="#what-comes-over">What comes over</a></li><li class="toc-h2"><a href="#import-again">Import again</a></li></ul></nav></div><footer class="end">
+<h2 id="automate-migration-from-the-cli">Automate migration from the CLI</h2>
+<p><code>myarc import</code> does the same import without the Settings window, so a script can move a whole setup in one step. Read the preview first, then apply it.</p>
+<pre><code class="language-sh"><span class="tk-k">myarc</span> import <span class="tk-v">--from</span> arc
+<span class="tk-k">myarc</span> import <span class="tk-v">--from</span> arc <span class="tk-v">--apply</span>
+</code></pre>
+<p>A command without <code>--apply</code> reads the file, prints the same preview the Settings window shows and writes nothing. <code>--apply</code> writes the changes. <code>--json</code> prints the preview or the report as JSON for a script or an agent to read.</p>
+<p>Pick the source with <code>--from</code>:</p>
+<pre><code class="language-sh"><span class="tk-k">myarc</span> import <span class="tk-v">--from</span> arc                                <span class="tk-c"># Arc's sidebar file or export</span>
+<span class="tk-k">myarc</span> import <span class="tk-v">--from</span> bookmarks ./bookmarks.html         <span class="tk-c"># a browser's bookmarks file</span>
+<span class="tk-k">myarc</span> import <span class="tk-v">--from</span> bookmarks ./bookmarks.html <span class="tk-v">--space</span> Work
+<span class="tk-k">myarc</span> import <span class="tk-v">--from</span> backup ./myarc-backup.json         <span class="tk-c"># a myArc backup</span>
+</code></pre>
+<p><code>--from bookmarks</code> reads the HTML bookmarks file that Chrome, Safari, Firefox and Edge export, and puts every link in one Space. <code>--space &lt;name&gt;</code> names that Space and creates it when it doesn't exist. <code>--from backup</code> restores a backup made by myArc's export.</p>
+<p>These options change where the command looks:</p>
+<ul>
+<li><code>--source &lt;path&gt;</code> reads a file other than the default one, for example another Arc profile's <code>StorableSidebar.json</code>.</li>
+<li><code>--profile &lt;dir&gt;</code> imports into another Profile's workspace instead of the one you used last.</li>
+<li><code>--allow-bookmarklets</code> keeps <code>javascript:</code> bookmarklets as pinned tabs. Without it they are left out and counted, because a click runs their code.</li>
+</ul>
+<p>Undo the last import with:</p>
+<pre><code class="language-sh"><span class="tk-k">myarc</span> import <span class="tk-v">--undo</span>
+</code></pre>
+<p><code>--undo</code> puts back the workspace copy myArc wrote next to the file as <code>.pre-import.bak</code>, so the import's Spaces, folders and pinned tabs go away and anything the import moved returns to where it was. Keep that file until you're sure about the import.</p>
+<p>The command follows the same rules as the Settings window: it is idempotent, so running it again on the same file adds nothing, and it never imports passwords, cookies, history or extensions. Two rules are its own:</p>
+<ul>
+<li>It stops with an error while myArc is running (<code>SingletonLock</code> in the profile directory), because a running browser would overwrite the import. Quit myArc first.</li>
+<li>Only the CLI can import. The command is not an MCP tool, so an agent driving myArc cannot rewrite your sidebar on its own.</li>
+</ul>
+</article><p class="docs-next"><a href="../spaces-and-profiles/" rel="next">Next: Spaces and Profiles &rarr;</a></p></main><nav class="docs-side docs-toc" aria-labelledby="toc-title"><p class="docs-label" id="toc-title">On this page</p><ul><li class="toc-h2"><a href="#import-into-myarc">Import into myArc</a></li><li class="toc-h2"><a href="#what-comes-over">What comes over</a></li><li class="toc-h2"><a href="#import-again">Import again</a></li><li class="toc-h2"><a href="#automate-migration-from-the-cli">Automate migration from the CLI</a></li></ul></nav></div><footer class="end">
       <a class="mark plain" href="#main" aria-label="Back to top"><img class="ribbon" src="../../blog/_assets/logo-matte.adbb3c7ddc14.webp" alt="" width="1254" height="1254"><picture><source media="(prefers-color-scheme: dark)" srcset="../../blog/_assets/wordmark-ivory.3a99cf025832.svg"><img class="wordmark" src="../../blog/_assets/wordmark-ink.18b9e7ae3785.svg" alt="myArc" width="3056" height="1049"></picture></a>
       <div class="end-copy">
         <p>Made with <svg class="heart" role="img" aria-label="love" focusable="false"
@@ -683,4 +711,4 @@
 </svg>
  by <a href="https://github.com/bitbonsai">@bitbonsai</a> for Arc enthusiasts.</p>
       </div>
-    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.97285890df78.js"></script><script defer src="../_assets/docs-search.5a6ec257d4a8.js"></script></body></html>
+    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.97285890df78.js"></script><script defer src="../_assets/docs-search.e96a9730236e.js"></script></body></html>

@@ -35,4 +35,45 @@ Importing the same file a second time adds nothing. myArc reuses Spaces and fold
 
 An import never removes anything. If it fails partway, nothing changes, because myArc tries every import on a copy of your workspace before it writes.
 
+## Automate migration from the CLI
+
+`myarc import` does the same import without the Settings window, so a script can move a whole setup in one step. Read the preview first, then apply it.
+
+```
+myarc import --from arc
+myarc import --from arc --apply
+```
+
+A command without `--apply` reads the file, prints the same preview the Settings window shows and writes nothing. `--apply` writes the changes. `--json` prints the preview or the report as JSON for a script or an agent to read.
+
+Pick the source with `--from`:
+
+```
+myarc import --from arc                                # Arc's sidebar file or export
+myarc import --from bookmarks ./bookmarks.html         # a browser's bookmarks file
+myarc import --from bookmarks ./bookmarks.html --space Work
+myarc import --from backup ./myarc-backup.json         # a myArc backup
+```
+
+`--from bookmarks` reads the HTML bookmarks file that Chrome, Safari, Firefox and Edge export, and puts every link in one Space. `--space <name>` names that Space and creates it when it doesn't exist. `--from backup` restores a backup made by myArc's export.
+
+These options change where the command looks:
+
+- `--source <path>` reads a file other than the default one, for example another Arc profile's `StorableSidebar.json`.
+- `--profile <dir>` imports into another Profile's workspace instead of the one you used last.
+- `--allow-bookmarklets` keeps `javascript:` bookmarklets as pinned tabs. Without it they are left out and counted, because a click runs their code.
+
+Undo the last import with:
+
+```
+myarc import --undo
+```
+
+`--undo` puts back the workspace copy myArc wrote next to the file as `.pre-import.bak`, so the import's Spaces, folders and pinned tabs go away and anything the import moved returns to where it was. Keep that file until you're sure about the import.
+
+The command follows the same rules as the Settings window: it is idempotent, so running it again on the same file adds nothing, and it never imports passwords, cookies, history or extensions. Two rules are its own:
+
+- It stops with an error while myArc is running (`SingletonLock` in the profile directory), because a running browser would overwrite the import. Quit myArc first.
+- Only the CLI can import. The command is not an MCP tool, so an agent driving myArc cannot rewrite your sidebar on its own.
+
 [Next: Spaces and Profiles →](https://myarc.dev/docs/spaces-and-profiles/)
