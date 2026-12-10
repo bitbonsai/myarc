@@ -7,7 +7,7 @@ HTML: https://myarc.dev/
 An open-source browser bringing back Arc, with no account required and optional AI.
 
 [Download for macOS](https://myarc.dev/download/)[Download for Linux](https://myarc.dev/download/#linux)
-[v2026.12.10](https://github.com/bitbonsai/myarc/releases)
+[v2026.12.10.1](https://github.com/bitbonsai/myarc/releases)
 
 ## How you browse is part of how you work. It should outlast the company behind your browser.
 
@@ -47,7 +47,7 @@ Your browser cannot play this video. [Download the MP4](https://myarc.dev/myarc-
 
   Windows builds, plus optional AI with a local model, your own API key, or a hosted option.
 
-[Download myArc Beta 2026.12.10 →](https://myarc.dev/download/) [Full alpha checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
+[Download myArc Beta 2026.12.10.1 →](https://myarc.dev/download/) [Full alpha checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
 
 ## Read along
 
@@ -215,13 +215,13 @@ Arc's workflow on Chromium with ungoogled-chromium privacy patches and Chrome ex
 
 [See macOS \& Linux screenshots →](https://myarc.dev/screenshots/)
 
-v2026.12.10Beta
+v2026.12.10.1Beta
 
 December 10, 2026
 
-[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v2026.12.10/myArc-2026.12.10-arm64.dmg)[Download for Linux](https://myarc.dev/download/#linux)
+[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v2026.12.10.1/myArc-2026.12.10.1-arm64.dmg)[Download for Linux](https://myarc.dev/download/#linux)
 
-183.1 MB · Apple silicon · macOS 15\+ · Notarized
+186.0 MB · Apple silicon · macOS 15\+ · Notarized
 
 Or install with Homebrew
 
@@ -237,10 +237,10 @@ Verify download (SHA-256)
 
 SHA-256
 
-`06bccdcc2236b3ef296a69a839dd58f57990d32cdc66df3b5adcc3c871c97ccb`
+`4e8ad12d10f613bf5b4adbd8104d229233cc7311ca6f265d71ddb23301492799`
 
 ```
-shasum -a 256 ~/Downloads/myArc-2026.12.10-arm64.dmg
+shasum -a 256 ~/Downloads/myArc-2026.12.10.1-arm64.dmg
 ```
 
 Copy
@@ -407,7 +407,7 @@ SHA-256 `b16779dccd8635167ddacfc09845a2c0c2338b5f7dd6be75f21dfcee9cd76403`
 - [Report a problem](https://github.com/bitbonsai/myarc/issues)
 
   Include your myArc and OS versions, and leave out private pages.
-- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v2026.12.10)
+- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v2026.12.10.1)
 
   Every published build.
 - [Build from source](https://github.com/bitbonsai/myarc/blob/main/browser/README.md)
@@ -625,10 +625,14 @@ Pick the source with `--from`:
 myarc import --from arc                                # Arc's sidebar file or export
 myarc import --from bookmarks ./bookmarks.html         # a browser's bookmarks file
 myarc import --from bookmarks ./bookmarks.html --space Work
+myarc import --from dia                                # Dia's User Data directory
+myarc import --from dia --source "$HOME/Library/Application Support/Dia/User Data/Profile 1"
 myarc import --from backup ./myarc-backup.json         # a myArc backup
 ```
 
 `--from bookmarks` reads the HTML bookmarks file that Chrome, Safari, Firefox and Edge export, and puts every link in one Space. `--space <name>` names that Space and creates it when it doesn't exist. `--from backup` restores a backup made by myArc's export.
+
+`--from dia` reads Dia's Chromium `Bookmarks` file, from `~/Library/Application Support/Dia/User Data`. It imports the profile Dia used last; `--source` points at another profile directory or at a single `Bookmarks` file. A profile other than `Default` gets its own Space name, `Dia Profile 1` for example, unless `--space` names one, so two Dia profiles can share a workspace. All three Chromium roots, the bookmarks bar, other bookmarks and synced bookmarks, arrive in that Space, folders and all. Only http and https links come over; bookmarklets are counted unless `--allow-bookmarklets` keeps them. Dia's pinned tabs, archived tabs and Spaces live in other files and do not come over. The import never reads passwords, cookies, history or extensions, and refuses a symbolic link in place of a source file.
 
 These options change where the command looks:
 
@@ -1083,14 +1087,14 @@ The Space commands reach all your Spaces in that Profile, so `space.rename` can 
 
 ## Importing Spaces and bookmarks
 
-`myarc import` moves Spaces, folders, pinned tabs and Favorites from Arc, a bookmarks file or a myArc backup. It previews by default and writes nothing until you add `--apply`:
+`myarc import` moves Spaces, folders, pinned tabs and Favorites from Arc, Dia, a bookmarks file or a myArc backup. It previews by default and writes nothing until you add `--apply`:
 
 ```
 myarc import --from arc
 myarc import --from arc --apply
 ```
 
-`--from bookmarks <file.html>` reads a browser's exported bookmarks, and `--space <name>` puts them in one Space. `--from backup <file.json>` reads a myArc backup. `--source <path>` reads another file than the default, and `--profile <dir>` imports into another Profile's workspace. `--allow-bookmarklets` keeps `javascript:` bookmarklets, which are left out otherwise.
+`--from bookmarks <file.html>` reads a browser's exported bookmarks, and `--space <name>` puts them in one Space. `--from dia` reads Dia's bookmarks, importing the profile Dia used last unless `--source` names another. `--from backup <file.json>` reads a myArc backup. `--source <path>` reads another file than the default, and `--profile <dir>` imports into another Profile's workspace. `--allow-bookmarklets` keeps `javascript:` bookmarklets, which are left out otherwise.
 
 `myarc import --undo` restores the workspace copy myArc saved as `.pre-import.bak` before the last import.
 
