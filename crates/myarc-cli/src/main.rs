@@ -159,7 +159,9 @@ Usage:
 
 The short commands, run and mcp connect to the running myArc through the
 control endpoint in $MYARC_CONTROL_DIR, or else
-~/Library/Application Support/myarc/control. With --local, run and mcp use
+~/Library/Application Support/myarc/control on macOS and
+$XDG_CONFIG_HOME/myarc/control (else ~/.config/myarc/control) on Linux.
+With --local, run and mcp use
 a fresh in-memory workspace instead, so changes are gone when the command
 exits. An mcp session keeps one workspace until the client disconnects.
 

@@ -211,14 +211,38 @@ struct Target {
 }
 
 fn default_user_data_dir() -> Result<PathBuf, Failure> {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .ok_or_else(|| Failure::Other(String::from("cannot find HOME; pass --user-data-dir")))?;
-    Ok(if cfg!(target_os = "macos") {
-        home.join("Library/Application Support/myarc")
-    } else {
-        home.join(".config/myarc")
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let xdg = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from);
+    resolve_user_data_dir(home, xdg, cfg!(target_os = "macos"), &|dir| {
+        dir.join("Default").join(FILE_NAME).exists()
     })
+}
+
+/// myArc's user data directory on this platform, falling back on Linux to the
+/// Chromium directory myArc used before its default path was changed, so an
+/// existing install is found without `--user-data-dir`. The fallback applies
+/// only while the myArc directory has no workspace file yet.
+fn resolve_user_data_dir(
+    home: Option<PathBuf>,
+    xdg_config_home: Option<PathBuf>,
+    macos: bool,
+    has_workspace: &dyn Fn(&Path) -> bool,
+) -> Result<PathBuf, Failure> {
+    let home = home
+        .filter(|home| !home.as_os_str().is_empty())
+        .ok_or_else(|| Failure::Other(String::from("cannot find HOME; pass --user-data-dir")))?;
+    if macos {
+        return Ok(home.join("Library/Application Support/myArc"));
+    }
+    let dir = match xdg_config_home.filter(|dir| !dir.as_os_str().is_empty()) {
+        Some(xdg) => xdg.join("myarc"),
+        None => home.join(".config/myarc"),
+    };
+    if has_workspace(&dir) {
+        return Ok(dir);
+    }
+    let legacy = home.join(".config/chromium");
+    Ok(if has_workspace(&legacy) { legacy } else { dir })
 }
 
 fn target(options: &Options) -> Result<Target, Failure> {
@@ -707,5 +731,100 @@ fn print_plan(
         println!("applied: workspace written");
     } else {
         println!("applied: no (dry run; pass --apply to write)");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+
+    /// Unique directory under the system temp dir, removed on drop.
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new() -> Self {
+            use std::sync::atomic::{AtomicU32, Ordering};
+            static NEXT: AtomicU32 = AtomicU32::new(0);
+            let n = NEXT.fetch_add(1, Ordering::Relaxed);
+            let path =
+                std::env::temp_dir().join(format!("myarc-import-paths-{}-{n}", std::process::id()));
+            let _ = fs::remove_dir_all(&path);
+            fs::create_dir_all(&path).expect("create temp dir");
+            Self(path)
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn workspace_in(dir: &Path) -> bool {
+        dir.join("Default").join(FILE_NAME).exists()
+    }
+
+    fn resolve_result(home: &Path, xdg: Option<PathBuf>, macos: bool) -> Result<PathBuf, Failure> {
+        resolve_user_data_dir(Some(home.to_path_buf()), xdg, macos, &workspace_in)
+    }
+
+    fn resolve(home: &Path, xdg: Option<&Path>, macos: bool) -> PathBuf {
+        match resolve_result(home, xdg.map(Path::to_path_buf), macos) {
+            Ok(dir) => dir,
+            Err(_) => panic!("home is set"),
+        }
+    }
+
+    #[test]
+    fn macos_uses_capital_a_application_support_myarc() {
+        let home = TempDir::new();
+        assert_eq!(
+            resolve(&home.0, None, true),
+            home.0.join("Library/Application Support/myArc")
+        );
+    }
+
+    #[test]
+    fn linux_respects_xdg_config_home() {
+        let home = TempDir::new();
+        let xdg = TempDir::new();
+        assert_eq!(resolve(&home.0, Some(&xdg.0), false), xdg.0.join("myarc"));
+    }
+
+    #[test]
+    fn linux_falls_back_to_home_config() {
+        let home = TempDir::new();
+        assert_eq!(resolve(&home.0, None, false), home.0.join(".config/myarc"));
+        assert_eq!(
+            resolve_result(&home.0, Some(PathBuf::new()), false).ok(),
+            Some(home.0.join(".config/myarc")),
+            "an empty XDG_CONFIG_HOME is ignored"
+        );
+    }
+
+    #[test]
+    fn linux_uses_legacy_chromium_dir_only_when_it_has_the_workspace() {
+        let home = TempDir::new();
+        let legacy = home.0.join(".config/chromium");
+        assert_eq!(
+            resolve(&home.0, None, false),
+            home.0.join(".config/myarc"),
+            "no workspace anywhere keeps the myArc directory"
+        );
+
+        fs::create_dir_all(legacy.join("Default")).expect("create legacy dir");
+        fs::write(legacy.join("Default").join(FILE_NAME), b"{}").expect("write workspace");
+        assert_eq!(resolve(&home.0, None, false), legacy);
+
+        let myarc = home.0.join(".config/myarc");
+        fs::create_dir_all(myarc.join("Default")).expect("create myArc dir");
+        fs::write(myarc.join("Default").join(FILE_NAME), b"{}").expect("write workspace");
+        assert_eq!(
+            resolve(&home.0, None, false),
+            myarc,
+            "an existing myArc workspace wins over the legacy directory"
+        );
     }
 }
