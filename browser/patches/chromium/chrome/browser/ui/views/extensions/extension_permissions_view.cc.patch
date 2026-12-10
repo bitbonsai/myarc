@@ -1,0 +1,84 @@
+diff --git a/chrome/browser/ui/views/extensions/extension_permissions_view.cc b/chrome/browser/ui/views/extensions/extension_permissions_view.cc
+index 8cf98b2f69cae5b8b93d500b3a7c1b19c6eaa507..09cf796592c739f340d88f4efad704a8103945bd 100644
+--- a/chrome/browser/ui/views/extensions/extension_permissions_view.cc
++++ b/chrome/browser/ui/views/extensions/extension_permissions_view.cc
+@@ -4,20 +4,26 @@
+ 
+ #include "chrome/browser/ui/views/extensions/extension_permissions_view.h"
+ 
++#include "base/command_line.h"
+ #include "chrome/browser/ui/views/chrome_layout_provider.h"
+ #include "chrome/browser/ui/views/extensions/expandable_container_view.h"
+ #include "extensions/browser/install_prompt_permissions.h"
+ #include "ui/base/metadata/metadata_impl_macros.h"
++#include "ui/views/accessibility/view_accessibility.h"
+ #include "ui/views/controls/label.h"
+ #include "ui/views/layout/box_layout.h"
++#include "ui/views/layout/box_layout_view.h"
++#include "ui/views/layout/table_layout_view.h"
+ #include "ui/views/metadata/view_factory.h"
+ 
+ ExtensionPermissionsView::ExtensionPermissionsView(
+     const extensions::InstallPromptPermissions& permissions) {
+   SetLayoutManager(std::make_unique<views::BoxLayout>(
+       views::BoxLayout::Orientation::kVertical, gfx::Insets(),
+-      ChromeLayoutProvider::Get()->GetDistanceMetric(
+-          views::DISTANCE_RELATED_CONTROL_VERTICAL)));
++      base::CommandLine::ForCurrentProcess()->HasSwitch("myarc-visual-parity")
++          ? 8
++          : ChromeLayoutProvider::Get()->GetDistanceMetric(
++                views::DISTANCE_RELATED_CONTROL_VERTICAL)));
+ 
+   for (size_t i = 0; i < permissions.permissions.size(); ++i) {
+     AddItem(permissions.permissions.at(i), permissions.visible_details.at(i),
+@@ -29,6 +35,25 @@ void ExtensionPermissionsView::AddItem(
+     const std::u16string& permission_text,
+     const std::u16string& visible_details,
+     const std::u16string& collapsed_details) {
++  views::View* content = this;
++  if (base::CommandLine::ForCurrentProcess()->HasSwitch(
++          "myarc-visual-parity")) {
++    auto* row = AddChildView(std::make_unique<views::TableLayoutView>());
++    row->AddColumn(views::LayoutAlignment::kStart,
++                   views::LayoutAlignment::kStart, 0,
++                   views::TableLayout::ColumnSize::kFixed, 14, 0);
++    row->AddColumn(views::LayoutAlignment::kStretch,
++                   views::LayoutAlignment::kStart, 1,
++                   views::TableLayout::ColumnSize::kUsePreferred, 0, 0);
++    row->AddRows(1, views::TableLayout::kFixedSize);
++    auto* bullet = row->AddChildView(std::make_unique<views::Label>(
++        u"\u2022", views::style::CONTEXT_DIALOG_BODY_TEXT));
++    bullet->GetViewAccessibility().SetIsIgnored(true);
++    auto* details = row->AddChildView(std::make_unique<views::BoxLayoutView>());
++    details->SetOrientation(views::BoxLayout::Orientation::kVertical);
++    details->SetBetweenChildSpacing(4);
++    content = details;
++  }
+   auto permission_label =
+       views::Builder<views::Label>()
+           .SetText(permission_text)
+@@ -37,12 +62,12 @@ void ExtensionPermissionsView::AddItem(
+           .SetMultiLine(true)
+           .SetHorizontalAlignment(gfx::ALIGN_LEFT)
+           .Build();
+-  AddChildView(std::move(permission_label));
++  content->AddChildView(std::move(permission_label));
+ 
+   if (!collapsed_details.empty()) {
+     // If we have more details to provide, show them in expandable form.
+-    AddChildView(std::make_unique<ExpandableContainerView>(visible_details,
+-                                                           collapsed_details));
++    content->AddChildView(std::make_unique<ExpandableContainerView>(
++        visible_details, collapsed_details));
+   } else if (!visible_details.empty()) {
+     auto visible_details_label =
+         views::Builder<views::Label>()
+@@ -52,7 +77,7 @@ void ExtensionPermissionsView::AddItem(
+             .SetMultiLine(true)
+             .SetHorizontalAlignment(gfx::ALIGN_LEFT)
+             .Build();
+-    AddChildView(std::move(visible_details_label));
++    content->AddChildView(std::move(visible_details_label));
+   }
+ }
+ 
