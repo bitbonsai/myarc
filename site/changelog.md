@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.10.2 (2026-12-10)
+
+The Space Theme Picker now separates its gradient angle from the dot positions: drag either dot as before, then tilt the gradient with a new Angle control that turns 45 degrees on a click or 0 to 359 degrees when you drag. A circular Swap button sits beside the minus and plus buttons, and the pad no longer shows a mouse-click focus ring. The macOS glass popover now clips its backing layers, removing the square outline at its corners.
+
 ## v2026.12.10.1 (2026-12-10)
 
 myArc now runs on Chromium 159.0.8154.58. A new Dia bookmarks importer brings your browsing across, from `myarc import --from dia` or one click on the welcome screen and in Settings. The welcome screen is reworked with Import from Arc [A], Import from Dia [D], and a ghost Let's go [↩]. It also fixes the welcome window reopening on top of itself and its sizing on Linux and with Reduce Motion (#12, #13).
