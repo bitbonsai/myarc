@@ -14,6 +14,7 @@
 #include "cc/paint/paint_flags.h"
 #include "cc/paint/paint_shader.h"
 #include "myarc/control_views.h"
+#include "myarc/welcome_layout.h"
 #include "myarc/welcome_mark.h"
 #include "myarc/welcome_palette.h"
 #include "myarc/welcome_ribbon.h"
@@ -79,18 +80,14 @@ constexpr char16_t kImport[] = u"Import from Arc";
 constexpr char16_t kImported[] = u"Imported from Arc";
 constexpr char16_t kStart[] = u"Let\u2019s go";
 
-// The logo keeps this size throughout and only moves, so it never resamples.
+// The logo's full display size; short windows shrink it to fit.
 constexpr int kMarkSize = 120;
-// It ends at the top of the centred stack, this far above the headline.
-constexpr int kMarkGap = 28;
 // The ribbon video's frames: the mark fills about two thirds of them, so
 // they show this big, centred on the logo's box, to match its size.
 constexpr int kRibbonSize = 180;
 constexpr int kButtonWidth = 240;
 constexpr int kButtonHeight = 42;
 constexpr int kButtonRadius = static_cast<int>(controls::kHero.radius);
-constexpr int kHeadlineToChoiceGap = 36;
-constexpr int kButtonGap = 12;
 // The base in dark mode, myarc.dev's dark page.
 constexpr uint32_t kMidnightDark = 0x0B1420;
 
@@ -655,35 +652,35 @@ void WelcomeView::Layout(PassKey) {
   }
   theme_->SetBoundsRect(GetLocalBounds());
   content_->SetBoundsRect(GetLocalBounds());
-  // The logo's box is kMarkSize; the ribbon's frames overhang it evenly.
-  mark_->SetBounds((w - mark_view_size_) / 2, (h - mark_view_size_) / 2,
-                   mark_view_size_, mark_view_size_);
-
   // The logo, the headline and the choice under it, centred together. The
   // logo is laid out at the centre, where it rises in, and moves up to the
   // stack's top.
   const gfx::Size headline = headline_->GetPreferredSize();
   const bool show_import = import_->GetVisible();
-  const int buttons_height =
-      show_import ? (kButtonHeight + kButtonGap + kButtonHeight)
-                  : kButtonHeight;
-  const int column = kMarkSize + kMarkGap + headline.height() +
-                     kHeadlineToChoiceGap + buttons_height;
-  mark_top_ = std::max(0, (h - column) / 2);
-  int y = mark_top_ + kMarkSize + kMarkGap;
+  const welcome::ColumnLayout column =
+      welcome::LayoutColumn(h, headline.height(), show_import);
+  // Ribbon frames overhang the visible logo evenly, including when shrunk.
+  const int mark_size = mark_view_size_ * column.mark / kMarkSize;
+  mark_->SetImageSize(gfx::Size(mark_size, mark_size));
+  mark_->SetBounds((w - mark_size) / 2, (h - mark_size) / 2,
+                   mark_size, mark_size);
+  mark_top_ = column.top;
+  int y = mark_top_ + column.mark + column.mark_gap;
   for (views::View* view :
        std::initializer_list<views::View*>{headline_, headline_blur_}) {
     view->SetBounds((w - headline.width()) / 2, y, headline.width(),
-                    headline.height());
+                    column.headline);
   }
-  y += headline.height() + kHeadlineToChoiceGap;
+  y += column.headline + column.choice_gap;
   if (show_import) {
-    import_->SetBounds((w - kButtonWidth) / 2, y, kButtonWidth, kButtonHeight);
-    y += kButtonHeight + kButtonGap;
+    import_->SetBounds((w - kButtonWidth) / 2, y, kButtonWidth, column.button);
+    y += column.button + column.button_gap;
   }
-  start_->SetBounds((w - kButtonWidth) / 2, y, kButtonWidth, kButtonHeight);
-  // A resize moves the stack's top; a move under way keeps its target.
-  if (mark_docked_ && !mark_->layer()->GetAnimator()->is_animating()) {
+  start_->SetBounds((w - kButtonWidth) / 2, y, kButtonWidth, column.button);
+  // Bounds or late Arc detection can invalidate a queued dock destination.
+  ui::LayerAnimator* animator = mark_->layer()->GetAnimator();
+  if (mark_docked_ && animator->GetTargetTransform() != MarkDocked()) {
+    animator->StopAnimatingProperty(ui::LayerAnimationElement::TRANSFORM);
     mark_->layer()->SetTransform(MarkDocked());
   }
   StartDrift();
@@ -691,7 +688,8 @@ void WelcomeView::Layout(PassKey) {
 
 gfx::Transform WelcomeView::MarkDocked() const {
   // Only a whole-DIP move up from the centre, so the logo stays crisp.
-  const int box = mark_->y() + (mark_view_size_ - kMarkSize) / 2;
+  const int display_size = mark_->width() * kMarkSize / mark_view_size_;
+  const int box = mark_->y() + (mark_->height() - display_size) / 2;
   return gfx::Transform::MakeTranslation(0, mark_top_ - box);
 }
 
