@@ -31,6 +31,52 @@ const BOOKMARKS: &str = r#"<!DOCTYPE NETSCAPE-Bookmark-file-1>
 </DL><p>
 "#;
 
+const DIA_BOOKMARKS: &str = r#"{
+  "checksum": "0000000000000000",
+  "version": 1,
+  "roots": {
+    "bookmark_bar": {
+      "type": "folder",
+      "name": "Bookmarks bar",
+      "children": [
+        {"type": "url", "name": "Example", "url": "https://example.test/one"},
+        {"type": "url", "name": "Alert", "url": "javascript:alert(document.title)"},
+        {"type": "folder", "name": "Reading", "children": [
+          {"type": "url", "name": "Deep", "url": "https://example.test/deep"},
+          {"type": "folder", "name": "Deeper", "children": [
+            {"type": "url", "name": "Deeper page", "url": "https://example.test/deeper"}
+          ]}
+        ]}
+      ]
+    },
+    "other": {
+      "type": "folder",
+      "name": "Other bookmarks",
+      "children": [
+        {"type": "url", "name": "Saved later", "url": "https://example.test/other"}
+      ]
+    },
+    "synced": {"type": "folder", "name": "Mobile bookmarks", "children": []}
+  }
+}"#;
+
+const DIA_PROFILE_BOOKMARKS: &str = r#"{
+  "roots": {"bookmark_bar": {"children": [
+    {"type": "url", "name": "Work page", "url": "https://example.test/work"}
+  ]}}
+}"#;
+
+const DIA_LOCAL_STATE: &str = r#"{
+  "profile": {
+    "last_used": "Profile 1",
+    "info_cache": {
+      "Default": {"name": "Personal"},
+      "Profile 1": {"name": "Work"}
+    },
+    "profiles_order": ["Default", "Profile 1"]
+  }
+}"#;
+
 const BACKUP: &str = r#"{
   "format": "myarc-backup",
   "version": 1,
@@ -93,6 +139,15 @@ impl Dir {
 
     fn write(&self, name: &str, contents: &str) -> PathBuf {
         let path = self.profile().join(name);
+        fs::write(&path, contents).unwrap();
+        path
+    }
+
+    fn write_at(&self, relative: &str, contents: &str) -> PathBuf {
+        let path = self.0.join(relative);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
         fs::write(&path, contents).unwrap();
         path
     }
@@ -349,6 +404,199 @@ fn a_symlinked_workspace_file_is_refused() {
 }
 
 #[test]
+fn dia_dry_run_writes_nothing_and_apply_then_a_retry_is_idempotent() {
+    let dir = Dir::new();
+    let file = dir.write_at("dia/Bookmarks", DIA_BOOKMARKS);
+    let file = file.to_str().unwrap();
+    let source = ["--from", "dia", "--source", file];
+
+    let (code, stdout, stderr) = dir.run(&source);
+    assert_eq!(code, 0, "{stderr}");
+    assert!(
+        stdout.contains("spaces: 1 new, 0 already present"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("folders: 2 new, 0 already present"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("pins: 4 new, 0 already present"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("bookmarklets skipped: 1"), "{stdout}");
+    assert!(stdout.contains("secrets: 0"), "{stdout}");
+    assert!(stdout.contains("applied: no"), "{stdout}");
+    assert_eq!(fs::read_dir(dir.profile()).unwrap().count(), 0);
+
+    let (code, stdout, stderr) = dir.run(&[source.as_slice(), &["--apply", "--json"]].concat());
+    assert_eq!(code, 0, "{stderr}");
+    let plan = json(&stdout);
+    assert_eq!(plan["applied"], true);
+    assert_eq!(plan["counts"]["bookmarklets_skipped"], 1);
+    let first = dir.snapshot();
+    let space = first
+        .spaces
+        .iter()
+        .find(|space| space.name == "Bookmarks")
+        .expect("Bookmarks Space");
+    assert_eq!(
+        first
+            .items
+            .iter()
+            .filter(|item| item.placement == (Placement::Pin { space_id: space.id }))
+            .count(),
+        4
+    );
+    assert!(!first.items.iter().any(|item| {
+        item.canonical_url
+            .as_deref()
+            .is_some_and(myarc_workspace::is_bookmarklet_url)
+    }));
+    assert_eq!(first.folders.len(), 2);
+
+    let (code, stdout, _) = dir.run(&[source.as_slice(), &["--apply", "--json"]].concat());
+    assert_eq!(code, 0);
+    let retry = json(&stdout);
+    assert_eq!(retry["counts"]["spaces"]["new"], 0);
+    assert_eq!(retry["counts"]["folders"]["new"], 0);
+    assert_eq!(retry["counts"]["pins"]["new"], 0);
+    assert_eq!(dir.snapshot(), first);
+}
+
+#[test]
+fn dia_bookmarklets_are_imported_only_with_the_flag() {
+    let dir = Dir::new();
+    let file = dir.write_at("dia/Bookmarks", DIA_BOOKMARKS);
+    let file = file.to_str().unwrap();
+    let args = ["--from", "dia", "--source", file, "--apply", "--json"];
+
+    let (code, stdout, stderr) = dir.run(&[args.as_slice(), &["--allow-bookmarklets"]].concat());
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(json(&stdout)["counts"]["bookmarklets_skipped"], 0);
+    assert!(dir.snapshot().items.iter().any(|item| {
+        item.canonical_url
+            .as_deref()
+            .is_some_and(myarc_workspace::is_bookmarklet_url)
+    }));
+}
+
+#[test]
+fn dia_user_data_imports_the_profile_dia_used_last() {
+    let dir = Dir::new();
+    let user_data = dir.0.join("dia/User Data");
+    fs::create_dir_all(user_data.join("Default")).unwrap();
+    fs::create_dir_all(user_data.join("Profile 1")).unwrap();
+    fs::write(user_data.join("Local State"), DIA_LOCAL_STATE).unwrap();
+    fs::write(
+        user_data.join("Default/Bookmarks"),
+        r#"{"roots": {"bookmark_bar": {"children": [
+          {"type": "url", "name": "Personal page", "url": "https://example.test/personal"}
+        ]}}}"#,
+    )
+    .unwrap();
+    fs::write(user_data.join("Profile 1/Bookmarks"), DIA_PROFILE_BOOKMARKS).unwrap();
+    let user_data = user_data.to_str().unwrap();
+
+    let (code, stdout, stderr) = dir.run(&["--from", "dia", "--source", user_data, "--json"]);
+    assert_eq!(code, 0, "{stderr}");
+    let plan = json(&stdout);
+    assert!(
+        plan["source"]
+            .as_str()
+            .unwrap()
+            .contains("profile Profile 1 of 2 Dia profiles"),
+        "{stdout}"
+    );
+
+    let (code, _, stderr) = dir.run(&["--from", "dia", "--source", user_data, "--apply"]);
+    assert_eq!(code, 0, "{stderr}");
+    let snapshot = dir.snapshot();
+    let space = snapshot
+        .spaces
+        .iter()
+        .find(|space| space.name == "Dia Profile 1")
+        .expect("a Space named after the profile directory");
+    let urls: Vec<&str> = snapshot
+        .items
+        .iter()
+        .filter(|item| item.placement == (Placement::Pin { space_id: space.id }))
+        .filter_map(|item| item.canonical_url.as_deref())
+        .collect();
+    assert_eq!(urls, ["https://example.test/work"]);
+
+    // A single profile directory works as a source too, with --space naming it.
+    let profile = dir.0.join("dia/User Data/Default");
+    let (code, stdout, stderr) = dir.run(&[
+        "--from",
+        "dia",
+        "--source",
+        profile.to_str().unwrap(),
+        "--space",
+        "Personal",
+        "--json",
+    ]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(json(&stdout)["counts"]["spaces"]["new"], 1);
+}
+
+#[test]
+fn dia_undo_restores_the_workspace_from_before_the_import() {
+    let dir = Dir::new();
+    let before = WorkspaceSnapshot {
+        version: 1,
+        profile_id: 1,
+        spaces: vec![myarc_workspace::Space {
+            id: 1,
+            profile_id: 1,
+            name: String::from("Handmade"),
+            icon: None,
+            theme: None,
+            theme_color_2: None,
+            theme_grain: 0,
+            theme_angle: None,
+            agent: false,
+        }],
+        ..myarc_workspace::Workspace::default().snapshot()
+    };
+    fs::write(
+        dir.workspace(),
+        myarc_workspace::json_codec::encode_workspace_json(&before),
+    )
+    .unwrap();
+    let file = dir.write_at("dia/Bookmarks", DIA_BOOKMARKS);
+
+    let (code, _, stderr) = dir.run(&[
+        "--from",
+        "dia",
+        "--source",
+        file.to_str().unwrap(),
+        "--apply",
+    ]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_ne!(dir.snapshot(), before);
+
+    let (code, stdout, stderr) = dir.run(&["--undo", "--json"]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(json(&stdout)["restored"], true);
+    assert_eq!(dir.snapshot(), before);
+}
+
+#[cfg(unix)]
+#[test]
+fn dia_refuses_a_symlinked_source() {
+    use std::os::unix::fs::symlink;
+    let dir = Dir::new();
+    let real = dir.write_at("dia/real Bookmark", DIA_BOOKMARKS);
+    let link = dir.0.join("dia/Bookmarks");
+    symlink(&real, &link).unwrap();
+
+    let (code, _, stderr) = dir.run(&["--from", "dia", "--source", link.to_str().unwrap()]);
+    assert_ne!(code, 0);
+    assert!(stderr.contains("symbolic link"), "{stderr}");
+}
+
+#[test]
 fn usage_errors_are_clear() {
     let dir = Dir::new();
     let (code, _, stderr) = dir.run(&[]);
@@ -356,7 +604,7 @@ fn usage_errors_are_clear() {
     assert!(stderr.contains("--from"), "{stderr}");
     let (code, _, stderr) = dir.run(&["--from", "nope"]);
     assert_eq!(code, 2);
-    assert!(stderr.contains("arc, bookmarks or backup"), "{stderr}");
+    assert!(stderr.contains("arc, bookmarks, dia or backup"), "{stderr}");
     let (code, _, stderr) = dir.run(&["--from", "arc", "--source", "/nonexistent/sidebar.json"]);
     assert_eq!(code, 1);
     assert!(stderr.contains("not found"), "{stderr}");

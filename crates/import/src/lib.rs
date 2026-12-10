@@ -15,4 +15,6 @@ pub mod arc_workspace;
 #[cfg(feature = "arc-sidebar")]
 pub mod backup_export;
 pub mod bookmarks_html;
+#[cfg(feature = "dia")]
+pub mod dia;
 pub mod netscape_bookmarks;

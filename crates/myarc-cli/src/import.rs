@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
-//! `myarc import`: brings Spaces, folders, Pins and Favorites from Arc, a
-//! bookmarks file or a myArc Backup into a Profile's workspace file.
+//! `myarc import`: brings Spaces, folders, Pins and Favorites from Arc, Dia,
+//! a bookmarks file or a myArc Backup into a Profile's workspace file.
 //!
 //! This is a command-line migration tool, not a browser command: it never
 //! opens a tab, fetches a URL or touches the running browser's control
@@ -24,7 +24,7 @@ use std::process::ExitCode;
 
 use myarc_import::arc_markdown::{Entry, Group, Report, Scheme, Space};
 use myarc_import::arc_workspace::{self, Preview};
-use myarc_import::{arc_sidebar, backup_export, netscape_bookmarks};
+use myarc_import::{arc_sidebar, backup_export, dia, netscape_bookmarks};
 use myarc_workspace::json_codec::{
     FILE_NAME, decode_workspace_json, load_workspace_json, restore_pre_import_backup,
     save_workspace_json,
@@ -53,6 +53,12 @@ pub struct Import {
 pub enum Source {
     /// Arc's `StorableSidebar.json`; `None` uses the default location.
     Arc { source: Option<PathBuf> },
+    /// A Dia `User Data` directory or a single profile's `Bookmarks` file,
+    /// optionally naming the target Space.
+    Dia {
+        source: Option<PathBuf>,
+        space: Option<String>,
+    },
     /// A Netscape bookmarks HTML file, optionally naming the target Space.
     Bookmarks {
         file: PathBuf,
@@ -119,7 +125,7 @@ pub fn parse(args: &[String]) -> Result<Invocation, String> {
         });
     }
     let from = from.ok_or(String::from(
-        "import needs --from arc, bookmarks or backup; myarc --help lists the forms",
+        "import needs --from arc, bookmarks, dia or backup; myarc --help lists the forms",
     ))?;
     if source.is_some() && !files.is_empty() {
         return Err(String::from(
@@ -133,7 +139,9 @@ pub fn parse(args: &[String]) -> Result<Invocation, String> {
     let source = match from.as_str() {
         "arc" => {
             if space.is_some() {
-                return Err(String::from("--space only applies to --from bookmarks"));
+                return Err(String::from(
+                    "--space only applies to --from bookmarks or dia",
+                ));
             }
             Source::Arc { source: file }
         }
@@ -141,9 +149,15 @@ pub fn parse(args: &[String]) -> Result<Invocation, String> {
             file: file.ok_or(String::from("--from bookmarks needs the HTML file"))?,
             space,
         },
+        "dia" => Source::Dia {
+            source: file,
+            space,
+        },
         "backup" => {
             if space.is_some() {
-                return Err(String::from("--space only applies to --from bookmarks"));
+                return Err(String::from(
+                    "--space only applies to --from bookmarks or dia",
+                ));
             }
             Source::Backup {
                 file: file.ok_or(String::from("--from backup needs the backup file"))?,
@@ -151,7 +165,7 @@ pub fn parse(args: &[String]) -> Result<Invocation, String> {
         }
         other => {
             return Err(format!(
-                "unknown import source {other:?}; use arc, bookmarks or backup"
+                "unknown import source {other:?}; use arc, bookmarks, dia or backup"
             ));
         }
     };
@@ -384,6 +398,13 @@ impl Import {
                 })?;
                 Ok((profile.report, path.display().to_string()))
             }
+            Source::Dia { source, space } => {
+                let path = match source {
+                    Some(path) => path.clone(),
+                    None => default_dia_source()?,
+                };
+                dia_report(&path, space.as_deref())
+            }
             Source::Bookmarks { file, space } => {
                 let bytes =
                     read_bounded(file, netscape_bookmarks::MAX_INPUT_BYTES, "bookmarks file")?;
@@ -398,6 +419,125 @@ impl Import {
             }
         }
     }
+}
+
+/// Dia's `User Data` directory, where its bookmarks files live. Dia is a
+/// macOS browser, so other platforms need --source.
+fn default_dia_source() -> Result<PathBuf, Failure> {
+    if !cfg!(target_os = "macos") {
+        return Err(Failure::Other(String::from(
+            "Dia is macOS-only, so there is no default User Data directory; pass --source <User Data dir or Bookmarks file>",
+        )));
+    }
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .ok_or_else(|| Failure::Other(String::from("cannot find HOME")))?;
+    Ok(home.join("Library/Application Support/Dia/User Data"))
+}
+
+/// Refuses `path` when it is a symbolic link, so a link cannot point the
+/// import at a file elsewhere.
+fn refuse_symlink(path: &Path, what: &str) -> Result<(), Failure> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.file_type().is_symlink() => Err(Failure::Other(format!(
+            "{what} {} is a symbolic link; symlinks are not followed",
+            path.display()
+        ))),
+        Ok(_) => Ok(()),
+        Err(error) => Err(Failure::Other(format!(
+            "cannot read {what} {}: {error}",
+            path.display()
+        ))),
+    }
+}
+
+/// Reads a file the import may follow, refusing a symbolic link.
+fn read_source(path: &Path, max: usize, what: &str) -> Result<Vec<u8>, Failure> {
+    refuse_symlink(path, what)?;
+    read_bounded(path, max, what)
+}
+
+/// The report of a Dia `User Data` directory, of one profile directory inside
+/// it, or of a single `Bookmarks` file, plus the source label to print.
+fn dia_report(path: &Path, space: Option<&str>) -> Result<(Report, String), Failure> {
+    refuse_symlink(path, "Dia user data")?;
+    let metadata = fs::metadata(path).map_err(|error| {
+        Failure::Other(format!(
+            "cannot read Dia user data {}: {error}",
+            path.display()
+        ))
+    })?;
+    if !metadata.is_dir() {
+        let bytes = read_source(path, dia::MAX_INPUT_BYTES, "Dia bookmarks file")?;
+        let report = dia::parse_bookmarks(&bytes, space)
+            .map_err(|error| Failure::Other(error.to_string()))?;
+        return Ok((report, path.display().to_string()));
+    }
+    let (profile_dir, selected, profile_count) = dia_profile_directory(path)?;
+    let bookmarks = profile_dir.join("Bookmarks");
+    if !bookmarks.exists() {
+        return Err(Failure::Other(format!(
+            "Dia profile {} has no Bookmarks file: {}",
+            selected,
+            bookmarks.display()
+        )));
+    }
+    let bytes = read_source(&bookmarks, dia::MAX_INPUT_BYTES, "Dia bookmarks file")?;
+    // A profile other than the default gets its own Space name, so importing
+    // two Dia profiles into one workspace keeps them apart.
+    let name = space
+        .map(str::to_owned)
+        .or_else(|| (selected != dia::DEFAULT_PROFILE).then(|| format!("Dia {selected}")));
+    let report = dia::parse_bookmarks(&bytes, name.as_deref())
+        .map_err(|error| Failure::Other(error.to_string()))?;
+    let label = format!(
+        "{} (profile {selected} of {profile_count} Dia profiles)",
+        path.display()
+    );
+    Ok((report, label))
+}
+
+/// The profile directory to import from a Dia `User Data` directory: the one
+/// Dia used last, else `Default`, else the first `Local State` names. A
+/// directory holding a `Bookmarks` file is a profile directory itself.
+fn dia_profile_directory(path: &Path) -> Result<(PathBuf, String, usize), Failure> {
+    if path.join("Bookmarks").is_file() {
+        let selected = path.file_name().map_or_else(
+            || String::from(dia::DEFAULT_PROFILE),
+            |name| name.to_string_lossy().into_owned(),
+        );
+        return Ok((path.to_path_buf(), selected, 1));
+    }
+    let local_state_path = path.join("Local State");
+    let local_state = match fs::symlink_metadata(&local_state_path) {
+        Ok(_) => read_source(
+            &local_state_path,
+            dia::MAX_LOCAL_STATE_BYTES,
+            "Dia Local State",
+        )?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(error) => {
+            return Err(Failure::Other(format!(
+                "cannot read Dia Local State {}: {error}",
+                local_state_path.display()
+            )));
+        }
+    };
+    let directories = dia::profile_directories(&local_state);
+    let selected = dia::last_used(&local_state)
+        .filter(|directory| directories.contains(directory))
+        .or_else(|| {
+            directories
+                .iter()
+                .find(|directory| *directory == dia::DEFAULT_PROFILE)
+                .cloned()
+        })
+        .or_else(|| directories.first().cloned())
+        .unwrap_or_else(|| String::from(dia::DEFAULT_PROFILE));
+    let profile_count = directories.len().max(1);
+    let profile_dir = path.join(&selected);
+    refuse_symlink(&profile_dir, "Dia profile directory")?;
+    Ok((profile_dir, selected, profile_count))
 }
 
 fn read_arc(path: &Path) -> Result<Vec<u8>, Failure> {
