@@ -36,6 +36,49 @@
 
 namespace {
 
+bool CheckDiaImport() {
+  using namespace myarc::foundation;
+  const auto bytes = [](const std::string& value) {
+    return rust::Slice<const uint8_t>(
+        reinterpret_cast<const uint8_t*>(value.data()), value.size());
+  };
+  if (std::string(dia_profile_directory(bytes("{}"))) != "Default" ||
+      std::string(dia_profile_directory(
+          bytes(R"({"profile":{"last_used":"Profile 1","info_cache":{}}})"))) !=
+          "Profile 1" ||
+      !dia_profile_directory(
+           bytes(R"({"profile":{"last_used":"../outside","info_cache":{}}})"))
+           .empty()) {
+    return false;
+  }
+  auto workspace = new_workspace();
+  const std::string input = R"dia({"roots":{"bookmark_bar":{"children":[
+    {"type":"folder","name":"Reading","children":[
+      {"type":"url","name":"Example","url":"https://example.test/dia"},
+      {"type":"url","name":"Unsafe","url":"javascript:alert(1)"}
+    ]}
+  ]}}})dia";
+  auto data = myarc::WorkspaceService::ParseArcExport(base::as_byte_span(input),
+                                                      false, {}, true);
+  const auto preview = preview_dia_import(*workspace, *data);
+  if (!preview.ok || preview.new_pins != 1 || preview.new_folders != 1 ||
+      preview.skipped_count != 1) {
+    return false;
+  }
+  const auto applied = apply_dia_import(*workspace, *data);
+  const auto retry = apply_dia_import(*workspace, *data);
+  if (!applied.ok || !applied.first_space || !retry.ok || retry.new_pins ||
+      retry.new_folders || retry.new_spaces || retry.kept_pins != 1 ||
+      arc_import_report(*data).note.empty()) {
+    return false;
+  }
+  auto malformed = parse_dia_bookmarks(bytes("{broken"));
+  auto oversized = parse_dia_bookmarks(
+      bytes(std::string(dia_bookmarks_max_bytes() + 1, ' ')));
+  return !preview_dia_import(*workspace, *malformed).ok &&
+         !apply_dia_import(*workspace, *oversized).ok;
+}
+
 bool CheckFeedStoreLoadFailures() {
   using namespace myarc::foundation;
   auto store = feed_store_new();
@@ -2206,6 +2249,14 @@ bool CheckScreenshotHelpers() {
 }  // namespace
 
 int main(int argc, char** argv) {
+  if (argc == 2 && std::string(argv[1]) == "--dia") {
+    if (!CheckDiaImport()) {
+      std::cerr << "Dia bridge preview/apply checks failed\n";
+      return 71;
+    }
+    std::cout << "Dia bridge preview/apply checks passed\n";
+    return 0;
+  }
   if (argc == 2 && std::string(argv[1]) == "--screenshot") {
     if (!CheckScreenshotHelpers()) {
       std::cerr << "Screenshot helper checks failed\n";
@@ -2213,6 +2264,10 @@ int main(int argc, char** argv) {
     }
     std::cout << "Screenshot helper checks passed\n";
     return 0;
+  }
+  if (!CheckDiaImport()) {
+    std::cerr << "Dia bridge preview/apply checks failed\n";
+    return 71;
   }
   if (!CheckFeedStoreLoadFailures() || !CheckFeedViewerPolicy()) {
     std::cerr << "Feed store preservation or viewer sandbox checks failed\n";

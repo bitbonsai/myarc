@@ -20,6 +20,7 @@ pub struct ArcExport {
     error: String,
     // Read from Arc's sidebar file rather than its Markdown export.
     sidebar: bool,
+    dia: bool,
 }
 
 // One Arc profile's part of an export, plus one browser-canonicalized URL per
@@ -1492,6 +1493,13 @@ mod ffi {
         // Parses untrusted bytes. Never fails; a file it can't read carries an
         // error that previews report.
         fn parse_arc_export(bytes: &[u8]) -> Box<ArcExport>;
+        // Dia uses the same canonical URLs, report and idempotent workspace map.
+        fn dia_bookmarks_max_bytes() -> usize;
+        fn dia_local_state_max_bytes() -> usize;
+        fn dia_profile_directory(local_state: &[u8]) -> String;
+        fn parse_dia_bookmarks(bytes: &[u8]) -> Box<ArcExport>;
+        fn preview_dia_import(workspace: &Workspace, dia: &ArcExport) -> ArcImportPreview;
+        fn apply_dia_import(workspace: &mut Workspace, dia: &mut ArcExport) -> ArcImportPreview;
         // Largest sidebar file accepted, in bytes.
         fn arc_sidebar_max_bytes() -> usize;
         // Largest Arc `Local State` file read for profile names, in bytes.
@@ -1771,6 +1779,7 @@ pub fn parse_arc_export(bytes: &[u8]) -> Box<ArcExport> {
         parts: vec![ArcPart::main(report)],
         error,
         sidebar: false,
+        dia: false,
     })
 }
 
@@ -1798,7 +1807,60 @@ pub fn parse_arc_sidebar(bytes: &[u8], local_state: &[u8]) -> Box<ArcExport> {
         parts,
         error,
         sidebar: true,
+        dia: false,
     })
+}
+
+pub fn dia_bookmarks_max_bytes() -> usize {
+    import::dia::MAX_INPUT_BYTES
+}
+
+pub fn dia_local_state_max_bytes() -> usize {
+    import::dia::MAX_LOCAL_STATE_BYTES
+}
+
+pub fn dia_profile_directory(local_state: &[u8]) -> String {
+    let directory = import::dia::last_used(local_state)
+        .unwrap_or_else(|| import::dia::DEFAULT_PROFILE.to_owned());
+    // A profile is one directory, never a path supplied by Local State.
+    if directory.is_empty()
+        || directory == "."
+        || directory == ".."
+        || directory.contains(['/', '\\', '\0'])
+    {
+        return String::new();
+    }
+    directory
+}
+
+pub fn parse_dia_bookmarks(bytes: &[u8]) -> Box<ArcExport> {
+    let (report, error) = match import::dia::parse_bookmarks(bytes, Some("Dia Bookmarks")) {
+        Ok(report) => (report, String::new()),
+        Err(error) => (Default::default(), error.to_string()),
+    };
+    Box::new(ArcExport {
+        parts: vec![ArcPart::main(report)],
+        error,
+        sidebar: false,
+        dia: true,
+    })
+}
+
+pub fn preview_dia_import(workspace: &Workspace, export: &ArcExport) -> ffi::ArcImportPreview {
+    if !export.dia {
+        return arc_import_failure("This is not a Dia bookmarks file.");
+    }
+    preview_arc_import(workspace, export, 0)
+}
+
+pub fn apply_dia_import(
+    workspace: &mut Workspace,
+    export: &mut ArcExport,
+) -> ffi::ArcImportPreview {
+    if !export.dia {
+        return arc_import_failure("This is not a Dia bookmarks file.");
+    }
+    apply_arc_import(workspace, export, 0, false)
 }
 
 pub fn arc_export_urls(export: &ArcExport) -> Vec<String> {
@@ -1985,7 +2047,9 @@ pub fn arc_import_report(export: &ArcExport) -> ffi::ArcImportReport {
             .into_iter()
             .map(|(kind, count)| import::arc_report::Line { kind, count }.text())
             .collect(),
-        note: if export.sidebar {
+        note: if export.dia {
+            "Only Dia bookmarks were imported. Spaces, pinned tabs, history, passwords and extensions were not read."
+        } else if export.sidebar {
             import::arc_report::NOT_FROM_SIDEBAR
         } else {
             import::arc_report::NOT_IN_EXPORT
@@ -2068,6 +2132,7 @@ fn arc_import_failure(error: &str) -> ffi::ArcImportPreview {
             parts: Vec::new(),
             error: error.to_owned(),
             sidebar: false,
+            dia: false,
         },
         0,
         Ok(Default::default()),

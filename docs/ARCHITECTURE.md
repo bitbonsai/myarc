@@ -34,6 +34,8 @@ On macOS builds without Widevine (`!ENABLE_WIDEVINE`), a `kUnsupportedKeySystem`
 
 The native Tabs menu calls the same adapter. Reset visits live Pins in the current Space's snapshot, including closed-folder Pins, and navigates changed pages to their canonical URLs. Reveal opens the Pins section and ancestor folders, then refreshes and lays out the sidebar before scrolling the selected row into view.
 
+Welcome and Settings call `arc_import.cc` for Arc and Dia imports. Dia's last-used profile comes from bounded `Local State`; missing profile metadata falls back to `Default/Bookmarks`. Native reads open each path component with `O_NOFOLLOW`. `bridge.rs` calls `myarc_import::dia`, then shares Arc's canonical URL checks, preview, idempotent workspace mapping and saved apply path. Dia imports bookmarks and folders only, without reading credentials or opening tabs.
+
 ## Profiles, Spaces and window groups
 
 Each myarc Profile is a Chromium Profile with its own directory under the user data dir, so cookies, storage, history and extensions stay with it. Its workspace file, `myarc-workspace-v1.json` in that directory, holds the Profile's Spaces, Favorites and windows; the Profile's `WorkspaceService` loads and saves it through the Rust core. Several Spaces can share a Profile. Favorites belong to the Profile, Pins to a Space.

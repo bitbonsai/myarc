@@ -80,7 +80,7 @@ class WelcomeView : public views::AccessiblePaneView {
   // Ends the arrival, shows Import from Arc as done and crossfades the
   // background to `tint`, a Space's sidebar tint, in 350 ms, or 150 ms under
   // Reduce Motion. Runs `done` once it holds the new theme.
-  void CrossfadeTo(SidebarTint tint, base::OnceClosure done);
+  void CrossfadeTo(SidebarTint tint, bool dia, base::OnceClosure done);
 
   // Starts the reveal's exit: the content slides 64 DIP right and the whole
   // screen fades, in 350 ms, or only fades in 150 ms under Reduce Motion.

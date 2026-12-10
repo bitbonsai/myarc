@@ -309,24 +309,28 @@ class WorkspaceService final : public base::SupportsUserData::Data {
   // (StorableSidebar.json), and canonicalizes its URLs with the same rules
   // as saved URLs. `local_state`, Arc's `User Data/Local State` or empty,
   // names a sidebar file's Arc profiles. Pure: callable on any sequence,
-  // never fails.
+  // never fails. With `dia`, parses Dia bookmarks through the same URL gate
+  // and ignores `sidebar` and `local_state`.
   static rust::Box<foundation::ArcExport> ParseArcExport(
       base::span<const uint8_t> bytes,
       bool sidebar,
-      base::span<const uint8_t> local_state);
+      base::span<const uint8_t> local_state,
+      bool dia = false);
   // What importing part `part` of `export` (one Arc profile, see
   // foundation::arc_export_profiles) would add to this workspace, without
   // changing it.
   foundation::ArcImportPreview PreviewArcImport(
       const foundation::ArcExport& export_data,
-      size_t part) const;
+      size_t part,
+      bool dia = false) const;
   // Adds that part's missing Spaces and Pins, all or nothing, then saves.
   // `new_profile` marks a Profile made for this import. Opens no tabs and
   // fetches nothing.
   foundation::ArcImportPreview ApplyArcImport(
       foundation::ArcExport& export_data,
       size_t part,
-      bool new_profile);
+      bool new_profile,
+      bool dia = false);
   // Runs a browser control request as seen from `window`, saving and
   // notifying like the UI commands when it changes the workspace. Refused
   // while the workspace is not loaded. A tab command that passed the core's

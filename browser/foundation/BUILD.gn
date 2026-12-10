@@ -64,11 +64,15 @@ rust_static_library("import") {
     "import/src/arc_workspace.rs",
     "import/src/backup_export.rs",
     "import/src/bookmarks_html.rs",
+    "import/src/dia.rs",
     "import/src/lib.rs",
     "import/src/netscape_bookmarks.rs",
   ]
-  # Reads Arc's StorableSidebar.json.
-  features = [ "arc-sidebar" ]
+  # Reads Arc's sidebar and Dia's bookmarks.
+  features = [
+    "arc-sidebar",
+    "dia",
+  ]
   aliased_deps = {
     myarc_workspace = ":workspace"
   }

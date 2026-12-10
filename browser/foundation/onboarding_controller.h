@@ -153,6 +153,7 @@ class OnboardingController final : public views::ViewObserver {
   // The welcome shows only for PlayIntro(), so its buttons change nothing.
   bool showcase_ = false;
   bool importing_ = false;
+  bool importing_dia_ = false;
   // The welcome crossfades to the imported theme; the reveal follows.
   bool recolouring_ = false;
   // The import's report shows; the reveal waits for it to close.

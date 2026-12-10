@@ -497,6 +497,7 @@ void OnboardingController::OnAction(WelcomeView::Action action) {
       Run(Feed(*local_state, Event(EventKind::StartBrowsing)));
       break;
     case WelcomeView::Action::kImport:
+      importing_dia_ = false;
       Run(Feed(*local_state, Event(EventKind::ImportStarted)));
       break;
     case WelcomeView::Action::kImportDia:
@@ -552,6 +553,7 @@ void OnboardingController::ShowImported(uint64_t space) {
   recolouring_ = true;
   sheet_->CrossfadeTo(
       GetSidebarTint(dark, ThemeOf(*profile_, space), /*solid=*/true),
+      importing_dia_,
       base::BindOnce(
           [](base::WeakPtr<OnboardingController> controller) {
             if (!controller || !controller->recolouring_) {
@@ -635,6 +637,11 @@ void OnboardingController::OpenImport() {
                              weak_factory_.GetWeakPtr());
   auto report_closed = base::BindOnce(&OnboardingController::OnReportClosed,
                                       weak_factory_.GetWeakPtr());
+  if (importing_dia_) {
+    myarc::ImportFromDia(*profile_, host_->GetWidget()->GetNativeWindow(),
+                         std::move(done), std::move(report_closed));
+    return;
+  }
 #if BUILDFLAG(MYARC_TEST_HOOKS)
   const base::CommandLine& command_line =
       *base::CommandLine::ForCurrentProcess();
@@ -651,19 +658,10 @@ void OnboardingController::OpenImport() {
 }
 
 void OnboardingController::ImportFromDia() {
-  // shortcut: Dia's Rust bridge is pending, offer Chromium's bookmark import
-  // until the native Dia parser is connected here.
-  ForEachCurrentBrowserWindowInterfaceOrderedByActivation(
-      [&](BrowserWindowInterface* browser) {
-        if (browser->GetProfile() != profile_) {
-          return true;
-        }
-        if (PrefService* local_state = LocalState()) {
-          Run(Feed(*local_state, Event(EventKind::StartBrowsing)));
-        }
-        chrome::ShowImportDialog(browser);
-        return false;
-      });
+  if (PrefService* local_state = LocalState()) {
+    importing_dia_ = true;
+    Run(Feed(*local_state, Event(EventKind::ImportStarted)));
+  }
 }
 
 void OnboardingController::OnDiaDetected(bool found) {

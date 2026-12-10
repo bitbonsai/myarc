@@ -1652,13 +1652,15 @@ foundation::MutationResult WorkspaceService::RestoreSnapshot(
 rust::Box<foundation::ArcExport> WorkspaceService::ParseArcExport(
     base::span<const uint8_t> bytes,
     bool sidebar,
-    base::span<const uint8_t> local_state) {
+    base::span<const uint8_t> local_state,
+    bool dia) {
   const rust::Slice<const uint8_t> slice(bytes.data(), bytes.size());
   auto export_data =
-      sidebar ? foundation::parse_arc_sidebar(
-                    slice, rust::Slice<const uint8_t>(local_state.data(),
-                                                      local_state.size()))
-              : foundation::parse_arc_export(slice);
+      dia       ? foundation::parse_dia_bookmarks(slice)
+      : sidebar ? foundation::parse_arc_sidebar(
+                      slice, rust::Slice<const uint8_t>(local_state.data(),
+                                                        local_state.size()))
+                : foundation::parse_arc_export(slice);
   rust::Vec<rust::String> canonical;
   for (const auto& url : foundation::arc_export_urls(*export_data)) {
     const auto spec = CanonicalUrl(std::string_view(url.data(), url.size()));
@@ -1673,25 +1675,29 @@ rust::Box<foundation::ArcExport> WorkspaceService::ParseArcExport(
 
 foundation::ArcImportPreview WorkspaceService::PreviewArcImport(
     const foundation::ArcExport& export_data,
-    size_t part) const {
+    size_t part,
+    bool dia) const {
+  auto preview =
+      dia ? foundation::preview_dia_import(*workspace_, export_data)
+          : foundation::preview_arc_import(*workspace_, export_data, part);
   if (!CanMutate()) {
-    auto preview =
-        foundation::preview_arc_import(*workspace_, export_data, part);
     preview.ok = false;
     preview.error = "Workspace is not loaded. Check storage state.";
     return preview;
   }
-  return foundation::preview_arc_import(*workspace_, export_data, part);
+  return preview;
 }
 
 foundation::ArcImportPreview WorkspaceService::ApplyArcImport(
     foundation::ArcExport& export_data,
     size_t part,
-    bool new_profile) {
+    bool new_profile,
+    bool dia) {
   if (!CanMutate())
-    return PreviewArcImport(export_data, part);
-  auto result =
-      foundation::apply_arc_import(*workspace_, export_data, part, new_profile);
+    return PreviewArcImport(export_data, part, dia);
+  auto result = dia ? foundation::apply_dia_import(*workspace_, export_data)
+                    : foundation::apply_arc_import(*workspace_, export_data,
+                                                   part, new_profile);
   if (result.ok &&
       (result.new_spaces || result.new_pins || result.new_favorites ||
        result.new_folders || result.moved_pins)) {
