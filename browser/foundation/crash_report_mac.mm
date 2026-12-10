@@ -44,7 +44,7 @@
 #include "myarc/test_buildflags.h"
 #include "ui/base/base_window.h"
 #include "ui/base/page_transition_types.h"
-#include "ui/base/window_open_disposition.h"
+#include "ui/base/mojom/window_open_disposition.mojom-shared.h"
 #include "ui/views/widget/widget.h"
 #include "url/gurl.h"
 
@@ -422,7 +422,7 @@ void OpenIssue(const GURL& url, int attempt, ControlPrompt::Answer answer) {
     return;
   }
   NavigateParams params(browser, url, ui::PAGE_TRANSITION_AUTO_TOPLEVEL);
-  params.disposition = WindowOpenDisposition::kNewForegroundTab;
+  params.disposition = ui::mojom::WindowOpenDisposition::kNewForegroundTab;
   params.window_action = NavigateParams::WindowAction::kShowWindow;
   Navigate(&params);
 }

@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-10: Chromium 159 macOS verification
+
+- Change: synced macOS to Chromium 159.0.8154.58 (`dddaafb376caed960222ec039fe068737c3bb2db`), preserved `myarc-158-backup`, restored the GN-referenced confirm-quit test deleted during Linux export, and migrated shortcut dispatch and crash reporting to `ui::mojom::WindowOpenDisposition`; re-exported 215 patches from Mac.
+- Verified: all 15 Objective-C++ patch edits match the 158 backup except the focus fix now supplied upstream; glass fallback retained. Locked release build and restored test object compile passed with unchanged GN args and dangling-pointer checks enabled. Background capture shows myarc.dev and sidebar after Accessibility tab selection; separate Quit records `exit_type=Normal`, with zero crash or dangling-pointer assertions in both logs. Patch application and docs checks passed.
+- Limit: full unit/browser suites and foreground interaction remain unchecked; the first background launch left its Today tab unselected, so Accessibility selected it because CLI cannot select tabs outside Agent Space. Smoke image: `/Users/mwolff/.gemini/antigravity-cli/brain/cf777e86-b7c4-4424-91e7-9c7b6373fb38/scratch/macos-159-smoke.png`. Changes stay on `chromium-159`, without merge or push.
+
 ## 2026-12-10: Site Controls screenshot copy and Archive Restore live confirmation
 
 - Change: extracted shared screenshot sizing and PNG/JPEG encoding, wired the Site Controls camera and Copy Screenshot menus to bounded cross-platform clipboard capture with existing toasts; retained CLI reply limits and private-window disk isolation.
