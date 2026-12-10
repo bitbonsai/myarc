@@ -2,7 +2,7 @@
 title: "Shipping Chromium 159 two days after Google"
 summary: "Chromium 159.0.8154.58 went stable two days ago. myArc is already running on it, built with a rented 48-core Hetzner box for Linux and a roaring M5 Pro on my desk for macOS."
 date: 2026-12-10
-draft: false
+draft: true
 ---
 
 Staying on top of upstream Chromium is one of the hardest promises an independent browser can make. 

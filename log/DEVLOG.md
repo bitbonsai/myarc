@@ -2936,3 +2936,7 @@ Verification: MyarcRelease chrome built; macOS welcome-keycaps.png captured and 
 Dia bridge: welcome and Settings import last-used Dia bookmarks through bounded Rust parsing, shared native preview and idempotent saved apply; path reads refuse symlinks.
 Checks: Cargo fmt, bridge rustfmt, workspace Clippy/tests, MyarcRelease chrome build and bridge_check --dia passed. Full bridge_check reaches unrelated workspace record/transition failure.
 Scope: bookmarks and nested folders only; no native interactive import, Linux runtime, or crash/power-loss test in this task.
+
+Welcome polish: center label + 8 DIP gap + keycap as one group within each 200-DIP button; A/D badges 20×20, Return 24×20.
+Verification: MyarcRelease chrome built; full macOS welcome screenshot and button close-up saved and visually inspected.
+State: polish intentionally uncommitted for review; no push, Linux runtime and live keyboard checks not repeated.
