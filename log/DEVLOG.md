@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-10: Decouple Space theme gradient angle and fix popover corner clipping
+
+- Change: decoupled `SpaceTheme::angle` from pad dot positions in `space_theme_picker.{h,cc}`, added circular Swap (`⇄`) and rotatable Angle (`↗`, click +45° / drag 0°–359°) controls beside `−`/`+`, switched pad focus to `ACCESSIBLE_ONLY` to drop the mouse-click focus ring, and clipped `NSWindow` glass backing on arrowless popovers in `glass_mac.mm` (`ApplyBubbleGlass`) to eliminate the square corner outline.
+- Verified: locked incremental `autoninja -C out/MyarcRelease chrome` (35s), live background capture of the Space Theme Picker (`Add second color` and `Swap gradient colors` verified visually with clean rounded corners and flipped gradient), `python3 tools/check_docs.py`, and `python3 tools/export_patches.py --check` (216 patches match `dddaafb376`).
+- Limit: Linux popover rendering and pointer-drag angle aiming were verified by code review and Accessibility button presses rather than interactive pointer drag; release packaging follows `v2026.12.10.1` Linux 159 completion.
+
 ## 2026-12-10: Chromium 159 macOS verification
 
 - Change: synced macOS to Chromium 159.0.8154.58 (`dddaafb376caed960222ec039fe068737c3bb2db`), preserved `myarc-158-backup`, restored the GN-referenced confirm-quit test deleted during Linux export, and migrated shortcut dispatch and crash reporting to `ui::mojom::WindowOpenDisposition`; re-exported 215 patches from Mac.
