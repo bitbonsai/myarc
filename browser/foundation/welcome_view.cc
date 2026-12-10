@@ -209,8 +209,28 @@ class SheetButton : public views::LabelButton {
     return welcome_->OnKeyPressed(event) ||
            views::LabelButton::OnKeyPressed(event);
   }
+  views::ProposedLayout CalculateProposedLayout(
+      const views::SizeBounds& size_bounds) const override {
+    auto layout = views::LabelButton::CalculateProposedLayout(size_bounds);
+    if (!size_bounds.is_fully_bounded()) {
+      return layout;
+    }
+    const int text_width = std::min(
+        label()->GetPreferredSize().width(),
+        std::max(0, layout.host_size.width() - 32 - 8 - KeycapWidth()));
+    const int group_width = text_width + 8 + KeycapWidth();
+    for (auto& child : layout.child_layouts) {
+      if (child.child_view == label()) {
+        child.bounds.set_x((layout.host_size.width() - group_width) / 2);
+        child.bounds.set_width(text_width);
+      }
+    }
+    return layout;
+  }
+
   void PaintButtonContents(gfx::Canvas* canvas) override {
-    const gfx::Rect badge(width() - 36, (height() - 18) / 2, 28, 18);
+    const gfx::Rect badge(label()->bounds().right() + 8,
+                          (height() - 20) / 2, KeycapWidth(), 20);
     cc::PaintFlags flags;
     flags.setAntiAlias(true);
     flags.setColor(SkColorSetA(SK_ColorWHITE, 0x14));
@@ -228,7 +248,8 @@ class SheetButton : public views::LabelButton {
           gfx::Canvas::TEXT_ALIGN_CENTER);
     } else {
       canvas->DrawImageInt(gfx::CreateVectorIcon(kCornerDownLeftIcon, 14, ink),
-                           badge.x() + 7, badge.y() + 2);
+                           badge.x() + (badge.width() - 14) / 2,
+                           badge.y() + 3);
     }
   }
 
@@ -239,6 +260,8 @@ class SheetButton : public views::LabelButton {
   }
 
  private:
+  int KeycapWidth() const { return key_ ? 20 : 24; }
+
   const raw_ptr<WelcomeView> welcome_;
   const char16_t key_;
 };
@@ -418,7 +441,7 @@ WelcomeView::WelcomeView(ActionCallback action)
     button->SetTextColor(views::Button::STATE_DISABLED,
                          SkColorSetA(SK_ColorWHITE, 0x99));
     button->SetPreferredSize(gfx::Size(kButtonWidth, kButtonHeight));
-    button->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 40)));
+    button->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 16)));
     SetButtonFont(*button, Font(1, gfx::Font::Weight::SEMIBOLD));
     button->SetPaintToLayer();
     button->layer()->SetFillsBoundsOpaquely(false);
