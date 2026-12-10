@@ -1,7 +1,7 @@
 {
   "repository": "https://chromium.googlesource.com/chromium/src.git",
-  "revision": "8d208f20744ac6d4ce00cc3f9de6a14a9b8b926d",
-  "version": "158.0.8122.0",
+  "revision": "dddaafb376caed960222ec039fe068737c3bb2db",
+  "version": "159.0.8154.58",
   "channel": "main feasibility candidate, not a release baseline",
   "depotToolsRepository": "https://chromium.googlesource.com/chromium/tools/depot_tools.git",
   "depotToolsRevision": "dbc99f8b5b88e43a2b907d8ddd93c269d24c287e",

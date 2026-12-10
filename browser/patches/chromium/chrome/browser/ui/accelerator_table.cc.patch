@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/accelerator_table.cc b/chrome/browser/ui/accelerator_table.cc
-index f074c958b05748030fc9e16436e53ffa8f622cc6..d4b7250317eb814a11fa5e7ba6e6587548f1e192 100644
+index 894876ec16ae6c3361c12647f6f3dd256fe58531..048198de725545a2461851ead5cf7c1891603f36 100644
 --- a/chrome/browser/ui/accelerator_table.cc
 +++ b/chrome/browser/ui/accelerator_table.cc
 @@ -9,6 +9,7 @@
@@ -20,7 +20,7 @@ index f074c958b05748030fc9e16436e53ffa8f622cc6..d4b7250317eb814a11fa5e7ba6e65875
  #include "printing/buildflags/buildflags.h"
  #include "ui/base/accelerators/accelerator.h"
  #include "ui/base/ui_base_features.h"
-@@ -414,6 +418,50 @@ std::vector<AcceleratorMapping> GetAcceleratorList() {
+@@ -406,6 +410,50 @@ std::vector<AcceleratorMapping> GetAcceleratorList() {
        accelerators->insert(accelerators->end(), table.begin(), table.end());
      }
  

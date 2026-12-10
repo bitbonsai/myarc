@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/views/BUILD.gn b/chrome/browser/ui/views/BUILD.gn
-index d0dce2a8753cdb05b5e825c4473ff6105914f40b..d5a312f995845c015c051bd6976504d45bd2362b 100644
+index 9310ab90af0366849a2a172fc45e0f96953570c8..d9dac4b6dfacb753d332aed0b7b19f117bb576cd 100644
 --- a/chrome/browser/ui/views/BUILD.gn
 +++ b/chrome/browser/ui/views/BUILD.gn
-@@ -1254,7 +1254,12 @@ source_set("chrome_views_delegate") {
+@@ -1262,7 +1262,12 @@ source_set("chrome_views_delegate") {
    }
    if (is_mac) {
      sources += [ "chrome_views_delegate_mac.cc" ]
@@ -16,7 +16,7 @@ index d0dce2a8753cdb05b5e825c4473ff6105914f40b..d5a312f995845c015c051bd6976504d4
    }
    if (is_win) {
      sources += [ "chrome_views_delegate_win.cc" ]
-@@ -1534,6 +1539,7 @@ source_set("find_bar_views") {
+@@ -1543,6 +1548,7 @@ source_set("find_bar_views") {
      "//components/strings:components_strings",
      "//components/vector_icons",
      "//content/public/browser",
@@ -24,7 +24,7 @@ index d0dce2a8753cdb05b5e825c4473ff6105914f40b..d5a312f995845c015c051bd6976504d4
      "//skia",
      "//ui/accessibility:ax_base",
      "//ui/base",
-@@ -1609,6 +1615,8 @@ source_set("session_crashed_bubble_view") {
+@@ -1616,6 +1622,8 @@ source_set("session_crashed_bubble_view") {
      "//chrome/installer/util:with_no_strings",
      "//components/strings:components_strings",
      "//content/public/browser",
@@ -33,13 +33,14 @@ index d0dce2a8753cdb05b5e825c4473ff6105914f40b..d5a312f995845c015c051bd6976504d4
      "//ui/base",
      "//ui/views",
    ]
-@@ -1990,11 +1998,14 @@ if (!is_chromeos_device) {
+@@ -1996,19 +2004,25 @@ if (!is_chromeos_device) {
        ":ssl_client_certificate_selector",
        ":tab_modal_confirm_dialog_views",
        "//chrome/browser/prefs:util",
 +      "//chrome/browser/ui:browser_tabrestore",
        "//chrome/browser/ui:browser_tabstrip",
        "//chrome/browser/ui:browser_window_header",
+       "//chrome/browser/ui:ui_features",
        "//chrome/browser/ui/find_bar",
        "//chrome/browser/ui/focus",
        "//chrome/browser/ui/views/frame:browser_view_header",
@@ -48,8 +49,7 @@ index d0dce2a8753cdb05b5e825c4473ff6105914f40b..d5a312f995845c015c051bd6976504d4
        "//chrome/browser/ui/views/test:view_event_test_base",
        "//chrome/browser/ui/views/toolbar:interactive_ui_tests",
        "//chrome/browser/ui/webui:chrome_web_contents_handler",
-@@ -2002,7 +2013,10 @@ if (!is_chromeos_device) {
-       "//chrome/test:test_support_ui",
+       "//chrome/test:test_support",
        "//components/enterprise/data_controls/content/browser",
        "//components/enterprise/data_controls/core/browser:test_support",
 +      "//components/sessions",

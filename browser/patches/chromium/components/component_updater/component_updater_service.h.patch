@@ -1,8 +1,8 @@
 diff --git a/components/component_updater/component_updater_service.h b/components/component_updater/component_updater_service.h
-index 45fd0dffb50a77e8c462b9f921fc05518c5193e3..dfb606d713459a341a8e70994ca4bca3c234ef52 100644
+index f040cfa4b15c3d85f420100778c128beae09db7d..499f7612457cc52111edca3037daa9f5739b5668 100644
 --- a/components/component_updater/component_updater_service.h
 +++ b/components/component_updater/component_updater_service.h
-@@ -247,6 +247,8 @@ class OnDemandUpdater {
+@@ -255,6 +255,8 @@ class OnDemandUpdater {
    friend class PlatformRuntimeComponentInstallerPolicy;
    friend void UpdateAIEmbeddingsComponentOnDemand(Priority priority,
                                                    Callback callback);

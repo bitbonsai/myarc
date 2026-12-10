@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/views/location_bar/icon_label_bubble_view.cc b/chrome/browser/ui/views/location_bar/icon_label_bubble_view.cc
-index 8dc5172864131480017d466ce985bed5c0af68bc..b56bc266683b8d9dd34776cc3c324f825c671940 100644
+index 76e80aef310281b85f70fba052400029dd1c53c2..259df96bd588c5daaab3fcc4b67878b1fe280418 100644
 --- a/chrome/browser/ui/views/location_bar/icon_label_bubble_view.cc
 +++ b/chrome/browser/ui/views/location_bar/icon_label_bubble_view.cc
-@@ -63,6 +63,11 @@ SkColor IconLabelBubbleView::Delegate::GetIconLabelBubbleInkDropColor() const {
+@@ -65,6 +65,11 @@ SkColor IconLabelBubbleView::Delegate::GetIconLabelBubbleInkDropColor() const {
    return GetIconLabelBubbleSurroundingForegroundColor();
  }
  
@@ -14,7 +14,7 @@ index 8dc5172864131480017d466ce985bed5c0af68bc..b56bc266683b8d9dd34776cc3c324f82
  IconLabelBubbleView::SeparatorView::SeparatorView(IconLabelBubbleView* owner) {
    CHECK(owner, base::NotFatalUntil::M162);
    owner_ = owner;
-@@ -387,6 +392,13 @@ void IconLabelBubbleView::UpdateBackground() {
+@@ -396,6 +401,13 @@ void IconLabelBubbleView::UpdateBackground() {
      return;
    }
  
@@ -28,7 +28,7 @@ index 8dc5172864131480017d466ce985bed5c0af68bc..b56bc266683b8d9dd34776cc3c324f82
    // If the label is showing we must ensure the icon label is painted over a
    // solid background.
    const bool painted_on_solid_background = PaintedOnSolidBackground();
-@@ -670,7 +682,9 @@ int IconLabelBubbleView::GetEndPaddingWithSeparator() const {
+@@ -679,7 +691,9 @@ int IconLabelBubbleView::GetEndPaddingWithSeparator() const {
  }
  
  void IconLabelBubbleView::SetUpForAnimation(base::TimeDelta duration) {

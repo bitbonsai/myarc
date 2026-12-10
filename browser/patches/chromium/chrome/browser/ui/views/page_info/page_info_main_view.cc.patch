@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/page_info/page_info_main_view.cc b/chrome/browser/ui/views/page_info/page_info_main_view.cc
-index b02babc4a946f5e1248b437c0436885c79aec322..1c716f09060e6ef4b8ee73bac038aa205d636aa3 100644
+index c479b2de38e5a54bdee7aa43001b6b26875246b9..8ba308aff340245b8abd475e69aa0167a76def98 100644
 --- a/chrome/browser/ui/views/page_info/page_info_main_view.cc
 +++ b/chrome/browser/ui/views/page_info/page_info_main_view.cc
 @@ -37,6 +37,8 @@
@@ -11,7 +11,7 @@ index b02babc4a946f5e1248b437c0436885c79aec322..1c716f09060e6ef4b8ee73bac038aa20
  #include "components/vector_icons/vector_icons.h"
  #include "content/public/browser/browser_task_traits.h"
  #include "content/public/browser/browser_thread.h"
-@@ -178,6 +180,19 @@ PageInfoMainView::PageInfoMainView(
+@@ -180,6 +182,19 @@ PageInfoMainView::PageInfoMainView(
  
    SetProperty(views::kElementIdentifierKey, kMainLayoutElementId);
  

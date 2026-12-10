@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
-index b1ea4a69f42333b238abbf67b0278467ea41bb28..167d0b9b5a5090e88535e648d4bf2846e6d20dad 100644
+index 87b2cca2a37cf11275148f49e8cde0125aaeb566..0687aa6899f6ac1f20cb74c0a3b13827898bfc65 100644
 --- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
 +++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
 @@ -9,6 +9,7 @@
@@ -10,7 +10,7 @@ index b1ea4a69f42333b238abbf67b0278467ea41bb28..167d0b9b5a5090e88535e648d4bf2846
  #include "base/functional/bind.h"
  #include "base/i18n/rtl.h"
  #include "base/numerics/safe_conversions.h"
-@@ -47,6 +48,7 @@
+@@ -48,6 +49,7 @@
  #include "chrome/browser/ui/views/tabs/organizer/layout_constants.h"
  #include "chrome/browser/ui/views/tabs/organizer/organizer_panel_host.h"
  #include "chrome/browser/ui/views/tabs/organizer/organizer_tray_view.h"
@@ -18,7 +18,7 @@ index b1ea4a69f42333b238abbf67b0278467ea41bb28..167d0b9b5a5090e88535e648d4bf2846
  #include "ui/base/ui_base_features.h"
  #include "ui/compositor/layer.h"
  #include "ui/gfx/geometry/insets.h"
-@@ -86,6 +88,13 @@ constexpr double kVerticalTabStripOutlineFadeOnHover = 0.5;
+@@ -87,6 +89,13 @@ constexpr double kVerticalTabStripOutlineFadeOnHover = 0.5;
  // enabled and expand-on-hover is active.
  constexpr double kGlassExpandOnHoverOpacity = 0.95;
  
@@ -32,7 +32,7 @@ index b1ea4a69f42333b238abbf67b0278467ea41bb28..167d0b9b5a5090e88535e648d4bf2846
  // Increases the leading or trailing exclusion padding to `minimum`.
  void IncreasePaddingToMinimum(BrowserLayoutParams& params, int minimum) {
    // Default to increasing the trailing exclusion padding. On ChromeOS, the
-@@ -421,8 +430,12 @@ BrowserViewTabbedLayoutImpl::GetMinimumTabStripSize(
+@@ -425,8 +434,12 @@ BrowserViewTabbedLayoutImpl::GetMinimumTabStripSize(
                  params.leading_exclusion.ContentWithPadding().height()));
          // Reserve enough width to uncollapse the tabstrip even if it's
          // collapsed, or else uncollapsing the tabstrip will break the browser.
@@ -47,7 +47,7 @@ index b1ea4a69f42333b238abbf67b0278467ea41bb28..167d0b9b5a5090e88535e648d4bf2846
        } else {
          result.set_width(std::max(
              result.width(),
-@@ -454,7 +467,12 @@ BrowserViewTabbedLayoutImpl::CalculateHorizontalLayout(
+@@ -458,7 +471,12 @@ BrowserViewTabbedLayoutImpl::CalculateHorizontalLayout(
    layout.min_content_width = kContentsContainerMinimumWidth;
  
    // Get information about the vertical tabstrip, if present.
@@ -61,7 +61,7 @@ index b1ea4a69f42333b238abbf67b0278467ea41bb28..167d0b9b5a5090e88535e648d4bf2846
    int min_vertical_tab_strip_width = 0;
    int preferred_vertical_tab_strip_width = 0;
    if (layout_data_->tab_strip_type == TabStripType::kVertical) {
-@@ -680,10 +698,13 @@ BrowserViewTabbedLayoutImpl::CalculateVerticalTabStripAnimation() {
+@@ -684,10 +702,13 @@ BrowserViewTabbedLayoutImpl::CalculateVerticalTabStripAnimation() {
    VerticalTabStripAnimation animation;
    animation.current_motion =
        controller->GetCurrentMotion(TabStripAnimations::kVerticalTabStrip);
@@ -79,7 +79,7 @@ index b1ea4a69f42333b238abbf67b0278467ea41bb28..167d0b9b5a5090e88535e648d4bf2846
    animation.expand_on_hover_width =
        *controller->GetCurrentValue(TabStripAnimations::kVerticalTabStrip,
                                     TabStripAnimations::kTabStripHoverWidth);
-@@ -727,7 +748,7 @@ gfx::Size BrowserViewTabbedLayoutImpl::GetMinimumMainAreaSize(
+@@ -731,7 +752,7 @@ gfx::Size BrowserViewTabbedLayoutImpl::GetMinimumMainAreaSize(
  
    int width = std::max({toolbar_size.width(), bookmark_bar_size.width(),
                          infobar_container_size.width(),

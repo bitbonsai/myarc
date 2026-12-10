@@ -1,12 +1,12 @@
 diff --git a/chrome/browser/ui/color/BUILD.gn b/chrome/browser/ui/color/BUILD.gn
-index a73bb082108a171f1a3e5506ce99552badf657f5..263fe6e2ed912d97f16bfcb3f49661ea9e9c3ed9 100644
+index b1ded4077a15b0c326c5a5ef44bf721b757f7e45..4e9831e37d5ba5159c5768cc92e960d09b64be00 100644
 --- a/chrome/browser/ui/color/BUILD.gn
 +++ b/chrome/browser/ui/color/BUILD.gn
-@@ -58,6 +58,7 @@ source_set("mixers") {
+@@ -59,6 +59,7 @@ source_set("mixers") {
      "//components/compose:buildflags",
      "//components/omnibox/common",
      "//components/search",
 +    "//myarc:local_page_marker",
      "//ui/base:buildflags",
      "//ui/color",
-     "//ui/color:mixers",
+     "//ui/color:color_provider_utils_internal",

@@ -1,5 +1,5 @@
 diff --git a/third_party/blink/renderer/core/exported/web_element.cc b/third_party/blink/renderer/core/exported/web_element.cc
-index cd2b893025d8e36b27930c04afb0717c7f78ddbb..41350d3d8f8af0947dc80cd468fe5b458315963d 100644
+index 2951454e47aa10b5476825e746f5428d9a9a4192..9f9349e270029070c72323a909464e1f2b5e520e 100644
 --- a/third_party/blink/renderer/core/exported/web_element.cc
 +++ b/third_party/blink/renderer/core/exported/web_element.cc
 @@ -523,6 +523,10 @@ gfx::Rect WebElement::BoundsInWidget() const {

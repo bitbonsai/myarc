@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
-index 1075a4d691e2f861adc1e4f1abac7e689bd12867..df8d34c8576e6a68e8019546477f03f2759a178e 100644
+index 5386c5281d85247270dedcfe6f7b78a38646b7fb..debae44581e71b651c0bf393f6ab5abc5690bd62 100644
 --- a/chrome/browser/BUILD.gn
 +++ b/chrome/browser/BUILD.gn
-@@ -1438,6 +1438,10 @@ source_set("core") {
+@@ -1437,6 +1437,10 @@ source_set("core") {
      "//media/capture:capture_switches",
      "//media/midi",
      "//media/webrtc",
@@ -13,7 +13,7 @@ index 1075a4d691e2f861adc1e4f1abac7e689bd12867..df8d34c8576e6a68e8019546477f03f2
      "//pdf:features",
      "//services/device/public/cpp:device_features",
      "//services/device/public/cpp/geolocation",
-@@ -1855,6 +1859,13 @@ source_set("core") {
+@@ -1856,6 +1860,13 @@ source_set("core") {
        "//services/video_capture/public/mojom:constants",
        "//third_party/crashpad/crashpad/client",
      ]
@@ -27,7 +27,7 @@ index 1075a4d691e2f861adc1e4f1abac7e689bd12867..df8d34c8576e6a68e8019546477f03f2
  
      frameworks = [
        "Accelerate.framework",
-@@ -5146,6 +5157,7 @@ source_set("core_unit_tests") {
+@@ -5140,6 +5151,7 @@ source_set("core_unit_tests") {
        "//chrome/browser/profiles:profile",
        "//chrome/common:channel_info",
        "//components/version_info:channel",

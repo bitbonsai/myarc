@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/browser_commands.h b/chrome/browser/ui/browser_commands.h
-index cd5696602ed1556fed1d92ef118ce73bb3ff5bba..9daba2282af086ba31d9b0df875b667d8d9dd330 100644
+index 207aec625e761affaccf16e3a289b30b4726700f..72e8bd0c6db6543ac48e09a9d6d1fe6d2734d0ed 100644
 --- a/chrome/browser/ui/browser_commands.h
 +++ b/chrome/browser/ui/browser_commands.h
 @@ -7,6 +7,7 @@
@@ -25,7 +25,7 @@ index cd5696602ed1556fed1d92ef118ce73bb3ff5bba..9daba2282af086ba31d9b0df875b667d
  bool SupportsCommand(BrowserWindowInterface* browser, int command);
  bool ExecuteCommand(BrowserWindowInterface* browser,
 @@ -78,9 +86,15 @@ bool ExecuteCommandWithDispositionAndContext(
-     WindowOpenDisposition disposition,
+     ui::mojom::WindowOpenDisposition disposition,
      actions::ActionInvocationContext context,
      base::TimeTicks time_stamp = base::TimeTicks::Now());
 -void UpdateCommandEnabled(BrowserWindowInterface* browser, int command, bool enabled);
@@ -43,7 +43,7 @@ index cd5696602ed1556fed1d92ef118ce73bb3ff5bba..9daba2282af086ba31d9b0df875b667d
  
  int GetContentRestrictions(const BrowserWindowInterface* browser);
  
-@@ -136,6 +150,14 @@ void NewIncognitoWindow(Profile* profile);
+@@ -140,6 +154,14 @@ void NewIncognitoWindow(Profile* profile);
  void CloseWindow(BrowserWindowInterface* browser);
  content::WebContents& NewTab(BrowserWindowInterface* browser,
                               NewTabTypes context);
@@ -58,7 +58,7 @@ index cd5696602ed1556fed1d92ef118ce73bb3ff5bba..9daba2282af086ba31d9b0df875b667d
  void NewTabToRight(BrowserWindowInterface* browser);
  void NewTabFromClipboardURL(BrowserWindowInterface* browser);
  void CloseTab(BrowserWindowInterface* browser);
-@@ -198,9 +220,12 @@ void MoveGroupToExistingWindow(BrowserWindowInterface* source,
+@@ -202,9 +224,12 @@ void MoveGroupToExistingWindow(BrowserWindowInterface* source,
  void MuteSite(BrowserWindowInterface* browser);
  void PinTab(BrowserWindowInterface* browser);
  void GroupTab(BrowserWindowInterface* browser);
@@ -72,7 +72,7 @@ index cd5696602ed1556fed1d92ef118ce73bb3ff5bba..9daba2282af086ba31d9b0df875b667d
  
  // Tab group commands
  // These values are persisted to logs. Entries should not be renumbered
-@@ -300,7 +325,9 @@ void RouteMediaInvokedFromAppMenu(BrowserWindowInterface* browser);
+@@ -304,7 +329,9 @@ void RouteMediaInvokedFromAppMenu(BrowserWindowInterface* browser);
  void Find(BrowserWindowInterface* browser);
  void FindNext(BrowserWindowInterface* browser);
  void FindPrevious(BrowserWindowInterface* browser);
@@ -83,7 +83,7 @@ index cd5696602ed1556fed1d92ef118ce73bb3ff5bba..9daba2282af086ba31d9b0df875b667d
  void ShowTabSearch(BrowserWindowInterface* browser);
  void CloseTabSearch(BrowserWindowInterface* browser);
  void ToggleTabSearchPin(BrowserWindowInterface* browser);
-@@ -389,10 +416,12 @@ std::optional<int> GetKeyboardFocusedTabIndex(
+@@ -393,10 +420,12 @@ std::optional<int> GetKeyboardFocusedTabIndex(
  
  void ShowIncognitoClearBrowsingDataDialog(BrowserWindowInterface* browser);
  void ShowIncognitoHistoryDisclaimerDialog(BrowserWindowInterface* browser);

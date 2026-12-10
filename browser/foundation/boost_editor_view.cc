@@ -2838,7 +2838,7 @@ class BoostEditorView final : public views::View,
                             base::Unretained(this)),
         u"\u21BA");
     reset->SetStyle(ui::ButtonStyle::kText);
-    reset->SetBgColorOverrideDeprecated(SK_ColorTRANSPARENT);
+    reset->SetBgColorOverride(SK_ColorTRANSPARENT);
     reset->SetEnabledTextColors(kInkSecondary);
     reset->SetCustomPadding(gfx::Insets::VH(2, 6));
     reset->SetMinSize(gfx::Size(26, 26));

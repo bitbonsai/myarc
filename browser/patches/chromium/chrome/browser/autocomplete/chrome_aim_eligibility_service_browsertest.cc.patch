@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/autocomplete/chrome_aim_eligibility_service_browsertest.cc b/chrome/browser/autocomplete/chrome_aim_eligibility_service_browsertest.cc
-index 68c13595adfa8cb253dad42a0de6b7efc67985ed..ab9f8c6055ab8b2c1d73b3368918cb565e91133e 100644
+index 56f3d68563144ecbcfde1cd46ae6fb4aa80fba6c..c744ca8dbde91a8542d5c4ab1955a4de302b6fd1 100644
 --- a/chrome/browser/autocomplete/chrome_aim_eligibility_service_browsertest.cc
 +++ b/chrome/browser/autocomplete/chrome_aim_eligibility_service_browsertest.cc
 @@ -13,6 +13,7 @@
@@ -37,8 +37,8 @@ index 68c13595adfa8cb253dad42a0de6b7efc67985ed..ab9f8c6055ab8b2c1d73b3368918cb56
  #include "components/search_engines/template_url.h"
  #include "components/search_engines/template_url_data.h"
  #include "components/search_engines/template_url_service.h"
-@@ -266,6 +272,91 @@ class AimEligibilityTestBase : public InProcessBrowserTest {
-   const bool use_null_factory_;
+@@ -258,6 +264,91 @@ class AimEligibilityTestBase : public InProcessBrowserTest {
+       identity_test_env_adaptor_;
  };
  
 +class ChromeAimEligibilityServiceMyarcBrowserTest

@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/lifetime/browser_close_manager.cc b/chrome/browser/lifetime/browser_close_manager.cc
-index cfe99807369de9710f5ec43d87fa75cbe043fc38..f8997874d71d5d6219cb861817225b38a305927a 100644
+index 860dfa1e0801313f4dc1f70c9967ef91af33e685..23cff9417b4e8a52e0219cf29bb1a9a7bcec99ab 100644
 --- a/chrome/browser/lifetime/browser_close_manager.cc
 +++ b/chrome/browser/lifetime/browser_close_manager.cc
-@@ -96,8 +96,14 @@ void BrowserCloseManager::TryToCloseBrowsers() {
+@@ -106,8 +106,14 @@ void BrowserCloseManager::TryToCloseBrowsers() {
    bool should_stop = false;
    GlobalBrowserCollection::GetInstance()->ForEach(
        [this, &should_stop](BrowserWindowInterface* browser) {

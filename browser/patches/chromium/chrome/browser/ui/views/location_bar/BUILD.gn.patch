@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/views/location_bar/BUILD.gn b/chrome/browser/ui/views/location_bar/BUILD.gn
-index 7240098ddda452e5658e21811c2cb4775806ff84..b63f9a28a98acf8a5b2f8270fef51d9999031a53 100644
+index b58241b75d0839bfab0545981854cf42d815b9e6..76b6a326ab0efb48e3305cf7c7ab887967b7fc2e 100644
 --- a/chrome/browser/ui/views/location_bar/BUILD.gn
 +++ b/chrome/browser/ui/views/location_bar/BUILD.gn
-@@ -200,6 +200,14 @@ source_set("impl") {
+@@ -201,6 +201,14 @@ source_set("impl") {
        "//ui/native_theme",
        "//ui/strings:ui_strings_grit",
      ]

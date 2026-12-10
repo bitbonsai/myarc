@@ -1,8 +1,8 @@
 diff --git a/components/component_updater/component_updater_service.cc b/components/component_updater/component_updater_service.cc
-index 3ff88f798b7b3d9427e3e23882f6ce7128b01955..db3313368851792663709be4cd3945de269b335f 100644
+index cfc5df6faf60774d8b8f62a2ea63dae35055220b..2d9c89868468cf18456ce40b7eb3878703e04578 100644
 --- a/components/component_updater/component_updater_service.cc
 +++ b/components/component_updater/component_updater_service.cc
-@@ -444,6 +444,20 @@ void CrxUpdateService::OnDemandUpdateInternal(const std::string& id,
+@@ -445,6 +445,20 @@ void CrxUpdateService::OnDemandUpdateInternal(const std::string& id,
    UMA_HISTOGRAM_ENUMERATION("ComponentUpdater.Calls", UPDATE_TYPE_MANUAL,
                              UPDATE_TYPE_COUNT);
  

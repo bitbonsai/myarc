@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/contents_container_view.cc b/chrome/browser/ui/views/frame/contents_container_view.cc
-index 413b2f626db33f5c834d0e184786626bdea0e8b2..359d2f45103fa6d053a592a9f667d5700fbd3fd8 100644
+index a4780823228f9b629cb9afa092650a7258550660..3185f011eb4ef5c089d5162006f1cc06cfe52371 100644
 --- a/chrome/browser/ui/views/frame/contents_container_view.cc
 +++ b/chrome/browser/ui/views/frame/contents_container_view.cc
 @@ -8,6 +8,7 @@

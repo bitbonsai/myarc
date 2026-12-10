@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/sessions/session_restore.h b/chrome/browser/sessions/session_restore.h
-index 9976d1a7010d4cab28d55174aa702ad6d3a11ea3..aaa334e5f755591adcab62388b2a8683ecf52125 100644
+index 63eb93d49d60566c4f45cecd7a8848058f0eaa75..06efc57a5e9e606160351c038a84f2ee58c29c06 100644
 --- a/chrome/browser/sessions/session_restore.h
 +++ b/chrome/browser/sessions/session_restore.h
 @@ -74,6 +74,9 @@ class SessionRestore {

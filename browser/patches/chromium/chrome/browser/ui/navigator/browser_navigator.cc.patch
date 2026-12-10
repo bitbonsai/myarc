@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/navigator/browser_navigator.cc b/chrome/browser/ui/navigator/browser_navigator.cc
-index d5d5691f0b7dfdb1a8cc5671537826262c96addd..aecfddb217d82a21ff2e29d6cd7a33be5805c4f3 100644
+index 3dd21b8a25d8f5153d21d6cfe3bfbb9968b258f5..e5c6a7df42a57b5c72dc94d2299e5c65376d4795 100644
 --- a/chrome/browser/ui/navigator/browser_navigator.cc
 +++ b/chrome/browser/ui/navigator/browser_navigator.cc
-@@ -781,6 +781,41 @@ base::WeakPtr<content::NavigationHandle> NavigateImpl(
+@@ -789,6 +789,41 @@ base::WeakPtr<content::NavigationHandle> NavigateImpl(
    }
  #endif
  
@@ -44,7 +44,7 @@ index d5d5691f0b7dfdb1a8cc5671537826262c96addd..aecfddb217d82a21ff2e29d6cd7a33be
    if (!AdjustNavigateParamsForURL(params)) {
      return nullptr;
    }
-@@ -806,8 +841,19 @@ base::WeakPtr<content::NavigationHandle> NavigateImpl(
+@@ -815,8 +850,19 @@ base::WeakPtr<content::NavigationHandle> NavigateImpl(
    // has a chance to replace |params->browser| with another one, but after the
    // above check that relies on the original source_contents value.
    if (!params->source_contents && params->browser) {
@@ -66,21 +66,21 @@ index d5d5691f0b7dfdb1a8cc5671537826262c96addd..aecfddb217d82a21ff2e29d6cd7a33be
    }
  
    WebContents* contents_to_navigate_or_insert =
-@@ -1087,10 +1133,16 @@ base::WeakPtr<content::NavigationHandle> NavigateImpl(
-     DCHECK(tab_to_insert);
-     std::optional<tab_groups::TabGroupId> group = params->group;
-     if (!(params->tabstrip_add_types & AddTabTypes::ADD_PINNED)) {
--      if (!group.has_value()) {
-+      auto* window = BrowserWindow::FromBrowser(params->browser);
-+      if (!group.has_value() && !(window && window->IsMyarcWorkspaceBlank())) {
-         group = params->browser->GetTabStripModel()->GetFocusedGroup();
+@@ -1137,10 +1183,16 @@ base::WeakPtr<content::NavigationHandle> NavigateImpl(
+ 
+       std::optional<tab_groups::TabGroupId> group = params->group;
+       if (!(params->tabstrip_add_types & AddTabTypes::ADD_PINNED)) {
+-        if (!group.has_value()) {
++        auto* window = BrowserWindow::FromBrowser(params->browser);
++        if (!group.has_value() && !(window && window->IsMyarcWorkspaceBlank())) {
+           group = params->browser->GetTabStripModel()->GetFocusedGroup();
+         }
        }
-     }
-+    if (myarc_agent_space && params->browser == source_browser &&
-+        contents_to_navigate_or_insert) {
-+      myarc_window->AdoptMyarcAgentTab(*contents_to_navigate_or_insert,
-+                                       myarc_agent_space);
-+    }
-     // The navigation should insert a new tab into the target Browser.
-     params->browser->GetTabStripModel()->AddTab(
-         std::move(tab_to_insert), params->tabstrip_index, params->transition,
++      if (myarc_agent_space && params->browser == source_browser &&
++          contents_to_navigate_or_insert) {
++        myarc_window->AdoptMyarcAgentTab(*contents_to_navigate_or_insert,
++                                        myarc_agent_space);
++      }
+       // The navigation should insert a new tab into the target Browser.
+       params->browser->GetTabStripModel()->AddTab(
+           std::move(tab_to_insert), params->tabstrip_index, params->transition,

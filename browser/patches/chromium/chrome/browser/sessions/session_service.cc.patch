@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/sessions/session_service.cc b/chrome/browser/sessions/session_service.cc
-index de4c89419883674428e398c44c290efd16151d66..5885cd6c3e6a650e8876eafecd4be0bcef17108b 100644
+index 79486349538ed02ce3204fab86c3542e3cfca89a..fb3f353115312c9af56188c41e36051756d4fa95 100644
 --- a/chrome/browser/sessions/session_service.cc
 +++ b/chrome/browser/sessions/session_service.cc
 @@ -17,6 +17,7 @@

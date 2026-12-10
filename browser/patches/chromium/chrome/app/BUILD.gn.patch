@@ -1,8 +1,8 @@
 diff --git a/chrome/app/BUILD.gn b/chrome/app/BUILD.gn
-index fec2772c4eef8ff197bfe930910593278a3e6883..ff9c03aa4e9cc541f73bd026ea28daf2c85a96c0 100644
+index 44867c782dbb8d2772ad1c2edb213e5e5de68161..b7cbf46567b9ae11aaa77658cbbbe2f1c1633e2d 100644
 --- a/chrome/app/BUILD.gn
 +++ b/chrome/app/BUILD.gn
-@@ -221,6 +221,7 @@ static_library("test_support") {
+@@ -232,6 +232,7 @@ static_library("test_support") {
        "//components/metrics:client_info",
        "//components/policy:generated",
        "//components/version_info",

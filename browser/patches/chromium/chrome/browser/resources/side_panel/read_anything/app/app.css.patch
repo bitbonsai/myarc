@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/resources/side_panel/read_anything/app/app.css b/chrome/browser/resources/side_panel/read_anything/app/app.css
-index 9b0f5b7b328e1b04f031a3f226bb35b9ae5d4e76..94d227e15973fe684d6cea4e6397606e23368bdc 100644
+index 6d3c0c7f73c0118d3f4a35dc87c2bd11b664fdac..0981882385a5cebd95f7cb1de4dbc5a19cbe3f38 100644
 --- a/chrome/browser/resources/side_panel/read_anything/app/app.css
 +++ b/chrome/browser/resources/side_panel/read_anything/app/app.css
-@@ -374,6 +374,22 @@ img.possibly-transparent-img {
+@@ -385,6 +385,22 @@ img.possibly-transparent-img {
    clip-path: inset(0);
  }
  

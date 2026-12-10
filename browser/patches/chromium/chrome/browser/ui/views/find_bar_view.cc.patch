@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/views/find_bar_view.cc b/chrome/browser/ui/views/find_bar_view.cc
-index 52005135b6fc2a46bc7a2492a151d251aa830cce..71257aa3a12a2c975ded2df08e918b71bf78104d 100644
+index 4f006792e1fc851d3038e60f71ac646ed9c4e6d6..6c109ce7d50b3b4382071e260e60625fde7ebbc0 100644
 --- a/chrome/browser/ui/views/find_bar_view.cc
 +++ b/chrome/browser/ui/views/find_bar_view.cc
-@@ -33,6 +33,7 @@
+@@ -34,6 +34,7 @@
  #include "components/strings/grit/components_strings.h"
  #include "components/vector_icons/vector_icons.h"
  #include "content/public/browser/clipboard_types.h"
@@ -10,7 +10,7 @@ index 52005135b6fc2a46bc7a2492a151d251aa830cce..71257aa3a12a2c975ded2df08e918b71
  #include "ui/accessibility/ax_enums.mojom.h"
  #include "ui/accessibility/ax_node_data.h"
  #include "ui/base/data_transfer_policy/data_transfer_endpoint.h"
-@@ -54,6 +55,7 @@
+@@ -55,6 +56,7 @@
  #include "ui/views/controls/button/image_button_factory.h"
  #include "ui/views/controls/button/md_text_button.h"
  #include "ui/views/controls/highlight_path_generator.h"
@@ -18,7 +18,7 @@ index 52005135b6fc2a46bc7a2492a151d251aa830cce..71257aa3a12a2c975ded2df08e918b71
  #include "ui/views/controls/label.h"
  #include "ui/views/controls/separator.h"
  #include "ui/views/layout/box_layout.h"
-@@ -66,6 +68,10 @@
+@@ -67,6 +69,10 @@
  #include "ui/views/widget/widget.h"
  
  namespace {
@@ -26,10 +26,10 @@ index 52005135b6fc2a46bc7a2492a151d251aa830cce..71257aa3a12a2c975ded2df08e918b71
 +constexpr int kMyarcFindWidth = 370;
 +constexpr float kMyarcPillRadius = 999;
 +
- void SetCommonButtonAttributes(views::ImageButton* button) {
+ void SetCommonButtonAttributes(views::ImageButton* button,
+                                const gfx::VectorIcon& icon) {
    views::ConfigureVectorImageButton(button);
-   views::InstallCircleHighlightPathGenerator(button);
-@@ -205,12 +211,19 @@ FindBarView::FindBarView(FindBarHost* host) {
+@@ -218,12 +224,19 @@ FindBarView::FindBarView(FindBarHost* host) {
                gfx::Insets(layout_provider->GetInsetsMetric(INSETS_TOAST) -
                            horizontal_margin))
            .AddChildren(
@@ -49,7 +49,7 @@ index 52005135b6fc2a46bc7a2492a151d251aa830cce..71257aa3a12a2c975ded2df08e918b71
                    .SetID(VIEW_ID_FIND_IN_PAGE_TEXT_FIELD)
                    .SetMinimumWidthInChars(1)
                    .SetTextInputFlags(ui::TEXT_INPUT_FLAG_AUTOCORRECT_OFF)
-@@ -338,15 +351,15 @@ FindBarView::FindBarView(FindBarHost* host) {
+@@ -344,15 +357,15 @@ FindBarView::FindBarView(FindBarHost* host) {
    SetProperty(views::kElementIdentifierKey, kElementId);
    AddChildView(std::move(main_container));
  
@@ -68,16 +68,16 @@ index 52005135b6fc2a46bc7a2492a151d251aa830cce..71257aa3a12a2c975ded2df08e918b71
  
      SetBackground(std::make_unique<views::BubbleBackground>(border.get()));
      SetBorder(std::move(border));
-@@ -358,6 +371,8 @@ FindBarView::FindBarView(FindBarHost* host) {
-   SetCommonButtonAttributes(find_previous_button_);
-   SetCommonButtonAttributes(find_next_button_);
-   SetCommonButtonAttributes(close_button_);
+@@ -390,6 +403,8 @@ FindBarView::FindBarView(FindBarHost* host) {
+   SetCommonButtonAttributes(close_button_, features::IsRoundedIconsEnabled()
+                                                ? kCloseSmallIcon
+                                                : kCloseChromeRefreshOldIcon);
 +  // The count and arrows wait for text.
 +  UpdateMatchCountAppearance(false);
  }
  
  FindBarView::~FindBarView() = default;
-@@ -374,6 +389,7 @@ void FindBarView::SetFindTextAndSelectedRange(
+@@ -406,6 +421,7 @@ void FindBarView::SetFindTextAndSelectedRange(
    find_text_->SetText(find_text);
    find_text_->SetSelectedRange(selected_range);
    last_searched_text_ = find_text;
@@ -85,7 +85,7 @@ index 52005135b6fc2a46bc7a2492a151d251aa830cce..71257aa3a12a2c975ded2df08e918b71
  }
  
  std::u16string_view FindBarView::GetFindText() const {
-@@ -471,10 +487,9 @@ FindBarView::GetFindBarMatchCountLabelViewAccessibilityForTesting() {
+@@ -531,10 +547,9 @@ FindBarView::GetFindBarMatchCountLabelViewAccessibilityForTesting() {
  gfx::Size FindBarView::CalculatePreferredSize(
      const views::SizeBounds& available_size) const {
    gfx::Size size = views::View::CalculatePreferredSize(available_size);
@@ -99,7 +99,7 @@ index 52005135b6fc2a46bc7a2492a151d251aa830cce..71257aa3a12a2c975ded2df08e918b71
    return size;
  }
  
-@@ -546,6 +561,9 @@ void FindBarView::OnAfterUserAction(views::Textfield* sender) {
+@@ -601,6 +616,9 @@ void FindBarView::OnAfterUserAction(views::Textfield* sender) {
    if (!sender->IsIMEComposing() && sender->GetText() != last_searched_text_) {
      Find(sender->GetText());
    }
@@ -109,7 +109,7 @@ index 52005135b6fc2a46bc7a2492a151d251aa830cce..71257aa3a12a2c975ded2df08e918b71
  }
  
  void FindBarView::OnAfterPaste() {
-@@ -646,6 +664,12 @@ void FindBarView::UpdateMatchCountAppearance(bool no_match) {
+@@ -701,6 +719,12 @@ void FindBarView::UpdateMatchCountAppearance(bool no_match) {
    bool enable_buttons = !find_text_->GetText().empty() && !no_match;
    find_previous_button_->SetEnabled(enable_buttons);
    find_next_button_->SetEnabled(enable_buttons);
@@ -119,6 +119,6 @@ index 52005135b6fc2a46bc7a2492a151d251aa830cce..71257aa3a12a2c975ded2df08e918b71
 +  separator_->SetVisible(has_text);
 +  find_previous_button_->SetVisible(has_text);
 +  find_next_button_->SetVisible(has_text);
+   find_previous_outside_viewport_button_->SetEnabled(enable_buttons);
+   find_next_outside_viewport_button_->SetEnabled(enable_buttons);
  }
- 
- BEGIN_METADATA(FindBarView)

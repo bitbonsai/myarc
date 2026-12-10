@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/startup/infobar_utils.cc b/chrome/browser/ui/startup/infobar_utils.cc
-index e8f2df7fba871598e6313efb8cbf83ca8131b890..170da03b3162eca6b8d891d408a473b0afde05b9 100644
+index 94d977bdfcc44454f27542ac3cd8d7f72055d7da..85b616125511ce3a1510da878d5350cf353919e2 100644
 --- a/chrome/browser/ui/startup/infobar_utils.cc
 +++ b/chrome/browser/ui/startup/infobar_utils.cc
 @@ -25,7 +25,6 @@

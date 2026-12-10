@@ -1,5 +1,5 @@
 diff --git a/chrome/renderer/chrome_content_renderer_client.cc b/chrome/renderer/chrome_content_renderer_client.cc
-index aa5782f9aff397f9de37c64b1e14a51ed34ccfec..857427ef29a1bdca2fa140aa6789b2e16a66b4c6 100644
+index 52f120d73c45b9a7be1486e8c9c5de5cbf4e1a05..b5f5567da4c4f3c2c2f72202bb02a6374ebecafd 100644
 --- a/chrome/renderer/chrome_content_renderer_client.cc
 +++ b/chrome/renderer/chrome_content_renderer_client.cc
 @@ -159,6 +159,10 @@
@@ -13,7 +13,7 @@ index aa5782f9aff397f9de37c64b1e14a51ed34ccfec..857427ef29a1bdca2fa140aa6789b2e1
  #include "third_party/blink/public/mojom/fetch/fetch_api_request.mojom-shared.h"
  #include "third_party/blink/public/mojom/page/page_visibility_state.mojom.h"
  #include "third_party/blink/public/platform/platform.h"
-@@ -1464,6 +1468,20 @@ ChromeContentRendererClient::GetSupportedKeySystems(
+@@ -1485,6 +1489,20 @@ ChromeContentRendererClient::GetSupportedKeySystems(
  #endif
  }
  
