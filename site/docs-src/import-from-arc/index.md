@@ -1,6 +1,6 @@
 ---
 title: Import from Arc
-summary: "Import your Spaces, folders, pinned tabs and Favorites from Arc's sidebar file or its export, preview what myArc will add, and import again without duplicates."
+summary: "Import your Spaces, folders, pinned tabs and Favorites from Arc or your bookmarks from Dia, preview what myArc will add, and import again without duplicates."
 area: Getting started
 order: 2
 ---
@@ -12,7 +12,7 @@ myArc reads one of two Arc files and adds your Spaces and their links to the sid
 
 ## Import into myArc
 
-1. Press Cmd+, to open Settings and go to the Advanced tab, or click Import from Arc… on the welcome screen.
+1. Press Cmd+, to open Settings and go to the Advanced tab, or click Import from Arc (or press `A`) on the welcome screen.
 2. Click Import from Arc…. When Arc's sidebar file is on your Mac, myArc reads it automatically and opens the preview directly. Only when Arc isn't found does myArc show a file picker so you can choose an exported file or sidebar file manually.
 3. Read the preview, then click Import. Cancel closes the preview and writes nothing.
 
@@ -35,6 +35,18 @@ myArc refuses a sidebar file over 32 MB and an export over 8 MB.
 Importing the same file a second time adds nothing. myArc reuses Spaces and folders by name and keeps the pinned tabs they already have. Pinned tabs from an import made before myArc had folders move into their folder. If you export from Arc again later, the next import adds only the new Spaces and links.
 
 An import never removes anything. If it fails partway, nothing changes, because myArc tries every import on a copy of your workspace before it writes.
+
+## Import from Dia
+
+1. On the welcome screen, click Import from Dia (or press `D`). If myArc is already set up, press Cmd+, (Ctrl+, on Linux), open Settings > Advanced, and click Import from Dia….
+2. If Dia is installed on your Mac, myArc reads the `Bookmarks` file from the profile Dia used last and opens the preview directly. If Dia isn't found, pick a Dia profile folder or `Bookmarks` file manually.
+3. Read the preview, then click Import. Cancel closes the preview and writes nothing.
+
+What comes over from Dia:
+
+- All three Chromium bookmark roots (bookmarks bar, other bookmarks and synced bookmarks) and their folders become pinned tabs and folders in a `Dia Bookmarks` Space. A Dia profile other than `Default` gets its own Space name, such as `Dia Profile 1`.
+- Only http and https links come over.
+- Dia's Spaces, pinned tabs, archived tabs, history, passwords, cookies and extensions do not come over.
 
 ## Automate migration from the CLI
 
@@ -60,7 +72,7 @@ myarc import --from backup ./myarc-backup.json         # a myArc backup
 
 `--from bookmarks` reads the HTML bookmarks file that Chrome, Safari, Firefox and Edge export, and puts every link in one Space. `--space <name>` names that Space and creates it when it doesn't exist. `--from backup` restores a backup made by myArc's export.
 
-`--from dia` reads Dia's Chromium `Bookmarks` file, from `~/Library/Application Support/Dia/User Data`. It imports the profile Dia used last; `--source` points at another profile directory or at a single `Bookmarks` file. A profile other than `Default` gets its own Space name, `Dia Profile 1` for example, unless `--space` names one, so two Dia profiles can share a workspace. All three Chromium roots, the bookmarks bar, other bookmarks and synced bookmarks, arrive in that Space, folders and all. Only http and https links come over; bookmarklets are counted unless `--allow-bookmarklets` keeps them. Dia's pinned tabs, archived tabs and Spaces live in other files and do not come over. The import never reads passwords, cookies, history or extensions, and refuses a symbolic link in place of a source file.
+`--from dia` reads Dia's `Bookmarks` file from `~/Library/Application Support/Dia/User Data` using the profile Dia used last. Pass `--source` to point at another profile directory or a single `Bookmarks` file, or `--space <name>` to override the default Space name. Bookmarklets are skipped and counted unless `--allow-bookmarklets` is set, and symbolic links are refused as source files.
 
 These options change where the command looks:
 

@@ -2,7 +2,7 @@
 title: "Shipping Chromium 159 two days after Google"
 summary: "Chromium 159.0.8154.58 went stable two days ago. myArc is already running on it, built with a rented 48-core Hetzner box for Linux and a roaring M5 Pro on my desk for macOS."
 date: 2026-12-10
-draft: true
+draft: false
 ---
 
 Staying on top of upstream Chromium is one of the hardest promises an independent browser can make. 
@@ -19,7 +19,7 @@ Chromium `159.0.8154.58` went stable two days ago, on December 8. **Today, myArc
 
 Incremental Chromium builds are fast. Clean major-version jumps are not.
 
-My Linux build box at home (a 8-core Ryzen 7 with 32 GB of RAM) handles regular releases without breaking a sweat, but a clean jump from 158 to 159 takes roughly 2.5 to 3.5 hours for `x64`, and **closer to 6 hours** once you include `arm64`. That is fine overnight, it is miserable when you still want to work with the computer while it's frying an egg.
+My Linux build box at home (an 8-core Ryzen 7 with 32 GB of RAM) handles regular releases without breaking a sweat, but a clean jump from 158 to 159 takes roughly 2.5 to 3.5 hours for `x64`, and **closer to 6 hours** once you include `arm64`. That is fine overnight, it is miserable when you still want to work with the computer while it's frying an egg.
 
 ## Renting 48 cores for the morning
 
@@ -56,7 +56,7 @@ This upgrade was also one of the gates on our [1.0 release plan](https://github.
 
 ## New to myArc? 
 
-Download it at [myarc.dev](https://myarc.dev) or run `brew install --cask bitbonsai/tap/myarc` on macOS. 
+Download [`v2026.12.10.1`](https://github.com/bitbonsai/myarc/releases/tag/v2026.12.10.1) at [myarc.dev](https://myarc.dev) or run `brew install --cask bitbonsai/tap/myarc` on macOS.
 
 ### Already using it? 
 
