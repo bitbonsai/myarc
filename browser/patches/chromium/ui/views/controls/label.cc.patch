@@ -1,0 +1,20 @@
+diff --git a/ui/views/controls/label.cc b/ui/views/controls/label.cc
+index 9b169bd8c15955946df6974048b0f2b89dff82e3..4c916d6f8a44b4a584dd1788ec607c9d27833afd 100644
+--- a/ui/views/controls/label.cc
++++ b/ui/views/controls/label.cc
+@@ -1004,9 +1004,12 @@ void Label::PaintText(gfx::Canvas* canvas) {
+     }
+ 
+     if (view->layer()) {
+-      // If we aren't painted to an opaque background, we must paint to an
+-      // opaque layer.
+-      CHECK(view->layer()->fills_bounds_opaquely(), base::NotFatalUntil::M163);
++      // myArc paints glass dialogs and surfaces onto translucent layers.
++      // Instead of crashing on Chromium 159's opacity CHECK, disable subpixel
++      // rendering when painting onto a non-opaque layer.
++      if (!view->layer()->fills_bounds_opaquely()) {
++        SetSubpixelRenderingEnabled(false);
++      }
+       break;
+     }
+   }
