@@ -21,11 +21,14 @@
 #include "base/strings/string_split.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
+#include "base/task/thread_pool.h"
 #include "build/build_config.h"
 #include "cc/paint/paint_canvas.h"
 #include "cc/paint/paint_flags.h"
 #include "cc/paint/paint_shader.h"
+#include "chrome/browser/browser_process.h"
 #include "chrome/browser/shell_integration.h"
+#include "chrome/common/chrome_paths.h"
 #include "chrome/common/pref_names.h"
 #include "components/prefs/pref_change_registrar.h"
 #include "components/prefs/pref_service.h"
@@ -41,6 +44,18 @@
 #include "myarc/site_search_prefs.h"
 #include "myarc/spaces_index.h"
 #include "myarc/test_buildflags.h"
+#include "myarc/widevine_prefs.h"
+#include "third_party/widevine/cdm/buildflags.h"
+
+#if BUILDFLAG(IS_LINUX) && BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)
+#include "base/files/file_util.h"
+#include "base/path_service.h"
+#include "chrome/browser/component_updater/widevine_cdm_component_installer.h"
+#include "chrome/browser/lifetime/application_lifetime.h"
+#include "components/component_updater/component_updater_service.h"
+#include "components/update_client/update_client_errors.h"
+#include "third_party/widevine/cdm/widevine_cdm_common.h"
+#endif
 #include "third_party/skia/include/core/SkColor.h"
 #include "third_party/skia/include/core/SkPoint.h"
 #include "third_party/skia/include/core/SkRRect.h"
@@ -919,6 +934,35 @@ class GeneralPage : public views::View {
 #endif
     UpdateQuitWarning();
 
+#if BUILDFLAG(IS_LINUX) && BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)
+    auto widevine_switch = std::make_unique<Switch>(
+        base::BindRepeating(&GeneralPage::ToggleWidevine,
+                            base::Unretained(this)),
+        u"Play DRM-protected content (Widevine)", /*dark=*/true);
+    widevine_switch_ = widevine_switch.get();
+    options_group_->AddRow(u"Play DRM-protected content (Widevine)",
+                           std::move(widevine_switch));
+
+    widevine_status_row_ = AddChildView(std::make_unique<views::View>());
+    auto* wv_layout = widevine_status_row_->SetLayoutManager(
+        std::make_unique<views::BoxLayout>(
+            views::BoxLayout::Orientation::kHorizontal,
+            gfx::Insets::VH(0, kGeneralRowPad), 8));
+    wv_layout->set_cross_axis_alignment(
+        views::BoxLayout::CrossAxisAlignment::kCenter);
+    widevine_note_ = AddLabel(widevine_status_row_, std::u16string(), 11,
+                              gfx::Font::Weight::NORMAL, kBrandQuiet);
+    widevine_note_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    wv_layout->SetFlexForView(widevine_note_, 1);
+    widevine_restart_ = widevine_status_row_->AddChildView(
+        std::make_unique<PillButton>(
+            base::BindRepeating(&GeneralPage::RestartForWidevine,
+                                base::Unretained(this)),
+            u"Restart myArc", controls::Kind::kSecondary));
+    widevine_restart_->SetVisible(false);
+    UpdateWidevine();
+#endif
+
     profile_panel_ = AddRowPanel(
         this,
         u"Manage your default search engine, Auto Archive and downloads in "
@@ -962,6 +1006,9 @@ class GeneralPage : public views::View {
                                              weak_factory_.GetWeakPtr()));
     UpdateAutoUpdate();
     UpdateQuitWarning();
+#if BUILDFLAG(IS_LINUX) && BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)
+    UpdateWidevine();
+#endif
   }
 
   void Layout(PassKey) override {
@@ -971,9 +1018,16 @@ class GeneralPage : public views::View {
     const int panel_width = width() - 2 * kGeneralMargin;
     options_group_->SetBounds(kGeneralMargin, kGeneralTop, panel_width,
                               options_group_->GroupHeight());
-    profile_panel_->SetBounds(kGeneralMargin,
-                              options_group_->bounds().bottom() + kGeneralGap,
-                              panel_width, kProfileRowHeight);
+    int next_y = options_group_->bounds().bottom() + kGeneralGap;
+#if BUILDFLAG(IS_LINUX) && BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)
+    constexpr int kWidevineStatusHeight = 28;
+    widevine_status_row_->SetBounds(kGeneralMargin,
+                                    options_group_->bounds().bottom() + 4,
+                                    panel_width, kWidevineStatusHeight);
+    next_y = widevine_status_row_->bounds().bottom() + kGeneralGap;
+#endif
+    profile_panel_->SetBounds(kGeneralMargin, next_y, panel_width,
+                              kProfileRowHeight);
     brand_->SetBounds(kGeneralMargin, height() - kBrandBottom - kBrandHeight,
                       panel_width, kBrandHeight);
   }
@@ -1024,6 +1078,83 @@ class GeneralPage : public views::View {
     UpdateQuitWarning();
   }
 
+#if BUILDFLAG(IS_LINUX) && BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)
+  void UpdateWidevine() {
+    const bool enabled = IsWidevineEnabled(local_state_);
+    widevine_switch_->SetOn(enabled);
+    widevine_switch_->SetEnabled(local_state_ != nullptr);
+    if (widevine_downloading_) {
+      widevine_note_->SetText(u"Downloading Google\u2019s Widevine component\u2026");
+      widevine_restart_->SetVisible(false);
+    } else if (widevine_needs_restart_) {
+      widevine_note_->SetText(
+          enabled ? u"Restart myArc to finish enabling Widevine DRM."
+                  : u"Restart myArc to finish disabling Widevine DRM.");
+      widevine_restart_->SetVisible(true);
+    } else if (enabled) {
+      widevine_note_->SetText(
+          u"Enabled (Google Widevine; Google\u2019s terms apply).");
+      widevine_restart_->SetVisible(false);
+    } else {
+      widevine_note_->SetText(
+          u"Off by default. Downloads Google\u2019s Widevine component "
+          u"(Google\u2019s terms apply).");
+      widevine_restart_->SetVisible(false);
+    }
+    widevine_status_row_->InvalidateLayout();
+  }
+
+  void ToggleWidevine() {
+    if (!local_state_) {
+      return;
+    }
+    const bool enable = !IsWidevineEnabled(local_state_);
+    local_state_->SetBoolean(kWidevineEnabledPref, enable);
+    if (enable) {
+      widevine_downloading_ = true;
+      widevine_needs_restart_ = true;
+      UpdateWidevine();
+      if (auto* cus = g_browser_process->component_updater()) {
+        component_updater::RegisterWidevineCdmComponentOnDemand(
+            cus, base::BindOnce(&GeneralPage::OnWidevineDownloadFinished,
+                                weak_factory_.GetWeakPtr()));
+      } else {
+        widevine_downloading_ = false;
+        UpdateWidevine();
+      }
+    } else {
+      widevine_downloading_ = false;
+      widevine_needs_restart_ = true;
+      base::FilePath user_data_dir;
+      if (base::PathService::Get(chrome::DIR_USER_DATA, &user_data_dir)) {
+        base::FilePath wv_dir =
+            user_data_dir.AppendASCII(kWidevineCdmBaseDirectory);
+        base::ThreadPool::PostTask(
+            FROM_HERE, {base::MayBlock(), base::TaskPriority::BEST_EFFORT},
+            base::BindOnce(
+                [](base::FilePath dir) { base::DeletePathRecursively(dir); },
+                std::move(wv_dir)));
+      }
+      UpdateWidevine();
+    }
+  }
+
+  void OnWidevineDownloadFinished(update_client::Error error) {
+    widevine_downloading_ = false;
+    if (error != update_client::Error::NONE &&
+        error != update_client::Error::UPDATE_IN_PROGRESS) {
+      widevine_note_->SetText(
+          u"Couldn\u2019t download Widevine right now. Restart myArc to retry.");
+      widevine_restart_->SetVisible(true);
+      widevine_status_row_->InvalidateLayout();
+      return;
+    }
+    UpdateWidevine();
+  }
+
+  void RestartForWidevine() { chrome::AttemptRestart(); }
+#endif
+
   void MakeDefault() {
     make_default_->SetEnabled(false);
     base::MakeRefCounted<shell_integration::DefaultBrowserWorker>()
@@ -1053,6 +1184,14 @@ class GeneralPage : public views::View {
   raw_ptr<GeneralRowGroup> options_group_ = nullptr;
   raw_ptr<Switch> auto_update_switch_ = nullptr;
   raw_ptr<Switch> quit_switch_ = nullptr;
+#if BUILDFLAG(IS_LINUX) && BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)
+  raw_ptr<Switch> widevine_switch_ = nullptr;
+  raw_ptr<views::View> widevine_status_row_ = nullptr;
+  raw_ptr<views::Label> widevine_note_ = nullptr;
+  raw_ptr<PillButton> widevine_restart_ = nullptr;
+  bool widevine_downloading_ = false;
+  bool widevine_needs_restart_ = false;
+#endif
   raw_ptr<Panel> profile_panel_ = nullptr;
   raw_ptr<views::View> brand_ = nullptr;
   base::WeakPtrFactory<GeneralPage> weak_factory_{this};

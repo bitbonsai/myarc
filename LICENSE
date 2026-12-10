@@ -673,3 +673,15 @@ the library.  If this is what you want to do, use the GNU Lesser General
 Public License instead of this License.  But first, please read
 <https://www.gnu.org/licenses/why-not-lgpl.html>.
 
+----------------------------------------------------------------------
+Additional Permission under GNU GPL version 3 section 7
+
+As a special exception to the GNU General Public License version 3, the
+copyright holders of myArc give you permission to link, load, or combine
+this program with the Google Widevine Content Decryption Module (CDM)
+downloaded at runtime on user opt-in, and to convey the resulting work
+without bundling the Widevine CDM itself. You must obey the GNU General
+Public License in all respects for all of the code used other than the
+Google Widevine CDM.
+
+
