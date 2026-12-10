@@ -16,6 +16,7 @@ rust_static_library("workspace") {
     "workspace/src/command_bar.rs",
     "workspace/src/drag.rs",
     "workspace/src/folder.rs",
+    "workspace/src/json_codec.rs",
     "workspace/src/lib.rs",
     "workspace/src/little_arc.rs",
     "workspace/src/local_dev.rs",
@@ -64,6 +65,7 @@ rust_static_library("import") {
     "import/src/backup_export.rs",
     "import/src/bookmarks_html.rs",
     "import/src/lib.rs",
+    "import/src/netscape_bookmarks.rs",
   ]
   # Reads Arc's StorableSidebar.json.
   features = [ "arc-sidebar" ]
