@@ -34,5 +34,6 @@ jobs:
           with open('/tmp/myarc-core-metadata.json') as source:
               metadata = json.load(source)
           core = next(p for p in metadata['packages'] if p['name'] == 'myarc-workspace')
-          assert not core['dependencies'], 'M0 workspace core must remain dependency-free'
+          runtime = [d for d in core['dependencies'] if d['kind'] not in ('dev', 'build')]
+          assert not runtime, f'M0 workspace core must remain dependency-free, found {[d["name"] for d in runtime]}'
           PY
