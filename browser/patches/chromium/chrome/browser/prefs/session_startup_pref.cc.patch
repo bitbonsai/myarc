@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/prefs/session_startup_pref.cc b/chrome/browser/prefs/session_startup_pref.cc
-index 72fc94f5160a208d5507c22ad8fe5748cfcb39bb..b7560aea11395c549ca6936b3cc0863e635d08e6 100644
+index ebf99a645dd0a59663461672c16f230664aebec8..6247eb769f46c2a33203dfa57c0d135e3cf28eb3 100644
 --- a/chrome/browser/prefs/session_startup_pref.cc
 +++ b/chrome/browser/prefs/session_startup_pref.cc
 @@ -8,6 +8,7 @@

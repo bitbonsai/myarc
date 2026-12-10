@@ -1,8 +1,8 @@
 diff --git a/third_party/blink/renderer/core/permissions_policy/permissions_policy_parser.cc b/third_party/blink/renderer/core/permissions_policy/permissions_policy_parser.cc
-index fad5c13814b9464950a041de2eb35025a345f733..2b50ada0b791b9dfc9ba3995f4044cebb232cc61 100644
+index 4ea19ad4ba12b8549d7b05d60c0199018e638504..e8b79403c9900d0ac85cbec9b42c2ce3e233986a 100644
 --- a/third_party/blink/renderer/core/permissions_policy/permissions_policy_parser.cc
 +++ b/third_party/blink/renderer/core/permissions_policy/permissions_policy_parser.cc
-@@ -196,11 +196,23 @@ void ParsingContext::ReportFeatureUsage(
+@@ -197,11 +197,23 @@ void ParsingContext::ReportFeatureUsage(
    local_dom_window->CountPermissionsPolicyUsage(feature, usage_type);
  }
  

@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/views/tabs/vertical/BUILD.gn b/chrome/browser/ui/views/tabs/vertical/BUILD.gn
-index e88955ec6cbceadcdb2aab8cd7ea96dc90b0e5d1..872c4f22b63a2799eaeb0dcf4791e087bf48f010 100644
+index fdbeaca992b45f465f0f55e7831bb877f7321038..e9e5ce5ae4d3d63550a80fe444c17f467fab918d 100644
 --- a/chrome/browser/ui/views/tabs/vertical/BUILD.gn
 +++ b/chrome/browser/ui/views/tabs/vertical/BUILD.gn
-@@ -47,6 +47,7 @@ source_set("impl") {
+@@ -45,6 +45,7 @@ source_set("impl") {
    ]
  
    deps = [

@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/tabs/common/tab_strip_view_layout.cc b/chrome/browser/ui/views/tabs/common/tab_strip_view_layout.cc
-index f016525adc1c543d223e2854369a57c8157857f4..a33319899a13969e1bb2759a6b810f1a0a366f94 100644
+index e7fd0e4146046ec361d1562c45476b7984e42b28..6f71ff8bc497bc1bbf271bac1b4ec474cd539880 100644
 --- a/chrome/browser/ui/views/tabs/common/tab_strip_view_layout.cc
 +++ b/chrome/browser/ui/views/tabs/common/tab_strip_view_layout.cc
 @@ -6,6 +6,7 @@
@@ -10,7 +10,7 @@ index f016525adc1c543d223e2854369a57c8157857f4..a33319899a13969e1bb2759a6b810f1a
  #include "base/logging.h"
  #include "chrome/browser/ui/layout_constants.h"
  #include "chrome/browser/ui/tabs/tab_style.h"
-@@ -277,8 +278,13 @@ views::ProposedLayout TabStripViewLayout::CalculateVerticalLayout(
+@@ -257,8 +258,13 @@ views::ProposedLayout TabStripViewLayout::CalculateVerticalLayout(
    int y = 0;
  
    // Determine container preferred heights.

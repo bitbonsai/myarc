@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc b/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc
-index dd7a0a899fae671287402c2672ffd7931b773636..1531b8fa06fb7145ca239c4c31e602d3247f61e9 100644
+index c758b780023b9ec9201a221006bda3cb0ffe3d68..4e983caa6a2efa5136b50a851e21cb52e5ef95f3 100644
 --- a/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc
 +++ b/chrome/browser/ui/views/tabs/common/vertical_tab_style_views.cc
 @@ -7,6 +7,7 @@
@@ -10,7 +10,7 @@ index dd7a0a899fae671287402c2672ffd7931b773636..1531b8fa06fb7145ca239c4c31e602d3
  #include "chrome/browser/themes/theme_properties.h"
  #include "chrome/browser/ui/layout_constants.h"
  #include "chrome/browser/ui/views/frame/browser_frame_view.h"
-@@ -187,7 +188,9 @@ bool VerticalTabStyleViews::ShouldPaintTabBackgroundColor(
+@@ -185,7 +186,9 @@ bool VerticalTabStyleViews::ShouldPaintTabBackgroundColor(
      return false;
    }
  
@@ -21,7 +21,7 @@ index dd7a0a899fae671287402c2672ffd7931b773636..1531b8fa06fb7145ca239c4c31e602d3
      return true;
    }
  
-@@ -197,9 +200,16 @@ bool VerticalTabStyleViews::ShouldPaintTabBackgroundColor(
+@@ -195,9 +198,16 @@ bool VerticalTabStyleViews::ShouldPaintTabBackgroundColor(
  SkColor VerticalTabStyleViews::GetCurrentTabBackgroundColor(
      TabStyle::TabSelectionState selection_state) const {
    const bool frame_glass = delegate_->IsGlassFrame();
@@ -40,7 +40,7 @@ index dd7a0a899fae671287402c2672ffd7931b773636..1531b8fa06fb7145ca239c4c31e602d3
        delegate_->GetView()->GetWidget()
            ? delegate_->GetView()->GetWidget()->ShouldPaintAsActive()
            : true,
-@@ -250,10 +260,17 @@ bool VerticalTabStyleViews::IsApparentlyActive() const {
+@@ -248,10 +258,17 @@ bool VerticalTabStyleViews::IsApparentlyActive() const {
  }
  
  TabStyle::TabColors VerticalTabStyleViews::CalculateTargetColors() const {

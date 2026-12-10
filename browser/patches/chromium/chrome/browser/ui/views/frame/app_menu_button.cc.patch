@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/views/frame/app_menu_button.cc b/chrome/browser/ui/views/frame/app_menu_button.cc
-index 0b93b7416104b077ccb4f5e8e3d86285830f5590..a07ec25197f450b21125ec5ed80fcf140eb8919a 100644
+index 47c1558ad81df5cf6124f18dccd1fa0247e4a3cf..5dd3df2b537b388f8eefbd868e63aad75fb2bcce 100644
 --- a/chrome/browser/ui/views/frame/app_menu_button.cc
 +++ b/chrome/browser/ui/views/frame/app_menu_button.cc
-@@ -20,6 +20,7 @@
+@@ -22,6 +22,7 @@
  #include "chrome/browser/ui/views/app_menu/action_app_menu.h"
  #include "chrome/browser/ui/views/chrome_typography.h"
  #include "chrome/browser/ui/views/frame/app_menu_button_observer.h"
@@ -10,7 +10,7 @@ index 0b93b7416104b077ccb4f5e8e3d86285830f5590..a07ec25197f450b21125ec5ed80fcf14
  #include "chrome/browser/ui/views/interaction/browser_elements_views.h"
  #include "chrome/browser/ui/views/toolbar/app_menu.h"
  #include "chrome/browser/ui/views/toolbar/toolbar_ink_drop_util.h"
-@@ -57,6 +58,14 @@ views::BubbleAnchor AppMenuButton::GetAnchor() {
+@@ -59,6 +60,14 @@ views::BubbleAnchor AppMenuButton::GetAnchor() {
    // anchor instead.
    auto* const elements = BrowserElementsViews::From(this);
    CHECK(elements);

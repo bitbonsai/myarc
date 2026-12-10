@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/resources/side_panel/read_anything/content/content_controller.ts b/chrome/browser/resources/side_panel/read_anything/content/content_controller.ts
-index 4a921fda5caf1992fb10a3a98452bf4aa39af409..26550ba9eeba4996b3ca9dc8d2611bb15f29500e 100644
+index 60c16470d05e28b54f271bfd17757790650c3cb8..0ee1aef813ab3f5394c973d9b81f7c865a02fa8b 100644
 --- a/chrome/browser/resources/side_panel/read_anything/content/content_controller.ts
 +++ b/chrome/browser/resources/side_panel/read_anything/content/content_controller.ts
-@@ -905,6 +905,10 @@ export class ContentController {
+@@ -1025,6 +1025,10 @@ export class ContentController {
        element.width = data.width;
        element.height = data.height;
        element.style.zoom = data.scale.toString();

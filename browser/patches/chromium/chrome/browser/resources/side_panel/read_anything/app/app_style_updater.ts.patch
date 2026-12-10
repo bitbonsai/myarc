@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/resources/side_panel/read_anything/app/app_style_updater.ts b/chrome/browser/resources/side_panel/read_anything/app/app_style_updater.ts
-index ab76a46c5aee71738bbd280fa5d90f841a12fb99..41b2d9065a2a66dbe5df4e6a11bf69a68ba43c69 100644
+index 63a86978fdf9542b741d5e624106babdc7afba37..c52d8e6f79ac09c2bb2918f8dfac3283c0bb7136 100644
 --- a/chrome/browser/resources/side_panel/read_anything/app/app_style_updater.ts
 +++ b/chrome/browser/resources/side_panel/read_anything/app/app_style_updater.ts
-@@ -205,6 +205,18 @@ export class AppStyleUpdater {
+@@ -193,6 +193,18 @@ export class AppStyleUpdater {
  
    setTheme() {
      const colorSuffix = this.getCurrentColorSuffix_();

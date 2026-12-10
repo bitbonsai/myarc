@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/color/chrome_color_id.h b/chrome/browser/ui/color/chrome_color_id.h
-index c877aff7f9460c934d058d95a946a8f07aa7962a..c383017db404628d56a9065dbcdf3578b71636d1 100644
+index 2faabdf31da61e9b67b36f0b5d14ea70c0cf734d..7302a3f4a91011c898dc207f95a12a66f06e5bc7 100644
 --- a/chrome/browser/ui/color/chrome_color_id.h
 +++ b/chrome/browser/ui/color/chrome_color_id.h
-@@ -289,6 +289,8 @@
+@@ -286,6 +286,8 @@
    E_CPONLY(kColorLocationBarBorderOpaque) \
    E_CPONLY(kColorLocationBarClearAllButtonIcon) \
    E_CPONLY(kColorLocationBarClearAllButtonIconDisabled) \

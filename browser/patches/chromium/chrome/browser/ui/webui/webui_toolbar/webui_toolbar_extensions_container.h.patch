@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/webui/webui_toolbar/webui_toolbar_extensions_container.h b/chrome/browser/ui/webui/webui_toolbar/webui_toolbar_extensions_container.h
-index c918653f129b50b7b5c2f8250089e8017187d4df..c70d7f0a8c7203ce95c664450630c9c4badd6573 100644
+index 5e74574215bd0206856cd99ab9a83ef8ad198acd..b136c9f3113e9ea03d0c7e19fb3b6c60d17046ba 100644
 --- a/chrome/browser/ui/webui/webui_toolbar/webui_toolbar_extensions_container.h
 +++ b/chrome/browser/ui/webui/webui_toolbar/webui_toolbar_extensions_container.h
-@@ -91,6 +91,8 @@ class WebUIToolbarExtensionsContainer
+@@ -107,6 +107,8 @@ class WebUIToolbarExtensionsContainer
        const extensions::ExtensionId& action_id) override;
    views::BubbleAnchor GetExtensionsButtonAnchor() override;
    views::BubbleBorder::Arrow GetPopupArrow() const override;

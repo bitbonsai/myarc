@@ -1,12 +1,12 @@
 diff --git a/chrome/browser/component_updater/BUILD.gn b/chrome/browser/component_updater/BUILD.gn
-index d006b9e17ed118832da59949097d7889af96a50b..08029673214c943d2673e04cb80e4807700eee49 100644
+index c0ab68c0b3bd7430b5a6c985de0c5c7cbc8b01af..5f69dee58d0d9c19a0d979f195079619b5ee44ce 100644
 --- a/chrome/browser/component_updater/BUILD.gn
 +++ b/chrome/browser/component_updater/BUILD.gn
 @@ -183,6 +183,7 @@ source_set("impl") {
-     "//components/security_interstitials/content:security_interstitial_page",
-     "//components/services/patch/content",
-     "//components/services/unzip/content",
-+    "//myarc:widevine_prefs",
-     "//components/startup_metric_utils",
-     "//components/subresource_filter/content/browser",
      "//components/subresource_filter/core/browser",
+     "//components/update_client:network_impl",
+     "//components/update_client:patch_impl",
++    "//myarc:widevine_prefs",
+     "//components/update_client:unzip_impl",
+     "//components/version_info",
+     "//content/public/browser",

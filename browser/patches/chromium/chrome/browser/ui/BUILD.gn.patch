@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/BUILD.gn b/chrome/browser/ui/BUILD.gn
-index 0772e0c6b5cd4c0577f9d89ee0820fc7fc8d7c5f..c27ea54ddb3f68bbf4f4a59df3292e703b939ee1 100644
+index 8efc130eb69255aa36fa0ba4aa317ab60b539d81..94a1ba7d3f6785935fd6ced8d18de0dbb3393cc9 100644
 --- a/chrome/browser/ui/BUILD.gn
 +++ b/chrome/browser/ui/BUILD.gn
-@@ -516,6 +516,7 @@ if (!is_android) {
+@@ -506,6 +506,7 @@ if (!is_android) {
        "//components/tab_groups",
        "//components/tabs:public",
        "//content/public/browser",
@@ -10,7 +10,7 @@ index 0772e0c6b5cd4c0577f9d89ee0820fc7fc8d7c5f..c27ea54ddb3f68bbf4f4a59df3292e70
        "//third_party/blink/public/common:headers",
        "//ui/gfx/geometry",
        "//ui/gfx/range",
-@@ -582,6 +583,7 @@ if (!is_android) {
+@@ -573,6 +574,7 @@ if (!is_android) {
        "//components/tab_groups",
        "//components/tabs:public",
        "//content/public/browser",
@@ -18,7 +18,7 @@ index 0772e0c6b5cd4c0577f9d89ee0820fc7fc8d7c5f..c27ea54ddb3f68bbf4f4a59df3292e70
        "//ui/base",
        "//ui/base/mojom:ui_base_types",
      ]
-@@ -674,6 +676,7 @@ if (!is_android) {
+@@ -666,6 +668,7 @@ if (!is_android) {
        "//chrome/common:buildflags",
        "//components/prefs",
        "//components/sessions",
@@ -26,7 +26,7 @@ index 0772e0c6b5cd4c0577f9d89ee0820fc7fc8d7c5f..c27ea54ddb3f68bbf4f4a59df3292e70
        "//ui/actions",
        "//ui/base:types",
        "//ui/base/unowned_user_data",
-@@ -720,6 +723,7 @@ if (!is_android) {
+@@ -712,6 +715,7 @@ if (!is_android) {
        "//chrome/browser/translate",
        "//chrome/browser/ui/actions",
        "//chrome/browser/ui/actions:actions_headers",
@@ -34,7 +34,7 @@ index 0772e0c6b5cd4c0577f9d89ee0820fc7fc8d7c5f..c27ea54ddb3f68bbf4f4a59df3292e70
        "//chrome/browser/ui/browser_window",
        "//chrome/browser/ui/customize_chrome",
        "//chrome/browser/ui/dialogs",
-@@ -776,6 +780,18 @@ if (!is_android) {
+@@ -769,6 +773,18 @@ if (!is_android) {
        "//content/public/browser",
        "//content/public/common",
        "//extensions/buildflags",
@@ -53,7 +53,7 @@ index 0772e0c6b5cd4c0577f9d89ee0820fc7fc8d7c5f..c27ea54ddb3f68bbf4f4a59df3292e70
        "//printing/buildflags",
        "//ui/actions",
        "//ui/base",
-@@ -915,6 +931,7 @@ if (!is_android) {
+@@ -908,6 +924,7 @@ if (!is_android) {
        "//chrome/browser/ui/qrcode_generator",
        "//chrome/browser/ui/safety_hub",
        "//chrome/browser/ui/search",
@@ -61,7 +61,7 @@ index 0772e0c6b5cd4c0577f9d89ee0820fc7fc8d7c5f..c27ea54ddb3f68bbf4f4a59df3292e70
        "//chrome/browser/ui/send_tab_to_self",
        "//chrome/browser/ui/sharing_hub",
        "//chrome/browser/ui/side_panel",
-@@ -975,6 +992,8 @@ if (!is_android) {
+@@ -968,6 +985,8 @@ if (!is_android) {
        "//content/public/browser",
        "//content/public/common",
        "//extensions/buildflags",
@@ -70,7 +70,7 @@ index 0772e0c6b5cd4c0577f9d89ee0820fc7fc8d7c5f..c27ea54ddb3f68bbf4f4a59df3292e70
        "//pdf:features",
        "//printing/buildflags",
        "//ui/actions",
-@@ -1061,6 +1080,15 @@ source_set("browser_ui_prefs") {
+@@ -1054,6 +1073,15 @@ source_set("browser_ui_prefs") {
      "//components/prefs",
      "//components/sharing_message",
      "//components/translate/core/browser:translate_pref_names",
@@ -86,7 +86,7 @@ index 0772e0c6b5cd4c0577f9d89ee0820fc7fc8d7c5f..c27ea54ddb3f68bbf4f4a59df3292e70
    ]
    if (is_win && is_chrome_branded) {
      deps += [ "//chrome/browser/win/installer_downloader:prefs" ]
-@@ -1112,6 +1140,9 @@ source_set("accelerator_table") {
+@@ -1105,6 +1133,9 @@ source_set("accelerator_table") {
      "//ui/events:event_constants",
      "//ui/events:events_base",
    ]
@@ -96,15 +96,15 @@ index 0772e0c6b5cd4c0577f9d89ee0820fc7fc8d7c5f..c27ea54ddb3f68bbf4f4a59df3292e70
    if (is_mac) {
      deps += [ "//chrome/browser:global_keyboard_shortcuts_mac" ]
    }
-@@ -1834,6 +1865,7 @@ if (!is_android) {
+@@ -1827,6 +1858,7 @@ if (!is_android) {
+       "//chrome/browser/resource_coordinator",
        "//chrome/browser/resource_coordinator:utils",
        "//chrome/browser/search:test_support",
-       "//chrome/browser/tab_group_sync:factories",
 +      "//chrome/browser/tab_list",
-       "//chrome/browser/ui/actions:actions_util",
-       "//chrome/browser/ui/browser_active_state_manager",
-       "//chrome/browser/ui/browser_ui_controller",
-@@ -1842,11 +1874,13 @@ if (!is_android) {
+       "//chrome/browser/tab_group_sync:factories",
+       "//chrome/browser/ttc/app:public",
+       "//chrome/browser/ttc/core",
+@@ -1841,11 +1873,13 @@ if (!is_android) {
        "//chrome/browser/ui/dialogs:browser_dialogs",
        "//chrome/browser/ui/exclusive_access",
        "//chrome/browser/ui/fullscreen",
@@ -116,17 +116,17 @@ index 0772e0c6b5cd4c0577f9d89ee0820fc7fc8d7c5f..c27ea54ddb3f68bbf4f4a59df3292e70
        "//chrome/browser/ui/tabs/saved_tab_groups:test_support",
 +      "//chrome/browser/ui/tabs/tab_strip_api/tab_strip_model_impl",
        "//chrome/browser/ui/views/frame:browser_view_header",
+       "//chrome/browser/ui/views/site_data",
        "//chrome/browser/ui/webui/management",
-       "//chrome/browser/ui/window_feature_controller",
-@@ -1861,6 +1895,7 @@ if (!is_android) {
+@@ -1860,6 +1894,7 @@ if (!is_android) {
        "//components/bookmarks/test",
        "//components/breadcrumbs/core",
        "//components/breadcrumbs/core:status",
 +      "//components/browser_apis/tab_strip/types",
        "//components/commerce/core:pref_names",
        "//components/embedder_support",
-       "//components/javascript_dialogs",
-@@ -1872,6 +1907,8 @@ if (!is_android) {
+       "//components/favicon/core",
+@@ -1876,6 +1911,8 @@ if (!is_android) {
        "//content/public/browser",
        "//content/public/common",
        "//content/test:test_support",
@@ -135,7 +135,7 @@ index 0772e0c6b5cd4c0577f9d89ee0820fc7fc8d7c5f..c27ea54ddb3f68bbf4f4a59df3292e70
        "//net:test_support",
        "//testing/gmock",
        "//testing/gtest",
-@@ -1879,6 +1916,14 @@ if (!is_android) {
+@@ -1883,6 +1920,14 @@ if (!is_android) {
        "//third_party/fuzztest",
        "//ui/native_window_tracker",
      ]
@@ -150,7 +150,7 @@ index 0772e0c6b5cd4c0577f9d89ee0820fc7fc8d7c5f..c27ea54ddb3f68bbf4f4a59df3292e70
      if (use_aura) {
        deps += [ ":overscroll_pref_manager" ]
      }
-@@ -2121,6 +2166,10 @@ source_set("unit_tests") {
+@@ -2125,6 +2170,10 @@ source_set("unit_tests") {
      }
    }
  

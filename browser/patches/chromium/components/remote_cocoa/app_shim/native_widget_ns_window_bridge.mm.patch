@@ -1,8 +1,8 @@
 diff --git a/components/remote_cocoa/app_shim/native_widget_ns_window_bridge.mm b/components/remote_cocoa/app_shim/native_widget_ns_window_bridge.mm
-index d753945e9b9da51d4dcfa1061839d82c0ac8bc53..0b1eac326eac531575dfd7c28d99bc25364c7ed7 100644
+index bf4c9024d095ec9d46fbe87e20f2d76e3beacc4f..cc4570d81b60e3fa2abcff31ac2c11236c9ed90d 100644
 --- a/components/remote_cocoa/app_shim/native_widget_ns_window_bridge.mm
 +++ b/components/remote_cocoa/app_shim/native_widget_ns_window_bridge.mm
-@@ -2350,6 +2350,13 @@ void NativeWidgetNSWindowBridge::UpdateWindowDisplay() {
+@@ -2373,6 +2373,13 @@ void NativeWidgetNSWindowBridge::UpdateWindowDisplay() {
  }
  
  bool NativeWidgetNSWindowBridge::IsWindowModalSheet() const {

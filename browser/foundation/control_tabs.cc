@@ -1017,7 +1017,8 @@ class ActionRun final : public content::WebContentsObserver {
       return;
     }
     auto select = actor::mojom::SelectAction::New();
-    select->value = std::string(choice.value);
+    select->match_text = std::string(choice.value);
+    select->match_mode = actor::mojom::SelectAction::OptionMatchMode::kValue;
     Initialize(actor::mojom::ToolAction::NewSelect(std::move(select)));
   }
 

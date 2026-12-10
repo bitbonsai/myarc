@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/toolbar/app_menu_model.cc b/chrome/browser/ui/toolbar/app_menu_model.cc
-index 49ef721d9e96f3ccf699e64bce19a8263ec6bd06..a6b0ccc212810f7593967bbfd250baf48533d706 100644
+index 8a1d52f8b1db10677a500dc81ab1b0317630986f..f531c30322833029e650051e446186db68163bfe 100644
 --- a/chrome/browser/ui/toolbar/app_menu_model.cc
 +++ b/chrome/browser/ui/toolbar/app_menu_model.cc
-@@ -158,6 +158,7 @@
+@@ -159,6 +159,7 @@
  #include "content/public/common/url_constants.h"
  #include "extensions/common/extension_features.h"
  #include "media/base/media_switches.h"
@@ -10,7 +10,7 @@ index 49ef721d9e96f3ccf699e64bce19a8263ec6bd06..a6b0ccc212810f7593967bbfd250baf4
  #include "ui/actions/actions.h"
  #include "ui/base/accelerators/menu_label_accelerator_util.h"
  #include "ui/base/l10n/l10n_util.h"
-@@ -895,6 +896,12 @@ SaveAndShareSubMenuModel::SaveAndShareSubMenuModel(
+@@ -898,6 +899,12 @@ SaveAndShareSubMenuModel::SaveAndShareSubMenuModel(
            this, IDC_COPY_URL, IDS_APP_MENU_COPY_LINK,
            features::IsRoundedIconsEnabled() ? vector_icons::kLinkIcon
                                              : kLinkChromeRefreshOldIcon);

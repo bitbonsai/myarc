@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/component_updater/registration.cc b/chrome/browser/component_updater/registration.cc
-index 6a083ad6961300edab2b1e7033cc5550695f8988..d871798f8561763dd9ca188c0b97e20545ca8cf1 100644
+index 78a34df1df1f1f0118c55b6601e5fdf8e2a45de6..625ca734112b58046e4b94a4451aa7a79a912914 100644
 --- a/chrome/browser/component_updater/registration.cc
 +++ b/chrome/browser/component_updater/registration.cc
-@@ -43,6 +43,7 @@
+@@ -40,6 +40,7 @@
  #include "components/component_updater/installer_policies/on_device_head_suggest_component_installer.h"
  #include "components/component_updater/installer_policies/optimization_hints_component_installer.h"
  #include "components/component_updater/installer_policies/safety_tips_component_installer.h"

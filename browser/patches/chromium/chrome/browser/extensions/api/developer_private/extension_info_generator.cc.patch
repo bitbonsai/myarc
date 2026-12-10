@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/extensions/api/developer_private/extension_info_generator.cc b/chrome/browser/extensions/api/developer_private/extension_info_generator.cc
-index d4ef0e322ba66bede49ebc4ece75bcd39ea71928..2b5358009eb35418d2363e4529c6ee5f53275b18 100644
+index 71a1a3e558502b59b9a4438ac2eeac72e2c2f332..7847c9ffdea1a054e84c82eed01ddf4370d7b0c4 100644
 --- a/chrome/browser/extensions/api/developer_private/extension_info_generator.cc
 +++ b/chrome/browser/extensions/api/developer_private/extension_info_generator.cc
-@@ -897,16 +897,8 @@ void ExtensionInfoGenerator::FillExtensionInfo(const Extension& extension,
+@@ -896,16 +896,8 @@ void ExtensionInfoGenerator::FillExtensionInfo(const Extension& extension,
          toolbar_actions_model->IsActionPinned(extension.id());
    }
  

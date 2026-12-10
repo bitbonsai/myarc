@@ -297,7 +297,7 @@ MediaLightbox::MediaLightbox(
                           base::Unretained(this)),
       u"Open in Preview \u2197");
   preview->SetStyle(ui::ButtonStyle::kText);
-  preview->SetBgColorOverrideDeprecated(kButtonFill);
+  preview->SetBgColorOverride(kButtonFill);
   preview->SetEnabledTextColors(SK_ColorWHITE);
   preview->SetCornerRadius(6);
   preview->SetCustomPadding(gfx::Insets::VH(5, 10));

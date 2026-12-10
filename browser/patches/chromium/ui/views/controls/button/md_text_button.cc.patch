@@ -1,5 +1,5 @@
 diff --git a/ui/views/controls/button/md_text_button.cc b/ui/views/controls/button/md_text_button.cc
-index f4f6b86afebdc20b3ad6aeffd34f64655195df77..4d48047eaca470bb8a114eed95e911300dc4ebdf 100644
+index 7d4cc443bfee648c9db6ca7794b8dcbb91e629b7..380b14aa8e93fab6a59435b1a682a67cdb6a2fb2 100644
 --- a/ui/views/controls/button/md_text_button.cc
 +++ b/ui/views/controls/button/md_text_button.cc
 @@ -9,6 +9,7 @@
@@ -10,7 +10,7 @@ index f4f6b86afebdc20b3ad6aeffd34f64655195df77..4d48047eaca470bb8a114eed95e91130
  #include "base/functional/bind.h"
  #include "base/i18n/case_conversion.h"
  #include "base/memory/ptr_util.h"
-@@ -184,6 +185,10 @@ gfx::RoundedCornersF MdTextButton::GetCornerRadii() const {
+@@ -147,6 +148,10 @@ gfx::RoundedCornersF MdTextButton::GetCornerRadii() const {
    if (radii_.has_value()) {
      return radii_.value();
    }
@@ -21,7 +21,7 @@ index f4f6b86afebdc20b3ad6aeffd34f64655195df77..4d48047eaca470bb8a114eed95e91130
    return gfx::RoundedCornersF(LayoutProvider::Get()->GetCornerRadiusMetric(
        ShapeContextTokens::kButtonRadius, size()));
  }
-@@ -263,6 +268,11 @@ void MdTextButton::UpdatePadding() {
+@@ -226,6 +231,11 @@ void MdTextButton::UpdatePadding() {
  gfx::Insets MdTextButton::CalculateDefaultPadding() const {
    int target_height = LayoutProvider::GetControlHeightForFont(
        label()->GetTextContext(), style::STYLE_PRIMARY, label()->font_list());
@@ -32,8 +32,8 @@ index f4f6b86afebdc20b3ad6aeffd34f64655195df77..4d48047eaca470bb8a114eed95e91130
 +  }
  
    int label_height = label()->GetPreferredSize({}).height();
-   DCHECK_GE(target_height, label_height);
-@@ -274,6 +284,9 @@ gfx::Insets MdTextButton::CalculateDefaultPadding() const {
+   CHECK_GE(target_height, label_height, base::NotFatalUntil::M163);
+@@ -238,6 +248,9 @@ gfx::Insets MdTextButton::CalculateDefaultPadding() const {
    // we apply the MD treatment to all buttons, even GTK buttons?
    int right_padding = LayoutProvider::Get()->GetDistanceMetric(
        DISTANCE_BUTTON_HORIZONTAL_PADDING);
@@ -43,7 +43,7 @@ index f4f6b86afebdc20b3ad6aeffd34f64655195df77..4d48047eaca470bb8a114eed95e91130
    int left_padding = right_padding;
    if (HasImage(GetVisualState())) {
      constexpr int kLeftPadding = 12;
-@@ -288,6 +301,29 @@ void MdTextButton::UpdateTextColor() {
+@@ -252,6 +265,29 @@ void MdTextButton::UpdateTextColor() {
      return;
    }
  
@@ -73,7 +73,7 @@ index f4f6b86afebdc20b3ad6aeffd34f64655195df77..4d48047eaca470bb8a114eed95e91130
    style::TextStyle text_style = style::STYLE_PRIMARY;
    if (style_ == ui::ButtonStyle::kProminent) {
      text_style = style::STYLE_DIALOG_BUTTON_DEFAULT;
-@@ -314,12 +350,29 @@ void MdTextButton::UpdateTextColor() {
+@@ -278,10 +314,25 @@ void MdTextButton::UpdateTextColor() {
  void MdTextButton::UpdateBackgroundColor() {
    bool is_disabled = GetVisualState() == STATE_DISABLED;
    const ui::ColorProvider* color_provider = GetColorProvider();
@@ -83,13 +83,9 @@ index f4f6b86afebdc20b3ad6aeffd34f64655195df77..4d48047eaca470bb8a114eed95e91130
 +      color_provider->GetColor(ui::kColorDialogBackground));
 +
    SkColor bg_color = color_provider->GetColor(ui::kColorButtonBackground);
-+  SkColor stroke_color = color_provider->GetColor(
-+      is_disabled ? ui::kColorButtonBorderDisabled : ui::kColorButtonBorder);
  
-   if (bg_color_id_override_) {
-     bg_color = color_provider->GetColor(bg_color_id_override_.value());
-   } else if (bg_color_override_) {
-     bg_color = *bg_color_override_;
+   if (bg_color_override_) {
+     bg_color = bg_color_override_->ResolveToSkColor(color_provider);
 +  } else if (myarc_parity && style_ != ui::ButtonStyle::kText) {
 +    if (style_ == ui::ButtonStyle::kProminent) {
 +      const SkColor accent =
@@ -103,16 +99,10 @@ index f4f6b86afebdc20b3ad6aeffd34f64655195df77..4d48047eaca470bb8a114eed95e91130
    } else if (style_ == ui::ButtonStyle::kProminent) {
      bg_color = color_provider->GetColor(
          HasFocus() ? ui::kColorButtonBackgroundProminentFocused
-@@ -342,12 +395,17 @@ void MdTextButton::UpdateBackgroundColor() {
-     bg_color = GetNativeTheme()->GetSystemButtonPressedColor(bg_color);
-   }
- 
--  SkColor stroke_color = color_provider->GetColor(
--      is_disabled ? ui::kColorButtonBorderDisabled : ui::kColorButtonBorder);
-   if (stroke_color_id_override_.has_value()) {
-     stroke_color = color_provider->GetColor(stroke_color_id_override_.value());
-   } else if (stroke_color_override_) {
-     stroke_color = *stroke_color_override_;
+@@ -308,6 +359,13 @@ void MdTextButton::UpdateBackgroundColor() {
+       is_disabled ? ui::kColorButtonBorderDisabled : ui::kColorButtonBorder);
+   if (stroke_color_override_) {
+     stroke_color = stroke_color_override_->ResolveToSkColor(color_provider);
 +  } else if (myarc_parity && style_ != ui::ButtonStyle::kText) {
 +    if (style_ == ui::ButtonStyle::kProminent) {
 +      stroke_color = SkColorSetARGB(0x38, 0xFF, 0xFF, 0xFF);

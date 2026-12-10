@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/find_bar_owner_views.cc b/chrome/browser/ui/views/frame/find_bar_owner_views.cc
-index 7b42226cbe1617d1a87e3b3843c3403c01e58bc0..acc018564921b72a989a304a8e074395a7a0c4bc 100644
+index 3080d1f3b06de36ae6f98efe433b5dc88223777f..7f382b6c24a6176b60c0aa0035ac1860ef64808a 100644
 --- a/chrome/browser/ui/views/frame/find_bar_owner_views.cc
 +++ b/chrome/browser/ui/views/frame/find_bar_owner_views.cc
 @@ -31,7 +31,8 @@ gfx::Rect FindBarOwnerViews::GetFindBarBoundingBox() {

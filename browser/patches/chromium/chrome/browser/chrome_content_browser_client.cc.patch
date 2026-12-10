@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index 03111c8cb7cd0786314a448d01c358ae1b06a858..14cddf06b2a61b9b3b094acd3cd0f972f92b0493 100644
+index 2437a87460c0861438e737e62f55cfea984c5958..2d6c89b8f25ed7793cf575fac71638b0093d8a3a 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
-@@ -710,6 +710,7 @@
+@@ -718,6 +718,7 @@
  #include "chrome/browser/ui/web_applications/app_browser_controller.h"
  #include "chrome/browser/web_applications/web_app_utils.h"
  #include "extensions/browser/mime_handler/mime_handler_fallback_url_loader_request_interceptor.h"
@@ -10,7 +10,7 @@ index 03111c8cb7cd0786314a448d01c358ae1b06a858..14cddf06b2a61b9b3b094acd3cd0f972
  #endif  // !BUILDFLAG(IS_ANDROID)
  #endif  // BUILDFLAG(ENABLE_EXTENSIONS_CORE)
  
-@@ -6247,6 +6248,15 @@ ChromeContentBrowserClient::CreateURLLoaderThrottles(
+@@ -6297,6 +6298,15 @@ ChromeContentBrowserClient::CreateURLLoaderThrottles(
    }
  #endif
  

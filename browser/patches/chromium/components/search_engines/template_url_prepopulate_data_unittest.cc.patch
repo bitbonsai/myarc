@@ -1,16 +1,8 @@
 diff --git a/components/search_engines/template_url_prepopulate_data_unittest.cc b/components/search_engines/template_url_prepopulate_data_unittest.cc
-index bf0cdb2127ce94cd20442e951461bda7daca8611..82473ac908fdc258fc013de8e2e5874bc45de89f 100644
+index 47d18b1db5086c56fa8c0a8c3d852f6fc3149fe3..22d62d29e4d5f2ffc952e3667f41071c651ce13c 100644
 --- a/components/search_engines/template_url_prepopulate_data_unittest.cc
 +++ b/components/search_engines/template_url_prepopulate_data_unittest.cc
-@@ -6,6 +6,7 @@
- 
- #include <stddef.h>
- 
-+#include <algorithm>
- #include <memory>
- #include <numeric>
- #include <optional>
-@@ -808,6 +809,34 @@ TEST_F(TemplateURLPrepopulateDataTest, FindGoogleAsFallback) {
+@@ -810,6 +810,34 @@ TEST_F(TemplateURLPrepopulateDataTest, FindGoogleAsFallback) {
              TemplateURLPrepopulateData::google.id);
  }
  

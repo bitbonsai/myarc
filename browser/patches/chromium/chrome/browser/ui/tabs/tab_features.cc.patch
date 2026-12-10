@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/tabs/tab_features.cc b/chrome/browser/ui/tabs/tab_features.cc
-index 76c419bd2903e381e1d1d163f84224374a954609..1324952df78959b6fccd9c0ab066a8f6b78f76d2 100644
+index aaef65951a4b1dda3c098c4fd34d8b43e99d731f..947fed99ae1393f845d99ec7268043dd36d4cfae 100644
 --- a/chrome/browser/ui/tabs/tab_features.cc
 +++ b/chrome/browser/ui/tabs/tab_features.cc
-@@ -291,6 +291,8 @@
+@@ -297,6 +297,8 @@
  #include "components/web_modal/web_contents_modal_dialog_manager.h"
  #include "components/webapps/browser/installable/installable_manager.h"
  #include "components/webapps/browser/installable/ml_installability_promoter.h"
@@ -11,7 +11,7 @@ index 76c419bd2903e381e1d1d163f84224374a954609..1324952df78959b6fccd9c0ab066a8f6
  #include "net/base/features.h"
  #include "ui/accessibility/accessibility_features.h"
  #include "ui/base/unowned_user_data/user_data_factory.h"
-@@ -433,6 +435,9 @@ void TabFeatures::Init(TabInterface& tab, Profile* profile) {
+@@ -438,6 +440,9 @@ void TabFeatures::Init(TabInterface& tab, Profile* profile) {
  
    zoom::ZoomController::CreateForWebContents(tab.GetContents());
  
@@ -21,7 +21,7 @@ index 76c419bd2903e381e1d1d163f84224374a954609..1324952df78959b6fccd9c0ab066a8f6
    infobars::ContentInfoBarManager::CreateForWebContents(tab.GetContents());
  
    autofill::AutofillClientProvider& autofill_client_provider =
-@@ -1502,6 +1507,9 @@ void TabFeatures::WillDiscardContents(tabs::TabInterface* tab,
+@@ -1528,6 +1533,9 @@ void TabFeatures::WillDiscardContents(tabs::TabInterface* tab,
  
    zoom::ZoomController::CreateForWebContents(new_contents);
  

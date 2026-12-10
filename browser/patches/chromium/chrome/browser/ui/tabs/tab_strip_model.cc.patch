@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/tabs/tab_strip_model.cc b/chrome/browser/ui/tabs/tab_strip_model.cc
-index 8f53ac45605d10c921fee6fba53a758b22afa687..471e3163c9116440519c1bf8dcc4152f4adf0860 100644
+index 071f2205482f268cff433e7ba4174c140cdecaa4..f58cd624e4272f4d7b45e817aae4ac98668d3bf3 100644
 --- a/chrome/browser/ui/tabs/tab_strip_model.cc
 +++ b/chrome/browser/ui/tabs/tab_strip_model.cc
-@@ -1027,6 +1027,13 @@ void TabStripModel::ActivateTabAt(int index,
+@@ -1119,6 +1119,13 @@ void TabStripModel::ActivateTabAt(int index,
  
  void TabStripModel::ActivateTab(tabs::TabInterface* tab,
                                  TabStripUserGestureDetails user_gesture) {
@@ -16,7 +16,7 @@ index 8f53ac45605d10c921fee6fba53a758b22afa687..471e3163c9116440519c1bf8dcc4152f
    ReentrancyCheck reentrancy_check(&reentrancy_guard_);
  
    CHECK(tab);
-@@ -1731,9 +1738,16 @@ void TabStripModel::AddTab(std::unique_ptr<tabs::TabModel> tab,
+@@ -1827,9 +1834,16 @@ void TabStripModel::AddTab(std::unique_ptr<tabs::TabModel> tab,
    // If the newly-opened tab is part of the same task as the parent tab, we want
    // to inherit the parent's opener attribute, so that if this tab is then
    // closed we'll jump back to the parent tab.
@@ -34,7 +34,7 @@ index 8f53ac45605d10c921fee6fba53a758b22afa687..471e3163c9116440519c1bf8dcc4152f
                                                    ui::PAGE_TRANSITION_LINK) &&
        (add_types & ADD_FORCE_INDEX) == 0) {
      // We assume tabs opened via link clicks are part of the same task as their
-@@ -1788,7 +1802,8 @@ void TabStripModel::AddTab(std::unique_ptr<tabs::TabModel> tab,
+@@ -1884,7 +1898,8 @@ void TabStripModel::AddTab(std::unique_ptr<tabs::TabModel> tab,
      index = GetIndexRangeOfSplit(split_id.value()).GetMax();
    }
  
@@ -44,8 +44,8 @@ index 8f53ac45605d10c921fee6fba53a758b22afa687..471e3163c9116440519c1bf8dcc4152f
                                                    ui::PAGE_TRANSITION_TYPED) &&
        index == count()) {
      // Also, any tab opened at the end of the TabStrip with a "TYPED"
-@@ -2690,6 +2705,30 @@ bool TabStripModel::IsContextMenuCommandEnabled(
-   if (!ContainsIndex(context_index)) {
+@@ -2883,6 +2898,30 @@ bool TabStripModel::IsContextMenuCommandEnabled(
+       static_cast<tabs::TabModel*>(context_tab_ptr)->owning_model() != this) {
      return false;
    }
 +  auto* browser = delegate_->GetBrowserWindowInterface();
@@ -72,24 +72,24 @@ index 8f53ac45605d10c921fee6fba53a758b22afa687..471e3163c9116440519c1bf8dcc4152f
 +        break;
 +    }
 +  }
-   tabs::TabHandle context_tab = GetTabAtIndex(context_index)->GetHandle();
  
    switch (command_id) {
-@@ -2725,6 +2764,12 @@ bool TabStripModel::IsContextMenuCommandEnabled(
+     case CommandNewTabToRight:
+@@ -2920,6 +2959,12 @@ bool TabStripModel::IsContextMenuCommandEnabled(
      }
  
      case CommandTogglePinned:
 +      if (window) {
 +        if (const auto state = window->GetMyarcTabSaveState(
-+                GetIndicesForCommand(context_index))) {
++                GetSortedIndicesForTabs(GetTabsForCommand(context_tab)))) {
 +          return state->enabled;
 +        }
 +      }
        return true;
  
      case CommandToggleGrouped:
-@@ -2836,6 +2881,14 @@ void TabStripModel::ExecuteContextMenuCommand(int context_index,
-   if (!ContainsIndex(context_index)) {
+@@ -3064,6 +3109,14 @@ void TabStripModel::ExecuteContextMenuCommand(tabs::TabHandle context_tab,
+       static_cast<tabs::TabModel*>(context_tab_ptr)->owning_model() != this) {
      return;
    }
 +  auto* workspace_browser = delegate_->GetBrowserWindowInterface();
@@ -97,32 +97,43 @@ index 8f53ac45605d10c921fee6fba53a758b22afa687..471e3163c9116440519c1bf8dcc4152f
 +                     ? BrowserWindow::FromBrowser(workspace_browser)
 +                     : nullptr;
 +  if (window && window->IsMyarcWorkspaceActive() &&
-+      !IsContextMenuCommandEnabled(context_index, command_id)) {
++      !IsContextMenuCommandEnabled(context_tab, command_id)) {
 +    return;
 +  }
-   tabs::TabHandle context_tab = GetTabAtIndex(context_index)->GetHandle();
-   switch (command_id) {
-     case CommandNewTabToRight: {
-@@ -2950,11 +3003,14 @@ void TabStripModel::ExecuteContextMenuCommand(int context_index,
+   if (ShouldActivateWindowForContextMenuCommand(command_id)) {
+     MaybeActivateBrowserWindow(delegate());
+   }
+@@ -3187,6 +3240,12 @@ void TabStripModel::ExecuteContextMenuCommand(tabs::TabHandle context_tab,
+ 
        base::RecordAction(UserMetricsAction("TabContextMenu_TogglePinned"));
  
-       std::vector<int> indices = GetIndicesForCommand(context_index);
-+      const bool pin = WillContextMenuPin(context_index);
-+      if (window && window->SetMyarcTabsSaved(indices, pin)) {
++      const bool pin = WillContextMenuPin(context_tab);
++      const std::vector<int> myarc_indices =
++          GetSortedIndicesForTabs(GetTabsForCommand(context_tab));
++      if (window && window->SetMyarcTabsSaved(myarc_indices, pin)) {
 +        break;
 +      }
-       std::vector<tab_groups::TabGroupId> groups_to_delete =
-           GetGroupsDestroyedFromRemovingIndices(indices);
+       std::vector<tabs::TabHandle> tabs = GetTabsForCommand(context_tab);
+       std::vector<tabs::TabInterface*> tab_ptrs;
+       tab_ptrs.reserve(tabs.size());
+@@ -3199,7 +3258,6 @@ void TabStripModel::ExecuteContextMenuCommand(tabs::TabHandle context_tab,
+           GetGroupsDestroyedFromRemovingTabs(tab_ptrs);
        MarkTabGroupsForClosing(groups_to_delete);
  
--      bool pin = WillContextMenuPin(context_index);
+-      bool pin = WillContextMenuPin(context_tab);
  
        // If there are groups that will be deleted by closing tabs from the
        // context menu, confirm the group deletion first, and then perform the
-@@ -3525,6 +3581,12 @@ bool TabStripModel::WillContextMenuMuteSites(int index) {
- 
- bool TabStripModel::WillContextMenuPin(int index) {
-   std::vector<int> indices = GetIndicesForCommand(index);
+@@ -3837,6 +3895,18 @@ bool TabStripModel::WillContextMenuPin(tabs::TabHandle context_tab) {
+   if (tabs.empty()) {
+     return false;
+   }
++  std::vector<int> indices;
++  for (const auto& tab : tabs) {
++    if (tab.Get()) {
++      indices.push_back(GetIndexOfTab(tab.Get()));
++    }
++  }
 +  auto* browser = delegate_->GetBrowserWindowInterface();
 +  if (auto* window = browser ? BrowserWindow::FromBrowser(browser) : nullptr) {
 +    if (const auto state = window->GetMyarcTabSaveState(indices)) {
@@ -130,9 +141,9 @@ index 8f53ac45605d10c921fee6fba53a758b22afa687..471e3163c9116440519c1bf8dcc4152f
 +    }
 +  }
    // If all tabs are pinned, then we unpin, otherwise we pin.
-   bool all_pinned = true;
-   for (size_t i = 0; i < indices.size() && all_pinned; ++i) {
-@@ -3956,7 +4018,10 @@ int TabStripModel::InsertTabAtImpl(
+   for (tabs::TabHandle tab : tabs) {
+     tabs::TabInterface* tab_ptr = tab.Get();
+@@ -4303,7 +4373,10 @@ int TabStripModel::InsertTabAtImpl(
    // otherwise we run into problems when we try to change the active contents
    // since the old contents and the new contents will be the same...
    CHECK_EQ(this, tab->owning_model());

@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/location_bar/location_bar_view.h b/chrome/browser/ui/views/location_bar/location_bar_view.h
-index 856d9d7c66a7314d7046571bb3dfefda898970cc..d2f91798b71ffea3011e0d1ad6cd8153e28252cb 100644
+index c79755aa4707f6634a617df98bdfe52217641426..47a3b866346776280fc06b32f40a9775fcc8565b 100644
 --- a/chrome/browser/ui/views/location_bar/location_bar_view.h
 +++ b/chrome/browser/ui/views/location_bar/location_bar_view.h
 @@ -13,6 +13,7 @@
@@ -21,7 +21,7 @@ index 856d9d7c66a7314d7046571bb3dfefda898970cc..d2f91798b71ffea3011e0d1ad6cd8153
  class CommandUpdater;
  class ContentSettingBubbleModelDelegate;
  class OmniboxController;
-@@ -138,6 +143,12 @@ class LocationBarView
+@@ -139,6 +144,12 @@ class LocationBarView
    // Initializes the LocationBarView.
    void Init();
  
@@ -34,7 +34,7 @@ index 856d9d7c66a7314d7046571bb3dfefda898970cc..d2f91798b71ffea3011e0d1ad6cd8153
    bool in_popup_state_transition() const override;
  
    // Returns a background that paints an (optionally stroked) rounded rect with
-@@ -245,6 +256,7 @@ class LocationBarView
+@@ -246,6 +257,7 @@ class LocationBarView
    SkColor GetIconLabelBubbleSurroundingForegroundColor() const override;
    SkAlpha GetIconLabelBubbleSeparatorAlpha() const override;
    SkColor GetIconLabelBubbleBackgroundColor() const override;
@@ -42,7 +42,7 @@ index 856d9d7c66a7314d7046571bb3dfefda898970cc..d2f91798b71ffea3011e0d1ad6cd8153
  
    // ContentSettingImageViewDelegate:
    bool ShouldHideContentSettingImage() override;
-@@ -303,6 +315,7 @@ class LocationBarView
+@@ -306,6 +318,7 @@ class LocationBarView
    // LocationIconView::Delegate:
    const LocationBarModel* GetLocationBarModel() const override;
    bool IsEditingOrEmpty() const override;
@@ -50,7 +50,7 @@ index 856d9d7c66a7314d7046571bb3dfefda898970cc..d2f91798b71ffea3011e0d1ad6cd8153
    void OnLocationIconGestureEvent(ui::GestureEvent* event) override;
    void OnLocationIconPressed(const ui::MouseEvent& event) override;
    void OnLocationIconDragged(const ui::MouseEvent& event) override;
-@@ -449,6 +462,7 @@ class LocationBarView
+@@ -469,6 +482,7 @@ class LocationBarView
    bool OnMousePressed(const ui::MouseEvent& event) override;
    bool OnMouseDragged(const ui::MouseEvent& event) override;
    void OnMouseReleased(const ui::MouseEvent& event) override;
@@ -58,7 +58,7 @@ index 856d9d7c66a7314d7046571bb3dfefda898970cc..d2f91798b71ffea3011e0d1ad6cd8153
    void OnMouseMoved(const ui::MouseEvent& event) override;
    void OnMouseExited(const ui::MouseEvent& event) override;
    void ShowContextMenu(const gfx::Point& p,
-@@ -463,6 +477,11 @@ class LocationBarView
+@@ -483,6 +497,11 @@ class LocationBarView
                             const gfx::Point& press_pt,
                             const gfx::Point& p) override;
  
@@ -70,7 +70,7 @@ index 856d9d7c66a7314d7046571bb3dfefda898970cc..d2f91798b71ffea3011e0d1ad6cd8153
    bool ShouldUsePopupOpenAppearance() const;
  
    bool ShouldHidePageActionIcons() const;
-@@ -575,6 +594,14 @@ class LocationBarView
+@@ -603,6 +622,14 @@ class LocationBarView
    // An icon to the left of the edit field: the HTTPS lock, blank page icon,
    // search icon, EV HTTPS bubble, etc.
    raw_ptr<LocationIconView> location_icon_view_ = nullptr;

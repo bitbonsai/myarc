@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/views/tabs/vertical/vertical_tab_strip_top_container.cc b/chrome/browser/ui/views/tabs/vertical/vertical_tab_strip_top_container.cc
-index 485aa1faf322a7cab9f33c029986c373caccaf8a..011f0e8a4f09b5052db664c343e73688c035ddf2 100644
+index a0f701fc3b0adf0d22ee7ca9408bf633b33495c2..a76f05359bc7d8c6c08b92eac5ee2a1e745fb6af 100644
 --- a/chrome/browser/ui/views/tabs/vertical/vertical_tab_strip_top_container.cc
 +++ b/chrome/browser/ui/views/tabs/vertical/vertical_tab_strip_top_container.cc
-@@ -95,6 +95,27 @@ VerticalTabStripTopContainer::VerticalTabStripTopContainer(
+@@ -77,6 +77,27 @@ VerticalTabStripTopContainer::VerticalTabStripTopContainer(
  
  VerticalTabStripTopContainer::~VerticalTabStripTopContainer() = default;
  
@@ -30,7 +30,7 @@ index 485aa1faf322a7cab9f33c029986c373caccaf8a..011f0e8a4f09b5052db664c343e73688
  void VerticalTabStripTopContainer::Layout(PassKey) {
    LayoutSuperclass<views::View>(this);
    combo_button_->SetOrientation(combo_button_orientation_);
-@@ -103,6 +124,20 @@ void VerticalTabStripTopContainer::Layout(PassKey) {
+@@ -114,6 +135,20 @@ void VerticalTabStripTopContainer::MaybeShowTabGroupsMovedIPH() {
  views::ProposedLayout VerticalTabStripTopContainer::CalculateProposedLayout(
      const views::SizeBounds& size_bounds) const {
    views::ProposedLayout layout;

@@ -1,8 +1,8 @@
 diff --git a/components/search_engines/template_url_prepopulate_data_resolver.h b/components/search_engines/template_url_prepopulate_data_resolver.h
-index d959c56b634a29d0674f5acbc32d09452b912024..099b200ac18b656e5f408ce48bb176badd9f27b1 100644
+index d4189433610531e8119b04c2c0d59af705012baf..89543b3cd4168f162d79b6175f29d14d3c0f89ab 100644
 --- a/components/search_engines/template_url_prepopulate_data_resolver.h
 +++ b/components/search_engines/template_url_prepopulate_data_resolver.h
-@@ -78,8 +78,9 @@ class Resolver : public KeyedService {
+@@ -79,8 +79,9 @@ class Resolver : public KeyedService {
        const;
  
    // Returns the fallback default search provider, currently hardcoded to be

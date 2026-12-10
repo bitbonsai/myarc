@@ -1,22 +1,20 @@
 diff --git a/chrome/browser/profiles/profile_manager.cc b/chrome/browser/profiles/profile_manager.cc
-index d074c1d6ee0e9a83a44d637a5c8a07937839c52d..84630ad4424d077c8f23eae4aec92cc190bad55b 100644
+index a6213b71201fca88ab7c0c2582fa00c345f9c1e0..fe8cb642509b343cb98007779956e42bfec7379b 100644
 --- a/chrome/browser/profiles/profile_manager.cc
 +++ b/chrome/browser/profiles/profile_manager.cc
-@@ -950,8 +950,12 @@ base::FilePath ProfileManager::GetLastUsedProfileBaseName() {
-       local_state->GetFilePath(prefs::kProfileLastUsed);
-   // Make sure the system profile can't be the one marked as the last one used
-   // since it shouldn't get a browser.
-+  // myArc: nor browser control's Agent Profile (myarc::kAgentProfileDir),
-+  // which isn't a browsing Profile of the user's.
-   if (!last_used_profile_base_name.empty() &&
--      last_used_profile_base_name.value() != chrome::kSystemProfileDir) {
-+      last_used_profile_base_name.value() != chrome::kSystemProfileDir &&
-+      last_used_profile_base_name !=
-+          base::FilePath(FILE_PATH_LITERAL("Agent Profile"))) {
-     return last_used_profile_base_name;
-   }
+@@ -956,7 +956,10 @@ base::FilePath ProfileManager::GetLastUsedProfileDir() {
+ base::FilePath ProfileManager::GetLastUsedProfileBaseName() {
+   PrefService* local_state = g_browser_process->local_state();
+   CHECK(local_state, base::NotFatalUntil::M162);
+-  return profiles::GetLastUsedProfileBaseName(*local_state);
++  const base::FilePath last_used = profiles::GetLastUsedProfileBaseName(*local_state);
++  return last_used == base::FilePath(FILE_PATH_LITERAL("Agent Profile"))
++             ? base::FilePath::FromASCII(chrome::kInitialProfile)
++             : last_used;
+ }
  
-@@ -2236,6 +2240,12 @@ void ProfileManager::SetProfileAsLastUsed(Profile* last_active) {
+ base::FilePath ProfileManager::GetProfileDirForEmail(const std::string& email) {
+@@ -2239,6 +2242,12 @@ void ProfileManager::SetProfileAsLastUsed(Profile* last_active) {
                                last_active->GetPath())) {
      return;
    }

@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/chrome_layout_provider.cc b/chrome/browser/ui/views/chrome_layout_provider.cc
-index 6ee376f2de8ba1cec4e70965c0a76c8c7284c69d..670e6e1b24956e1419cd077b37b598d1db397aef 100644
+index a87175f6a1f96407f6dbefbc04049ebf0b33790e..5c16d1b564de35b9ad0304999fc63dbe93c9c014 100644
 --- a/chrome/browser/ui/views/chrome_layout_provider.cc
 +++ b/chrome/browser/ui/views/chrome_layout_provider.cc
 @@ -6,9 +6,11 @@

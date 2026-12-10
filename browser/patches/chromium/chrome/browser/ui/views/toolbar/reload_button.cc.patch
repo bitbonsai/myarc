@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/toolbar/reload_button.cc b/chrome/browser/ui/views/toolbar/reload_button.cc
-index 18426283e58e5013f7537b36f613a0498960ce00..10b17279eef52521b36398518b344aa152f3d74c 100644
+index c7476a8018584177864765ae1bd329d0541cc5ef..b638522a8048e4f4d256eb1e84ca736cf80ad309 100644
 --- a/chrome/browser/ui/views/toolbar/reload_button.cc
 +++ b/chrome/browser/ui/views/toolbar/reload_button.cc
 @@ -6,6 +6,7 @@
@@ -43,7 +43,7 @@ index 18426283e58e5013f7537b36f613a0498960ce00..10b17279eef52521b36398518b344aa1
  }  // namespace
  
  // ReloadButton ---------------------------------------------------------------
-@@ -66,12 +86,12 @@ ReloadButton::ReloadButton(
+@@ -65,12 +85,12 @@ ReloadButton::ReloadButton(Profile* profile,
        metrics_recorder_(
            profile ? std::make_unique<WaapUIMetricsRecorder>(profile) : nullptr),
        command_updater_(command_updater),

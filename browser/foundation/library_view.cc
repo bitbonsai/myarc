@@ -233,7 +233,7 @@ std::unique_ptr<T> TextButton(views::Button::PressedCallback callback,
       /*use_text_color_for_icon=*/false);
   button->SetStyle(ui::ButtonStyle::kText);
   button->SetTextSubpixelRenderingEnabled(false);
-  button->SetBgColorOverrideDeprecated(SK_ColorTRANSPARENT);
+  button->SetBgColorOverride(SK_ColorTRANSPARENT);
   button->SetEnabledTextColors(ui::kColorSysOnSurface);
   button->SetFocusBehavior(views::View::FocusBehavior::ALWAYS);
   button->SetCornerRadius(8);
@@ -1842,7 +1842,7 @@ void LibraryView::UpdateList(bool keep_scroll) {
               },
               base::Unretained(this)),
           u"Open System Settings");
-      open_settings->SetBgColorOverrideDeprecated(colors.tile);
+      open_settings->SetBgColorOverride(colors.tile);
       open_settings->SetHorizontalAlignment(gfx::ALIGN_CENTER);
       open_settings->SetCustomPadding(gfx::Insets::VH(6, 14));
       open_settings->SetProperty(views::kMarginsKey,
@@ -1967,7 +1967,7 @@ void LibraryView::UpdateList(bool keep_scroll) {
               },
               base::Unretained(this)),
           u"Clear Filters");
-      clear->SetBgColorOverrideDeprecated(colors.tile);
+      clear->SetBgColorOverride(colors.tile);
       clear->SetHorizontalAlignment(gfx::ALIGN_CENTER);
       clear->SetCustomPadding(gfx::Insets::VH(6, 14));
       clear->SetProperty(views::kMarginsKey, gfx::Insets::TLBR(12, 0, 0, 0));
@@ -2517,7 +2517,7 @@ void LibraryView::UpdateFilterButton() {
   const SkColor on_surface =
       GetColorProvider() ? GetColorProvider()->GetColor(ui::kColorSysOnSurface)
                          : SK_ColorWHITE;
-  filter_button_->SetBgColorOverrideDeprecated(
+  filter_button_->SetBgColorOverride(
       active ? SkColorSetA(kAccent, 0x38) : colors.tile);
   filter_button_->SetEnabledTextColors(active ? on_surface : colors.muted);
   filter_button_->SetImageModel(

@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/cocoa/chrome_command_dispatcher_delegate.mm b/chrome/browser/ui/cocoa/chrome_command_dispatcher_delegate.mm
-index 299294b169f6360acd348280b62ef66f5cde1976..6f9d1b1b9095586858ba5fdec3a8592227297de2 100644
+index d60c0876abe85e1b05d350b942cf10560ec68891..1e448bc395c62546066c1f5a8bc343381033c3aa 100644
 --- a/chrome/browser/ui/cocoa/chrome_command_dispatcher_delegate.mm
 +++ b/chrome/browser/ui/cocoa/chrome_command_dispatcher_delegate.mm
 @@ -6,11 +6,13 @@
@@ -15,7 +15,7 @@ index 299294b169f6360acd348280b62ef66f5cde1976..6f9d1b1b9095586858ba5fdec3a85922
 +#include "myarc/shortcut_prefs.h"
  #include "ui/base/accelerators/accelerator_manager.h"
  #import "ui/base/cocoa/nsmenu_additions.h"
- #include "ui/base/window_open_disposition.h"
+ #include "ui/base/mojom/window_open_disposition.mojom-shared.h"
 @@ -76,7 +78,28 @@
      }
    }

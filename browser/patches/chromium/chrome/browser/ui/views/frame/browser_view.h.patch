@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
-index 750e46c97b64dccccf4268e912df5dbdb6516b3c..8bb04751fd933ae367945410cbcb73a8369bd553 100644
+index 39f1b1c4311eabf5253579509d7f6810a2c0e652..ecb83350238565ca60abf682547879c2229df132 100644
 --- a/chrome/browser/ui/views/frame/browser_view.h
 +++ b/chrome/browser/ui/views/frame/browser_view.h
 @@ -8,11 +8,14 @@
@@ -25,7 +25,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..8bb04751fd933ae367945410cbcb73a8
  #include "third_party/blink/public/common/permissions/permission_utils.h"
  #include "ui/base/accelerators/accelerator.h"
  #include "ui/base/identifier/typed_identifier.h"
-@@ -89,6 +93,7 @@ class InfoBarContainerView;
+@@ -90,6 +94,7 @@ class InfoBarContainerView;
  class LocationBarView;
  class MultiContentsView;
  class OrganizerTrayView;
@@ -33,7 +33,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..8bb04751fd933ae367945410cbcb73a8
  class ScrimView;
  class SidePanel;
  class SidePanelAnimationContentView;
-@@ -104,6 +109,20 @@ class TopControlsSlideControllerTest;
+@@ -105,6 +110,20 @@ class TopControlsSlideControllerTest;
  class VerticalTabStripRegionView;
  class WebAppFrameToolbarView;
  
@@ -54,7 +54,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..8bb04751fd933ae367945410cbcb73a8
  namespace gfx {
  class AnimationRunner;
  }  // namespace gfx
-@@ -121,7 +140,11 @@ enum class Channel;
+@@ -122,7 +141,11 @@ enum class Channel;
  }
  
  namespace views {
@@ -66,7 +66,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..8bb04751fd933ae367945410cbcb73a8
  class NativeViewHost;
  class WebView;
  }  // namespace views
-@@ -143,7 +166,8 @@ class BrowserView : public BrowserWindow,
+@@ -144,7 +167,8 @@ class BrowserView : public BrowserWindow,
                      public ImmersiveModeController::Observer,
                      public GlobalErrorObserver,
                      public views::FocusChangeListener,
@@ -76,7 +76,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..8bb04751fd933ae367945410cbcb73a8
    METADATA_HEADER(BrowserView, views::ClientView)
  
   public:
-@@ -234,6 +258,8 @@ class BrowserView : public BrowserWindow,
+@@ -235,6 +259,8 @@ class BrowserView : public BrowserWindow,
    // Container for the tabstrip, toolbar, etc.
    TopContainerView* top_container() { return top_container_; }
  
@@ -85,7 +85,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..8bb04751fd933ae367945410cbcb73a8
    std::optional<int> theme_background_y_offset() const {
      return theme_background_y_offset_;
    }
-@@ -311,6 +337,61 @@ class BrowserView : public BrowserWindow,
+@@ -317,6 +343,61 @@ class BrowserView : public BrowserWindow,
  
    ScrimView* window_scrim_view() { return window_scrim_view_; }
  
@@ -147,7 +147,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..8bb04751fd933ae367945410cbcb73a8
    base::WeakPtr<BrowserView> GetAsWeakPtr() {
      return weak_ptr_factory_.GetWeakPtr();
    }
-@@ -1253,12 +1334,403 @@ class BrowserView : public BrowserWindow,
+@@ -1262,12 +1343,403 @@ class BrowserView : public BrowserWindow,
  
    // Anchor point for help bubbles and other dialogs that want to reliably
    // anchor outside the content area of the window.
@@ -551,7 +551,7 @@ index 750e46c97b64dccccf4268e912df5dbdb6516b3c..8bb04751fd933ae367945410cbcb73a8
  
    // A mapping between accelerators and command IDs.
    std::map<ui::Accelerator, int> accelerator_table_;
-@@ -1411,6 +1883,7 @@ class BrowserView : public BrowserWindow,
+@@ -1420,6 +1892,7 @@ class BrowserView : public BrowserWindow,
    base::EnumSet<TabStripAndWebAppViewsReparentedState>
        tab_strip_web_apps_reparented_state_;
  

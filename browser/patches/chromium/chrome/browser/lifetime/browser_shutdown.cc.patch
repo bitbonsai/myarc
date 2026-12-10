@@ -1,16 +1,16 @@
 diff --git a/chrome/browser/lifetime/browser_shutdown.cc b/chrome/browser/lifetime/browser_shutdown.cc
-index e972784ab75c7f354c2af6d72354ff4bdf7ee974..2ca6ff8208a9a661f14e4edb8a4b5e937080e0ee 100644
+index 47eedcc559eff1a9fba86230e19a0c564e543f2b..a2c35fbe90526119418d46b9f2c4cd20a6a65dca 100644
 --- a/chrome/browser/lifetime/browser_shutdown.cc
 +++ b/chrome/browser/lifetime/browser_shutdown.cc
-@@ -39,6 +39,7 @@
- #include "content/public/browser/render_process_host.h"
+@@ -43,6 +43,7 @@
+ #include "content/public/browser/storage_partition.h"
  #include "content/public/browser/tracing_controller.h"
  #include "content/public/common/content_switches.h"
 +#include "myarc/workspace_lifecycle.h"
  #include "printing/buildflags/buildflags.h"
  #include "rlz/buildflags/buildflags.h"
- 
-@@ -199,6 +200,13 @@ void OnShutdownStarting(ShutdownType type) {
+ #include "services/network/public/mojom/cookie_manager.mojom.h"
+@@ -205,6 +206,13 @@ void OnShutdownStarting(ShutdownType type) {
      return;
    }
  
@@ -24,7 +24,7 @@ index e972784ab75c7f354c2af6d72354ff4bdf7ee974..2ca6ff8208a9a661f14e4edb8a4b5e93
    static crash_reporter::CrashKeyString<11> shutdown_type_key("shutdown-type");
    shutdown_type_key.Set(ToShutdownTypeString(type));
  
-@@ -488,6 +496,9 @@ void SetTryingToQuit(bool quitting) {
+@@ -525,6 +533,9 @@ void SetTryingToQuit(bool quitting) {
    g_trying_to_quit = quitting;
  
    if (quitting) {
@@ -34,7 +34,7 @@ index e972784ab75c7f354c2af6d72354ff4bdf7ee974..2ca6ff8208a9a661f14e4edb8a4b5e93
      return;
    }
  
-@@ -505,6 +516,9 @@ void SetTryingToQuit(bool quitting) {
+@@ -542,6 +553,9 @@ void SetTryingToQuit(bool quitting) {
  #if BUILDFLAG(ENABLE_BACKGROUND_MODE)
    BackgroundModeManager::set_should_restart_in_background(false);
  #endif  // BUILDFLAG(ENABLE_BACKGROUND_MODE)

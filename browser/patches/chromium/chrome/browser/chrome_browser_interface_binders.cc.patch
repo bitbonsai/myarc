@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/chrome_browser_interface_binders.cc b/chrome/browser/chrome_browser_interface_binders.cc
-index ec0cde4e5ed9484112ba5024e1b1ee49655b561a..e91d4dac08433ebbc45189df572839bf45e29a0e 100644
+index d2299aa672d6011c7a1a1216b386d4600e751d1d..cc8499475c8fc9b92bf04db5bca72d436977df9e 100644
 --- a/chrome/browser/chrome_browser_interface_binders.cc
 +++ b/chrome/browser/chrome_browser_interface_binders.cc
-@@ -169,10 +169,55 @@
+@@ -172,10 +172,57 @@
  #include "components/spellcheck/common/spellcheck.mojom.h"
  #endif
  
@@ -21,7 +21,8 @@ index ec0cde4e5ed9484112ba5024e1b1ee49655b561a..e91d4dac08433ebbc45189df572839bf
  
  namespace {
  
-+#if BUILDFLAG(IS_MAC) && !BUILDFLAG(ENABLE_WIDEVINE)
++#if BUILDFLAG(IS_MAC)
++#if !BUILDFLAG(ENABLE_WIDEVINE)
 +class WidevineFallbackNotifierImpl
 +    : public content::DocumentService<chrome::mojom::WidevineFallbackNotifier> {
 + public:
@@ -53,19 +54,22 @@ index ec0cde4e5ed9484112ba5024e1b1ee49655b561a..e91d4dac08433ebbc45189df572839bf
 + private:
 +  ~WidevineFallbackNotifierImpl() override = default;
 +};
-+#endif  // BUILDFLAG(IS_MAC) && !BUILDFLAG(ENABLE_WIDEVINE)
++#endif  // !BUILDFLAG(ENABLE_WIDEVINE)
++#endif  // BUILDFLAG(IS_MAC)
 +
  #if BUILDFLAG(ENABLE_UNHANDLED_TAP)
  void BindUnhandledTapWebContentsObserver(
      content::RenderFrameHost* const host,
-@@ -636,6 +681,11 @@ void PopulateChromeFrameBinders(
+@@ -653,6 +700,13 @@ void PopulateChromeFrameBinders(
              frame_host->GetProcess()->GetDeprecatedID(), std::move(receiver));
        });
  #endif  // BUILDFLAG(ENABLE_SPELLCHECK)
 +
-+#if BUILDFLAG(IS_MAC) && !BUILDFLAG(ENABLE_WIDEVINE)
++#if BUILDFLAG(IS_MAC)
++#if !BUILDFLAG(ENABLE_WIDEVINE)
 +  map->Add<chrome::mojom::WidevineFallbackNotifier>(
 +      &WidevineFallbackNotifierImpl::Create);
++#endif
 +#endif
  }
  

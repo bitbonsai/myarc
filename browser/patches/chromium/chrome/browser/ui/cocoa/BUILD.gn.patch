@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/cocoa/BUILD.gn b/chrome/browser/ui/cocoa/BUILD.gn
-index c8352aebb0337178be15f96b71888fe522fb6db6..46a9e68ce0d273b7360ef5e457f9552199c49c47 100644
+index 67df703c0202239ab9e459600f05f60d70de7562..641f9458e51c9ce7a108da5228a40c2341ac321c 100644
 --- a/chrome/browser/ui/cocoa/BUILD.gn
 +++ b/chrome/browser/ui/cocoa/BUILD.gn
-@@ -190,6 +190,10 @@ source_set("cocoa") {
+@@ -188,6 +188,10 @@ source_set("cocoa") {
      "//components/tabs:impl",
      "//content/public/browser",
      "//mojo/public/cpp/bindings",
@@ -13,7 +13,7 @@ index c8352aebb0337178be15f96b71888fe522fb6db6..46a9e68ce0d273b7360ef5e457f95521
      "//skia",
      "//ui/base",
      "//ui/content_accelerators",
-@@ -223,6 +227,7 @@ source_set("unit_tests") {
+@@ -221,6 +225,7 @@ source_set("unit_tests") {
    sources = [
      "applescript/apple_event_util_unittest.mm",
      "bookmarks/bookmark_menu_bridge_unittest.mm",
@@ -21,7 +21,7 @@ index c8352aebb0337178be15f96b71888fe522fb6db6..46a9e68ce0d273b7360ef5e457f95521
      "find_pasteboard_unittest.mm",
      "history_menu_bridge_unittest.mm",
      "history_menu_cocoa_controller_unittest.mm",
-@@ -293,6 +298,7 @@ source_set("unit_tests") {
+@@ -291,6 +296,7 @@ source_set("unit_tests") {
      "//components/signin/public/base",
      "//components/strings:components_strings",
      "//components/tab_groups",

@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/color/chrome_color_mixer.cc b/chrome/browser/ui/color/chrome_color_mixer.cc
-index ebcd9911e0223c514395df98b29a32fb91de0f33..74c72c3a17361aca28257382b3fa2459fe13c707 100644
+index eaa12ebe7fd8b141688725c3a55e91ebe5b5418e..669361b8f87a1a2c6de9e37fed0e5e05c992163f 100644
 --- a/chrome/browser/ui/color/chrome_color_mixer.cc
 +++ b/chrome/browser/ui/color/chrome_color_mixer.cc
 @@ -17,6 +17,7 @@
@@ -10,7 +10,7 @@ index ebcd9911e0223c514395df98b29a32fb91de0f33..74c72c3a17361aca28257382b3fa2459
  #include "third_party/skia/include/core/SkColor.h"
  #include "ui/base/ui_base_features.h"
  #include "ui/color/color_id.h"
-@@ -568,6 +569,8 @@ void AddChromeColorMixer(ui::ColorProvider* provider,
+@@ -566,6 +567,8 @@ void AddChromeColorMixer(ui::ColorProvider* provider,
  
    mixer[kColorLocationBarBorderOnMismatch] = {kColorLocationBarBorder};
  

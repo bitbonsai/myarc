@@ -1,16 +1,16 @@
 diff --git a/chrome/browser/ui/views/frame/browser_native_widget_aura_linux.cc b/chrome/browser/ui/views/frame/browser_native_widget_aura_linux.cc
-index b96412633359b0e58eaa74fedfa90cfbb81e2e1a..5858aacff82ffc4cc160f039386248578bd26498 100644
+index 8e91e18eecd247e871d761473afad361ef5834a6..42d96a623f12b91dce6196f9625b7eca7eeb22f9 100644
 --- a/chrome/browser/ui/views/frame/browser_native_widget_aura_linux.cc
 +++ b/chrome/browser/ui/views/frame/browser_native_widget_aura_linux.cc
-@@ -16,6 +16,7 @@
- #include "chrome/browser/ui/views/frame/browser_view.h"
+@@ -19,6 +19,7 @@
  #include "chrome/browser/ui/views/frame/browser_widget.h"
+ #include "chrome/browser/web_applications/web_app_helpers.h"
  #include "chrome/common/pref_names.h"
 +#include "myarc/little_arc.h"
  #include "ui/ozone/public/ozone_platform.h"
  #include "ui/platform_window/platform_window.h"
  #include "ui/views/widget/widget.h"
-@@ -72,6 +73,13 @@ BrowserNativeWidgetAuraLinux::GetWindowClass() const {
+@@ -75,6 +76,13 @@ BrowserNativeWidgetAuraLinux::GetWindowClass() const {
    // task switchers in X11 environments to distinguish between main browser
    // windows and e.g app windows.
    const BrowserWindowInterface& browser = *browser_view()->browser();

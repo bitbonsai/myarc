@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/webui/webui_toolbar/webui_toolbar_extensions_container.cc b/chrome/browser/ui/webui/webui_toolbar/webui_toolbar_extensions_container.cc
-index d833d40ede5d9e7b42b0fc72242b5d0fc8a887b9..0b5d84b55bb680ebe6836d7b3ec9f01e9dfb1fb2 100644
+index 6d225b1a06ca5d8abcb0ba3d83d9a8386475568d..20c5e6d599a3f66f9c370f8a21658335f90d8fa1 100644
 --- a/chrome/browser/ui/webui/webui_toolbar/webui_toolbar_extensions_container.cc
 +++ b/chrome/browser/ui/webui/webui_toolbar/webui_toolbar_extensions_container.cc
-@@ -535,6 +535,11 @@ views::BubbleBorder::Arrow WebUIToolbarExtensionsContainer::GetPopupArrow()
+@@ -575,6 +575,11 @@ views::BubbleBorder::Arrow WebUIToolbarExtensionsContainer::GetPopupArrow()
    return views::BubbleBorder::TOP_RIGHT;
  }
  
@@ -12,5 +12,5 @@ index d833d40ede5d9e7b42b0fc72242b5d0fc8a887b9..0b5d84b55bb680ebe6836d7b3ec9f01e
 +}
 +
  void WebUIToolbarExtensionsContainer::CollapseConfirmation() {
-   NOTIMPLEMENTED();
- }
+   if (!IsRequestAccessButtonShowingConfirmation()) {
+     return;

@@ -1,9 +1,9 @@
 diff --git a/chrome/browser/ui/omnibox/BUILD.gn b/chrome/browser/ui/omnibox/BUILD.gn
-index d53fe57fe1018499ff329c5bc73a984d46f8fa5c..3c6d482b785f8ccd75e738a325971938cdc64e49 100644
+index 5ef6b73b4f83ebf13b63d6cd963c307fa359e877..7273ff54a6e7c6f718c02171edf6b424a57c08c6 100644
 --- a/chrome/browser/ui/omnibox/BUILD.gn
 +++ b/chrome/browser/ui/omnibox/BUILD.gn
 @@ -204,6 +204,7 @@ source_set("impl") {
-       "//components/user_education/common",
+       "//components/web_distiller/core",
        "//content/public/browser",
        "//extensions/buildflags",
 +      "//myarc:local_page_marker",

@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/animations/tab_strip_animations.cc b/chrome/browser/ui/views/animations/tab_strip_animations.cc
-index 6460d13872ef737c381b22f436acb2f8aa26da64..ac82934c98d195084518b95daf5dbab06303d299 100644
+index b2ad73ad5067f2e799dc730bf9aa4ad9818dd953..64f47e682ff53b850b94d03a3ad4739d329a0568 100644
 --- a/chrome/browser/ui/views/animations/tab_strip_animations.cc
 +++ b/chrome/browser/ui/views/animations/tab_strip_animations.cc
 @@ -4,6 +4,7 @@
@@ -10,82 +10,73 @@ index 6460d13872ef737c381b22f436acb2f8aa26da64..ac82934c98d195084518b95daf5dbab0
  #include "chrome/browser/ui/animation/browser_animation_types.h"
  #include "chrome/browser/ui/views/animations/common_animation_values.h"
  #include "ui/base/interaction/safe_castable.h"
-@@ -57,11 +58,21 @@ TabStripAnimations::GroupInfos TabStripAnimations::GenerateAnimations() const {
-   const bool use_flyover =
-       browser_animations::GetPanelAnimationType() ==
-       browser_animations::PanelAnimationType::kClipAndSingleReflow;
--  const int expand_duration_ms = use_flyover ? 300 : 400;
--  const int collapse_duration_ms = use_flyover ? 250 : 350;
+@@ -54,11 +55,20 @@ TabStripAnimations::TabStripAnimations() {
+ TabStripAnimations::~TabStripAnimations() = default;
+ 
+ TabStripAnimations::GroupInfos TabStripAnimations::GenerateAnimations() const {
+-  const int expand_duration_ms = browser_animations::GetLongExpandShowMs();
+-  const int collapse_duration_ms = browser_animations::GetLongExpandHideMs();
 +  // Arc hides and shows its sidebar in about 100 ms, already ~80% of the way
 +  // there on the first frame, and reveals the edge peek in about 4 frames.
 +  const bool myarc =
 +      base::CommandLine::ForCurrentProcess()->HasSwitch("myarc-visual-parity");
-+  const int expand_duration_ms = myarc ? 120 : use_flyover ? 300 : 400;
-+  const int collapse_duration_ms = myarc ? 100 : use_flyover ? 250 : 350;
++  const int expand_duration_ms = myarc ? 120 : browser_animations::GetLongExpandShowMs();
++  const int collapse_duration_ms = myarc ? 100 : browser_animations::GetLongExpandHideMs();
    const gfx::Tween::Type expand_collapse_tween =
--      use_flyover ? gfx::Tween::ACCEL_80_DECEL_20
--                  : gfx::Tween::EASE_IN_OUT_EMPHASIZED;
+-      browser_animations::GetLongExpandTweenType();
+-
 +      myarc         ? gfx::Tween::ACCEL_5_70_DECEL_90
-+      : use_flyover ? gfx::Tween::ACCEL_80_DECEL_20
-+                    : gfx::Tween::EASE_IN_OUT_EMPHASIZED;
-+  const int hover_show_ms = myarc ? 130 : browser_animations::kFlyoutShowMs;
-+  const int hover_hide_ms = myarc ? 80 : browser_animations::kFlyoutHideMs;
-+  const int hover_fade_ms = myarc ? 40 : browser_animations::kFlyoutFadeMs;
++                    : browser_animations::GetLongExpandTweenType();
++  const int hover_show_ms = myarc ? 130 : browser_animations::kShortExpandShowMs;
++  const int hover_hide_ms = myarc ? 80 : browser_animations::kShortExpandHideMs;
++  const int hover_fade_ms = myarc ? 40 : browser_animations::kShortExpandFadeMs;
 +  const gfx::Tween::Type hover_tween = myarc ? gfx::Tween::ACCEL_5_70_DECEL_90
-+                                             : browser_animations::kFlyoutTween;
++                                             : browser_animations::kShortExpandTween;
    // The sequence goes: one corner disappears, the top animates, and then the
    // other corner appears. These are the percentages of the animation at which
    // these changes happen.
-@@ -85,8 +96,7 @@ TabStripAnimations::GroupInfos TabStripAnimations::GenerateAnimations() const {
+@@ -82,8 +92,7 @@ TabStripAnimations::GroupInfos TabStripAnimations::GenerateAnimations() const {
                        Keyframe(AtPercent(kSecondCheckpoint), Value(0.0))),
               Sequence(kTabStripHoverOpacity, StartingValue(1.0),
                        Transition::kStartAtOldValue,
 -                      Segment(StartMs(expand_duration_ms -
--                                      browser_animations::kFlyoutFadeMs),
+-                                      browser_animations::kShortExpandFadeMs),
 +                      Segment(StartMs(expand_duration_ms - hover_fade_ms),
                                EndMs(expand_duration_ms), ToValue(0.0),
-                               browser_animations::kFlyoutFadeOutTween))),
+                               browser_animations::kShortExpandFadeOutTween))),
        Motion(kCollapse, TotalDurationMs(collapse_duration_ms),
-@@ -106,28 +116,21 @@ TabStripAnimations::GroupInfos TabStripAnimations::GenerateAnimations() const {
+@@ -103,29 +112,21 @@ TabStripAnimations::GroupInfos TabStripAnimations::GenerateAnimations() const {
        // The expand and collapse hover animation doesn't shift contents during
        // the animation and so shares the same animation parameters across all
        // the supported platforms.
--      Motion(
--          kExpandOnHover, TotalDurationMs(browser_animations::kFlyoutShowMs),
--          browser_animations::kFlyoutTween,
--          Animate(kTabStripHoverWidth, FromValue(0.0), ToValue(1.0)),
--          Animate(kTopCorner, FromValue(DefaultValue()), ToValue(-1.0)),
--          Animate(kBottomCorner, FromValue(1.0), ToValue(-1.0)),
--          Sequence(
--              kTabStripHoverOpacity, StartingValue(0.0),
--              Transition::kStartAtOldValue,
--              Segment(StartMs(0), EndMs(browser_animations::kFlyoutFadeMs),
--                      ToValue(1.0), browser_animations::kFlyoutFadeInTween))),
--      Motion(kCollapseOnHover,
--             TotalDurationMs(browser_animations::kFlyoutHideMs),
--             browser_animations::kFlyoutTween,
+-      Motion(kExpandOnHover,
+-             TotalDurationMs(browser_animations::kShortExpandShowMs),
+-             browser_animations::kShortExpandTween,
 +      Motion(kExpandOnHover, TotalDurationMs(hover_show_ms), hover_tween,
-+             Animate(kTabStripHoverWidth, FromValue(0.0), ToValue(1.0)),
-+             Animate(kTopCorner, FromValue(DefaultValue()), ToValue(-1.0)),
-+             Animate(kBottomCorner, FromValue(1.0), ToValue(-1.0)),
-+             Sequence(kTabStripHoverOpacity, StartingValue(0.0),
-+                      Transition::kStartAtOldValue,
+              Animate(kTabStripHoverWidth, FromValue(0.0), ToValue(1.0)),
+              Animate(kTopCorner, FromValue(DefaultValue()), ToValue(-1.0)),
+              Animate(kBottomCorner, FromValue(1.0), ToValue(-1.0)),
+              Sequence(kTabStripHoverOpacity, StartingValue(0.0),
+                       Transition::kStartAtOldValue,
+-                      Segment(StartMs(0),
+-                              EndMs(browser_animations::kShortExpandFadeMs),
+-                              ToValue(1.0),
 +                      Segment(StartMs(0), EndMs(hover_fade_ms), ToValue(1.0),
-+                              browser_animations::kFlyoutFadeInTween))),
+                               browser_animations::kShortExpandFadeInTween))),
+-      Motion(kCollapseOnHover,
+-             TotalDurationMs(browser_animations::kShortExpandHideMs),
+-             browser_animations::kShortExpandTween,
 +      Motion(kCollapseOnHover, TotalDurationMs(hover_hide_ms), hover_tween,
               Animate(kTabStripHoverWidth, FromValue(1.0), ToValue(0.0)),
               Animate(kTopCorner, FromValue(-1.0), ToValue(DefaultValue())),
               Animate(kBottomCorner, FromValue(-1.0), ToValue(1.0)),
--             Sequence(
--                 kTabStripHoverOpacity, StartingValue(1.0),
--                 Transition::kStartAtOldValue,
--                 Segment(StartMs(browser_animations::kFlyoutHideMs -
--                                 browser_animations::kFlyoutFadeMs),
--                         EndMs(browser_animations::kFlyoutHideMs), ToValue(0.0),
--                         browser_animations::kFlyoutFadeOutTween)))));
-+             Sequence(kTabStripHoverOpacity, StartingValue(1.0),
-+                      Transition::kStartAtOldValue,
+              Sequence(kTabStripHoverOpacity, StartingValue(1.0),
+                       Transition::kStartAtOldValue,
+-                      Segment(StartMs(browser_animations::kShortExpandHideMs -
+-                                      browser_animations::kShortExpandFadeMs),
+-                              EndMs(browser_animations::kShortExpandHideMs),
+-                              ToValue(0.0),
 +                      Segment(StartMs(hover_hide_ms - hover_fade_ms),
 +                              EndMs(hover_hide_ms), ToValue(0.0),
-+                              browser_animations::kFlyoutFadeOutTween)))));
+                               browser_animations::kShortExpandFadeOutTween)))));
  }

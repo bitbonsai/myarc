@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/tabs/common/tab_view.cc b/chrome/browser/ui/views/tabs/common/tab_view.cc
-index 7ad4897a7557b7f5559a66356ec8b2078a1c3039..a67ee62da37541236918a6573cc117fe728c2585 100644
+index a8339eda7c09bd8932d03fa99cab06900d144795..434503d3c29fd7ed938f1717f805cd6ed2f2d0d9 100644
 --- a/chrome/browser/ui/views/tabs/common/tab_view.cc
 +++ b/chrome/browser/ui/views/tabs/common/tab_view.cc
 @@ -7,6 +7,7 @@
@@ -10,7 +10,7 @@ index 7ad4897a7557b7f5559a66356ec8b2078a1c3039..a67ee62da37541236918a6573cc117fe
  #include "base/functional/callback_helpers.h"
  #include "base/metrics/histogram_functions.h"
  #include "base/metrics/user_metrics.h"
-@@ -524,7 +525,10 @@ bool TabView::IsHoverAnimationActive() const {
+@@ -562,7 +563,10 @@ bool TabView::IsHoverAnimationActive() const {
  
  std::optional<SkColor> TabView::GetBackgroundColor() {
    if (active_ || IsHoverAnimationActive() ||

@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/cocoa/main_menu_builder.mm b/chrome/browser/ui/cocoa/main_menu_builder.mm
-index 047674248727a122fb3aee712981eefd0a4c3049..31a82e3e450ad22845032dc3357fdd009d097ffe 100644
+index 5e507eb268a573f8dd8f2b68facffe2c85344e0c..df12d354d9eb77b36ab318a2e0d600fa3aa09133 100644
 --- a/chrome/browser/ui/cocoa/main_menu_builder.mm
 +++ b/chrome/browser/ui/cocoa/main_menu_builder.mm
 @@ -6,6 +6,9 @@
@@ -14,8 +14,8 @@ index 047674248727a122fb3aee712981eefd0a4c3049..31a82e3e450ad22845032dc3357fdd00
  #include "base/mac/mac_util.h"
 @@ -23,6 +26,9 @@
  #include "chrome/grit/generated_resources.h"
- #include "components/dom_distiller/core/dom_distiller_features.h"
  #include "components/strings/grit/components_strings.h"
+ #include "components/web_distiller/core/web_distiller_features.h"
 +#include "myarc/command_ids.h"
 +#import "myarc/main_menu_mac.h"
 +#include "myarc/updater_mac.h"

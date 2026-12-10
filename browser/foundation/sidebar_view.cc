@@ -1093,7 +1093,7 @@ std::unique_ptr<T> Button(views::Button::PressedCallback callback,
   button->SetStyle(ui::ButtonStyle::kText);
   button->SetTextSubpixelRenderingEnabled(false);
   // Preserve the parent's material; this API is the available transparent fill.
-  button->SetBgColorOverrideDeprecated(SK_ColorTRANSPARENT);
+  button->SetBgColorOverride(SK_ColorTRANSPARENT);
   button->SetEnabledTextColors(ui::kColorSysOnSurface);
   button->SetFocusBehavior(views::View::FocusBehavior::ALWAYS);
   button->SetCornerRadius(10);
@@ -4440,7 +4440,7 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
       stop->SetCustomPadding(gfx::Insets::VH(4, 8));
       stop->SetEnabledTextColors(SK_ColorWHITE);
       stop->SetTextColor(views::Button::STATE_DISABLED, SK_ColorWHITE);
-      stop->SetBgColorOverrideDeprecated(SkColorSetRGB(0xD9, 0x38, 0x31));
+      stop->SetBgColorOverride(SkColorSetRGB(0xD9, 0x38, 0x31));
       stop->SetCornerRadius(6);
       stop->SetTooltipText(u"Stop " + control_client_);
       stop->GetViewAccessibility().SetName(u"Stop " + control_client_);
@@ -5903,7 +5903,7 @@ void SidebarView::UpdateFills() {
   const bool more_contrast = GetNativeTheme()->preferred_contrast() ==
                              ui::NativeTheme::PreferredContrast::kMore;
   for (const auto& [tile, selected] : tiles_) {
-    tile->SetBgColorOverrideDeprecated(fills.tile);
+    tile->SetBgColorOverride(fills.tile);
     // A Pin tile selected with Cmd-click or Shift-click is outlined in the
     // title's colour, as a selected row is.
     const auto row = std::ranges::find(selectable_rows_, tile.get(),
@@ -5916,12 +5916,13 @@ void SidebarView::UpdateFills() {
       item_tile->SetLook(selected, fills.tile_ink);
       item_tile->SetRing(marked ? std::optional(fills.title) : std::nullopt);
     }
-    tile->SetStrokeColorIdOverride(selected && more_contrast
-                                       ? std::optional(ui::kColorSysOutline)
-                                       : std::nullopt);
+    tile->SetStrokeColorOverride(
+        selected && more_contrast
+            ? std::optional(ui::ColorVariant(ui::kColorSysOutline))
+            : std::nullopt);
   }
   if (new_tab_) {
-    new_tab_->SetBgColorOverrideDeprecated(
+    new_tab_->SetBgColorOverride(
         new_tab_intent_ ? fills.new_tab : SK_ColorTRANSPARENT);
     // Arc dims the idle New Tab row like the Space title and brightens it
     // under the pointer or while a new tab is pending.

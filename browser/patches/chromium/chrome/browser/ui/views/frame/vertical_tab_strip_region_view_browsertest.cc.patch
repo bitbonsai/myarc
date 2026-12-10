@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view_browsertest.cc b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view_browsertest.cc
-index 9fa7b0b20c67f3c0ee57ec897f43465926888191..8161e520d8605d395806358c6410ec1052d9a43f 100644
+index 6fa7284d31dd5a6f13821da22b872414f9cb0363..d4a6ea0e1cfb7a7aca99c6a4b5eb56de0a0a165f 100644
 --- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view_browsertest.cc
 +++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view_browsertest.cc
 @@ -4,6 +4,7 @@
@@ -10,16 +10,16 @@ index 9fa7b0b20c67f3c0ee57ec897f43465926888191..8161e520d8605d395806358c6410ec10
  #include "base/i18n/language_tag.h"
  #include "base/i18n/test/scoped_icu_locale.h"
  #include "base/test/metrics/histogram_tester.h"
-@@ -36,6 +37,7 @@
+@@ -39,6 +40,7 @@
  #include "chrome/browser/ui/views/tabs/common/pinned_tab_container_view.h"
  #include "chrome/browser/ui/views/tabs/common/root_tab_collection_node.h"
  #include "chrome/browser/ui/views/tabs/common/split_tab_view.h"
 +#include "chrome/browser/ui/views/tabs/common/tab_strip_view_layout.h"
  #include "chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.h"
- #include "chrome/browser/ui/views/tabs/shared/tab_strip_combo_button.h"
  #include "chrome/browser/ui/views/tabs/tab_strip.h"
-@@ -180,6 +182,61 @@ class VerticalTabStripRegionViewTest
-   }
+ #include "chrome/browser/ui/views/tabs/vertical/vertical_tab_strip_bottom_container.h"
+@@ -219,6 +221,61 @@ class VerticalTabStripRegionViewTest
+ #endif
  };
  
 +class MyarcSlidingSidebarTest : public VerticalTabStripRegionViewTest {

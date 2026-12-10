@@ -1,8 +1,8 @@
 diff --git a/components/search_engines/template_url_prepopulate_data.h b/components/search_engines/template_url_prepopulate_data.h
-index dd99bd2d104e2d43bf0d4494bc792516d0cdc629..0c4049efae4628b5c731543a4aa171f353f49e33 100644
+index 7156cc8f5c9c1269b3b62c13e64511c1011951d7..f906f31bd6f317781116b2862c8a98c714b7154c 100644
 --- a/components/search_engines/template_url_prepopulate_data.h
 +++ b/components/search_engines/template_url_prepopulate_data.h
-@@ -139,8 +139,9 @@ std::vector<std::unique_ptr<TemplateURLData>> GetLocalPrepopulatedEngines(
+@@ -142,8 +142,9 @@ std::vector<std::unique_ptr<TemplateURLData>> GetLocalPrepopulatedEngines(
  void ClearPrepopulatedEnginesInPrefs(PrefService* prefs);
  
  // Returns the fallback default search provider, currently hardcoded to be

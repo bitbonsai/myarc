@@ -1,8 +1,35 @@
 diff --git a/chrome/browser/ui/views/session_crashed_bubble_view.h b/chrome/browser/ui/views/session_crashed_bubble_view.h
-index fed33baf8a04db3105040ef191f7bc67b64fa91f..e91ab0ab21250e5b84b939691c5d6c646ff4f0c1 100644
+index 11a521aa93f963bb47e6a97ae23a1258ec1c4fe6..f46f3944de2351b77afb080048c730173e4a126e 100644
 --- a/chrome/browser/ui/views/session_crashed_bubble_view.h
 +++ b/chrome/browser/ui/views/session_crashed_bubble_view.h
-@@ -43,6 +43,11 @@ class SessionCrashedBubbleView : public SessionCrashedBubble {
+@@ -5,6 +5,8 @@
+ #ifndef CHROME_BROWSER_UI_VIEWS_SESSION_CRASHED_BUBBLE_VIEW_H_
+ #define CHROME_BROWSER_UI_VIEWS_SESSION_CRASHED_BUBBLE_VIEW_H_
+ 
++#include <memory>
++
+ class BrowserWindowInterface;
+ 
+ namespace views {
+@@ -17,11 +19,17 @@ class BubbleDialogDelegate;
+ class SessionCrashedBubbleView {
+  public:
+   SessionCrashedBubbleView() = delete;
++  class BrowserRemovalObserver;
++  static void Show(std::unique_ptr<BrowserRemovalObserver> browser_observer,
++                   bool skip_tab_checking,
++                   bool uma_opted_in_already);
+ 
+   static views::BubbleDialogDelegate* GetInstanceForTest();
+ 
+  private:
+   friend class SessionCrashedBubbleViewTest;
++  friend void ShowSessionCrashedBubbleIfNotOffTheRecordProfile(
++      BrowserWindowInterface*, bool);
+ 
+   // Internal show method also used by SessionCrashedBubbleViewTest.
+   // TODO(pbos): Mock conditions in test instead.
+@@ -29,6 +37,11 @@ class SessionCrashedBubbleView {
        BrowserWindowInterface* browser,
        bool uma_opted_in_already,
        bool offer_uma_optin);

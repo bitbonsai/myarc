@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/browser_actions.cc b/chrome/browser/ui/browser_actions.cc
-index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7aade8d493 100644
+index 66af63af2653863a989b72062e4689033bf5deeb..cf638ef224e2d50f4e6ce54421bf66052b288703 100644
 --- a/chrome/browser/ui/browser_actions.cc
 +++ b/chrome/browser/ui/browser_actions.cc
-@@ -12,6 +12,7 @@
+@@ -13,6 +13,7 @@
  
  #include "base/check_deref.h"
  #include "base/check_op.h"
@@ -10,7 +10,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
  #include "base/feature_list.h"
  #include "base/functional/bind.h"
  #include "base/functional/callback_helpers.h"
-@@ -357,8 +358,22 @@ actions::ActionItem::ActionItemBuilder SidePanelAction(
+@@ -375,8 +376,22 @@ actions::ActionItem::ActionItemBuilder SidePanelAction(
                          actions::ActionPinnableState::kPinnable)
                    : std::underlying_type_t<actions::ActionPinnableState>(
                          actions::ActionPinnableState::kNotPinnable);
@@ -35,7 +35,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
        .SetActionId(action_id)
        .SetText(l10n_util::GetStringUTF16(title_id))
        .SetTooltipText(l10n_util::GetStringUTF16(tooltip_id))
-@@ -569,6 +584,10 @@ void BrowserActions::InitializeSidePanelActions() {
+@@ -654,6 +669,10 @@ void BrowserActions::InitializeSidePanelActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -46,7 +46,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  read_anything::ReadAnythingEntryPointController::ToggleUI(
                      bwi, read_anything::mojom::ReadAnythingOpenTrigger::
                               kKeyboardShortcut);
-@@ -589,6 +608,10 @@ void BrowserActions::InitializeSidePanelActions() {
+@@ -674,6 +693,10 @@ void BrowserActions::InitializeSidePanelActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -57,7 +57,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  const SidePanelOpenTrigger side_panel_trigger =
                      static_cast<SidePanelOpenTrigger>(
                          context.GetProperty(kSidePanelOpenTriggerKey));
-@@ -808,6 +831,10 @@ void BrowserActions::InitializePageActionIconActions() {
+@@ -935,6 +958,10 @@ void BrowserActions::InitializePageActionIconActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -68,7 +68,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::ShowOffersAndRewardsForPage(bwi);
                },
                bwi))
-@@ -920,6 +947,10 @@ void BrowserActions::InitializePageActionIconActions() {
+@@ -1048,6 +1075,10 @@ void BrowserActions::InitializePageActionIconActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -76,10 +76,10 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
 +                                                            IDC_ZOOM_MENU)) {
 +                  return;
 +                }
-                 bwi->GetActiveTabInterface()
-                     ->GetTabFeatures()
-                     ->zoom_view_controller()
-@@ -941,6 +972,9 @@ void BrowserActions::InitializePageActionIconActions() {
+                 zoom::ZoomViewController::From(bwi->GetActiveTabInterface())
+                     ->UpdateBubbleVisibility(
+                         /*prefer_to_show_bubble=*/true,
+@@ -1067,6 +1098,9 @@ void BrowserActions::InitializePageActionIconActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -89,7 +89,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::Find(bwi);
                },
                bwi))
-@@ -959,6 +993,10 @@ void BrowserActions::InitializePageActionIconActions() {
+@@ -1085,6 +1119,10 @@ void BrowserActions::InitializePageActionIconActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -100,7 +100,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  tabs::TabInterface* tab_interface =
                      bwi->GetActiveTabInterface();
                  CHECK(tab_interface);
-@@ -992,6 +1030,10 @@ void BrowserActions::InitializePageActionIconActions() {
+@@ -1118,6 +1156,10 @@ void BrowserActions::InitializePageActionIconActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -111,7 +111,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  tabs::TabInterface* tab_interface =
                      bwi->GetActiveTabInterface();
                  CHECK(tab_interface);
-@@ -1086,6 +1128,10 @@ void BrowserActions::InitializePageActionIconActions() {
+@@ -1210,6 +1252,10 @@ void BrowserActions::InitializePageActionIconActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -122,7 +122,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  auto* tab_interface = bwi->GetActiveTabInterface();
                  CHECK(tab_interface);
  
-@@ -1243,8 +1289,13 @@ void BrowserActions::InitializeChromeMenuActions() {
+@@ -1367,8 +1413,13 @@ void BrowserActions::InitializeChromeMenuActions() {
                },
                bwi))
            .SetActionId(kActionToggleCollapseVertical)
@@ -138,16 +138,16 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
            .SetEnabled(false)
            .Build());
  
-@@ -1315,7 +1366,7 @@ void BrowserActions::InitializeChromeMenuActions() {
-           base::BindRepeating(
-               [](BrowserWindowInterface* bwi, actions::ActionItem* item,
-                  actions::ActionInvocationContext context) {
--                chrome::NewTab(bwi, NewTabTypes::kNewTabCommand);
-+                chrome::NewTabFromUI(bwi, NewTabTypes::kNewTabCommand);
+@@ -1429,7 +1480,7 @@ void BrowserActions::InitializeChromeMenuActions() {
+                             chrome::ActionInvocationSource::kViewButton
+                         ? NewTabTypes::kNewTabButton
+                         : NewTabTypes::kNewTabCommand;
+-                chrome::NewTab(bwi, new_tab_type);
++                chrome::NewTabFromUI(bwi, new_tab_type);
                },
                bwi))
            .SetActionId(kActionNewTab)
-@@ -1357,6 +1408,9 @@ void BrowserActions::InitializeChromeMenuActions() {
+@@ -1471,6 +1522,9 @@ void BrowserActions::InitializeChromeMenuActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -157,7 +157,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::Print(bwi);
                },
                bwi),
-@@ -1479,6 +1533,10 @@ void BrowserActions::InitializeChromeMenuActions() {
+@@ -1593,6 +1647,10 @@ void BrowserActions::InitializeChromeMenuActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -168,7 +168,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  const auto trigger = static_cast<SidePanelOpenTrigger>(
                      context.GetProperty(kSidePanelOpenTriggerKey));
                  const auto source =
-@@ -1510,6 +1568,10 @@ void BrowserActions::InitializeChromeMenuActions() {
+@@ -1623,6 +1681,10 @@ void BrowserActions::InitializeChromeMenuActions() {
                  [](BrowserWindowInterface* bwi, TabStripModel* tab_strip_model,
                     actions::ActionItem* item,
                     actions::ActionInvocationContext context) {
@@ -179,7 +179,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                    if (context.GetProperty(chrome::kActionInvocationSourceKey) ==
                        chrome::ActionInvocationSource::kAppMenu) {
                      chrome::SendTabToSelf(bwi);
-@@ -1533,6 +1595,10 @@ void BrowserActions::InitializeChromeMenuActions() {
+@@ -1646,6 +1708,10 @@ void BrowserActions::InitializeChromeMenuActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -190,7 +190,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::ShowTranslateBubble(bwi);
                },
                bwi),
-@@ -1563,6 +1629,10 @@ void BrowserActions::InitializeChromeMenuActions() {
+@@ -1676,6 +1742,10 @@ void BrowserActions::InitializeChromeMenuActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -201,7 +201,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  std::underlying_type_t<page_actions::PageActionTrigger>
                      page_action_trigger = context.GetProperty(
                          page_actions::kPageActionTriggerKey);
-@@ -1591,6 +1661,10 @@ void BrowserActions::InitializeChromeMenuActions() {
+@@ -1704,6 +1774,10 @@ void BrowserActions::InitializeChromeMenuActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -212,7 +212,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::GenerateQRCode(bwi);
                },
                bwi),
-@@ -1764,6 +1838,10 @@ void BrowserActions::InitializeChromeMenuActions() {
+@@ -1877,6 +1951,10 @@ void BrowserActions::InitializeChromeMenuActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -223,7 +223,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::ToggleDevToolsWindow(
                      bwi, DevToolsToggleAction::Inspect(),
                      DevToolsOpenedByAction::kInspectorModeShortcut);
-@@ -1924,6 +2002,10 @@ void BrowserActions::InitializeChromeMenuActions() {
+@@ -2037,6 +2115,10 @@ void BrowserActions::InitializeChromeMenuActions() {
              base::BindRepeating(
                  [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                     actions::ActionInvocationContext context) {
@@ -234,7 +234,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                    chrome::ShowTtcMenuItem(bwi);
                  },
                  bwi),
-@@ -2002,6 +2084,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -2115,6 +2197,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
                [](BrowserWindowInterface* bwi, TabStripModel* tab_strip_model,
                   actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -245,7 +245,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::CopyURL(bwi, tab_strip_model->GetActiveWebContents());
                },
                bwi, tab_strip_model),
-@@ -2020,6 +2106,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -2133,6 +2219,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -256,7 +256,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  // TODO(crbug.com/356468503): Figure out how to capture
                  // action invocation location.
                  auto* cast_browser_controller =
-@@ -2285,6 +2375,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -2398,6 +2488,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -267,7 +267,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  base::RecordAction(
                      base::UserMetricsAction("InstallWebAppFromMenu"));
                  web_app::CreateWebAppFromCurrentWebContents(
-@@ -2648,6 +2742,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -2761,6 +2855,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -278,7 +278,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  if (!bwi->GetTabStripModel()->GetActiveTab()->IsSplit()) {
                    chrome::NewSplitTab(
                        bwi, split_tabs::SplitTabLayout::kSideBySide,
-@@ -2663,6 +2761,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -2776,6 +2874,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -289,7 +289,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::ManagePasswordsForPage(bwi);
                },
                bwi))
-@@ -2674,6 +2776,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -2787,6 +2889,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -300,7 +300,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::SaveCreditCard(bwi);
                },
                bwi))
-@@ -2685,6 +2791,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -2798,6 +2904,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -311,7 +311,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::SaveIban(bwi);
                },
                bwi))
-@@ -3025,6 +3135,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3139,6 +3249,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -322,7 +322,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  base::RecordAction(
                      base::UserMetricsAction("OpenActiveTabInPwaWindow"));
                  web_app::ReparentWebAppForActiveTab(bwi);
-@@ -3051,6 +3165,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3165,6 +3279,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -333,7 +333,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::MuteSite(bwi);
                },
                bwi))
-@@ -3062,6 +3180,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3176,6 +3294,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -344,7 +344,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  base::RecordAction(base::UserMetricsAction("CloseTabByKey"));
                  chrome::CloseTab(bwi);
                },
-@@ -3255,6 +3377,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3369,6 +3491,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -355,7 +355,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::DuplicateTab(bwi);
                },
                bwi))
-@@ -3277,6 +3403,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3391,6 +3517,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -366,7 +366,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::ConvertPopupToTabbedBrowser(bwi);
                },
                bwi))
-@@ -3288,6 +3418,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3402,6 +3532,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -377,7 +377,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::MoveTabNext(bwi);
                },
                bwi))
-@@ -3299,6 +3433,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3413,6 +3547,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -388,7 +388,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::MoveTabPrevious(bwi);
                },
                bwi))
-@@ -3310,6 +3448,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3424,6 +3562,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -399,7 +399,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::MoveActiveTabToNewWindow(bwi);
                },
                bwi))
-@@ -3321,6 +3463,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3435,6 +3577,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -410,7 +410,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::BookmarkAllTabs(bwi);
                },
                bwi))
-@@ -3339,6 +3485,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3453,6 +3599,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -421,7 +421,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::PinTab(bwi);
                },
                bwi))
-@@ -3350,6 +3500,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3464,6 +3614,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -432,7 +432,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::GroupTab(bwi);
                },
                bwi))
-@@ -3361,6 +3515,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3475,6 +3629,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -443,7 +443,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::CloseTabsToRight(bwi);
                },
                bwi))
-@@ -3372,6 +3530,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3486,6 +3644,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -454,7 +454,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::CloseOtherTabs(bwi);
                },
                bwi))
-@@ -3383,6 +3545,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3497,6 +3659,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -465,7 +465,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::NewTabToRight(bwi);
                },
                bwi))
-@@ -3394,6 +3560,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3508,6 +3674,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -476,7 +476,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::AddNewTabToGroup(bwi);
                  base::UmaHistogramEnumeration(
                      "TabGroups.Shortcuts",
-@@ -3408,6 +3578,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3522,6 +3692,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -487,7 +487,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::CreateNewTabGroup(bwi);
                  base::UmaHistogramEnumeration(
                      "TabGroups.Shortcuts",
-@@ -3463,6 +3637,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3577,6 +3751,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -498,7 +498,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::CloseTabGroup(bwi);
                  base::UmaHistogramEnumeration(
                      "TabGroups.Shortcuts",
-@@ -3477,6 +3655,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3591,6 +3769,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -509,7 +509,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::GroupAllUngroupedTabs(bwi);
                  base::RecordAction(
                      base::UserMetricsAction("TabGroups_GroupAllUngroupedTabs"));
-@@ -3490,6 +3672,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3604,6 +3786,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -520,7 +520,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::AddNewTabToRecentGroup(bwi);
                },
                bwi))
-@@ -3501,6 +3687,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3615,6 +3801,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -531,7 +531,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::PinKeyboardFocusedTab(bwi);
                },
                bwi))
-@@ -3512,6 +3702,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3626,6 +3816,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -542,7 +542,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::GroupKeyboardFocusedTab(bwi);
                },
                bwi))
-@@ -3523,6 +3717,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3637,6 +3831,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -553,7 +553,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::DuplicateKeyboardFocusedTab(bwi);
                },
                bwi))
-@@ -3534,6 +3732,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3648,6 +3846,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -564,7 +564,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::ToggleRequestTabletSite(bwi);
                },
                bwi))
-@@ -3545,6 +3747,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3659,6 +3861,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -575,7 +575,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::MoveCurrentTabToReadLater(bwi);
                },
                bwi))
-@@ -3681,6 +3887,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3795,6 +4001,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -586,7 +586,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::FocusWebContentsPane(bwi);
                },
                bwi))
-@@ -3692,6 +3902,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3806,6 +4016,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -597,7 +597,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::Zoom(bwi, content::PAGE_ZOOM_IN);
                },
                bwi))
-@@ -3707,6 +3921,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3822,6 +4036,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -608,7 +608,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::Zoom(bwi, content::PAGE_ZOOM_OUT);
                },
                bwi))
-@@ -3722,6 +3940,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3838,6 +4056,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -619,7 +619,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::Zoom(bwi, content::PAGE_ZOOM_RESET);
                },
                bwi))
-@@ -3737,6 +3959,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3853,6 +4075,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -630,7 +630,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  tabs::TabInterface* const active_tab =
                      bwi->GetActiveTabInterface();
                  if (!active_tab) {
-@@ -3787,6 +4013,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3903,6 +4129,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -641,7 +641,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  tabs::TabInterface* const active_tab =
                      bwi->GetActiveTabInterface();
                  if (!active_tab) {
-@@ -3815,6 +4045,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3931,6 +4161,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -652,7 +652,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::SavePage(bwi);
                },
                bwi))
-@@ -3835,6 +4069,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3951,6 +4185,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -663,7 +663,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  base::RecordAction(
                      base::UserMetricsAction("Accel_Advanced_Print"));
                  chrome::BasicPrint(bwi);
-@@ -3849,6 +4087,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3965,6 +4203,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -674,7 +674,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::MuteSiteForKeyboardFocusedTab(bwi);
                },
                bwi))
-@@ -3860,6 +4102,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3976,6 +4218,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -685,7 +685,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::FindNext(bwi);
                },
                bwi))
-@@ -3871,6 +4117,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3987,6 +4233,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -696,7 +696,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::FindPrevious(bwi);
                },
                bwi))
-@@ -3882,6 +4132,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -3998,6 +4248,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -707,7 +707,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  if (chrome::CanCloseFind(bwi)) {
                    chrome::CloseFind(bwi);
                  } else {
-@@ -3897,6 +4151,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -4013,6 +4267,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -718,7 +718,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  base::RecordAction(base::UserMetricsAction("CreateShortcut"));
  #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
                  chrome::CreateDesktopShortcutForActiveWebContents(bwi);
-@@ -3922,6 +4180,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -4038,6 +4296,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -729,7 +729,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::ToggleDevToolsWindow(
                      bwi, DevToolsToggleAction::ShowConsolePanel(),
                      DevToolsOpenedByAction::kConsoleShortcut);
-@@ -3935,6 +4197,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -4051,6 +4313,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -740,7 +740,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::ToggleDevToolsWindow(
                      bwi, DevToolsToggleAction::Toggle(),
                      DevToolsOpenedByAction::kToggleShortcut);
-@@ -4035,6 +4301,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -4151,6 +4417,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -751,7 +751,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::ToggleCaretBrowsing(bwi);
                },
                bwi))
-@@ -4053,6 +4323,12 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -4169,6 +4439,12 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
                        profile_metrics::GetBrowserProfileType(
                            bwi->GetProfile()));
                  }
@@ -764,7 +764,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::ShowSettings(bwi);
                },
                bwi))
-@@ -4306,6 +4582,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -4422,6 +4698,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -775,7 +775,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  if (!bwi) {
                    return;
                  }
-@@ -4502,6 +4782,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -4618,6 +4898,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -786,7 +786,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::OpenInChrome(bwi);
                },
                bwi),
-@@ -4600,6 +4884,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -4768,6 +5052,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -797,7 +797,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::SaveAutofillAddress(bwi);
                },
                bwi))
-@@ -4611,6 +4899,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -4779,6 +5067,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -808,7 +808,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::SharingHub(bwi);
                },
                bwi))
-@@ -4622,6 +4914,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -4790,6 +5082,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -819,7 +819,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::ScreenshotCapture(bwi);
                },
                bwi))
-@@ -4964,6 +5260,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
+@@ -5132,6 +5428,10 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -830,27 +830,27 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  tabs::TabInterface* const active_tab =
                      bwi->GetActiveTabInterface();
                  if (!active_tab) {
-@@ -5208,6 +5508,9 @@ void BrowserActions::InitializeNavigationActions() {
+@@ -5376,6 +5676,9 @@ void BrowserActions::InitializeNavigationActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
 +                if (!chrome::IsMyarcWorkspaceCommandAllowed(bwi, IDC_BACK)) {
 +                  return;
 +                }
-                 WindowOpenDisposition disposition =
+                 ui::mojom::WindowOpenDisposition disposition =
                      context.GetProperty(chrome::kDispositionKey);
                  chrome::GoBack(bwi, disposition);
-@@ -5221,6 +5524,9 @@ void BrowserActions::InitializeNavigationActions() {
+@@ -5389,6 +5692,9 @@ void BrowserActions::InitializeNavigationActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
 +                if (!chrome::IsMyarcWorkspaceCommandAllowed(bwi, IDC_RELOAD)) {
 +                  return;
 +                }
-                 WindowOpenDisposition disposition =
+                 ui::mojom::WindowOpenDisposition disposition =
                      context.GetProperty(chrome::kDispositionKey);
                  chrome::Reload(bwi, disposition);
-@@ -5234,6 +5540,9 @@ void BrowserActions::InitializeNavigationActions() {
+@@ -5402,6 +5708,9 @@ void BrowserActions::InitializeNavigationActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -860,7 +860,7 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
                  chrome::Stop(bwi);
                },
                bwi))
-@@ -5245,6 +5554,10 @@ void BrowserActions::InitializeNavigationActions() {
+@@ -5413,6 +5722,10 @@ void BrowserActions::InitializeNavigationActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -868,10 +868,10 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
 +                        bwi, IDC_RELOAD_CLEARING_CACHE)) {
 +                  return;
 +                }
-                 WindowOpenDisposition disposition =
+                 ui::mojom::WindowOpenDisposition disposition =
                      context.GetProperty(chrome::kDispositionKey);
                  chrome::ClearCache(bwi);
-@@ -5259,6 +5572,10 @@ void BrowserActions::InitializeNavigationActions() {
+@@ -5427,6 +5740,10 @@ void BrowserActions::InitializeNavigationActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
@@ -879,30 +879,30 @@ index 97a909f99fdde9015e022e7685e2a8f2477e1282..1bcf4b0cec4e6877cae45e89b8c95b7a
 +                        bwi, IDC_RELOAD_BYPASSING_CACHE)) {
 +                  return;
 +                }
-                 WindowOpenDisposition disposition =
+                 ui::mojom::WindowOpenDisposition disposition =
                      context.GetProperty(chrome::kDispositionKey);
                  chrome::ReloadBypassingCache(bwi, disposition);
-@@ -5283,6 +5600,9 @@ void BrowserActions::InitializeNavigationActions() {
+@@ -5451,6 +5768,9 @@ void BrowserActions::InitializeNavigationActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
 +                if (!chrome::IsMyarcWorkspaceCommandAllowed(bwi, IDC_HOME)) {
 +                  return;
 +                }
-                 WindowOpenDisposition disposition =
+                 ui::mojom::WindowOpenDisposition disposition =
                      context.GetProperty(chrome::kDispositionKey);
                  chrome::Home(bwi, disposition);
-@@ -5296,6 +5616,9 @@ void BrowserActions::InitializeNavigationActions() {
+@@ -5464,6 +5784,9 @@ void BrowserActions::InitializeNavigationActions() {
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                   actions::ActionInvocationContext context) {
 +                if (!chrome::IsMyarcWorkspaceCommandAllowed(bwi, IDC_FORWARD)) {
 +                  return;
 +                }
-                 WindowOpenDisposition disposition =
+                 ui::mojom::WindowOpenDisposition disposition =
                      context.GetProperty(chrome::kDispositionKey);
                  chrome::GoForward(bwi, disposition);
-@@ -5368,7 +5691,12 @@ void BrowserActions::InitializeSubmenuActions() {
+@@ -5536,7 +5859,12 @@ void BrowserActions::InitializeSubmenuActions() {
        ChromeMenuAction(
            base::BindRepeating(
                [](BrowserWindowInterface* bwi, actions::ActionItem* item,
