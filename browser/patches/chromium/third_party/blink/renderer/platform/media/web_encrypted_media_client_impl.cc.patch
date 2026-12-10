@@ -1,0 +1,16 @@
+diff --git a/third_party/blink/renderer/platform/media/web_encrypted_media_client_impl.cc b/third_party/blink/renderer/platform/media/web_encrypted_media_client_impl.cc
+index cad80a62ce31de62bd0fffbf87162201cc6f59e5..4f08d8a8963aa928c39cd9e2c748ac58500136cf 100644
+--- a/third_party/blink/renderer/platform/media/web_encrypted_media_client_impl.cc
++++ b/third_party/blink/renderer/platform/media/web_encrypted_media_client_impl.cc
+@@ -306,6 +306,11 @@ void WebEncryptedMediaClientImpl::OnConfigSelected(
+   // Handle unsupported cases first.
+   switch (status) {
+     case KeySystemConfigSelector::Status::kUnsupportedKeySystem:
++#if BUILDFLAG(IS_MAC)
++      key_system_config_selector_.NotifyUnsupportedKeySystem(
++          request.KeySystem().Utf8());
++      [[fallthrough]];
++#endif
+     case KeySystemConfigSelector::Status::kUnsupportedConfigs:
+       request.RequestNotSupported(kUnsupportedKeySystemOrConfigMessage);
+       GetPerProcessReporter(request.KeySystem())->ReportRejectTime();

@@ -1,0 +1,54 @@
+diff --git a/content/renderer/media/media_factory.cc b/content/renderer/media/media_factory.cc
+index 8ca8345d5fd087a537f94e0b1915d8b612b1aaf1..6ad0304cfb875633872dfccedc7373a3a1a4f54d 100644
+--- a/content/renderer/media/media_factory.cc
++++ b/content/renderer/media/media_factory.cc
+@@ -282,8 +282,14 @@ std::unique_ptr<blink::WebVideoFrameSubmitter> CreateSubmitter(
+ class LocalFrameDelegate
+     : public blink::KeySystemConfigSelector::WebLocalFrameDelegate {
+  public:
++#if BUILDFLAG(IS_MAC)
++  explicit LocalFrameDelegate(content::RenderFrameImpl* render_frame)
++      : render_frame_(CHECK_DEREF(render_frame)),
++        web_frame_(CHECK_DEREF(render_frame->GetWebFrame())) {}
++#else
+   explicit LocalFrameDelegate(blink::WebLocalFrame* web_frame)
+       : web_frame_(CHECK_DEREF(web_frame)) {}
++#endif
+ 
+   bool IsCrossOriginToOutermostMainFrame() override {
+     return web_frame_->IsCrossOriginToOutermostMainFrame();
+@@ -294,12 +300,22 @@ class LocalFrameDelegate
+     return web_frame_->AllowStorageAccessSyncAndNotify(storage_type);
+   }
+ 
++#if BUILDFLAG(IS_MAC)
++  void NotifyUnsupportedKeySystem(const std::string& key_system) override {
++    content::GetContentClient()->renderer()->OnUnsupportedKeySystem(
++        &render_frame_.get(), key_system);
++  }
++#endif
++
+   ~LocalFrameDelegate() override = default;
+ 
+  private:
+   // The pointer below will always be valid for the lifetime of this object
+   // because it is held by KeySystemConfigSelector whose chain of ownership is
+   // the same as RenderFrameImpl.
++#if BUILDFLAG(IS_MAC)
++  const raw_ref<content::RenderFrameImpl> render_frame_;
++#endif
+   const raw_ref<blink::WebLocalFrame> web_frame_;
+ };
+ 
+@@ -513,7 +529,11 @@ blink::WebEncryptedMediaClient* MediaFactory::EncryptedMediaClient() {
+         std::make_unique<blink::WebEncryptedMediaClientImpl>(
+             GetKeySystems(), GetCdmFactory(),
+             render_frame_->GetMediaPermission(),
++#if BUILDFLAG(IS_MAC)
++            std::make_unique<LocalFrameDelegate>(render_frame_));
++#else
+             std::make_unique<LocalFrameDelegate>(render_frame_->GetWebFrame()));
++#endif
+   }
+   return web_encrypted_media_client_.get();
+ }

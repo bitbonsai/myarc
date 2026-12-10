@@ -1,8 +1,8 @@
 diff --git a/chrome/common/chrome_render_frame.mojom b/chrome/common/chrome_render_frame.mojom
-index de6e6c8d8899b4da8658eafb4a159b54c98112f3..f0490b4e0bf84d5472d69771907c8d2d07defff6 100644
+index de6e6c8d8899b4da8658eafb4a159b54c98112f3..107470ef26cb09f4bf67d02a8a5c1041bd3be21e 100644
 --- a/chrome/common/chrome_render_frame.mojom
 +++ b/chrome/common/chrome_render_frame.mojom
-@@ -185,4 +185,19 @@ interface ChromeRenderFrame {
+@@ -185,4 +185,27 @@ interface ChromeRenderFrame {
    PdfPageCaptured(mojo_base.mojom.String16 contents,
                    string pdf_lang,
                    url.mojom.Url page_url);
@@ -21,4 +21,12 @@ index de6e6c8d8899b4da8658eafb4a159b54c98112f3..f0490b4e0bf84d5472d69771907c8d2d
 +  // user's edit fires, and the field keeps focus. Answers whether the element
 +  // took the text; false when it isn't an editable element of this local root.
 +  InsertText(int32 dom_node_id, string text) => (bool inserted);
++};
++
++[EnableIf=is_mac]
++interface WidevineFallbackNotifier {
++  // Frame-associated notification sent when requestMediaKeySystemAccess()
++  // rejects Widevine with kUnsupportedKeySystem on macOS builds without
++  // Widevine.
++  NotifyUnsupportedWidevine();
  };

@@ -1,0 +1,36 @@
+diff --git a/chrome/renderer/chrome_content_renderer_client.cc b/chrome/renderer/chrome_content_renderer_client.cc
+index aa5782f9aff397f9de37c64b1e14a51ed34ccfec..857427ef29a1bdca2fa140aa6789b2e16a66b4c6 100644
+--- a/chrome/renderer/chrome_content_renderer_client.cc
++++ b/chrome/renderer/chrome_content_renderer_client.cc
+@@ -159,6 +159,10 @@
+ #include "third_party/blink/public/common/features.h"
+ #include "third_party/blink/public/common/features_generated.h"
+ #include "third_party/blink/public/common/tokens/tokens.h"
++#if BUILDFLAG(IS_MAC) && !BUILDFLAG(ENABLE_WIDEVINE)
++#include "chrome/common/chrome_render_frame.mojom.h"
++#include "third_party/blink/public/platform/browser_interface_broker_proxy.h"
++#endif
+ #include "third_party/blink/public/mojom/fetch/fetch_api_request.mojom-shared.h"
+ #include "third_party/blink/public/mojom/page/page_visibility_state.mojom.h"
+ #include "third_party/blink/public/platform/platform.h"
+@@ -1464,6 +1468,20 @@ ChromeContentRendererClient::GetSupportedKeySystems(
+ #endif
+ }
+ 
++#if BUILDFLAG(IS_MAC) && !BUILDFLAG(ENABLE_WIDEVINE)
++void ChromeContentRendererClient::OnUnsupportedKeySystem(
++    content::RenderFrame* render_frame,
++    const std::string& key_system) {
++  if (!render_frame || key_system != "com.widevine.alpha") {
++    return;
++  }
++  mojo::Remote<chrome::mojom::WidevineFallbackNotifier> notifier;
++  render_frame->GetBrowserInterfaceBroker().GetInterface(
++      notifier.BindNewPipeAndPassReceiver());
++  notifier->NotifyUnsupportedWidevine();
++}
++#endif
++
+ bool ChromeContentRendererClient::ShouldReportDetailedMessageForSource(
+     const std::u16string& source) {
+ #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)

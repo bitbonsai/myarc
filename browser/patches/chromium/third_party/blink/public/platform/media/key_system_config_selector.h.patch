@@ -1,0 +1,32 @@
+diff --git a/third_party/blink/public/platform/media/key_system_config_selector.h b/third_party/blink/public/platform/media/key_system_config_selector.h
+index 527bc23c876c2b664616378131bc130c99f9bbb9..f7d530dbaeb3cebdab6c3de4d008271fb632bbde 100644
+--- a/third_party/blink/public/platform/media/key_system_config_selector.h
++++ b/third_party/blink/public/platform/media/key_system_config_selector.h
+@@ -42,6 +42,12 @@ class BLINK_PLATFORM_EXPORT KeySystemConfigSelector {
+     // Delegate to `WebContentSettingsClient` within `WebLocalFrame`.
+     virtual bool AllowStorageAccessSync(
+         WebContentSettingsClient::StorageType storage_type) = 0;
++
++#if BUILDFLAG(IS_MAC)
++    // Notifies the embedder that a requestMediaKeySystemAccess() call was
++    // rejected because `key_system` is unsupported.
++    virtual void NotifyUnsupportedKeySystem(const std::string& key_system) {}
++#endif
+   };
+ 
+   KeySystemConfigSelector(
+@@ -81,6 +87,14 @@ class BLINK_PLATFORM_EXPORT KeySystemConfigSelector {
+     is_supported_media_type_cb_ = std::move(cb);
+   }
+ 
++#if BUILDFLAG(IS_MAC)
++  void NotifyUnsupportedKeySystem(const std::string& key_system) {
++    if (web_frame_delegate_) {
++      web_frame_delegate_->NotifyUnsupportedKeySystem(key_system);
++    }
++  }
++#endif
++
+  private:
+   struct SelectionRequest;
+   class ConfigState;
