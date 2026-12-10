@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/session_crashed_bubble_view.cc b/chrome/browser/ui/views/session_crashed_bubble_view.cc
-index fa9552d6ac9d3879dd8cc9191a2e82bb09ed2481..69e6f6685370c7f237ec0f0db369f4c48ae7706e 100644
+index fa9552d6ac9d3879dd8cc9191a2e82bb09ed2481..7e4043fbf6940a2ba155c4ed71d55b14f28a5db1 100644
 --- a/chrome/browser/ui/views/session_crashed_bubble_view.cc
 +++ b/chrome/browser/ui/views/session_crashed_bubble_view.cc
 @@ -6,11 +6,11 @@
@@ -352,7 +352,18 @@ index fa9552d6ac9d3879dd8cc9191a2e82bb09ed2481..69e6f6685370c7f237ec0f0db369f4c4
    SessionCrashedBubbleDelegate* bubble_delegate = bubble_delegate_unique.get();
  
    ui::DialogModel::Builder dialog_builder(std::move(bubble_delegate_unique));
-@@ -265,6 +437,8 @@ views::BubbleDialogDelegate* ShowBubbleImpl(BrowserWindowInterface* browser,
+@@ -242,7 +414,9 @@ views::BubbleDialogDelegate* ShowBubbleImpl(BrowserWindowInterface* browser,
+       .SetDialogDestroyingCallback(
+           base::BindOnce(&SessionCrashedBubbleDelegate::OnWindowClosing,
+                          base::Unretained(bubble_delegate)))
+-      .AddParagraph(ui::DialogModelLabel(IDS_SESSION_CRASHED_VIEW_MESSAGE));
++      .AddParagraph(
++          myarc_ui ? ui::DialogModelLabel(u"myArc didn\u2019t shut down correctly.")
++                   : ui::DialogModelLabel(IDS_SESSION_CRASHED_VIEW_MESSAGE));
+ 
+   if (offer_uma_optin) {
+     RecordBubbleHistogramValue(SESSION_CRASHED_BUBBLE_OPTIN_BAR_SHOWN);
+@@ -265,6 +439,8 @@ views::BubbleDialogDelegate* ShowBubbleImpl(BrowserWindowInterface* browser,
      dialog_builder.AddCancelButton(
          base::BindOnce(&SessionCrashedBubbleDelegate::OpenStartupPages,
                         base::Unretained(bubble_delegate), browser));
@@ -361,7 +372,7 @@ index fa9552d6ac9d3879dd8cc9191a2e82bb09ed2481..69e6f6685370c7f237ec0f0db369f4c4
    }
  
    dialog_builder.AddOkButton(
-@@ -274,13 +448,47 @@ views::BubbleDialogDelegate* ShowBubbleImpl(BrowserWindowInterface* browser,
+@@ -274,13 +450,47 @@ views::BubbleDialogDelegate* ShowBubbleImpl(BrowserWindowInterface* browser,
            l10n_util::GetStringUTF16(IDS_SESSION_CRASHED_VIEW_RESTORE_BUTTON)));
  
    auto bubble = std::make_unique<views::BubbleDialogModelHost>(
@@ -413,7 +424,7 @@ index fa9552d6ac9d3879dd8cc9191a2e82bb09ed2481..69e6f6685370c7f237ec0f0db369f4c4
  
    RecordBubbleHistogramValue(SESSION_CRASHED_BUBBLE_SHOWN);
    if (uma_opted_in_already) {
-@@ -288,63 +496,3 @@ views::BubbleDialogDelegate* ShowBubbleImpl(BrowserWindowInterface* browser,
+@@ -288,63 +498,3 @@ views::BubbleDialogDelegate* ShowBubbleImpl(BrowserWindowInterface* browser,
    }
    return bubble_ptr;
  }

@@ -20,13 +20,15 @@ namespace myarc {
 class ColorPadView;
 class GrainDialView;
 class GrainSampleView;
+class HueSliderView;
 class OpacitySlider;
 class ThemeChip;
 
-// Arc-style Space theme popover: a 2D hue / saturation-lightness pad with one
-// or two draggable colour dots and +/- gradient controls, a single row of nine
-// preset swatches, an opacity slider, and a rotary grain dial. Each edit runs
-// `change` so the owner can preview the theme live.
+// Space theme popover: an always-spatial 2D gradient pad with one or two
+// draggable stops (colors stay locked while aiming the gradient), a single row
+// of eight preset swatches plus a rainbow wheel chip that toggles an inline
+// hue slider in place, an opacity slider, and a rotary grain dial. Each edit
+// runs `change` so the owner can preview the theme live.
 class SpaceThemePickerView final : public views::View,
                                    public views::SliderListener {
   METADATA_HEADER(SpaceThemePickerView, views::View)
@@ -47,7 +49,7 @@ public:
   void Select(size_t index, int opacity);
 
 private:
-  static constexpr size_t kVisibleChipCount = 9;
+  static constexpr size_t kVisibleChipCount = 8;
 
   // views::View:
   void OnThemeChanged() override;
@@ -57,7 +59,8 @@ private:
 
   SpaceTheme Theme() const;
   void PickPreset(size_t index);
-  void OnPadColorChanged(int dot_index, SkColor color);
+  void OnHueChanged(SkColor color);
+  void SetHueMode(bool show_hue);
   void OnActiveDotChanged(int dot_index);
   void AddSecondColor();
   void RemoveSecondColor();
@@ -77,9 +80,10 @@ private:
   std::optional<int> angle_;
 
   raw_ptr<ColorPadView> pad_ = nullptr;
+  raw_ptr<views::View> presets_row_ = nullptr;
+  raw_ptr<views::View> hue_row_ = nullptr;
+  raw_ptr<HueSliderView> hue_slider_ = nullptr;
   std::array<raw_ptr<ThemeChip>, kVisibleChipCount> chips_ = {};
-  raw_ptr<views::Label> opacity_label_ = nullptr;
-  raw_ptr<views::Label> percent_ = nullptr;
   raw_ptr<OpacitySlider> slider_ = nullptr;
   raw_ptr<GrainDialView> grain_dial_ = nullptr;
   raw_ptr<GrainSampleView> grain_sample_ = nullptr;

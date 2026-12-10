@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-10: Fix Little Arc crash, persist Space theme angle, and ship Option 1 spatial Theme Picker
+
+- Change: fixed Chromium 159 fatal `CHECK(GetMultiLine())` crash in `sidebar_view.cc:3820` (`SetMaximumWidthSingleLine(72)` on Little Arc profile badge), persisted `.angle_set`/`.angle` in `browser_view.cc` (`MyarcThemeRecord`, `827704ee3d`), switched `SessionCrashedBubble` copy to `"myArc didn’t shut down correctly."`, and rebuilt `space_theme_picker.{h,cc}` as an always-spatial gradient pad (`[−] [+] [⇄]`) with an inline rainbow-wheel Hue toggle (zero height increase), single-line visual bottom row (no Opacity label/%, borderless grain pill), and `ACCESSIBLE_ONLY` focus.
+- Verified: locked incremental `autoninja -C out/MyarcRelease chrome` (42s), `python3 tools/export_patches.py --check` (216 patches match `dddaafb376`), and `python3 tools/check_docs.py`.
+- Limit: Linux runtime verification follows `bb8`'s Chromium 159 `arm64` finish and incremental `v2026.12.10.3` build.
+
 ## 2026-12-10: Fix post-crash SessionCrashedBubble shimmer deadlock
 
 - Change: updated `chrome/browser/ui/views/session_crashed_bubble_view.cc` (`b2b35fc8ba`, re-exported patch) so `SessionCrashedBubbleView::ShowBubble` floats centered over `browser_view->GetWidget()` with `BubbleBorder::FLOAT` and `ApplyBubbleGlass` (instead of anchoring to Chromium's hidden top toolbar/app menu button), always includes a Cancel button, and closes immediately if `!widget->IsVisible()` so `kRecoveryChoiceStarted` and `crashed_lock_` can never deadlock the sidebar on the loading shimmer after consecutive crashes.
