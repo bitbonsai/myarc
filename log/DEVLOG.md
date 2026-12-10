@@ -2928,3 +2928,7 @@ Keep significant outcomes, failures and next actions reproducible. Newest entry 
 Welcome: Dia directory detection and bookmark-import fallback entry point; solid imports, ghost start, focused A/D/Return shortcuts and keycaps.
 Layout: 1–3 buttons, 21,612 cases passed; narrowed buttons to 200 DIP after visual feedback.
 Verification: MyarcRelease chrome built; macOS welcome-keycaps.png captured and inspected. Linux and live keyboard/import checks pending; no commit or push.
+
+- 2026-12-10 Dia importer in `crates/import/src/dia.rs`: bounded Chromium `Bookmarks` parser behind a new `dia` feature (off in the Chromium GN build), mapping `bookmark_bar`/`other`/`synced` folders into one idempotent Space, with `Local State` profile discovery and `--from dia` in `myarc import`.
+- Verified: `cargo fmt --check`, `rustfmt --check browser/foundation/bridge.rs`, clippy and tests on the workspace, `check_docs.py`, and a read-only smoke run against the real Dia `User Data` (3 profile dirs, 3 links in the last-used profile, 9 across all profiles; no URLs or titles printed).
+- Limit: Dia Spaces, pinned tabs and archived tabs live outside `Bookmarks` and are not imported; only macOS has a default source path. Committed on `feat/dia-importer`; not pushed.
