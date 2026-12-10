@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/browser_ui_prefs.cc b/chrome/browser/ui/browser_ui_prefs.cc
-index d2264ce903105d12d76e111befbc55e8ce4428c9..f53193fd7835c667b382ff9c23f35896e993b5d9 100644
+index d2264ce903105d12d76e111befbc55e8ce4428c9..3e4c64cdca476917213751ee78f1d942b0952c43 100644
 --- a/chrome/browser/ui/browser_ui_prefs.cc
 +++ b/chrome/browser/ui/browser_ui_prefs.cc
-@@ -22,6 +22,14 @@
+@@ -22,6 +22,15 @@
  #include "components/prefs/scoped_user_pref_update.h"
  #include "components/translate/core/browser/translate_pref_names.h"
  #include "media/media_buildflags.h"
@@ -14,10 +14,11 @@ index d2264ce903105d12d76e111befbc55e8ce4428c9..f53193fd7835c667b382ff9c23f35896
 +#include "myarc/onboarding_prefs.h"
 +#include "myarc/shortcut_prefs.h"
 +#include "myarc/spaces_index.h"
++#include "myarc/widevine_prefs.h"
  #include "third_party/blink/public/common/peerconnection/webrtc_ip_handling_policy.h"
  
  #if BUILDFLAG(IS_WIN) && BUILDFLAG(GOOGLE_CHROME_BRANDING)
-@@ -34,6 +42,17 @@
+@@ -34,6 +43,19 @@
  
  void RegisterBrowserPrefs(PrefRegistrySimple* registry) {
    registry->RegisterBooleanPref(prefs::kAllowFileSelectionDialogs, true);
@@ -32,10 +33,12 @@ index d2264ce903105d12d76e111befbc55e8ce4428c9..f53193fd7835c667b382ff9c23f35896
 +  myarc::RegisterShortcutPrefs(*registry);
 +  // myArc: the welcome record, one per install.
 +  myarc::RegisterOnboardingPrefs(*registry);
++  // myArc: opt-in toggle for Google Widevine DRM component downloads.
++  myarc::RegisterWidevinePrefs(*registry);
  
  #if !BUILDFLAG(IS_ANDROID)
    registry->RegisterIntegerPref(prefs::kRelaunchNotification, 0);
-@@ -122,6 +141,12 @@ void RegisterBrowserUserPrefs(user_prefs::PrefRegistrySyncable* registry) {
+@@ -122,6 +144,12 @@ void RegisterBrowserUserPrefs(user_prefs::PrefRegistrySyncable* registry) {
    registry->RegisterIntegerPref(prefs::kSessionRestoreInfoBarTimesShown, 0);
  #endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN)
  
@@ -48,7 +51,7 @@ index d2264ce903105d12d76e111befbc55e8ce4428c9..f53193fd7835c667b382ff9c23f35896
    registry->RegisterBooleanPref(prefs::kHomePageIsNewTabPage, true,
                                  pref_registration_flags);
    registry->RegisterBooleanPref(prefs::kShowHomeButton, false,
-@@ -164,7 +189,9 @@ void RegisterBrowserUserPrefs(user_prefs::PrefRegistrySyncable* registry) {
+@@ -164,7 +192,9 @@ void RegisterBrowserUserPrefs(user_prefs::PrefRegistrySyncable* registry) {
    registry->RegisterStringPref(prefs::kWebRTCUDPPortRange, std::string());
    registry->RegisterBooleanPref(prefs::kWebRtcEventLogCollectionAllowed, false);
    registry->RegisterListPref(prefs::kWebRtcLocalIpsAllowedUrls);

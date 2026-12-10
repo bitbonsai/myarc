@@ -1,0 +1,25 @@
+diff --git a/components/component_updater/component_updater_service.cc b/components/component_updater/component_updater_service.cc
+index 3ff88f798b7b3d9427e3e23882f6ce7128b01955..db3313368851792663709be4cd3945de269b335f 100644
+--- a/components/component_updater/component_updater_service.cc
++++ b/components/component_updater/component_updater_service.cc
+@@ -444,6 +444,20 @@ void CrxUpdateService::OnDemandUpdateInternal(const std::string& id,
+   UMA_HISTOGRAM_ENUMERATION("ComponentUpdater.Calls", UPDATE_TYPE_MANUAL,
+                             UPDATE_TYPE_COUNT);
+ 
++  // myArc: foreground on-demand installs (e.g. Widevine opt-in) should run
++  // concurrently instead of queueing behind long background component tasks.
++  if (priority == Priority::FOREGROUND) {
++    update_client_->Install(
++        id,
++        base::BindOnce(&CrxUpdateService::GetCrxComponents,
++                       weak_ptr_factory_.GetWeakPtr()),
++        /*crx_state_change_callback=*/{},
++        base::BindOnce(&CrxUpdateService::OnUpdateComplete,
++                       weak_ptr_factory_.GetWeakPtr(), std::move(callback),
++                       base::TimeTicks::Now()));
++    return;
++  }
++
+   update_client_->Update(
+       {id},
+       base::BindOnce(&CrxUpdateService::GetCrxComponents,

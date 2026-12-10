@@ -1,0 +1,25 @@
+diff --git a/chrome/browser/component_updater/widevine_cdm_component_installer.h b/chrome/browser/component_updater/widevine_cdm_component_installer.h
+index 232974f89901661b996475e33e8afa41318a8eeb..4f40e092d31ca7ad318e451d3b641d1441bd80c1 100644
+--- a/chrome/browser/component_updater/widevine_cdm_component_installer.h
++++ b/chrome/browser/component_updater/widevine_cdm_component_installer.h
+@@ -5,6 +5,8 @@
+ #ifndef CHROME_BROWSER_COMPONENT_UPDATER_WIDEVINE_CDM_COMPONENT_INSTALLER_H_
+ #define CHROME_BROWSER_COMPONENT_UPDATER_WIDEVINE_CDM_COMPONENT_INSTALLER_H_
+ 
++#include "components/component_updater/component_updater_service.h"
++
+ namespace component_updater {
+ 
+ class ComponentUpdateService;
+@@ -18,6 +20,11 @@ class ComponentUpdateService;
+ // The first part is IO intensive so we do it asynchronously in the file thread.
+ void RegisterWidevineCdmComponent(ComponentUpdateService* cus);
+ 
++// Registers the Widevine CDM component and immediately triggers a foreground
++// on-demand download when the user opts in via Settings.
++void RegisterWidevineCdmComponentOnDemand(ComponentUpdateService* cus,
++                                          Callback callback);
++
+ }  // namespace component_updater
+ 
+ #endif  // CHROME_BROWSER_COMPONENT_UPDATER_WIDEVINE_CDM_COMPONENT_INSTALLER_H_

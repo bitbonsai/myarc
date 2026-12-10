@@ -1,0 +1,24 @@
+diff --git a/chrome/browser/component_updater/registration.cc b/chrome/browser/component_updater/registration.cc
+index 6a083ad6961300edab2b1e7033cc5550695f8988..d871798f8561763dd9ca188c0b97e20545ca8cf1 100644
+--- a/chrome/browser/component_updater/registration.cc
++++ b/chrome/browser/component_updater/registration.cc
+@@ -43,6 +43,7 @@
+ #include "components/component_updater/installer_policies/on_device_head_suggest_component_installer.h"
+ #include "components/component_updater/installer_policies/optimization_hints_component_installer.h"
+ #include "components/component_updater/installer_policies/safety_tips_component_installer.h"
++#include "myarc/widevine_prefs.h"
+ #include "components/on_device_translation/buildflags/buildflags.h"
+ #include "components/prefs/pref_service.h"
+ #include "components/safe_browsing/core/common/features.h"
+@@ -150,7 +151,10 @@ void RegisterComponentsForUpdate() {
+ #endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC)
+ 
+ #if BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)
+-  RegisterWidevineCdmComponent(cus);
++  // myArc: only register and fetch Google's Widevine CDM after user opt-in.
++  if (myarc::IsWidevineEnabled(g_browser_process->local_state())) {
++    RegisterWidevineCdmComponent(cus);
++  }
+ #endif  // BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)
+ 
+   RegisterSubresourceFilterComponent(cus);

@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-10: Opt-in Widevine DRM on Linux
+
+- Change: added `widevine_prefs.{h,cc}` (`myarc.drm.widevine_enabled`, default `false`), gated `RegisterWidevineCdmComponent` on it, added a Linux-only opt-in toggle with on-demand download + **Restart myArc** button to Settings > General, added GPL-3.0 section 7 permission to `LICENSE`, updated `known-limitations`, and fixed foreground `OnDemandUpdate` queueing (`update_client_->Install()`) and fresh-profile `net::IDLE` stalls (`net::LOW`) across 9 exported Chromium patches.
+- Verified: built `out/MyarcLinux/chrome` with `enable_widevine = true` (`bundle_widevine_cdm = false`); verified default-OFF never creates `WidevineCdm` and rejects `com.widevine.alpha`, live headless-Hyprland Settings click downloads `libwidevinecdm.so` in 2s and renders the Restart button, and post-restart EME generates a 1704-byte Widevine `license-request`; `python3 tools/check_docs.py` passed.
+- Limit: Linux x86_64 verified; Linux arm64 CDM availability and macOS VMP certification (inquiry drafted to castLabs 3PL) remain pending, so macOS builds keep `enable_widevine = false` and hide the toggle.
+
 ## 2026-12-09: Compact Space theme picker
 
 - Change: rebuilt `space_theme_picker.{h,cc}` as a 264-DIP popover with a 240x190 dotted colour pad, one or two draggable stops, nine presets for the active stop, a labelled opacity pill slider and a labelled grain dial with drag, keyboard and click-cycle controls. Existing theme values and public entry points are preserved; the existing host supplies the frosted material.
