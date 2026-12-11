@@ -1556,10 +1556,7 @@ void BrowserWorkspaceAdapter::ShowSelected() {
   // (e.g. `open -a myArc https://...`), select that live Today tab so it
   // renders visibly instead of staying detached behind the blank canvas.
   const bool first_pass = !shown_space_;
-  const bool can_prefer_active =
-      !sidebar.selected_item_id ||
-      !LocalPage(*tabs_, sidebar.selected_item_id);
-  if (first_pass && can_prefer_active) {
+  if (first_pass) {
     if (content::WebContents* active = tabs_->GetActiveWebContents()) {
       const GURL active_url = active->GetVisibleURL();
       if (active_url.SchemeIsHTTPOrHTTPS()) {
