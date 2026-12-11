@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-11: Persist RSS feed cache in SQLite (myarc-feeds-cache.db)
+
+- Change: added a WAL-mode SQLite cache (`myarc-feeds-cache.db`, bounded to 64 feeds / 32 MiB, skipped for ephemeral/private profiles, auto-recovering on corruption) to `FeedsService` (`browser/foundation/feeds_service.{h,cc}`, `BUILD.gn`) that hydrates the in-memory feed cache off the UI thread at startup so subscribed feeds open instantaneously even right after cold launch.
+- Verified: locked incremental `autoninja -C out/MyarcRelease -j 14 chrome` succeeded cleanly in 1m40s with zero warnings.
+- Limit: cold-launch SQLite hydration timing and Linux incremental rebuild follow in `v2026.12.11.1` packaging.
+
 ## 2026-12-11: In-place SidebarView updates, Apple Silicon -mcpu=apple-m1 tuning, and draggable window borders
 
 - Change: added `SidebarView::TryUpdateInPlace`, `ItemRow::SetSelected`, and `ItemRow::UpdateContent` in `browser/foundation/sidebar_view.{h,cc}` to mutate existing rows/tiles in place on selection, title, favicon, loading, and unread updates without rebuilding the `ScrollView`; enabled `-mcpu=apple-m1` for `current_cpu == "arm64" && is_official_build` in `build/config/mac/BUILD.gn`; added `HTCAPTION` hit-testing for the 10 px tinted frame bezel around `multi_contents_view_` in `BrowserView::NonClientHitTest` so windows drag from any border (excluding side panels, overlays, and resize edges).
