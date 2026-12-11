@@ -7,7 +7,9 @@
 #include <utility>
 #include <vector>
 
+#include "base/command_line.h"
 #include "base/files/file_util.h"
+#include "base/process/launch.h"
 #include "build/build_config.h"
 #if BUILDFLAG(IS_POSIX)
 #include <fcntl.h>
@@ -130,6 +132,14 @@ class Outcome : public base::RefCounted<Outcome> {
   ArcImportOutcome outcome_;
 };
 
+enum class DiaStatus {
+  kOk,
+  kNotRunning,
+  kNoWindows,
+  kPermissionDenied,
+  kError,
+};
+
 struct ReadResult {
   std::string error;
   std::optional<rust::Box<foundation::ArcExport>> export_data;
@@ -137,6 +147,10 @@ struct ReadResult {
   // Arc's sidebar file rather than its Markdown export.
   bool sidebar = false;
   bool dia = false;
+  // True when Dia profiles and pinned tabs were read live from Dia via
+  // AppleScript rather than bookmarks-only from disk.
+  bool dia_live = false;
+  DiaStatus dia_status = DiaStatus::kOk;
 };
 
 // Arc's sidebar file, which keeps Favorites apart from Space pins. Read only
@@ -235,7 +249,7 @@ bool ReadDiaFile(const base::FilePath& path,
   return false;
 }
 
-ReadResult ReadDiaExport() {
+ReadResult ReadDiaBookmarksExport() {
   const base::FilePath root = base::GetHomeDir().AppendASCII(kDiaUserDataDir);
   std::string state;
   bool missing = false;
@@ -245,12 +259,13 @@ ReadResult ReadDiaExport() {
     return {
         "myArc couldn't safely read Dia's Local State. Symbolic links and "
         "oversized files aren't accepted.",
-        std::nullopt};
+        std::nullopt, std::string(), false, true, false, DiaStatus::kError};
   }
   const auto profiles = foundation::dia_profiles(rust::Slice<const uint8_t>(
       reinterpret_cast<const uint8_t*>(state.data()), state.size()));
   if (profiles.empty()) {
-    return {"myArc couldn't find any Dia profiles.", std::nullopt};
+    return {"myArc couldn't find any Dia profiles.", std::nullopt,
+            std::string(), false, true, false, DiaStatus::kError};
   }
   auto export_data = foundation::new_dia_export();
   crypto::hash::Hasher hasher(crypto::hash::kSha256);
@@ -267,7 +282,7 @@ ReadResult ReadDiaExport() {
       return {
           "myArc couldn't safely read Dia's bookmarks. Symbolic links and "
           "oversized files aren't accepted.",
-          std::nullopt};
+          std::nullopt, std::string(), false, true, false, DiaStatus::kError};
     }
     hasher.Update(dir);
     hasher.Update(std::string_view("\0", 1));
@@ -283,15 +298,135 @@ ReadResult ReadDiaExport() {
         read_ok);
   }
   if (files_read == 0) {
-    return {
-        "myArc couldn't find any Dia Bookmarks files to import.",
-        std::nullopt};
+    return {"myArc couldn't find any Dia Bookmarks files to import.",
+            std::nullopt, std::string(), false, true, false, DiaStatus::kError};
   }
   WorkspaceService::CanonicalizeArcExport(*export_data);
   std::array<uint8_t, crypto::hash::kSha256Size> digest{};
   hasher.Finish(digest);
   return {std::string(), std::move(export_data), base::HexEncodeLower(digest),
-          false, true};
+          false, true, false, DiaStatus::kOk};
+}
+
+ReadResult ReadDiaExport() {
+#if BUILDFLAG(IS_MAC)
+  static constexpr char kDiaJxa[] = R"jxa(
+ObjC.import('AppKit')
+const running = $.NSRunningApplication.runningApplicationsWithBundleIdentifier('company.thebrowser.dia').count > 0
+if (!running) {
+  JSON.stringify({ status: 'not_running', profiles: [] })
+} else {
+  const dia = Application('Dia')
+  const wins = dia.windows()
+  if (wins.length === 0) {
+    JSON.stringify({ status: 'no_windows', profiles: [] })
+  } else {
+    const byName = new Map()
+    const order = []
+    for (let w = 0; w < wins.length; w++) {
+      let profs = []
+      try { profs = wins[w].profiles() } catch (e) { continue }
+      for (let i = 0; i < profs.length; i++) {
+        const p = profs[i]
+        let name = ''
+        try { name = String(p.name() || '') } catch (e) {}
+        const key = name || ('Profile ' + (i + 1))
+        if (!byName.has(key)) {
+          byName.set(key, { name: key, pinned: [], seen: new Set() })
+          order.push(key)
+        }
+        const entry = byName.get(key)
+        let tabs = []
+        try { tabs = p.tabs() } catch (e) { continue }
+        for (let j = 0; j < tabs.length; j++) {
+          const t = tabs[j]
+          let pinned = false
+          try { pinned = Boolean(t.isPinned()) } catch (e) {}
+          if (!pinned) continue
+          let url = ''
+          let title = ''
+          try { url = String(t.url() || '') } catch (e) {}
+          try { title = String(t.title() || '') } catch (e) {}
+          if (!url || entry.seen.has(url)) continue
+          entry.seen.add(url)
+          entry.pinned.push({ url, title })
+        }
+      }
+    }
+    JSON.stringify({
+      status: 'ok',
+      profiles: order.map(k => ({ name: byName.get(k).name, pinned: byName.get(k).pinned }))
+    })
+  }
+}
+)jxa";
+  base::CommandLine cmd(base::FilePath(FILE_PATH_LITERAL("/usr/bin/osascript")));
+  cmd.AppendArg("-l");
+  cmd.AppendArg("JavaScript");
+  cmd.AppendArg("-e");
+  cmd.AppendArg(kDiaJxa);
+  std::string output;
+  const bool ok = base::GetAppOutputAndError(cmd, &output);
+  if (!ok) {
+    if (output.find("-1743") != std::string::npos ||
+        base::ToLowerASCII(output).find("not authorized") !=
+            std::string::npos) {
+      return {std::string(), std::nullopt, std::string(), false, true, false,
+              DiaStatus::kPermissionDenied};
+    }
+    return ReadDiaBookmarksExport();
+  }
+  if (output.find("\"not_running\"") != std::string::npos) {
+    return {std::string(), std::nullopt, std::string(), false, true, false,
+            DiaStatus::kNotRunning};
+  }
+  if (output.find("\"no_windows\"") != std::string::npos) {
+    return {std::string(), std::nullopt, std::string(), false, true, false,
+            DiaStatus::kNoWindows};
+  }
+  auto export_data = foundation::parse_dia_live_profiles(
+      rust::Slice<const uint8_t>(
+          reinterpret_cast<const uint8_t*>(output.data()), output.size()));
+  crypto::hash::Hasher hasher(crypto::hash::kSha256);
+  hasher.Update(output);
+  // Also merge any matching per-profile Bookmarks from disk.
+  const base::FilePath root = base::GetHomeDir().AppendASCII(kDiaUserDataDir);
+  std::string state;
+  bool missing = false;
+  if (ReadDiaFile(root.AppendASCII("Local State"),
+                  foundation::dia_local_state_max_bytes(), state, &missing)) {
+    const auto disk_profiles =
+        foundation::dia_profiles(rust::Slice<const uint8_t>(
+            reinterpret_cast<const uint8_t*>(state.data()), state.size()));
+    for (const auto& entry : disk_profiles) {
+      if (entry.name.empty()) {
+        continue;
+      }
+      const std::string dir(entry.directory.data(), entry.directory.size());
+      std::string bytes;
+      bool bm_missing = false;
+      if (ReadDiaFile(root.Append(base::FilePath::FromUTF8Unsafe(dir))
+                          .AppendASCII("Bookmarks"),
+                      foundation::dia_bookmarks_max_bytes(), bytes,
+                      &bm_missing)) {
+        if (foundation::merge_dia_profile_bookmarks(
+                *export_data, entry.name,
+                rust::Slice<const uint8_t>(
+                    reinterpret_cast<const uint8_t*>(bytes.data()),
+                    bytes.size()))) {
+          hasher.Update(bytes);
+        }
+      }
+    }
+  }
+  WorkspaceService::CanonicalizeArcExport(*export_data);
+  std::array<uint8_t, crypto::hash::kSha256Size> digest{};
+  hasher.Finish(digest);
+  return {std::string(), std::move(export_data), base::HexEncodeLower(digest),
+          false, true, true, DiaStatus::kOk};
+#else
+  return ReadDiaBookmarksExport();
+#endif
 }
 
 // Worker sequence: the workspace of each Profile in `dirs` that isn't loaded,
@@ -731,6 +866,21 @@ struct Counts {
     }
     return Join(adds);
   }
+
+  // Bookmarks-only wording for Dia when Dia isn't open: "2 Profiles and 9 bookmarks".
+  std::u16string BookmarkAdditions() const {
+    std::vector<std::u16string> adds;
+    if (new_profiles) {
+      adds.push_back(Count(new_profiles, u"Profile", u"Profiles"));
+    }
+    if (new_folders) {
+      adds.push_back(Count(new_folders, u"folder", u"folders"));
+    }
+    if (new_pins) {
+      adds.push_back(Count(new_pins, u"bookmark", u"bookmarks"));
+    }
+    return Join(adds);
+  }
 };
 
 Counts CountsOf(const foundation::ArcImportPreview& preview) {
@@ -844,7 +994,8 @@ class Session : public base::RefCounted<Session> {
         export_(std::move(*read.export_data)),
         content_hash_(std::move(read.content_hash)),
         sidebar_(read.sidebar),
-        dia_(read.dia) {}
+        dia_(read.dia),
+        dia_live_(read.dia_live) {}
   Session(const Session&) = delete;
   Session& operator=(const Session&) = delete;
 
@@ -972,11 +1123,14 @@ class Session : public base::RefCounted<Session> {
         }
         std::u16string detail;
         if (writes) {
-          detail = base::StrCat({u"Adds ", counts.Additions()});
+          detail = base::StrCat({u"Adds ", dia_ && !dia_live_
+                                               ? counts.BookmarkAdditions()
+                                               : counts.Additions()});
         } else if (target.preview.kept_pins > 0) {
           detail = u"Already in myArc";
         } else {
-          detail = dia_ ? u"No bookmarks found" : u"Nothing new";
+          detail = dia_ ? (dia_live_ ? u"No pinned tabs" : u"No bookmarks found")
+                        : u"Nothing new";
         }
         cards_holder->AddChildView(std::make_unique<ProfileCardView>(
             std::move(title), std::move(badge), std::move(detail), !writes));
@@ -1014,15 +1168,20 @@ class Session : public base::RefCounted<Session> {
       }
       builder.AddParagraph(
           ui::DialogModelLabel(
-              dia_ ? u"Bookmarks become pinned tabs and folders. Dia encrypts "
-                     u"Spaces and pins locally, so only bookmarks import."
-              : sidebar_
-                  ? u"Favorites stay Favorites, pinned tabs keep their names, "
-                    u"and Arc folders keep their nested structure in each "
-                    u"Space. Nothing opens until you click it."
-                  : u"Each Arc folder becomes a folder in its Space. Favorites "
-                    u"become pinned tabs there, because the export doesn't "
-                    u"mark them apart. Nothing opens until you click it.")
+              dia_
+                  ? (dia_live_
+                         ? u"Pinned tabs from each Dia profile import into "
+                           u"their own Space. Nothing opens until you click it."
+                         : u"Saved in a Dia Bookmarks Space per Profile. Open "
+                           u"Dia to import Spaces and pinned tabs.")
+                  : sidebar_
+                        ? u"Favorites stay Favorites, pinned tabs keep their "
+                          u"names, and Arc folders keep their nested structure "
+                          u"in each Space. Nothing opens until you click it."
+                        : u"Each Arc folder becomes a folder in its Space. "
+                          u"Favorites become pinned tabs there, because the "
+                          u"export doesn't mark them apart. Nothing opens "
+                          u"until you click it.")
               .set_is_secondary());
     }
     std::vector<std::u16string> skipped;
@@ -1212,7 +1371,8 @@ class Session : public base::RefCounted<Session> {
       builder.SetDialogDestroyingCallback(std::move(closed));
     }
     builder.SetTitle(dia_ ? u"Import from Dia" : kTitle);
-    const std::u16string adds = added_.Additions();
+    const std::u16string adds =
+        dia_ && !dia_live_ ? added_.BookmarkAdditions() : added_.Additions();
     builder.AddParagraph(ui::DialogModelLabel(
         adds.empty() ? std::u16string(u"Import finished.")
                      : base::StrCat({u"Import finished. Added ", adds, u"."})));
@@ -1239,15 +1399,19 @@ class Session : public base::RefCounted<Session> {
       lines.push_back(Utf16(line));
     }
     if (lines.empty()) {
-      builder.AddParagraph(ui::DialogModelLabel(
-          u"Nothing in the file was left out or changed."));
+      if (!dia_) {
+        builder.AddParagraph(ui::DialogModelLabel(
+            u"Nothing in the file was left out or changed."));
+      }
     } else {
       builder.AddParagraph(
           ui::DialogModelLabel(List(lines, lines.size())).set_is_secondary(),
           u"Left out or changed");
     }
-    builder.AddParagraph(
-        ui::DialogModelLabel(Utf16(report.note)).set_is_secondary());
+    if (!report.note.empty()) {
+      builder.AddParagraph(
+          ui::DialogModelLabel(Utf16(report.note)).set_is_secondary());
+    }
 #if BUILDFLAG(MYARC_TEST_HOOKS)
     // Background runs can't read the sheet, so log what it says.
     std::string logged;
@@ -1290,12 +1454,20 @@ class Session : public base::RefCounted<Session> {
   const std::string content_hash_;
   const bool sidebar_;
   const bool dia_;
+  const bool dia_live_;
   std::vector<Target> targets_;
   // What Import has written so far, and the myArc Profiles it couldn't open.
   Counts added_;
   std::vector<std::u16string> failed_;
   uint64_t first_space_ = 0;
 };
+
+void StartDiaImport(base::WeakPtr<Profile> profile,
+                    gfx::NativeWindow parent,
+                    bool inactive,
+                    scoped_refptr<Outcome> outcome,
+                    Confirmed confirmed,
+                    bool bookmarks_only);
 
 void Begin(base::WeakPtr<Profile> profile,
            gfx::NativeWindow parent,
@@ -1307,6 +1479,67 @@ void Begin(base::WeakPtr<Profile> profile,
     return;
   }
   if (!read.export_data) {
+    if (read.dia && (read.dia_status == DiaStatus::kNotRunning ||
+                     read.dia_status == DiaStatus::kNoWindows ||
+                     read.dia_status == DiaStatus::kPermissionDenied)) {
+      const bool permission_denied =
+          read.dia_status == DiaStatus::kPermissionDenied;
+      const std::u16string body =
+          permission_denied
+              ? u"Allow myArc to control Dia in System Settings \u2192 Privacy "
+                u"& Security \u2192 Automation to import profiles and pinned "
+                u"tabs. You can also import bookmarks only."
+              : (read.dia_status == DiaStatus::kNoWindows
+                     ? u"Open a Dia window to import your profiles and pinned "
+                       u"tabs. You can also import bookmarks only."
+                     : u"Open Dia to import your profiles and pinned tabs. You "
+                       u"can also import bookmarks only.");
+      auto run_next = [](base::WeakPtr<Profile> p, gfx::NativeWindow w,
+                         bool inact, scoped_refptr<Outcome> out,
+                         Confirmed conf, bool bm_only) {
+        base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+            FROM_HERE, base::BindOnce(&StartDiaImport, std::move(p), w, inact,
+                                      std::move(out), std::move(conf),
+                                      bm_only));
+      };
+      ui::DialogModel::Builder builder;
+      builder.SetTitle(u"Import from Dia")
+          .AddParagraph(ui::DialogModelLabel(body));
+      if (permission_denied) {
+        builder.AddOkButton(
+            base::BindOnce(run_next, profile, parent, inactive, outcome,
+                           std::move(confirmed), /*bm_only=*/true),
+            ui::DialogModel::Button::Params().SetLabel(u"Bookmarks Only"));
+        builder.AddCancelButton(base::DoNothing());
+        Show(builder.Build(), parent, inactive);
+      } else {
+        auto widget_holder = std::make_shared<base::WeakPtr<views::Widget>>();
+        builder.AddOkButton(
+            base::BindOnce(run_next, profile, parent, inactive, outcome,
+                           Confirmed(), /*bm_only=*/false),
+            ui::DialogModel::Button::Params().SetLabel(u"Try Again"));
+        builder.AddExtraButton(
+            base::BindRepeating(
+                [](std::shared_ptr<base::WeakPtr<views::Widget>> holder,
+                   base::WeakPtr<Profile> p, gfx::NativeWindow w, bool inact,
+                   scoped_refptr<Outcome> out, const ui::Event&) {
+                  if (holder && *holder) {
+                    (*holder)->Close();
+                  }
+                  base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+                      FROM_HERE,
+                      base::BindOnce(&StartDiaImport, std::move(p), w, inact,
+                                     std::move(out), Confirmed(),
+                                     /*bookmarks_only=*/true));
+                },
+                widget_holder, profile, parent, inactive, outcome),
+            ui::DialogModel::Button::Params().SetLabel(u"Bookmarks Only"));
+        builder.AddCancelButton(base::DoNothing());
+        views::Widget* shown = Show(builder.Build(), parent, inactive);
+        *widget_holder = shown->GetWeakPtr();
+      }
+      return;
+    }
     ShowMessage(base::UTF8ToUTF16(read.error), parent, inactive, read.dia);
     return;
   }
@@ -1314,6 +1547,19 @@ void Begin(base::WeakPtr<Profile> profile,
                                 std::move(outcome), std::move(confirmed),
                                 std::move(read))
       ->Start();
+}
+
+void StartDiaImport(base::WeakPtr<Profile> profile,
+                    gfx::NativeWindow parent,
+                    bool inactive,
+                    scoped_refptr<Outcome> outcome,
+                    Confirmed confirmed,
+                    bool bookmarks_only) {
+  base::ThreadPool::PostTaskAndReplyWithResult(
+      FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
+      base::BindOnce(bookmarks_only ? &ReadDiaBookmarksExport : &ReadDiaExport),
+      base::BindOnce(&Begin, std::move(profile), parent, inactive,
+                     std::move(outcome), std::move(confirmed)));
 }
 
 void Read(base::WeakPtr<Profile> profile,
@@ -1448,16 +1694,9 @@ void ImportFromDia(Profile& profile,
                    gfx::NativeWindow parent,
                    ArcImportDone done,
                    base::OnceClosure report_closed) {
-  base::ThreadPool::PostTaskAndReplyWithResult(
-      FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
-      base::BindOnce([] {
-        auto read = ReadDiaExport();
-        read.dia = true;
-        return read;
-      }),
-      base::BindOnce(&Begin, profile.GetWeakPtr(), parent, false,
-                     MakeOutcome(std::move(done), std::move(report_closed)),
-                     Confirmed()));
+  StartDiaImport(profile.GetWeakPtr(), parent, /*inactive=*/false,
+                 MakeOutcome(std::move(done), std::move(report_closed)),
+                 Confirmed(), /*bookmarks_only=*/false);
 }
 
 void HasArcData(base::OnceCallback<void(bool)> callback) {

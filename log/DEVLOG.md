@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-11: Live Dia profile and pinned-tab import via macOS AppleScript
+
+- Change: added live Dia profile and pinned-tab import via Dia's official macOS `Dia Suite` AppleScript dictionary (`osascript -l JavaScript` in `browser/foundation/arc_import.cc`, `NSAppleEventsUsageDescription` in `browser/foundation/release/app-Info.plist`), Rust live-profile parsing and per-profile bookmark merging (`crates/import/src/dia.rs`, `browser/foundation/bridge.rs`), a `Try Again` / `Bookmarks Only` fallback when Dia is closed or Automation permission is denied, simplified Dia preview/done copy, and a secondary `Import` button in `browser/foundation/settings_window.cc`.
+- Verified: `cargo fmt --all -- --check`, `rustfmt --check --edition 2024 browser/foundation/bridge.rs`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked`, `python3 tools/check_docs.py`, `python3 tools/export_patches.py --check`, `node --test design/onboarding/state.test.mjs`, locked `autoninja -C out/MyarcRelease myarc:bridge_check chrome`, `bridge_check --dia`, and Settings → Advanced capture.
+- Limit: live AppleScript round-trip against running Dia awaits local macOS Automation permission consent; Linux keeps the bookmarks-only fallback.
+
 ## 2026-12-11: Persist RSS feed cache in SQLite (myarc-feeds-cache.db)
 
 - Change: added a WAL-mode SQLite cache (`myarc-feeds-cache.db`, bounded to 64 feeds / 32 MiB, skipped for ephemeral/private profiles, auto-recovering on corruption) to `FeedsService` (`browser/foundation/feeds_service.{h,cc}`, `BUILD.gn`) that hydrates the in-memory feed cache off the UI thread at startup so subscribed feeds open instantaneously even right after cold launch.
