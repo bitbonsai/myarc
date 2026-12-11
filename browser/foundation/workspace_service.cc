@@ -10,7 +10,7 @@
 #include "base/files/file.h"
 #include "base/functional/bind.h"
 #include "base/json/json_reader.h"
-#include "base/json/json_writer.h"
+#include "base/json/string_escape.h"
 #include "base/location.h"
 #include "base/logging.h"
 #include "base/strings/string_number_conversions.h"
@@ -221,141 +221,235 @@ bool CanonicalizeUrls(foundation::StateSnapshot& snapshot) {
 
 std::optional<std::string> EncodeWorkspaceMetadata(
     const foundation::StateSnapshot& snapshot) {
-  base::DictValue root;
-  root.Set("version", static_cast<int>(snapshot.version));
-  root.Set("profile_id", base::NumberToString(snapshot.profile_id));
-  root.Set("next_space_id", base::NumberToString(snapshot.next_space_id));
-  root.Set("next_item_id", base::NumberToString(snapshot.next_item_id));
-  root.Set("next_window_id", base::NumberToString(snapshot.next_window_id));
-  base::ListValue spaces;
-  for (const auto& space : snapshot.spaces) {
-    base::DictValue record;
-    record.Set("id", base::NumberToString(space.id));
-    record.Set("profile_id", base::NumberToString(space.profile_id));
-    record.Set("name", std::string(space.name));
+  // Serialize directly into a single buffer instead of building a base::Value
+  // tree (which allocates thousands of heap nodes for large workspaces).
+  std::string out;
+  out.reserve(512 + snapshot.spaces.size() * 128 +
+              snapshot.items.size() * 160 + snapshot.archived.size() * 128 +
+              snapshot.folders.size() * 96);
+
+  const auto append_uint = [&out](uint64_t value) {
+    out.append(base::NumberToString(value));
+  };
+  const auto append_int = [&out](int value) {
+    out.append(base::NumberToString(value));
+  };
+  const auto append_str = [&out](std::string_view value) {
+    base::EscapeJSONString(value, /*put_in_quotes=*/true, &out);
+  };
+  const auto append_rstr = [&append_str](const rust::String& value) {
+    append_str(std::string_view(value.data(), value.size()));
+  };
+  const auto append_quoted_uint = [&out, &append_uint](uint64_t value) {
+    out.push_back('"');
+    append_uint(value);
+    out.push_back('"');
+  };
+
+  out.append("{\"version\":");
+  append_int(static_cast<int>(snapshot.version));
+  out.append(",\"profile_id\":");
+  append_quoted_uint(snapshot.profile_id);
+  out.append(",\"next_space_id\":");
+  append_quoted_uint(snapshot.next_space_id);
+  out.append(",\"next_item_id\":");
+  append_quoted_uint(snapshot.next_item_id);
+  out.append(",\"next_window_id\":");
+  append_quoted_uint(snapshot.next_window_id);
+
+  out.append(",\"spaces\":[");
+  for (size_t i = 0; i < snapshot.spaces.size(); ++i) {
+    const auto& space = snapshot.spaces[i];
+    if (i > 0) {
+      out.push_back(',');
+    }
+    out.append("{\"id\":");
+    append_quoted_uint(space.id);
+    out.append(",\"profile_id\":");
+    append_quoted_uint(space.profile_id);
+    out.append(",\"name\":");
+    append_rstr(space.name);
     // Builds without Space icons reject the keys, so write them only when set.
     if (space.icon_kind != foundation::SpaceIconKind::Unset) {
-      record.Set("icon_kind", static_cast<int>(space.icon_kind));
-      record.Set("icon", std::string(space.icon));
+      out.append(",\"icon_kind\":");
+      append_int(static_cast<int>(space.icon_kind));
+      out.append(",\"icon\":");
+      append_rstr(space.icon);
     }
     // Likewise for themes, including the gradient stop, grain and angle only
     // when set, so older builds read the file unchanged.
     if (space.theme.set) {
-      record.Set("theme_color", static_cast<int>(space.theme.color));
-      record.Set("theme_opacity", static_cast<int>(space.theme.opacity));
+      out.append(",\"theme_color\":");
+      append_int(static_cast<int>(space.theme.color));
+      out.append(",\"theme_opacity\":");
+      append_int(static_cast<int>(space.theme.opacity));
       if (space.theme.color_2_set) {
-        record.Set("theme_color_2", static_cast<int>(space.theme.color_2));
+        out.append(",\"theme_color_2\":");
+        append_int(static_cast<int>(space.theme.color_2));
       }
       if (space.theme.grain) {
-        record.Set("theme_grain", static_cast<int>(space.theme.grain));
+        out.append(",\"theme_grain\":");
+        append_int(static_cast<int>(space.theme.grain));
       }
       if (space.theme.angle_set) {
-        record.Set("theme_angle", static_cast<int>(space.theme.angle));
+        out.append(",\"theme_angle\":");
+        append_int(static_cast<int>(space.theme.angle));
       }
     }
     // And for the agent Space's mark.
     if (space.agent) {
-      record.Set("agent", true);
+      out.append(",\"agent\":true");
     }
-    spaces.Append(std::move(record));
+    out.push_back('}');
   }
-  root.Set("spaces", std::move(spaces));
-  base::ListValue items;
-  for (const auto& item : snapshot.items) {
-    base::DictValue record;
-    record.Set("id", base::NumberToString(item.id));
-    record.Set("placement", static_cast<int>(item.placement));
-    record.Set("owner_id", base::NumberToString(item.owner_id));
-    record.Set("has_url", item.has_url);
-    record.Set("canonical_url", std::string(item.canonical_url));
+  out.push_back(']');
+
+  out.append(",\"items\":[");
+  for (size_t i = 0; i < snapshot.items.size(); ++i) {
+    const auto& item = snapshot.items[i];
+    if (i > 0) {
+      out.push_back(',');
+    }
+    out.append("{\"id\":");
+    append_quoted_uint(item.id);
+    out.append(",\"placement\":");
+    append_int(static_cast<int>(item.placement));
+    out.append(",\"owner_id\":");
+    append_quoted_uint(item.owner_id);
+    out.append(",\"has_url\":");
+    out.append(item.has_url ? "true" : "false");
+    out.append(",\"canonical_url\":");
+    append_rstr(item.canonical_url);
     // Builds without saved titles reject the key, so write it only when set.
-    if (!item.title.empty())
-      record.Set("title", std::string(item.title));
+    if (!item.title.empty()) {
+      out.append(",\"title\":");
+      append_rstr(item.title);
+    }
     // Builds without renames reject the key too.
-    if (!item.name.empty())
-      record.Set("name", std::string(item.name));
+    if (!item.name.empty()) {
+      out.append(",\"name\":");
+      append_rstr(item.name);
+    }
     // Builds without Auto Archive reject the key; saved items never carry it.
-    if (item.last_viewed_secs)
-      record.Set("viewed_secs", base::NumberToString(item.last_viewed_secs));
-    items.Append(std::move(record));
+    if (item.last_viewed_secs) {
+      out.append(",\"viewed_secs\":");
+      append_quoted_uint(item.last_viewed_secs);
+    }
+    out.push_back('}');
   }
-  root.Set("items", std::move(items));
-  base::ListValue windows;
-  for (const auto& window : snapshot.windows) {
-    base::DictValue record;
-    record.Set("id", base::NumberToString(window.id));
-    record.Set("space_id", base::NumberToString(window.space_id));
-    record.Set("selected_item_id",
-               base::NumberToString(window.selected_item_id));
-    windows.Append(std::move(record));
+  out.push_back(']');
+
+  out.append(",\"windows\":[");
+  for (size_t i = 0; i < snapshot.windows.size(); ++i) {
+    const auto& window = snapshot.windows[i];
+    if (i > 0) {
+      out.push_back(',');
+    }
+    out.append("{\"id\":");
+    append_quoted_uint(window.id);
+    out.append(",\"space_id\":");
+    append_quoted_uint(window.space_id);
+    out.append(",\"selected_item_id\":");
+    append_quoted_uint(window.selected_item_id);
+    out.push_back('}');
   }
-  root.Set("windows", std::move(windows));
+  out.push_back(']');
+
   // Builds without Archived Tabs reject the key, so write it only when set.
   if (!snapshot.archived.empty()) {
-    base::ListValue archived;
-    for (const auto& tab : snapshot.archived) {
-      base::DictValue record;
-      record.Set("id", base::NumberToString(tab.id));
-      record.Set("space_id", base::NumberToString(tab.space_id));
-      record.Set("url", std::string(tab.url));
-      record.Set("title", std::string(tab.title));
-      record.Set("archived_secs", base::NumberToString(tab.archived_secs));
-      archived.Append(std::move(record));
+    out.append(",\"archived\":[");
+    for (size_t i = 0; i < snapshot.archived.size(); ++i) {
+      const auto& tab = snapshot.archived[i];
+      if (i > 0) {
+        out.push_back(',');
+      }
+      out.append("{\"id\":");
+      append_quoted_uint(tab.id);
+      out.append(",\"space_id\":");
+      append_quoted_uint(tab.space_id);
+      out.append(",\"url\":");
+      append_rstr(tab.url);
+      out.append(",\"title\":");
+      append_rstr(tab.title);
+      out.append(",\"archived_secs\":");
+      append_quoted_uint(tab.archived_secs);
+      out.push_back('}');
     }
-    root.Set("archived", std::move(archived));
+    out.push_back(']');
   }
+
   // Older builds ignore folders, which then show their Pins ungrouped; write
   // the keys only when there are folders.
   if (!snapshot.folders.empty()) {
-    base::ListValue folders;
-    for (const auto& folder : snapshot.folders) {
-      base::DictValue record;
-      record.Set("id", base::NumberToString(folder.id));
-      record.Set("space_id", base::NumberToString(folder.space_id));
+    out.append(",\"folders\":[");
+    for (size_t i = 0; i < snapshot.folders.size(); ++i) {
+      const auto& folder = snapshot.folders[i];
+      if (i > 0) {
+        out.push_back(',');
+      }
+      out.append("{\"id\":");
+      append_quoted_uint(folder.id);
+      out.append(",\"space_id\":");
+      append_quoted_uint(folder.space_id);
       if (folder.parent_id) {
-        record.Set("parent_id", base::NumberToString(folder.parent_id));
+        out.append(",\"parent_id\":");
+        append_quoted_uint(folder.parent_id);
       }
-      record.Set("name", std::string(folder.name));
-      record.Set("open", folder.open);
-      base::ListValue pins;
-      for (const uint64_t item : folder.items) {
-        pins.Append(base::NumberToString(item));
+      out.append(",\"name\":");
+      append_rstr(folder.name);
+      out.append(",\"open\":");
+      out.append(folder.open ? "true" : "false");
+      out.append(",\"items\":[");
+      for (size_t j = 0; j < folder.items.size(); ++j) {
+        if (j > 0) {
+          out.push_back(',');
+        }
+        append_quoted_uint(folder.items[j]);
       }
-      record.Set("items", std::move(pins));
-      folders.Append(std::move(record));
+      out.append("]}");
     }
-    root.Set("folders", std::move(folders));
-    root.Set("next_folder_id", base::NumberToString(snapshot.next_folder_id));
+    out.append("],\"next_folder_id\":");
+    append_quoted_uint(snapshot.next_folder_id);
   }
+
   // Older builds ignore splits, which then show their tabs as normal rows;
   // write the key only when there are splits.
   if (!snapshot.splits.empty()) {
-    base::ListValue splits;
-    for (const auto& split : snapshot.splits) {
-      base::DictValue record;
-      record.Set("left", base::NumberToString(split.left));
-      record.Set("right", base::NumberToString(split.right));
-      splits.Append(std::move(record));
+    out.append(",\"splits\":[");
+    for (size_t i = 0; i < snapshot.splits.size(); ++i) {
+      const auto& split = snapshot.splits[i];
+      if (i > 0) {
+        out.push_back(',');
+      }
+      out.append("{\"left\":");
+      append_quoted_uint(split.left);
+      out.append(",\"right\":");
+      append_quoted_uint(split.right);
+      out.push_back('}');
     }
-    root.Set("splits", std::move(splits));
+    out.push_back(']');
   }
+
   // Builds without Auto Archive reject the key, so write it only when set.
-  if (snapshot.open_secs)
-    root.Set("open_secs", base::NumberToString(snapshot.open_secs));
+  if (snapshot.open_secs) {
+    out.append(",\"open_secs\":");
+    append_quoted_uint(snapshot.open_secs);
+  }
   // Builds without the archive timer reject the key, so write it only when it
   // is not the 12-hour default.
   if (snapshot.archive_interval_secs != kDefaultArchiveIntervalSecs) {
-    root.Set("archive_interval_secs",
-             base::NumberToString(snapshot.archive_interval_secs));
+    out.append(",\"archive_interval_secs\":");
+    append_quoted_uint(snapshot.archive_interval_secs);
   }
   // Only a fresh workspace whose tour hasn't ended carries it, so write it
   // only then, as the older keys above are.
   if (snapshot.quick_start_pending) {
-    root.Set("quick_start_pending", true);
+    out.append(",\"quick_start_pending\":true");
   }
-  auto json = base::WriteJson(root);
-  if (json && json->size() <= kMaxMetadataBytes) {
-    return json;
+  out.push_back('}');
+
+  if (out.size() <= kMaxMetadataBytes) {
+    return out;
   }
   return std::nullopt;
 }

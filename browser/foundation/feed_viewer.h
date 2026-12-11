@@ -12,6 +12,7 @@
 #include "base/functional/callback_forward.h"
 #include "base/memory/weak_ptr.h"
 #include "base/values.h"
+#include "content/public/browser/frame_tree_node_id.h"
 #include "content/public/browser/web_contents_observer.h"
 #include "content/public/browser/web_contents_user_data.h"
 #include "url/gurl.h"
@@ -23,6 +24,7 @@ class URLLoaderThrottle;
 namespace content {
 class NavigationHandle;
 class NavigationThrottleRegistry;
+class URLLoaderRequestInterceptor;
 class WebContents;
 }  // namespace content
 
@@ -145,6 +147,13 @@ void TriggerFeedSubscribe(content::WebContents* contents,
 std::unique_ptr<blink::URLLoaderThrottle> MaybeCreateFeedViewerThrottle(
     const network::ResourceRequest& request,
     const base::RepeatingCallback<content::WebContents*()>& wc_getter);
+
+// Creates a URLLoaderRequestInterceptor that serves subscribed feeds instantly
+// from FeedsService's in-memory cache (skipping the network round-trip unless
+// the user explicitly reloads with LOAD_BYPASS_CACHE) and refreshes stale
+// entries in the background.
+std::unique_ptr<content::URLLoaderRequestInterceptor>
+MaybeCreateCachedFeedInterceptor(content::FrameTreeNodeId frame_tree_node_id);
 
 // Callback registered by BrowserWorkspaceAdapter/BrowserView to open an
 // article clicked inside the Feed Viewer in Split View beside the feed tab.

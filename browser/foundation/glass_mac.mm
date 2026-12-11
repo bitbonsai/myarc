@@ -471,8 +471,16 @@ bool ApplyBubbleGlass(views::Widget& widget,
     host.layer.masksToBounds = YES;
     [window invalidateShadow];
   }
-  if (show_close_dot && frame && frame->close_button()) {
-    frame->close_button()->SetVisible(false);
+  if (show_close_dot) {
+    // Update the delegate rather than hiding frame->close_button() directly;
+    // BubbleFrameView::Layout CHECKs that close_->GetVisible() matches
+    // WidgetDelegate::ShouldShowCloseButton().
+    if (views::WidgetDelegate* delegate = widget.widget_delegate()) {
+      delegate->SetShowCloseButton(false);
+    }
+    if (frame) {
+      frame->ResetWindowControls();
+    }
   }
   return applied;
 }

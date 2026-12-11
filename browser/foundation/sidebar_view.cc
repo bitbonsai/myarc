@@ -11,6 +11,7 @@
 #include <string_view>
 #include <utility>
 
+#include "base/auto_reset.h"
 #include "base/command_line.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
@@ -96,6 +97,7 @@
 #include "ui/views/controls/label.h"
 #include "ui/views/controls/menu/menu_runner.h"
 #include "ui/views/controls/scroll_view.h"
+#include "ui/views/controls/throbber.h"
 #include "ui/views/controls/scrollbar/scroll_bar.h"
 #include "ui/views/controls/separator.h"
 #include "ui/views/controls/textfield/textfield.h"
@@ -2021,6 +2023,9 @@ void SidebarView::OpenLibrary(LibrarySection section) {
   if (menu_runner_) {
     menu_runner_->Cancel();
   }
+  if (library_spaces_dirty_ && rows_inputs_) {
+    RebuildLibrarySpaces(rows_inputs_->model);
+  }
   space_slide_.Stop();
   DropRows();
   // The Library sets its own width and edges, as Arc swaps out its sidebar.
@@ -3509,6 +3514,12 @@ void SidebarView::TrackFocus(views::View* view,
 
 SidebarView::ItemPresentation SidebarView::Present(
     const foundation::ItemRecord& item) const {
+  if (active_presentations_) {
+    if (const auto it = active_presentations_->find(item.id);
+        it != active_presentations_->end()) {
+      return *it->second;
+    }
+  }
   ItemPresentation presentation = delegate_->GetItemPresentation(item);
   // A Pin that left its saved page reads "saved / current", as Arc's slash
   // shows (BC-003): its name or stored title, then the live page's title.
@@ -3549,6 +3560,12 @@ std::unique_ptr<views::View> SidebarView::MakeItem(
     uint64_t folder,
     bool in_split) {
   ItemPresentation presentation = Present(item);
+  constexpr std::u16string_view kLoadingSuffix = u" (loading)";
+  const bool is_loading = presentation.title.ends_with(kLoadingSuffix);
+  if (is_loading) {
+    presentation.title.resize(presentation.title.size() -
+                              kLoadingSuffix.size());
+  }
   const auto foreground = ui::kColorSysOnSurface;
   // Arc's back control (BC-003): on a Pin or Favorite that left its saved
   // page, the icon turns into a back arrow on hover, and a click on it goes
@@ -3665,9 +3682,16 @@ std::unique_ptr<views::View> SidebarView::MakeItem(
       }
     }
   }
+  const auto make_loading_throbber = []() {
+    auto throbber = std::make_unique<views::Throbber>(14);
+    throbber->Start();
+    return throbber;
+  };
   if (IsRssFolderId(folder)) {
     std::unique_ptr<views::View> badge;
-    if (presentation.unread_count > 0) {
+    if (is_loading) {
+      badge = make_loading_throbber();
+    } else if (presentation.unread_count > 0) {
       unread_feed_items_.insert(item.id);
       badge = std::make_unique<UnreadBadge>(presentation.unread_count);
       activate->GetViewAccessibility().SetName(
@@ -3705,9 +3729,9 @@ std::unique_ptr<views::View> SidebarView::MakeItem(
   close->SetTooltipText(close_name);
   close->GetViewAccessibility().SetName(close_name);
   TrackFocus(close.get(), FocusAction::kClose, item.id, menu_state);
-  return add_row(std::make_unique<ItemRow>(std::move(activate),
-                                           std::move(close), selected,
-                                           back_icon, std::move(port_chip)));
+  return add_row(std::make_unique<ItemRow>(
+      std::move(activate), std::move(close), selected, back_icon,
+      std::move(port_chip), is_loading ? make_loading_throbber() : nullptr));
 }
 
 std::unique_ptr<views::View> SidebarView::MakeSplit(
@@ -4084,6 +4108,32 @@ void SidebarView::SetUnavailable(Unavailable state, StorageRetry retry) {
   }
 }
 
+void SidebarView::RebuildLibrarySpaces(
+    const foundation::SidebarResult& model) {
+  library_spaces_.clear();
+  library_spaces_.reserve(model.spaces.size());
+  std::unordered_map<uint64_t, size_t> space_index;
+  space_index.reserve(model.spaces.size());
+  for (const auto& space : model.spaces) {
+    space_index.emplace(space.id, library_spaces_.size());
+    library_spaces_.push_back({.id = space.id,
+                               .name = base::UTF8ToUTF16(std::string(space.name)),
+                               .icon = SpaceIconOf(space),
+                               .agent = space.agent});
+  }
+  for (const auto& pin : model.space_pins) {
+    if (const auto it = space_index.find(pin.owner_id);
+        it != space_index.end()) {
+      ItemPresentation presentation = Present(pin);
+      library_spaces_[it->second].pins.push_back(
+          {.id = pin.id,
+           .title = std::move(presentation.title),
+           .icon = std::move(presentation.icon)});
+    }
+  }
+  library_spaces_dirty_ = false;
+}
+
 void SidebarView::SetModel(const foundation::SidebarResult& model,
                            const std::u16string& status,
                            StorageRetry retry) {
@@ -4107,27 +4157,14 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
     return;
   }
   spaces_.clear();
-  library_spaces_.clear();
+  spaces_.reserve(model.spaces.size());
   for (const auto& space : model.spaces) {
     spaces_.push_back({.id = space.id,
                        .name = base::UTF8ToUTF16(std::string(space.name)),
                        .icon = SpaceIconOf(space),
                        .agent = space.agent});
-    library_spaces_.push_back({.id = space.id,
-                               .name = spaces_.back().name,
-                               .icon = spaces_.back().icon,
-                               .agent = space.agent});
   }
-  for (const auto& pin : model.space_pins) {
-    const auto space =
-        std::ranges::find(library_spaces_, pin.owner_id, &LibrarySpace::id);
-    if (space != library_spaces_.end()) {
-      ItemPresentation presentation = Present(pin);
-      space->pins.push_back({.id = pin.id,
-                             .title = std::move(presentation.title),
-                             .icon = std::move(presentation.icon)});
-    }
-  }
+  library_spaces_dirty_ = true;
   // Each Space tints the sidebar with its theme, crossfading on a switch.
   // While the Create a Space panel is open, its preview owns the tint.
   space_theme_ = private_window_ ? std::optional(kPrivateSidebarTheme)
@@ -4147,6 +4184,7 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
   }
   if (library_) {
     // The Library shows Spaces and the archive; rows rebuild when it closes.
+    RebuildLibrarySpaces(model);
     current_space_id_ = model.current_space.id;
     current_space_agent_ = model.current_space.agent;
     library_->SetSpaces(library_spaces_, current_space_id_,
@@ -4168,6 +4206,8 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
       .own_shortcut_offset = own_shortcut_offset_,
       .total_keyboard_spaces = total_keyboard_spaces_,
       .control_client = control_client_});
+  inputs->presentations.reserve(model.favorites.size() + model.pins.size() +
+                                model.temporary.size());
   for (const auto* items : {&model.favorites, &model.pins, &model.temporary}) {
     for (const auto& item : *items) {
       inputs->presentations.push_back(Present(item));
@@ -4186,6 +4226,20 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
     return;
   }
   rows_inputs_ = std::move(inputs);
+  std::unordered_map<uint64_t, const ItemPresentation*> presentation_cache;
+  presentation_cache.reserve(rows_inputs_->presentations.size());
+  {
+    size_t idx = 0;
+    for (const auto* items : {&rows_inputs_->model.favorites,
+                              &rows_inputs_->model.pins,
+                              &rows_inputs_->model.temporary}) {
+      for (const auto& item : *items) {
+        presentation_cache.emplace(item.id, &rows_inputs_->presentations[idx++]);
+      }
+    }
+  }
+  base::AutoReset<raw_ptr<const std::unordered_map<uint64_t, const ItemPresentation*>>>
+      presentation_guard(&active_presentations_, &presentation_cache);
 
   std::optional<std::pair<FocusAction, uint64_t>> focus;
   for (const auto& target : focus_targets_) {
