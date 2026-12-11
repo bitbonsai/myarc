@@ -21,9 +21,6 @@ pub struct ArcExport {
     // Read from Arc's sidebar file rather than its Markdown export.
     sidebar: bool,
     dia: bool,
-    // True when Dia profiles and pinned tabs were read from Dia itself rather
-    // than falling back to Chromium Bookmarks only.
-    dia_live: bool,
 }
 
 // One Arc profile's part of an export, plus one browser-canonicalized URL per
@@ -1803,7 +1800,6 @@ pub fn parse_arc_export(bytes: &[u8]) -> Box<ArcExport> {
         error,
         sidebar: false,
         dia: false,
-        dia_live: false,
     })
 }
 
@@ -1832,7 +1828,6 @@ pub fn parse_arc_sidebar(bytes: &[u8], local_state: &[u8]) -> Box<ArcExport> {
         error,
         sidebar: true,
         dia: false,
-        dia_live: false,
     })
 }
 
@@ -1877,7 +1872,6 @@ pub fn new_dia_export() -> Box<ArcExport> {
         error: String::new(),
         sidebar: false,
         dia: true,
-        dia_live: false,
     })
 }
 
@@ -1898,7 +1892,6 @@ pub fn parse_dia_live_profiles(bytes: &[u8]) -> Box<ArcExport> {
         error,
         sidebar: false,
         dia: true,
-        dia_live: true,
     })
 }
 
@@ -1982,7 +1975,6 @@ pub fn parse_dia_bookmarks(bytes: &[u8]) -> Box<ArcExport> {
         error,
         sidebar: false,
         dia: true,
-        dia_live: false,
     })
 }
 
@@ -2218,11 +2210,7 @@ pub fn arc_import_report(export: &ArcExport) -> ffi::ArcImportReport {
             .map(|(kind, count)| import::arc_report::Line { kind, count }.text())
             .collect(),
         note: if export.dia {
-            if export.dia_live {
-                "Dia profiles and pinned tabs were imported."
-            } else {
-                ""
-            }
+            ""
         } else if export.sidebar {
             import::arc_report::NOT_FROM_SIDEBAR
         } else {
@@ -2307,7 +2295,6 @@ fn arc_import_failure(error: &str) -> ffi::ArcImportPreview {
             error: error.to_owned(),
             sidebar: false,
             dia: false,
-            dia_live: false,
         },
         0,
         Ok(Default::default()),
