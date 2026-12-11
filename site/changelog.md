@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.11.2 (2026-12-11)
+
+Adds live Dia profile and pinned-tab import on macOS via AppleScript (with a Try Again or Bookmarks Only fallback when Dia is closed), plus a secondary Import from Dia button in Settings → Advanced. Fixes command-line and external-link launches leaving the opened tab hidden behind a blank canvas or restored tab, eliminating background renderer throttling spikes and bringing DOM/JS and warm launch performance in line with Google Chrome 159 and Arc.
+
 ## v2026.12.11.1 (2026-12-11)
 
 Tunes macOS releases specifically for Apple Silicon (`-mcpu=apple-m1`), shaving another 5% off Blink DOM/layout times (now 1.80× faster than `v2026.12.10.3`). Sidebar tab switches, title changes, favicons, and loading spinners now update rows in place without rebuilding the sidebar. RSS subscriptions persist in a local SQLite cache so feeds open immediately even right after launch, and you can now drag windows from any of the tinted borders around the page card.
