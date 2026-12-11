@@ -46,6 +46,7 @@ use myarc_workspace::{
 use serde_json::Value;
 
 use crate::arc_markdown::{Entry, Group, Omission, Report, Space, Unrecognized, scheme};
+use crate::arc_sidebar::{ArcProfile, ProfileReport};
 
 /// Largest `Bookmarks` file accepted, in bytes.
 pub const MAX_INPUT_BYTES: usize = 16 * 1024 * 1024;
@@ -234,6 +235,73 @@ pub fn parse_bookmarks(input: &[u8], space_name: Option<&str>) -> Result<Report,
     })
 }
 
+/// Parses JSON from Dia's live AppleScript Automation response:
+/// `{"profiles": [{"name": "Personal", "pinned": [{"url": "...", "title": "..."}]}]}`.
+///
+/// Each profile becomes a [`ProfileReport`] whose Space holds its pinned tabs
+/// (Favorites and pinned tabs in Dia's order). Profiles with no pinned tabs
+/// keep an empty `spaces` list so the preview still names them without adding
+/// an empty Space.
+pub fn parse_live_profiles(input: &[u8]) -> Result<Vec<ProfileReport>, DiaError> {
+    if input.len() > MAX_INPUT_BYTES {
+        return Err(DiaError::TooLarge {
+            len: input.len(),
+            max: MAX_INPUT_BYTES,
+        });
+    }
+    let root: Value =
+        serde_json::from_slice(input).map_err(|error| DiaError::NotJson(error.to_string()))?;
+    let profiles = root
+        .get("profiles")
+        .and_then(Value::as_array)
+        .ok_or(DiaError::NoBookmarks)?;
+    let mut reports = Vec::new();
+    for (index, item) in profiles.iter().take(MAX_PROFILES).enumerate() {
+        let name = clean(
+            item.get("name").and_then(Value::as_str),
+            MAX_PROFILE_NAME_BYTES,
+        );
+        let profile = if index == 0 {
+            ArcProfile::Main
+        } else {
+            ArcProfile::Custom(format!("Profile {}", index + 1))
+        };
+        let mut reader = Reader::default();
+        let mut pins = Vec::new();
+        if let Some(tabs) = item.get("pinned").and_then(Value::as_array) {
+            for tab in tabs {
+                reader.read_live_tab(tab, &mut pins);
+            }
+        }
+        let space_label = clean(
+            item.get("name").and_then(Value::as_str),
+            MAX_SPACE_NAME_BYTES,
+        )
+        .unwrap_or_else(|| format!("Dia {}", index + 1));
+        let spaces = if pins.is_empty() {
+            Vec::new()
+        } else {
+            vec![Space {
+                label: space_label,
+                line: 0,
+                pins,
+                groups: Vec::new(),
+            }]
+        };
+        reports.push(ProfileReport {
+            profile,
+            name,
+            report: Report {
+                spaces,
+                favorites: Vec::new(),
+                unrecognized: reader.unrecognized,
+                omitted: reader.omitted,
+            },
+        });
+    }
+    Ok(reports)
+}
+
 #[derive(Default)]
 struct Reader {
     pins: Vec<Entry>,
@@ -287,6 +355,39 @@ impl Reader {
             };
             self.read_children(child, depth + 1, &mut group.entries, &mut group.children);
             groups.push(group);
+        }
+    }
+
+    fn read_live_tab(&mut self, child: &Value, entries: &mut Vec<Entry>) {
+        let Some(url) = child.get("url").and_then(Value::as_str) else {
+            *self.omitted.entry(Omission::UnknownContainer).or_default() += 1;
+            return;
+        };
+        match scheme(url) {
+            Ok(scheme) => {
+                if self.entries >= MAX_ITEMS {
+                    *self.omitted.entry(Omission::UnknownContainer).or_default() += 1;
+                    return;
+                }
+                self.entries += 1;
+                let title = clean(child.get("title").and_then(Value::as_str), MAX_TITLE_BYTES)
+                    .unwrap_or_default();
+                entries.push(Entry {
+                    url: url.to_owned(),
+                    scheme,
+                    line: 0,
+                    name: String::new(),
+                    title,
+                });
+            }
+            Err(reason) => {
+                let excerpt = keep(url, crate::arc_markdown::MAX_EXCERPT_BYTES).to_owned();
+                self.unrecognized.push(Unrecognized {
+                    line: 0,
+                    reason,
+                    excerpt,
+                });
+            }
         }
     }
 
@@ -574,6 +675,49 @@ mod tests {
           "profiles_order": ["../outside", "Guest Profile", "Default", "Profile 1"]
         }}"#;
         assert_eq!(profile_directories(local_state), ["Default", "Profile 1"]);
+    }
+
+    #[test]
+    fn live_profiles_parse_spaces_and_pinned_tabs_in_order() {
+        let input = br#"{
+          "status": "ok",
+          "profiles": [
+            {
+              "name": "Personal",
+              "pinned": [
+                {"url": "https://example.test/one", "title": "One"},
+                {"url": "javascript:alert(1)", "title": "Script"}
+              ]
+            },
+            {
+              "name": "Work",
+              "pinned": [
+                {"url": "https://example.test/work", "title": "Work Home"}
+              ]
+            },
+            {
+              "name": "Empty",
+              "pinned": []
+            }
+          ]
+        }"#;
+        let profiles = parse_live_profiles(input).unwrap();
+        assert_eq!(profiles.len(), 3);
+        assert_eq!(profiles[0].profile, ArcProfile::Main);
+        assert_eq!(profiles[0].name.as_deref(), Some("Personal"));
+        assert_eq!(profiles[0].report.spaces.len(), 1);
+        assert_eq!(profiles[0].report.spaces[0].label, "Personal");
+        assert_eq!(profiles[0].report.spaces[0].pins.len(), 2);
+        assert_eq!(profiles[0].report.spaces[0].pins[0].title, "One");
+        assert_eq!(
+            profiles[0].report.spaces[0].pins[1].scheme,
+            Scheme::Other(String::from("javascript"))
+        );
+        assert_eq!(profiles[1].profile, ArcProfile::Custom("Profile 2".into()));
+        assert_eq!(profiles[1].name.as_deref(), Some("Work"));
+        assert_eq!(profiles[1].report.spaces[0].label, "Work");
+        assert!(profiles[2].report.spaces.is_empty());
+        assert_eq!(profiles[2].name.as_deref(), Some("Empty"));
     }
 
     #[test]

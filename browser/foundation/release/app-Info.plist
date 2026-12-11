@@ -4,5 +4,7 @@
 <dict>
 	<key>CrProductDirName</key>
 	<string>myArc</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>myArc reads your Dia profiles and pinned tabs when you choose Import from Dia.</string>
 </dict>
 </plist>

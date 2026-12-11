@@ -68,8 +68,7 @@ bool CheckDiaImport() {
   const auto applied = apply_dia_import(*workspace, *data);
   const auto retry = apply_dia_import(*workspace, *data);
   if (!applied.ok || !applied.first_space || !retry.ok || retry.new_pins ||
-      retry.new_folders || retry.new_spaces || retry.kept_pins != 1 ||
-      arc_import_report(*data).note.empty()) {
+      retry.new_folders || retry.new_spaces || retry.kept_pins != 1) {
     return false;
   }
   auto malformed = parse_dia_bookmarks(bytes("{broken"));
@@ -106,7 +105,23 @@ bool CheckDiaImport() {
   auto ws1 = new_workspace();
   const auto p0 = preview_arc_import(*ws0, *multi, 0);
   const auto p1 = preview_arc_import(*ws1, *multi, 1);
-  return p0.ok && p0.new_pins == 1 && p1.ok && p1.new_pins == 1;
+  if (!p0.ok || p0.new_pins != 1 || !p1.ok || p1.new_pins != 1) {
+    return false;
+  }
+  const std::string live_json =
+      R"({"status":"ok","profiles":[{"name":"Personal","pinned":[{"url":"https://example.test/pin","title":"Pin"}]},{"name":"Work","pinned":[{"url":"https://example.test/work","title":"Work"}]}]})";
+  auto live = parse_dia_live_profiles(bytes(live_json));
+  if (!merge_dia_profile_bookmarks(*live, "Personal", bytes(input))) {
+    return false;
+  }
+  myarc::WorkspaceService::CanonicalizeArcExport(*live);
+  auto lws0 = new_workspace();
+  auto lws1 = new_workspace();
+  const auto lp0 = preview_arc_import(*lws0, *live, 0);
+  const auto lp1 = preview_arc_import(*lws1, *live, 1);
+  return lp0.ok && lp0.new_spaces == 2 && lp0.new_pins == 2 &&
+         lp0.new_folders == 1 && lp1.ok && lp1.new_spaces == 1 &&
+         lp1.new_pins == 1;
 }
 
 bool CheckFeedStoreLoadFailures() {

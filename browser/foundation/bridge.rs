@@ -21,6 +21,9 @@ pub struct ArcExport {
     // Read from Arc's sidebar file rather than its Markdown export.
     sidebar: bool,
     dia: bool,
+    // True when Dia profiles and pinned tabs were read from Dia itself rather
+    // than falling back to Chromium Bookmarks only.
+    dia_live: bool,
 }
 
 // One Arc profile's part of an export, plus one browser-canonicalized URL per
@@ -1511,6 +1514,12 @@ mod ffi {
             bytes: &[u8],
             has_file: bool,
         ) -> bool;
+        fn parse_dia_live_profiles(bytes: &[u8]) -> Box<ArcExport>;
+        fn merge_dia_profile_bookmarks(
+            dia: &mut ArcExport,
+            profile_name: &str,
+            bytes: &[u8],
+        ) -> bool;
         fn parse_dia_bookmarks(bytes: &[u8]) -> Box<ArcExport>;
         fn preview_dia_import(workspace: &Workspace, dia: &ArcExport) -> ArcImportPreview;
         fn apply_dia_import(workspace: &mut Workspace, dia: &mut ArcExport) -> ArcImportPreview;
@@ -1794,6 +1803,7 @@ pub fn parse_arc_export(bytes: &[u8]) -> Box<ArcExport> {
         error,
         sidebar: false,
         dia: false,
+        dia_live: false,
     })
 }
 
@@ -1822,6 +1832,7 @@ pub fn parse_arc_sidebar(bytes: &[u8], local_state: &[u8]) -> Box<ArcExport> {
         error,
         sidebar: true,
         dia: false,
+        dia_live: false,
     })
 }
 
@@ -1866,7 +1877,60 @@ pub fn new_dia_export() -> Box<ArcExport> {
         error: String::new(),
         sidebar: false,
         dia: true,
+        dia_live: false,
     })
+}
+
+pub fn parse_dia_live_profiles(bytes: &[u8]) -> Box<ArcExport> {
+    let (parts, error) = match import::dia::parse_live_profiles(bytes) {
+        Ok(profiles) if !profiles.is_empty() => (
+            profiles.into_iter().map(ArcPart::new).collect(),
+            String::new(),
+        ),
+        Ok(_) => (
+            vec![ArcPart::main(Default::default())],
+            "Dia reported no profiles.".to_owned(),
+        ),
+        Err(error) => (vec![ArcPart::main(Default::default())], error.to_string()),
+    };
+    Box::new(ArcExport {
+        parts,
+        error,
+        sidebar: false,
+        dia: true,
+        dia_live: true,
+    })
+}
+
+pub fn merge_dia_profile_bookmarks(
+    export: &mut ArcExport,
+    profile_name: &str,
+    bytes: &[u8],
+) -> bool {
+    if !export.dia || profile_name.trim().is_empty() {
+        return false;
+    }
+    let needle = profile_name.trim();
+    let Some(part) = export.parts.iter_mut().find(|part| {
+        part.arc
+            .name
+            .as_deref()
+            .is_some_and(|name| name.eq_ignore_ascii_case(needle))
+    }) else {
+        return false;
+    };
+    let Ok(mut report) = import::dia::parse_bookmarks(bytes, Some("Dia Bookmarks")) else {
+        return false;
+    };
+    part.arc.report.spaces.append(&mut report.spaces);
+    part.arc
+        .report
+        .unrecognized
+        .append(&mut report.unrecognized);
+    for (kind, count) in report.omitted {
+        *part.arc.report.omitted.entry(kind).or_default() += count;
+    }
+    true
 }
 
 pub fn add_dia_profile_bookmarks(
@@ -1918,6 +1982,7 @@ pub fn parse_dia_bookmarks(bytes: &[u8]) -> Box<ArcExport> {
         error,
         sidebar: false,
         dia: true,
+        dia_live: false,
     })
 }
 
@@ -2153,7 +2218,11 @@ pub fn arc_import_report(export: &ArcExport) -> ffi::ArcImportReport {
             .map(|(kind, count)| import::arc_report::Line { kind, count }.text())
             .collect(),
         note: if export.dia {
-            "Dia encrypts Spaces and pinned tabs locally, so only bookmarks were imported."
+            if export.dia_live {
+                "Dia profiles and pinned tabs were imported."
+            } else {
+                ""
+            }
         } else if export.sidebar {
             import::arc_report::NOT_FROM_SIDEBAR
         } else {
@@ -2238,6 +2307,7 @@ fn arc_import_failure(error: &str) -> ffi::ArcImportPreview {
             error: error.to_owned(),
             sidebar: false,
             dia: false,
+            dia_live: false,
         },
         0,
         Ok(Default::default()),
