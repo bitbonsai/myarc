@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-11: Select command-line HTTP(S) tabs on launch to prevent background renderer throttling
+
+- Change: updated `BrowserWorkspaceAdapter::ShowSelected()` (`browser/foundation/browser_workspace_adapter.cc`) so on the initial pass, when an explicit HTTP(S) command-line tab is active and no live restored tab matches `selected_item_id`, myArc selects that active tab instead of leaving it detached behind the blank canvas or hidden behind a dormant restored tab (`document.visibilityState === "hidden"`).
+- Verified: locked `autoninja -C out/MyarcRelease -j 14 chrome` built cleanly and head-to-head `bench_chrome_vs_myarc.py` confirmed `vis: "visible"` with zero early spikes (DOM median `30.15 ms` vs Chrome `29.10 ms`, JS `3.35 ms` vs Chrome `3.40 ms`, warm launch `422.0 ms` vs Chrome `471.7 ms`).
+- Limit: Linux packaging and release cut (`v2026.12.11.2`) deferred until requested.
+
 ## 2026-12-11: Live Dia profile and pinned-tab import via macOS AppleScript
 
 - Change: added live Dia profile and pinned-tab import via Dia's official macOS `Dia Suite` AppleScript dictionary (`osascript -l JavaScript` in `browser/foundation/arc_import.cc`, `NSAppleEventsUsageDescription` in `browser/foundation/release/app-Info.plist`), Rust live-profile parsing and per-profile bookmark merging (`crates/import/src/dia.rs`, `browser/foundation/bridge.rs`), a `Try Again` / `Bookmarks Only` fallback when Dia is closed or Automation permission is denied, simplified Dia preview/done copy, and a secondary `Import` button in `browser/foundation/settings_window.cc`.

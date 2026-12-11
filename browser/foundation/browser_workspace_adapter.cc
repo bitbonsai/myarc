@@ -1552,7 +1552,31 @@ void BrowserWorkspaceAdapter::ShowSelected() {
   // Arc: on launch, on a Space switch, and when a selection ends in the
   // Space on screen, such as its tab closing. Pins and Favorites stay
   // dormant until clicked; a restored selection still opens.
+  // Exception: when launched with an explicit HTTP(S) URL on the command line
+  // (e.g. `open -a myArc https://...`), select that live Today tab so it
+  // renders visibly instead of staying detached behind the blank canvas.
   const bool first_pass = !shown_space_;
+  const bool can_prefer_active =
+      !sidebar.selected_item_id ||
+      !LocalPage(*tabs_, sidebar.selected_item_id);
+  if (first_pass && can_prefer_active) {
+    if (content::WebContents* active = tabs_->GetActiveWebContents()) {
+      const GURL active_url = active->GetVisibleURL();
+      if (active_url.SchemeIsHTTPOrHTTPS()) {
+        for (const auto& item : sidebar.temporary) {
+          if (LocalPage(*tabs_, item.id) == active) {
+            if (item.id != sidebar.selected_item_id &&
+                Remember(service_->SelectItem(window_id_, item.id)).ok) {
+              sidebar = Sidebar();
+              if (!sidebar.ok)
+                return;
+            }
+            break;
+          }
+        }
+      }
+    }
+  }
   const bool same_space =
       std::exchange(shown_space_, sidebar.current_space.id) ==
       sidebar.current_space.id;
