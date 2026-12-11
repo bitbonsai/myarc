@@ -46,6 +46,12 @@ class FeedsService final : public base::SupportsUserData::Data {
     std::string mime_type;
     base::TimeTicks fetched_at;
   };
+  struct LoadedCacheRow {
+    std::string url;
+    std::string mime_type;
+    std::string body;
+    uint64_t fetched_at_unix = 0;
+  };
 
   static FeedsService& ForProfile(Profile& profile);
   ~FeedsService() override;
@@ -97,6 +103,7 @@ class FeedsService final : public base::SupportsUserData::Data {
 
   void SaveNow();
   void NotifyUnreadChanged();
+  void OnCacheLoaded(std::vector<LoadedCacheRow> rows);
   // Queues every subscription for a background fetch.
   void PollAll();
   // Starts the next queued fetch unless one is running.
@@ -108,6 +115,7 @@ class FeedsService final : public base::SupportsUserData::Data {
   bool load_failed_ = false;
   raw_ptr<Profile> profile_;
   base::FilePath path_;
+  base::FilePath cache_db_path_;
   scoped_refptr<base::SequencedTaskRunner> io_runner_;
   rust::Box<foundation::FeedStore> store_;
   base::RepeatingClosureList unread_observers_;

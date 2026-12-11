@@ -140,6 +140,7 @@ source_set("feeds_service") {
     "//net",
     "//services/network/public/cpp",
     "//services/network/public/mojom",
+    "//third_party/sqlite",
   ]
 }
 

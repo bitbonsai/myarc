@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.11.1 (2026-12-11)
+
+Tunes macOS releases specifically for Apple Silicon (`-mcpu=apple-m1`), shaving another 5% off Blink DOM/layout times (now 1.80× faster than `v2026.12.10.3`). Sidebar tab switches, title changes, favicons, and loading spinners now update rows in place without rebuilding the sidebar. RSS subscriptions persist in a local SQLite cache so feeds open immediately even right after launch, and you can now drag windows from any of the tinted borders around the page card.
+
 ## v2026.12.11 (2026-12-11)
 
 Fixes a Chromium 159 crash when opening frosted modal dialogs and stops non-official debug assertions from aborting shipped builds. Release builds now ship as official Chromium builds with ThinLTO and Profile-Guided Optimization (including V8 builtins PGO), cutting DOM/layout times by 42%, warm startup by 30%, and 1,000-tab UI thread latency by 54%. Sidebar updates skip off-screen Library work and stream workspace saves directly, RSS subscriptions open immediately from the background feed cache, and loading tabs show a native spinner in the sidebar.

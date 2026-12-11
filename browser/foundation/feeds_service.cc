@@ -22,6 +22,7 @@
 #include "services/network/public/cpp/shared_url_loader_factory.h"
 #include "services/network/public/cpp/simple_url_loader.h"
 #include "services/network/public/mojom/url_response_head.mojom.h"
+#include "third_party/sqlite/sqlite3.h"
 #include "url/gurl.h"
 
 namespace myarc {
@@ -30,6 +31,8 @@ namespace {
 const void* const kFeedsServiceKey = &kFeedsServiceKey;
 constexpr base::FilePath::CharType kFeedsFileName[] =
     FILE_PATH_LITERAL("myarc-feeds-v1.json");
+constexpr base::FilePath::CharType kFeedsCacheDbName[] =
+    FILE_PATH_LITERAL("myarc-feeds-cache.db");
 
 void WriteFeedsFileBlocking(const base::FilePath& path, std::string json) {
   base::ImportantFileWriter::WriteFileAtomically(path, json);
@@ -43,6 +46,159 @@ constexpr base::TimeDelta kFetchTimeout = base::Seconds(20);
 constexpr int kMaxRedirects = 3;
 constexpr size_t kMaxCachedFeeds = 64;
 constexpr size_t kMaxCachedFeedBytesTotal = 32 * 1024 * 1024;
+
+struct ScopedSqliteDb {
+  sqlite3* db = nullptr;
+  ~ScopedSqliteDb() {
+    if (db) {
+      sqlite3_close(db);
+    }
+  }
+};
+
+struct ScopedSqliteStmt {
+  sqlite3_stmt* stmt = nullptr;
+  ~ScopedSqliteStmt() {
+    if (stmt) {
+      sqlite3_finalize(stmt);
+    }
+  }
+};
+
+bool OpenFeedsCacheDb(const base::FilePath& path, ScopedSqliteDb& out) {
+  const std::string utf8 = path.AsUTF8Unsafe();
+  if (sqlite3_open_v2(utf8.c_str(), &out.db,
+                      SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE,
+                      nullptr) != SQLITE_OK ||
+      !out.db) {
+    return false;
+  }
+  sqlite3_busy_timeout(out.db, 2000);
+  const char* kInitSql =
+      "PRAGMA journal_mode=WAL;"
+      "PRAGMA synchronous=NORMAL;"
+      "CREATE TABLE IF NOT EXISTS feeds_cache ("
+      "  url TEXT PRIMARY KEY NOT NULL,"
+      "  mime_type TEXT NOT NULL,"
+      "  body BLOB NOT NULL,"
+      "  fetched_at INTEGER NOT NULL"
+      ");";
+  if (sqlite3_exec(out.db, kInitSql, nullptr, nullptr, nullptr) != SQLITE_OK) {
+    sqlite3_close(out.db);
+    out.db = nullptr;
+    base::DeleteFile(path);
+    return false;
+  }
+  return true;
+}
+
+std::vector<FeedsService::LoadedCacheRow> LoadFeedCacheBlocking(
+    base::FilePath path,
+    size_t max_feed_bytes) {
+  std::vector<FeedsService::LoadedCacheRow> rows;
+  if (!base::PathExists(path)) {
+    return rows;
+  }
+  ScopedSqliteDb handle;
+  if (!OpenFeedsCacheDb(path, handle)) {
+    return rows;
+  }
+  ScopedSqliteStmt stmt;
+  const char* kSelectSql =
+      "SELECT url, mime_type, body, fetched_at FROM feeds_cache "
+      "ORDER BY fetched_at DESC LIMIT ?1;";
+  if (sqlite3_prepare_v2(handle.db, kSelectSql, -1, &stmt.stmt, nullptr) !=
+      SQLITE_OK) {
+    return rows;
+  }
+  sqlite3_bind_int64(stmt.stmt, 1, static_cast<sqlite3_int64>(kMaxCachedFeeds));
+  size_t total_bytes = 0;
+  while (sqlite3_step(stmt.stmt) == SQLITE_ROW) {
+    const unsigned char* url_ptr = sqlite3_column_text(stmt.stmt, 0);
+    const int url_len = sqlite3_column_bytes(stmt.stmt, 0);
+    const unsigned char* mime_ptr = sqlite3_column_text(stmt.stmt, 1);
+    const int mime_len = sqlite3_column_bytes(stmt.stmt, 1);
+    const void* body_ptr = sqlite3_column_blob(stmt.stmt, 2);
+    const int body_len = sqlite3_column_bytes(stmt.stmt, 2);
+    const int64_t fetched_at = sqlite3_column_int64(stmt.stmt, 3);
+    if (!url_ptr || url_len <= 0 || !body_ptr || body_len <= 0) {
+      continue;
+    }
+    const size_t body_size = static_cast<size_t>(body_len);
+    if (body_size > max_feed_bytes ||
+        total_bytes + body_size > kMaxCachedFeedBytesTotal) {
+      continue;
+    }
+    FeedsService::LoadedCacheRow row;
+    row.url.assign(reinterpret_cast<const char*>(url_ptr),
+                   static_cast<size_t>(url_len));
+    if (mime_ptr && mime_len > 0) {
+      row.mime_type.assign(reinterpret_cast<const char*>(mime_ptr),
+                           static_cast<size_t>(mime_len));
+    }
+    row.body.assign(reinterpret_cast<const char*>(body_ptr), body_size);
+    row.fetched_at_unix = fetched_at > 0 ? static_cast<uint64_t>(fetched_at) : 0;
+    total_bytes += body_size;
+    rows.push_back(std::move(row));
+  }
+  return rows;
+}
+
+void UpsertFeedCacheBlocking(base::FilePath path,
+                             std::string url,
+                             std::string mime_type,
+                             std::string body,
+                             uint64_t fetched_at_unix) {
+  ScopedSqliteDb handle;
+  if (!OpenFeedsCacheDb(path, handle)) {
+    return;
+  }
+  ScopedSqliteStmt stmt;
+  const char* kUpsertSql =
+      "INSERT OR REPLACE INTO feeds_cache (url, mime_type, body, fetched_at) "
+      "VALUES (?1, ?2, ?3, ?4);";
+  if (sqlite3_prepare_v2(handle.db, kUpsertSql, -1, &stmt.stmt, nullptr) ==
+      SQLITE_OK) {
+    sqlite3_bind_text(stmt.stmt, 1, url.data(), static_cast<int>(url.size()),
+                      SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt.stmt, 2, mime_type.data(),
+                      static_cast<int>(mime_type.size()), SQLITE_TRANSIENT);
+    sqlite3_bind_blob(stmt.stmt, 3, body.data(), static_cast<int>(body.size()),
+                      SQLITE_TRANSIENT);
+    sqlite3_bind_int64(stmt.stmt, 4, static_cast<sqlite3_int64>(fetched_at_unix));
+    sqlite3_step(stmt.stmt);
+  }
+  // Keep table bounded to kMaxCachedFeeds newest rows.
+  ScopedSqliteStmt prune;
+  const char* kPruneSql =
+      "DELETE FROM feeds_cache WHERE url NOT IN ("
+      "  SELECT url FROM feeds_cache ORDER BY fetched_at DESC LIMIT ?1"
+      ");";
+  if (sqlite3_prepare_v2(handle.db, kPruneSql, -1, &prune.stmt, nullptr) ==
+      SQLITE_OK) {
+    sqlite3_bind_int64(prune.stmt, 1,
+                       static_cast<sqlite3_int64>(kMaxCachedFeeds));
+    sqlite3_step(prune.stmt);
+  }
+}
+
+void DeleteFeedCacheBlocking(base::FilePath path, std::string url) {
+  if (!base::PathExists(path)) {
+    return;
+  }
+  ScopedSqliteDb handle;
+  if (!OpenFeedsCacheDb(path, handle)) {
+    return;
+  }
+  ScopedSqliteStmt stmt;
+  const char* kDeleteSql = "DELETE FROM feeds_cache WHERE url = ?1;";
+  if (sqlite3_prepare_v2(handle.db, kDeleteSql, -1, &stmt.stmt, nullptr) ==
+      SQLITE_OK) {
+    sqlite3_bind_text(stmt.stmt, 1, url.data(), static_cast<int>(url.size()),
+                      SQLITE_TRANSIENT);
+    sqlite3_step(stmt.stmt);
+  }
+}
 
 constexpr net::NetworkTrafficAnnotationTag kTrafficAnnotation =
     net::DefineNetworkTrafficAnnotation("myarc_feed_poll", R"(
@@ -92,6 +248,7 @@ FeedsService::FeedsService(Profile& profile)
       store_(foundation::feed_store_new()) {
   if (!ephemeral_) {
     path_ = profile.GetPath().Append(kFeedsFileName);
+    cache_db_path_ = profile.GetPath().Append(kFeedsCacheDbName);
     io_runner_ = base::ThreadPool::CreateSequencedTaskRunner(
         {base::MayBlock(), base::TaskPriority::USER_VISIBLE,
          base::TaskShutdownBehavior::BLOCK_SHUTDOWN});
@@ -112,6 +269,16 @@ FeedsService::FeedsService(Profile& profile)
       LOG(ERROR) << "Feed store could not be loaded. Subscriptions are "
                     "read-only; recover "
                  << path_ << " and restart myArc.";
+    }
+    // Hydrate the in-memory feed cache from SQLite off the UI thread so
+    // subscribed feeds open immediately even right after cold launch.
+    if (!load_failed_) {
+      io_runner_->PostTaskAndReplyWithResult(
+          FROM_HERE,
+          base::BindOnce(&LoadFeedCacheBlocking, cache_db_path_,
+                         foundation::feed_max_bytes()),
+          base::BindOnce(&FeedsService::OnCacheLoaded,
+                         weak_factory_.GetWeakPtr()));
     }
     // Private and Guest stores never touch the network on their own.
     startup_poll_.Start(
@@ -163,6 +330,11 @@ bool FeedsService::UnsubscribeByUrl(std::string_view feed_url) {
       cached_feeds_bytes_ -= it->second.body.size();
       cached_feeds_.erase(it);
     }
+    if (!ephemeral_ && io_runner_ && !cache_db_path_.empty()) {
+      io_runner_->PostTask(
+          FROM_HERE, base::BindOnce(&DeleteFeedCacheBlocking, cache_db_path_,
+                                    std::string(feed_url)));
+    }
     SaveNow();
   }
   return removed;
@@ -213,12 +385,49 @@ void FeedsService::CacheFeedBody(std::string_view feed_url,
     cached_feeds_bytes_ -= oldest->second.body.size();
     cached_feeds_.erase(oldest);
   }
+  const std::string resolved_mime =
+      mime_type.empty() ? "application/xml" : std::string(mime_type);
+  if (io_runner_ && !cache_db_path_.empty()) {
+    io_runner_->PostTask(
+        FROM_HERE,
+        base::BindOnce(&UpsertFeedCacheBlocking, cache_db_path_, key,
+                       resolved_mime, body, NowUnixSecs()));
+  }
   cached_feeds_bytes_ += body.size();
   cached_feeds_.emplace(
-      key, CachedFeed{std::move(body),
-                      mime_type.empty() ? "application/xml"
-                                        : std::string(mime_type),
-                      base::TimeTicks::Now()});
+      key, CachedFeed{std::move(body), resolved_mime, base::TimeTicks::Now()});
+}
+
+void FeedsService::OnCacheLoaded(std::vector<LoadedCacheRow> rows) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (ephemeral_ || load_failed_) {
+    return;
+  }
+  const uint64_t now_unix = NowUnixSecs();
+  const base::TimeTicks now_ticks = base::TimeTicks::Now();
+  for (auto& row : rows) {
+    if (!IsSubscribed(row.url) || cached_feeds_.contains(row.url) ||
+        row.body.empty()) {
+      continue;
+    }
+    if (cached_feeds_.size() >= kMaxCachedFeeds ||
+        cached_feeds_bytes_ + row.body.size() > kMaxCachedFeedBytesTotal) {
+      break;
+    }
+    const uint64_t age_secs =
+        (row.fetched_at_unix > 0 && now_unix >= row.fetched_at_unix)
+            ? (now_unix - row.fetched_at_unix)
+            : 3600;
+    const base::TimeTicks fetched_at =
+        now_ticks - base::Seconds(static_cast<int64_t>(age_secs));
+    cached_feeds_bytes_ += row.body.size();
+    cached_feeds_.emplace(
+        std::move(row.url),
+        CachedFeed{std::move(row.body),
+                   row.mime_type.empty() ? "application/xml"
+                                         : std::move(row.mime_type),
+                   fetched_at});
+  }
 }
 
 void FeedsService::RefreshFeed(std::string_view feed_url) {
