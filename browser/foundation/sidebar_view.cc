@@ -753,6 +753,53 @@ class ItemRow final : public views::View, public views::FocusChangeListener {
     UpdateClose();
   }
 
+  void SetSelected(bool selected) {
+    if (selected_ != selected) {
+      selected_ = selected;
+      if (activate_) {
+        activate_->GetViewAccessibility().SetIsSelected(selected);
+      }
+      UpdateClose();
+      SchedulePaint();
+    }
+  }
+
+  void UpdateContent(const std::u16string& title,
+                     const ui::ImageModel& icon,
+                     std::unique_ptr<views::View> new_badge,
+                     bool replace_badge) {
+    if (activate_) {
+      if (activate_->GetText() != title) {
+        activate_->SetText(title);
+        activate_->SetTooltipText(title);
+        activate_->GetViewAccessibility().SetName(title);
+      }
+      icon_ = icon;
+      auto* manager = GetFocusManager();
+      const bool reveal =
+          hovered_ || (manager && Contains(manager->GetFocusedView()));
+      activate_->SetImageModel(views::Button::STATE_NORMAL,
+                               (!back_.IsEmpty() && reveal) ? back_ : icon_);
+    }
+    if (replace_badge) {
+      if (badge_) {
+        RemoveChildViewT(badge_.ExtractAsDangling());
+      }
+      if (new_badge) {
+        size_t insert_at = children().size();
+        if (close_) {
+          if (auto idx = GetIndexOf(close_.get())) {
+            insert_at = *idx;
+          }
+        }
+        badge_ = AddChildViewAt(std::move(new_badge), insert_at);
+        badge_->SetProperty(views::kMarginsKey, gfx::Insets::TLBR(0, 4, 0, 8));
+        UpdateClose();
+      }
+      InvalidateLayout();
+    }
+  }
+
   // A row selected with Cmd-click or Shift-click keeps a fill and an outline
   // in the title's colour, so it reads apart from the row on screen.
   void SetMarked(bool marked) {
@@ -812,7 +859,7 @@ class ItemRow final : public views::View, public views::FocusChangeListener {
   raw_ptr<myarc::LocalPageChip> port_chip_ = nullptr;
   raw_ptr<views::View> badge_ = nullptr;
   raw_ptr<views::MdTextButton> close_ = nullptr;
-  const bool selected_;
+  bool selected_;
   ui::ImageModel icon_;
   const ui::ImageModel back_;
   bool hovered_ = false;
@@ -2074,6 +2121,7 @@ void SidebarView::DropRows() {
   new_tab_ = nullptr;
   space_rows_ = nullptr;
   tiles_.clear();
+  live_rows_.clear();
   selectable_rows_.clear();
   today_item_ids_.clear();
   create_panel_ = nullptr;
@@ -3624,6 +3672,9 @@ std::unique_ptr<views::View> SidebarView::MakeItem(
     views::InkDrop::Get(activate.get())
         ->SetMode(views::InkDropHost::InkDropMode::OFF);
     tiles_.emplace_back(activate.get(), selected);
+    if (!in_split) {
+      live_rows_[item.id] = {.tile = activate.get()};
+    }
   }
   // Pins, folder Pins and Today rows take part in multi-select; Favorites
   // don't.
@@ -3661,7 +3712,12 @@ std::unique_ptr<views::View> SidebarView::MakeItem(
 
   // Today tabs close even while dormant. A folder's Pin only closes its live
   // page.
-  const auto add_row = [this, &item, selectable](std::unique_ptr<ItemRow> row) {
+  const auto add_row = [this, &item, selectable, in_split,
+                        folder](std::unique_ptr<ItemRow> row) {
+    if (!in_split) {
+      live_rows_[item.id] = {.row = row.get(),
+                             .is_rss_folder = IsRssFolderId(folder)};
+    }
     if (selectable) {
       row->SetMarked(std::ranges::contains(selected_rows_, item.id));
       selectable_rows_.emplace_back(item.id, row.get());
@@ -4108,6 +4164,188 @@ void SidebarView::SetUnavailable(Unavailable state, StorageRetry retry) {
   }
 }
 
+bool SidebarView::TryUpdateInPlace(const RowsInputs& prev,
+                                   const RowsInputs& next) {
+  if (!rows_scroll_ || pending_space_picker_ || space_slide_.is_animating() ||
+      live_rows_.empty()) {
+    return false;
+  }
+  if (prev.status != next.status || prev.retry != next.retry ||
+      prev.other_spaces != next.other_spaces ||
+      prev.little_arcs != next.little_arcs ||
+      prev.own_shortcut_offset != next.own_shortcut_offset ||
+      prev.total_keyboard_spaces != next.total_keyboard_spaces ||
+      prev.control_client != next.control_client) {
+    return false;
+  }
+  const auto& pm = prev.model;
+  const auto& nm = next.model;
+  if (!(pm.current_space == nm.current_space) ||
+      !std::ranges::equal(pm.spaces, nm.spaces) ||
+      pm.pins_collapsed != nm.pins_collapsed ||
+      !std::ranges::equal(pm.splits, nm.splits) ||
+      !std::ranges::equal(pm.folders, nm.folders) ||
+      !std::ranges::equal(pm.favorites, nm.favorites) ||
+      !std::ranges::equal(pm.pins, nm.pins) ||
+      !std::ranges::equal(pm.temporary, nm.temporary)) {
+    return false;
+  }
+  if (prev.presentations.size() != next.presentations.size()) {
+    return false;
+  }
+  // If pins are collapsed or folders are closed, changing selection can hide
+  // or reveal rows, so let the full rebuild handle it.
+  if (pm.selected_item_id != nm.selected_item_id) {
+    if (nm.pins_collapsed) {
+      return false;
+    }
+    for (const auto& folder : nm.folders) {
+      if (!folder.open) {
+        return false;
+      }
+    }
+  }
+  // Collect all items in the exact order of `presentations`.
+  std::vector<const foundation::ItemRecord*> items;
+  items.reserve(next.presentations.size());
+  for (const auto* list : {&nm.favorites, &nm.pins, &nm.temporary}) {
+    for (const auto& item : *list) {
+      items.push_back(&item);
+    }
+  }
+  if (items.size() != next.presentations.size()) {
+    return false;
+  }
+  // Verify that every changed item is tracked in `live_rows_` and only safe
+  // visual properties (title, icon, loading, unread_count, selection) changed.
+  for (size_t i = 0; i < items.size(); ++i) {
+    const uint64_t id = items[i]->id;
+    const bool sel_changed =
+        (id == pm.selected_item_id) != (id == nm.selected_item_id);
+    const bool pres_changed = prev.presentations[i] != next.presentations[i];
+    if (!sel_changed && !pres_changed) {
+      continue;
+    }
+    const auto slot_it = live_rows_.find(id);
+    if (slot_it == live_rows_.end()) {
+      return false;  // Split row or unmapped item -> full rebuild.
+    }
+    const auto& pp = prev.presentations[i];
+    const auto& np = next.presentations[i];
+    if (pp.is_live != np.is_live || pp.navigated_away != np.navigated_away ||
+        pp.current_url != np.current_url || pp.audible != np.audible ||
+        pp.muted != np.muted) {
+      return false;
+    }
+    // Changing RSS unread zero/non-zero state may flip the parent folder dot.
+    if (slot_it->second.is_rss_folder &&
+        (pp.unread_count > 0) != (np.unread_count > 0)) {
+      return false;
+    }
+    // Tiles with navigated_away change back-button behavior on selection.
+    if (slot_it->second.tile && sel_changed && np.navigated_away) {
+      return false;
+    }
+  }
+
+  // Apply all updates in place with zero view teardown!
+  constexpr std::u16string_view kLoadingSuffix = u" (loading)";
+  bool tile_selection_changed = false;
+  for (size_t i = 0; i < items.size(); ++i) {
+    const auto& item = *items[i];
+    const uint64_t id = item.id;
+    const bool now_selected = (id == nm.selected_item_id);
+    const bool sel_changed = (id == pm.selected_item_id) != now_selected;
+    const bool pres_changed = prev.presentations[i] != next.presentations[i];
+    if (!sel_changed && !pres_changed) {
+      continue;
+    }
+    const LiveRow& slot = live_rows_.at(id);
+    if (slot.tile) {
+      if (sel_changed) {
+        tile_selection_changed = true;
+        slot.tile->GetViewAccessibility().SetIsSelected(now_selected);
+        for (auto& [tile_view, tile_sel] : tiles_) {
+          if (tile_view == slot.tile) {
+            tile_sel = now_selected;
+            break;
+          }
+        }
+      }
+      if (pres_changed) {
+        ItemPresentation np = next.presentations[i];
+        if (np.title.ends_with(kLoadingSuffix)) {
+          np.title.resize(np.title.size() - kLoadingSuffix.size());
+        }
+        const bool is_bookmarklet =
+            item.placement == foundation::PlacementKind::Pin && item.has_url &&
+            std::string_view(item.canonical_url.data(),
+                             item.canonical_url.size())
+                .starts_with("javascript:");
+        if (np.icon.IsEmpty()) {
+          np.icon = ui::ImageModel::FromVectorIcon(
+              is_bookmarklet ? vector_icons::kCodeIcon
+                             : vector_icons::kGlobeIcon,
+              ui::kColorSysOnSurface, 20);
+        } else {
+          np.icon = EnsureFaviconContrast(np.icon, space_theme_);
+        }
+        slot.tile->SetImageModel(views::Button::STATE_NORMAL, np.icon);
+        slot.tile->SetTooltipText(np.title);
+        slot.tile->GetViewAccessibility().SetName(np.title);
+      }
+    } else if (slot.row) {
+      auto* row = static_cast<ItemRow*>(slot.row.get());
+      if (sel_changed) {
+        row->SetSelected(now_selected);
+      }
+      if (pres_changed) {
+        const auto& pp = prev.presentations[i];
+        ItemPresentation np = next.presentations[i];
+        const bool prev_loading = pp.title.ends_with(kLoadingSuffix);
+        const bool now_loading = np.title.ends_with(kLoadingSuffix);
+        if (now_loading) {
+          np.title.resize(np.title.size() - kLoadingSuffix.size());
+        }
+        const bool is_bookmarklet =
+            item.placement == foundation::PlacementKind::Pin && item.has_url &&
+            std::string_view(item.canonical_url.data(),
+                             item.canonical_url.size())
+                .starts_with("javascript:");
+        if (np.icon.IsEmpty()) {
+          np.icon = ui::ImageModel::FromVectorIcon(
+              is_bookmarklet ? vector_icons::kCodeIcon
+                             : vector_icons::kGlobeIcon,
+              ui::kColorSysOnSurface, 16);
+        } else {
+          np.icon = EnsureFaviconContrast(np.icon, space_theme_);
+        }
+        const bool replace_badge =
+            (prev_loading != now_loading) ||
+            (slot.is_rss_folder && pp.unread_count != np.unread_count);
+        std::unique_ptr<views::View> new_badge;
+        if (replace_badge) {
+          if (now_loading) {
+            auto throbber = std::make_unique<views::Throbber>(14);
+            throbber->Start();
+            new_badge = std::move(throbber);
+          } else if (slot.is_rss_folder && np.unread_count > 0) {
+            unread_feed_items_.insert(id);
+            new_badge = std::make_unique<UnreadBadge>(np.unread_count);
+          }
+        }
+        row->UpdateContent(np.title, np.icon, std::move(new_badge),
+                           replace_badge);
+      }
+    }
+  }
+  active_item_id_ = nm.selected_item_id;
+  if (tile_selection_changed) {
+    UpdateFills();
+  }
+  return true;
+}
+
 void SidebarView::RebuildLibrarySpaces(
     const foundation::SidebarResult& model) {
   library_spaces_.clear();
@@ -4225,6 +4463,10 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
       rows_inputs_->presentations == inputs->presentations) {
     return;
   }
+  if (rows_inputs_ && TryUpdateInPlace(*rows_inputs_, *inputs)) {
+    rows_inputs_ = std::move(inputs);
+    return;
+  }
   rows_inputs_ = std::move(inputs);
   std::unordered_map<uint64_t, const ItemPresentation*> presentation_cache;
   presentation_cache.reserve(rows_inputs_->presentations.size());
@@ -4298,6 +4540,7 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
   rows_scroll_ = nullptr;
   new_tab_ = nullptr;
   tiles_.clear();
+  live_rows_.clear();
   // Loading and title ticks rebuild only the rows. The footer stays, with its
   // hover, tooltip and Spaces scroll, until the Spaces or the current one
   // change.
