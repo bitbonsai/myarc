@@ -18,7 +18,7 @@ import yaml
 
 from highlight import highlight_code
 
-MD = MarkdownIt('commonmark', {'html': False, 'maxNesting': 20, 'highlight': highlight_code})
+MD = MarkdownIt('commonmark', {'html': False, 'maxNesting': 20, 'highlight': highlight_code}).enable('table')
 MAX_POSTS = 200
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
 MAX_VIDEO_BYTES = 20 * 1024 * 1024
@@ -90,7 +90,16 @@ BLOG_CSS = '''
     @media (prefers-reduced-motion: reduce) {
       .post-body figure img, .post-body figcaption, .lightbox-content, .image-lightbox img, .image-lightbox p { transition: none }
     }
-    .post-body blockquote { margin: 2rem 0; padding-left: 1.5rem; color: var(--quiet) }
+    .post-body blockquote { margin: 2rem 0; padding: 1.125rem 1.5rem; border-left: 3px solid rgb(var(--link-rgb) / .75); border-radius: 0 .75rem .75rem 0; background: color-mix(in srgb, var(--text) 4.5%, transparent); color: color-mix(in srgb, var(--text) 88%, transparent); font-style: italic }
+    .post-body blockquote > :first-child { margin-top: 0 }
+    .post-body blockquote > :last-child { margin-bottom: 0 }
+    .post-body .table-wrap { margin: 2rem 0; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch }
+    .post-body table { width: 100%; border-collapse: collapse; font-size: 1rem; line-height: 1.45; font-variant-numeric: tabular-nums }
+    .post-body th, .post-body td { padding: .625rem .75rem; border-bottom: 1px solid color-mix(in srgb, var(--text) 14%, transparent); text-align: left; vertical-align: top }
+    .post-body th:first-child, .post-body td:first-child { padding-left: 0 }
+    .post-body th:last-child, .post-body td:last-child { padding-right: 0 }
+    .post-body thead th { border-bottom-width: 2px; border-bottom-color: color-mix(in srgb, var(--text) 24%, transparent); font-weight: 600; white-space: nowrap }
+    .post-body tbody tr:last-child td { border-bottom: 0 }
     .post-body details > * + * { margin-top: 1.5rem }
     .post-body summary { display: flex; align-items: center; gap: .5rem; cursor: pointer; list-style: none }
     .post-body summary::marker { content: '' }
@@ -362,6 +371,8 @@ def load_post(path):
             if child.type == 'link_open' and child.attrGet('href') in replacements:
                 child.attrSet('href', replacements[child.attrGet('href')])
     rendered = BeautifulSoup(MD.renderer.render(tokens, MD.options, {}), 'html.parser')
+    for table in list(rendered.find_all('table')):
+        table.wrap(rendered.new_tag('div', attrs={'class': 'table-wrap'}))
     for paragraph in list(rendered.find_all('p', recursive=False)):
         opening = DETAILS_OPEN.fullmatch(paragraph.decode_contents().strip())
         if not opening:
