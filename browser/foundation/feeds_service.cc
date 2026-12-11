@@ -35,12 +35,14 @@ void WriteFeedsFileBlocking(const base::FilePath& path, std::string json) {
   base::ImportantFileWriter::WriteFileAtomically(path, json);
 }
 
-// Background polling: the first round waits for startup to settle, then
+// Background polling: the first round waits briefly for startup to settle, then
 // every subscription is fetched again on a fixed period.
-constexpr base::TimeDelta kStartupPollDelay = base::Seconds(15);
+constexpr base::TimeDelta kStartupPollDelay = base::Seconds(3);
 constexpr base::TimeDelta kPollPeriod = base::Minutes(15);
 constexpr base::TimeDelta kFetchTimeout = base::Seconds(20);
 constexpr int kMaxRedirects = 3;
+constexpr size_t kMaxCachedFeeds = 64;
+constexpr size_t kMaxCachedFeedBytesTotal = 32 * 1024 * 1024;
 
 constexpr net::NetworkTrafficAnnotationTag kTrafficAnnotation =
     net::DefineNetworkTrafficAnnotation("myarc_feed_poll", R"(
@@ -157,6 +159,10 @@ bool FeedsService::UnsubscribeByUrl(std::string_view feed_url) {
   const bool removed =
       foundation::feed_store_unsubscribe_url(*store_, std::string(feed_url));
   if (removed) {
+    if (auto it = cached_feeds_.find(feed_url); it != cached_feeds_.end()) {
+      cached_feeds_bytes_ -= it->second.body.size();
+      cached_feeds_.erase(it);
+    }
     SaveNow();
   }
   return removed;
@@ -172,6 +178,62 @@ const std::vector<std::string>* FeedsService::LatestItemIds(
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   auto it = latest_item_ids_.find(feed_url);
   return it == latest_item_ids_.end() ? nullptr : &it->second;
+}
+
+const FeedsService::CachedFeed* FeedsService::GetCachedFeed(
+    std::string_view feed_url) const {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  auto it = cached_feeds_.find(feed_url);
+  return it == cached_feeds_.end() ? nullptr : &it->second;
+}
+
+void FeedsService::CacheFeedBody(std::string_view feed_url,
+                                 std::string_view mime_type,
+                                 std::string body) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (ephemeral_ || body.empty() || body.size() > foundation::feed_max_bytes() ||
+      !IsSubscribed(feed_url)) {
+    return;
+  }
+  const std::string key(feed_url);
+  if (auto existing = cached_feeds_.find(key);
+      existing != cached_feeds_.end()) {
+    cached_feeds_bytes_ -= existing->second.body.size();
+    cached_feeds_.erase(existing);
+  }
+  while (!cached_feeds_.empty() &&
+         (cached_feeds_.size() >= kMaxCachedFeeds ||
+          cached_feeds_bytes_ + body.size() > kMaxCachedFeedBytesTotal)) {
+    auto oldest = cached_feeds_.begin();
+    for (auto it = cached_feeds_.begin(); it != cached_feeds_.end(); ++it) {
+      if (it->second.fetched_at < oldest->second.fetched_at) {
+        oldest = it;
+      }
+    }
+    cached_feeds_bytes_ -= oldest->second.body.size();
+    cached_feeds_.erase(oldest);
+  }
+  cached_feeds_bytes_ += body.size();
+  cached_feeds_.emplace(
+      key, CachedFeed{std::move(body),
+                      mime_type.empty() ? "application/xml"
+                                        : std::string(mime_type),
+                      base::TimeTicks::Now()});
+}
+
+void FeedsService::RefreshFeed(std::string_view feed_url) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (ephemeral_ || load_failed_ || !IsSubscribed(feed_url)) {
+    return;
+  }
+  const std::string url(feed_url);
+  for (const auto& queued : poll_queue_) {
+    if (queued == url) {
+      return;
+    }
+  }
+  poll_queue_.push_front(url);
+  FetchNext();
 }
 
 foundation::FeedFetchRecord FeedsService::RecordFetch(
@@ -331,10 +393,17 @@ void FeedsService::OnFetched(std::string feed_url,
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   const auto* info = loader_ ? loader_->ResponseInfo() : nullptr;
   const int code = info && info->headers ? info->headers->response_code() : 0;
+  std::string mime_type = info ? info->mime_type : std::string();
+  if (mime_type.empty() && info && info->headers) {
+    info->headers->GetMimeType(&mime_type);
+  }
   loader_.reset();
   // A feed unsubscribed meanwhile no longer records; RecordFetch checks.
   if (body && code >= 200 && code < 300) {
-    RecordFetch(feed_url, base::as_byte_span(*body));
+    auto record = RecordFetch(feed_url, base::as_byte_span(*body));
+    if (record.ok) {
+      CacheFeedBody(feed_url, mime_type, std::move(*body));
+    }
   }
   FetchNext();
 }

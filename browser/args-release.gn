@@ -1,13 +1,21 @@
-# myArc release build: static release build with myArc branding and
-# myArc mode on by default. Packaged and signed by tools/package_release.sh.
+# myArc release build: official static release build with ThinLTO + Chromium
+# mac-arm PGO, myArc branding, and myArc mode on by default. Packaged and
+# signed by tools/package_release.sh.
+# Before running `gn gen` / `autoninja`, ensure the PGO profiles are present:
+#   python3 tools/update_pgo_profiles.py --target=mac-arm update \
+#     --gs-url-base=chromium-optimization-profiles/pgo_profiles
+#   python3 v8/tools/builtins-pgo/download_profiles.py download \
+#     --depot-tools third_party/depot_tools
 is_debug = false
-is_official_build = false
-# Non-official release builds turn DCHECKs on by default, which costs startup
-# and runtime work. Release builds ship without them.
+is_official_build = true
+# Official builds enable ThinLTO + PGO phase 2, disable fatal NotFatalUntil
+# CHECKs in shipped binaries, and apply full Chrome-grade compiler optimization.
+use_thin_lto = true
+chrome_pgo_phase = 2
 dcheck_always_on = false
-# Dangling raw_ptr checks follow DCHECKs by default. Keep them on, as
-# browser/README.md describes.
-enable_dangling_raw_ptr_checks = true
+# Keep PartitionAlloc dangling raw_ptr checks off in shipped release builds to
+# avoid runtime overhead and non-fatal crashes; dev/hooks builds can enable it.
+enable_dangling_raw_ptr_checks = false
 is_component_build = false
 symbol_level = 0
 target_cpu = "arm64"

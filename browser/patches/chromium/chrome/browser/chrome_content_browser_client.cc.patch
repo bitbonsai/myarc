@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index 2437a87460c0861438e737e62f55cfea984c5958..2d6c89b8f25ed7793cf575fac71638b0093d8a3a 100644
+index 2437a87460c0861438e737e62f55cfea984c5958..6d88d3bb31382314929fd8253153422670371ee5 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
 @@ -718,6 +718,7 @@
@@ -26,3 +26,14 @@ index 2437a87460c0861438e737e62f55cfea984c5958..2d6c89b8f25ed7793cf575fac71638b0
  #if BUILDFLAG(ENABLE_CAPTIVE_PORTAL_DETECTION)
    result.push_back(
        std::make_unique<captive_portal::CaptivePortalURLLoaderThrottle>(
+@@ -7090,6 +7100,10 @@ ChromeContentBrowserClient::WillCreateURLLoaderRequestInterceptors(
+     scoped_refptr<base::SequencedTaskRunner> navigation_response_task_runner) {
+   std::vector<std::unique_ptr<content::URLLoaderRequestInterceptor>>
+       interceptors;
++  if (auto cached_feed =
++          myarc::MaybeCreateCachedFeedInterceptor(frame_tree_node_id)) {
++    interceptors.push_back(std::move(cached_feed));
++  }
+ #if BUILDFLAG(ENABLE_OFFLINE_PAGES)
+   interceptors.push_back(
+       std::make_unique<offline_pages::OfflinePageURLLoaderRequestInterceptor>(

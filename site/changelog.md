@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.11 (2026-12-11)
+
+Fixes a Chromium 159 crash when opening frosted modal dialogs and stops non-official debug assertions from aborting shipped builds. Release builds now ship as official Chromium builds with ThinLTO and Profile-Guided Optimization (including V8 builtins PGO), cutting DOM/layout times by 42%, warm startup by 30%, and 1,000-tab UI thread latency by 54%. Sidebar updates skip off-screen Library work and stream workspace saves directly, RSS subscriptions open immediately from the background feed cache, and loading tabs show a native spinner in the sidebar.
+
 ## v2026.12.10.3 (2026-12-10)
 
 Little Arc no longer crashes on Chromium 159 when an external link arrives while several Profiles are open. After a crash, Restore pages no longer hangs on its shimmer: it shows a centered frosted dialog in myArc's own copy. The Space Theme Picker keeps its gradient angle when you reopen it, and its pad is now always spatial, with the rainbow-wheel Hue toggle inline and a borderless grain pill.

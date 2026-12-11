@@ -18,6 +18,7 @@
 #include "base/memory/weak_ptr.h"
 #include "base/sequence_checker.h"
 #include "base/supports_user_data.h"
+#include "base/time/time.h"
 #include "base/timer/timer.h"
 #include "myarc/bridge.rs.h"
 #include "third_party/rust/cxx/v1/cxx.h"
@@ -40,6 +41,12 @@ namespace myarc {
 // counts and titles are current before the user opens a feed.
 class FeedsService final : public base::SupportsUserData::Data {
  public:
+  struct CachedFeed {
+    std::string body;
+    std::string mime_type;
+    base::TimeTicks fetched_at;
+  };
+
   static FeedsService& ForProfile(Profile& profile);
   ~FeedsService() override;
 
@@ -57,6 +64,14 @@ class FeedsService final : public base::SupportsUserData::Data {
   // The item IDs the last fetch of `feed_url` found, or null before one.
   const std::vector<std::string>* LatestItemIds(
       std::string_view feed_url) const;
+  // Most recent in-memory response body for a subscribed feed, or null.
+  const CachedFeed* GetCachedFeed(std::string_view feed_url) const;
+  // Updates the in-memory response cache for a subscribed feed.
+  void CacheFeedBody(std::string_view feed_url,
+                     std::string_view mime_type,
+                     std::string body);
+  // Queues a non-blocking background refresh for a single subscribed feed.
+  void RefreshFeed(std::string_view feed_url);
   // Records the fetched `body` of a subscribed feed. Not ok when the feed
   // isn't subscribed or doesn't parse.
   foundation::FeedFetchRecord RecordFetch(std::string_view feed_url,
@@ -101,6 +116,8 @@ class FeedsService final : public base::SupportsUserData::Data {
   base::circular_deque<std::string> poll_queue_;
   std::map<std::string, std::vector<std::string>, std::less<>>
       latest_item_ids_;
+  std::map<std::string, CachedFeed, std::less<>> cached_feeds_;
+  size_t cached_feeds_bytes_ = 0;
   std::unique_ptr<network::SimpleURLLoader> loader_;
   base::WeakPtrFactory<FeedsService> weak_factory_{this};
 

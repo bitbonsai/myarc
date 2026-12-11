@@ -31,6 +31,7 @@
 #include "content/public/browser/network_service_instance.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/render_widget_host_view.h"
+#include "content/public/browser/url_loader_request_interceptor.h"
 #include "content/public/browser/web_contents.h"
 #include "crypto/random.h"
 #include "mojo/public/cpp/bindings/pending_receiver.h"
@@ -47,6 +48,7 @@
 #include "myarc/feeds_service.h"
 #include "myarc/glass_mac.h"
 #include "myarc/local_page_marker.h"
+#include "net/base/load_flags.h"
 #include "net/base/net_errors.h"
 #include "net/http/http_content_disposition.h"
 #include "net/http/http_response_headers.h"
@@ -284,6 +286,12 @@ class FeedViewerURLLoaderThrottle final : public blink::URLLoaderThrottle,
               // Updates the sidebar's unread counts for this subscription.
               foundation::FeedFetchRecord record =
                   feeds_service.RecordFetch(response_url_.spec(), buffer_);
+              if (record.ok) {
+                feeds_service.CacheFeedBody(
+                    response_url_.spec(), original_mime_type_,
+                    std::string(reinterpret_cast<const char*>(buffer_.data()),
+                                buffer_.size()));
+              }
               read_ids = std::move(record.read_ids);
               unread_only = record.unread_only;
               for (size_t i = 0; record.ok && i < record.item_ids.size() &&
@@ -961,6 +969,163 @@ std::unique_ptr<blink::URLLoaderThrottle> MaybeCreateFeedViewerThrottle(
     return nullptr;
   }
   return std::make_unique<FeedViewerURLLoaderThrottle>(wc_getter);
+}
+
+namespace {
+
+constexpr base::TimeDelta kCachedFeedRefreshAge = base::Seconds(60);
+
+class CachedFeedURLLoaderRequestInterceptor final
+    : public content::URLLoaderRequestInterceptor {
+ public:
+  explicit CachedFeedURLLoaderRequestInterceptor(
+      content::FrameTreeNodeId frame_tree_node_id)
+      : frame_tree_node_id_(frame_tree_node_id) {}
+
+  ~CachedFeedURLLoaderRequestInterceptor() override = default;
+
+  void MaybeCreateLoader(
+      const network::ResourceRequest& tentative_resource_request,
+      content::BrowserContext* browser_context,
+      LoaderCallback callback) override {
+    if (tentative_resource_request.destination !=
+            network::mojom::RequestDestination::kDocument ||
+        tentative_resource_request.method != "GET" ||
+        !tentative_resource_request.url.SchemeIsHTTPOrHTTPS() ||
+        (tentative_resource_request.load_flags & net::LOAD_BYPASS_CACHE)) {
+      std::move(callback).Run({});
+      return;
+    }
+    Profile* profile = Profile::FromBrowserContext(browser_context);
+    if (!profile) {
+      std::move(callback).Run({});
+      return;
+    }
+    FeedsService& feeds_service = FeedsService::ForProfile(*profile);
+    if (feeds_service.IsEphemeral()) {
+      std::move(callback).Run({});
+      return;
+    }
+    const std::string url_spec = tentative_resource_request.url.spec();
+    const FeedsService::CachedFeed* cached =
+        feeds_service.GetCachedFeed(url_spec);
+    if (!cached || cached->body.empty()) {
+      std::move(callback).Run({});
+      return;
+    }
+
+    const bool refuse_cookie_banners =
+        profile->GetPrefs()->GetBoolean(kRefuseCookieBannersPref);
+    const auto bytes = base::as_byte_span(cached->body);
+    foundation::FeedFetchRecord record =
+        feeds_service.RecordFetch(url_spec, bytes);
+    std::vector<std::pair<GURL, std::string>> feed_items;
+    for (size_t i = 0; record.ok && i < record.item_ids.size() &&
+                       i < record.item_links.size();
+         ++i) {
+      const GURL link(std::string(record.item_links[i]));
+      if (link.SchemeIsHTTPOrHTTPS()) {
+        feed_items.emplace_back(link, std::string(record.item_ids[i]));
+      }
+    }
+
+    const std::string command_token =
+        base::HexEncodeLower(crypto::RandBytesAsArray<16>());
+    rust::Slice<const uint8_t> slice(bytes.data(), bytes.size());
+    foundation::FeedRenderResult result = foundation::render_feed_viewer(
+        cached->mime_type, url_spec, slice, /*show_subscribe=*/true,
+        /*is_subscribed=*/true, record.read_ids, record.unread_only,
+        command_token, refuse_cookie_banners);
+    if (!result.ok) {
+      std::move(callback).Run({});
+      return;
+    }
+
+    // Quietly refresh stale cached feeds in the background without blocking.
+    if (base::TimeTicks::Now() - cached->fetched_at > kCachedFeedRefreshAge) {
+      feeds_service.RefreshFeed(url_spec);
+    }
+
+    std::string html(result.html);
+    std::string title(result.title);
+    const GURL feed_url = tentative_resource_request.url;
+    if (content::WebContents* wc =
+            content::WebContents::FromFrameTreeNodeId(frame_tree_node_id_)) {
+      if (auto* helper = FeedTabHelper::FromWebContents(wc)) {
+        helper->SetPendingFeedItems(std::move(feed_items));
+        helper->PreparePendingFeedTransition(feed_url, std::move(title),
+                                             command_token, base::DoNothing());
+      }
+    }
+
+    std::move(callback).Run(base::BindOnce(
+        [](GURL url, std::string payload,
+           const network::ResourceRequest&,
+           mojo::PendingReceiver<network::mojom::URLLoader>,
+           mojo::PendingRemote<network::mojom::URLLoaderClient> client_remote) {
+          mojo::Remote<network::mojom::URLLoaderClient> client(
+              std::move(client_remote));
+          auto head = network::mojom::URLResponseHead::New();
+          head->mime_type = "text/html";
+          head->charset = "utf-8";
+          head->content_length = static_cast<int64_t>(payload.size());
+          head->headers = base::MakeRefCounted<net::HttpResponseHeaders>(
+              "HTTP/1.1 200 OK");
+          head->headers->AddHeader("Content-Type", "text/html; charset=utf-8");
+          head->headers->AddHeader("Content-Security-Policy", kFeedViewerCsp);
+          head->parsed_headers = network::mojom::ParsedHeaders::New();
+          head->parsed_headers->content_security_policy =
+              network::ParseContentSecurityPolicies(
+                  kFeedViewerCsp,
+                  network::mojom::ContentSecurityPolicyType::kEnforce,
+                  network::mojom::ContentSecurityPolicySource::kHTTP, url);
+
+          mojo::ScopedDataPipeProducerHandle producer_handle;
+          mojo::ScopedDataPipeConsumerHandle consumer_handle;
+          if (mojo::CreateDataPipe(nullptr, producer_handle, consumer_handle) !=
+              MOJO_RESULT_OK) {
+            client->OnComplete(
+                network::URLLoaderCompletionStatus(net::ERR_INSUFFICIENT_RESOURCES));
+            return;
+          }
+          client->OnReceiveResponse(std::move(head), std::move(consumer_handle),
+                                    std::nullopt);
+          network::URLLoaderCompletionStatus status(net::OK);
+          status.decoded_body_length = base::ByteSize(payload.size());
+          auto producer = std::make_unique<mojo::DataPipeProducer>(
+              std::move(producer_handle));
+          auto* producer_ptr = producer.get();
+          auto data_source = std::make_unique<mojo::StringDataSource>(
+              base::span(payload),
+              mojo::StringDataSource::AsyncWritingMode::
+                  STRING_MAY_BE_INVALIDATED_BEFORE_COMPLETION);
+          producer_ptr->Write(
+              std::move(data_source),
+              base::BindOnce(
+                  [](std::unique_ptr<mojo::DataPipeProducer> producer,
+                     mojo::Remote<network::mojom::URLLoaderClient> client,
+                     network::URLLoaderCompletionStatus completion,
+                     MojoResult) {
+                    producer.reset();
+                    if (client.is_bound()) {
+                      client->OnComplete(completion);
+                    }
+                  },
+                  std::move(producer), std::move(client), status));
+        },
+        feed_url, std::move(html)));
+  }
+
+ private:
+  content::FrameTreeNodeId frame_tree_node_id_;
+};
+
+}  // namespace
+
+std::unique_ptr<content::URLLoaderRequestInterceptor>
+MaybeCreateCachedFeedInterceptor(content::FrameTreeNodeId frame_tree_node_id) {
+  return std::make_unique<CachedFeedURLLoaderRequestInterceptor>(
+      frame_tree_node_id);
 }
 
 void SetFeedOpenInSplitHandler(FeedOpenInSplitHandler handler) {

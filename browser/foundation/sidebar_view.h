@@ -7,6 +7,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -764,6 +765,8 @@ class SidebarView final : public views::View,
   void BuildFooter(const gfx::PointF& spaces_offset, bool space_changed);
   // The Create button's footer tooltip label.
   std::u16string GetCreateTooltipForTesting() const;
+  // Populates `library_spaces_` from `model` on demand for LibraryView.
+  void RebuildLibrarySpaces(const foundation::SidebarResult& model);
   // The row's title and favicon, with the saved title or URL for dormant rows.
   ItemPresentation Present(const foundation::ItemRecord& item) const;
   std::unique_ptr<views::View> MakeItem(const foundation::ItemRecord& item,
@@ -913,8 +916,13 @@ class SidebarView final : public views::View,
   uint64_t menu_little_arc_ = 0;
   size_t own_shortcut_offset_ = 0;
   size_t total_keyboard_spaces_ = 0;
-  // The same Spaces with their Pins, for the Library's cards.
+  // The same Spaces with their Pins, built lazily for the Library's cards.
   std::vector<LibrarySpace> library_spaces_;
+  bool library_spaces_dirty_ = true;
+  // Scoped cache populated during SetModel so MakeItem/MakeFolder avoid
+  // calling Present() more than once per item.
+  mutable raw_ptr<const std::unordered_map<uint64_t, const ItemPresentation*>>
+      active_presentations_ = nullptr;
   raw_ptr<LibraryView> library_ = nullptr;
   raw_ptr<CreateSpacePanel> create_panel_ = nullptr;
   ItemMenuState menu_state_ = {};
