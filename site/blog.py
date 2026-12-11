@@ -282,8 +282,8 @@ def load_post(path):
         meta = yaml.safe_load(front)
     except yaml.YAMLError:
         raise ValueError(f'Invalid YAML front matter: {path}') from None
-    if not isinstance(meta, dict) or set(meta) - {'title', 'summary', 'date', 'draft', 'thumbnail', 'redirect_from'}:
-        raise ValueError(f'Use only title, summary, date, draft, thumbnail and redirect_from metadata: {path}')
+    if not isinstance(meta, dict) or set(meta) - {'title', 'summary', 'date', 'draft', 'thumbnail', 'redirect_from', 'typora-copy-images-to', 'typora-root-url'}:
+        raise ValueError(f'Use only title, summary, date, draft, thumbnail, redirect_from and typora image metadata: {path}')
     if type(meta.get('draft', True)) is not bool:
         raise ValueError(f'draft must be true or false: {path}')
     if meta.get('draft', True):

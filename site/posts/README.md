@@ -16,7 +16,11 @@ title: "Post title"
 summary: "A short description for the index and social previews."
 date: 2026-10-25
 draft: true
+typora-copy-images-to: ./
 ---
+```
+
+Always include `typora-copy-images-to: ./` in front matter so images pasted in Typora land in the post folder, and run both the `diataxis` and `unslop` passes before publishing.
 
 Write the post in Markdown.
 
