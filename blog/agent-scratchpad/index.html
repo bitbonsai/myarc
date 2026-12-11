@@ -100,7 +100,7 @@
     }
 
     * { box-sizing: border-box }
-    html { font-size: 100%; scroll-behavior: smooth; overflow-x: clip }
+    html { font-size: 100%; scroll-behavior: smooth; overflow-x: clip; overscroll-behavior-x: none }
     body {
       margin: 0;
       overflow-x: clip;
@@ -474,7 +474,16 @@
     @media (prefers-reduced-motion: reduce) {
       .post-body figure img, .post-body figcaption, .lightbox-content, .image-lightbox img, .image-lightbox p { transition: none }
     }
-    .post-body blockquote { margin: 2rem 0; padding-left: 1.5rem; color: var(--quiet) }
+    .post-body blockquote { margin: 2rem 0; padding: 1.125rem 1.5rem; border-left: 3px solid rgb(var(--link-rgb) / .75); border-radius: 0 .75rem .75rem 0; background: color-mix(in srgb, var(--text) 4.5%, transparent); color: color-mix(in srgb, var(--text) 88%, transparent); font-style: italic }
+    .post-body blockquote > :first-child { margin-top: 0 }
+    .post-body blockquote > :last-child { margin-bottom: 0 }
+    .post-body .table-wrap { margin: 2rem 0; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch }
+    .post-body table { width: 100%; border-collapse: collapse; font-size: 1rem; line-height: 1.45; font-variant-numeric: tabular-nums }
+    .post-body th, .post-body td { padding: .625rem .75rem; border-bottom: 1px solid color-mix(in srgb, var(--text) 14%, transparent); text-align: left; vertical-align: top }
+    .post-body th:first-child, .post-body td:first-child { padding-left: 0 }
+    .post-body th:last-child, .post-body td:last-child { padding-right: 0 }
+    .post-body thead th { border-bottom-width: 2px; border-bottom-color: color-mix(in srgb, var(--text) 24%, transparent); font-weight: 600; white-space: nowrap }
+    .post-body tbody tr:last-child td { border-bottom: 0 }
     .post-body details > * + * { margin-top: 1.5rem }
     .post-body summary { display: flex; align-items: center; gap: .5rem; cursor: pointer; list-style: none }
     .post-body summary::marker { content: '' }
@@ -646,12 +655,42 @@
 <p>The implementation differs. <strong>myArc</strong> talks to the browser you already have running through a local Unix socket, and Chromium produces the accessibility tree in process. On a first 100-run warm loopback benchmark, <strong>myArc</strong> was slower: 1,686.8 ms against agent-browser's 129.2 ms. <code>fill</code> typed keystroke by keystroke, and every action waited 250 ms for the page to settle. Those pauses make sense when you are watching but get in the way of background scripts, so I opened <a href="https://github.com/bitbonsai/myarc/issues/10">#10</a>.</p>
 <p>The fix: <code>fill</code> inserts text in one step, settle waits are shorter, and <code>-q</code> / <code>--quiet</code> skips returning a fresh snapshot after each action. <code>myarc batch</code> runs up to 16 actions in a single request.</p>
 <p>A fresh 100-round alternated run on the same M5 Pro and loopback fixture compared <code>agent-browser 0.45.0</code> against <strong>myArc</strong> <code>2026.12.09.1</code> (all 100/100 verified):</p>
-<p>| Command or journey | <strong>myArc</strong> before | <strong>myArc</strong> after | agent-browser 0.45.0 |
-| --- | ---: | ---: | ---: |
-| <code>snapshot</code> | 26.7 ms | 10.0 ms | 18.8 ms |
-| <code>fill</code> | 1,165.4 ms | 10.9 ms (10.1 ms <code>-q</code>) | 19.1 ms |
-| <code>click</code> | 328.5 ms | 54.3 ms (22.7 ms <code>-q</code>) | 20.7 ms |
-| Same five-command journey | 1,686.8 ms | 175.5 ms (138.9 ms <code>-q</code>) | 143.7 ms |</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Command or journey</th>
+<th style="text-align:right"><strong>myArc</strong> before</th>
+<th style="text-align:right"><strong>myArc</strong> after</th>
+<th style="text-align:right">agent-browser 0.45.0</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>snapshot</code></td>
+<td style="text-align:right">26.7 ms</td>
+<td style="text-align:right">10.0 ms</td>
+<td style="text-align:right">18.8 ms</td>
+</tr>
+<tr>
+<td><code>fill</code></td>
+<td style="text-align:right">1,165.4 ms</td>
+<td style="text-align:right">10.9 ms (10.1 ms <code>-q</code>)</td>
+<td style="text-align:right">19.1 ms</td>
+</tr>
+<tr>
+<td><code>click</code></td>
+<td style="text-align:right">328.5 ms</td>
+<td style="text-align:right">54.3 ms (22.7 ms <code>-q</code>)</td>
+<td style="text-align:right">20.7 ms</td>
+</tr>
+<tr>
+<td>Same five-command journey</td>
+<td style="text-align:right">1,686.8 ms</td>
+<td style="text-align:right">175.5 ms (138.9 ms <code>-q</code>)</td>
+<td style="text-align:right">143.7 ms</td>
+</tr>
+</tbody>
+</table></div>
 <p>With <code>-q</code>, the same five-command journey finishes in 138.9 ms against agent-browser's 143.7 ms. The two-command route (<code>open</code> then <code>myarc batch</code> holding <code>fill</code> and <code>click</code>) finishes in 119.7 ms.</p>
 <h2>The rest of the release</h2>
 <p>The approval dialog now centers with a robot icon and brings <strong>myArc</strong> forward, the Agent Space shows a red <strong>Stop</strong> button, and open Little Arcs appear in a cross-Profile sidebar group at 960 × 600.</p>

@@ -86,12 +86,12 @@ The fix: `fill` inserts text in one step, settle waits are shorter, and `-q` / `
 
 A fresh 100-round alternated run on the same M5 Pro and loopback fixture compared `agent-browser 0.45.0` against **myArc** `2026.12.09.1` (all 100/100 verified):
 
-\| Command or journey \| **myArc** before \| **myArc** after \| agent-browser 0.45.0 \|
-\| \--- \| ---: \| ---: \| ---: \|
-\| `snapshot` \| 26.7 ms \| 10.0 ms \| 18.8 ms \|
-\| `fill` \| 1,165.4 ms \| 10.9 ms (10.1 ms `-q`) \| 19.1 ms \|
-\| `click` \| 328.5 ms \| 54.3 ms (22.7 ms `-q`) \| 20.7 ms \|
-\| Same five-command journey \| 1,686.8 ms \| 175.5 ms (138.9 ms `-q`) \| 143.7 ms \|
+| Command or journey | **myArc** before | **myArc** after | agent-browser 0.45.0 |
+| --- | --- | --- | --- |
+| `snapshot` | 26.7 ms | 10.0 ms | 18.8 ms |
+| `fill` | 1,165.4 ms | 10.9 ms (10.1 ms `-q`) | 19.1 ms |
+| `click` | 328.5 ms | 54.3 ms (22.7 ms `-q`) | 20.7 ms |
+| Same five-command journey | 1,686.8 ms | 175.5 ms (138.9 ms `-q`) | 143.7 ms |
 
 With `-q`, the same five-command journey finishes in 138.9 ms against agent-browser's 143.7 ms. The two-command route (`open` then `myarc batch` holding `fill` and `click`) finishes in 119.7 ms.
 

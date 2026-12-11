@@ -4,6 +4,12 @@ HTML: https://myarc.dev/blog/
 
 December 2026
 
+## [I threw Neon at myArc. It's 50% faster now.](https://myarc.dev/blog/faster-with-neon/)
+
+December 11, 2026
+
+I sent Gemini 4 Neon a quick prompt from my phone before bed and woke up to a Chromium 159 crash fix, official PGO and ThinLTO builds, and UI hot paths up to 54% faster.
+
 ## [Shipping Chromium 159 two days after Google](https://myarc.dev/blog/shipping-chromium-159/)
 
 December 10, 2026
