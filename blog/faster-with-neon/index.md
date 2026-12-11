@@ -22,6 +22,10 @@ Then I watched Theo Browne [talk about Gemini 4 Neon](https://www.youtube.com/wa
 
 I expected a crash fix or two. By morning, the crashes were gone and the release build was 26% to 54% faster across rendering, launch, and 1,000-tab UI benchmarks.
 
+[![Close-up of a dark titanium iPhone on a wooden bedside table in early morning light, showing a 7:02 AM alarm screen with rumpled sunlit sheets in the background.](https://myarc.dev/blog/faster-with-neon/morning-alarm.bb7fa9bd801f.webp)](https://myarc.dev/blog/faster-with-neon/morning-alarm.bb7fa9bd801f.webp)
+
+7:02 AM, waking up to a faster browser.
+
 ## One build flag, two hidden costs
 
 The biggest find was a single line sitting in `browser/args-release.gn` since the earliest release builds:
