@@ -1743,6 +1743,19 @@ foundation::MutationResult WorkspaceService::RestoreSnapshot(
 }
 
 // static
+void WorkspaceService::CanonicalizeArcExport(
+    foundation::ArcExport& export_data) {
+  rust::Vec<rust::String> canonical;
+  for (const auto& url : foundation::arc_export_urls(export_data)) {
+    const auto spec = CanonicalUrl(std::string_view(url.data(), url.size()));
+    // about:blank passes the saved-URL gate but is no Arc tab.
+    canonical.push_back(spec && *spec != "about:blank" ? rust::String(*spec)
+                                                       : rust::String());
+  }
+  foundation::set_arc_export_canonical_urls(export_data, std::move(canonical));
+}
+
+// static
 rust::Box<foundation::ArcExport> WorkspaceService::ParseArcExport(
     base::span<const uint8_t> bytes,
     bool sidebar,
@@ -1755,15 +1768,7 @@ rust::Box<foundation::ArcExport> WorkspaceService::ParseArcExport(
                       slice, rust::Slice<const uint8_t>(local_state.data(),
                                                         local_state.size()))
                 : foundation::parse_arc_export(slice);
-  rust::Vec<rust::String> canonical;
-  for (const auto& url : foundation::arc_export_urls(*export_data)) {
-    const auto spec = CanonicalUrl(std::string_view(url.data(), url.size()));
-    // about:blank passes the saved-URL gate but is no Arc tab.
-    canonical.push_back(spec && *spec != "about:blank"
-                            ? rust::String(*spec)
-                            : rust::String());
-  }
-  foundation::set_arc_export_canonical_urls(*export_data, std::move(canonical));
+  CanonicalizeArcExport(*export_data);
   return export_data;
 }
 
@@ -1772,8 +1777,7 @@ foundation::ArcImportPreview WorkspaceService::PreviewArcImport(
     size_t part,
     bool dia) const {
   auto preview =
-      dia ? foundation::preview_dia_import(*workspace_, export_data)
-          : foundation::preview_arc_import(*workspace_, export_data, part);
+      foundation::preview_arc_import(*workspace_, export_data, part);
   if (!CanMutate()) {
     preview.ok = false;
     preview.error = "Workspace is not loaded. Check storage state.";
@@ -1789,9 +1793,8 @@ foundation::ArcImportPreview WorkspaceService::ApplyArcImport(
     bool dia) {
   if (!CanMutate())
     return PreviewArcImport(export_data, part, dia);
-  auto result = dia ? foundation::apply_dia_import(*workspace_, export_data)
-                    : foundation::apply_arc_import(*workspace_, export_data,
-                                                   part, new_profile);
+  auto result = foundation::apply_arc_import(*workspace_, export_data, part,
+                                             new_profile);
   if (result.ok &&
       (result.new_spaces || result.new_pins || result.new_favorites ||
        result.new_folders || result.moved_pins)) {

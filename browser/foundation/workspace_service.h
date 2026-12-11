@@ -316,6 +316,8 @@ class WorkspaceService final : public base::SupportsUserData::Data {
       bool sidebar,
       base::span<const uint8_t> local_state,
       bool dia = false);
+  // Canonicalizes every entry URL in `export_data` through Chromium's URL gate.
+  static void CanonicalizeArcExport(foundation::ArcExport& export_data);
   // What importing part `part` of `export` (one Arc profile, see
   // foundation::arc_export_profiles) would add to this workspace, without
   // changing it.

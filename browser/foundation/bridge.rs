@@ -793,6 +793,11 @@ mod ffi {
 
     // One Arc profile in an export. The main profile, always first, imports
     // into the Profile running the import and has both names empty.
+    struct DiaProfileEntry {
+        directory: String,
+        name: String,
+    }
+
     struct ArcImportProfile {
         // The name Arc shows for the profile, such as "Work", read from
         // Arc's Local State, else its directory name, such as "Profile 1".
@@ -1497,6 +1502,15 @@ mod ffi {
         fn dia_bookmarks_max_bytes() -> usize;
         fn dia_local_state_max_bytes() -> usize;
         fn dia_profile_directory(local_state: &[u8]) -> String;
+        fn dia_profiles(local_state: &[u8]) -> Vec<DiaProfileEntry>;
+        fn new_dia_export() -> Box<ArcExport>;
+        fn add_dia_profile_bookmarks(
+            dia: &mut ArcExport,
+            directory: &str,
+            name: &str,
+            bytes: &[u8],
+            has_file: bool,
+        ) -> bool;
         fn parse_dia_bookmarks(bytes: &[u8]) -> Box<ArcExport>;
         fn preview_dia_import(workspace: &Workspace, dia: &ArcExport) -> ArcImportPreview;
         fn apply_dia_import(workspace: &mut Workspace, dia: &mut ArcExport) -> ArcImportPreview;
@@ -1823,14 +1837,75 @@ pub fn dia_profile_directory(local_state: &[u8]) -> String {
     let directory = import::dia::last_used(local_state)
         .unwrap_or_else(|| import::dia::DEFAULT_PROFILE.to_owned());
     // A profile is one directory, never a path supplied by Local State.
-    if directory.is_empty()
-        || directory == "."
-        || directory == ".."
-        || directory.contains(['/', '\\', '\0'])
-    {
+    if !import::dia::is_safe_directory(&directory) {
         return String::new();
     }
     directory
+}
+
+pub fn dia_profiles(local_state: &[u8]) -> Vec<ffi::DiaProfileEntry> {
+    let names = import::dia::profile_names(local_state);
+    let dirs = import::dia::profile_directories(local_state);
+    if dirs.is_empty() {
+        return vec![ffi::DiaProfileEntry {
+            directory: import::dia::DEFAULT_PROFILE.to_owned(),
+            name: String::new(),
+        }];
+    }
+    dirs.into_iter()
+        .map(|directory| {
+            let name = names.get(&directory).cloned().unwrap_or_default();
+            ffi::DiaProfileEntry { directory, name }
+        })
+        .collect()
+}
+
+pub fn new_dia_export() -> Box<ArcExport> {
+    Box::new(ArcExport {
+        parts: Vec::new(),
+        error: String::new(),
+        sidebar: false,
+        dia: true,
+    })
+}
+
+pub fn add_dia_profile_bookmarks(
+    export: &mut ArcExport,
+    directory: &str,
+    name: &str,
+    bytes: &[u8],
+    has_file: bool,
+) -> bool {
+    if !export.dia {
+        return false;
+    }
+    let profile = if export.parts.is_empty() {
+        import::arc_sidebar::ArcProfile::Main
+    } else {
+        import::arc_sidebar::ArcProfile::Custom(directory.to_owned())
+    };
+    let profile_name = (!name.trim().is_empty()).then(|| name.trim().to_owned());
+    let (report, ok) = if !has_file {
+        (Default::default(), true)
+    } else {
+        match import::dia::parse_bookmarks(bytes, Some("Dia Bookmarks")) {
+            Ok(report) => (report, true),
+            Err(error) => {
+                if export.error.is_empty() {
+                    export.error = error.to_string();
+                }
+                (Default::default(), false)
+            }
+        }
+    };
+    export
+        .parts
+        .push(ArcPart::new(import::arc_sidebar::ProfileReport {
+            profile,
+            name: profile_name,
+            report,
+        }));
+    ok
 }
 
 pub fn parse_dia_bookmarks(bytes: &[u8]) -> Box<ArcExport> {
@@ -1882,14 +1957,44 @@ pub fn set_arc_export_canonical_urls(export: &mut ArcExport, urls: Vec<String>) 
 }
 
 pub fn arc_export_profiles(export: &ArcExport) -> Vec<ffi::ArcImportProfile> {
+    let mut used_names = std::collections::HashSet::new();
     export
         .parts
         .iter()
         .map(|part| {
-            let myarc_name = part.arc.myarc_name().unwrap_or_default();
-            let old_name = part.arc.profile.myarc_name().unwrap_or_default();
+            let myarc_name = if export.dia {
+                match &part.arc.profile {
+                    import::arc_sidebar::ArcProfile::Main => String::new(),
+                    import::arc_sidebar::ArcProfile::Custom(directory) => {
+                        let base = part
+                            .arc
+                            .name
+                            .clone()
+                            .unwrap_or_else(|| format!("Dia {directory}"));
+                        if used_names.insert(base.clone()) {
+                            base
+                        } else {
+                            let unique = format!("{base} ({directory})");
+                            used_names.insert(unique.clone());
+                            unique
+                        }
+                    }
+                }
+            } else {
+                part.arc.myarc_name().unwrap_or_default()
+            };
+            let old_name = if export.dia {
+                String::new()
+            } else {
+                part.arc.profile.myarc_name().unwrap_or_default()
+            };
             ffi::ArcImportProfile {
-                arc_name: part.arc.arc_label().unwrap_or_default().to_owned(),
+                arc_name: part
+                    .arc
+                    .arc_label()
+                    .or(part.arc.name.as_deref())
+                    .unwrap_or_default()
+                    .to_owned(),
                 old_myarc_name: if old_name == myarc_name {
                     String::new()
                 } else {
