@@ -1,0 +1,16 @@
+diff --git a/build/config/mac/BUILD.gn b/build/config/mac/BUILD.gn
+index 7114fd817a76ecaf095712f96c2cfdd662ce1e93..5e1d04df42ab910f43beac5b2836cda6e61ec898 100644
+--- a/build/config/mac/BUILD.gn
++++ b/build/config/mac/BUILD.gn
+@@ -33,6 +33,11 @@ config("compiler") {
+ 
+   asmflags = common_mac_flags
+   cflags = common_mac_flags
++  if (current_cpu == "arm64" && is_official_build) {
++    # myArc macOS ships exclusively on Apple Silicon (M1+), enabling ARMv8.5-A
++    # instructions (LSE atomics, dotprod, FP16, CRC32) and M-series scheduling.
++    cflags += [ "-mcpu=apple-m1" ]
++  }
+ 
+   ldflags = common_mac_flags
+ 

@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-11: In-place SidebarView updates, Apple Silicon -mcpu=apple-m1 tuning, and draggable window borders
+
+- Change: added `SidebarView::TryUpdateInPlace`, `ItemRow::SetSelected`, and `ItemRow::UpdateContent` in `browser/foundation/sidebar_view.{h,cc}` to mutate existing rows/tiles in place on selection, title, favicon, loading, and unread updates without rebuilding the `ScrollView`; enabled `-mcpu=apple-m1` for `current_cpu == "arm64" && is_official_build` in `build/config/mac/BUILD.gn`; added `HTCAPTION` hit-testing for the 10 px tinted frame bezel around `multi_contents_view_` in `BrowserView::NonClientHitTest` so windows drag from any border (excluding side panels, overlays, and resize edges).
+- Verified: full Official+ThinLTO+PGO+`-mcpu=apple-m1` `autoninja -C out/MyarcRelease chrome` succeeded; DOM+layout improved further from 87.20 ms (`v2026.12.11`) to 82.80 ms (−5.0%, 1.80× vs `v2026.12.10.3`), JS from 32.80 ms to 31.60 ms (−3.7%), combined DOM+JS from 119.50 ms to 114.10 ms (1.60× vs `v2026.12.10.3`), and warm launch+render to 983.1 ms.
+- Limit: foreground interactive border-drag and Linux border-drag packaging remain unchecked until the next release cut.
+
 ## 2026-12-11: Multi-profile Dia import and structured Import Preview UI
 
 - Change: upgraded `crates/import/src/dia.rs`, `browser/foundation/bridge.rs`, `browser/foundation/workspace_service.{h,cc}`, `browser/foundation/arc_import.cc`, and `browser/foundation/settings_window.cc` to detect and import bookmarks from every regular Dia profile (skipping ephemeral/omitted/unsafe directories and avoiding empty Spaces), replaced the plain paragraph wall in `ShowPreview` with structured per-profile glass cards (`ProfileCardView`) and a grouped, collapsible `Links left out` disclosure card (`CollapsibleListCard`) with single-line ellipsized entries, fixed hardcoded Arc wording for Dia, and clarified that Dia encrypts Spaces and pinned tabs locally.

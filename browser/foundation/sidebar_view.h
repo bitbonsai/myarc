@@ -767,6 +767,10 @@ class SidebarView final : public views::View,
   std::u16string GetCreateTooltipForTesting() const;
   // Populates `library_spaces_` from `model` on demand for LibraryView.
   void RebuildLibrarySpaces(const foundation::SidebarResult& model);
+  struct RowsInputs;
+  // Updates existing rows/tiles in place when only selection, titles, favicons,
+  // loading state, or unread counts changed; avoids full ScrollView rebuilds.
+  bool TryUpdateInPlace(const RowsInputs& prev, const RowsInputs& next);
   // The row's title and favicon, with the saved title or URL for dormant rows.
   ItemPresentation Present(const foundation::ItemRecord& item) const;
   std::unique_ptr<views::View> MakeItem(const foundation::ItemRecord& item,
@@ -839,7 +843,6 @@ class SidebarView final : public views::View,
   StorageRetry deferred_retry_ = StorageRetry::kNone;
   // What the rows on screen were built from, so SetModel skips a rebuild
   // that would draw the same thing. Only valid while `rows_scroll_` is set.
-  struct RowsInputs;
   std::unique_ptr<RowsInputs> rows_inputs_;
   bool capture_drag_scheduled_ = false;
   bool capture_pin_scheduled_ = false;
@@ -919,6 +922,14 @@ class SidebarView final : public views::View,
   // The same Spaces with their Pins, built lazily for the Library's cards.
   std::vector<LibrarySpace> library_spaces_;
   bool library_spaces_dirty_ = true;
+  struct LiveRow {
+    raw_ptr<views::View> row = nullptr;
+    raw_ptr<views::MdTextButton> tile = nullptr;
+    bool is_rss_folder = false;
+  };
+  // Map of item ID -> live view in the current ScrollView for O(1) in-place
+  // updates on selection, title, favicon, and loading ticks.
+  std::unordered_map<uint64_t, LiveRow> live_rows_;
   // Scoped cache populated during SetModel so MakeItem/MakeFolder avoid
   // calling Present() more than once per item.
   mutable raw_ptr<const std::unordered_map<uint64_t, const ItemPresentation*>>
