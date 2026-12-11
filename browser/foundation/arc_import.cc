@@ -1014,10 +1014,8 @@ class Session : public base::RefCounted<Session> {
       }
       builder.AddParagraph(
           ui::DialogModelLabel(
-              dia_ ? u"Dia bookmarks become pinned tabs in a Dia Bookmarks "
-                     u"Space, keeping folder nesting. Dia encrypts Spaces and "
-                     u"pinned tabs locally, so only bookmarks can be imported. "
-                     u"Nothing opens until you click it."
+              dia_ ? u"Bookmarks become pinned tabs and folders. Dia encrypts "
+                     u"Spaces and pins locally, so only bookmarks import."
               : sidebar_
                   ? u"Favorites stay Favorites, pinned tabs keep their names, "
                     u"and Arc folders keep their nested structure in each "

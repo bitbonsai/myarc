@@ -2153,7 +2153,7 @@ pub fn arc_import_report(export: &ArcExport) -> ffi::ArcImportReport {
             .map(|(kind, count)| import::arc_report::Line { kind, count }.text())
             .collect(),
         note: if export.dia {
-            "Only Dia bookmarks were imported. Spaces, pinned tabs, history, passwords and extensions were not read."
+            "Dia encrypts Spaces and pinned tabs locally, so only bookmarks were imported."
         } else if export.sidebar {
             import::arc_report::NOT_FROM_SIDEBAR
         } else {
