@@ -1,71 +1,86 @@
 ---
-title: "I threw Gemini 4 Neon at myArc overnight. It came back 50% faster."
-summary: "Inspired by Theo Browne, I gave Gemini 4 Neon a one-line prompt before bed: fix a few Chromium 159 crashes and make myArc faster. I thought it was fast enough already. I was wrong."
+title: "I threw Neon at myArc. It's 50% faster now."
+summary: "I sent Gemini 4 Neon a quick prompt from my phone before bed and woke up to a Chromium 159 crash fix, official PGO and ThinLTO builds, and UI hot paths up to 54% faster."
 date: 2026-12-11
-draft: true
+draft: false
 typora-copy-images-to: ./
 ---
 
-I thought myArc was fast enough.
+> "ive had some crashes in the new version, also rss subscriptions feel slow. and would like to ask you to fix that as well as improve perfirmance by 50%. i want the best and fastest browser based on chromium of all time."
 
-Daily browsing felt responsive, nothing was lagging, and performance was not on my list for this week. The only real itch after moving to Chromium 159 was a handful of crashes I wanted to track down.
+That was the entire prompt I typed into [Gemini 4 Neon](https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-neon/) right before going to bed, typos and all. Fat fingers on [Rex](https://superlogical.com/rex) on my phone, don't judge me 😅
 
-Then I watched [Theo Browne](https://www.youtube.com/@theo) talk about Gemini 4 Neon and suggest throwing it at performance gains. Before going to bed, I opened a fresh session, gave Neon a basic prompt (fix the crashes, make myArc 50% faster, I want the fastest Chromium browser out there), added a quick note about RSS subscriptions feeling slow with no loading feedback, and went to sleep.
+I am a design engineer building a real Chromium browser. Compilers, ThinLTO, and C++ layout engines are usually the job of a dedicated browser team, not someone who had never touched a C++ compiler pipeline before this.
 
-I expected a crash fix or two and maybe a minor speedup. Instead, I woke up to a build that is up to 54% faster.
+Coding agents are the only reason I can do this solo. I wrote about [orchestrating them in Rex](https://mauriciowolff.com/blog/rex-coordinator), which lets me focus on product and design while agents handle the deep Chromium plumbing.
+
+myArc is already fast. Daily browsing felt snappy, and performance was not on my list this week. After [moving to Chromium 159](https://myarc.dev/blog/shipping-chromium-159/), I only wanted to fix a few crashes.
+
+Then I watched Theo Browne [talk about Gemini 4 Neon](https://www.youtube.com/watch?v=fpjDwg-1ATA) and suggest throwing it at performance gains. So I hit send and went to sleep.
+
+I expected a crash fix or two. By morning, the crashes were gone and the release build was 26% to 54% faster across rendering, launch, and 1,000-tab UI benchmarks.
 
 ## One build flag, two hidden costs
 
-The biggest surprise was a single line sitting in `browser/args-release.gn` since the earliest release builds:
+The biggest find was a single line sitting in `browser/args-release.gn` since the earliest release builds:
 
 ```gn
 is_official_build = false
 ```
 
-In Chromium 159, that one setting does two expensive things at once.
+With `is_official_build = false`, Chromium 159 aborts on warnings that official builds ignore, so a minor modal bug took down the whole browser. It also turned off ThinLTO and PGO across Chromium and V8, and left debug pointer checks running in every release.
 
-First, non-official builds treat Chromium's future-milestone warnings (`base::NotFatalUntil::M163`) as fatal aborts. Paired with a close-button visibility mismatch on frosted modal sheets, that explained the crashes I had been seeing.
+Neon read my local crash dumps, fixed the modal bug, turned on official PGO and ThinLTO builds, and added `-mcpu=apple-m1` for Apple Silicon.
 
-Second, `is_official_build = false` disables the compiler pipeline that gives Chrome its speed: ThinLTO, Chromium Profile-Guided Optimization, and V8 builtins PGO. Release builds were also keeping PartitionAlloc dangling-pointer checks on in shipped binaries, paying a runtime cost on every `raw_ptr` teardown.
+## What was slow in myArc's own code
 
-Neon pulled the real Crashpad dumps from disk, traced both issues back to `args-release.gn` and `glass_mac.mm`, downloaded Chromium 159's `mac-arm` and Linux PGO profiles plus V8's builtins PGO profiles, and rebuilt the release binary overnight.
+Neon also profiled a 1,000-tab workspace and traced how RSS feeds loaded.
 
-## Hot paths in myArc's own code
-
-Compiler flags were only half the gain. Profiling a 1,000-tab workspace turned up three places where myArc itself was wasting time on the UI thread:
-
-- `SidebarView::SetModel` populated off-screen Library cards across every Space on each refresh, even when the Library was closed, and resolved tab presentations twice per row.
-- `EncodeWorkspaceMetadata` built roughly 1,000 heap-allocated JSON dictionaries on every Space switch instead of writing straight into a pre-sized string buffer.
-- `FeedsService` already fetched subscribed RSS feeds in the background to count unread posts, then threw the downloaded body away. Clicking a subscription started a cold network request while the old page stayed frozen on screen.
-
-Now `FeedsService` caches fetched feeds in memory (bounded to 64 feeds / 32 MiB) so subscribed feeds open immediately from cache, refresh quietly in the background when older than 60 seconds, and show a native spinner in the sidebar whenever a page or cold feed is loading.
+1. Switching tabs or updating a title used to rebuild the entire sidebar, including closed Library panels. Now it updates rows in place.
+2. Workspace saves built a temporary JSON object per tab. Streaming it directly cut save time nearly in half.
+3. **And my favorite find**: myArc downloaded your RSS feeds to *count* unread posts, then threw them away. Now it caches them in SQLite so they open right away.
 
 ## Before and after
 
-Measured head-to-head on an Apple M5 Pro (macOS 26.7.3), comparing `v2026.12.10.3` against `v2026.12.11`:
+![Horizontal bar chart comparing myArc v2026.12.10.3 and v2026.12.11.1 across six benchmarks on Apple M5 Pro, showing 1.36x to 2.16x speedups.](benchmarks.png)
 
-| Workload | `v2026.12.10.3` | `v2026.12.11` | Change |
+*Before and after on an Apple M5 Pro (macOS 26.7.3).*
+
+<details>
+<summary>Full benchmark numbers</summary>
+
+| Workload | `v2026.12.10.3` | `v2026.12.11.1` | Improvement |
 | --- | ---: | ---: | ---: |
-| Blink DOM + CSS style/layout | 149.40 ms | 87.20 ms | 1.71× faster (−41.6%) |
-| Combined DOM + JS benchmark | 182.00 ms | 119.50 ms | 1.52× faster (−34.3%) |
-| Warm launch + first page render | 1,418.1 ms | 990.9 ms | 1.43× faster (−30.1%) |
-| `CrBrowserMain` UI tasks p95 (1,000 tabs) | 45.80 ms | 21.18 ms | 2.16× faster (−53.8%) |
-| Workspace save p50 / p95 (1,000 items) | 2.37 / 2.68 ms | 1.29 / 1.53 ms | 1.84× faster (−45.6%) |
-| Command bar open p95 (1,000 tabs) | 138.6 ms | 102.1 ms | 1.36× faster (−26.3%) |
+| Blink DOM + CSS style/layout | 149.40 ms | 82.80 ms | 1.80× faster (−44.6%) |
+| Combined DOM + JS benchmark | 182.00 ms | 114.10 ms | 1.60× faster (−37.3%) |
+| Warm launch + first page render | 1,418.1 ms | 983.1 ms | 1.44× faster (−30.7%) |
+| `CrBrowserMain` UI tasks p95 (1,000 tabs)\* | 45.80 ms | 21.18 ms | 2.16× faster (−53.8%) |
+| Workspace save p50 / p95 (1,000 items)\* | 2.37 / 2.68 ms | 1.29 / 1.53 ms | 1.84× faster (−45.6%) |
+| Command bar open p95 (1,000 tabs)\* | 138.6 ms | 102.1 ms | 1.36× faster (−26.3%) |
 
-The signed macOS DMG also dropped by 1 MB compared to `v2026.12.10.3`.
+*\*1,000-tab UI benchmarks measured on `v2026.12.11`, before the `-mcpu=apple-m1` rebuild.*
 
-## The sky is the limit
+</details>
 
-All of that started from a two-sentence prompt before bed.
+The signed macOS DMG also shrank by 1 MB, and the Linux `aarch64` RPM dropped by 18 MB.
 
-Neon read local crash dumps, tracked down a build flag and a Views layout bug, pulled the PGO profiles, optimized C++ hot paths, benchmarked before and after, packaged the signed macOS release, and kicked off the Linux builds on `bb8`. For a solo project maintaining a Chromium fork, that changes what is realistic to ship in a week.
+Against Chrome 159 on clean profiles, rendering and JS match, and myArc starts 20–30 ms faster (425–436 ms vs 456 ms). Probably within noise, still good to see. 😅
 
-myArc was already my daily browser. With `v2026.12.11`, it is faster across the board, steadier on Chromium 159, and opens RSS feeds without stalling. Give it a try.
+## Waking up to a faster browser
+
+**Honestly, it still feels a little surreal.** 
+
+I went to bed with a typo-ridden prompt on my phone and woke up to a release up to twice as fast, with the crashes gone and my RSS feeds opening right away.
+
+I had no idea about that build flag, and for sure I'd never spend my week profiling 1,000 tabs in C++. 
+
+**An agent dig through crash dumps and fix a compiler pipeline while I slept was unimaginable weeks ago.**
+
+Building a Chromium browser alone still sounds crazy, just a little less crazy than it did yesterday.
 
 ## New to myArc?
 
-Download [`v2026.12.11`](https://github.com/bitbonsai/myarc/releases/tag/v2026.12.11) at [myarc.dev](https://myarc.dev) or run `brew install --cask bitbonsai/tap/myarc` on macOS.
+Download [`v2026.12.11.2`](https://github.com/bitbonsai/myarc/releases/tag/v2026.12.11.2) at [myarc.dev](https://myarc.dev) or run `brew install --cask bitbonsai/tap/myarc` on macOS.
 
 ### Already using it?
 
