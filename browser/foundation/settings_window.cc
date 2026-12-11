@@ -1373,7 +1373,7 @@ class AdvancedPage : public views::View, public BoostsService::Observer {
     data_group_->AddRow(
         u"Import from Dia",
         u"Bring over bookmarks and folders from your Dia profiles",
-        MakeActionButton(std::move(import_dia), u"Import", /*primary=*/true));
+        MakeActionButton(std::move(import_dia), u"Import"));
     data_group_->AddRow(
         u"Import from Another Browser",
         u"Bring over bookmarks, history and passwords from Chrome, Safari or "
