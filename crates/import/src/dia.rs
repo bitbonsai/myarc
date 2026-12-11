@@ -92,16 +92,45 @@ impl fmt::Display for DiaError {
 
 impl std::error::Error for DiaError {}
 
+/// Returns true when `directory` is a single safe directory name (not empty,
+/// not `.` or `..`, and containing no path separators or NUL bytes).
+pub fn is_safe_directory(directory: &str) -> bool {
+    !directory.is_empty()
+        && directory != "."
+        && directory != ".."
+        && !directory.contains(['/', '\\', '\0'])
+}
+
 /// The profile directories `Local State` names, in Dia's own order, capped at
-/// [`MAX_PROFILES`]. Empty when the file is too large, isn't JSON or has no
-/// `profile.info_cache`.
+/// [`MAX_PROFILES`]. Ephemeral, omitted and unsafe directory names are skipped.
+/// Empty when the file is too large, isn't JSON or has no `profile.info_cache`.
 pub fn profile_directories(local_state: &[u8]) -> Vec<String> {
     let Some(cache) = info_cache(local_state) else {
         return Vec::new();
     };
+    let is_regular = |directory: &str| {
+        if !is_safe_directory(directory) {
+            return false;
+        }
+        let Some(info) = cache.get(directory) else {
+            return false;
+        };
+        let ephemeral = info
+            .get("is_ephemeral")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let omitted = info
+            .get("is_omitted_from_profile_list")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        !ephemeral && !omitted
+    };
     let mut directories = Vec::new();
     let mut add = |directory: &str| {
-        if !directories.iter().any(|kept| kept == directory) && directories.len() < MAX_PROFILES {
+        if is_regular(directory)
+            && !directories.iter().any(|kept| kept == directory)
+            && directories.len() < MAX_PROFILES
+        {
             directories.push(shorten(directory));
         }
     };
@@ -112,9 +141,7 @@ pub fn profile_directories(local_state: &[u8]) -> Vec<String> {
         .iter()
         .filter_map(Value::as_str)
     {
-        if cache.get(directory).is_some() {
-            add(directory);
-        }
+        add(directory);
     }
     for directory in cache.keys() {
         add(directory);
@@ -189,13 +216,18 @@ pub fn parse_bookmarks(input: &[u8], space_name: Option<&str>) -> Result<Report,
     reader.groups = groups;
     let label =
         clean(space_name, MAX_SPACE_NAME_BYTES).unwrap_or_else(|| DEFAULT_SPACE_NAME.to_owned());
-    Ok(Report {
-        spaces: vec![Space {
+    let spaces = if reader.pins.is_empty() && reader.groups.is_empty() {
+        Vec::new()
+    } else {
+        vec![Space {
             label,
             line: 0,
             pins: reader.pins,
             groups: reader.groups,
-        }],
+        }]
+    };
+    Ok(Report {
+        spaces,
         favorites: Vec::new(),
         unrecognized: reader.unrecognized,
         omitted: reader.omitted,
@@ -519,6 +551,29 @@ mod tests {
         assert!(!names.contains_key("Profile 3"));
         assert!(profile_directories(b"not json").is_empty());
         assert!(last_used(b"{}").is_none());
+    }
+
+    #[test]
+    fn empty_bookmarks_produce_no_empty_space() {
+        let input = r#"{"roots": {"bookmark_bar": {"children": []}, "other": {"children": []}}}"#;
+        let report = parse_bookmarks(input.as_bytes(), Some("Dia Bookmarks")).unwrap();
+        assert!(report.spaces.is_empty());
+        assert!(report.unrecognized.is_empty());
+    }
+
+    #[test]
+    fn ephemeral_omitted_and_unsafe_profiles_are_skipped() {
+        let local_state = br#"{"profile": {
+          "info_cache": {
+            "Default": {"name": "Personal"},
+            "Profile 1": {"name": "Work"},
+            "Guest Profile": {"name": "Guest", "is_ephemeral": true},
+            "System Profile": {"name": "System", "is_omitted_from_profile_list": true},
+            "../outside": {"name": "Traversal"}
+          },
+          "profiles_order": ["../outside", "Guest Profile", "Default", "Profile 1"]
+        }}"#;
+        assert_eq!(profile_directories(local_state), ["Default", "Profile 1"]);
     }
 
     #[test]

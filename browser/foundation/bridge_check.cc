@@ -75,8 +75,38 @@ bool CheckDiaImport() {
   auto malformed = parse_dia_bookmarks(bytes("{broken"));
   auto oversized = parse_dia_bookmarks(
       bytes(std::string(dia_bookmarks_max_bytes() + 1, ' ')));
-  return !preview_dia_import(*workspace, *malformed).ok &&
-         !apply_dia_import(*workspace, *oversized).ok;
+  if (preview_dia_import(*workspace, *malformed).ok ||
+      apply_dia_import(*workspace, *oversized).ok) {
+    return false;
+  }
+  const auto profiles = dia_profiles(bytes(
+      R"({"profile":{"profiles_order":["Default","Profile 1"],"info_cache":{"Default":{"name":"Personal"},"Profile 1":{"name":"Work"},"Guest":{"name":"Guest","is_ephemeral":true}}}})"));
+  if (profiles.size() != 2 || std::string(profiles[0].directory) != "Default" ||
+      std::string(profiles[0].name) != "Personal" ||
+      std::string(profiles[1].directory) != "Profile 1" ||
+      std::string(profiles[1].name) != "Work") {
+    return false;
+  }
+  auto multi = new_dia_export();
+  if (!add_dia_profile_bookmarks(*multi, "Default", "Personal", bytes(input),
+                                 true) ||
+      !add_dia_profile_bookmarks(*multi, "Profile 1", "Work", bytes(input),
+                                 true)) {
+    return false;
+  }
+  myarc::WorkspaceService::CanonicalizeArcExport(*multi);
+  const auto mapped = arc_export_profiles(*multi);
+  if (mapped.size() != 2 || std::string(mapped[0].arc_name) != "Personal" ||
+      !mapped[0].myarc_name.empty() ||
+      std::string(mapped[1].arc_name) != "Work" ||
+      std::string(mapped[1].myarc_name) != "Work") {
+    return false;
+  }
+  auto ws0 = new_workspace();
+  auto ws1 = new_workspace();
+  const auto p0 = preview_arc_import(*ws0, *multi, 0);
+  const auto p1 = preview_arc_import(*ws1, *multi, 1);
+  return p0.ok && p0.new_pins == 1 && p1.ok && p1.new_pins == 1;
 }
 
 bool CheckFeedStoreLoadFailures() {

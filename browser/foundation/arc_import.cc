@@ -25,6 +25,7 @@
 #include "base/memory/weak_ptr.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
+#include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/task/thread_pool.h"
@@ -51,13 +52,24 @@
 // the complete type to decide on unretained storage.
 #include "ui/aura/window.h"
 #endif
+#include "ui/base/metadata/metadata_header_macros.h"
+#include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/base/models/dialog_model.h"
 #include "ui/color/color_id.h"
 #include "ui/color/color_provider.h"
 #include "ui/gfx/color_utils.h"
+#include "ui/gfx/font_list.h"
 #include "ui/shell_dialogs/select_file_dialog.h"
 #include "ui/shell_dialogs/selected_file_info.h"
+#include "ui/views/accessibility/view_accessibility.h"
+#include "ui/views/background.h"
+#include "ui/views/border.h"
 #include "ui/views/bubble/bubble_dialog_model_host.h"
+#include "ui/views/controls/button/button.h"
+#include "ui/views/controls/label.h"
+#include "ui/views/controls/scroll_view.h"
+#include "ui/views/layout/box_layout.h"
+#include "ui/views/view.h"
 #include "ui/views/widget/widget.h"
 #include "ui/views/window/dialog_delegate.h"
 
@@ -235,27 +247,51 @@ ReadResult ReadDiaExport() {
         "oversized files aren't accepted.",
         std::nullopt};
   }
-  const auto profile =
-      foundation::dia_profile_directory(rust::Slice<const uint8_t>(
-          reinterpret_cast<const uint8_t*>(state.data()), state.size()));
-  if (profile.empty()) {
-    return {"Dia's last-used profile directory is invalid.", std::nullopt};
+  const auto profiles = foundation::dia_profiles(rust::Slice<const uint8_t>(
+      reinterpret_cast<const uint8_t*>(state.data()), state.size()));
+  if (profiles.empty()) {
+    return {"myArc couldn't find any Dia profiles.", std::nullopt};
   }
-  std::string bytes;
-  if (!ReadDiaFile(
-          root.Append(base::FilePath::FromUTF8Unsafe(std::string(profile)))
-              .AppendASCII("Bookmarks"),
-          foundation::dia_bookmarks_max_bytes(), bytes)) {
+  auto export_data = foundation::new_dia_export();
+  crypto::hash::Hasher hasher(crypto::hash::kSha256);
+  size_t files_read = 0;
+  for (const auto& entry : profiles) {
+    const std::string dir(entry.directory.data(), entry.directory.size());
+    std::string bytes;
+    bool bookmarks_missing = false;
+    const bool read_ok = ReadDiaFile(
+        root.Append(base::FilePath::FromUTF8Unsafe(dir))
+            .AppendASCII("Bookmarks"),
+        foundation::dia_bookmarks_max_bytes(), bytes, &bookmarks_missing);
+    if (!read_ok && !bookmarks_missing) {
+      return {
+          "myArc couldn't safely read Dia's bookmarks. Symbolic links and "
+          "oversized files aren't accepted.",
+          std::nullopt};
+    }
+    hasher.Update(dir);
+    hasher.Update(std::string_view("\0", 1));
+    if (read_ok) {
+      ++files_read;
+      hasher.Update(bytes);
+    }
+    hasher.Update(std::string_view("\0", 1));
+    foundation::add_dia_profile_bookmarks(
+        *export_data, entry.directory, entry.name,
+        rust::Slice<const uint8_t>(
+            reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size()),
+        read_ok);
+  }
+  if (files_read == 0) {
     return {
-        "myArc couldn't safely read Dia's bookmarks. Check that the "
-        "last-used profile has a Bookmarks file. Symbolic links and "
-        "oversized files aren't accepted.",
+        "myArc couldn't find any Dia Bookmarks files to import.",
         std::nullopt};
   }
-  return {std::string(),
-          WorkspaceService::ParseArcExport(base::as_byte_span(bytes), false, {},
-                                           true),
-          base::HexEncodeLower(crypto::hash::Sha256(bytes)), false, true};
+  WorkspaceService::CanonicalizeArcExport(*export_data);
+  std::array<uint8_t, crypto::hash::kSha256Size> digest{};
+  hasher.Finish(digest);
+  return {std::string(), std::move(export_data), base::HexEncodeLower(digest),
+          false, true};
 }
 
 // Worker sequence: the workspace of each Profile in `dirs` that isn't loaded,
@@ -299,6 +335,341 @@ std::u16string Join(const std::vector<std::u16string>& parts) {
 std::u16string Utf16(const rust::String& text) {
   return base::UTF8ToUTF16(std::string_view(text.data(), text.size()));
 }
+
+// Compact one-line excerpt for a skipped URL or unrecognized line.
+std::u16string OneLine(std::u16string_view text) {
+  std::u16string flat = base::CollapseWhitespace(text, true);
+  constexpr size_t kMaxChars = 120;
+  if (flat.size() > kMaxChars) {
+    flat.resize(kMaxChars - 1);
+    flat.push_back(u'\u2026');
+  }
+  return flat;
+}
+
+// Human-readable bucket summary for skipped URLs, e.g.
+// "2 bookmarklets, 6 browser pages".
+std::u16string SummarizeSkipped(const std::vector<std::u16string>& skipped,
+                                size_t total) {
+  size_t bookmarklets = 0;
+  size_t browser_pages = 0;
+  size_t local_files = 0;
+  size_t other = 0;
+  for (const std::u16string& item : skipped) {
+    std::u16string_view view(item);
+    // Strip optional "line N: " prefix from Markdown exports.
+    if (base::StartsWith(view, u"line ", base::CompareCase::INSENSITIVE_ASCII)) {
+      const size_t colon = view.find(u": ");
+      if (colon != std::u16string_view::npos) {
+        view = view.substr(colon + 2);
+      }
+    }
+    if (base::StartsWith(view, u"javascript:",
+                         base::CompareCase::INSENSITIVE_ASCII)) {
+      ++bookmarklets;
+    } else if (base::StartsWith(view, u"chrome://",
+                                base::CompareCase::INSENSITIVE_ASCII) ||
+               base::StartsWith(view, u"chrome-extension://",
+                                base::CompareCase::INSENSITIVE_ASCII) ||
+               base::StartsWith(view, u"about:",
+                                base::CompareCase::INSENSITIVE_ASCII) ||
+               base::StartsWith(view, u"arc://",
+                                base::CompareCase::INSENSITIVE_ASCII) ||
+               base::StartsWith(view, u"dia://",
+                                base::CompareCase::INSENSITIVE_ASCII) ||
+               base::StartsWith(view, u"edge://",
+                                base::CompareCase::INSENSITIVE_ASCII)) {
+      ++browser_pages;
+    } else if (base::StartsWith(view, u"file://",
+                                base::CompareCase::INSENSITIVE_ASCII)) {
+      ++local_files;
+    } else {
+      ++other;
+    }
+  }
+  if (total > skipped.size()) {
+    other += total - skipped.size();
+  }
+  std::vector<std::u16string> parts;
+  if (bookmarklets) {
+    parts.push_back(Count(bookmarklets, u"bookmarklet", u"bookmarklets"));
+  }
+  if (browser_pages) {
+    parts.push_back(Count(browser_pages, u"browser page", u"browser pages"));
+  }
+  if (local_files) {
+    parts.push_back(Count(local_files, u"local file", u"local files"));
+  }
+  if (other) {
+    parts.push_back(Count(other, u"other link", u"other links"));
+  }
+  return Join(parts);
+}
+
+constexpr int kPreviewCardWidth = 384;
+
+// One rounded card representing a detected source profile and what it adds.
+class ProfileCardView : public views::View {
+  METADATA_HEADER(ProfileCardView, views::View)
+
+ public:
+  ProfileCardView(std::u16string title,
+                  std::u16string badge,
+                  std::u16string detail,
+                  bool muted)
+      : muted_(muted) {
+    title_ = AddChildView(std::make_unique<views::Label>(
+        std::move(title), views::style::CONTEXT_DIALOG_BODY_TEXT,
+        views::style::STYLE_BODY_3_EMPHASIS));
+    title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    title_->SetMultiLine(false);
+    title_->SetElideBehavior(gfx::ELIDE_TAIL);
+
+    badge_container_ = AddChildView(std::make_unique<views::View>());
+    badge_container_->SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kHorizontal, gfx::Insets::VH(2, 8)));
+    badge_ = badge_container_->AddChildView(std::make_unique<views::Label>(
+        std::move(badge), views::style::CONTEXT_LABEL,
+        views::style::STYLE_CAPTION));
+    badge_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
+
+    detail_ = AddChildView(std::make_unique<views::Label>(
+        std::move(detail), views::style::CONTEXT_DIALOG_BODY_TEXT,
+        views::style::STYLE_SECONDARY));
+    detail_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    detail_->SetMultiLine(true);
+  }
+
+  gfx::Size CalculatePreferredSize(
+      const views::SizeBounds& available_size) const override {
+    const int w = available_size.width().is_bounded()
+                      ? available_size.width().value()
+                      : kPreviewCardWidth;
+    const int inner_w = std::max(1, w - 24);
+    const int top_h = std::max(title_->GetPreferredSize().height(),
+                               badge_container_->GetPreferredSize().height());
+    const int detail_h = detail_->GetHeightForWidth(inner_w);
+    return gfx::Size(w, 10 + top_h + 4 + detail_h + 10);
+  }
+
+  void Layout(PassKey) override {
+    const int inner_w = std::max(1, width() - 24);
+    const gfx::Size badge_sz = badge_container_->GetPreferredSize();
+    const int title_h = title_->GetPreferredSize().height();
+    const int top_h = std::max(title_h, badge_sz.height());
+    const int title_w = std::max(0, inner_w - badge_sz.width() - 8);
+    title_->SetBounds(12, 10 + (top_h - title_h) / 2, title_w, title_h);
+    badge_container_->SetBounds(width() - 12 - badge_sz.width(),
+                                10 + (top_h - badge_sz.height()) / 2,
+                                badge_sz.width(), badge_sz.height());
+    const int detail_h = detail_->GetHeightForWidth(inner_w);
+    detail_->SetBounds(12, 10 + top_h + 4, inner_w, detail_h);
+  }
+
+  void OnThemeChanged() override {
+    views::View::OnThemeChanged();
+    const ui::ColorProvider* cp = GetColorProvider();
+    if (!cp) {
+      return;
+    }
+    const SkColor fg = cp->GetColor(ui::kColorDialogForeground);
+    const SkColor sec = cp->GetColor(ui::kColorLabelForegroundSecondary);
+    SetBackground(
+        views::CreateRoundedRectBackground(SkColorSetA(fg, 12), 10));
+    SetBorder(views::CreateRoundedRectBorder(1, 10, SkColorSetA(fg, 24)));
+    title_->SetEnabledColor(muted_ ? sec : fg);
+    detail_->SetEnabledColor(sec);
+    badge_container_->SetBackground(
+        views::CreateRoundedRectBackground(SkColorSetA(fg, 18), 6));
+    badge_->SetEnabledColor(sec);
+  }
+
+ private:
+  const bool muted_;
+  raw_ptr<views::Label> title_ = nullptr;
+  raw_ptr<views::View> badge_container_ = nullptr;
+  raw_ptr<views::Label> badge_ = nullptr;
+  raw_ptr<views::Label> detail_ = nullptr;
+};
+
+BEGIN_METADATA(ProfileCardView)
+END_METADATA
+
+class DisclosureHeaderButton : public views::Button {
+  METADATA_HEADER(DisclosureHeaderButton, views::Button)
+
+ public:
+  explicit DisclosureHeaderButton(PressedCallback callback)
+      : views::Button(std::move(callback)) {}
+};
+
+BEGIN_METADATA(DisclosureHeaderButton)
+END_METADATA
+
+// Compact, collapsible disclosure card for skipped links or unreadable lines.
+class CollapsibleListCard : public views::View {
+  METADATA_HEADER(CollapsibleListCard, views::View)
+
+ public:
+  CollapsibleListCard(std::u16string title,
+                      std::u16string subtitle,
+                      std::vector<std::u16string> items,
+                      size_t total) {
+    header_btn_ = AddChildView(std::make_unique<DisclosureHeaderButton>(
+        base::BindRepeating(&CollapsibleListCard::Toggle,
+                            base::Unretained(this))));
+    header_btn_->GetViewAccessibility().SetName(title);
+
+    title_ = header_btn_->AddChildView(std::make_unique<views::Label>(
+        std::move(title), views::style::CONTEXT_DIALOG_BODY_TEXT,
+        views::style::STYLE_BODY_3_EMPHASIS));
+    title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    title_->SetMultiLine(false);
+    title_->SetElideBehavior(gfx::ELIDE_TAIL);
+
+    if (!subtitle.empty()) {
+      subtitle_ = header_btn_->AddChildView(std::make_unique<views::Label>(
+          std::move(subtitle), views::style::CONTEXT_LABEL,
+          views::style::STYLE_CAPTION));
+      subtitle_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+      subtitle_->SetMultiLine(true);
+    }
+
+    toggle_label_ = header_btn_->AddChildView(std::make_unique<views::Label>(
+        u"Show", views::style::CONTEXT_LABEL, views::style::STYLE_LINK));
+
+    details_ = AddChildView(std::make_unique<views::ScrollView>());
+    details_->SetBackgroundColor(std::nullopt);
+    details_->SetDrawOverflowIndicator(false);
+    details_->SetHorizontalScrollBarMode(
+        views::ScrollView::ScrollBarMode::kDisabled);
+    details_->ClipHeightTo(0, 132);
+    details_->SetVisible(false);
+
+    auto list_view = std::make_unique<views::View>();
+    list_view->SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kVertical, gfx::Insets::TLBR(4, 0, 2, 0),
+        3));
+    const size_t shown = std::min(items.size(), kShownLines);
+    for (size_t i = 0; i < shown; ++i) {
+      auto* row = list_view->AddChildView(std::make_unique<views::Label>(
+          OneLine(items[i]), views::style::CONTEXT_LABEL,
+          views::style::STYLE_CAPTION));
+      row->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+      row->SetMultiLine(false);
+      row->SetElideBehavior(gfx::ELIDE_TAIL);
+      item_labels_.push_back(row);
+    }
+    if (total > shown) {
+      auto* more = list_view->AddChildView(std::make_unique<views::Label>(
+          base::StrCat({u"and ", base::NumberToString16(total - shown),
+                        u" more"}),
+          views::style::CONTEXT_LABEL, views::style::STYLE_CAPTION));
+      more->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+      item_labels_.push_back(more);
+    }
+    list_contents_ = details_->SetContents(std::move(list_view));
+  }
+
+  gfx::Size CalculatePreferredSize(
+      const views::SizeBounds& available_size) const override {
+    const int w = available_size.width().is_bounded()
+                      ? available_size.width().value()
+                      : kPreviewCardWidth;
+    const int inner_w = std::max(1, w - 24);
+    const int toggle_w = toggle_label_->GetPreferredSize().width();
+    const int left_w = std::max(1, inner_w - toggle_w - 12);
+    int header_h = title_->GetPreferredSize().height();
+    if (subtitle_) {
+      header_h += 2 + subtitle_->GetHeightForWidth(left_w);
+    }
+    header_h = std::max(header_h, toggle_label_->GetPreferredSize().height());
+    int total_h = 8 + header_h + 8;
+    if (expanded_) {
+      const int list_h =
+          std::min(132, list_contents_->GetPreferredSize().height());
+      total_h += 6 + list_h + 4;
+    }
+    return gfx::Size(w, total_h);
+  }
+
+  void Layout(PassKey) override {
+    const int inner_w = std::max(1, width() - 24);
+    const gfx::Size toggle_sz = toggle_label_->GetPreferredSize();
+    const int left_w = std::max(1, inner_w - toggle_sz.width() - 12);
+    const int title_h = title_->GetPreferredSize().height();
+    const int sub_h = subtitle_ ? subtitle_->GetHeightForWidth(left_w) : 0;
+    const int left_h = subtitle_ ? title_h + 2 + sub_h : title_h;
+    const int header_h = std::max(left_h, toggle_sz.height());
+
+    header_btn_->SetBounds(12, 8, inner_w, header_h);
+    const int left_y = (header_h - left_h) / 2;
+    title_->SetBounds(0, left_y, left_w, title_h);
+    if (subtitle_) {
+      subtitle_->SetBounds(0, left_y + title_h + 2, left_w, sub_h);
+    }
+    toggle_label_->SetBounds(inner_w - toggle_sz.width(),
+                             (header_h - toggle_sz.height()) / 2,
+                             toggle_sz.width(), toggle_sz.height());
+    if (expanded_) {
+      const int list_h =
+          std::min(132, list_contents_->GetPreferredSize().height());
+      list_contents_->SetSize(
+          gfx::Size(inner_w, list_contents_->GetPreferredSize().height()));
+      details_->SetBounds(12, 8 + header_h + 6, inner_w, list_h);
+    }
+  }
+
+  void OnThemeChanged() override {
+    views::View::OnThemeChanged();
+    const ui::ColorProvider* cp = GetColorProvider();
+    if (!cp) {
+      return;
+    }
+    const SkColor fg = cp->GetColor(ui::kColorDialogForeground);
+    const SkColor sec = cp->GetColor(ui::kColorLabelForegroundSecondary);
+    const SkColor link = cp->GetColor(ui::kColorLinkForeground);
+    SetBackground(
+        views::CreateRoundedRectBackground(SkColorSetA(fg, 10), 10));
+    SetBorder(views::CreateRoundedRectBorder(1, 10, SkColorSetA(fg, 22)));
+    title_->SetEnabledColor(fg);
+    if (subtitle_) {
+      subtitle_->SetEnabledColor(sec);
+    }
+    toggle_label_->SetEnabledColor(link);
+    for (views::Label* label : item_labels_) {
+      label->SetEnabledColor(sec);
+    }
+  }
+
+ private:
+  void Toggle() {
+    expanded_ = !expanded_;
+    details_->SetVisible(expanded_);
+    toggle_label_->SetText(expanded_ ? u"Hide" : u"Show");
+    PreferredSizeChanged();
+    if (views::Widget* widget = GetWidget()) {
+      if (widget->widget_delegate()) {
+        if (auto* bubble =
+                widget->widget_delegate()->AsBubbleDialogDelegate()) {
+          bubble->SizeToContents();
+        }
+      }
+    }
+  }
+
+  bool expanded_ = false;
+  raw_ptr<DisclosureHeaderButton> header_btn_ = nullptr;
+  raw_ptr<views::Label> title_ = nullptr;
+  raw_ptr<views::Label> subtitle_ = nullptr;
+  raw_ptr<views::Label> toggle_label_ = nullptr;
+  raw_ptr<views::ScrollView> details_ = nullptr;
+  raw_ptr<views::View> list_contents_ = nullptr;
+  std::vector<raw_ptr<views::Label>> item_labels_;
+};
+
+BEGIN_METADATA(CollapsibleListCard)
+END_METADATA
 
 // The first lines of `lines`, then "and N more" when `total` is larger.
 std::u16string List(const std::vector<std::u16string>& lines, size_t total) {
@@ -569,25 +940,72 @@ class Session : public base::RefCounted<Session> {
           base::StrCat({u"This file can't be imported. ", error})));
     } else if (noop) {
       builder.AddParagraph(ui::DialogModelLabel(
-          u"Everything in this file is already in myArc."));
-    } else if (targets_.size() == 1) {
-      const std::u16string adds = total.Additions();
-      if (!adds.empty()) {
-        builder.AddParagraph(
-            ui::DialogModelLabel(base::StrCat({u"Adds ", adds, u"."})));
-      }
+          dia_ ? u"Everything in your Dia bookmarks is already in myArc."
+               : u"Everything in this file is already in myArc."));
     } else {
-      // One line per Arc profile, naming the myArc Profile it goes into.
+      // Structured profile cards showing every detected profile and what it
+      // will add.
+      auto cards_holder = std::make_unique<views::View>();
+      cards_holder->SetLayoutManager(std::make_unique<views::BoxLayout>(
+          views::BoxLayout::Orientation::kVertical, gfx::Insets(), 8));
+      const std::u16string source_name = dia_ ? u"Dia" : u"Arc";
       for (const Target& target : targets_) {
-        builder.AddParagraph(ui::DialogModelLabel(Mapping(target)));
+        const Counts counts = CountsOf(target.preview);
+        const bool writes = counts.Writes();
+        std::u16string title =
+            !target.arc_name.empty()
+                ? target.arc_name
+                : (targets_.size() == 1
+                       ? base::StrCat({source_name, u" profile"})
+                       : base::StrCat({u"Main ", source_name, u" profile"}));
+        std::u16string badge;
+        if (target.myarc_name.empty()) {
+          badge = u"This Profile";
+        } else if (target.create) {
+          badge = target.myarc_name == target.arc_name
+                      ? std::u16string(u"New Profile")
+                      : base::StrCat({u"New: ", target.myarc_name});
+        } else {
+          badge = target.myarc_name == target.arc_name
+                      ? std::u16string(u"Existing Profile")
+                      : target.myarc_name;
+        }
+        std::u16string detail;
+        if (writes) {
+          detail = base::StrCat({u"Adds ", counts.Additions()});
+        } else if (target.preview.kept_pins > 0) {
+          detail = u"Already in myArc";
+        } else {
+          detail = dia_ ? u"No bookmarks found" : u"Nothing new";
+        }
+        cards_holder->AddChildView(std::make_unique<ProfileCardView>(
+            std::move(title), std::move(badge), std::move(detail), !writes));
       }
+
+      std::unique_ptr<views::View> profile_section;
+      if (targets_.size() > 3) {
+        auto scroll = std::make_unique<views::ScrollView>();
+        scroll->SetBackgroundColor(std::nullopt);
+        scroll->SetDrawOverflowIndicator(false);
+        scroll->SetHorizontalScrollBarMode(
+            views::ScrollView::ScrollBarMode::kDisabled);
+        scroll->ClipHeightTo(0, 240);
+        scroll->SetContents(std::move(cards_holder));
+        profile_section = std::move(scroll);
+      } else {
+        profile_section = std::move(cards_holder);
+      }
+      builder.AddCustomField(
+          std::make_unique<views::BubbleDialogModelHost::CustomView>(
+              std::move(profile_section),
+              views::BubbleDialogModelHost::FieldType::kControl));
     }
     if (error.empty() && !noop) {
       if (total.moved_pins) {
         builder.AddParagraph(ui::DialogModelLabel(base::StrCat(
             {u"Moves ", Count(total.moved_pins, u"pinned tab", u"pinned tabs"),
-             u" you already have into the folder Arc keeps ",
-             total.moved_pins == 1 ? u"it" : u"them", u" in."})));
+             u" you already have into the folder ", dia_ ? u"Dia" : u"Arc",
+             u" keeps ", total.moved_pins == 1 ? u"it" : u"them", u" in."})));
       }
       if (total.kept_pins) {
         builder.AddParagraph(ui::DialogModelLabel(base::StrCat(
@@ -597,11 +1015,9 @@ class Session : public base::RefCounted<Session> {
       builder.AddParagraph(
           ui::DialogModelLabel(
               dia_ ? u"Dia bookmarks become pinned tabs in a Dia Bookmarks "
-                     u"Space. "
-                     u"Folders keep their nesting. Spaces, pinned tabs, "
-                     u"history, "
-                     u"passwords and extensions aren't imported. Nothing opens "
-                     u"until you click it."
+                     u"Space, keeping folder nesting. Dia encrypts Spaces and "
+                     u"pinned tabs locally, so only bookmarks can be imported. "
+                     u"Nothing opens until you click it."
               : sidebar_
                   ? u"Favorites stay Favorites, pinned tabs keep their names, "
                     u"and Arc folders keep their nested structure in each "
@@ -620,12 +1036,13 @@ class Session : public base::RefCounted<Session> {
       }
     }
     if (skipped_count) {
-      builder.AddParagraph(
-          ui::DialogModelLabel(List(skipped, skipped_count))
-              .set_is_secondary()
-              .set_allow_character_break(),
-          base::StrCat({u"Links left out (",
-                        base::NumberToString16(skipped_count), u")"}));
+      builder.AddCustomField(
+          std::make_unique<views::BubbleDialogModelHost::CustomView>(
+              std::make_unique<CollapsibleListCard>(
+                  Count(skipped_count, u"link left out", u"links left out"),
+                  SummarizeSkipped(skipped, skipped_count), std::move(skipped),
+                  skipped_count),
+              views::BubbleDialogModelHost::FieldType::kControl));
     }
     const foundation::ArcImportPreview& main = targets_[0].preview;
     if (main.unrecognized_count) {
@@ -633,13 +1050,14 @@ class Session : public base::RefCounted<Session> {
       for (const auto& line : main.unrecognized) {
         lines.push_back(Utf16(line));
       }
-      builder.AddParagraph(
-          ui::DialogModelLabel(List(lines, main.unrecognized_count))
-              .set_is_secondary()
-              .set_allow_character_break(),
-          base::StrCat({u"Lines myArc couldn't read (",
-                        base::NumberToString16(main.unrecognized_count),
-                        u")"}));
+      builder.AddCustomField(
+          std::make_unique<views::BubbleDialogModelHost::CustomView>(
+              std::make_unique<CollapsibleListCard>(
+                  base::StrCat({u"Lines myArc couldn't read (",
+                                base::NumberToString16(main.unrecognized_count),
+                                u")"}),
+                  std::u16string(), std::move(lines), main.unrecognized_count),
+              views::BubbleDialogModelHost::FieldType::kControl));
     }
     const bool can_import = error.empty() && !noop;
     const bool press = can_import && !confirmed_.is_null();
@@ -673,20 +1091,6 @@ class Session : public base::RefCounted<Session> {
               widget->GetWeakPtr()),
           base::Milliseconds(1500));
     }
-  }
-
-  // "Arc profile 'Work' → new myArc Profile 'Work': adds 2 pinned tabs."
-  static std::u16string Mapping(const Target& target) {
-    std::u16string text =
-        target.myarc_name.empty()
-            ? std::u16string(u"Main Arc profile → this myArc Profile")
-            : base::StrCat(
-                  {u"Arc profile '", target.arc_name, u"' → ",
-                   target.create ? u"new myArc Profile '" : u"myArc Profile '",
-                   target.myarc_name, u"'"});
-    const std::u16string adds = CountsOf(target.preview).Additions();
-    return base::StrCat({text, adds.empty() ? u": nothing new." : u": adds ",
-                         adds, adds.empty() ? u"" : u"."});
   }
 
   // Import: the main profile's part right away, then each other part once
@@ -818,7 +1222,7 @@ class Session : public base::RefCounted<Session> {
       builder.AddParagraph(ui::DialogModelLabel(base::StrCat(
           {u"Moved ", Count(added_.moved_pins, u"pinned tab", u"pinned tabs"),
            u" into ", added_.moved_pins == 1 ? u"its" : u"their",
-           u" Arc folder."})));
+           dia_ ? u" Dia folder." : u" Arc folder."})));
     }
     if (!failed_.empty()) {
       std::vector<std::u16string> names;
