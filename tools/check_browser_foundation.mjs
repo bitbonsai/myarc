@@ -70,7 +70,7 @@ const check = async () => {
   if (twoWindowScenario) return runTwoWindowRecovery({ send, profile, ownedPid, scenario })
   if (recoveryScenario) return runWorkspaceRecovery({ send, profile, ownedPid, scenario })
   if (isolationScenario) return runProfileIsolation({ send, profile, ownedPid, scenario })
-  // shortcut: reuse an open test tab, isolate the default-profile Target.createTarget assertion before extending this path.
+  // Reuse an open test tab. Default-context Target.createTarget fails without creating a page once the last-used Profile has unloaded.
   const { targetInfos } = await send('Target.getTargets')
   if (scenario === 'workspace-pin') {
     assert.equal(targetInfos.filter(target => target.type === 'page').length, 1,

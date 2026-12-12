@@ -1,0 +1,23 @@
+diff --git a/chrome/browser/devtools/protocol/target_handler.cc b/chrome/browser/devtools/protocol/target_handler.cc
+index 179b933833c770fd174d97a1a5f132eb4f8749f6..f56c39603e48efb5df42f0f1bcaa01f97ebc5874 100644
+--- a/chrome/browser/devtools/protocol/target_handler.cc
++++ b/chrome/browser/devtools/protocol/target_handler.cc
+@@ -121,12 +121,14 @@ protocol::Response TargetHandler::CreateTarget(
+           "Failed to find browser context with id " + profile_id);
+     }
+   } else {
+-    // This fails if the last used profile can't be loaded, for example because
+-    // its directory can't be created or is scheduled for deletion.
+-    profile = ProfileManager::GetLastUsedProfile();
++    // Do not force profile loading: GetLastUsedProfile() would create an
++    // unloaded profile synchronously, with disk access on the UI thread, e.g.
++    // after the last window of the profile closed. This matches
++    // Target.getBrowserContexts, which reports no default context then.
++    profile = ProfileManager::GetLastUsedProfileIfLoaded();
+     if (!profile) {
+       return protocol::Response::ServerError(
+-          "Failed to load default browser context");
++          "Default browser context is not loaded");
+     }
+   }
+ 

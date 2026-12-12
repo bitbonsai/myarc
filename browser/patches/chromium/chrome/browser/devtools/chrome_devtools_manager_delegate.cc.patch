@@ -1,0 +1,19 @@
+diff --git a/chrome/browser/devtools/chrome_devtools_manager_delegate.cc b/chrome/browser/devtools/chrome_devtools_manager_delegate.cc
+index a1bbacbb6a3070782506f27c1d4feb1de8c37f8e..6a6390a2e8d82b9ca378bfe1f077e085be1fcbb0 100644
+--- a/chrome/browser/devtools/chrome_devtools_manager_delegate.cc
++++ b/chrome/browser/devtools/chrome_devtools_manager_delegate.cc
+@@ -479,9 +479,12 @@ scoped_refptr<DevToolsAgentHost> ChromeDevToolsManagerDelegate::CreateNewTarget(
+     const GURL& url,
+     DevToolsManagerDelegate::TargetType target_type,
+     bool new_window) {
+-  Profile* profile = ProfileManager::GetLastUsedProfile();
++  // Do not force profile loading: GetLastUsedProfile() would create an
++  // unloaded profile synchronously, with disk access on the UI thread, e.g.
++  // after the last window of the profile closed. Match
++  // GetDefaultBrowserContext(), which reports no default context then.
++  Profile* profile = ProfileManager::GetLastUsedProfileIfLoaded();
+   if (!profile) {
+-    // The last used profile can't be loaded.
+     return nullptr;
+   }
+   NavigateParams params(profile, url, ui::PAGE_TRANSITION_AUTO_TOPLEVEL);
