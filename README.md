@@ -66,7 +66,7 @@ Day-to-day tasks (run `just` for help):
 
 ```sh
 just dev                          # open local MyarcRelease build
-just sandbox                      # open local build in an isolated "myArc Dev" profile
+just sandbox [version]            # open local build (or a past release) in an isolated profile
 just last                         # install latest packaged release into /Applications/myArc.app
 just prep [version]               # check release readiness and ETA (macOS + bb8 Linux)
 just release [mac|linux|both]     # cut a release (env: DRY_RUN=1, SKIP_BUILD=1, NOTARIZE=0)
