@@ -300,6 +300,11 @@ class WorkspaceService final : public base::SupportsUserData::Data {
   // split. Neither saves when nothing changed.
   foundation::MutationResult CreateSplit(uint64_t left, uint64_t right);
   foundation::MutationResult SeparateSplit(uint64_t item);
+  // Undo close: puts reopened `item` back into its split with `partner`, on
+  // the left when `left`. `id` is 1 when the split came back.
+  foundation::MutationResult ReopenSplit(uint64_t item,
+                                         uint64_t partner,
+                                         bool left);
   foundation::MutationResult SwapSplit(uint64_t item);
   foundation::SidebarResult Sidebar(uint64_t window) const;
   std::optional<foundation::StateSnapshot> ExportSnapshot() const;

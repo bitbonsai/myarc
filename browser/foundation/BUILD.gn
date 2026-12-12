@@ -572,6 +572,7 @@ source_set("browser_workspace_adapter") {
     ":settings_window",
     ":test_buildflags",
     ":toast",
+    ":undo_close",
     ":welcome_mark",
     ":workspace_lifecycle",
     "//chrome/browser:browser_process",
@@ -1196,6 +1197,31 @@ source_set("toast") {
     "//ui/gfx",
     "//ui/gfx/geometry",
     "//ui/views",
+  ]
+}
+
+source_set("undo_close") {
+  sources = [
+    "undo_close.cc",
+    "undo_close.h",
+  ]
+  public_deps = [
+    "//base",
+    "//components/sessions",
+    "//ui/base",
+    "//ui/views",
+  ]
+  deps = [
+    ":toast",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/sessions",
+    "//chrome/browser/ui:browser_live_tab_context",
+    "//chrome/browser/ui/browser_window",
+    "//components/tabs:public",
+    "//content/public/browser",
+    "//ui/base:types",
+    "//ui/events:events_base",
+    "//ui/views/controls/webview",
   ]
 }
 

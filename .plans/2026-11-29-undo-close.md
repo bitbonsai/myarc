@@ -1,7 +1,7 @@
 # Undo close with Cmd+Z
 
 Date: 2026-11-29
-Status: Planned
+Status: Implemented, native keyboard check pending
 
 ## Goal
 
