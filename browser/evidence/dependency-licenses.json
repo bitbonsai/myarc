@@ -1,41 +1,87 @@
 {
   "schemaVersion": 1,
-  "upstreamRevision": "8d208f20744ac6d4ce00cc3f9de6a14a9b8b926d",
-  "integrationRevision": "3e117efa80cec1c4e1e6fbfdf44edeb087a279a5",
+  "upstreamRevision": "dddaafb376caed960222ec039fe068737c3bb2db",
+  "integrationRevision": "129204de660e2359993f06697ea6a921a3e0c1ed",
   "target": "//chrome:chrome",
-  "collector": "Chromium licenses._DiscoverMetadatas, shipped_only=True, optional Version/Revision fields enabled",
-  "complete": false,
-  "metadataErrors": [
+  "collector": "Chromium tools/licenses/licenses.py FindThirdPartyDeps and ParseDir, shipped only, with Version and Revision read as optional fields; myarc-bundled components are appended by hand",
+  "collectorErrors": [
     "Error: missing third party metadata file or licenses.py SPECIAL_CASES entry in third_party/catapult",
-    "",
-    "Errors in third_party/crashpad/crashpad/third_party/zlib/README.crashpad:",
-    " License file not found for third_party/crashpad/crashpad/third_party/zlib/README.crashpad>>zlib. Either add a file named LICENSE, import upstream's COPYING if available, or add a 'License File:' line to README.chromium with the appropriate paths.",
-    "",
+    "Errors in third_party/crashpad/crashpad/third_party/zlib/README.crashpad:\n License file not found for third_party/crashpad/crashpad/third_party/zlib/README.crashpad>>zlib. Either add a file named LICENSE, import upstream's COPYING if available, or add a 'License File:' line to README.chromium with the appropriate paths.",
     "Error: missing third party metadata file or licenses.py SPECIAL_CASES entry in third_party/perfetto/protos/third_party/android",
-    "",
     "Error: missing third party metadata file or licenses.py SPECIAL_CASES entry in third_party/perfetto/protos/third_party/chromium",
-    "",
     "Error: missing third party metadata file or licenses.py SPECIAL_CASES entry in third_party/rust",
-    "",
     "Error: missing third party metadata file or licenses.py SPECIAL_CASES entry in third_party/rust-toolchain/lib/third_party/crubit",
-    "",
     "Error: missing third party metadata file or licenses.py SPECIAL_CASES entry in third_party/swiftshader/third_party/llvm-10.0",
-    "",
     "Error: missing third party metadata file or licenses.py SPECIAL_CASES entry in third_party/swiftshader/third_party/marl"
   ],
-  "entries": [
+  "unresolvedErrors": [],
+  "complete": true,
+  "completeMeaning": "every discovered third_party directory behind the target either parsed into an entry or is explained in metadataErrorResolutions",
+  "openItems": [
+    "Shipped: yes is upstream metadata, not a check of a packaged bundle.",
+    "Chromium credits were not generated; about:credits still shows its sample page until generate_about_credits runs.",
+    "The graph follows the macOS arm64 GN args in out/MyarcRelease and includes build-only tooling.",
+    "The dependency graph lists Chromium components only. myarc-bundled third-party code is recorded in ATTRIBUTION.md."
+  ],
+  "metadataErrorResolutions": [
     {
-      "Name": "The Chromium Project",
-      "Version": null,
-      "Revision": null,
-      "URL": "https://www.chromium.org",
-      "License": "BSD-3-Clause",
-      "License File": [
-        "LICENSE"
-      ],
-      "Shipped": "yes",
-      "dir": ""
+      "dir": "third_party/catapult",
+      "classification": "shipped without a metadata file",
+      "license": "BSD-3-Clause",
+      "licenseFile": "third_party/catapult/LICENSE",
+      "evidence": "No README.chromium at this level; the directory carries the BSD-3-Clause LICENSE. Its tracing JavaScript is generated into browser resources by content/browser/tracing:generate_about_tracing, which //chrome:packed_resources_extra__repack reaches, so about:tracing ships in the pak files."
     },
+    {
+      "dir": "third_party/crashpad/crashpad/third_party/zlib",
+      "classification": "build glue, no separate component",
+      "license": "Apache-2.0",
+      "licenseFile": "third_party/crashpad/crashpad/third_party/zlib/zlib_crashpad.h",
+      "evidence": "README.crashpad names zlib/LICENSE inside this directory, which Chromium does not import: the directory holds one Apache-2.0 header that selects the zlib target. zlib itself has its own entry (third_party/zlib, Zlib, third_party/zlib/LICENSE)."
+    },
+    {
+      "dir": "third_party/perfetto/protos/third_party/android",
+      "classification": "schema-only subdirectory covered by the Perfetto entry",
+      "license": "Apache-2.0, BSD-3-Clause",
+      "licenseFile": "third_party/perfetto/LICENSE",
+      "evidence": "Holds .proto schemas and BUILD.gn only, with no license file. third_party/perfetto/README.chromium covers the tree as Apache-2.0 and BSD-3-Clause; the AOSP proto schemas are consumed by Perfetto trace processing."
+    },
+    {
+      "dir": "third_party/perfetto/protos/third_party/chromium",
+      "classification": "schema-only subdirectory covered by the Perfetto entry",
+      "license": "Apache-2.0, BSD-3-Clause",
+      "licenseFile": "third_party/perfetto/LICENSE",
+      "evidence": "Holds Chromium-authored .proto schemas and BUILD.gn only, with no license file. third_party/perfetto/README.chromium covers the tree."
+    },
+    {
+      "dir": "third_party/rust",
+      "classification": "grouping directory, no code of its own",
+      "license": "per crate",
+      "licenseFile": "third_party/rust/<crate>/<version>/README.chromium",
+      "evidence": "Holds the crate tree and the chromium_crates_io GN plumbing, which is generated by gnrt. Every vendored crate is parsed as its own entry with its own README.chromium."
+    },
+    {
+      "dir": "third_party/rust-toolchain/lib/third_party/crubit",
+      "classification": "build-only tool in the downloaded Rust toolchain",
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "licenseFile": "third_party/rust-toolchain/lib/third_party/crubit/LICENSE",
+      "evidence": "No README.chromium. Crubit generates C++ bindings during the build; its code is not linked into the shipped binary. The LICENSE file states the Apache-2.0 LLVM-exception terms."
+    },
+    {
+      "dir": "third_party/swiftshader/third_party/llvm-10.0",
+      "classification": "compiled into the shipped SwiftShader library",
+      "license": "Apache-2.0 WITH LLVM-exception",
+      "licenseURL": "https://llvm.org/LICENSE.txt",
+      "evidence": "Generated from LLVM 10 by update-llvm-10.sh: include/ and lib/ only, with no LICENSE file; each source header states Apache-2.0 WITH LLVM-exception. src/Reactor/reactor.gni enables supports_llvm for macOS arm64 because subzero has no arm64 support, so libvk_swiftshader.dylib in the built app contains LLVM code."
+    },
+    {
+      "dir": "third_party/swiftshader/third_party/marl",
+      "classification": "compiled into the shipped SwiftShader library",
+      "license": "Apache-2.0",
+      "licenseFile": "third_party/swiftshader/third_party/marl/LICENSE",
+      "evidence": "No README.chromium; the Apache-2.0 LICENSE is present. marl is a dependency of the SwiftShader System and Vulkan targets that build libvk_swiftshader."
+    }
+  ],
+  "entries": [
     {
       "Name": "2-dim General Purpose FFT (Fast Fourier/Cosine/Sine Transform) Package",
       "Version": "2006/12/28",
@@ -87,7 +133,7 @@
     {
       "Name": "Abseil",
       "Version": "N/A",
-      "Revision": "f55358c60f517763307c09ae57c3eadb6d23985e",
+      "Revision": "d9b93ccc244c39cb02fc9a3413dbeeed0ac95e70",
       "URL": "https://github.com/abseil/abseil-cpp",
       "License": "Apache-2.0",
       "License File": [
@@ -123,7 +169,7 @@
     {
       "Name": "Alliance for Open Media Video Codec",
       "Version": "N/A",
-      "Revision": "8f126544519961bb3d5afe83455f4caf5d312d05",
+      "Revision": "2187a67588dff3fff499bed8068de15229b5327e",
       "URL": "https://aomedia.googlesource.com/aom/",
       "License": "Alliance-for-Open-Media-Patent, BSD-2-Clause",
       "License File": [
@@ -172,7 +218,7 @@
     {
       "Name": "ARM_NEON_2_x86_SSE",
       "Version": "N/A",
-      "Revision": "183fc88bcb90dbfaefba33a292eae8a5ce94bd67",
+      "Revision": "78784fefa872994ea9acbb7371d3003884815116",
       "URL": "https://github.com/intel/ARM_NEON_2_x86_SSE",
       "License": "BSD-Source-Code",
       "License File": [
@@ -195,15 +241,15 @@
     },
     {
       "Name": "base64",
-      "Version": "0.22.1",
-      "Revision": "e14400697453bcc85997119b874bc03d9601d0af",
+      "Version": "0.23.1",
+      "Revision": "069bf7067b949f5c0a92b6ceb82492920502f2c2",
       "URL": "https://crates.io/crates/base64",
       "License": "Apache-2.0",
       "License File": [
-        "third_party/rust/chromium_crates_io/vendor/base64-v0_22/LICENSE-APACHE"
+        "third_party/rust/chromium_crates_io/vendor/base64-v0_23/LICENSE-APACHE"
       ],
       "Shipped": "yes",
-      "dir": "third_party/rust/base64/v0_22"
+      "dir": "third_party/rust/base64/v0_23"
     },
     {
       "Name": "bitflags",
@@ -232,7 +278,7 @@
     {
       "Name": "BoringSSL",
       "Version": "N/A",
-      "Revision": "8f77af2e983b73df4f018e2a141450d005f5587b",
+      "Revision": "7968531b8f882e3ab4c38fac8d8674231f40442e",
       "URL": "https://boringssl.googlesource.com/boringssl",
       "License": "Apache-2.0, BSD-3-Clause",
       "License File": [
@@ -460,7 +506,7 @@
     {
       "Name": "cpuinfo",
       "Version": "N/A",
-      "Revision": "66ee79c038d70dad9f08705b2c9b3e58f6d8f512",
+      "Revision": "731932997e55e84900e6f95aefb6edd167b0edcc",
       "URL": "https://github.com/pytorch/cpuinfo",
       "License": "BSD-2-Clause",
       "License File": [
@@ -472,7 +518,7 @@
     {
       "Name": "CrabbyAvif - Library for decoding AVIF files.",
       "Version": "N/A",
-      "Revision": "38a3ebe85acdf80ff208c177b7e54ef80b43f9e5",
+      "Revision": "c6cd4481e0da25645fdaa5cfa8c76ebfbd7c3b66",
       "URL": "https://github.com/webmproject/CrabbyAvif",
       "License": "Apache-2.0",
       "License File": [
@@ -484,7 +530,7 @@
     {
       "Name": "Crashpad",
       "Version": "N/A",
-      "Revision": "677b9e33a269d8ddcf6ad21344e43f6caec4786f",
+      "Revision": "9979621d6e98b3b9f319f6c417d11dbf9116c3b2",
       "URL": "https://chromium.googlesource.com/crashpad/crashpad",
       "License": "Apache-2.0",
       "License File": [
@@ -531,8 +577,8 @@
     },
     {
       "Name": "cxx",
-      "Version": "1.0.202",
-      "Revision": "983982c5fd5584a5391ae46877e952118e431f73",
+      "Version": "1.0.205",
+      "Revision": "598ccd932ffb9f758b359177ab3a2ba67aa7e021",
       "URL": "https://crates.io/crates/cxx",
       "License": "Apache-2.0",
       "License File": [
@@ -543,8 +589,8 @@
     },
     {
       "Name": "cxxbridge-macro",
-      "Version": "1.0.202",
-      "Revision": "983982c5fd5584a5391ae46877e952118e431f73",
+      "Version": "1.0.205",
+      "Revision": "598ccd932ffb9f758b359177ab3a2ba67aa7e021",
       "URL": "https://crates.io/crates/cxxbridge-macro",
       "License": "Apache-2.0",
       "License File": [
@@ -592,7 +638,7 @@
     {
       "Name": "Dependencies sourced from the upstream `chromium` repository",
       "Version": "N/A",
-      "Revision": "4f991ca53d23a716fc5bb9f0b7626a258e4d7b40",
+      "Revision": "2d4034e6c4e0a2881aa4539c4ba4604e9b45ecc9",
       "URL": "Internal",
       "License": "BSD-3-Clause",
       "License File": [
@@ -616,7 +662,7 @@
     {
       "Name": "Devtools-Frontend",
       "Version": "N/A",
-      "Revision": "7be69dfa5dd9cdd753ef832a4cf55b8f253fb6aa",
+      "Revision": "bc93449ab1871f94e60dca359a46b85fc0735659",
       "URL": "https://chromium.googlesource.com/devtools/devtools-frontend",
       "License": "BSD-3-Clause",
       "License File": [
@@ -712,8 +758,8 @@
     },
     {
       "Name": "either",
-      "Version": "1.18.0",
-      "Revision": "ce6f07fc3d56d6a56ecfc32256d2c33bd0b4ad09",
+      "Version": "1.19.0",
+      "Revision": "1e4326df5972eb4a0ced66cb3b67fa0c5aca8493",
       "URL": "https://crates.io/crates/either",
       "License": "Apache-2.0",
       "License File": [
@@ -736,8 +782,8 @@
     },
     {
       "Name": "equivalent",
-      "Version": "1.0.2",
-      "Revision": "44cdd44f8b8ebb5f9ae096c7550a5e74ffb7d6ae",
+      "Version": "1.0.3",
+      "Revision": "4ee88130bd4ab3229e785533da2af641be22deac",
       "URL": "https://crates.io/crates/equivalent",
       "License": "Apache-2.0",
       "License File": [
@@ -759,18 +805,6 @@
       "dir": "third_party/expat"
     },
     {
-      "Name": "extended",
-      "Version": "0.1.0",
-      "Revision": "dc18803769dd6702c9cf91b033f91e200c98a684",
-      "URL": "https://crates.io/crates/extended",
-      "License": "MIT",
-      "License File": [
-        "third_party/rust/chromium_crates_io/vendor/extended-v0_1/LICENSE.txt"
-      ],
-      "Shipped": "yes",
-      "dir": "third_party/rust/extended/v0_1"
-    },
-    {
       "Name": "FarmHash",
       "Version": "N/A",
       "Revision": "9d99331eb762e9ee22fd97d15a594525ad98310a",
@@ -784,8 +818,8 @@
     },
     {
       "Name": "fast_float",
-      "Version": "upstream/v8.3.2",
-      "Revision": "42f254836ee416ffcf2f4e6576260003ac33d48c",
+      "Version": "upstream/v8.3.3",
+      "Revision": "dbeabeeb3e6791cb96994c2a7a084c36e62ccfb2",
       "URL": "https://github.com/fastfloat/fast_float",
       "License": "MIT",
       "License File": [
@@ -809,7 +843,7 @@
     {
       "Name": "federated-compute",
       "Version": "N/A",
-      "Revision": "a9d5262aa05a4b1ff3c23697d644023c5d913840",
+      "Revision": "84ee1e5e8102b9dbcc700a738428342b85e05df0",
       "URL": "https://github.com/google-parfait/federated-compute/",
       "License": "Apache-2.0",
       "License File": [
@@ -916,8 +950,8 @@
     },
     {
       "Name": "font-types",
-      "Version": "0.12.6",
-      "Revision": "0e939934004776b1982982428a7ce748e61b0310",
+      "Version": "0.12.7",
+      "Revision": "ef666662f5985965bbbb726c4f77d15481831a1b",
       "URL": "https://crates.io/crates/font-types",
       "License": "Apache-2.0",
       "License File": [
@@ -1013,7 +1047,7 @@
     {
       "Name": "googleapis",
       "Version": "N/A",
-      "Revision": "f5cb7afc40b63d52f43bc306cb9b64a87b681aea",
+      "Revision": "9fccd59571a6e436c9d36d3803b4006b02554561",
       "URL": "https://github.com/googleapis/googleapis",
       "License": "Apache-2.0",
       "License File": [
@@ -1024,8 +1058,8 @@
     },
     {
       "Name": "harfbuzz",
-      "Version": "14.5.1-141",
-      "Revision": "12ee77ee00514c442bcd28f9aa9d56b708c37382",
+      "Version": "15.1.0-4",
+      "Revision": "316e8022228475d7cf35c2b08f6acd5ebf93da57",
       "URL": "http://harfbuzz.org",
       "License": "MIT-Modern-Variant",
       "License File": [
@@ -1036,15 +1070,15 @@
     },
     {
       "Name": "harfrust",
-      "Version": "0.14.0",
-      "Revision": "3fbac46c3943bffb7519e38fa1eabe963a6579c7",
+      "Version": "0.15.0",
+      "Revision": "71d965130ea93905f81b8f03a03d7ecc794fbc47",
       "URL": "https://crates.io/crates/harfrust",
       "License": "MIT",
       "License File": [
-        "third_party/rust/chromium_crates_io/vendor/harfrust-v0_14/LICENSE"
+        "third_party/rust/chromium_crates_io/vendor/harfrust-v0_15/LICENSE"
       ],
       "Shipped": "yes",
-      "dir": "third_party/rust/harfrust/v0_14"
+      "dir": "third_party/rust/harfrust/v0_15"
     },
     {
       "Name": "hashbrown",
@@ -1096,7 +1130,7 @@
     },
     {
       "Name": "hunspell",
-      "Version": "v1.7.3",
+      "Version": "v1.7.5",
       "Revision": null,
       "URL": "http://hunspell.sourceforge.net/",
       "License": "MPL-1.1",
@@ -1143,18 +1177,6 @@
       "dir": "third_party/rust/icu_calendar/v2"
     },
     {
-      "Name": "icu_calendar_data",
-      "Version": "2.4.0",
-      "Revision": "031d9e89f6a3fd26a14491e090729d46094328fd",
-      "URL": "https://crates.io/crates/icu_calendar_data",
-      "License": "Unicode-3.0",
-      "License File": [
-        "third_party/rust/chromium_crates_io/vendor/icu_calendar_data-v2/LICENSE"
-      ],
-      "Shipped": "yes",
-      "dir": "third_party/rust/icu_calendar_data/v2"
-    },
-    {
       "Name": "icu_capi",
       "Version": "2.4.0",
       "Revision": "031d9e89f6a3fd26a14491e090729d46094328fd",
@@ -1191,18 +1213,6 @@
       "dir": "third_party/rust/icu_decimal/v2"
     },
     {
-      "Name": "icu_decimal_data",
-      "Version": "2.4.0",
-      "Revision": "031d9e89f6a3fd26a14491e090729d46094328fd",
-      "URL": "https://crates.io/crates/icu_decimal_data",
-      "License": "Unicode-3.0",
-      "License File": [
-        "third_party/rust/chromium_crates_io/vendor/icu_decimal_data-v2/LICENSE"
-      ],
-      "Shipped": "yes",
-      "dir": "third_party/rust/icu_decimal_data/v2"
-    },
-    {
       "Name": "icu_locale",
       "Version": "2.4.0",
       "Revision": "031d9e89f6a3fd26a14491e090729d46094328fd",
@@ -1227,18 +1237,6 @@
       "dir": "third_party/rust/icu_locale_core/v2"
     },
     {
-      "Name": "icu_locale_data",
-      "Version": "2.4.0",
-      "Revision": "031d9e89f6a3fd26a14491e090729d46094328fd",
-      "URL": "https://crates.io/crates/icu_locale_data",
-      "License": "Unicode-3.0",
-      "License File": [
-        "third_party/rust/chromium_crates_io/vendor/icu_locale_data-v2/LICENSE"
-      ],
-      "Shipped": "yes",
-      "dir": "third_party/rust/icu_locale_data/v2"
-    },
-    {
       "Name": "icu_locale_fallback",
       "Version": "2.4.0",
       "Revision": "031d9e89f6a3fd26a14491e090729d46094328fd",
@@ -1251,18 +1249,6 @@
       "dir": "third_party/rust/icu_locale_fallback/v2"
     },
     {
-      "Name": "icu_locale_fallback_data",
-      "Version": "2.4.0",
-      "Revision": "031d9e89f6a3fd26a14491e090729d46094328fd",
-      "URL": "https://crates.io/crates/icu_locale_fallback_data",
-      "License": "Unicode-3.0",
-      "License File": [
-        "third_party/rust/chromium_crates_io/vendor/icu_locale_fallback_data-v2/LICENSE"
-      ],
-      "Shipped": "yes",
-      "dir": "third_party/rust/icu_locale_fallback_data/v2"
-    },
-    {
       "Name": "icu_normalizer",
       "Version": "2.4.0",
       "Revision": "031d9e89f6a3fd26a14491e090729d46094328fd",
@@ -1273,18 +1259,6 @@
       ],
       "Shipped": "yes",
       "dir": "third_party/rust/icu_normalizer/v2"
-    },
-    {
-      "Name": "icu_normalizer_data",
-      "Version": "2.4.0",
-      "Revision": "031d9e89f6a3fd26a14491e090729d46094328fd",
-      "URL": "https://crates.io/crates/icu_normalizer_data",
-      "License": "Unicode-3.0",
-      "License File": [
-        "third_party/rust/chromium_crates_io/vendor/icu_normalizer_data-v2/LICENSE"
-      ],
-      "Shipped": "yes",
-      "dir": "third_party/rust/icu_normalizer_data/v2"
     },
     {
       "Name": "icu_pattern",
@@ -1311,18 +1285,6 @@
       "dir": "third_party/rust/icu_plurals/v2"
     },
     {
-      "Name": "icu_plurals_data",
-      "Version": "2.4.0",
-      "Revision": "031d9e89f6a3fd26a14491e090729d46094328fd",
-      "URL": "https://crates.io/crates/icu_plurals_data",
-      "License": "Unicode-3.0",
-      "License File": [
-        "third_party/rust/chromium_crates_io/vendor/icu_plurals_data-v2/LICENSE"
-      ],
-      "Shipped": "yes",
-      "dir": "third_party/rust/icu_plurals_data/v2"
-    },
-    {
       "Name": "icu_properties",
       "Version": "2.4.0",
       "Revision": "031d9e89f6a3fd26a14491e090729d46094328fd",
@@ -1333,18 +1295,6 @@
       ],
       "Shipped": "yes",
       "dir": "third_party/rust/icu_properties/v2"
-    },
-    {
-      "Name": "icu_properties_data",
-      "Version": "2.4.0",
-      "Revision": "031d9e89f6a3fd26a14491e090729d46094328fd",
-      "URL": "https://crates.io/crates/icu_properties_data",
-      "License": "Unicode-3.0",
-      "License File": [
-        "third_party/rust/chromium_crates_io/vendor/icu_properties_data-v2/LICENSE"
-      ],
-      "Shipped": "yes",
-      "dir": "third_party/rust/icu_properties_data/v2"
     },
     {
       "Name": "icu_provider",
@@ -1396,15 +1346,15 @@
     },
     {
       "Name": "incremental-font-transfer",
-      "Version": "0.9.0",
-      "Revision": "4f0e215ae30ee25052d08299332ed2959c70d70b",
+      "Version": "0.10.0",
+      "Revision": "47a301615fd95acf0da9fb7dbcd0ea7c7df36943",
       "URL": "https://crates.io/crates/incremental-font-transfer",
       "License": "Apache-2.0",
       "License File": [
-        "third_party/rust/chromium_crates_io/vendor/incremental-font-transfer-v0_9/LICENSE-APACHE"
+        "third_party/rust/chromium_crates_io/vendor/incremental-font-transfer-v0_10/LICENSE-APACHE"
       ],
       "Shipped": "yes",
-      "dir": "third_party/rust/incremental_font_transfer/v0_9"
+      "dir": "third_party/rust/incremental_font_transfer/v0_10"
     },
     {
       "Name": "indexmap",
@@ -1421,7 +1371,7 @@
     {
       "Name": "Ink",
       "Version": "N/A",
-      "Revision": "b6def591a73a6aa0ffce1e58dc69b39de31484ba",
+      "Revision": "bbbdbe3be2cf7717e88c6384689bfd698c3a9b46",
       "URL": "https://github.com/google/ink.git",
       "License": "Apache-2.0",
       "License File": [
@@ -1457,7 +1407,7 @@
     {
       "Name": "International Phone Number Library",
       "Version": "N/A",
-      "Revision": "6d349ac62b76a86eccba0ac1d2fc83ea2b00a841",
+      "Revision": "981600cc587fb87483ad294a61daa187afc64b2c",
       "URL": "https://github.com/googlei18n/libphonenumber/",
       "License": "Apache-2.0",
       "License File": [
@@ -1489,6 +1439,18 @@
       ],
       "Shipped": "yes",
       "dir": "third_party/ipcz"
+    },
+    {
+      "Name": "itertools",
+      "Version": "0.14.0",
+      "Revision": "a015a6831525ee1637df747d3f530a627d9741bf",
+      "URL": "https://crates.io/crates/itertools",
+      "License": "Apache-2.0",
+      "License File": [
+        "third_party/rust/chromium_crates_io/vendor/itertools-v0_14/LICENSE-APACHE"
+      ],
+      "Shipped": "yes",
+      "dir": "third_party/rust/itertools/v0_14"
     },
     {
       "Name": "itoa",
@@ -1542,7 +1504,7 @@
     {
       "Name": "jsoncpp",
       "Version": "N/A",
-      "Revision": "3347a4b86bb914cb565f0cbda19c06e109513300",
+      "Revision": "93acc7b155048f1a66c43235cc205519f1e7a6ea",
       "URL": "https://github.com/open-source-parsers/jsoncpp",
       "License": "JsonCPP",
       "License File": [
@@ -1574,6 +1536,18 @@
       ],
       "Shipped": "yes",
       "dir": "third_party/rust/jxl/v0_8"
+    },
+    {
+      "Name": "jxl-gainmap",
+      "Version": "0.8.0",
+      "Revision": "72ac5b7ce9d9bc1a55b615b4db3fcb8e91ef8ee8",
+      "URL": "https://crates.io/crates/jxl-gainmap",
+      "License": "BSD-3-Clause",
+      "License File": [
+        "third_party/rust/chromium_crates_io/vendor/jxl-gainmap-v0_8/LICENSE"
+      ],
+      "Shipped": "yes",
+      "dir": "third_party/rust/jxl_gainmap/v0_8"
     },
     {
       "Name": "jxl_macros",
@@ -1625,8 +1599,8 @@
     },
     {
       "Name": "legacy-javascript",
-      "Version": "0.0.3",
-      "Revision": "eb1e7c42c50347de25a6e92be7e29eb0ddf9f53e",
+      "Version": "0.0.4",
+      "Revision": "0fbb25065f4f450706610b872edb1ab279504cc8",
       "URL": "https://github.com/GoogleChrome/lighthouse/tree/main/core/lib/legacy-javascript",
       "License": "Apache-2.0",
       "License File": [
@@ -1650,7 +1624,7 @@
     {
       "Name": "LevelDB: A Fast Persistent Key-Value Store",
       "Version": "1.23",
-      "Revision": "bb74ef739973a70ca9f0d90788a1da89b788c0ad",
+      "Revision": "29465588d3dfdc80fba5e198037582b8fdb5dd60",
       "URL": "https://github.com/google/leveldb.git",
       "License": "BSD-3-Clause",
       "License File": [
@@ -1673,8 +1647,8 @@
     },
     {
       "Name": "libc",
-      "Version": "0.2.190",
-      "Revision": "7b0ab5528dc7f361f3a0b4c06c2cad9971617f75",
+      "Version": "0.2.191",
+      "Revision": "ccc2ff4aaab962f7fde7b8edda7379c045b1ca12",
       "URL": "https://crates.io/crates/libc",
       "License": "Apache-2.0",
       "License File": [
@@ -1686,7 +1660,7 @@
     {
       "Name": "libgav1",
       "Version": "N/A",
-      "Revision": "c3c824dcc1b907eed484f88ca7af21c743d27494",
+      "Revision": "4ad433700e5d7c45df3d6146b7c92c8945c19e64",
       "URL": "https://chromium.googlesource.com/codecs/libgav1/",
       "License": "Apache-2.0",
       "License File": [
@@ -1721,7 +1695,7 @@
     },
     {
       "Name": "libsrtp",
-      "Version": "24b3bf8f19b6f5ab4cd2bcceb4f4064efca (v\u2489.8.0)",
+      "Version": "24b3bf8f19b6f5ab4cd2bcceb4f4064efca (v⒉.8.0)",
       "Revision": null,
       "URL": "https://github.com/cisco/libsrtp",
       "License": "BSD-3-Clause",
@@ -1770,7 +1744,7 @@
     {
       "Name": "libvpx",
       "Version": "N/A",
-      "Revision": "fb1279dcc6db0cbfb0b6015d0ba7587759c5625a",
+      "Revision": "6f89cfbcc99f02451106a82c97c05e5682364502",
       "URL": "https://chromium.googlesource.com/webm/libvpx",
       "License": "BSD-3-Clause, WebM-Project-Patent",
       "License File": [
@@ -1830,8 +1804,8 @@
     },
     {
       "Name": "Lighthouse",
-      "Version": "13.5.0",
-      "Revision": "cb853a38a6410617518b363590c967b3fe211949",
+      "Version": "13.6.0",
+      "Revision": "edc407d72179bbc4d4de8a40ef0311ca87dff89c",
       "URL": "https://github.com/GoogleChrome/lighthouse",
       "License": "Apache-2.0",
       "License File": [
@@ -1903,7 +1877,7 @@
     {
       "Name": "LiteRT",
       "Version": "N/A",
-      "Revision": "86ae38de889076209e2eb71d9ac43f243226cb3a",
+      "Revision": "38461529489d6cfb20b152694f05c41d9a566d3e",
       "URL": "https://github.com/google-ai-edge/LiteRT",
       "License": "Apache-2.0",
       "License File": [
@@ -1927,7 +1901,7 @@
     {
       "Name": "llvm-libc",
       "Version": "N/A",
-      "Revision": "465c923d26adc1017518ae372823ce45a528935b",
+      "Revision": "885e2a900ba002ef0ba7b4757da90b0f3aa309e8",
       "URL": "https://libc.llvm.org/",
       "License": "Apache-with-LLVM-Exception, NCSA",
       "License File": [
@@ -2155,7 +2129,7 @@
     {
       "Name": "oak",
       "Version": "N/A",
-      "Revision": "8288b8006066499d95c370498da9bb04348914f3",
+      "Revision": "5e3b64f6ac085e32e9c06b4ca2085a0f5dfa9896",
       "URL": "https://github.com/project-oak/oak/",
       "License": "Apache-2.0",
       "License File": [
@@ -2166,7 +2140,7 @@
     },
     {
       "Name": "Omnibox Protos",
-      "Version": "1000197265",
+      "Version": "1019184858",
       "Revision": null,
       "URL": "This is the canonical public repository",
       "License": "BSD-3-Clause",
@@ -2203,7 +2177,7 @@
     {
       "Name": "Open Screen Protocol Library",
       "Version": "N/A",
-      "Revision": "2a78d154c5786ef4dfdb04ad1ce720596f3cb47e",
+      "Revision": "f054d85ef869fc3bb267a11abe36f038b6cd8e5c",
       "URL": "https://chromium.googlesource.com/openscreen",
       "License": "BSD-3-Clause",
       "License File": [
@@ -2211,6 +2185,18 @@
       ],
       "Shipped": "yes",
       "dir": "third_party/openscreen"
+    },
+    {
+      "Name": "OpenH264",
+      "Version": "v2.7.0",
+      "Revision": "1bca62311e447fd9c39fc93de2c4b96cd5ce971c",
+      "URL": "http://www.openh264.org/",
+      "License": "BSD-2-Clause",
+      "License File": [
+        "third_party/openh264/src/LICENSE"
+      ],
+      "Shipped": "yes",
+      "dir": "third_party/openh264"
     },
     {
       "Name": "opus",
@@ -2223,6 +2209,18 @@
       ],
       "Shipped": "yes",
       "dir": "third_party/opus"
+    },
+    {
+      "Name": "ordered-float",
+      "Version": "5.5.0",
+      "Revision": "2d56f3e8ab8bfea8d67df7d7295791ccad102f66",
+      "URL": "https://crates.io/crates/ordered-float",
+      "License": "MIT",
+      "License File": [
+        "third_party/rust/chromium_crates_io/vendor/ordered-float-v5/LICENSE-MIT"
+      ],
+      "Shipped": "yes",
+      "dir": "third_party/rust/ordered_float/v5"
     },
     {
       "Name": "OTS (OpenType Sanitizer)",
@@ -2335,7 +2333,7 @@
     {
       "Name": "Private Join and Compute subset",
       "Version": "N/A",
-      "Revision": "08df854f9fa14304fb4f19df48c7b6bc31f140d3",
+      "Revision": "950c5e4c88d7effe85147beb7856152f7c53394b",
       "URL": "https://github.com/google/private-join-and-compute",
       "License": "Apache-2.0",
       "License File": [
@@ -2358,8 +2356,8 @@
     },
     {
       "Name": "Protocol Buffers",
-      "Version": "36.0",
-      "Revision": "3f17acbf7ffbda81db8be17505554c726e558bb2",
+      "Version": "36.2",
+      "Revision": "2c74169b34066ceb8ddb6b882fcb3fb32d737a55",
       "URL": "https://github.com/google/protobuf",
       "License": "BSD-3-Clause",
       "License File": [
@@ -2467,7 +2465,7 @@
     {
       "Name": "QUICHE",
       "Version": "git",
-      "Revision": "132bfd90ea370faeacee616c70d10210bb12ba66",
+      "Revision": "ac027f3065b8dcdf268386040785a5dc759f79a9",
       "URL": "https://quiche.googlesource.com/quiche",
       "License": "BSD-3-Clause",
       "License File": [
@@ -2514,15 +2512,15 @@
     },
     {
       "Name": "read-fonts",
-      "Version": "0.45.0",
-      "Revision": "0e939934004776b1982982428a7ce748e61b0310",
+      "Version": "0.46.0",
+      "Revision": "47a301615fd95acf0da9fb7dbcd0ea7c7df36943",
       "URL": "https://crates.io/crates/read-fonts",
       "License": "Apache-2.0",
       "License File": [
-        "third_party/rust/chromium_crates_io/vendor/read-fonts-v0_45/LICENSE-APACHE"
+        "third_party/rust/chromium_crates_io/vendor/read-fonts-v0_46/LICENSE-APACHE"
       ],
       "Shipped": "yes",
-      "dir": "third_party/rust/read_fonts/v0_45"
+      "dir": "third_party/rust/read_fonts/v0_46"
     },
     {
       "Name": "Recurrent neural network for audio noise reduction",
@@ -2633,6 +2631,18 @@
       "dir": "third_party/rust/ryu/v1"
     },
     {
+      "Name": "SafeInt",
+      "Version": "N/A",
+      "Revision": "72f0745e26091af6d1186fd91426377f16688ba7",
+      "URL": "https://github.com/dcleblanc/safeint",
+      "License": "MIT",
+      "License File": [
+        "third_party/safeint/src/LICENSE"
+      ],
+      "Shipped": "yes",
+      "dir": "third_party/safeint"
+    },
+    {
       "Name": "Search Engines resources",
       "Version": "N/A",
       "Revision": null,
@@ -2646,8 +2656,8 @@
     },
     {
       "Name": "Sentencepiece",
-      "Version": "b9e2e4f6ebc73900e061044b54f68a95090e23ff",
-      "Revision": "b9e2e4f6ebc73900e061044b54f68a95090e23ff",
+      "Version": "v0.2.2",
+      "Revision": "e0cce7d37b065b5140349dbe12c6bcf6192fdd78",
       "URL": "https://github.com/google/sentencepiece",
       "License": "BSD-3-Clause, Apache-2.0, MIT",
       "License File": [
@@ -2694,8 +2704,8 @@
     },
     {
       "Name": "serde_json",
-      "Version": "1.0.151",
-      "Revision": "de8500740cdcabffb9734f503e4889def823cf10",
+      "Version": "1.0.154",
+      "Revision": "20572a6d066958542d79cdd6cf1a7cd9f0c8e1f8",
       "URL": "https://crates.io/crates/serde_json",
       "License": "Apache-2.0",
       "License File": [
@@ -2742,8 +2752,8 @@
     },
     {
       "Name": "shared-brotli-patch-decoder",
-      "Version": "0.1.6",
-      "Revision": "0e939934004776b1982982428a7ce748e61b0310",
+      "Version": "0.1.7",
+      "Revision": "47a301615fd95acf0da9fb7dbcd0ea7c7df36943",
       "URL": "https://crates.io/crates/shared-brotli-patch-decoder",
       "License": "Apache-2.0",
       "License File": [
@@ -2778,8 +2788,8 @@
     },
     {
       "Name": "Simple Homomorphic Encryption Library with Lattices",
-      "Version": "f94f58852e9b3edaf2766e348a69a70f596bb9dd",
-      "Revision": "f94f58852e9b3edaf2766e348a69a70f596bb9dd",
+      "Version": "N/A",
+      "Revision": "e81ce950f875ad183b92fff5d35efa35fb9cd9aa",
       "URL": "https://github.com/google/shell-encryption",
       "License": "Apache-2.0",
       "License File": [
@@ -2802,32 +2812,32 @@
     },
     {
       "Name": "skera",
-      "Version": "0.8.0",
-      "Revision": "0e939934004776b1982982428a7ce748e61b0310",
+      "Version": "0.9.0",
+      "Revision": "47a301615fd95acf0da9fb7dbcd0ea7c7df36943",
       "URL": "https://crates.io/crates/skera",
       "License": "Apache-2.0",
       "License File": [
-        "third_party/rust/chromium_crates_io/vendor/skera-v0_8/LICENSE-APACHE"
+        "third_party/rust/chromium_crates_io/vendor/skera-v0_9/LICENSE-APACHE"
       ],
       "Shipped": "yes",
-      "dir": "third_party/rust/skera/v0_8"
+      "dir": "third_party/rust/skera/v0_9"
     },
     {
       "Name": "skrifa",
-      "Version": "0.48.0",
-      "Revision": "0e939934004776b1982982428a7ce748e61b0310",
+      "Version": "0.49.0",
+      "Revision": "47a301615fd95acf0da9fb7dbcd0ea7c7df36943",
       "URL": "https://crates.io/crates/skrifa",
       "License": "Apache-2.0",
       "License File": [
-        "third_party/rust/chromium_crates_io/vendor/skrifa-v0_48/LICENSE-APACHE"
+        "third_party/rust/chromium_crates_io/vendor/skrifa-v0_49/LICENSE-APACHE"
       ],
       "Shipped": "yes",
-      "dir": "third_party/rust/skrifa/v0_48"
+      "dir": "third_party/rust/skrifa/v0_49"
     },
     {
       "Name": "smallvec",
-      "Version": "1.16.2",
-      "Revision": "ccf5fc71044d491c46a3d79e7ed53948e6da1590",
+      "Version": "1.16.4",
+      "Revision": "eab77462eda2767d2386f1d251928f474827e1c7",
       "URL": "https://crates.io/crates/smallvec",
       "License": "Apache-2.0",
       "License File": [
@@ -2875,7 +2885,7 @@
     {
       "Name": "SPIR-V Headers",
       "Version": "N/A",
-      "Revision": "fbf86836a9b1966586faf7be7bb8a6440e156d62",
+      "Revision": "6efe5ae6b7c6ad29da3f2cc3f164b9c3d72b78b1",
       "URL": "https://github.com/KhronosGroup/SPIRV-Headers.git",
       "License": "Apache-2.0",
       "License File": [
@@ -2887,7 +2897,7 @@
     {
       "Name": "SPIR-V Tools",
       "Version": "N/A",
-      "Revision": "cb1df99aa1ca64845f156181bcd1d98730414f15",
+      "Revision": "b570f00a782a7bf4006964e8284dd8c10c4c549b",
       "URL": "https://github.com/KhronosGroup/SPIRV-Tools.git",
       "License": "Apache-2.0",
       "License File": [
@@ -3041,18 +3051,6 @@
       "dir": "third_party/swiftshader"
     },
     {
-      "Name": "symphonia",
-      "Version": "0.6.1",
-      "Revision": "ee35874b571a35a9a6e15d3bc9a3aaf8f11fbeee",
-      "URL": "https://crates.io/crates/symphonia",
-      "License": "MPL-2.0",
-      "License File": [
-        "third_party/rust/chromium_crates_io/vendor/symphonia-v0_6/LICENSE"
-      ],
-      "Shipped": "yes",
-      "dir": "third_party/rust/symphonia/v0_6"
-    },
-    {
       "Name": "symphonia-bundle-flac",
       "Version": "0.6.1",
       "Revision": "ee35874b571a35a9a6e15d3bc9a3aaf8f11fbeee",
@@ -3125,54 +3123,6 @@
       "dir": "third_party/rust/symphonia_core/v0_6"
     },
     {
-      "Name": "symphonia-format-isomp4",
-      "Version": "0.6.1",
-      "Revision": "ee35874b571a35a9a6e15d3bc9a3aaf8f11fbeee",
-      "URL": "https://crates.io/crates/symphonia-format-isomp4",
-      "License": "MPL-2.0",
-      "License File": [
-        "third_party/rust/chromium_crates_io/vendor/symphonia-format-isomp4-v0_6/LICENSE"
-      ],
-      "Shipped": "yes",
-      "dir": "third_party/rust/symphonia_format_isomp4/v0_6"
-    },
-    {
-      "Name": "symphonia-format-mkv",
-      "Version": "0.6.1",
-      "Revision": "ee35874b571a35a9a6e15d3bc9a3aaf8f11fbeee",
-      "URL": "https://crates.io/crates/symphonia-format-mkv",
-      "License": "MPL-2.0",
-      "License File": [
-        "third_party/rust/chromium_crates_io/vendor/symphonia-format-mkv-v0_6/LICENSE"
-      ],
-      "Shipped": "yes",
-      "dir": "third_party/rust/symphonia_format_mkv/v0_6"
-    },
-    {
-      "Name": "symphonia-format-ogg",
-      "Version": "0.6.1",
-      "Revision": "ee35874b571a35a9a6e15d3bc9a3aaf8f11fbeee",
-      "URL": "https://crates.io/crates/symphonia-format-ogg",
-      "License": "MPL-2.0",
-      "License File": [
-        "third_party/rust/chromium_crates_io/vendor/symphonia-format-ogg-v0_6/LICENSE"
-      ],
-      "Shipped": "yes",
-      "dir": "third_party/rust/symphonia_format_ogg/v0_6"
-    },
-    {
-      "Name": "symphonia-format-riff",
-      "Version": "0.6.1",
-      "Revision": "ee35874b571a35a9a6e15d3bc9a3aaf8f11fbeee",
-      "URL": "https://crates.io/crates/symphonia-format-riff",
-      "License": "MPL-2.0",
-      "License File": [
-        "third_party/rust/chromium_crates_io/vendor/symphonia-format-riff-v0_6/LICENSE"
-      ],
-      "Shipped": "yes",
-      "dir": "third_party/rust/symphonia_format_riff/v0_6"
-    },
-    {
       "Name": "symphonia-metadata",
       "Version": "0.6.1",
       "Revision": "ee35874b571a35a9a6e15d3bc9a3aaf8f11fbeee",
@@ -3198,8 +3148,8 @@
     },
     {
       "Name": "syn",
-      "Version": "3.0.6",
-      "Revision": "559cab55ef0c644f77660840edc3620d0d99d3d7",
+      "Version": "3.0.9",
+      "Revision": "7c44a5565b4421035101cc16184e9af08ab5fc77",
       "URL": "https://crates.io/crates/syn",
       "License": "Apache-2.0",
       "License File": [
@@ -3246,8 +3196,8 @@
     },
     {
       "Name": "TensorFlow Lite",
-      "Version": "201e0b2f5e7469145e4c37efb7459eea0b7a79d5",
-      "Revision": "201e0b2f5e7469145e4c37efb7459eea0b7a79d5",
+      "Version": "961c96e7a721bed97b432b220c91ee567532dd58",
+      "Revision": "961c96e7a721bed97b432b220c91ee567532dd58",
       "URL": "https://github.com/tensorflow/tensorflow",
       "License": "Apache-2.0",
       "License File": [
@@ -3317,6 +3267,18 @@
       "dir": "third_party/rust/termcolor/v1"
     },
     {
+      "Name": "The Chromium Project",
+      "Version": null,
+      "Revision": null,
+      "URL": "https://www.chromium.org",
+      "License": "BSD-3-Clause",
+      "License File": [
+        "LICENSE"
+      ],
+      "Shipped": "yes",
+      "dir": ""
+    },
+    {
       "Name": "The Diff Match and Patch libraries offer robust algorithms to perform the operations required for synchronizing plain text.",
       "Version": "5.60.0",
       "Revision": "0ae308daa77aeddb089cd6b7b0a443fca026266e",
@@ -3343,7 +3305,7 @@
     {
       "Name": "The ruy matrix multiplication library",
       "Version": "N/A",
-      "Revision": "2264753777198e4393fb83c44c693462d57a2be1",
+      "Revision": "6f524b038f29504a2d2a7fff2d79d40194aca493",
       "URL": "https://github.com/google/ruy",
       "License": "Apache-2.0",
       "License File": [
@@ -3438,8 +3400,8 @@
     },
     {
       "Name": "typed-path",
-      "Version": "0.12.3",
-      "Revision": "ec65f79eb1f61b0e11e70859b041a0a304c3a9ff",
+      "Version": "0.12.4",
+      "Revision": "2b35969073aba78506455e3add808b1514a0f368",
       "URL": "https://crates.io/crates/typed-path",
       "License": "Apache-2.0",
       "License File": [
@@ -3449,9 +3411,21 @@
       "dir": "third_party/rust/typed_path/v0_12"
     },
     {
+      "Name": "uBlock Origin Lite",
+      "Version": "2026.1116.1650",
+      "Revision": "9510a0b38cdbb95e88f2bd033c0da85bfd4b1b4c",
+      "URL": "https://github.com/uBlockOrigin/uBOL-home",
+      "License": "GPL-3.0",
+      "License File": [
+        "browser/foundation/blocker/LICENSE.txt"
+      ],
+      "Shipped": "yes",
+      "dir": "browser/foundation/blocker"
+    },
+    {
       "Name": "unicode-ident",
-      "Version": "1.0.26",
-      "Revision": "48771a67a73f7e14ce802aaeee16770ba661035b",
+      "Version": "1.0.27",
+      "Revision": "c1ac3afb721f3cea6527bc2255340a04d0de3ca0",
       "URL": "https://crates.io/crates/unicode-ident",
       "License": "Apache-2.0, Unicode-3.0",
       "License File": [
@@ -3472,18 +3446,6 @@
       ],
       "Shipped": "yes",
       "dir": "third_party/rust/unicode_width/v0_2"
-    },
-    {
-      "Name": "UnRAR source for decompressing .RAR and other files.",
-      "Version": "7.21.1",
-      "Revision": null,
-      "URL": "https://www.rarlab.com/rar/unrarsrc-7.2.5.tar.gz",
-      "License": "UnRAR",
-      "License File": [
-        "third_party/unrar/src/license.txt"
-      ],
-      "Shipped": "yes",
-      "dir": "third_party/unrar"
     },
     {
       "Name": "URI Template Parser",
@@ -3547,8 +3509,8 @@
     },
     {
       "Name": "Volk Meta loader for Vulkan API",
-      "Version": "N/A",
-      "Revision": "9767549a8bba5454555764ee0f3319bc5d205da9",
+      "Version": "1.4.350",
+      "Revision": "3ca312a4f38baa63d8006b6905abbeeb89c8087d",
       "URL": "https://github.com/zeux/volk",
       "License": "MIT",
       "License File": [
@@ -3560,7 +3522,7 @@
     {
       "Name": "Vulkan API headers",
       "Version": "N/A",
-      "Revision": "73814d006638aa00bd553215b054f0f02e457e22",
+      "Revision": "88487f687f3100ebe1d3559a8a34d971ee85b977",
       "URL": "https://github.com/KhronosGroup/Vulkan-Headers",
       "License": "Apache-2.0",
       "License File": [
@@ -3572,7 +3534,7 @@
     {
       "Name": "Vulkan Loader Components",
       "Version": "N/A",
-      "Revision": "3187e1e4d463ddf7f60f0bbaf26c7d7b7e40ca34",
+      "Revision": "f61c41f6b4c0a2fa3d2b900ab690febbf3235172",
       "URL": "https://github.com/KhronosGroup/Vulkan-Loader",
       "License": "Apache-2.0",
       "License File": [
@@ -3681,15 +3643,15 @@
     },
     {
       "Name": "write-fonts",
-      "Version": "0.54.0",
-      "Revision": "0e939934004776b1982982428a7ce748e61b0310",
+      "Version": "0.55.0",
+      "Revision": "47a301615fd95acf0da9fb7dbcd0ea7c7df36943",
       "URL": "https://crates.io/crates/write-fonts",
       "License": "Apache-2.0",
       "License File": [
-        "third_party/rust/chromium_crates_io/vendor/write-fonts-v0_54/LICENSE-APACHE"
+        "third_party/rust/chromium_crates_io/vendor/write-fonts-v0_55/LICENSE-APACHE"
       ],
       "Shipped": "yes",
-      "dir": "third_party/rust/write_fonts/v0_54"
+      "dir": "third_party/rust/write_fonts/v0_55"
     },
     {
       "Name": "write16",
@@ -3742,7 +3704,7 @@
     {
       "Name": "XNNPACK",
       "Version": "N/A",
-      "Revision": "49ac6bffa2343b7917163d88e6aacedb7d56d088",
+      "Revision": "82be86388c131862c3673c177d9dbcd5d3e3844d",
       "URL": "https://github.com/google/xnnpack",
       "License": "BSD-3-Clause",
       "License File": [
@@ -3801,8 +3763,8 @@
     },
     {
       "Name": "zeroize",
-      "Version": "1.9.0",
-      "Revision": "0b715735a660a8566ccd240bf42489fe2ed98efb",
+      "Version": "1.9.1",
+      "Revision": "34a6ebcb9b920ec7ae5809e470fce94fe7c0cb55",
       "URL": "https://crates.io/crates/zeroize",
       "License": "Apache-2.0",
       "License File": [
@@ -3873,8 +3835,8 @@
     },
     {
       "Name": "zlib",
-      "Version": "1.3.2",
-      "Revision": "09a1572aa624e5ddb6c075dc013880de70b1b9b9",
+      "Version": "1.4",
+      "Revision": "99623ef7097352da7993ba614161fd6a311e046e",
       "URL": "https://github.com/madler/zlib",
       "License": "Zlib",
       "License File": [
@@ -3942,18 +3904,6 @@
       ],
       "Shipped": "yes",
       "dir": "third_party/rust/zune_jpeg/v0_5"
-    },
-    {
-      "Name": "uBlock Origin Lite",
-      "Version": "2026.1116.1650",
-      "Revision": "9510a0b38cdbb95e88f2bd033c0da85bfd4b1b4c",
-      "URL": "https://github.com/uBlockOrigin/uBOL-home",
-      "License": "GPL-3.0",
-      "License File": [
-        "browser/foundation/blocker/LICENSE.txt"
-      ],
-      "Shipped": "yes",
-      "dir": "browser/foundation/blocker"
     }
   ]
 }
