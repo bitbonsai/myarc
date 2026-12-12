@@ -60,7 +60,7 @@ An explicit flag-off horizontal/vertical/horizontal control retained the real pa
 
 ## Implementation handoff
 
-External source/build: `/Users/mwolff/.cache/myarc-m0/chromium/src`, output `out/MyarcM0`. Executable comm paths were checked before linking. No browser app, desktop automation or server was launched. Actual profiles, OS settings, permissions, services and singleton locks were untouched. Source/build ownership is relinquished at handoff, with no build left running.
+External source/build: `~/.cache/myarc-m0/chromium/src`, output `out/MyarcM0`. Executable comm paths were checked before linking. No browser app, desktop automation or server was launched. Actual profiles, OS settings, permissions, services and singleton locks were untouched. Source/build ownership is relinquished at handoff, with no build left running.
 
 Use a fresh explicitly experimental disposable profile. Create a two-Space Favorite/Temporary checkpoint, choose horizontal through native controls, quit gracefully, then perform actual native restore with no URL arguments under a changed PID. Enable vertical tabs in that same window. Compare strict unchanged metadata, including IDs/owners/placement/canonical URL/selection, and confirm actual pages remain. Repeat warm switches, pending recovery and regular-Profile/OTR/flag-off checks. Preserve the failed profile and its original checkpoint.
 
