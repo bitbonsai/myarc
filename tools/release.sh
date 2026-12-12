@@ -189,7 +189,10 @@ STAMP
   done
   (cd "$SRC" && autoninja -C out/MyarcLinux chrome && autoninja -C out/MyarcLinuxArm64 chrome) >&2
   MYARC_VERSION="$VERSION" cargo build --release --locked -p myarc-cli >&2
-  MYARC_VERSION="$VERSION" cargo build --release --locked -p myarc-cli --target aarch64-unknown-linux-gnu >&2
+  MYARC_VERSION="$VERSION" \
+    CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER="$SRC/third_party/llvm-build/Release+Asserts/bin/clang" \
+    CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-C link-arg=--target=aarch64-unknown-linux-gnu -C link-arg=--sysroot=$SRC/build/linux/debian_bullseye_arm64-sysroot -C link-arg=-fuse-ld=lld" \
+    cargo build --release --locked -p myarc-cli --target aarch64-unknown-linux-gnu >&2
 fi
 
 CREDITS="$OUT/credits.html"
