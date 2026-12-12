@@ -62,6 +62,19 @@ cargo test --workspace --locked
 python3 tools/export_patches.py --check   # needs the Chromium checkout
 ```
 
+Day-to-day tasks (run `just` for help):
+
+```sh
+just dev                          # open local MyarcRelease build
+just sandbox                      # open local build in an isolated "myArc Dev" profile
+just last                         # install latest packaged release into /Applications/myArc.app
+just prep [version]               # check release readiness and ETA (macOS + bb8 Linux)
+just release [mac|linux|both]     # cut a release (env: DRY_RUN=1, SKIP_BUILD=1, NOTARIZE=0)
+just site check                   # build myarc.dev and run site, SEO, gallery, and doc checks
+just site preview [port]          # build and serve myarc.dev locally (default port 8765)
+just site publish                 # publish myarc.dev (and sync mauriciowolff.com if blog changed)
+```
+
 More detail: [release checklist](docs/ALPHA.md), [architecture](docs/ARCHITECTURE.md), [Arc migration](docs/MIGRATION.md), [CLI and MCP control](docs/CONTROL-PROTOCOL.md), the [Claude Code skill](skills/myarc-browser/SKILL.md) for driving myArc through the `myarc` CLI, [AI](docs/AI.md) and the [development log](log/DEVLOG.md).
 
 ## License

@@ -8,8 +8,9 @@ mod site 'just/site.just'
 myarc_app := env_var_or_default("MYARC_DEV_APP", env_var("HOME") + "/.cache/myarc-m0/chromium/src/out/MyarcRelease/myArc.app")
 
 # List all available recipes and modules
+[private]
 default:
-    @just --list
+    @just --list --list-submodules --unsorted --list-heading $'myArc commands:\n'
 
 # Launch the local MyarcRelease build
 dev:

@@ -5,8 +5,9 @@ python := root + "/.venv/bin/python"
 mauriciowolff_dir := env_var_or_default("MAURICIOWOLFF_DIR", env_var("HOME") + "/bit/mauriciowolff.com")
 
 # List site recipes
+[private]
 default:
-    @just --list site
+    @just --list site --unsorted
 
 # Build myarc.dev and run all site, SEO, gallery, and doc checks
 check:
