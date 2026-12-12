@@ -43,6 +43,7 @@ site/appcast.xml
 *.pyc
 .DS_Store
 
-# Public .plans/ is deliberately tracked.
+# Public .plans/ is deliberately tracked; .plans/local/ stays untracked for personal/host-specific plans.
+.plans/local/
 .plans/next.md
 .plans/next.prev.md
