@@ -13,7 +13,8 @@
   <img src="https://img.shields.io/badge/Chromium-159-4285F4?logo=googlechrome&logoColor=white" alt="Chromium 159">
   <img src="https://img.shields.io/badge/Rust-core-DEA584?logo=rust&logoColor=black" alt="Rust core">
   <a href="LICENSE"><img src="https://img.shields.io/badge/Open%20Source-GPL--3.0-2ea44f" alt="Open Source GPL-3.0"></a>
-  <img src="https://img.shields.io/badge/macOS%2015%2B%20%7C%20Linux-arm64%20%2F%20x64-182432" alt="macOS 15+ and Linux">
+  <img src="https://img.shields.io/badge/macOS-15%2B%20(arm64)-000000?logo=apple&logoColor=white" alt="macOS 15+ (arm64)">
+  <img src="https://img.shields.io/badge/Linux-x64%20%2F%20arm64-FCC624?logo=linux&logoColor=black" alt="Linux x64 and arm64">
 </p>
 
 <p align="center">
