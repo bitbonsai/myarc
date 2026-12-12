@@ -1431,6 +1431,12 @@ buildflag_header("release_buildflags") {
   flags = [ "MYARC_RELEASE=$myarc_release" ]
 }
 
+action("build_info") {
+  script = "gen_build_info.py"
+  outputs = [ "$target_gen_dir/build_info.h" ]
+  args = [ rebase_path("$target_gen_dir/build_info.h", root_build_dir) ]
+}
+
 # Sparkle 2 in-app updates for release builds. tools/package_release.sh embeds
 # Sparkle.framework, which this loads at runtime.
 source_set("updater") {
@@ -1439,6 +1445,7 @@ source_set("updater") {
     "updater_mac.mm",
   ]
   deps = [
+    ":build_info",
     ":controls",
     ":glass",
     ":release_buildflags",

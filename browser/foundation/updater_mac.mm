@@ -1,5 +1,7 @@
 #include "myarc/updater_mac.h"
 
+#include "myarc/build_info.h"
+
 #import <Cocoa/Cocoa.h>
 #import <QuartzCore/QuartzCore.h>
 
@@ -2040,9 +2042,13 @@ NSImage* AboutGitHubIcon() {
   NSString* myarc_ver =
       base::apple::ObjCCast<NSString>(
           [bundle objectForInfoDictionaryKey:@"MyarcVersion"]);
+  NSString* git_commit = @MYARC_GIT_COMMIT;
   _versionLabel =
       myarc_ver.length ? [NSString stringWithFormat:@"Version %@", myarc_ver]
-                       : @"Developer Build";
+                       : (git_commit.length
+                              ? [NSString stringWithFormat:@"Developer Build · %@",
+                                                           git_commit]
+                              : @"Developer Build");
 
   NSString* chromium_ver =
       base::apple::ObjCCast<NSString>(
@@ -2051,10 +2057,13 @@ NSImage* AboutGitHubIcon() {
       chromium_ver.length
           ? [NSString stringWithFormat:@"Chromium %@ · arm64", chromium_ver]
           : @"Chromium · arm64";
-  _copyPayload = myarc_ver.length
-                     ? [NSString stringWithFormat:@"myArc %@ (%@)", myarc_ver,
-                                                  engine_line]
-                     : [NSString stringWithFormat:@"myArc (%@)", engine_line];
+  _copyPayload =
+      myarc_ver.length
+          ? [NSString stringWithFormat:@"myArc %@ (%@)", myarc_ver, engine_line]
+          : (git_commit.length
+                 ? [NSString stringWithFormat:@"myArc %@ (%@)", git_commit,
+                                              engine_line]
+                 : [NSString stringWithFormat:@"myArc (%@)", engine_line]);
 
   NSDictionary* pill_attrs = @{
     NSFontAttributeName :
