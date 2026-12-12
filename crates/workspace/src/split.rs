@@ -62,9 +62,28 @@ pub struct Split {
     pub right: ItemId,
 }
 
+/// The pane an item held in its split, so a closed pane can come back on the
+/// same side.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SplitSide {
+    Left,
+    Right,
+}
+
 impl Split {
     pub fn contains(&self, item_id: ItemId) -> bool {
         self.left == item_id || self.right == item_id
+    }
+
+    /// The side `item_id` holds, or `None` when it isn't in this split.
+    pub fn side_of(&self, item_id: ItemId) -> Option<SplitSide> {
+        if self.left == item_id {
+            Some(SplitSide::Left)
+        } else if self.right == item_id {
+            Some(SplitSide::Right)
+        } else {
+            None
+        }
     }
 
     /// The other pane of `item_id`, which must be in this split.
@@ -145,6 +164,37 @@ impl Workspace {
         self.place_right_after_left(wanted);
         self.state.splits.push(wanted);
         Ok(true)
+    }
+
+    /// Undo close: puts `item_id`, a reopened tab, back into a split with
+    /// `partner`, on the `side` it held before it closed. A post goes back
+    /// beside its feed the same way. The pair comes back only while it still
+    /// can: the partner still exists, neither tab is in another split, and
+    /// both may form a split (see `create_split`). Otherwise the reopened
+    /// tab stays a normal tab and this returns `Ok(false)`, so a stale hint
+    /// never fails the reopen. `Ok(true)` means the split is back.
+    pub fn reopen_split(
+        &mut self,
+        item_id: ItemId,
+        partner: ItemId,
+        side: SplitSide,
+    ) -> Result<bool, WorkspaceError> {
+        self.item(item_id)?;
+        if partner == item_id
+            || self.item(partner).is_err()
+            || self.split_of(item_id).is_some()
+            || self.split_of(partner).is_some()
+        {
+            return Ok(false);
+        }
+        let (left, right) = match side {
+            SplitSide::Left => (item_id, partner),
+            SplitSide::Right => (partner, item_id),
+        };
+        if !self.split_holds(Split { left, right }) {
+            return Ok(false);
+        }
+        self.create_split(left, right)
     }
 
     /// The item a split's row stands for, its left tab, or `item_id` itself
@@ -1123,5 +1173,164 @@ mod tests {
         workspace.select_item(DEFAULT_WINDOW_ID, ids[1]).unwrap();
         workspace.live_tab_closed(ids[1]).unwrap();
         assert_eq!(selected(&workspace), Some(feed));
+    }
+    #[test]
+    fn side_of_names_the_pane_an_item_holds() {
+        let split = Split { left: 1, right: 2 };
+        assert_eq!(split.side_of(1), Some(SplitSide::Left));
+        assert_eq!(split.side_of(2), Some(SplitSide::Right));
+        assert_eq!(split.side_of(3), None);
+    }
+
+    #[test]
+    fn a_reopened_pane_goes_back_into_its_split_on_the_same_side() {
+        for side in [SplitSide::Left, SplitSide::Right] {
+            let mut workspace = Workspace::default();
+            let ids = today(&mut workspace, 3);
+            workspace.create_split(ids[0], ids[1]).unwrap();
+            // The pane on `side` closes, and Undo reopens it as a new tab.
+            let (closed, partner) = match side {
+                SplitSide::Left => (ids[0], ids[1]),
+                SplitSide::Right => (ids[1], ids[0]),
+            };
+            workspace.separate_split(closed).unwrap();
+            workspace.live_tab_closed(closed).unwrap();
+            let reopened = workspace.add_temporary_item(DEFAULT_SPACE_ID).unwrap();
+            assert_eq!(workspace.reopen_split(reopened, partner, side), Ok(true));
+            let split = workspace.split_of(reopened).unwrap();
+            assert_eq!(split.side_of(reopened), Some(side), "side: {side:?}");
+            assert_eq!(split.partner(reopened), partner);
+            // The row shows the pair together, left then right.
+            let order = order(&workspace);
+            let left = order.iter().position(|&id| id == split.left).unwrap();
+            assert_eq!(order[left + 1], split.right);
+            // It survives a restart like any split.
+            let restored = Workspace::from_snapshot(workspace.snapshot()).unwrap();
+            assert_eq!(restored.splits(), workspace.splits());
+        }
+    }
+
+    #[test]
+    fn a_reopened_post_goes_back_beside_its_feed_under_rss() {
+        let mut workspace = Workspace::default();
+        let feed = feed_pin(&mut workspace, "RSS");
+        let post = today(&mut workspace, 1)[0];
+        workspace.create_split(feed, post).unwrap();
+        workspace.separate_split(post).unwrap();
+        workspace.archive_closed_tab(post, URL, "Post", 10).unwrap();
+        let reopened = workspace.add_temporary_item(DEFAULT_SPACE_ID).unwrap();
+        assert_eq!(
+            workspace.reopen_split(reopened, feed, SplitSide::Right),
+            Ok(true)
+        );
+        assert_eq!(
+            workspace.feed_split_of(feed),
+            Some(Split {
+                left: feed,
+                right: reopened
+            })
+        );
+        // The feed's row stays in its folder and the post has no Today row.
+        assert_eq!(workspace.folders()[0].items, vec![feed]);
+        let sidebar = workspace.sidebar_snapshot(DEFAULT_WINDOW_ID).unwrap();
+        assert_eq!(sidebar.splits.len(), 1);
+        assert!(sidebar.split_candidates().is_empty());
+    }
+
+    #[test]
+    fn a_reopened_feed_goes_back_beside_its_post() {
+        // The feed's pane closed instead: its Pin stays and reopens.
+        let mut workspace = Workspace::default();
+        let feed = feed_pin(&mut workspace, "RSS");
+        let post = today(&mut workspace, 1)[0];
+        workspace.create_split(post, feed).unwrap();
+        workspace.separate_split(feed).unwrap();
+        assert_eq!(
+            workspace.reopen_split(feed, post, SplitSide::Right),
+            Ok(true)
+        );
+        assert_eq!(
+            workspace.split_of(feed),
+            Some(Split {
+                left: post,
+                right: feed
+            })
+        );
+    }
+
+    #[test]
+    fn a_reopened_pane_stays_alone_when_its_split_cannot_come_back() {
+        let mut workspace = Workspace::default();
+        let ids = today(&mut workspace, 4);
+        let reopened = ids[0];
+
+        // The partner closed too.
+        workspace.live_tab_closed(ids[1]).unwrap();
+        assert_eq!(
+            workspace.reopen_split(reopened, ids[1], SplitSide::Left),
+            Ok(false)
+        );
+        // The partner joined another split meanwhile.
+        workspace.create_split(ids[2], ids[3]).unwrap();
+        assert_eq!(
+            workspace.reopen_split(reopened, ids[2], SplitSide::Left),
+            Ok(false)
+        );
+        // The partner was pinned, so the pair is no longer allowed.
+        let pinned = workspace.add_temporary_item(DEFAULT_SPACE_ID).unwrap();
+        workspace
+            .set_placement(
+                pinned,
+                Placement::Pin {
+                    space_id: DEFAULT_SPACE_ID,
+                },
+                Some(URL),
+            )
+            .unwrap();
+        assert_eq!(
+            workspace.reopen_split(reopened, pinned, SplitSide::Right),
+            Ok(false)
+        );
+        // The partner moved to another Space.
+        let other = workspace.create_space(DEFAULT_PROFILE_ID, "Work").unwrap();
+        let there = workspace.add_temporary_item(other).unwrap();
+        assert_eq!(
+            workspace.reopen_split(reopened, there, SplitSide::Right),
+            Ok(false)
+        );
+        // Itself, or a partner id that never existed.
+        assert_eq!(
+            workspace.reopen_split(reopened, reopened, SplitSide::Left),
+            Ok(false)
+        );
+        assert_eq!(
+            workspace.reopen_split(reopened, 99, SplitSide::Left),
+            Ok(false)
+        );
+        assert_eq!(workspace.splits().len(), 1);
+        assert_eq!(workspace.split_of(reopened), None);
+        // An unknown reopened tab is an error.
+        assert_eq!(
+            workspace.reopen_split(99, ids[2], SplitSide::Left),
+            Err(WorkspaceError::UnknownItem(99))
+        );
+    }
+
+    #[test]
+    fn a_reopened_pane_already_back_in_its_split_is_a_no_op() {
+        let mut workspace = Workspace::default();
+        let ids = today(&mut workspace, 2);
+        workspace.create_split(ids[0], ids[1]).unwrap();
+        assert_eq!(
+            workspace.reopen_split(ids[1], ids[0], SplitSide::Right),
+            Ok(false)
+        );
+        assert_eq!(
+            workspace.splits(),
+            &[Split {
+                left: ids[0],
+                right: ids[1]
+            }]
+        );
     }
 }

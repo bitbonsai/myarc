@@ -74,6 +74,7 @@
 #include "myarc/site_icon_fetcher.h"
 #include "myarc/test_buildflags.h"
 #include "myarc/toast.h"
+#include "myarc/undo_close.h"
 #if !BUILDFLAG(IS_MAC)
 #include "myarc/update_check_linux.h"
 #endif
@@ -199,6 +200,18 @@ struct HistoricalData : base::SupportsUserData::Data {
   explicit HistoricalData(const WorkspaceLifecycle::ExtraData& data)
       : extra(WorkspaceLifecycle::PreserveUnknownData(data)) {}
   WorkspaceLifecycle::ExtraData extra;
+};
+
+// Undo close: the split a reopened tab held, which SyncSplits puts back once
+// the tab is bound. Session restore brings its own splits back instead.
+constexpr char kSplitPartnerKey[] = "myarc.split_partner.v1";
+constexpr char kSplitSideKey[] = "myarc.split_side.v1";
+const char kPendingSplitKey = 0;
+
+struct PendingSplit : base::SupportsUserData::Data {
+  PendingSplit(uint64_t partner, bool left) : partner(partner), left(left) {}
+  uint64_t partner;
+  bool left;
 };
 
 foundation::MutationResult Ok(uint64_t id = 0) {
@@ -676,6 +689,7 @@ BrowserWorkspaceAdapter::BrowserWorkspaceAdapter(
     BeginShutdown(*profile_);
   }
   tabs_->AddObserver(this);
+  undo_close_ = std::make_unique<UndoCloseToast>(browser);
   if (auto* fetcher = SiteIconFetcher::ForProfile(*profile_)) {
     site_icon_subscription_ = fetcher->AddStoredCallback(base::BindRepeating(
         &BrowserWorkspaceAdapter::OnSiteIconStored, base::Unretained(this)));
@@ -712,6 +726,15 @@ foundation::MutationResult BrowserWorkspaceAdapter::RestoreTabBinding(
                        std::make_unique<HistoricalData>(extra_data));
   const auto id = ReadBinding(extra_data, kItemKey);
   const auto space = ReadBinding(extra_data, kSpaceKey);
+  const uint64_t partner =
+      ReadBinding(extra_data, kSplitPartnerKey).value_or(0);
+  const auto side = extra_data.find(kSplitSideKey);
+  if (partner && side != extra_data.end() &&
+      (side->second == "left" || side->second == "right")) {
+    contents.SetUserData(
+        &kPendingSplitKey,
+        std::make_unique<PendingSplit>(partner, side->second == "left"));
+  }
   // Even malformed/stale metadata marks this as a restore, not legacy pin
   // migration. BindTabs allocates a fresh Temporary after the model loads.
   return Binding::Set(
@@ -1321,9 +1344,11 @@ std::map<std::string, std::string> BrowserWorkspaceAdapter::TabExtraData(
     return data;
   }
   uint64_t space = 0;
+  BrowserWorkspaceAdapter* split_owner = nullptr;
   for (const auto& adapter : ForProfile(*profile).adapters) {
     if (adapter->tabs_ &&
         adapter->tabs_->GetIndexOfWebContents(&contents) >= 0) {
+      split_owner = adapter;
       auto sidebar = adapter->service_->Sidebar(adapter->window_id_);
       if (sidebar.ok)
         space = sidebar.current_space.id;
@@ -1331,8 +1356,39 @@ std::map<std::string, std::string> BrowserWorkspaceAdapter::TabExtraData(
     }
   }
   const auto* binding = Binding::Get(contents);
-  return TabBindingExtraData(
+  auto data = TabBindingExtraData(
       contents, binding ? FindItem(*state, binding->item()) : nullptr, space);
+  // Undo close puts a split pane back on its side. Upstream records a closing
+  // tab before it leaves its split, so the pair is still known here.
+  if (const uint64_t item = data.empty() ? 0 : binding->item()) {
+    uint64_t partner = 0;
+    bool left = false;
+    if (split_owner && split_owner->tabs_) {
+      const int index = split_owner->tabs_->GetIndexOfWebContents(&contents);
+      const auto split = split_owner->tabs_->GetSplitForTab(index);
+      const auto* split_data =
+          split ? split_owner->tabs_->GetSplitData(*split) : nullptr;
+      const auto panes = split_data ? split_data->ListTabs()
+                                    : std::vector<tabs::TabInterface*>();
+      if (panes.size() == 2) {
+        left = panes[0]->GetContents() == &contents;
+        partner = ItemIdForContents(*panes[left ? 1 : 0]->GetContents());
+      }
+    }
+    for (const auto& split : state->splits) {
+      if (partner)
+        break;
+      if (split.left == item || split.right == item) {
+        left = split.left == item;
+        partner = left ? split.right : split.left;
+      }
+    }
+    if (partner && partner != item) {
+      data[kSplitPartnerKey] = base::NumberToString(partner);
+      data[kSplitSideKey] = left ? "left" : "right";
+    }
+  }
+  return data;
 }
 
 uint64_t BrowserWorkspaceAdapter::ItemIdForContents(
@@ -1510,6 +1566,40 @@ void BrowserWorkspaceAdapter::SyncSplits() {
     if (!result.ok) {
       tabs_->RemoveSplit(id);
       Remember(std::move(result));
+    }
+  }
+  // Undo close: a reopened pane rejoins its split on the side it held. A
+  // dormant partner opens its remembered page so the pair shows together; a
+  // partner open in another window leaves the reopened tab alone.
+  for (int i = 0; i < tabs_->count(); ++i) {
+    content::WebContents* page = tabs_->GetWebContentsAt(i);
+    auto* pending =
+        static_cast<PendingSplit*>(page->GetUserData(&kPendingSplitKey));
+    const uint64_t item = ItemIdForContents(*page);
+    if (!pending || !item)
+      continue;
+    const PendingSplit hint = *pending;
+    page->RemoveUserData(&kPendingSplitKey);
+    BrowserWorkspaceAdapter* owner = nullptr;
+    content::WebContents* partner = FindPage(hint.partner, &owner);
+    if (partner && owner != this)
+      continue;
+    auto result = service_->ReopenSplit(item, hint.partner, hint.left);
+    if (!result.ok) {
+      LOG(WARNING) << "Undo close kept the tab out of its split: "
+                   << std::string(result.error);
+      continue;
+    }
+    if (!result.id || partner)
+      continue;
+    auto reopened = service_->ExportSnapshot();
+    const auto* row = reopened ? FindItem(*reopened, hint.partner) : nullptr;
+    content::WebContents* opened = nullptr;
+    auto open = row ? OpenDormantPage(*row, &opened)
+                    : Fail("That tab no longer exists.");
+    if (!open.ok) {
+      LOG(WARNING) << "Undo close could not open the split's other pane: "
+                   << std::string(open.error);
     }
   }
   // Pairs the workspace remembers, such as dormant rows that reopened, come
@@ -4080,6 +4170,10 @@ void BrowserWorkspaceAdapter::OnTabStripModelChanged(
   if (change.type() == TabStripModelChange::kRemoved) {
     const bool closing_window =
         tabs_ && (tabs_->closing_all() || browser_->IsDeleteScheduled());
+    // Undo close: the newest tab the user closed into Recently Closed. Bulk
+    // and automatic closes (Clear Today, Auto Archive, a deleted Space) make
+    // no historical entry, so they show no toast.
+    std::optional<SessionID> closed_entry;
     for (const auto& removed : change.GetRemove()->contents) {
       auto* binding =
           removed.contents ? Binding::Get(*removed.contents) : nullptr;
@@ -4090,7 +4184,14 @@ void BrowserWorkspaceAdapter::OnTabStripModelChanged(
         deleting_tab = true;
         if (binding && closing_window)
           binding->SkipArchive();
+        if (removed.session_id && !closing_window)
+          closed_entry = removed.session_id;
       }
+    }
+    if (closed_entry && ready() && !closing() &&
+        !ForProfile(*profile_).shutting_down &&
+        !browser_shutdown::IsTryingToQuit()) {
+      undo_close_->Show(*closed_entry);
     }
   }
   // Navigate binds only navigated_or_inserted_contents after it returns.

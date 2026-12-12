@@ -48,7 +48,7 @@ pub use folder::{
     Folder, FolderDeletion, FolderId, ItemPage, MAX_FOLDER_DEPTH, MAX_FOLDER_NAME_BYTES,
     MAX_FOLDERS,
 };
-pub use split::{MAX_SPLITS, Split};
+pub use split::{MAX_SPLITS, Split, SplitSide};
 
 pub const MAX_SPACE_NAME_BYTES: usize = 128;
 /// Bound for either kind of Space icon. Long emoji ZWJ sequences with skin

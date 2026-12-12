@@ -3012,3 +3012,7 @@ Scope: bookmarks and nested folders only; no native interactive import, Linux ru
 Welcome polish: center label + 8 DIP gap + keycap as one group within each 200-DIP button; A/D badges 20×20, Return 24×20.
 Verification: MyarcRelease chrome built; full macOS welcome screenshot and button close-up saved and visually inspected.
 State: polish intentionally uncommitted for review; no push, Linux runtime and live keyboard checks not repeated.
+
+Undo close: closing a tab or split pane shows a 5 s "Tab closed" glass toast with Undo; Cmd+Z (Ctrl+Z on Linux) reopens that exact Recently Closed entry unless focus is in a page or native text field. A reopened pane rejoins its split on the same side, a post beside its RSS feed included (`reopen_split` in `split.rs`).
+Checks: Cargo fmt, bridge rustfmt, workspace Clippy/tests, `check_docs.py`, `gn check //myarc:undo_close`, MyarcRelease chrome build passed.
+Open: native Cmd+Z checks need a frontmost keyboard-level run (page text field undo while toast shows, split side, RSS post); the toast's Undo button is a VoiceOver target but not in the Tab order.

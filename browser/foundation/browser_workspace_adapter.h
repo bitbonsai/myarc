@@ -36,6 +36,8 @@ struct FaviconImageResult;
 
 namespace myarc {
 
+class UndoCloseToast;
+
 // One owner per normal browser window, destroyed before its TabStripModel and
 // Profile. UI-sequence only. Browser owns every WebContents; Rust owns all IDs,
 // sections and visibility. Parent retains native UI/body when !ready(). Only
@@ -537,6 +539,8 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   bool closing_in_progress_ = false;
   // While cycling, checks whether Ctrl is still down.
   base::RepeatingTimer ctrl_release_timer_;
+  // The "Tab closed" toast and its Cmd+Z, after a tab of this window closes.
+  std::unique_ptr<UndoCloseToast> undo_close_;
   SEQUENCE_CHECKER(sequence_checker_);
   base::WeakPtrFactory<BrowserWorkspaceAdapter> weak_factory_{this};
 };

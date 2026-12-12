@@ -1222,6 +1222,15 @@ mod ffi {
         // Ends the split holding the item, keeping both tabs. `id` is the
         // other pane, or 0 when the item was in no split.
         fn separate_split(workspace: &mut Workspace, item_id: u64) -> MutationResult;
+        // Undo close: puts a reopened tab back into its split with
+        // `partner`, on the left when `left`. `id` is 1 when the split came
+        // back, 0 when it no longer can.
+        fn reopen_split(
+            workspace: &mut Workspace,
+            item_id: u64,
+            partner: u64,
+            left: bool,
+        ) -> MutationResult;
         // Swaps the panes of the split holding the item. `id` is the other
         // pane, or 0 when the item was in no split.
         fn swap_split(workspace: &mut Workspace, item_id: u64) -> MutationResult;
@@ -3743,6 +3752,25 @@ pub fn separate_split(workspace: &mut Workspace, item_id: u64) -> ffi::MutationR
             .0
             .separate_split(item_id)
             .map(|split| split.map_or(0, |split| split.partner(item_id))),
+    )
+}
+
+pub fn reopen_split(
+    workspace: &mut Workspace,
+    item_id: u64,
+    partner: u64,
+    left: bool,
+) -> ffi::MutationResult {
+    let side = if left {
+        workspace::SplitSide::Left
+    } else {
+        workspace::SplitSide::Right
+    };
+    outcome(
+        workspace
+            .0
+            .reopen_split(item_id, partner, side)
+            .map(u64::from),
     )
 }
 
