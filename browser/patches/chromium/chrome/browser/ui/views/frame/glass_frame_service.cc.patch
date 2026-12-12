@@ -1,0 +1,26 @@
+diff --git a/chrome/browser/ui/views/frame/glass_frame_service.cc b/chrome/browser/ui/views/frame/glass_frame_service.cc
+index 8936f80f446dc8b21378d403e55d25ed80906322..e0efa4e6d5a12e1ee81b0e16d20f74e6caa1cd55 100644
+--- a/chrome/browser/ui/views/frame/glass_frame_service.cc
++++ b/chrome/browser/ui/views/frame/glass_frame_service.cc
+@@ -9,6 +9,7 @@
+ #include <utility>
+ 
+ #include "base/check.h"
++#include "base/command_line.h"
+ #include "base/feature_list.h"
+ #include "base/functional/bind.h"
+ #include "base/location.h"
+@@ -196,6 +197,13 @@ bool GlassFrameService::HasMultipleOpenProfiles() const {
+ }
+ 
+ bool GlassFrameService::IsGlassFrameAllowed() {
++  if (base::CommandLine::ForCurrentProcess()->HasSwitch(
++          "myarc-visual-parity")) {
++    // myArc paints Space theme colors on the glass tint layer; disabling glass
++    // on Battery Saver or tab capture strips every Space's color across all
++    // Profiles.
++    return is_glass_frame_enabled_;
++  }
+   return is_glass_frame_enabled_ && !is_battery_saver_mode_active_ &&
+          window_capturing_web_contents_.empty();
+ }

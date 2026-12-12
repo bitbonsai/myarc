@@ -4404,10 +4404,11 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
   }
   library_spaces_dirty_ = true;
   // Each Space tints the sidebar with its theme, crossfading on a switch.
-  // While the Create a Space panel is open, its preview owns the tint.
+  // While the Create a Space panel or Space Theme Picker is open, its preview
+  // owns the tint.
   space_theme_ = private_window_ ? std::optional(kPrivateSidebarTheme)
                                  : SpaceThemeOf(model.current_space);
-  if (!create_panel_ && GetWidget()) {
+  if (!create_panel_ && !space_picker_widget_ && GetWidget()) {
     SetSidebarTheme(*GetWidget(), space_theme_, /*fade=*/true);
   }
   if (create_panel_) {
