@@ -16,7 +16,7 @@ dev:
     open "{{myarc_app}}"
 
 # Launch the local MyarcRelease build in an isolated "myArc Dev" profile
-dev-isolated *args:
+sandbox *args:
     bash tools/run_dev.sh {{args}}
 
 # Install the latest packaged release build into /Applications/myArc.app
