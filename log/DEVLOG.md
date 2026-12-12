@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-12: Close MA-002 default-context `Target.createTarget` assertion
+
+- Change: isolated the blocking-disallowed `Profile::CreateProfile` abort to upstream code: Chrome's `TargetHandler::CreateTarget` (and `ChromeDevToolsManagerDelegate::CreateNewTarget` for `/json/new`) called `ProfileManager::GetLastUsedProfile()`, which synchronously re-creates the last-used Profile once it unloads (on macOS about 50 ms after its last window closes). Both now use `GetLastUsedProfileIfLoaded()` and fail with `Default browser context is not loaded` (Chromium `4c1ff02144`); no existing myArc patch touched this path.
+- Verified: locked `autoninja -C out/MyarcRelease chrome` passed; background release runs (disposable profile, `--remote-debugging-port=0`) created a default-context target for `http://127.0.0.1:<port>/` on a fresh profile with the same PID; after closing every page, unpatched builds reloaded the Profile inside the request (new context ID), patched builds return the error in 1 ms, `/json/new` returns 500 and the PID stays alive; `tools/export_patches.py --check` passed (221 patches).
+- Limit: release builds have DCHECKs off, so the assertion itself was confirmed from source (`ProfileImpl` path checks and directory creation on the UI thread), not reproduced; clients must open a window before default-context target creation after the last window closes.
+
 ## 2026-12-12: Fix Profile window group stacking on crash and async relaunch
 
 - Change: split `myarc_group_restore_checked_` into `myarc_shown_once_` and `myarc_group_restored_` in `chrome/browser/ui/views/frame/browser_view.{h,cc}` so `RestoreMyarcWindowGroup` runs once during actual session restore (including when `RestoreSessionAfterCrash` restores into an already-visible window via `chrome/browser/sessions/session_restore.cc`) and orders out any duplicate on-screen group window saved hidden (`HideMyarcGroupWindow`, closing orphaned command bars) regardless of Profile restore order (Chromium `d8ef80fbf2`).
