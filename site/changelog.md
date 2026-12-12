@@ -4,15 +4,15 @@ One entry per release, newest first, written for people using myArc. The homepag
 
 ## v2026.12.11.2 (2026-12-11)
 
-Adds live Dia profile and pinned-tab import on macOS via AppleScript (with a Try Again or Bookmarks Only fallback when Dia is closed), plus a secondary Import from Dia button in Settings → Advanced. Fixes command-line and external-link launches leaving the opened tab hidden behind a blank canvas or restored tab, eliminating background renderer throttling spikes and bringing DOM/JS and warm launch performance in line with Google Chrome 159 and Arc.
+Import from Dia on macOS now brings over your profiles and pinned tabs (with a Bookmarks Only option when Dia is closed). Opening a link from another app or the terminal now shows the tab right away instead of hiding it behind a blank canvas.
 
 ## v2026.12.11.1 (2026-12-11)
 
-Tunes macOS releases specifically for Apple Silicon (`-mcpu=apple-m1`), shaving another 5% off Blink DOM/layout times (now 1.80× faster than `v2026.12.10.3`). Sidebar tab switches, title changes, favicons, and loading spinners now update rows in place without rebuilding the sidebar. RSS subscriptions persist in a local SQLite cache so feeds open immediately even right after launch, and you can now drag windows from any of the tinted borders around the page card.
+Faster Apple Silicon builds, smoother sidebar updates when switching tabs or loading pages, and RSS feeds that stay cached across restarts so they open right away. You can also drag the window from any of the tinted borders around the page.
 
 ## v2026.12.11 (2026-12-11)
 
-Fixes a Chromium 159 crash when opening frosted modal dialogs and stops non-official debug assertions from aborting shipped builds. Release builds now ship as official Chromium builds with ThinLTO and Profile-Guided Optimization (including V8 builtins PGO), cutting DOM/layout times by 42%, warm startup by 30%, and 1,000-tab UI thread latency by 54%. Sidebar updates skip off-screen Library work and stream workspace saves directly, RSS subscriptions open immediately from the background feed cache, and loading tabs show a native spinner in the sidebar.
+Fixes the Chromium 159 modal dialog crashes and cuts page render, startup, and large-workspace latency by up to 54% with official Chromium optimizations. RSS subscriptions open right away from cache, and loading tabs show a spinner in the sidebar.
 
 ## v2026.12.10.3 (2026-12-10)
 

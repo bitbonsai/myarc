@@ -39,9 +39,12 @@ blog-preview port="8765":
     @echo "Tailscale: tailscale serve --bg --https={{port}} http://127.0.0.1:{{port}}"
     python3 -m http.server {{port}} --bind 127.0.0.1 --directory site
 
-# Verify, publish myarc.dev, and sync + deploy the myArc series on mauriciowolff.com
-blog-publish: blog-check
+# Verify and publish myarc.dev only (without syncing mauriciowolff.com)
+site-publish: blog-check
     {{python}} site/publish.py
+
+# Verify, publish myarc.dev, and sync + deploy the myArc series on mauriciowolff.com
+blog-publish: site-publish
     @if [ ! -d "{{mauriciowolff_dir}}" ]; then \
         echo "mauriciowolff.com checkout not found at {{mauriciowolff_dir}} (set MAURICIOWOLFF_DIR)" >&2; \
         exit 1; \
