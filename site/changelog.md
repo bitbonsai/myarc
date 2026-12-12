@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.12 (2026-12-12)
+
+Closing a tab or split pane now shows a 5-second Undo toast with Cmd+Z (Ctrl+Z on Linux) restore that puts panes back on the same side. Fixed multi-Profile windows stacking after a crash relaunch, kept Space colors active during Battery Saver and screen sharing, and updated the Space Theme Picker with double-click to add, Delete to remove, Reverse, and Reset to default. Linux release builds now store profiles in `~/.config/myarc` (move `~/.config/chromium` if keeping an existing profile).
+
 ## v2026.12.11.2 (2026-12-11)
 
 Import from Dia on macOS now brings over your profiles and pinned tabs (with a Bookmarks Only option when Dia is closed). Opening a link from another app or the terminal now shows the tab right away instead of hiding it behind a blank canvas.
