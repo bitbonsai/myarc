@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
-index 39f1b1c4311eabf5253579509d7f6810a2c0e652..ecb83350238565ca60abf682547879c2229df132 100644
+index 39f1b1c4311eabf5253579509d7f6810a2c0e652..2c909135a0f6f7915ac636208129f2d346e1b20c 100644
 --- a/chrome/browser/ui/views/frame/browser_view.h
 +++ b/chrome/browser/ui/views/frame/browser_view.h
 @@ -8,11 +8,14 @@
@@ -147,7 +147,7 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..ecb83350238565ca60abf682547879c2
    base::WeakPtr<BrowserView> GetAsWeakPtr() {
      return weak_ptr_factory_.GetWeakPtr();
    }
-@@ -1262,12 +1343,403 @@ class BrowserView : public BrowserWindow,
+@@ -1262,12 +1343,407 @@ class BrowserView : public BrowserWindow,
  
    // Anchor point for help bubbles and other dialogs that want to reliably
    // anchor outside the content area of the window.
@@ -306,6 +306,8 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..ecb83350238565ca60abf682547879c2
 +  // Returns false, doing nothing, when this window isn't ordered out.
 +  bool ShowMyarcGroupWindow(bool activate);
 +  // Puts a restored window back in its saved group, ordered out if it was.
++  // Also runs for a window already on screen when its session restores into
++  // it, as after a crash, and then keeps one window of the group on screen.
 +  void RestoreMyarcWindowGroup();
 +  void ExpandMyarcSidebar();
 +  void PersistMyarcWindowGroup();
@@ -499,7 +501,9 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..ecb83350238565ca60abf682547879c2
 +  int myarc_window_group_ = NextMyarcWindowGroup();
 +  // Ordered out: another window of the group is shown in its place.
 +  bool myarc_swapped_out_ = false;
-+  bool myarc_group_restore_checked_ = false;
++  bool myarc_shown_once_ = false;
++  // Whether this window read the group its session saved.
++  bool myarc_group_restored_ = false;
 +  // Space to select once the workspace is ready, or 0.
 +  uint64_t myarc_pending_space_ = 0;
 +  // A Space menu command from another Profile's window, with its Space, to
@@ -551,7 +555,7 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..ecb83350238565ca60abf682547879c2
  
    // A mapping between accelerators and command IDs.
    std::map<ui::Accelerator, int> accelerator_table_;
-@@ -1420,6 +1892,7 @@ class BrowserView : public BrowserWindow,
+@@ -1420,6 +1896,7 @@ class BrowserView : public BrowserWindow,
    base::EnumSet<TabStripAndWebAppViewsReparentedState>
        tab_strip_web_apps_reparented_state_;
  
