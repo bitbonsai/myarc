@@ -443,6 +443,8 @@ class PublisherTests(unittest.TestCase):
             root = Path(directory)
             for name in ('index.html', 'og-image.png', 'og-image.webp', 'product-window-light.webp', 'product-window-dark.webp', 'myarc-promo.mp4', 'myarc-promo-poster.webp', 'favicon.png', 'favicon.ico', 'robots.txt', 'sitemap.xml', 'index.md', 'llms.txt', 'llms-full.txt', 'appcast.xml'):
                 (root / name).write_bytes(b'synthetic artifact')
+            (root / 'arc').mkdir()
+            (root / 'arc/index.html').write_text('synthetic arc')
             (root / 'blog').mkdir()
             (root / 'blog/index.html').write_text('synthetic index')
             (root / 'docs').mkdir()
