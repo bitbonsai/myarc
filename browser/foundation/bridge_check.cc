@@ -192,8 +192,11 @@ bool CheckWorkspaceRecords() {
       !sidebar_snapshot(*model, window.id).pins.empty() ||
       sidebar_snapshot(*model, window.id).space_pins.size() != 1 ||
       sidebar_snapshot(*model, window.id).space_pins[0].owner_id != 1 ||
-      set_placement(*model, item.id, PlacementKind::Pin, 1, true,
+      set_placement(*model, item.id, PlacementKind::Favorite, 1, true,
                     "javascript:alert(1)")
+          .ok ||
+      set_placement(*model, item.id, PlacementKind::Pin, 1, true,
+                    "ftp://example.test/")
           .ok ||
       !set_placement(*model, item.id, PlacementKind::Favorite, 1, false, "")
            .ok ||
@@ -583,6 +586,19 @@ bool CheckWorkspaceFileFallback() {
   const auto newer = ReadWorkspaceMetadata(path);
   if (newer.snapshot || newer.damaged || newer.error.empty() ||
       !base::PathExists(path)) {
+    return false;
+  }
+  // Syntactically valid JSON with logically invalid workspace state falls back
+  // to the good backup instead of failing after selection.
+  auto bad_state = export_snapshot(*model);
+  bad_state.windows[0].selected_item_id = 42;
+  const auto bad_json = myarc::internal::EncodeWorkspaceMetadata(bad_state);
+  if (!bad_json || !base::WriteFile(path, *bad_json))
+    return false;
+  const auto logical_corrupt = ReadWorkspaceMetadata(path);
+  if (name(logical_corrupt) != "Good" || !logical_corrupt.from_backup) {
+    std::cerr << "Logically corrupt JSON fallback failed: "
+              << logical_corrupt.error << '\n';
     return false;
   }
   // Damaged with a damaged backup: an error, and both files stay.

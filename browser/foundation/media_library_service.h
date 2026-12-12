@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "base/callback_list.h"
+#include "base/containers/circular_deque.h"
 #include "base/files/file_path.h"
 #include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
@@ -36,6 +37,7 @@ namespace myarc {
 inline constexpr size_t kMaxMediaScanEntries = 2000;
 inline constexpr size_t kMaxMediaItems = 120;
 inline constexpr size_t kMaxCachedMediaThumbnails = 120;
+inline constexpr size_t kMaxConcurrentMediaThumbnails = 4;
 
 struct MediaRecord {
   uint64_t id = 0;
@@ -107,6 +109,7 @@ class MediaLibraryService final : public base::SupportsUserData::Data {
   void StopWatchers();
   void OnDirectoryChanged(const base::FilePath& path, bool error);
   void RequestThumbnail(const MediaRecord& record);
+  void PumpThumbnailQueue();
   void OnThumbnailReady(uint64_t generation,
                         CacheKey key,
                         gfx::ImageSkia image);
@@ -128,6 +131,8 @@ class MediaLibraryService final : public base::SupportsUserData::Data {
            std::pair<gfx::ImageSkia, std::list<CacheKey>::iterator>>
       thumbnails_;
   std::set<CacheKey> pending_thumbnails_;
+  base::circular_deque<CacheKey> thumbnail_queue_;
+  size_t active_thumbnails_ = 0;
 
   class DirectoryWatchers;
 

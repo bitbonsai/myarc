@@ -19,6 +19,7 @@ DEFAULTS = {'release_url': REPO + '/releases', 'min_macos': '15', 'proprietary_c
 LINUX_KEYS = {'tarball_url', 'sha256', 'aur_published'}
 # Distro packages, each an asset URL plus its SHA-256; present only after a public upload.
 LINUX_OPTIONAL = {
+    'version',
     'arch_pkg_url', 'arch_pkg_sha256',
     'deb_url', 'deb_sha256',
     'rpm_url', 'rpm_sha256',

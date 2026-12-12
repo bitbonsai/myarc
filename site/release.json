@@ -10,6 +10,7 @@
   "proprietary_codecs": true,
   "ed_signature": "QsdCCtmTA2+xwoUEW02D/AfYcxezF4jsSb2t2jdiwuvCgzw6bfYncrank0rM1QMKd0HmZf8fUCDITXlGZzjMBw==",
   "linux": {
+    "version": "2026.12.11.2",
     "tarball_url": "https://github.com/bitbonsai/myarc/releases/download/v2026.12.11.2/myArc-2026.12.11.2-linux-x86_64.tar.xz",
     "sha256": "5da62f9ebe57bff1ab2139e38c327b617943e6a7326a848f2d1db927640d4998",
     "arch_pkg_url": "https://github.com/bitbonsai/myarc/releases/download/v2026.12.11.2/myarc-bin-2026.12.11.2-1-x86_64.pkg.tar.zst",

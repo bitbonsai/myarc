@@ -57,6 +57,9 @@ class FeedsService final : public base::SupportsUserData::Data {
   ~FeedsService() override;
 
   bool IsEphemeral() const { return ephemeral_; }
+  bool LoadFailed() const { return load_failed_; }
+  bool SaveFailed() const { return save_failed_; }
+  void RetrySave();
   bool IsSubscribed(std::string_view feed_url) const;
 
   foundation::MutationResult Subscribe(std::string_view feed_url,
@@ -95,13 +98,15 @@ class FeedsService final : public base::SupportsUserData::Data {
   base::CallbackListSubscription AddUnreadObserver(
       base::RepeatingClosure callback);
 
-  // Encodes the live feed subscription store as JSON.
-  std::string ExportJson() const;
+  // Encodes the live feed subscription store as JSON, or nullopt when the
+  // store failed to load.
+  std::optional<std::string> ExportJson() const;
 
  private:
   explicit FeedsService(Profile& profile);
 
   void SaveNow();
+  void OnSaved(uint64_t generation, bool ok);
   void NotifyUnreadChanged();
   void OnCacheLoaded(std::vector<LoadedCacheRow> rows);
   // Queues every subscription for a background fetch.
@@ -113,6 +118,9 @@ class FeedsService final : public base::SupportsUserData::Data {
   bool ephemeral_ = false;
   // Preserve an unreadable/corrupt snapshot until the user recovers it.
   bool load_failed_ = false;
+  bool dirty_ = false;
+  bool save_failed_ = false;
+  uint64_t save_generation_ = 0;
   raw_ptr<Profile> profile_;
   base::FilePath path_;
   base::FilePath cache_db_path_;

@@ -65,6 +65,13 @@ else
   echo 'WARNING: Chromium third-party credits missing; resolve license inventory before public distribution.' >&2
 fi
 if test -n "${MYARC_CLI:-}"; then
+  if command -v file >/dev/null 2>&1; then
+    cli_info="$(file -b "$MYARC_CLI")"
+    case "$ARCH" in
+      x86_64) echo "$cli_info" | grep -qi 'x86-64\|x86_64' || { echo "MYARC_CLI arch mismatch for $ARCH: $cli_info" >&2; exit 1; } ;;
+      arm64)  echo "$cli_info" | grep -qi 'aarch64\|arm64' || { echo "MYARC_CLI arch mismatch for $ARCH: $cli_info" >&2; exit 1; } ;;
+    esac
+  fi
   install -Dm755 "$MYARC_CLI" "$BUNDLE/helpers/myarc"
 fi
 cat > "$BUNDLE/README.txt" <<EOF
@@ -85,7 +92,9 @@ TAR="$OUT/$NAME.tar.xz"
 tar --sort=name --mtime="@$EPOCH" --owner=0 --group=0 --numeric-owner -cJf "$WORK/$NAME.tar.xz" -C "$WORK" "$NAME"
 mv "$WORK/$NAME.tar.xz" "$TAR"
 if [ "$ARCH" = x86_64 ]; then
-  python3 "$ROOT/packaging/linux/generate-aur.py" "$TAR" "$VERSION" "$TAG" "$OUT/aur"
+  python3 "$ROOT/packaging/linux/generate-aur.py" "$TAR" "$VERSION" "$TAG" "$OUT/aur" --arch x86_64
+elif [ "$ARCH" = arm64 ]; then
+  python3 "$ROOT/packaging/linux/generate-aur.py" "$TAR" "$VERSION" "$TAG" "$OUT/aur-arm64" --arch arm64
 fi
 for format in "${formats[@]}"; do
   case "$format" in

@@ -13,7 +13,12 @@
 #include "base/task/thread_pool.h"
 #include "base/time/time.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
 #include "content/public/browser/storage_partition.h"
+#include "myarc/toast.h"
+#include "ui/base/base_window.h"
+#include "ui/views/widget/widget.h"
 #include "net/http/http_request_headers.h"
 #include "net/http/http_response_headers.h"
 #include "net/traffic_annotation/network_traffic_annotation.h"
@@ -34,8 +39,8 @@ constexpr base::FilePath::CharType kFeedsFileName[] =
 constexpr base::FilePath::CharType kFeedsCacheDbName[] =
     FILE_PATH_LITERAL("myarc-feeds-cache.db");
 
-void WriteFeedsFileBlocking(const base::FilePath& path, std::string json) {
-  base::ImportantFileWriter::WriteFileAtomically(path, json);
+bool WriteFeedsFileBlocking(const base::FilePath& path, std::string json) {
+  return base::ImportantFileWriter::WriteFileAtomically(path, json);
 }
 
 // Background polling: the first round waits briefly for startup to settle, then
@@ -617,24 +622,85 @@ void FeedsService::OnFetched(std::string feed_url,
   FetchNext();
 }
 
+void FeedsService::RetrySave() {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!dirty_ || ephemeral_ || load_failed_) {
+    return;
+  }
+  save_failed_ = false;
+  SaveNow();
+}
+
 void FeedsService::SaveNow() {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   if (ephemeral_ || load_failed_ || !io_runner_) {
     return;
   }
+  dirty_ = true;
   std::string json(foundation::feed_store_save_json(*store_));
   // Never write a snapshot this build cannot reload.
   if (json.size() > foundation::feed_max_bytes()) {
     LOG(ERROR)
         << "Feed store exceeds the file size limit; preserving saved file.";
+    save_failed_ = true;
+    NotifyUnreadChanged();
     return;
   }
-  io_runner_->PostTask(
+  const uint64_t generation = ++save_generation_;
+  io_runner_->PostTaskAndReplyWithResult(
       FROM_HERE,
-      base::BindOnce(&WriteFeedsFileBlocking, path_, std::move(json)));
+      base::BindOnce(&WriteFeedsFileBlocking, path_, std::move(json)),
+      base::BindOnce(&FeedsService::OnSaved, weak_factory_.GetWeakPtr(),
+                     generation));
 }
 
-std::string FeedsService::ExportJson() const {
+void FeedsService::OnSaved(uint64_t generation, bool ok) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  const std::string toast_id = "feeds_save_failed_" + path_.AsUTF8Unsafe();
+  if (!ok) {
+    LOG(ERROR) << "Feed store write failed; changes remain in memory.";
+    save_failed_ = true;
+    NotifyUnreadChanged();
+    if (profile_) {
+      views::Widget* parent = nullptr;
+      ForEachCurrentBrowserWindowInterfaceOrderedByActivation(
+          [&](BrowserWindowInterface* browser) {
+            if (browser->GetProfile() == profile_ && browser->GetWindow()) {
+              parent = views::Widget::GetWidgetForNativeWindow(
+                  browser->GetWindow()->GetNativeWindow());
+            }
+            return !parent;
+          });
+      if (parent) {
+        ToastSpec spec;
+        spec.id = toast_id;
+        spec.title = u"Couldn\u2019t save feeds";
+        spec.subtitle = u"Changes remain in memory";
+        spec.primary_label = u"Retry";
+        spec.on_primary = base::BindOnce(&FeedsService::RetrySave,
+                                         weak_factory_.GetWeakPtr());
+        spec.show_close = true;
+        spec.duration = base::TimeDelta::Max();
+        ShowToast(parent, std::move(spec));
+      }
+    }
+    return;
+  }
+  if (generation == save_generation_) {
+    dirty_ = false;
+    if (save_failed_) {
+      save_failed_ = false;
+      DismissToastById(toast_id);
+      NotifyUnreadChanged();
+    }
+  }
+}
+
+std::optional<std::string> FeedsService::ExportJson() const {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (load_failed_) {
+    return std::nullopt;
+  }
   return std::string(foundation::feed_store_save_json(*store_));
 }
 

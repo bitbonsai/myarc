@@ -1010,14 +1010,22 @@ class LittleArcArchiveManager final {
       Profile* profile = browser->GetProfile();
       content::WebContents* contents =
           browser->GetTabStripModel()->GetActiveWebContents();
+      bool can_close = true;
       if (profile && !profile->IsOffTheRecord() && contents) {
         const GURL url = contents->GetVisibleURL();
         if (url.SchemeIsHTTPOrHTTPS()) {
-          WorkspaceService::ForProfile(*profile).ArchiveStandaloneUrl(
-              0, url.spec(), base::UTF16ToUTF8(contents->GetTitle()));
+          const auto archived =
+              WorkspaceService::ForProfile(*profile).ArchiveStandaloneUrl(
+                  0, url.spec(), base::UTF16ToUTF8(contents->GetTitle()));
+          if (!archived.ok) {
+            LOG(WARNING) << "Little Arc auto-archive failed; keeping window "
+                            "open: "
+                         << std::string(archived.error);
+            can_close = false;
+          }
         }
       }
-      if (browser->GetWindow()) {
+      if (can_close && browser->GetWindow()) {
         browser->GetWindow()->Close();
       }
     }

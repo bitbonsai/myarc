@@ -56,6 +56,7 @@ struct Source {
   std::optional<std::string> workspace_json;
   std::optional<std::string> boosts_json;
   std::optional<std::string> feeds_json;
+  bool feeds_load_failed = false;
   base::FilePath dir;
 };
 
@@ -129,7 +130,7 @@ Result Write(std::vector<Source> sources,
       source.boosts_json =
           ReadOptionalJsonFile(source.dir.AppendASCII(kBoostsFile), max_boosts);
     }
-    if (!source.feeds_json) {
+    if (!source.feeds_json && !source.feeds_load_failed) {
       source.feeds_json =
           ReadOptionalJsonFile(source.dir.AppendASCII(kFeedsFile), max_feeds);
     }
@@ -281,6 +282,7 @@ class Picker : public ui::SelectFileDialog::Listener {
               BoostsService::ForProfile(*profile.profile).ExportJson();
           source.feeds_json =
               FeedsService::ForProfile(*profile.profile).ExportJson();
+          source.feeds_load_failed = !source.feeds_json.has_value();
         }
       }
       sources.push_back(std::move(source));

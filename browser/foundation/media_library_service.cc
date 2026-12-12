@@ -218,6 +218,7 @@ void MediaLibraryService::SetEnabled(bool enabled) {
     lru_order_.clear();
     thumbnails_.clear();
     pending_thumbnails_.clear();
+    thumbnail_queue_.clear();
     permission_denied_ = false;
     changed_.Notify();
     return;
@@ -448,27 +449,54 @@ void MediaLibraryService::OnDirectoryChanged(const base::FilePath& path,
 
 void MediaLibraryService::RequestThumbnail(const MediaRecord& record) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+#if BUILDFLAG(IS_LINUX)
+  if (record.is_video) {
+    return;
+  }
+#endif
   const CacheKey key{record.path, record.modified, record.file_size};
   if (thumbnails_.contains(key) || !pending_thumbnails_.insert(key).second) {
     return;
   }
-  const uint64_t gen = generation_;
-  GenerateMediaThumbnailMac(
-      record.path, kMediaThumbnailMaxPx,
-      base::BindOnce(&MediaLibraryService::OnThumbnailReady,
-                     weak_factory_.GetWeakPtr(), gen, key));
+  thumbnail_queue_.push_back(key);
+  PumpThumbnailQueue();
+}
+
+void MediaLibraryService::PumpThumbnailQueue() {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  while (active_thumbnails_ < kMaxConcurrentMediaThumbnails &&
+         !thumbnail_queue_.empty()) {
+    CacheKey key = std::move(thumbnail_queue_.front());
+    thumbnail_queue_.pop_front();
+    if (thumbnails_.contains(key)) {
+      pending_thumbnails_.erase(key);
+      continue;
+    }
+    ++active_thumbnails_;
+    const uint64_t gen = generation_;
+    const base::FilePath path = key.path;
+    GenerateMediaThumbnailMac(
+        path, kMediaThumbnailMaxPx,
+        base::BindOnce(&MediaLibraryService::OnThumbnailReady,
+                       weak_factory_.GetWeakPtr(), gen, std::move(key)));
+  }
 }
 
 void MediaLibraryService::OnThumbnailReady(uint64_t generation,
                                            CacheKey key,
                                            gfx::ImageSkia image) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  pending_thumbnails_.erase(key);
-  if (generation != generation_ || !IsEnabled() || image.isNull()) {
-    return;
+  if (active_thumbnails_ > 0) {
+    --active_thumbnails_;
   }
-  StoreThumbnail(key, std::move(image));
-  changed_.Notify();
+  pending_thumbnails_.erase(key);
+  if (generation == generation_ && IsEnabled() && !image.isNull()) {
+    StoreThumbnail(key, std::move(image));
+    changed_.Notify();
+  }
+  if (IsEnabled()) {
+    PumpThumbnailQueue();
+  }
 }
 
 gfx::ImageSkia MediaLibraryService::LookupThumbnail(const CacheKey& key) {

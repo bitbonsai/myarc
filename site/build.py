@@ -165,6 +165,7 @@ try:
 except (ValueError, OSError, RecursionError) as error:
     raise SystemExit(f'Blog build failed: {error}') from None
 build_download(ROOT, template, embed, release)
+(ROOT / 'download' / 'release.json').write_bytes((ROOT / 'release.json').read_bytes())
 build_screenshots(ROOT, template, embed)
 build_welcome(ROOT, template, embed)
 (ROOT / 'appcast.xml').write_text(appcast(release))

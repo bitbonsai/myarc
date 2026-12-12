@@ -452,7 +452,7 @@ class PublisherTests(unittest.TestCase):
             (root / 'welcome').mkdir()
             (root / 'welcome/index.html').write_text('synthetic welcome')
             (root / 'download').mkdir()
-            for name in ('index.html', 'index.md'):
+            for name in ('index.html', 'index.md', 'release.json'):
                 (root / 'download' / name).write_text('synthetic download')
             (root / 'release.json').write_text('{}')
             (root / 'posts').mkdir()
@@ -461,6 +461,7 @@ class PublisherTests(unittest.TestCase):
             self.assertIn('blog/index.html', files)
             self.assertIn('welcome/index.html', files)
             self.assertIn('download/index.html', files)
+            self.assertIn('download/release.json', files)
             self.assertIn('docs/index.html', files)
             self.assertIn('appcast.xml', files)
             self.assertNotIn('release.json', files)

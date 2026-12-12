@@ -50,6 +50,8 @@ No proprietary source, brand assets, browsing screenshots, real profiles, export
 
 ## Gotchas
 
+- `autoninja` can compile new includes with missing GN deps. From Chromium `src`, run `buildtools/mac/gn check out/MyarcRelease //myarc:<target>` for each changed target.
+
 - Glass ScrollViews: `SetBackgroundColor(SK_ColorTRANSPARENT)` still marks viewport/content layers opaque and paints black. Use `std::nullopt`. Install-dialog buttons do not exist during contents `AddedToWidget`; attach badges on first visible notification.
 
 - `RenderWidgetHostView::CopyFromSurface` callback: `viz::CopyOutputBitmapWithMetadata` is forward-declared in `render_widget_host_view.h` and breaks `base::BindPostTask`. Include `components/viz/common/frame_sinks/copy_output_result.h` (`//components/viz/common`), extract value in callback, then `PostTask` to UI runner.
