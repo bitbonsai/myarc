@@ -36,9 +36,10 @@ class ChangelogTests(unittest.TestCase):
         entries = load(TEXT)
         self.assertEqual([version for version, _, _ in entries], ['2099.01.02.1', '2099.01.01'])
         page = BeautifulSoup(dialog(entries, RELEASE), 'html.parser')
-        self.assertEqual('Recent updates v2099.01.02.1', page.h2.get_text(' ', strip=True))
+        self.assertEqual('Recent updates', page.h2.get_text(' ', strip=True))
         first = page.select('.changelog-list li')[0]
-        self.assertEqual('v2099.01.02.1 (January 2, 2099):', first.strong.get_text())
+        self.assertEqual('v2099.01.02.1', first.select_one('.version-pill').get_text())
+        self.assertEqual('January 2, 2099', first.select_one('.changelog-date').get_text())
         self.assertEqual('New Space', first.code.get_text())
         self.assertEqual('https://github.com/bitbonsai/myarc/issues/1', first.a['href'])
         self.assertIsNone(first.b)

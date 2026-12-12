@@ -52,13 +52,15 @@ def dialog(entries, release):
     if not release:
         return ''
     items = ''.join(
-        f'<li><strong>v{escape(version)} ({day:%B} {day.day}, {day.year}):</strong> {MD.renderInline(body)}</li>'
+        f'<li><div class="changelog-head"><span class="version-pill">v{escape(version)}</span>'
+        f'<time class="changelog-date" datetime="{day.isoformat()}">{day:%B} {day.day}, {day.year}</time></div>'
+        f'<p>{MD.renderInline(body)}</p></li>'
         for version, day, body in entries)
     close = ('<form method="dialog"><button class="works-close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" '
              'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" '
              'focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form>')
     return (f'<dialog id="changelog" class="works changelog" aria-labelledby="changelog-title">{close}'
-            f'<h2 id="changelog-title">Recent updates <span class="version-pill">v{escape(release["version"])}</span></h2>'
+            f'<h2 id="changelog-title">Recent updates</h2>'
             f'<ul class="changelog-list">{items}</ul>'
             f'<div class="works-actions"><a class="works-link" href="{REPO}#try-it">What works today</a>'
             f'<a href="{REPO}/releases">All releases on GitHub →</a></div></dialog>')
