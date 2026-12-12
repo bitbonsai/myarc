@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-12: Fix Profile window group stacking on crash and async relaunch
+
+- Change: split `myarc_group_restore_checked_` into `myarc_shown_once_` and `myarc_group_restored_` in `chrome/browser/ui/views/frame/browser_view.{h,cc}` so `RestoreMyarcWindowGroup` runs once during actual session restore (including when `RestoreSessionAfterCrash` restores into an already-visible window via `chrome/browser/sessions/session_restore.cc`) and orders out any duplicate on-screen group window saved hidden (`HideMyarcGroupWindow`, closing orphaned command bars) regardless of Profile restore order (Chromium `d8ef80fbf2`).
+- Verified: locked `autoninja -C out/MyarcRelease -j 14 chrome` succeeded; background 2-Profile (`Default` + `Agent Profile`) check passed clean quit + relaunch and `kill -9` crash relaunch (sampled every 500 ms for 6 s: 1 main window throughout, 0 stacked windows); `tools/export_patches.py --check` passed (219 patches).
+- Limit: rare edge case where a Profile opened later in the same run restores into a colliding saved group number is noted and left out of scope.
+
 ## 2026-12-12: Regenerate the Chromium license inventory and audit attribution
 
 - Change: regenerated `browser/evidence/dependency-licenses.json` for `//chrome:chrome` at Chromium `dddaafb376` (318 entries, replacing a snapshot taken at Chromium `8d208f2074`) and recorded the collector's eight remaining metadata gaps in `metadataErrorResolutions`, with each one classified and backed by a GN query or a file in the checkout: Catapult ships tracing JavaScript with a BSD-3-Clause notice, Crashpad's nested zlib is build glue covered by the `third_party/zlib` entry, the Perfetto proto directories are schemas under the Perfetto entry, `third_party/rust` is a grouping directory, Crubit is build-only, and SwiftShader's LLVM 10 plus marl compile into the shipped `libvk_swiftshader`.

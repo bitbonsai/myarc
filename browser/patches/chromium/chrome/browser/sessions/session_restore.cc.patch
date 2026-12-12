@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/sessions/session_restore.cc b/chrome/browser/sessions/session_restore.cc
-index 88f54cfd369176835ea10296e6dc25e1e02436d7..a418f9845554e0c50054007e95d834be9da8c250 100644
+index 88f54cfd369176835ea10296e6dc25e1e02436d7..054e67d376214bd1b0353bd4aa8988c284adbdd4 100644
 --- a/chrome/browser/sessions/session_restore.cc
 +++ b/chrome/browser/sessions/session_restore.cc
 @@ -115,6 +115,7 @@
@@ -66,17 +66,21 @@ index 88f54cfd369176835ea10296e6dc25e1e02436d7..a418f9845554e0c50054007e95d834be
        // Sort the tabs in the order they should be restored, and start loading
        // them.
        std::stable_sort(restored_tabs.begin(), restored_tabs.end());
-@@ -884,6 +898,9 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
+@@ -884,6 +898,13 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
            ShouldRestoreToExistingBrowser()) {
          // The first set of tabs is added to the existing browser.
          browser = browser_;
 +        if (auto* lifecycle = myarc::WorkspaceLifecycle::Get(profile_)) {
 +          lifecycle->RestoreWindow(*browser, window->extra_data);
++          // myArc: this window is on screen already, so its Profile window
++          // group restores here instead of at its first show. Showing a
++          // visible window inactive does nothing else.
++          browser->GetWindow()->ShowInactive();
 +        }
        } else {
  #if BUILDFLAG(IS_CHROMEOS)
          ash::BootTimesRecorder::Get()->AddLoginTimeMarker(
-@@ -1104,6 +1121,7 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
+@@ -1104,6 +1125,7 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
      // base::Time) can be mapped onto the TimeTicks timeline WebContents wants.
      const base::Time now = base::Time::Now();
      const base::TimeTicks now_ticks = base::TimeTicks::Now();
@@ -84,7 +88,7 @@ index 88f54cfd369176835ea10296e6dc25e1e02436d7..a418f9845554e0c50054007e95d834be
      for (int i = 0; i < static_cast<int>(window.tabs.size()); ++i) {
        const sessions::SessionTab& tab = *(window.tabs[i]);
  
-@@ -1125,6 +1143,17 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
+@@ -1125,6 +1147,17 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
                   last_active_time_ticks, tab.last_active_time,
                   did_show_browser);
      }
@@ -102,7 +106,7 @@ index 88f54cfd369176835ea10296e6dc25e1e02436d7..a418f9845554e0c50054007e95d834be
  
      for (const auto& pair : tabs_by_split_id) {
        const split_tabs::SplitTabId split_id = pair.first;
-@@ -1425,6 +1454,9 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
+@@ -1425,6 +1458,9 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
      BrowserWindowInterface* browser_window =
          waap::CreateBrowserWindowAndRecordCreationSource(
              std::move(params), waap::NewWindowCreationSource::kSessionRestore);
@@ -112,7 +116,7 @@ index 88f54cfd369176835ea10296e6dc25e1e02436d7..a418f9845554e0c50054007e95d834be
      g_is_any_session_restored = true;
      return browser_window;
    }
-@@ -1566,6 +1598,10 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
+@@ -1566,6 +1602,10 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
    // If true, restores the normal browser.
    bool restore_browser_ = true;
  
@@ -123,7 +127,7 @@ index 88f54cfd369176835ea10296e6dc25e1e02436d7..a418f9845554e0c50054007e95d834be
    // True if this instance is restoring a session from another device, rather
    // than this profile's own last session. Foreign restores are not reported to
    // SessionRestoreObservers.
-@@ -1657,11 +1693,15 @@ BrowserWindowInterface* SessionRestore::RestoreSession(
+@@ -1657,11 +1697,15 @@ BrowserWindowInterface* SessionRestore::RestoreSession(
        (behavior & RESTORE_APPS) != 0, (behavior & RESTORE_BROWSER) != 0,
        /* log_event */ true, /* is_foreign_session_restore */ false,
        startup_tabs);
@@ -140,7 +144,7 @@ index 88f54cfd369176835ea10296e6dc25e1e02436d7..a418f9845554e0c50054007e95d834be
    auto* profile = browser->GetProfile();
  
  #if BUILDFLAG(IS_CHROMEOS)
-@@ -1679,6 +1719,9 @@ void SessionRestore::RestoreSessionAfterCrash(BrowserWindowInterface* browser) {
+@@ -1679,6 +1723,9 @@ void SessionRestore::RestoreSessionAfterCrash(BrowserWindowInterface* browser) {
        (browser && HasSingleNewTabPage(browser)
             ? SessionRestore::CLOBBER_CURRENT_TAB
             : 0);
