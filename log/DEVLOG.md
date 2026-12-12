@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-12: Linux release profile path (`${XDG_CONFIG_HOME:-~/.config}/myarc`)
+
+- Change: patched `chrome/common/chrome_paths_linux.cc` and `chrome/common/BUILD.gn` (Chromium `129204de66`) so `GetDefaultUserDataDirectory` selects `myarc` instead of `chromium` when `BUILDFLAG(MYARC_RELEASE)` is set (preserving `CHROME_CONFIG_HOME` / `XDG_CONFIG_HOME` / `~/.config` precedence and keeping dev/hooks builds on `chromium`), and exported `browser/patches/chromium/chrome/common/{chrome_paths_linux.cc,BUILD.gn}.patch`.
+- Verified: `python3 tools/export_patches.py --check` passed (219 patches match `myarc` and apply cleanly to `dddaafb376`) and `python3 tools/check_docs.py` passed.
+- Limit: Linux x86_64 runtime check of `~/.config/myarc` and `XDG_CONFIG_HOME` awaits the Linux parity build; no auto-migration of `~/.config/chromium` to avoid hijacking a stock Chromium profile.
+
 ## 2026-12-11: Select command-line HTTP(S) tabs on launch to prevent background renderer throttling
 
 - Change: updated `BrowserWorkspaceAdapter::ShowSelected()` (`browser/foundation/browser_workspace_adapter.cc`) so on the initial pass, when an explicit HTTP(S) command-line tab is active and no live restored tab matches `selected_item_id`, myArc selects that active tab instead of leaving it detached behind the blank canvas or hidden behind a dormant restored tab (`document.visibilityState === "hidden"`).

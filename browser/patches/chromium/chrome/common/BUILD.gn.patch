@@ -1,0 +1,16 @@
+diff --git a/chrome/common/BUILD.gn b/chrome/common/BUILD.gn
+index df6966f61bb0045511ffb0dd267f7e09965df353..9589f6c8c482f059a6fe43387681b348b053a9d8 100644
+--- a/chrome/common/BUILD.gn
++++ b/chrome/common/BUILD.gn
+@@ -607,7 +607,10 @@ static_library("constants") {
+   }
+   if (is_linux || is_chromeos) {
+     sources += [ "chrome_paths_linux.cc" ]
+-    deps += [ ":channel_info" ]
++    deps += [
++      ":channel_info",
++      "//myarc:release_buildflags",
++    ]
+   }
+   if (is_mac) {
+     sources += [ "chrome_paths_mac.mm" ]
