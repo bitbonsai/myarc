@@ -6,7 +6,7 @@ draft: false
 typora-copy-images-to: ./
 ---
 
-> "ive had some crashes in the new version, also rss subscriptions feel slow. and would like to ask you to fix that as well as improve perfirmance by 50%. i want the best and fastest browser based on chromium of all time."
+> "ive had some crashes in the new version, also rss subscriptions feel slow. i'd like to ask you to fix that as well as improve perfirmance by 50%. i want the best and fastest browser based on chromium of all time."
 
 That was the lazy prompt I typed into [Gemini 4 Neon](https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-neon/) right before going to bed, typos, jokes and all. I could have added "make no mistakes" as well at the end. Fat fingers on [Rex](https://superlogical.com/rex) on my phone, don't judge me 😅
 
