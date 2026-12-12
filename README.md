@@ -9,6 +9,14 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/bitbonsai/myarc/releases/latest"><img src="https://img.shields.io/github/v/release/bitbonsai/myarc?label=release&color=034bf4" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/Chromium-159-4285F4?logo=googlechrome&logoColor=white" alt="Chromium 159">
+  <img src="https://img.shields.io/badge/Rust-core-DEA584?logo=rust&logoColor=black" alt="Rust core">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/Open%20Source-GPL--3.0-2ea44f" alt="Open Source GPL-3.0"></a>
+  <img src="https://img.shields.io/badge/macOS%2015%2B%20%7C%20Linux-arm64%20%2F%20x64-182432" alt="macOS 15+ and Linux">
+</p>
+
+<p align="center">
   <a href="https://app.slirc.org/#myarc-general"><img src="design/brand/assets/slirc-chat-badge.svg" alt="Chat on Slirc"></a>
 </p>
 
@@ -28,14 +36,15 @@ brew install --cask bitbonsai/tap/myarc
 
 What works today:
 
-- Chromium extensions, with ad and tracker blocking built in (uBlock Origin Lite)
-- A sidebar with Favorites, pinned tabs, nested folders and temporary tabs, next to a rounded page card
-- Spaces with their own themes, spread across Profiles that keep logins apart
-- Peek, Little Arc and Split View with panes on any side
+- Chromium 159 with official PGO/ThinLTO builds, extensions, and built-in ad and tracker blocking (uBlock Origin Lite)
+- A sidebar with Favorites, pinned tabs, nested folders, Archive Restore, and temporary tabs, next to a rounded page card you can drag from any tinted border
+- Spaces with a 2D gradient Theme Picker (angle, opacity, grain, presets), spread across Profiles that keep logins apart
+- Peek, Little Arc, Split View with panes on any side, and Site Controls (Reading Mode, Copy Screenshot, Boost toggles, per-site cache/cookie clear)
 - Boosts that restyle any site with your own CSS
-- RSS feeds that you read in the browser and subscribe to from a Space folder
-- One-click import from Arc (`StorableSidebar.json`), and export of any Space to a file
-- The command bar (Cmd+L / Cmd+T) and Arc's shortcuts, such as Cmd+S to hide the sidebar and Cmd+Shift+C to copy the address
+- RSS feeds cached locally in SQLite so subscribed feeds open right away, even after a restart
+- One-click import from Arc (`StorableSidebar.json`), Dia (live profiles and pinned tabs on macOS, bookmarks on Linux), and Chrome/Safari/Firefox, plus `myarc import` CLI and Space export
+- The command bar (Cmd+L / Cmd+T), Arc's shortcuts with per-shortcut website priority, and two-finger sidebar swipe between Spaces
+- Opt-in Widevine DRM on Linux and a native Open in Safari handoff on macOS
 - Opt-in CLI (`myarc`) and MCP (`myarc mcp`) browser control in a separate Agent Space
 - A native Settings window (Cmd+,) and an animated welcome
 
