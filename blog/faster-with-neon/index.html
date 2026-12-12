@@ -611,29 +611,30 @@
           })
         })()
       </script>
-    </header><main id="main" class="journal"><a class="post-back" href="/blog/">All posts</a><header class="post-header"><h1>I threw Neon at myArc. It&#x27;s 50% faster now.</h1><time class="post-date" datetime="2026-12-11">December 11, 2026</time><p class="post-author"><a rel="author" href="https://github.com/bitbonsai"><img src="../_assets/mauricio-wolff.19cc16ecf8b8.webp" alt="" width="28" height="28">Mauricio Wolff</a><span class="post-read-time">4 min read</span></p></header><article class="post-body"><blockquote>
+    </header><main id="main" class="journal"><a class="post-back" href="/blog/">All posts</a><header class="post-header"><h1>I threw Neon at myArc. It&#x27;s 50% faster now.</h1><time class="post-date" datetime="2026-12-11">December 11, 2026</time><p class="post-author"><a rel="author" href="https://github.com/bitbonsai"><img src="../_assets/mauricio-wolff.19cc16ecf8b8.webp" alt="" width="28" height="28">Mauricio Wolff</a><span class="post-read-time">5 min read</span></p></header><article class="post-body"><blockquote>
 <p>"ive had some crashes in the new version, also rss subscriptions feel slow. and would like to ask you to fix that as well as improve perfirmance by 50%. i want the best and fastest browser based on chromium of all time."</p>
 </blockquote>
-<p>That was the entire prompt I typed into <a href="https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-neon/">Gemini 4 Neon</a> right before going to bed, typos and all. Fat fingers on <a href="https://superlogical.com/rex">Rex</a> on my phone, don't judge me 😅</p>
-<p>I am a design engineer building a real Chromium browser. Compilers, ThinLTO, and C++ layout engines are usually the job of a dedicated browser team, not someone who had never touched a C++ compiler pipeline before this.</p>
-<p>Coding agents are the only reason I can do this solo. I wrote about <a href="https://mauriciowolff.com/blog/rex-coordinator">orchestrating them in Rex</a>, which lets me focus on product and design while agents handle the deep Chromium plumbing.</p>
-<p>myArc is already fast. Daily browsing felt snappy, and performance was not on my list this week. After <a href="https://myarc.dev/blog/shipping-chromium-159/">moving to Chromium 159</a>, I only wanted to fix a few crashes.</p>
-<p>Then I watched Theo Browne <a href="https://www.youtube.com/watch?v=fpjDwg-1ATA">talk about Gemini 4 Neon</a> and suggest throwing it at performance gains. So I hit send and went to sleep.</p>
-<p>I expected a crash fix or two. By morning, the crashes were gone and the release build was 26% to 54% faster across rendering, launch, and 1,000-tab UI benchmarks.</p>
+<p>That was the lazy prompt I typed into <a href="https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-neon/">Gemini 4 Neon</a> right before going to bed, typos, jokes and all. I could have added "make no mistakes" as well at the end. Fat fingers on <a href="https://superlogical.com/rex">Rex</a> on my phone, don't judge me 😅</p>
+<p>Just to remind you, I've never thought about building a browser until now, and it <a href="https://myarc.dev/blog/building-in-public/">started more as a challenge</a> to <a href="https://mauriciowolff.com/blog/rex-coordinator">my agent engineering limits</a> and my wish to keep a really novel UX/UI alive after <a href="https://arc.net/">Arc's sunsetting</a>.</p>
+<p>So now I am building a real Chromium browser. And a good one, might I humbly add. MyArc is already fast, and performance was not on my list this week. After <a href="https://myarc.dev/blog/shipping-chromium-159/">moving to Chromium 159</a>, I only wanted to fix a few update dialog crashes and check what I could do to load Hackernews RSS faster.</p>
+<p>Then I watched Theo Browne <a href="https://www.youtube.com/watch?v=fpjDwg-1ATA">talk about Gemini 4 Neon</a> and suggest <strong>throwing it at performance gains</strong> kinda YOLO. That's the reason I added "improve performance by 50%", half jokingly. Then I hit send and went to sleep.</p>
+<h2>Expectations low, and a nice surprise</h2>
+<p>I expected the dialog crash fix, some improvement in RSS and <strong>maybe</strong> a little performance gain.</p>
+<p>But when I woke up, the crashes were gone, RSS was fixed and the release build was up to 54% faster across rendering, launch, and the 1k-tab UI benchmarks that I asked it to do a couple days ago.</p>
 <figure><a href="morning-alarm.bb7fa9bd801f.webp"><img alt="Close-up of a dark titanium iPhone on a wooden bedside table in early morning light, showing a 7:02 AM alarm screen with rumpled sunlit sheets in the background." decoding="async" fetchpriority="high" height="832" loading="eager" sizes="(max-width: 48rem) calc(100vw - 3rem), 50rem" src="morning-alarm.bb7fa9bd801f.webp" srcset="morning-alarm.bb7fa9bd801f.960.webp 960w, morning-alarm.bb7fa9bd801f.webp 1248w" width="1248"/></a><figcaption>7:02 AM, waking up to a faster browser.</figcaption></figure>
 
-<h2>One build flag, two hidden costs</h2>
-<p>The biggest find was a single line sitting in <code>browser/args-release.gn</code> since the earliest release builds:</p>
+<h2>One build flag I didn't know existed</h2>
+<p>The biggest find was a single line sitting in <code>browser/args-release.gn</code>:</p>
 <pre><code class="language-gn">is_official_build = false
 </code></pre>
-<p>With <code>is_official_build = false</code>, Chromium 159 aborts on warnings that official builds ignore, so a minor modal bug took down the whole browser. It also turned off ThinLTO and PGO across Chromium and V8, and left debug pointer checks running in every release.</p>
+<p>With that, Chromium 159 crashes on warnings that official builds are fine with, so a minor modal bug takes down the whole browser (which is what was happening with session restore). It also turned off <code>ThinLTO</code> and <code>PGO</code> across Chromium and V8, that I had to ask what the hell that was because I never heard before.</p>
 <p>Neon read my local crash dumps, fixed the modal bug, turned on official PGO and ThinLTO builds, and added <code>-mcpu=apple-m1</code> for Apple Silicon.</p>
-<h2>What was slow in myArc's own code</h2>
-<p>Neon also profiled a 1,000-tab workspace and traced how RSS feeds loaded.</p>
+<p>It also profiled a 1k tab workspace and traced how RSS feeds loaded. This was a test that I asked it to do to push it to the limits and see what happened, can't say I didn't remember some colleagues tabs in Chrome...</p>
+<p>Doing that it found few things that completely passed on previous reviews and builds:</p>
 <ol>
-<li>Switching tabs or updating a title used to rebuild the entire sidebar, including closed Library panels. Now it updates rows in place.</li>
-<li>Workspace saves built a temporary JSON object per tab. Streaming it directly cut save time nearly in half.</li>
-<li><strong>And my favorite find</strong>: myArc downloaded your RSS feeds to <em>count</em> unread posts, then threw them away. Now it caches them in SQLite so they open right away.</li>
+<li>Switching tabs or updating a tab title would rebuild the entire sidebar, including closed Library panels.</li>
+<li>Workspace saves built a temporary JSON object per tab.</li>
+<li><strong>And my favorite find</strong>: myArc downloaded your RSS feeds to <em>count</em> unread posts, then threw them away 🤦‍♂️. first it cached as a json, then I asked it to put them in SQLite and open instantly.</li>
 </ol>
 <h2>Before and after</h2>
 <figure><a href="benchmarks.627b6e5c9d9a.webp"><img alt="Horizontal bar chart comparing myArc v2026.12.10.3 and v2026.12.11.1 across six benchmarks on Apple M5 Pro, showing 1.36x to 2.16x speedups." decoding="async" height="920" loading="lazy" sizes="(max-width: 48rem) calc(100vw - 3rem), 50rem" src="benchmarks.627b6e5c9d9a.webp" srcset="benchmarks.627b6e5c9d9a.960.webp 960w, benchmarks.627b6e5c9d9a.webp 1600w" width="1600"/></a><figcaption>Before and after on an Apple M5 Pro (macOS 26.7.3).</figcaption></figure>
@@ -685,18 +686,21 @@
 <td style="text-align:right">1.36× faster (−26.3%)</td>
 </tr>
 </tbody>
-</table></div><p><em>*1,000-tab UI benchmarks measured on <code>v2026.12.11</code>, before the <code>-mcpu=apple-m1</code> rebuild.</em></p></details>
+</table></div><p><em>*1k-tab UI benchmarks measured on <code>v2026.12.11</code>, before the <code>-mcpu=apple-m1</code> rebuild.</em></p></details>
 
 
 
-<p>The signed macOS DMG also shrank by 1 MB, and the Linux <code>aarch64</code> RPM dropped by 18 MB.</p>
-<p>Against Chrome 159 on clean profiles, rendering and JS match, and myArc starts 20–30 ms faster (425–436 ms vs 456 ms). Probably within noise, still good to see. 😅</p>
+<h3>Bonus: smaller installers</h3>
+<p>Installers got a bit smaller, not significantly, but less is more.</p>
+<p>The macOS DMG shrank by 1 MB, and the Linux <code>aarch64</code> RPM dropped by 18 MB. Not bad.</p>
+<p>Then I asked it to do a benchmark against Chrome 159 on clean profiles, to see how was it. Rendering and JS match, and myArc starts 20–30 ms faster (425–436 ms vs 456 ms). Ok, it's most likely noise, but still nice to see. 😅</p>
 <h2>Waking up to a faster browser</h2>
-<p><strong>Honestly, it still feels a little surreal.</strong></p>
-<p>I went to bed with a typo-ridden prompt on my phone and woke up to a release up to twice as fast, with the crashes gone and my RSS feeds opening right away.</p>
-<p>I had no idea about that build flag, and for sure I'd never spend my week profiling 1,000 tabs in C++.</p>
-<p><strong>An agent dig through crash dumps and fix a compiler pipeline while I slept was unimaginable weeks ago.</strong></p>
-<p>Building a Chromium browser alone still sounds crazy, just a little less crazy than it did yesterday.</p>
+<p><strong>Honestly, it still feels a little surreal what this model can do.</strong></p>
+<p>I went to bed after thumbing a lazy prompt on my phone, and woke up to a release up to twice as fast, with the crashes gone and my RSS feeds fixed.</p>
+<p>I also learned about some build flags, and didn't think about running the 1k tabs as a stress test. Neon did that by digging through crash dumps and improved performance the asked 50%, in a few hours, without any glitches. While I slept.</p>
+<p><strong>Building a Chromium browser alone still sounds crazy</strong>, but now it's possible.</p>
+<p>Now I wonder what would happen if I asked it to improve 80%... nah, kidding. After I saw the results I asked if there was more to squeeze, it said around 3% but that would change v8 and it would be maintenance hell. So I'm really happy the way it is now.</p>
+<p>Onto the next fix/feature, Arc is sunsetting in 10 days.</p>
 <h2>New to myArc?</h2>
 <p>Download <a href="https://github.com/bitbonsai/myarc/releases/tag/v2026.12.11.2"><code>v2026.12.11.2</code></a> at <a href="https://myarc.dev">myarc.dev</a> or run <code>brew install --cask bitbonsai/tap/myarc</code> on macOS.</p>
 <h3>Already using it?</h3>
