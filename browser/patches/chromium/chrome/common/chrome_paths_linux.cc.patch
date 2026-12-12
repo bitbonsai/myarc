@@ -1,0 +1,29 @@
+diff --git a/chrome/common/chrome_paths_linux.cc b/chrome/common/chrome_paths_linux.cc
+index e8dd5145349295d18019186deb8b8448c711f539..f238fd56ca6810f22939c7123fb6f587202d9b17 100644
+--- a/chrome/common/chrome_paths_linux.cc
++++ b/chrome/common/chrome_paths_linux.cc
+@@ -17,6 +17,7 @@
+ #include "build/build_config.h"
+ #include "chrome/common/channel_info.h"
+ #include "chrome/common/chrome_paths_internal.h"
++#include "myarc/release_buildflags.h"
+ 
+ namespace chrome {
+ 
+@@ -66,6 +67,7 @@ bool GetUserMediaDirectory(const std::string& xdg_name,
+ //     otherwise $XDG_CONFIG_HOME if set
+ //     otherwise ~/.config
+ //   and <product> is:
++//     "myarc" for myArc release builds
+ //     "chromium" for Chromium
+ //     "google-chrome" for stable channel official build
+ //     "google-chrome-beta" for beta channel official build
+@@ -95,6 +97,8 @@ bool GetDefaultUserDataDirectory(base::FilePath* result) {
+   std::string data_dir_basename = "google-chrome-for-testing";
+ #elif BUILDFLAG(GOOGLE_CHROME_BRANDING)
+   std::string data_dir_basename = "google-chrome";
++#elif BUILDFLAG(MYARC_RELEASE)
++  std::string data_dir_basename = "myarc";
+ #else
+   std::string data_dir_basename = "chromium";
+ #endif
