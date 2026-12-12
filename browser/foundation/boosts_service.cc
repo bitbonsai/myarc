@@ -380,11 +380,14 @@ foundation::MutationResult BoostsService::Changed(
     foundation::MutationResult result,
     bool mutated) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  if (result.ok && mutated) {
+  if (result.ok &&
+      (mutated || (!ephemeral_ && storage_state_ == StorageState::kWriteError))) {
     if (!ephemeral_) {
       dirty_ = true;
-      if (storage_state_ != StorageState::kWriteError) {
-        Save();
+      Save();
+      if (storage_state_ == StorageState::kWriteError) {
+        result.ok = false;
+        result.error = storage_error_;
       }
     }
     NotifyChanged();

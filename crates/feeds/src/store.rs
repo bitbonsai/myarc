@@ -314,19 +314,30 @@ impl FeedStore {
     }
 
     /// Marks every currently seen item in subscription `id` as read.
+    /// Current seen IDs are prioritized in the bounded `read_ids` list so a
+    /// full history never evicts an article that is still in the feed.
     pub fn mark_all_read(&mut self, id: SubscriptionId) -> Result<(), StoreError> {
         let Some(sub) = self.subscriptions.iter_mut().find(|s| s.id == id) else {
             return Err(StoreError::UnknownSubscription(id));
         };
-        for seen in &sub.seen_ids {
-            if !sub.read_ids.iter().any(|r| r == seen) {
-                if sub.read_ids.len() >= MAX_READ_IDS_PER_FEED {
-                    sub.read_ids.remove(0);
-                }
-                sub.read_ids.push(seen.clone());
-            }
+        let keep_seen: Vec<String> = if sub.seen_ids.len() > MAX_READ_IDS_PER_FEED {
+            sub.seen_ids[sub.seen_ids.len() - MAX_READ_IDS_PER_FEED..].to_vec()
+        } else {
+            sub.seen_ids.clone()
+        };
+        let older_budget = MAX_READ_IDS_PER_FEED.saturating_sub(keep_seen.len());
+        let mut older: Vec<String> = sub
+            .read_ids
+            .iter()
+            .filter(|r| !keep_seen.iter().any(|s| s == *r))
+            .cloned()
+            .collect();
+        if older.len() > older_budget {
+            older.drain(..older.len() - older_budget);
         }
-        sub.unread_count = 0;
+        older.extend(keep_seen);
+        sub.read_ids = older;
+        recount_unread(sub);
         self.enforce_byte_budget();
         Ok(())
     }
@@ -1016,7 +1027,6 @@ mod tests {
             store.record_fetch(id, &feed, None, None, 2000).unwrap();
             store.mark_all_read(id).unwrap();
         }
-
         let encoded = store.encode_snapshot();
         assert!(
             encoded.len() <= MAX_STORE_BYTES,
@@ -1026,5 +1036,53 @@ mod tests {
         let decoded = FeedStore::decode_snapshot(encoded.as_bytes()).unwrap();
         assert_eq!(decoded, store);
         assert_eq!(decoded.subscriptions().len(), 9);
+    }
+
+    #[test]
+    fn mark_all_read_keeps_current_articles_when_history_is_full() {
+        let mut store = FeedStore::new();
+        let id = store
+            .subscribe("https://example.test/full.xml", "Full", None, 1, 1000)
+            .unwrap();
+        // Fill read_ids to capacity with old articles, then fetch 50 new ones.
+        let sub = store.subscriptions.iter_mut().find(|s| s.id == id).unwrap();
+        sub.read_ids = (0..MAX_READ_IDS_PER_FEED)
+            .map(|n| format!("old-{n}"))
+            .collect();
+        // Put one current item at the very front of read_ids (would be evicted
+        // by FIFO removal while marking the rest of seen_ids read).
+        sub.read_ids[0] = "cur-0".to_string();
+        let items: Vec<crate::FeedItem> = (0..50)
+            .map(|n| crate::FeedItem {
+                id: format!("cur-{n}"),
+                title: "Post".to_string(),
+                link: None,
+                published: None,
+                published_display: None,
+                author: None,
+                categories: Vec::new(),
+                summary_text: None,
+                content_html: None,
+            })
+            .collect();
+        let feed = Feed {
+            kind: crate::FeedKind::Rss,
+            title: "Full".to_string(),
+            subtitle: None,
+            site_url: None,
+            feed_url: None,
+            icon_url: None,
+            updated: None,
+            items,
+            truncated: false,
+        };
+        store.record_fetch(id, &feed, None, None, 2000).unwrap();
+        store.mark_all_read(id).unwrap();
+        // Refreshing the same feed must report 0 unread (cur-0 was not evicted).
+        store.record_fetch(id, &feed, None, None, 3000).unwrap();
+        let sub = store.subscriptions.iter().find(|s| s.id == id).unwrap();
+        assert_eq!(sub.unread_count, 0);
+        assert!(sub.read_ids.iter().any(|r| r == "cur-0"));
+        assert!(sub.read_ids.len() <= MAX_READ_IDS_PER_FEED);
     }
 }

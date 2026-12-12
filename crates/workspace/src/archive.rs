@@ -427,7 +427,6 @@ impl Workspace {
             }
             tab.id != 0
                 && tab.id < *next_item_id
-                && tab.space_id != 0
                 && !live.contains(&tab.id)
                 && archivable(&tab.url)
                 && seen.insert(tab.id)
@@ -628,7 +627,6 @@ mod store_tests {
         for edit in [
             |tab: &mut ArchivedTab| tab.id = 0,
             |tab: &mut ArchivedTab| tab.id = 99,
-            |tab: &mut ArchivedTab| tab.space_id = 0,
             |tab: &mut ArchivedTab| tab.url = String::from("ftp://example.test"),
             |tab: &mut ArchivedTab| tab.url = String::from("about:blank"),
         ] {
@@ -780,6 +778,22 @@ mod auto_archive_tests {
         assert!(view.changed && view.due.is_empty());
         assert!(run(&mut workspace, &[id], 12 * H - 1).due.is_empty());
         assert_eq!(run(&mut workspace, &[id], 1).due, vec![id]);
+    }
+
+    #[test]
+    fn little_arc_standalone_archive_survives_save_and_reload() {
+        let mut workspace = Workspace::default();
+        assert_eq!(
+            workspace.archive_standalone_url(0, "https://example.test/little", "Little", 1_000),
+            Ok(true)
+        );
+        let encoded = crate::json_codec::encode_workspace_json(&workspace.snapshot());
+        let decoded = crate::json_codec::decode_workspace_json(encoded.as_bytes()).unwrap();
+        let reloaded = Workspace::from_snapshot(decoded).unwrap();
+        let archived = reloaded.archived_tabs(1_000);
+        assert_eq!(archived.len(), 1);
+        assert_eq!(archived[0].space_id, 0);
+        assert_eq!(archived[0].url, "https://example.test/little");
     }
 
     #[test]

@@ -2779,6 +2779,7 @@ class BoostEditorView final : public views::View,
     css_editor_ = nullptr;
     css_banner_ = nullptr;
     css_bytes_label_ = nullptr;
+    css_retry_button_ = nullptr;
     css_suggestions_row_ = nullptr;
   }
 
@@ -3089,6 +3090,13 @@ class BoostEditorView final : public views::View,
       css_bytes_label_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
       footer_layout->SetFlexForView(css_bytes_label_, 1);
 
+      css_retry_button_ = footer->AddChildView(
+          std::make_unique<views::LabelButton>(
+              base::BindRepeating(&BoostEditorView::OnRetrySaveClicked,
+                                  base::Unretained(this)),
+              u"Retry save"));
+      css_retry_button_->SetVisible(false);
+
       css_suggestions_row_ = footer->AddChildView(
           MakeBox(Orientation::kHorizontal, gfx::Insets(), 4));
       auto* sug_layout = static_cast<views::BoxLayout*>(
@@ -3290,13 +3298,21 @@ class BoostEditorView final : public views::View,
     if (!css_banner_ || !css_bytes_label_) {
       return;
     }
+    const bool write_error =
+        service_ &&
+        service_->storage_state() == BoostsService::StorageState::kWriteError;
+    const std::u16string status = write_error
+                                      ? u" / 64 KB \u00B7 Save failed"
+                                      : (css_dirty_ ? u" / 64 KB \u00B7 Unsaved"
+                                                    : u" / 64 KB \u00B7 Auto-saved");
     css_bytes_label_->SetText(base::NumberToString16(draft_css_.size()) +
-                              u" / 64 KB \u00B7 Auto-saved");
+                              status);
+    if (css_retry_button_) {
+      css_retry_button_->SetVisible(write_error);
+    }
 
     auto findings = BoostsService::InspectCss(draft_css_);
-    if (findings.empty()) {
-      css_banner_->SetVisible(false);
-    } else {
+    if (!findings.empty()) {
       const auto& first = findings[0];
       std::string msg = "Line " + base::NumberToString(first.line) + ": " +
                         std::string(first.reason.data(), first.reason.size());
@@ -3305,8 +3321,25 @@ class BoostEditorView final : public views::View,
       }
       css_banner_->SetText(base::UTF8ToUTF16(msg));
       css_banner_->SetVisible(true);
+    } else if (write_error) {
+      css_banner_->SetText(base::UTF8ToUTF16(service_->storage_error()));
+      css_banner_->SetVisible(true);
+    } else {
+      css_banner_->SetVisible(false);
     }
     SizeToContents();
+  }
+
+  void OnRetrySaveClicked() {
+    if (!service_) {
+      return;
+    }
+    if (css_dirty_) {
+      CommitPendingCssIfValid(/*format_now=*/false);
+    } else {
+      service_->RetrySave();
+      UpdateCssValidationUi();
+    }
   }
 
   void PushLivePreview() {
@@ -3962,9 +3995,12 @@ class BoostEditorView final : public views::View,
         ApplyCssSyntaxHighlighting(css_editor_);
       }
       suppress_reload_ = true;
-      service_->SetCustomCss(boost_id_, draft_css_);
+      const auto result = service_->SetCustomCss(boost_id_, draft_css_);
       suppress_reload_ = false;
-      css_dirty_ = false;
+      if (result.ok) {
+        css_dirty_ = false;
+      }
+      UpdateCssValidationUi();
       if (code_toggle_) {
         const bool has_code =
             draft_css_.find_first_not_of(" \t\r\n") != std::string::npos;
@@ -4136,6 +4172,7 @@ class BoostEditorView final : public views::View,
   raw_ptr<views::Textarea> css_editor_ = nullptr;
   raw_ptr<views::Label> css_banner_ = nullptr;
   raw_ptr<views::Label> css_bytes_label_ = nullptr;
+  raw_ptr<views::LabelButton> css_retry_button_ = nullptr;
   raw_ptr<views::View> css_suggestions_row_ = nullptr;
   CssCompletionResult css_completion_;
   size_t css_completion_index_ = 0;

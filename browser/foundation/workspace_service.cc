@@ -98,7 +98,16 @@ internal::MetadataResult ReadMetadataFile(const base::FilePath& path) {
             "Workspace metadata read failed or changed while "
             "reading. Retry loading."};
   }
-  return internal::DecodeWorkspaceMetadata(json);
+  auto result = internal::DecodeWorkspaceMetadata(json);
+  if (result.snapshot) {
+    // Validate workspace invariants (unique IDs, valid Space/window ownership)
+    // before accepting the candidate so logically corrupt JSON falls back to .bak.
+    auto probe = foundation::new_workspace();
+    if (!foundation::restore_snapshot(*probe, *result.snapshot).ok) {
+      return InvalidMetadata();
+    }
+  }
+  return result;
 }
 
 rust::Str PathStr(const std::string& path) {

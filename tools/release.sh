@@ -165,13 +165,31 @@ SRC="$HOME/myarc-linux/src"
 OUT="$HOME/.cache/myarc-linux-release/$TAG"
 
 cd "$REPO"
-git fetch origin main
-git checkout main
-git reset --hard origin/main
+git fetch origin main >&2
+git checkout main >&2
+git reset --hard origin/main >&2
 
 if [ "$SKIP_BUILD" != "1" ]; then
+  for outdir in out/MyarcLinux out/MyarcLinuxArm64; do
+    args_file="$SRC/$outdir/args.gn"
+    if [ -f "$args_file" ]; then
+      python3 - "$args_file" "$VERSION" <<'STAMP' >&2
+import pathlib, re, sys
+p = pathlib.Path(sys.argv[1])
+ver = sys.argv[2]
+text = p.read_text()
+line = f'myarc_version = "{ver}"'
+if re.search(r'^myarc_version\s*=', text, flags=re.M):
+    text = re.sub(r'^myarc_version\s*=.*$', line, text, flags=re.M)
+else:
+    text = text.rstrip('\n') + '\n' + line + '\n'
+p.write_text(text)
+STAMP
+    fi
+  done
   (cd "$SRC" && autoninja -C out/MyarcLinux chrome && autoninja -C out/MyarcLinuxArm64 chrome) >&2
   MYARC_VERSION="$VERSION" cargo build --release --locked -p myarc-cli >&2
+  MYARC_VERSION="$VERSION" cargo build --release --locked -p myarc-cli --target aarch64-unknown-linux-gnu >&2
 fi
 
 CREDITS="$OUT/credits.html"
@@ -181,7 +199,9 @@ if [ ! -f "$CREDITS" ]; then
 fi
 
 CLI_X64="$REPO/target/release/myarc"
-[ -x "$CLI_X64" ] || CLI_X64=""
+CLI_ARM64="$REPO/target/aarch64-unknown-linux-gnu/release/myarc"
+[ -x "$CLI_X64" ] || { echo "Missing x86_64 myarc CLI at $CLI_X64" >&2; exit 1; }
+[ -x "$CLI_ARM64" ] || { echo "Missing arm64 myarc CLI at $CLI_ARM64" >&2; exit 1; }
 
 # x86_64 tar + deb + rpm + arch pkg
 VERSION="$VERSION" TAG="$TAG" ARCH=x86_64 BUILD_DIR="$SRC/out/MyarcLinux" \
@@ -191,9 +211,9 @@ VERSION="$VERSION" TAG="$TAG" ARCH=x86_64 BUILD_DIR="$SRC/out/MyarcLinux" \
 VERSION="$VERSION" ARCH=x86_64 TARBALL="$OUT/myArc-$VERSION-linux-x86_64.tar.xz" OUT="$OUT" \
   bash "$REPO/packaging/linux/build-rpm.sh" >&2
 
-# arm64 tar + deb + rpm
+# arm64 tar + deb + rpm + arch pkg
 VERSION="$VERSION" TAG="$TAG" ARCH=arm64 BUILD_DIR="$SRC/out/MyarcLinuxArm64" \
-  CREDITS_FILE="$CREDITS" OUT="$OUT" \
+  CREDITS_FILE="$CREDITS" MYARC_CLI="$CLI_ARM64" OUT="$OUT" \
   bash "$REPO/packaging/linux/build.sh" >&2
 
 VERSION="$VERSION" ARCH=arm64 TARBALL="$OUT/myArc-$VERSION-linux-arm64.tar.xz" OUT="$OUT" \
@@ -211,17 +231,22 @@ for pair in "x86_64:aur:x86_64" "arm64:aur-arm64:aarch64"; do
   fi
 done
 
+artifacts=(
+  "$OUT/myArc-$VERSION-linux-x86_64.tar.xz"
+  "$OUT/myArc-$VERSION-linux-amd64.deb"
+  "$OUT/myArc-$VERSION-linux-x86_64.rpm"
+  "$OUT/myarc-bin-$VERSION-1-x86_64.pkg.tar.zst"
+  "$OUT/myArc-$VERSION-linux-arm64.tar.xz"
+  "$OUT/myArc-$VERSION-linux-arm64.deb"
+  "$OUT/myArc-$VERSION-linux-aarch64.rpm"
+  "$OUT/myarc-bin-$VERSION-1-aarch64.pkg.tar.zst"
+)
+for f in "${artifacts[@]}"; do
+  [ -s "$f" ] || { echo "Missing or empty Linux release artifact: $f" >&2; exit 1; }
+done
+
 # Upload all 8 Linux artifacts to the existing GitHub release (never create -linux.1)
-gh release upload "$TAG" \
-  "$OUT/myArc-$VERSION-linux-x86_64.tar.xz" \
-  "$OUT/myArc-$VERSION-linux-amd64.deb" \
-  "$OUT/myArc-$VERSION-linux-x86_64.rpm" \
-  "$OUT/myarc-bin-$VERSION-1-x86_64.pkg.tar.zst" \
-  "$OUT/myArc-$VERSION-linux-arm64.tar.xz" \
-  "$OUT/myArc-$VERSION-linux-arm64.deb" \
-  "$OUT/myArc-$VERSION-linux-aarch64.rpm" \
-  "$OUT/myarc-bin-$VERSION-1-aarch64.pkg.tar.zst" \
-  --repo bitbonsai/myarc --clobber >&2
+gh release upload "$TAG" "${artifacts[@]}" --repo bitbonsai/myarc --clobber >&2
 
 python3 - "$OUT" "$VERSION" "$TAG" <<'PY'
 import hashlib, json, pathlib, sys
@@ -240,6 +265,7 @@ files = {
     "arm64_rpm_url": f"myArc-{version}-linux-aarch64.rpm",
 }
 print(json.dumps({
+    "version": version,
     "tarball_url": f"{base}/{files['tarball_url']}",
     "sha256": h(files["tarball_url"]),
     "arch_pkg_url": f"{base}/{files['arch_pkg_url']}",

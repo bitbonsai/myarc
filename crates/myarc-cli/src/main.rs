@@ -128,8 +128,8 @@ Usage:
       Serve the commands as MCP tools over stdio. page.text and
       page.snapshot also take output_path and force: the text goes to that
       file, and the answer describes it instead of carrying it.
-  myarc import --from arc [--source <path>] [--profile <dir>]
-               [--user-data-dir <dir>] [--apply] [--json]
+  myarc import --from arc [--source <path>] [--source-profile <name>]
+               [--profile <dir>] [--user-data-dir <dir>] [--apply] [--json]
                [--allow-bookmarklets]
   myarc import --from bookmarks <file.html> [--space <name>]
                [--profile <dir>] [--user-data-dir <dir>] [--apply]
@@ -138,8 +138,8 @@ Usage:
                [--space <name>] [--profile <dir>]
                [--user-data-dir <dir>] [--apply] [--json]
                [--allow-bookmarklets]
-  myarc import --from backup <file.json> [--profile <dir>]
-               [--user-data-dir <dir>] [--apply] [--json]
+  myarc import --from backup <file.json> [--source-profile <name>]
+               [--profile <dir>] [--user-data-dir <dir>] [--apply] [--json]
                [--allow-bookmarklets]
   myarc import --undo [--profile <dir>] [--user-data-dir <dir>] [--json]
       Bring Spaces, folders, Pins and Favorites from Arc, Dia, a

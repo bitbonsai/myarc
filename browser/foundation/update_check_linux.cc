@@ -93,10 +93,17 @@ std::string_view RunningVersion() {
 std::string OfferedLinuxVersion(std::string_view body) {
   const std::optional<base::DictValue> root =
       base::JSONReader::ReadDict(body, base::JSON_PARSE_RFC);
-  if (!root || !root->FindDict(kLinuxTarget)) {
+  if (!root) {
     return std::string();
   }
-  const std::string* version = root->FindString("version");
+  const base::DictValue* linux_dict = root->FindDict(kLinuxTarget);
+  if (!linux_dict) {
+    return std::string();
+  }
+  const std::string* version = linux_dict->FindString("version");
+  if (!version) {
+    version = root->FindString("version");
+  }
   return version ? *version : std::string();
 }
 

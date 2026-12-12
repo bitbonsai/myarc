@@ -135,12 +135,15 @@ source_set("feeds_service") {
     "//base",
   ]
   deps = [
+    ":toast",
     "//chrome/browser/profiles:profile",
+    "//chrome/browser/ui/browser_window",
     "//content/public/browser",
     "//net",
     "//services/network/public/cpp",
     "//services/network/public/mojom",
     "//third_party/sqlite",
+    "//ui/views",
   ]
 }
 

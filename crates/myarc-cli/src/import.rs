@@ -26,11 +26,12 @@ use myarc_import::arc_markdown::{Entry, Group, Report, Scheme, Space};
 use myarc_import::arc_workspace::{self, Preview};
 use myarc_import::{arc_sidebar, backup_export, dia, netscape_bookmarks};
 use myarc_workspace::json_codec::{
-    FILE_NAME, decode_workspace_json, load_workspace_json, restore_pre_import_backup,
-    save_workspace_json,
+    FILE_NAME, decode_workspace_json, load_workspace_json, read_file_bounded,
+    restore_pre_import_backup, save_workspace_json,
 };
-use myarc_workspace::{Placement, Workspace, WorkspaceSnapshot};
+use myarc_workspace::{MAX_URL_BYTES, Placement, Workspace, WorkspaceSnapshot};
 use serde_json::{Value, json};
+use url::Url;
 
 /// Exit code for a refused write while the browser is running, the same code
 /// the rest of the CLI uses when myArc cannot be reached.
@@ -72,6 +73,7 @@ pub enum Source {
 pub struct Options {
     pub profile: Option<PathBuf>,
     pub user_data_dir: Option<PathBuf>,
+    pub source_profile: Option<String>,
     pub apply: bool,
     pub json: bool,
     pub allow_bookmarklets: bool,
@@ -99,6 +101,7 @@ pub fn parse(args: &[String]) -> Result<Invocation, String> {
             "--user-data-dir" => {
                 options.user_data_dir = Some(PathBuf::from(value("--user-data-dir")?));
             }
+            "--source-profile" => options.source_profile = Some(value("--source-profile")?),
             "--apply" => options.apply = true,
             "--json" => options.json = true,
             "--allow-bookmarklets" => options.allow_bookmarklets = true,
@@ -291,31 +294,96 @@ fn default_arc_source() -> Result<PathBuf, Failure> {
     Ok(home.join("Library/Application Support/Arc/StorableSidebar.json"))
 }
 
-/// Reads `path`, refusing a file larger than `max` before allocating.
+/// Opens `path` once and reads at most `max` bytes without allocating more.
 fn read_bounded(path: &Path, max: usize, what: &str) -> Result<Vec<u8>, Failure> {
-    let metadata = fs::metadata(path).map_err(|error| {
-        Failure::Other(format!("cannot read {what} {}: {error}", path.display()))
-    })?;
-    if metadata.len() > max as u64 {
+    match read_file_bounded(path, max) {
+        Ok(Some(bytes)) => Ok(bytes),
+        Ok(None) => Err(Failure::Other(format!(
+            "cannot read {what} {}: file not found",
+            path.display()
+        ))),
+        Err(myarc_workspace::json_codec::CodecError::TooLarge { len, max }) => {
+            Err(Failure::Other(format!(
+                "{what} {} exceeds the {max} byte limit (read {len} bytes)",
+                path.display()
+            )))
+        }
+        Err(error) => Err(Failure::Other(format!(
+            "cannot read {what} {}: {error}",
+            path.display()
+        ))),
+    }
+}
+
+/// Resolves `--source-profile`: prefers a unique exact match, then a unique
+/// ASCII case-insensitive match, and refuses ambiguous or missing names.
+fn select_source_profile(available: &[String], wanted: &str, kind: &str) -> Result<usize, Failure> {
+    let exact: Vec<usize> = available
+        .iter()
+        .enumerate()
+        .filter(|(_, name)| name.as_str() == wanted)
+        .map(|(i, _)| i)
+        .collect();
+    if exact.len() == 1 {
+        return Ok(exact[0]);
+    }
+    if exact.len() > 1 {
         return Err(Failure::Other(format!(
-            "{what} {} is {} bytes; the limit is {max} bytes",
-            path.display(),
-            metadata.len()
+            "{kind} profile {wanted:?} matches {} profiles identically; cannot select unambiguously",
+            exact.len()
         )));
     }
-    fs::read(path)
-        .map_err(|error| Failure::Other(format!("cannot read {what} {}: {error}", path.display())))
+    let folded: Vec<usize> = available
+        .iter()
+        .enumerate()
+        .filter(|(_, name)| name.eq_ignore_ascii_case(wanted))
+        .map(|(i, _)| i)
+        .collect();
+    match folded.as_slice() {
+        [index] => Ok(*index),
+        [] => Err(Failure::Other(format!(
+            "{kind} profile {wanted:?} not found; available: {}",
+            available.join(", ")
+        ))),
+        _ => Err(Failure::Other(format!(
+            "{kind} profile {wanted:?} is ambiguous (available: {}); pass the exact name",
+            available.join(", ")
+        ))),
+    }
+}
+
+#[derive(Default)]
+struct OmittedProfiles {
+    count: usize,
+    spaces: usize,
+    available: Vec<String>,
 }
 
 impl Import {
     fn run(self) -> Result<(), Failure> {
         let target = target(&self.options)?;
-        let (report, source_label) = self.report()?;
+        let (report, source_label, omitted_profiles) = self.report()?;
+        if self.options.apply && omitted_profiles.count > 0 && self.options.source_profile.is_none()
+        {
+            return Err(Failure::Other(format!(
+                "source has {} additional Profile(s) ({} Space(s)) that CLI import would omit; pass --source-profile <name> (available: {}) to import one explicitly",
+                omitted_profiles.count,
+                omitted_profiles.spaces,
+                omitted_profiles.available.join(", ")
+            )));
+        }
         let bookmarklets_skipped = report
             .entries()
             .filter(|entry| entry.scheme == Scheme::Other(String::from("javascript")))
             .count();
         let canonical = canonical_urls(&report, self.options.allow_bookmarklets);
+        let invalid_urls_skipped = report
+            .entries()
+            .zip(canonical.iter())
+            .filter(|(entry, url)| {
+                matches!(entry.scheme, Scheme::Http | Scheme::Https) && url.is_none()
+            })
+            .count();
 
         let snapshot = load_workspace_json(&target.workspace_file)
             .map_err(|error| Failure::Other(error.to_string()))?;
@@ -325,6 +393,7 @@ impl Import {
                 .map_err(|error| Failure::Other(error.to_string()))?,
             None => Workspace::default(),
         };
+        let before_snapshot = workspace.snapshot();
         let preview = arc_workspace::preview(&report, &canonical, &workspace)
             .map_err(|error| Failure::Other(error.to_string()))?;
 
@@ -346,8 +415,11 @@ impl Import {
                 arc_workspace::apply(&report, &canonical, &mut workspace)
             };
             applied.map_err(|error| Failure::Other(error.to_string()))?;
-            save_workspace_json(&target.workspace_file, &workspace.snapshot())
-                .map_err(|error| Failure::Other(error.to_string()))?;
+            let after_snapshot = workspace.snapshot();
+            if fresh || after_snapshot != before_snapshot {
+                save_workspace_json(&target.workspace_file, &after_snapshot)
+                    .map_err(|error| Failure::Other(error.to_string()))?;
+            }
         }
 
         let bookmarklets_skipped = if self.options.allow_bookmarklets {
@@ -361,6 +433,8 @@ impl Import {
                 &target,
                 &preview,
                 bookmarklets_skipped,
+                invalid_urls_skipped,
+                &omitted_profiles,
                 self.options.apply,
             ));
         } else {
@@ -369,13 +443,15 @@ impl Import {
                 &target,
                 &preview,
                 bookmarklets_skipped,
+                invalid_urls_skipped,
+                &omitted_profiles,
                 self.options.apply,
             );
         }
         Ok(())
     }
 
-    fn report(&self) -> Result<(Report, String), Failure> {
+    fn report(&self) -> Result<(Report, String, OmittedProfiles), Failure> {
         match &self.source {
             Source::Arc { source } => {
                 let path = match source {
@@ -389,33 +465,66 @@ impl Import {
                         path.display()
                     ))
                 })?;
-                let index = profiles
+                if profiles.is_empty() {
+                    return Err(Failure::Other(String::from(
+                        "Arc sidebar file has no profile to import",
+                    )));
+                }
+                let label_for = |profile: &arc_sidebar::ProfileReport| match &profile.profile {
+                    arc_sidebar::ArcProfile::Main => String::from("main"),
+                    arc_sidebar::ArcProfile::Custom(dir) => dir.clone(),
+                };
+                let available: Vec<String> = profiles.iter().map(label_for).collect();
+                let index = if let Some(wanted) = &self.options.source_profile {
+                    select_source_profile(&available, wanted, "Arc")?
+                } else {
+                    profiles
+                        .iter()
+                        .position(|profile| profile.profile == arc_sidebar::ArcProfile::Main)
+                        .unwrap_or(0)
+                };
+                let omitted_spaces: usize = profiles
                     .iter()
-                    .position(|profile| profile.profile == arc_sidebar::ArcProfile::Main)
-                    .unwrap_or(0);
-                let profile = profiles.drain(..).nth(index).ok_or_else(|| {
-                    Failure::Other(String::from("Arc sidebar file has no profile to import"))
-                })?;
-                Ok((profile.report, path.display().to_string()))
+                    .enumerate()
+                    .filter(|(i, _)| *i != index)
+                    .map(|(_, p)| p.report.spaces.len())
+                    .sum();
+                let omitted = OmittedProfiles {
+                    count: profiles.len().saturating_sub(1),
+                    spaces: omitted_spaces,
+                    available,
+                };
+                let profile = profiles.remove(index);
+                Ok((profile.report, path.display().to_string(), omitted))
             }
             Source::Dia { source, space } => {
                 let path = match source {
                     Some(path) => path.clone(),
                     None => default_dia_source()?,
                 };
-                dia_report(&path, space.as_deref())
+                let (report, label) = dia_report(&path, space.as_deref())?;
+                Ok((report, label, OmittedProfiles::default()))
             }
             Source::Bookmarks { file, space } => {
                 let bytes =
                     read_bounded(file, netscape_bookmarks::MAX_INPUT_BYTES, "bookmarks file")?;
                 let report = netscape_bookmarks::parse(&bytes, space.as_deref())
                     .map_err(|error| Failure::Other(error.to_string()))?;
-                Ok((report, file.display().to_string()))
+                Ok((
+                    report,
+                    file.display().to_string(),
+                    OmittedProfiles::default(),
+                ))
             }
             Source::Backup { file } => {
                 let bytes = read_bounded(file, backup_export::MAX_BACKUP_BYTES, "backup file")?;
-                let snapshot = backup_workspace(&bytes, file)?;
-                Ok((report_from_snapshot(&snapshot), file.display().to_string()))
+                let (snapshot, omitted) =
+                    backup_workspace(&bytes, file, self.options.source_profile.as_deref())?;
+                Ok((
+                    report_from_snapshot(&snapshot),
+                    file.display().to_string(),
+                    omitted,
+                ))
             }
         }
     }
@@ -550,8 +659,14 @@ fn read_arc(path: &Path) -> Result<Vec<u8>, Failure> {
     read_bounded(path, arc_sidebar::MAX_INPUT_BYTES, "Arc sidebar file")
 }
 
-/// The first Profile of a `myArc Backup.json` that carries a workspace.
-fn backup_workspace(bytes: &[u8], path: &Path) -> Result<WorkspaceSnapshot, Failure> {
+/// One Profile of a `myArc Backup.json` that carries a workspace, sanitized
+/// through [`Workspace::from_snapshot`] so duplicate folder IDs, cycles and
+/// excess depth are cleaned before building an import report.
+fn backup_workspace(
+    bytes: &[u8],
+    path: &Path,
+    source_profile: Option<&str>,
+) -> Result<(WorkspaceSnapshot, OmittedProfiles), Failure> {
     let value: Value = serde_json::from_slice(bytes).map_err(|error| {
         Failure::Other(format!(
             "backup file {} is not JSON: {error}",
@@ -573,19 +688,47 @@ fn backup_workspace(bytes: &[u8], path: &Path) -> Result<WorkspaceSnapshot, Fail
         .and_then(Value::as_array)
         .filter(|profiles| !profiles.is_empty())
         .ok_or_else(|| Failure::Other(String::from("backup file has no Profiles")))?;
-    let workspace = profiles
+    let mut with_workspace: Vec<(String, &Value)> = Vec::new();
+    for (idx, profile) in profiles.iter().enumerate() {
+        if let Some(workspace) = profile.get("workspace").filter(|w| w.is_object()) {
+            let name = profile
+                .get("name")
+                .and_then(Value::as_str)
+                .filter(|n| !n.trim().is_empty())
+                .map(str::to_owned)
+                .unwrap_or_else(|| format!("Profile {}", idx + 1));
+            with_workspace.push((name, workspace));
+        }
+    }
+    if with_workspace.is_empty() {
+        return Err(Failure::Other(String::from(
+            "backup file has no Profile with a workspace",
+        )));
+    }
+    let available: Vec<String> = with_workspace.iter().map(|(n, _)| n.clone()).collect();
+    let selected = if let Some(wanted) = source_profile {
+        select_source_profile(&available, wanted, "backup")?
+    } else {
+        0
+    };
+    let omitted_spaces: usize = with_workspace
         .iter()
-        .find_map(|profile| {
-            profile
-                .get("workspace")
-                .filter(|workspace| workspace.is_object())
-        })
-        .ok_or_else(|| {
-            Failure::Other(String::from("backup file has no Profile with a workspace"))
-        })?;
-    let encoded = serde_json::to_vec(workspace)
+        .enumerate()
+        .filter(|(i, _)| *i != selected)
+        .filter_map(|(_, (_, w))| w.get("spaces").and_then(Value::as_array).map(Vec::len))
+        .sum();
+    let omitted = OmittedProfiles {
+        count: with_workspace.len().saturating_sub(1),
+        spaces: omitted_spaces,
+        available,
+    };
+    let encoded = serde_json::to_vec(with_workspace[selected].1)
         .map_err(|error| Failure::Other(format!("cannot read backup workspace: {error}")))?;
-    decode_workspace_json(&encoded).map_err(|error| Failure::Other(error.to_string()))
+    let raw = decode_workspace_json(&encoded).map_err(|error| Failure::Other(error.to_string()))?;
+    let sanitized = Workspace::from_snapshot(raw)
+        .map_err(|error| Failure::Other(error.to_string()))?
+        .snapshot();
+    Ok((sanitized, omitted))
 }
 
 /// The backup's workspace as an import report, so the same idempotent merge
@@ -698,17 +841,42 @@ fn scheme_of(url: &str) -> Option<Scheme> {
     })
 }
 
-/// One slot per report entry, in [`Report::entries`] order: the URL as written
-/// for HTTP(S) Pins, and for `javascript:` Pins only with
+/// Parses and canonicalizes an HTTP(S) URL with a WHATWG URL parser (including
+/// IDNA/punycode host normalization and path/query percent-encoding) and checks
+/// the canonical length against `MAX_URL_BYTES`, matching Chromium's `GURL`.
+fn canonicalize_http_url(raw: &str) -> Option<String> {
+    if raw.len() > MAX_URL_BYTES
+        || raw.chars().any(|ch| ch.is_control() || ch.is_whitespace())
+        || raw.contains('\\')
+    {
+        return None;
+    }
+    let parsed = Url::parse(raw).ok()?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return None;
+    }
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return None;
+    }
+    let spec = parsed.as_str();
+    if spec.len() > MAX_URL_BYTES {
+        return None;
+    }
+    Some(spec.to_owned())
+}
+
+/// One slot per report entry, in [`Report::entries`] order: a validated,
+/// canonicalized HTTP(S) URL, or a `javascript:` Pin only with
 /// `--allow-bookmarklets`. Favorites cannot hold a bookmarklet, so one there
-/// is left out.
+/// is left out. Invalid HTTP(S) URLs return `None` so they are omitted rather
+/// than written into a snapshot Chromium would reject.
 fn canonical_urls(report: &Report, allow_bookmarklets: bool) -> Vec<Option<String>> {
     let favorite_count = report.favorites.len();
     report
         .entries()
         .enumerate()
         .map(|(index, entry)| match entry.scheme {
-            Scheme::Http | Scheme::Https => Some(entry.url.clone()),
+            Scheme::Http | Scheme::Https => canonicalize_http_url(&entry.url),
             _ if allow_bookmarklets
                 && index >= favorite_count
                 && entry.scheme == Scheme::Other(String::from("javascript")) =>
@@ -798,6 +966,8 @@ fn plan_json(
     target: &Target,
     preview: &Preview,
     bookmarklets_skipped: usize,
+    invalid_urls_skipped: usize,
+    omitted_profiles: &OmittedProfiles,
     applied: bool,
 ) -> Value {
     let folders_total = preview.total_folder_count();
@@ -815,6 +985,9 @@ fn plan_json(
             "favorites": {"new": preview.new_favorite_count(), "existing": preview.kept_favorites},
             "skipped_duplicates": preview.kept_pin_count() + preview.kept_favorites,
             "bookmarklets_skipped": bookmarklets_skipped,
+            "invalid_urls_skipped": invalid_urls_skipped,
+            "omitted_profiles": omitted_profiles.count,
+            "omitted_profile_spaces": omitted_profiles.spaces,
         },
         "secrets": 0,
     })
@@ -829,6 +1002,8 @@ fn print_plan(
     target: &Target,
     preview: &Preview,
     bookmarklets_skipped: usize,
+    invalid_urls_skipped: usize,
+    omitted_profiles: &OmittedProfiles,
     applied: bool,
 ) {
     let folders_total = preview.total_folder_count();
@@ -865,6 +1040,17 @@ fn print_plan(
         );
     } else {
         println!("bookmarklets skipped: 0");
+    }
+    if invalid_urls_skipped > 0 {
+        println!("invalid URLs omitted: {invalid_urls_skipped}");
+    }
+    if omitted_profiles.count > 0 {
+        println!(
+            "omitted profiles: {} ({} Space(s); available: {}; pass --source-profile <name> to select one)",
+            omitted_profiles.count,
+            omitted_profiles.spaces,
+            omitted_profiles.available.join(", ")
+        );
     }
     println!("secrets: 0 (passwords, cookies, and history are never imported)");
     if applied {
@@ -965,6 +1151,54 @@ mod tests {
             resolve(&home.0, None, false),
             myarc,
             "an existing myArc workspace wins over the legacy directory"
+        );
+    }
+
+    #[test]
+    fn source_profile_prefers_exact_match_and_rejects_ambiguity() {
+        let names = vec![String::from("work"), String::from("Work")];
+        assert_eq!(
+            select_source_profile(&names, "Work", "backup").ok(),
+            Some(1)
+        );
+        assert_eq!(
+            select_source_profile(&names, "work", "backup").ok(),
+            Some(0)
+        );
+        assert!(select_source_profile(&names, "WORK", "backup").is_err());
+        let unique = vec![String::from("Personal"), String::from("Work")];
+        assert_eq!(
+            select_source_profile(&unique, "work", "backup").ok(),
+            Some(1)
+        );
+    }
+
+    #[test]
+    fn canonicalize_http_url_matches_whatwg_and_length_bounds() {
+        assert_eq!(
+            canonicalize_http_url("http://école.test/").as_deref(),
+            Some("http://xn--cole-9oa.test/")
+        );
+        assert_eq!(
+            canonicalize_http_url("HTTPS://[::1]:8080/ok").as_deref(),
+            Some("https://[::1]:8080/ok")
+        );
+        assert_eq!(canonicalize_http_url("https://example.test:99999/"), None);
+        assert_eq!(canonicalize_http_url("https://[abcd]/"), None);
+        assert_eq!(canonicalize_http_url("https://256.256.256.256/"), None);
+        assert_eq!(canonicalize_http_url("https://example.123/"), None);
+        assert_eq!(canonicalize_http_url("https://example.１２３/"), None);
+        assert_eq!(
+            canonicalize_http_url(&format!("https://example.test/{}", "é".repeat(1500))),
+            None
+        );
+        assert_eq!(
+            canonicalize_http_url(&format!("https://example.test/{}", "{".repeat(2800))),
+            None
+        );
+        assert_eq!(
+            canonicalize_http_url(&format!("https://école.test/{}", "a".repeat(8171))),
+            None
         );
     }
 }

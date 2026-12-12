@@ -25,6 +25,7 @@
 #include "base/task/thread_pool.h"
 #include "chrome/browser/platform_util.h"
 #include "chrome/common/chrome_paths.h"
+#include "myarc/media_library_service.h"
 #include "skia/ext/image_operations.h"
 #include "third_party/skia/include/codec/SkCodec.h"
 #include "third_party/skia/include/codec/SkEncodedOrigin.h"
@@ -45,20 +46,24 @@
 namespace myarc {
 namespace {
 
+// Caps decoded raster allocation (~100 MB RGBA) so a small compressed image
+// cannot exhaust browser memory before resizing.
+constexpr int64_t kMaxDecodedMediaPixels = 25'000'000;
+
 // Decodes `path` and scales it so its longest side is at most `max_px`.
-// Returns an empty image when the file can't be read or decoded.
-gfx::ImageSkia DecodeImage(const base::FilePath& path,
-                           int max_px,
-                           bool check_size_limit) {
+// Returns an empty image when the file can't be read or decoded, is a video,
+// or exceeds the byte or decoded pixel limits.
+gfx::ImageSkia DecodeImage(const base::FilePath& path, int max_px) {
   if (max_px <= 0) {
     return gfx::ImageSkia();
   }
+  bool is_video = false;
+  if (!IsAllowedMediaExtension(path, &is_video) || is_video) {
+    return gfx::ImageSkia();
+  }
   std::string data;
-  const bool read_ok = check_size_limit
-                           ? base::ReadFileToStringWithMaxSize(
-                                 path, &data, kMaxMediaPreviewBytes)
-                           : base::ReadFileToString(path, &data);
-  if (!read_ok || data.empty()) {
+  if (!base::ReadFileToStringWithMaxSize(path, &data, kMaxMediaPreviewBytes) ||
+      data.empty()) {
     return gfx::ImageSkia();
   }
   // Chromium's Skia build compiles the codecs but registers no decoders
@@ -71,17 +76,26 @@ gfx::ImageSkia DecodeImage(const base::FilePath& path,
       SkJpegDecoder::Decoder(),
       SkWebpDecoder::Decoder(),
   };
+  // `data` outlives `codec`, so MakeWithoutCopy avoids doubling memory use.
   std::unique_ptr<SkCodec> codec = SkCodec::MakeFromData(
-      SkData::MakeWithCopy(data.data(), data.size()), kDecoders);
+      SkData::MakeWithoutCopy(data.data(), data.size()), kDecoders);
   if (!codec) {
     return gfx::ImageSkia();
   }
   const SkImageInfo source = codec->getInfo();
+  if (source.width() <= 0 || source.height() <= 0) {
+    return gfx::ImageSkia();
+  }
   const int longest = std::max(source.width(), source.height());
   SkISize dimensions = source.dimensions();
   if (longest > max_px) {
     dimensions = codec->getScaledDimensions(static_cast<float>(max_px) /
                                             static_cast<float>(longest));
+  }
+  if (dimensions.width() <= 0 || dimensions.height() <= 0 ||
+      static_cast<int64_t>(dimensions.width()) * dimensions.height() >
+          kMaxDecodedMediaPixels) {
+    return gfx::ImageSkia();
   }
   const SkImageInfo target =
       SkImageInfo::MakeN32Premul(dimensions.width(), dimensions.height());
@@ -141,8 +155,7 @@ void GenerateMediaThumbnailMac(
     base::OnceCallback<void(gfx::ImageSkia)> callback) {
   base::ThreadPool::PostTaskAndReplyWithResult(
       FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
-      base::BindOnce(&DecodeImage, path, max_px, /*check_size_limit=*/false),
-      std::move(callback));
+      base::BindOnce(&DecodeImage, path, max_px), std::move(callback));
 }
 
 void DecodeMediaPreviewMac(const base::FilePath& path,
@@ -157,8 +170,7 @@ void DecodeMediaPreviewMac(const base::FilePath& path,
   }
   base::ThreadPool::PostTaskAndReplyWithResult(
       FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
-      base::BindOnce(&DecodeImage, path, max_px, /*check_size_limit=*/true),
-      std::move(callback));
+      base::BindOnce(&DecodeImage, path, max_px), std::move(callback));
 }
 
 void OpenMediaInPreviewMac(const base::FilePath& path, bool /*is_video*/) {

@@ -193,11 +193,25 @@ fn arc_dry_run_writes_nothing_and_apply_then_a_retry_is_idempotent() {
         stdout.contains("spaces: 2 new, 0 already present"),
         "{stdout}"
     );
+    assert!(stdout.contains("omitted profiles: 1"), "{stdout}");
     assert!(stdout.contains("secrets: 0"), "{stdout}");
     assert!(stdout.contains("applied: no"), "{stdout}");
     assert_eq!(fs::read_dir(dir.profile()).unwrap().count(), 0);
 
-    let (code, stdout, stderr) = dir.run(&[source.as_slice(), &["--apply"]].concat());
+    // Multi-profile Arc file requires explicit --source-profile before --apply.
+    let (code, _, stderr) = dir.run(&[source.as_slice(), &["--apply"]].concat());
+    assert_eq!(code, 1);
+    assert!(stderr.contains("--source-profile"), "{stderr}");
+
+    let selected = [
+        "--from",
+        "arc",
+        "--source",
+        ARC_FIXTURE,
+        "--source-profile",
+        "main",
+    ];
+    let (code, stdout, stderr) = dir.run(&[selected.as_slice(), &["--apply"]].concat());
     assert_eq!(code, 0, "{stderr}");
     assert!(stdout.contains("applied: workspace written"), "{stdout}");
     let first = dir.snapshot();
@@ -207,7 +221,7 @@ fn arc_dry_run_writes_nothing_and_apply_then_a_retry_is_idempotent() {
             profile_id: first.profile_id
         })));
 
-    let (code, stdout, _) = dir.run(&[source.as_slice(), &["--apply", "--json"]].concat());
+    let (code, stdout, _) = dir.run(&[selected.as_slice(), &["--apply", "--json"]].concat());
     assert_eq!(code, 0);
     let retry = json(&stdout);
     assert_eq!(retry["applied"], true);
@@ -215,7 +229,8 @@ fn arc_dry_run_writes_nothing_and_apply_then_a_retry_is_idempotent() {
     assert_eq!(retry["counts"]["pins"]["new"], 0);
     assert!(retry["counts"]["skipped_duplicates"].as_u64().unwrap() > 0);
     assert_eq!(dir.snapshot(), first);
-    assert!(pre_import_backup_path(&dir.workspace()).exists());
+    // An idempotent no-op retry does not create or clobber a pre-import backup.
+    assert!(!pre_import_backup_path(&dir.workspace()).exists());
 }
 
 #[test]
@@ -324,7 +339,7 @@ fn a_backup_brings_spaces_folders_pins_and_favorites_in() {
 }
 
 #[test]
-fn undo_restores_the_workspace_from_before_the_first_import() {
+fn undo_restores_the_workspace_from_before_the_last_import() {
     let dir = Dir::new();
     let before = WorkspaceSnapshot {
         version: 1,
@@ -348,19 +363,118 @@ fn undo_restores_the_workspace_from_before_the_first_import() {
     )
     .unwrap();
 
-    let (code, _, stderr) = dir.run(&["--from", "arc", "--source", ARC_FIXTURE, "--apply"]);
+    // Import A
+    let (code, _, stderr) = dir.run(&[
+        "--from",
+        "arc",
+        "--source",
+        ARC_FIXTURE,
+        "--source-profile",
+        "main",
+        "--apply",
+    ]);
     assert_eq!(code, 0, "{stderr}");
     assert_ne!(dir.snapshot(), before);
 
+    // Manual edit between imports
+    let mut after_manual = dir.snapshot();
+    after_manual.spaces[0].name = String::from("ManualEdit");
+    fs::write(
+        dir.workspace(),
+        myarc_workspace::json_codec::encode_workspace_json(&after_manual),
+    )
+    .unwrap();
+
+    // Import B
+    let file = dir.write("b.html", BOOKMARKS);
+    let (code, _, stderr) = dir.run(&[
+        "--from",
+        "bookmarks",
+        file.to_str().unwrap(),
+        "--space",
+        "ImportB",
+        "--apply",
+    ]);
+    assert_eq!(code, 0, "{stderr}");
+    assert!(dir.snapshot().spaces.iter().any(|s| s.name == "ImportB"));
+
+    // Undo restores state from before Import B (keeping Import A + ManualEdit).
     let (code, stdout, stderr) = dir.run(&["--undo", "--json"]);
     assert_eq!(code, 0, "{stderr}");
     assert_eq!(json(&stdout)["restored"], true);
-    assert_eq!(dir.snapshot().spaces[0].name, "Handmade");
-    // Without a backup, undo says so rather than failing silently.
-    fs::remove_file(pre_import_backup_path(&dir.workspace())).unwrap();
+    assert_eq!(dir.snapshot().spaces[0].name, "ManualEdit");
+    assert!(!dir.snapshot().spaces.iter().any(|s| s.name == "ImportB"));
+
+    // Backup is consumed so a second undo says nothing to undo.
     let (code, _, stderr) = dir.run(&["--undo"]);
     assert_eq!(code, 1);
     assert!(stderr.contains("nothing to undo"), "{stderr}");
+}
+
+#[test]
+fn invalid_urls_are_omitted_before_preview_and_apply() {
+    let dir = Dir::new();
+    let html = r#"<!DOCTYPE NETSCAPE-Bookmark-file-1>
+<DL><p>
+    <DT><A HREF="https://example.test:99999/bad-port">BadPort</A>
+    <DT><A HREF="https://example.test/good">Good</A>
+</DL><p>
+"#;
+    let file = dir.write("bad.html", html);
+    let (code, stdout, stderr) = dir.run(&[
+        "--from",
+        "bookmarks",
+        file.to_str().unwrap(),
+        "--space",
+        "Check",
+        "--apply",
+        "--json",
+    ]);
+    assert_eq!(code, 0, "{stderr}");
+    let out = json(&stdout);
+    assert_eq!(out["counts"]["pins"]["new"], 1);
+    assert_eq!(out["counts"]["invalid_urls_skipped"], 1);
+    assert!(
+        dir.snapshot()
+            .items
+            .iter()
+            .all(|i| i.canonical_url.as_deref() != Some("https://example.test:99999/bad-port"))
+    );
+}
+
+#[test]
+fn malformed_backup_folders_are_sanitized_before_preview() {
+    let dir = Dir::new();
+    let malformed = r#"{
+      "format": "myarc-backup",
+      "version": 1,
+      "exported_at_unix_secs": 1764930000,
+      "profiles": [{
+        "name": "Personal",
+        "workspace": {
+          "version": 1,
+          "profile_id": "1",
+          "next_space_id": "2",
+          "next_item_id": "2",
+          "next_window_id": "2",
+          "spaces": [{"id": "1", "profile_id": "1", "name": "Everyday"}],
+          "items": [{"id": "1", "placement": 1, "owner_id": "1", "has_url": true, "canonical_url": "https://example.test/a", "title": "A"}],
+          "windows": [{"id": "1", "space_id": "1", "selected_item_id": "0"}],
+          "folders": [
+            {"id": "1", "space_id": "1", "name": "A", "items": ["1"]},
+            {"id": "1", "space_id": "1", "parent_id": "1", "name": "DupCycle", "items": ["1"]},
+            {"id": "2", "space_id": "1", "parent_id": "1", "name": "Child", "items": ["1"]}
+          ]
+        }
+      }]
+    }"#;
+    let file = dir.write("malformed.json", malformed);
+    let (code, stdout, stderr) = dir.run(&["--from", "backup", file.to_str().unwrap(), "--json"]);
+    assert_eq!(code, 0, "{stderr}");
+    let out = json(&stdout);
+    // Duplicate folder ID 1 dropped, duplicate pin placement dropped -> 2 folders, 1 pin.
+    assert_eq!(out["counts"]["folders"]["new"], 2);
+    assert_eq!(out["counts"]["pins"]["new"], 1);
 }
 
 #[cfg(unix)]
@@ -374,7 +488,15 @@ fn a_running_browser_refuses_apply_and_undo_with_exit_3() {
     )
     .unwrap();
 
-    let (code, _, stderr) = dir.run(&["--from", "arc", "--source", ARC_FIXTURE, "--apply"]);
+    let (code, _, stderr) = dir.run(&[
+        "--from",
+        "arc",
+        "--source",
+        ARC_FIXTURE,
+        "--source-profile",
+        "main",
+        "--apply",
+    ]);
     assert_eq!(code, 3, "{stderr}");
     assert!(stderr.contains("running"), "{stderr}");
     assert!(!dir.workspace().exists());
@@ -397,7 +519,15 @@ fn a_symlinked_workspace_file_is_refused() {
     fs::write(&real, "{}").unwrap();
     symlink(&real, dir.workspace()).unwrap();
 
-    let (code, _, stderr) = dir.run(&["--from", "arc", "--source", ARC_FIXTURE, "--apply"]);
+    let (code, _, stderr) = dir.run(&[
+        "--from",
+        "arc",
+        "--source",
+        ARC_FIXTURE,
+        "--source-profile",
+        "main",
+        "--apply",
+    ]);
     assert_ne!(code, 0);
     assert!(stderr.contains("symbolic link"), "{stderr}");
     assert_eq!(fs::read(&real).unwrap(), b"{}");
