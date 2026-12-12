@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/views/frame/contents_web_view.cc b/chrome/browser/ui/views/frame/contents_web_view.cc
-index 184614e93db97174631601f8b34dd1f9ecec550b..b18bc0ebed9d849bec41aeae63ec052df5539550 100644
+index 184614e93db97174631601f8b34dd1f9ecec550b..8d2e11d62953396b21d6785d175258d093e62375 100644
 --- a/chrome/browser/ui/views/frame/contents_web_view.cc
 +++ b/chrome/browser/ui/views/frame/contents_web_view.cc
-@@ -4,8 +4,10 @@
+@@ -4,8 +4,12 @@
  
  #include "chrome/browser/ui/views/frame/contents_web_view.h"
  
@@ -10,10 +10,12 @@ index 184614e93db97174631601f8b34dd1f9ecec550b..b18bc0ebed9d849bec41aeae63ec052d
  #include "base/debug/dump_without_crashing.h"
  #include "build/build_config.h"
 +#include "chrome/browser/search/search.h"
++#include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
++#include "chrome/browser/ui/browser_window/public/desktop_browser_window_capabilities.h"
  #include "chrome/browser/ui/color/chrome_color_id.h"
  #include "chrome/browser/ui/views/animations/common_animation_values.h"
  #include "chrome/browser/ui/views/frame/safe_invoke/safe_invoke.h"
-@@ -13,14 +15,22 @@
+@@ -13,14 +17,22 @@
  #include "chrome/browser/ui/views/status_bubble_views.h"
  #include "components/tabs/public/tab_interface.h"
  #include "components/web_modal/web_contents_modal_dialog_manager.h"
@@ -36,7 +38,7 @@ index 184614e93db97174631601f8b34dd1f9ecec550b..b18bc0ebed9d849bec41aeae63ec052d
  #include "ui/views/view_class_properties.h"
  #include "ui/views/widget/widget.h"
  
-@@ -33,6 +43,21 @@
+@@ -33,6 +45,21 @@
  #include "chrome/browser/actor/actor_util.h"  // nogncheck
  #endif
  
@@ -58,7 +60,7 @@ index 184614e93db97174631601f8b34dd1f9ecec550b..b18bc0ebed9d849bec41aeae63ec052d
  DEFINE_CLASS_ELEMENT_IDENTIFIER_VALUE(ContentsWebView,
                                        kContentsWebViewElementId);
  
-@@ -48,9 +73,20 @@ ContentsWebView::ContentsWebView(content::BrowserContext* browser_context)
+@@ -48,9 +75,20 @@ ContentsWebView::ContentsWebView(content::BrowserContext* browser_context)
    status_bubble_ = std::make_unique<StatusBubbleViews>(this);
    status_bubble_->Reposition();
    web_contents_close_handler_ = std::make_unique<WebContentsCloseHandler>(this);
@@ -80,7 +82,7 @@ index 184614e93db97174631601f8b34dd1f9ecec550b..b18bc0ebed9d849bec41aeae63ec052d
  
  StatusBubbleViews* ContentsWebView::GetStatusBubble() const {
    if (status_bubble_) {
-@@ -130,6 +166,9 @@ void ContentsWebView::UpdateIsBlockedByModal() {
+@@ -130,6 +168,9 @@ void ContentsWebView::UpdateIsBlockedByModal() {
        is_blocked = tab->IsBlocked();
      }
    }
@@ -90,7 +92,7 @@ index 184614e93db97174631601f8b34dd1f9ecec550b..b18bc0ebed9d849bec41aeae63ec052d
    holder()->SetProperty(views::kIsBlockedByModalKey, is_blocked);
  }
  
-@@ -157,7 +196,17 @@ void ContentsWebView::OnLetterboxingChanged() {
+@@ -157,7 +198,17 @@ void ContentsWebView::OnLetterboxingChanged() {
  }
  
  void ContentsWebView::SetWebContents(content::WebContents* web_contents) {
@@ -108,7 +110,7 @@ index 184614e93db97174631601f8b34dd1f9ecec550b..b18bc0ebed9d849bec41aeae63ec052d
    if (web_contents == nullptr) {
      status_bubble_.reset();
      holder()->SetProperty(views::kIsBlockedByModalKey, false);
-@@ -207,6 +256,31 @@ void ContentsWebView::DidGetUserInteraction(const blink::WebInputEvent& event) {
+@@ -207,6 +258,37 @@ void ContentsWebView::DidGetUserInteraction(const blink::WebInputEvent& event) {
  }
  #endif
  
@@ -123,11 +125,17 @@ index 184614e93db97174631601f8b34dd1f9ecec550b..b18bc0ebed9d849bec41aeae63ec052d
 +    return;
 +  }
 +  auto* contents = web_contents();
++  const auto* tab =
++      contents ? tabs::TabInterface::MaybeGetFromContents(contents) : nullptr;
++  const bool is_pip =
++      tab && DesktopBrowserWindowCapabilities::IsDocumentPictureInPicture(
++                 tab->GetBrowserWindowInterface());
 +  const GURL url = contents
 +                       ? contents->GetPrimaryMainFrame()->GetLastCommittedURL()
 +                       : GURL();
 +  const bool blank =
-+      url.is_empty() || url.IsAboutBlank() || search::IsNTPURL(url);
++      !is_pip &&
++      (url.is_empty() || url.IsAboutBlank() || search::IsNTPURL(url));
 +  myarc::UpdateLocalPageBorder(*this, url);
 +  if (contents) {
 +    // nullopt restores Blink's default canvas, including page color-scheme.
@@ -140,7 +148,7 @@ index 184614e93db97174631601f8b34dd1f9ecec550b..b18bc0ebed9d849bec41aeae63ec052d
  void ContentsWebView::UpdateBackgroundColor() {
    const SkColor color = GetColorProvider()->GetColor(
        is_letterboxing() ? kColorWebContentsBackgroundLetterboxing
-@@ -221,9 +295,19 @@ void ContentsWebView::UpdateBackgroundColor() {
+@@ -221,9 +303,19 @@ void ContentsWebView::UpdateBackgroundColor() {
      }
    }
  
