@@ -189,8 +189,7 @@ void CopyMediaFileMac(const base::FilePath& path, bool is_video) {
       ui::FileInfosToURIList({ui::FileInfo(path, base::FilePath())}));
   if (!is_video) {
     // ponytail: decoded on the UI thread, bounded by kMaxMediaPreviewBytes.
-    const gfx::ImageSkia image =
-        DecodeImage(path, kMediaLightboxMaxPx, /*check_size_limit=*/true);
+    const gfx::ImageSkia image = DecodeImage(path, kMediaLightboxMaxPx);
     if (!image.isNull()) {
       writer.WriteImage(*image.bitmap());
     }
