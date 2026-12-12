@@ -1,10 +1,9 @@
-# myArc developer, site/blog, and release commands.
-# Run `just` to list all recipes, or `just site` / `just blog`.
+# myArc developer, site, and release commands.
+# Run `just` to list all recipes, or `just site`.
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 mod site 'just/site.just'
-mod blog 'just/blog.just'
 
 myarc_app := env_var_or_default("MYARC_DEV_APP", env_var("HOME") + "/.cache/myarc-m0/chromium/src/out/MyarcRelease/myArc.app")
 

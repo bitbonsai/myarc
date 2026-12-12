@@ -2,6 +2,7 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 
 root := justfile_directory()
 python := root + "/.venv/bin/python"
+mauriciowolff_dir := env_var_or_default("MAURICIOWOLFF_DIR", env_var("HOME") + "/bit/mauriciowolff.com")
 
 # List site recipes
 default:
@@ -24,6 +25,19 @@ preview port="8765":
     @echo "Tailscale: tailscale serve --bg --https={{port}} http://127.0.0.1:{{port}}"
     cd "{{root}}" && python3 -m http.server {{port}} --bind 127.0.0.1 --directory site
 
-# Verify and publish myarc.dev only (without syncing mauriciowolff.com)
+# Verify and publish myarc.dev, and sync + ship mauriciowolff.com only if blog posts changed
 publish: check
     cd "{{root}}" && {{python}} site/publish.py
+    @if [ -d "{{mauriciowolff_dir}}" ]; then \
+        cd "{{mauriciowolff_dir}}"; \
+        bun scripts/sync-myarc.ts "{{root}}"; \
+        if [ -n "$(git status --porcelain public/blog/myarc src/content/blog)" ]; then \
+            bun run check; \
+            bun run test; \
+            git add -A public/blog/myarc src/content/blog; \
+            git commit -m "Sync myArc blog posts"; \
+            bun ship; \
+        else \
+            echo "No blog changes to sync to mauriciowolff.com."; \
+        fi; \
+    fi
