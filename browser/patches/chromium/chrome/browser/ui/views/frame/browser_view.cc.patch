@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 0dabb7764594611945a317120e64a8cfa50f2751..727abad0e05f8611f9ea50017318b5f5f4c15d2c 100644
+index 0dabb7764594611945a317120e64a8cfa50f2751..a6a4c68877dd10c991cea8d4d46730912c53e8b0 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -10,8 +10,28 @@
@@ -267,7 +267,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..727abad0e05f8611f9ea50017318b5f5
  
  #if BUILDFLAG(IS_CHROMEOS)
  #include "ash/constants/ash_switches.h"
-@@ -661,4693 +783,12207 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
+@@ -661,4693 +783,12221 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
    return dst->HitTestPoint(*point);
  }
  
@@ -4382,6 +4382,9 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..727abad0e05f8611f9ea50017318b5f5
 +      !multi_contents_view_->IsInSplitView() && !IsFullscreen() &&
 +      !browser_->GetTabStripModel()->closing_all() && GetWidget()->IsActive() &&
 +      !WidgetHasChildModalDialog(GetWidget()) &&
++      !old_contents->IsBeingCaptured() && !new_contents->IsBeingCaptured() &&
++      !old_contents->HasPictureInPictureDocument() &&
++      !new_contents->HasPictureInPictureDocument() &&
 +      gfx::Animation::ShouldRenderRichAnimation() &&
 +      !gfx::Animation::PrefersReducedMotion() && is_live_page(old_contents) &&
 +      is_live_page(new_contents);
@@ -4564,6 +4567,16 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..727abad0e05f8611f9ea50017318b5f5
 +      base::BindRepeating([](ContentsWebView* contents_view) {
 +        contents_view->GetWebContentsCloseHandler()->ActiveTabChanged();
 +      }));
++
++  if (GetIsPictureInPictureType() && GetWidget() && GetWidget()->IsVisible()) {
++    // Hide the floating PiP window before detaching its sole WebContents so
++    // macOS does not paint an empty dark frame while async widget close runs.
++    base::WeakPtr<BrowserView> weak_this = GetAsWeakPtr();
++    GetWidget()->Hide();
++    if (!weak_this) {
++      return;
++    }
++  }
 +
 +  GetActiveContentsWebView()->SetWebContents(nullptr);
 +  infobar_container_->ChangeInfoBarManager(nullptr);
@@ -8976,8 +8989,9 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..727abad0e05f8611f9ea50017318b5f5
 +      return ConvertedHitTest(this, panel, &panel_point);
 +    };
 +    const bool in_side_panel = hits_panel(side_panel_);
++    const bool in_infobar = hits_panel(infobar_container_);
 +    if (!multi_contents_view_->GetLocalBounds().Contains(in_contents) &&
-+        !in_side_panel) {
++        !in_side_panel && !in_infobar) {
 +      return HTCAPTION;
 +    }
    }
@@ -16143,7 +16157,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..727abad0e05f8611f9ea50017318b5f5
  
  bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
  #if BUILDFLAG(IS_MAC)
-@@ -5424,7 +13060,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
+@@ -5424,7 +13074,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
      // GetActiveWebContents can return null for example under Purify when
      // the animations are running slowly and this function is called on a timer
      // through LoadingAnimationCallback.
@@ -16153,7 +16167,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..727abad0e05f8611f9ea50017318b5f5
    }
  }
  
-@@ -5554,6 +13191,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
+@@ -5554,6 +13205,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
  
  void BrowserView::UpdateUIForContents(WebContents* contents,
                                        bool should_layout_immediately) {
@@ -16164,7 +16178,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..727abad0e05f8611f9ea50017318b5f5
    TRACE_EVENT0("ui", "BrowserView::UpdateUIForContents");
    bool needs_layout = MaybeShowBookmarkBar(contents);
  
-@@ -5814,6 +13455,26 @@ void BrowserView::LoadAccelerators() {
+@@ -5814,6 +13469,26 @@ void BrowserView::LoadAccelerators() {
    }
  
  #if BUILDFLAG(IS_MAC)

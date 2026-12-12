@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
-index 87b2cca2a37cf11275148f49e8cde0125aaeb566..0687aa6899f6ac1f20cb74c0a3b13827898bfc65 100644
+index 87b2cca2a37cf11275148f49e8cde0125aaeb566..d00a6156747691df97f33df32b084b68e26139d4 100644
 --- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
 +++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
 @@ -9,6 +9,7 @@
@@ -210,33 +210,78 @@ index 87b2cca2a37cf11275148f49e8cde0125aaeb566..0687aa6899f6ac1f20cb74c0a3b13827
    }
  
    // Update the multi-contents view about if we will be animating content
-@@ -1602,7 +1656,25 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+@@ -1586,6 +1640,32 @@ void BrowserViewTabbedLayoutImpl::DoPreLayoutComputations(
+ 
+ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+     const BrowserLayoutParams& params) {
++  const bool visual_parity =
++      base::CommandLine::ForCurrentProcess()->HasSwitch("myarc-visual-parity");
++  const bool infobar_visible = delegate().IsInfobarVisible();
++  const bool is_split_view = layout_data_->horizontal_layout.is_split_view;
++  auto apply_myarc_infobar_corners = [&](int card_radius) {
++    if (!views().infobar_container) {
++      return;
++    }
++    if (infobar_visible && card_radius > 0 &&
++        IsParentedTo(views().infobar_container, views().browser_view)) {
++      if (!views().infobar_container->layer()) {
++        views().infobar_container->SetPaintToLayer();
++        views().infobar_container->layer()->SetFillsBoundsOpaquely(false);
++      }
++      views().infobar_container->layer()->SetRoundedCornerRadius(
++          is_split_view
++              ? gfx::RoundedCornersF(card_radius)
++              : gfx::RoundedCornersF(card_radius, card_radius, 0, 0));
++      views().infobar_container->layer()->SetMasksToBounds(true);
++    } else if (views().infobar_container->layer()) {
++      views().infobar_container->layer()->SetRoundedCornerRadius(
++          gfx::RoundedCornersF());
++      views().infobar_container->layer()->SetMasksToBounds(false);
++    }
++  };
++
+   // If the window goes out of glass mode, these changes won't hurt anything.
+   if (in_glass_mode()) {
+     gfx::RoundedCornersF content_corners;
+@@ -1602,7 +1682,37 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
          content_corners.set_lower_left(radius);
        }
      }
-+    if (base::CommandLine::ForCurrentProcess()->HasSwitch(
-+            "myarc-visual-parity") &&
++    if (visual_parity &&
 +        layout_data_->tab_strip_type == TabStripType::kVertical &&
 +        !is_fullscreen(layout_data_->window_state)) {
 +      // Keep the card concentric with the window corner. The corners beside
-+      // the pinned sidebar use the same radius.
-+      content_corners = gfx::RoundedCornersF(
-+          std::max(0, delegate().GetRestoredWindowCornerRadius() -
-+                          kMyarcPageCardInset));
++      // the pinned sidebar use the same radius. When an infobar sits above a
++      // single page (e.g. tab sharing), it takes the card's top corners so the
++      // bar and page read as one rounded card.
++      const int card_radius = std::max(
++          0, delegate().GetRestoredWindowCornerRadius() - kMyarcPageCardInset);
++      apply_myarc_infobar_corners(card_radius);
++      content_corners =
++          (infobar_visible && !is_split_view)
++              ? gfx::RoundedCornersF(0, 0, card_radius, card_radius)
++              : gfx::RoundedCornersF(card_radius);
++    } else if (visual_parity) {
++      apply_myarc_infobar_corners(0);
 +    }
      views().multi_contents_view->SetBackgroundRadii(content_corners);
-+  } else if (base::CommandLine::ForCurrentProcess()->HasSwitch(
-+                 "myarc-visual-parity") &&
-+             !is_fullscreen(layout_data_->window_state)) {
++  } else if (visual_parity && !is_fullscreen(layout_data_->window_state)) {
 +    // myArc keeps the page card's corners on platforms without glass mode: the
 +    // compositor rounds the window, so there is no window radius to be
 +    // concentric with.
++    apply_myarc_infobar_corners(kMyarcPageCardRadius);
 +    views().multi_contents_view->SetBackgroundRadii(
-+        gfx::RoundedCornersF(kMyarcPageCardRadius));
++        (infobar_visible && !is_split_view)
++            ? gfx::RoundedCornersF(0, 0, kMyarcPageCardRadius,
++                                   kMyarcPageCardRadius)
++            : gfx::RoundedCornersF(kMyarcPageCardRadius));
++  } else if (visual_parity) {
++    apply_myarc_infobar_corners(0);
++    views().multi_contents_view->SetBackgroundRadii(gfx::RoundedCornersF());
    }
  
    // Want to cut the vertical tabstrip and its decorations out of the top
-@@ -1612,9 +1684,13 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+@@ -1612,9 +1722,13 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
    CustomCornersBackground::Cutouts tab_strip_cutout_views;
    int side_panel_start = layout_data_->revised_params.visual_client_area.x();
  
@@ -252,7 +297,7 @@ index 87b2cca2a37cf11275148f49e8cde0125aaeb566..0687aa6899f6ac1f20cb74c0a3b13827
  
    // Set vertical tabstrip corners.
    CustomCorners::ColorChoiceWithAlpha frame_color(CustomCorners::FrameTheme(),
-@@ -1633,6 +1709,17 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+@@ -1633,6 +1747,17 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
      CHECK(vertical_tabs_background)
          << "Expected vertical tab strip to have a CustomCornersBackground.";
  
@@ -270,7 +315,7 @@ index 87b2cca2a37cf11275148f49e8cde0125aaeb566..0687aa6899f6ac1f20cb74c0a3b13827
      if (in_glass_mode()) {
        if (!is_fullscreen(layout_data_->window_state)) {
          frame_color.opacity = 0.0f;
-@@ -1646,9 +1733,10 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+@@ -1646,9 +1771,10 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
        vertical_tabs_background_color.opacity = static_cast<float>(
            (1.0 - flyover_background_base_opacity) * frame_color.opacity +
            flyover_background_base_opacity * flyover_panel_opacity);
@@ -283,7 +328,7 @@ index 87b2cca2a37cf11275148f49e8cde0125aaeb566..0687aa6899f6ac1f20cb74c0a3b13827
      }
  
      // Ensure that corners of the window remain rounded.
-@@ -1691,12 +1779,23 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+@@ -1691,12 +1817,23 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
            vertical_tabs_bottom_corner_size;
      }
  
@@ -309,7 +354,7 @@ index 87b2cca2a37cf11275148f49e8cde0125aaeb566..0687aa6899f6ac1f20cb74c0a3b13827
        shadow_frame->SetShadowCornerRadius(vertical_tabs_bottom_corner_size);
        shadow_frame->SetShadowOpacity(vertical_tabs_bottom_corner_amount);
        shadow_frame->SetShadowVisible(true);
-@@ -1726,19 +1825,37 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+@@ -1726,19 +1863,37 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
      if (animation.expand_on_hover_width > 0.0) {
        vertical_tabs_outline.bottom = true;
      }

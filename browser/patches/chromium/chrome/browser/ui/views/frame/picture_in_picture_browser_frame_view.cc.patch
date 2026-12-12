@@ -1,0 +1,34 @@
+diff --git a/chrome/browser/ui/views/frame/picture_in_picture_browser_frame_view.cc b/chrome/browser/ui/views/frame/picture_in_picture_browser_frame_view.cc
+index 454bc05a5dc135d4863fce4a0b92a5660175563d..faa33902236e4cfb1431fcfe97e38a62001d59ee 100644
+--- a/chrome/browser/ui/views/frame/picture_in_picture_browser_frame_view.cc
++++ b/chrome/browser/ui/views/frame/picture_in_picture_browser_frame_view.cc
+@@ -177,13 +177,28 @@ void DefinitelyExitPictureInPicture(
+           PictureInPictureBrowserFrameView::CloseReason::kBackToTabButton);
+       break;
+   }
++  base::WeakPtr<BrowserView> browser_view =
++      frame_view.GetBrowserView()->GetAsWeakPtr();
++#if BUILDFLAG(IS_MAC)
++  if (auto* widget = frame_view.GetWidget(); widget && widget->IsVisible()) {
++    // Hide the floating PiP window before FocusInitiator()/ClosePage() tears
++    // down its renderer surface, avoiding a 1-frame dark blank box on macOS.
++    // On Linux/Wayland, focus handoff must happen before unmapping xdg_toplevel.
++    widget->Hide();
++    if (!browser_view) {
++      return;
++    }
++  }
++#endif
+   if (!PictureInPictureWindowManager::GetInstance()
+            ->ExitPictureInPictureViaWindowUi(behavior)) {
+     // If the picture-in-picture controller has been disconnected for
+     // some reason, then just manually close the window to prevent
+     // getting into a state where the back to tab button no longer
+     // closes the window.
+-    frame_view.GetBrowserView()->Close();
++    if (browser_view) {
++      browser_view->Close();
++    }
+   }
+ }
+ 
