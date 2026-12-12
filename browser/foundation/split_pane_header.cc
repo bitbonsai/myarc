@@ -644,13 +644,13 @@ void SplitPaneHeader::ShowSplitMenu() {
   menu_model_->AddItemWithIcon(kAddLeftSplit, u"Add Left Split",
                                icon(kAddLeftSplitIcon));
   menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
-  menu_model_->AddItemWithIcon(kSeparate, u"Separate Tab from Split",
-                               icon(kSeparateSplitIcon));
   menu_model_->AddItemWithIcon(
       kToggleLayout,
       stacked ? u"Convert to Horizontal Split View"
               : u"Convert to Vertical Split View",
       icon(stacked ? kSplitColumnsIcon : kSplitRowsIcon));
+  menu_model_->AddItemWithIcon(kSeparate, u"Separate Tab from Split",
+                               icon(kSeparateSplitIcon));
   split_menu_open_ = true;
   SchedulePaint();
   // CONTEXT_MENU gets the native, translucent macOS menu, as in Arc. macOS
