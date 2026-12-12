@@ -23,7 +23,7 @@ Tracker for active work. Release evidence lives in docs/SCORECARD.md; ranked blo
 - Broader [CLI and MCP control (MA-011)](EXECUTION.md) third-party MCP client matrix and remaining workspace/session commands ([CONTROL-PROTOCOL.md](../docs/CONTROL-PROTOCOL.md)).
 - Browser foundation acceptance ([MA-002](../browser/README.md)): default-context target-creation assertion still open.
 - Extension compatibility matrix beyond the Bitwarden store path and bundled uBOL.
-- License inventory: [unresolved metadata/license errors](../browser/evidence/dependency-licenses.json).
+- License inventory: [318 entries at Chromium `dddaafb376`](../browser/evidence/dependency-licenses.json), every collector gap classified; Chromium credits generation still unverified.
 
 ## Recently shipped
 

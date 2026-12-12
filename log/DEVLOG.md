@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-12: Regenerate the Chromium license inventory and audit attribution
+
+- Change: regenerated `browser/evidence/dependency-licenses.json` for `//chrome:chrome` at Chromium `dddaafb376` (318 entries, replacing a snapshot taken at Chromium `8d208f2074`) and recorded the collector's eight remaining metadata gaps in `metadataErrorResolutions`, with each one classified and backed by a GN query or a file in the checkout: Catapult ships tracing JavaScript with a BSD-3-Clause notice, Crashpad's nested zlib is build glue covered by the `third_party/zlib` entry, the Perfetto proto directories are schemas under the Perfetto entry, `third_party/rust` is a grouping directory, Crubit is build-only, and SwiftShader's LLVM 10 plus marl compile into the shipped `libvk_swiftshader`.
+- Verified: `tools/licenses/licenses.py scan --gn-target //chrome:chrome` against `out/MyarcRelease` args returns the same eight errors before and after; `gn refs` and the built `libvk_swiftshader.dylib` confirmed SwiftShader's LLVM and marl reachability; every entry keeps a license and a license file that exists in the checkout; `python3 -m json.tool`, `python3 tools/check_docs.py` and `python3 tools/test_blocker_vendor.py` pass.
+- Limit: `Shipped: yes` stays upstream metadata, and `about:credits` still shows the sample page until `generate_about_credits=true` is built.
+
 ## 2026-12-12: Linux release profile path (`${XDG_CONFIG_HOME:-~/.config}/myarc`)
 
 - Change: patched `chrome/common/chrome_paths_linux.cc` and `chrome/common/BUILD.gn` (Chromium `129204de66`) so `GetDefaultUserDataDirectory` selects `myarc` instead of `chromium` when `BUILDFLAG(MYARC_RELEASE)` is set (preserving `CHROME_CONFIG_HOME` / `XDG_CONFIG_HOME` / `~/.config` precedence and keeping dev/hooks builds on `chromium`), and exported `browser/patches/chromium/chrome/common/{chrome_paths_linux.cc,BUILD.gn}.patch`.
