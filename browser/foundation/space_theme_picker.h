@@ -34,7 +34,8 @@ class SpaceThemePickerView final : public views::View,
   METADATA_HEADER(SpaceThemePickerView, views::View)
 
 public:
-  using ChangeCallback = base::RepeatingCallback<void(SpaceTheme)>;
+  using ChangeCallback =
+      base::RepeatingCallback<void(std::optional<SpaceTheme>)>;
   static constexpr size_t kChipCount = 12;
   // Cream, pink, plum, coral, orange, amber, mint, sky, slate, plus three
   // legacy entries retained for caller compatibility (first nine are shown).
@@ -58,18 +59,21 @@ private:
                           views::SliderChangeReason reason) override;
 
   SpaceTheme Theme() const;
+  std::optional<SpaceTheme> CurrentTheme() const;
   void PickPreset(size_t index);
   void OnHueChanged(SkColor color);
   void SetHueMode(bool show_hue);
   void OnActiveDotChanged(int dot_index);
-  void AddSecondColor();
-  void RemoveSecondColor();
+  void AddColorAt(const gfx::PointF &norm_pos);
+  void RemoveActiveColor();
   void SwapColors();
+  void ResetToDefault();
   void OnAngleChanged(int angle);
   void OnGrainChanged(int grain);
   void Update();
 
   ChangeCallback change_;
+  bool has_theme_ = false;
   SkColor color1_;
   std::optional<SkColor> color2_;
   int active_dot_ = 0;

@@ -493,7 +493,7 @@ void CreateSpacePanel::OpenThemePicker(bool hold) {
   }
 }
 
-void CreateSpacePanel::PickTheme(SpaceTheme theme) {
+void CreateSpacePanel::PickTheme(std::optional<SpaceTheme> theme) {
   theme_ = theme;
   UpdateThemeIcon();
   // Previews the theme on the sidebar; the owner restores the current

@@ -17,6 +17,7 @@
 #include "ui/accessibility/ax_enums.mojom.h"
 #include "ui/base/cursor/cursor.h"
 #include "ui/base/cursor/mojom/cursor_type.mojom-shared.h"
+#include "third_party/skia/include/core/SkPathBuilder.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/color/color_id.h"
 #include "ui/color/color_provider.h"
@@ -160,13 +161,13 @@ static_assert(NextGrainStep(35) == 70 && NextGrainStep(69) == 70);
 static_assert(NextGrainStep(70) == 100 && NextGrainStep(99) == 100);
 static_assert(NextGrainStep(100) == 0);
 
-// Small circular button anchored bottom-center inside ColorPadView: -, +, or
-// swap (⇄).
+// Small circular button anchored bottom-center inside ColorPadView: reverse
+// gradient (⇄) or reset to default (↺).
 class PadStepButton final : public views::Button {
   METADATA_HEADER(PadStepButton, views::Button)
 
 public:
-  enum class Kind { kRemove, kAdd, kSwap };
+  enum class Kind { kSwap, kReset };
 
   PadStepButton(Kind kind, PressedCallback callback)
       : views::Button(std::move(callback)), kind_(kind) {
@@ -226,13 +227,19 @@ public:
       return;
     }
 
-    constexpr float kHalfArm = 4.2f;
-    canvas->DrawLine(gfx::PointF(center.x() - kHalfArm, center.y()),
-                     gfx::PointF(center.x() + kHalfArm, center.y()), glyph);
-    if (kind_ == Kind::kAdd) {
-      canvas->DrawLine(gfx::PointF(center.x(), center.y() - kHalfArm),
-                       gfx::PointF(center.x(), center.y() + kHalfArm), glyph);
-    }
+    // Counter-clockwise reset arrow (↺).
+    constexpr float kArcR = 4.3f;
+    const SkRect arc_rect =
+        SkRect::MakeLTRB(center.x() - kArcR, center.y() - kArcR,
+                         center.x() + kArcR, center.y() + kArcR);
+    const SkPath arc =
+        SkPathBuilder().addArc(arc_rect, -145.0f, 290.0f).detach();
+    canvas->DrawPath(arc, glyph);
+    // Arrowhead at the top-left end of the arc.
+    const gfx::PointF tip(center.x() - kArcR * 0.82f,
+                          center.y() - kArcR * 0.57f);
+    canvas->DrawLine(tip, gfx::PointF(tip.x() + 0.2f, tip.y() - 3.1f), glyph);
+    canvas->DrawLine(tip, gfx::PointF(tip.x() + 3.1f, tip.y() + 0.4f), glyph);
   }
 
 private:
@@ -519,23 +526,27 @@ private:
 BEGIN_METADATA(HueSliderView)
 END_METADATA
 
-// Always-spatial 240x190 gradient pad with 1 or 2 draggable stops (colors stay
-// locked while dragging to aim the gradient) and - / + / ⇄ buttons.
+// Always-spatial 240x190 gradient pad with 0, 1, or 2 draggable stops (double-
+// click adds a color, click + Delete/Backspace removes the selected color) and
+// reverse (⇄) / reset-to-default (↺) controls.
 class ColorPadView final : public views::View {
   METADATA_HEADER(ColorPadView, views::View)
 
 public:
   using ActiveDotCallback = base::RepeatingCallback<void(int)>;
+  using AddAtCallback = base::RepeatingCallback<void(const gfx::PointF &)>;
   using AngleChangeCallback = base::RepeatingCallback<void(int)>;
 
-  ColorPadView(SkColor color1, std::optional<SkColor> color2,
+  ColorPadView(bool has_theme, SkColor color1, std::optional<SkColor> color2,
                std::optional<int> angle,
-               ActiveDotCallback on_active_dot_change,
-               base::RepeatingClosure on_add, base::RepeatingClosure on_remove,
-               base::RepeatingClosure on_swap,
+               ActiveDotCallback on_active_dot_change, AddAtCallback on_add_at,
+               base::RepeatingClosure on_remove_active,
+               base::RepeatingClosure on_swap, base::RepeatingClosure on_reset,
                AngleChangeCallback on_angle_change)
-      : color1_(color1), color2_(color2),
+      : has_theme_(has_theme), color1_(color1), color2_(color2),
         on_active_dot_change_(std::move(on_active_dot_change)),
+        on_add_at_(std::move(on_add_at)),
+        on_remove_active_(std::move(on_remove_active)),
         on_angle_change_(std::move(on_angle_change)) {
     if (color2_) {
       InitialPositionsForAngle(angle.value_or(135), &pos1_, &pos2_);
@@ -544,54 +555,93 @@ public:
       pos2_ = gfx::PointF(0.68f, 0.68f);
     }
     SetPreferredSize(gfx::Size(kPadWidth, kPadHeight));
-    SetFocusBehavior(FocusBehavior::ACCESSIBLE_ONLY);
+    SetFocusBehavior(FocusBehavior::ALWAYS);
     views::FocusRing::Install(this);
     views::InstallRoundRectHighlightPathGenerator(this, gfx::Insets(),
                                                   kPadRadius);
     GetViewAccessibility().SetRole(ax::mojom::Role::kSlider);
     GetViewAccessibility().SetName(u"Gradient direction pad");
 
-    remove_button_ = AddChildView(std::make_unique<PadStepButton>(
-        PadStepButton::Kind::kRemove, std::move(on_remove)));
-    remove_button_->GetViewAccessibility().SetName(u"Remove second color");
-    remove_button_->SetTooltipText(u"Remove second color");
-
-    add_button_ = AddChildView(std::make_unique<PadStepButton>(
-        PadStepButton::Kind::kAdd, std::move(on_add)));
-    add_button_->GetViewAccessibility().SetName(u"Add second color");
-    add_button_->SetTooltipText(u"Add second color");
-
     swap_button_ = AddChildView(std::make_unique<PadStepButton>(
         PadStepButton::Kind::kSwap, std::move(on_swap)));
-    swap_button_->GetViewAccessibility().SetName(u"Swap gradient colors");
-    swap_button_->SetTooltipText(u"Swap gradient colors");
+    swap_button_->GetViewAccessibility().SetName(u"Reverse gradient");
+    swap_button_->SetTooltipText(u"Reverse gradient");
+
+    reset_button_ = AddChildView(std::make_unique<PadStepButton>(
+        PadStepButton::Kind::kReset, std::move(on_reset)));
+    reset_button_->GetViewAccessibility().SetName(u"Reset to default theme");
+    reset_button_->SetTooltipText(u"Reset to default");
 
     UpdateControls();
   }
 
+  void SetHasTheme(bool has_theme) {
+    if (has_theme_ == has_theme) {
+      return;
+    }
+    has_theme_ = has_theme;
+    if (!has_theme_) {
+      color2_.reset();
+      active_dot_ = 0;
+    }
+    UpdateControls();
+    InvalidateLayout();
+    SchedulePaint();
+  }
+
   void SetDotColor(int dot_index, SkColor color) {
+    has_theme_ = true;
     if (dot_index == 1 && color2_) {
       color2_ = color;
     } else {
       color1_ = color;
     }
-    UpdateAccessibility();
+    UpdateControls();
+    InvalidateLayout();
     SchedulePaint();
   }
 
-  SkColor AddSecondDot() {
+  SkColor AddSecondDotAt(const gfx::PointF &norm_pos) {
+    has_theme_ = true;
     color2_ = ContrastingSecondColor(color1_);
-    InitialPositionsForAngle(135, &pos1_, &pos2_);
+    pos2_ = gfx::PointF(std::clamp(norm_pos.x(), 0.0f, 1.0f),
+                        std::clamp(norm_pos.y(), 0.0f, 1.0f));
     active_dot_ = 1;
     UpdateControls();
+    InvalidateLayout();
     SchedulePaint();
     return *color2_;
   }
 
-  void RemoveSecondDot() {
+  void SetPrimaryAt(const gfx::PointF &norm_pos, SkColor color) {
+    has_theme_ = true;
+    color1_ = color;
+    color2_.reset();
+    pos1_ = gfx::PointF(std::clamp(norm_pos.x(), 0.0f, 1.0f),
+                        std::clamp(norm_pos.y(), 0.0f, 1.0f));
+    active_dot_ = 0;
+    UpdateControls();
+    InvalidateLayout();
+    SchedulePaint();
+  }
+
+  void RemoveActiveDot() {
+    if (!color2_) {
+      has_theme_ = false;
+      active_dot_ = 0;
+      UpdateControls();
+      InvalidateLayout();
+      SchedulePaint();
+      return;
+    }
+    if (active_dot_ == 0) {
+      color1_ = *color2_;
+      pos1_ = pos2_;
+    }
     color2_.reset();
     active_dot_ = 0;
     UpdateControls();
+    InvalidateLayout();
     SchedulePaint();
   }
 
@@ -607,7 +657,7 @@ public:
   // Direction from the primary dot to the second one, clockwise from left to
   // right, 0 to 359. Unset without a second dot.
   std::optional<int> AngleDegrees() const {
-    if (!color2_) {
+    if (!has_theme_ || !color2_) {
       return std::nullopt;
     }
     const double radians =
@@ -627,14 +677,24 @@ public:
   // views::View:
   void Layout(PassKey) override {
     LayoutSuperclass<views::View>(this);
-    constexpr int kCount = 3;
-    const int total_w = kPadButtonSize * kCount + kPadButtonGap * (kCount - 1);
+    std::vector<PadStepButton *> visible;
+    if (swap_button_->GetVisible()) {
+      visible.push_back(swap_button_);
+    }
+    if (reset_button_->GetVisible()) {
+      visible.push_back(reset_button_);
+    }
+    const int count = static_cast<int>(visible.size());
+    if (count == 0) {
+      return;
+    }
+    const int total_w = kPadButtonSize * count + kPadButtonGap * (count - 1);
     const int x = (width() - total_w) / 2;
     const int y = height() - kPadButtonBottomInset - kPadButtonSize;
     const int step = kPadButtonSize + kPadButtonGap;
-    remove_button_->SetBounds(x, y, kPadButtonSize, kPadButtonSize);
-    add_button_->SetBounds(x + step, y, kPadButtonSize, kPadButtonSize);
-    swap_button_->SetBounds(x + step * 2, y, kPadButtonSize, kPadButtonSize);
+    for (int i = 0; i < count; ++i) {
+      visible[i]->SetBounds(x + step * i, y, kPadButtonSize, kPadButtonSize);
+    }
   }
 
   ui::Cursor GetCursor(const ui::MouseEvent &event) override {
@@ -645,14 +705,24 @@ public:
     if (!event.IsOnlyLeftMouseButton()) {
       return false;
     }
-    if (remove_button_->bounds().Contains(event.location()) ||
-        add_button_->bounds().Contains(event.location()) ||
-        swap_button_->bounds().Contains(event.location())) {
+    if ((swap_button_->GetVisible() &&
+         swap_button_->bounds().Contains(event.location())) ||
+        (reset_button_->GetVisible() &&
+         reset_button_->bounds().Contains(event.location()))) {
       return false;
+    }
+    RequestFocus();
+    const gfx::PointF pt(event.location());
+    if (event.GetClickCount() == 2) {
+      dragging_ = false;
+      on_add_at_.Run(PointToNormalized(pt));
+      return true;
+    }
+    if (!has_theme_) {
+      return true;
     }
     dragging_ = true;
 
-    const gfx::PointF pt(event.location());
     const gfx::PointF p1 = NormalizedToPoint(pos1_);
     const float d1 = (pt - p1).Length();
     if (color2_) {
@@ -694,6 +764,17 @@ public:
   void OnMouseCaptureLost() override { dragging_ = false; }
 
   bool OnKeyPressed(const ui::KeyEvent &event) override {
+    if (event.key_code() == ui::VKEY_BACK ||
+        event.key_code() == ui::VKEY_DELETE) {
+      if (has_theme_) {
+        on_remove_active_.Run();
+        return true;
+      }
+      return false;
+    }
+    if (!has_theme_) {
+      return false;
+    }
     constexpr float kStep = 0.04f;
     gfx::PointF pos = active_dot_ == 1 && color2_ ? pos2_ : pos1_;
     switch (event.key_code()) {
@@ -739,7 +820,7 @@ public:
     bg.setColor(SkColorSetRGB(0x16, 0x17, 0x1D));
     canvas->DrawRect(bounds, bg);
 
-    if (color2_) {
+    if (has_theme_ && color2_) {
       const SidebarGradientEndpoints ends =
           GetSidebarGradientEndpoints(AngleDegrees());
       const SkPoint pts[2] = {
@@ -758,9 +839,11 @@ public:
     }
 
     // Ambient radial glow under each dot.
-    PaintDotGlow(canvas, NormalizedToPoint(pos1_), color1_);
-    if (color2_) {
-      PaintDotGlow(canvas, NormalizedToPoint(pos2_), *color2_);
+    if (has_theme_) {
+      PaintDotGlow(canvas, NormalizedToPoint(pos1_), color1_);
+      if (color2_) {
+        PaintDotGlow(canvas, NormalizedToPoint(pos2_), *color2_);
+      }
     }
 
     // Subtle dotted grid.
@@ -775,7 +858,7 @@ public:
     }
 
     // Subtle dashed connector between the two spatial stops.
-    if (color2_) {
+    if (has_theme_ && color2_) {
       const gfx::PointF p1 = NormalizedToPoint(pos1_);
       const gfx::PointF p2 = NormalizedToPoint(pos2_);
       const gfx::Vector2dF delta = p2 - p1;
@@ -800,16 +883,19 @@ public:
     }
 
     // Draw inactive dot first, active dot on top.
-    if (color2_) {
-      if (active_dot_ == 0) {
-        PaintDot(canvas, NormalizedToPoint(pos2_), *color2_, /*active=*/false);
-        PaintDot(canvas, NormalizedToPoint(pos1_), color1_, /*active=*/true);
+    if (has_theme_) {
+      if (color2_) {
+        if (active_dot_ == 0) {
+          PaintDot(canvas, NormalizedToPoint(pos2_), *color2_,
+                   /*active=*/false);
+          PaintDot(canvas, NormalizedToPoint(pos1_), color1_, /*active=*/true);
+        } else {
+          PaintDot(canvas, NormalizedToPoint(pos1_), color1_, /*active=*/false);
+          PaintDot(canvas, NormalizedToPoint(pos2_), *color2_, /*active=*/true);
+        }
       } else {
-        PaintDot(canvas, NormalizedToPoint(pos1_), color1_, /*active=*/false);
-        PaintDot(canvas, NormalizedToPoint(pos2_), *color2_, /*active=*/true);
+        PaintDot(canvas, NormalizedToPoint(pos1_), color1_, /*active=*/true);
       }
-    } else {
-      PaintDot(canvas, NormalizedToPoint(pos1_), color1_, /*active=*/true);
     }
 
     // Crisp 1px inner border around the rounded pad.
@@ -908,13 +994,18 @@ private:
   }
 
   void UpdateControls() {
-    remove_button_->SetEnabled(color2_.has_value());
-    add_button_->SetEnabled(!color2_.has_value());
-    swap_button_->SetEnabled(color2_.has_value());
+    swap_button_->SetVisible(has_theme_ && color2_.has_value());
+    swap_button_->SetEnabled(has_theme_ && color2_.has_value());
+    reset_button_->SetVisible(has_theme_);
+    reset_button_->SetEnabled(has_theme_);
     UpdateAccessibility();
   }
 
   void UpdateAccessibility() {
+    if (!has_theme_) {
+      GetViewAccessibility().SetValue(u"Default theme");
+      return;
+    }
     std::u16string value =
         (active_dot_ == 1 && color2_) ? u"Second stop" : u"Primary stop";
     if (const auto angle = AngleDegrees()) {
@@ -923,6 +1014,7 @@ private:
     GetViewAccessibility().SetValue(value);
   }
 
+  bool has_theme_ = false;
   SkColor color1_;
   std::optional<SkColor> color2_;
   gfx::PointF pos1_;
@@ -931,10 +1023,11 @@ private:
   bool dragging_ = false;
 
   ActiveDotCallback on_active_dot_change_;
+  AddAtCallback on_add_at_;
+  base::RepeatingClosure on_remove_active_;
   AngleChangeCallback on_angle_change_;
-  raw_ptr<PadStepButton> remove_button_ = nullptr;
-  raw_ptr<PadStepButton> add_button_ = nullptr;
   raw_ptr<PadStepButton> swap_button_ = nullptr;
+  raw_ptr<PadStepButton> reset_button_ = nullptr;
 };
 
 BEGIN_METADATA(ColorPadView)
@@ -1371,6 +1464,7 @@ END_METADATA
 SpaceThemePickerView::SpaceThemePickerView(
     const std::optional<SpaceTheme> &current, ChangeCallback change)
     : change_(std::move(change)),
+      has_theme_(current.has_value()),
       color1_(current ? current->color : kChipColors[0]),
       color2_(current ? current->color2 : std::nullopt),
       opacity_(current ? std::clamp(current->opacity, 0, 100) : 100),
@@ -1380,16 +1474,19 @@ SpaceThemePickerView::SpaceThemePickerView(
       views::BoxLayout::Orientation::kVertical, gfx::Insets(kOuterInset),
       kSectionGap));
 
-  // 1. Always-spatial 240x190 gradient pad with - / + / ⇄ controls.
+  // 1. Always-spatial 240x190 gradient pad (double-click to add, click +
+  // Delete/Backspace to remove, reverse ⇄ and reset-to-default ↺ buttons).
   pad_ = AddChildView(std::make_unique<ColorPadView>(
-      color1_, color2_, angle_,
+      has_theme_, color1_, color2_, angle_,
       base::BindRepeating(&SpaceThemePickerView::OnActiveDotChanged,
                           base::Unretained(this)),
-      base::BindRepeating(&SpaceThemePickerView::AddSecondColor,
+      base::BindRepeating(&SpaceThemePickerView::AddColorAt,
                           base::Unretained(this)),
-      base::BindRepeating(&SpaceThemePickerView::RemoveSecondColor,
+      base::BindRepeating(&SpaceThemePickerView::RemoveActiveColor,
                           base::Unretained(this)),
       base::BindRepeating(&SpaceThemePickerView::SwapColors,
+                          base::Unretained(this)),
+      base::BindRepeating(&SpaceThemePickerView::ResetToDefault,
                           base::Unretained(this)),
       base::BindRepeating(&SpaceThemePickerView::OnAngleChanged,
                           base::Unretained(this))));
@@ -1473,12 +1570,13 @@ void SpaceThemePickerView::Select(size_t index, int opacity) {
     Update();
     return;
   }
+  has_theme_ = true;
   active_dot_ = 0;
   color1_ = kChipColors[index];
   pad_->SetActiveDot(0);
   pad_->SetDotColor(0, color1_);
   Update();
-  change_.Run(Theme());
+  change_.Run(CurrentTheme());
 }
 
 void SpaceThemePickerView::OnThemeChanged() {
@@ -1496,6 +1594,10 @@ SpaceTheme SpaceThemePickerView::Theme() const {
   };
 }
 
+std::optional<SpaceTheme> SpaceThemePickerView::CurrentTheme() const {
+  return has_theme_ ? std::optional(Theme()) : std::nullopt;
+}
+
 void SpaceThemePickerView::SliderValueChanged(
     views::Slider *sender, float value, float old_value,
     views::SliderChangeReason reason) {
@@ -1507,15 +1609,18 @@ void SpaceThemePickerView::SliderValueChanged(
   if (percent == opacity_) {
     return;
   }
+  has_theme_ = true;
   opacity_ = percent;
+  pad_->SetHasTheme(true);
   Update();
-  change_.Run(Theme());
+  change_.Run(CurrentTheme());
 }
 
 void SpaceThemePickerView::PickPreset(size_t index) {
   if (index >= kChipCount) {
     return;
   }
+  has_theme_ = true;
   const SkColor color = kChipColors[index];
   if (active_dot_ == 1 && color2_) {
     color2_ = color;
@@ -1526,10 +1631,11 @@ void SpaceThemePickerView::PickPreset(size_t index) {
     pad_->SetDotColor(0, color);
   }
   Update();
-  change_.Run(Theme());
+  change_.Run(CurrentTheme());
 }
 
 void SpaceThemePickerView::OnHueChanged(SkColor color) {
+  has_theme_ = true;
   if (active_dot_ == 1 && color2_) {
     color2_ = color;
     pad_->SetDotColor(1, color);
@@ -1539,7 +1645,7 @@ void SpaceThemePickerView::OnHueChanged(SkColor color) {
     pad_->SetDotColor(0, color);
   }
   Update();
-  change_.Run(Theme());
+  change_.Run(CurrentTheme());
 }
 
 void SpaceThemePickerView::SetHueMode(bool show_hue) {
@@ -1552,41 +1658,70 @@ void SpaceThemePickerView::OnActiveDotChanged(int dot_index) {
   Update();
 }
 
-void SpaceThemePickerView::AddSecondColor() {
+void SpaceThemePickerView::AddColorAt(const gfx::PointF &norm_pos) {
+  if (!has_theme_) {
+    has_theme_ = true;
+    active_dot_ = 0;
+    pad_->SetPrimaryAt(norm_pos, color1_);
+    Update();
+    change_.Run(CurrentTheme());
+    return;
+  }
   if (color2_) {
     return;
   }
-  color2_ = pad_->AddSecondDot();
+  color2_ = pad_->AddSecondDotAt(norm_pos);
   active_dot_ = 1;
   angle_ = pad_->AngleDegrees().value_or(135);
   Update();
-  change_.Run(Theme());
+  change_.Run(CurrentTheme());
 }
 
-void SpaceThemePickerView::RemoveSecondColor() {
-  if (!color2_) {
+void SpaceThemePickerView::RemoveActiveColor() {
+  if (!has_theme_) {
     return;
+  }
+  if (!color2_) {
+    ResetToDefault();
+    return;
+  }
+  if (active_dot_ == 0) {
+    color1_ = *color2_;
   }
   color2_.reset();
   active_dot_ = 0;
   angle_.reset();
-  pad_->RemoveSecondDot();
+  pad_->RemoveActiveDot();
   Update();
-  change_.Run(Theme());
+  change_.Run(CurrentTheme());
 }
 
 void SpaceThemePickerView::SwapColors() {
-  if (!color2_) {
+  if (!has_theme_ || !color2_) {
     return;
   }
   std::swap(color1_, *color2_);
   pad_->SwapDots();
   Update();
-  change_.Run(Theme());
+  change_.Run(CurrentTheme());
+}
+
+void SpaceThemePickerView::ResetToDefault() {
+  if (!has_theme_) {
+    return;
+  }
+  has_theme_ = false;
+  color2_.reset();
+  active_dot_ = 0;
+  grain_ = 0;
+  angle_.reset();
+  pad_->SetHasTheme(false);
+  Update();
+  change_.Run(std::nullopt);
 }
 
 void SpaceThemePickerView::OnAngleChanged(int angle) {
-  if (!color2_) {
+  if (!has_theme_ || !color2_) {
     return;
   }
   const int normalized = ((angle % 360) + 360) % 360;
@@ -1595,7 +1730,7 @@ void SpaceThemePickerView::OnAngleChanged(int angle) {
   }
   angle_ = normalized;
   Update();
-  change_.Run(Theme());
+  change_.Run(CurrentTheme());
 }
 
 void SpaceThemePickerView::OnGrainChanged(int grain) {
@@ -1603,16 +1738,18 @@ void SpaceThemePickerView::OnGrainChanged(int grain) {
   if (clamped == grain_) {
     return;
   }
+  has_theme_ = true;
   grain_ = clamped;
+  pad_->SetHasTheme(true);
   Update();
-  change_.Run(Theme());
+  change_.Run(CurrentTheme());
 }
 
 void SpaceThemePickerView::Update() {
   const SkColor active_color =
       (active_dot_ == 1 && color2_) ? *color2_ : color1_;
   for (size_t i = 0; i < kVisibleChipCount; ++i) {
-    chips_[i]->SetSelected(active_color == kChipColors[i]);
+    chips_[i]->SetSelected(has_theme_ && active_color == kChipColors[i]);
   }
   hue_slider_->SetColor(active_color);
   const std::u16string pct = base::NumberToString16(opacity_) + u"%";

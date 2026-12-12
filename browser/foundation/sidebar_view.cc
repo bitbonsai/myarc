@@ -5680,7 +5680,7 @@ void SidebarView::CloseSpacePicker() {
   }
 }
 
-void SidebarView::PickSpaceTheme(SpaceTheme theme) {
+void SidebarView::PickSpaceTheme(std::optional<SpaceTheme> theme) {
   space_picker_theme_ = theme;
   space_picker_theme_changed_ = true;
   if (GetWidget()) {

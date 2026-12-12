@@ -816,7 +816,7 @@ class SidebarView final : public views::View,
   void RestoreFocus(uint64_t folder_id) override;
   // The Space menu of menu_space_id_, with New Folder on the Space title.
   void AddSpaceCommands(bool folder);
-  void PickSpaceTheme(SpaceTheme theme);
+  void PickSpaceTheme(std::optional<SpaceTheme> theme);
   void PickSpaceIcon(SpaceIconChoice icon);
   void OnSpacePickerClosed();
   // Runs the menu built in `menu_model_` at `point`.

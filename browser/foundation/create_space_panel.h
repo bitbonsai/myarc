@@ -138,7 +138,7 @@ class CreateSpacePanel final : public views::View,
   void RunCreate();
   void PickIcon(SpaceIconChoice icon);
   void OnIconPickerClosed();
-  void PickTheme(SpaceTheme theme);
+  void PickTheme(std::optional<SpaceTheme> theme);
   void OnThemePickerClosed();
   // The brush in the theme colour, or muted without one.
   void UpdateThemeIcon();
