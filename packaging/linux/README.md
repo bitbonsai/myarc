@@ -7,7 +7,7 @@ Packages an existing Chromium `out/MyarcLinux` without modifying or building it.
 Needs Linux x86_64, Bash, Python 3.11+, GNU tar/xz/coreutils, binutils (`ar`, `file`), `flock`, ImageMagick (`magick`) and Arch's `makepkg` (for generated `.SRCINFO`). `dpkg-deb` is not needed: the Debian package uses the standard ar/control/data archive layout.
 
 ```sh
-VERSION=2026.11.30.4 BUILD_DIR=/home/mwolff/myarc-linux/src/out/MyarcLinux CREDITS_FILE=/path/to/generated/credits.html packaging/linux/build.sh
+VERSION=2026.11.30.4 BUILD_DIR=$HOME/myarc-linux/src/out/MyarcLinux CREDITS_FILE=/path/to/generated/credits.html packaging/linux/build.sh
 ```
 
 Defaults: `TAG=v$VERSION`, `FORMATS=tar,deb`, output at `~/.cache/myarc-linux-release/$TAG`. The tarball is always built because it is the canonical AUR source. `OUT`, `CHROMIUM_SRC` and `SOURCE_DATE_EPOCH` can override paths and archive timestamps. Output must be outside the repositories. Missing required runtime files and wrong browser architecture fail the build. Temporary staging is deleted; the input build is read-only. The output directory has a packaging lock.
@@ -17,7 +17,7 @@ For **local engineering artifacts only**, use `ALLOW_MISSING_CREDITS=1` instead 
 Optional AppImage, using a separately obtained and verified upstream [appimagetool](https://github.com/AppImage/appimagetool) executable:
 
 ```sh
-VERSION=2026.11.30.4 BUILD_DIR=/home/mwolff/myarc-linux/src/out/MyarcLinux CREDITS_FILE=/path/to/generated/credits.html FORMATS=tar,deb,appimage APPIMAGETOOL=/absolute/path/to/appimagetool packaging/linux/build.sh
+VERSION=2026.11.30.4 BUILD_DIR=$HOME/myarc-linux/src/out/MyarcLinux CREDITS_FILE=/path/to/generated/credits.html FORMATS=tar,deb,appimage APPIMAGETOOL=/absolute/path/to/appimagetool packaging/linux/build.sh
 ```
 
 The builder does not download tools. AppImage wraps the same runtime and launcher, not all system libraries. It needs host GTK3/NSS/ALSA/CUPS/Mesa and related libraries, plus FUSE or `--appimage-extract-and-run`. There is no AppImage signature or Linux auto-updater. Test on each target distro before advertising support; Debian t64 dependency transitions and AppArmor user-namespace policies need live verification.

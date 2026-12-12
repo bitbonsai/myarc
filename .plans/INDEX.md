@@ -5,7 +5,6 @@ Tracker for active work. Release evidence lives in docs/SCORECARD.md; ranked blo
 ## Active
 
 - [1.0 release plan](1.0-RELEASE.md): scope, blockers, verification gates, and deferred items to exit beta into `1.0` on macOS and Linux.
-- [Linux build on bb8](2026-11-30-linux-build.md): first Linux x86_64 feasibility build, running on bb8 under pi; errors go to `~/myarc-linux/errors.md` on bb8.
 - [macOS 15 fallback](2026-11-30-sequoia-fallback.md): shipped in `v2026.11.30.5` with minimum macOS 15; a tester on Sequoia still has to check it.
 - Core verification still open in [ALPHA.md](../docs/ALPHA.md): Restore from Archived Tabs to the original Space.
 - Profile window group after relaunch: a test profile showed both Profile windows on screen, stacked, each with its own command bar. `cd9a8d4a24` keeps typing in the visible bar; why both windows show is not found ([DEVLOG](../log/DEVLOG.md), 2026-12-07).
