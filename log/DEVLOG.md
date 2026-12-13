@@ -3,8 +3,8 @@
 ## 2026-12-13: Sidebar mini player and automatic Picture in Picture
 
 - Change: added a per-window media card, inline speaker indicators and a General switch for automatic PiP. Chromium commit `9c0b6b66cf` handles entry, visibility and muted dismissal.
-- Verified: macOS release GN checks, targeted object and source-set builds, `bridge_check` playback cases and patch export. Upstream source changes apply to the Windows port in a temporary index.
-- Limit: full browser link, desktop runtime tests and screenshot captures pending. Re-export the BrowserView patch after merging the Windows port.
+- Verified: macOS arm64 and Linux x64 release builds, GN checks, `bridge_check` and patch export. Local HTTPS WebM/Opus runs on macOS and native Wayland covered tab switching, automatic and manual PiP, site handlers, General Off, site Block, transport, mute and muted dismissal. XWayland also passed automatic entry and return. Mac General Off persisted across restart.
+- Limit: Sway tiled the PiP window beside the browser. Physical Linux desktops and Windows runtime remain untested. Upstream changes apply to the Windows port in a temporary index; re-export the BrowserView patch after merging.
 
 ## 2026-12-12: Fix all 14 full-codebase audit findings (import safety, durability, storage errors, Linux release pipeline)
 
