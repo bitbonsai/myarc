@@ -87,7 +87,7 @@ Copy
 
 SHA-256 checksum
 
-SHA-256 `967176b485460c43d4e4577b6b51abc9c85ad8b7f888f9d38f9a583a349b40c4`
+SHA-256 `32c143ffd47ce4d3d46e93195273b12a1aea3d41494d4ed97df65b24c3d71768`
 
 ARM64[Download myarc-bin-2026.12.12-1-aarch64.pkg.tar.zst](https://github.com/bitbonsai/myarc/releases/download/v2026.12.12/myarc-bin-2026.12.12-1-aarch64.pkg.tar.zst)
 
@@ -101,7 +101,7 @@ Copy
 
 SHA-256 checksum
 
-SHA-256 `afbab0d59e1ecf790abf39b9eba31442a01b33d65e21908a3028836bf6c3beed`
+SHA-256 `a9fb1506d4e37736c943a3ef59ac560875ea3001d17584b9d537555d47fa50ce`
 
 ### Debian / Ubuntu
 
@@ -119,7 +119,7 @@ Copy
 
 SHA-256 checksum
 
-SHA-256 `31b49cb0718018ad6984372a329d12646922e3d400d40330f5a096b8f87b7ca1`
+SHA-256 `f66cf3264b58f647e8cb0bd1a57aee3bf6343f64b3e6279dbd243ef2547af512`
 
 ARM64[Download myArc-2026.12.12-linux-arm64.deb](https://github.com/bitbonsai/myarc/releases/download/v2026.12.12/myArc-2026.12.12-linux-arm64.deb)
 
@@ -133,7 +133,7 @@ Copy
 
 SHA-256 checksum
 
-SHA-256 `2e1d8e6a3cc26411fed6557737790b9e2d5c150136c4008f9154970ad1d82b39`
+SHA-256 `7847456343e598576dce0b295a4ec87816c5ae6090b1fbdbe0ecc9a3e6ecc7db`
 
 ### Fedora / openSUSE
 
@@ -151,7 +151,7 @@ Copy
 
 SHA-256 checksum
 
-SHA-256 `b094a8227f7339af4cfd1b95923b6627a2e956caed669de316d41bba668a48db`
+SHA-256 `7e989e21c503fe210a93a4d379373bda2d778199499ac46923085d439ef6e397`
 
 ARM64[Download myArc-2026.12.12-linux-aarch64.rpm](https://github.com/bitbonsai/myarc/releases/download/v2026.12.12/myArc-2026.12.12-linux-aarch64.rpm)
 
@@ -165,7 +165,7 @@ Copy
 
 SHA-256 checksum
 
-SHA-256 `03bd81d114eb32c5d5c1f43a9fe28354e1e037ab773ca9337e9c46ab8c98d446`
+SHA-256 `203b310411d765d8420906c41b420b6af880292f0a329d04d07609687bd747e3`
 
 ### Other Linux distros
 
@@ -183,7 +183,7 @@ Copy
 
 SHA-256 checksum
 
-SHA-256 `e4914bf5517b828960d83d03bda49dba53ed5267bc1ff6590fae2dbc5a35ac3b`
+SHA-256 `af61c301c1b3ea344aaea797294517ec6ce12b867fed831920cf601ecfe0737e`
 
 ARM64[Download myArc-2026.12.12-linux-arm64.tar.xz](https://github.com/bitbonsai/myarc/releases/download/v2026.12.12/myArc-2026.12.12-linux-arm64.tar.xz)
 
@@ -197,7 +197,7 @@ Copy
 
 SHA-256 checksum
 
-SHA-256 `d19c6432d3ad34bdad9a29aeb4efdf52207e99142e98da755afb23959007d839`
+SHA-256 `9f980cc1361319c9fe56fe5d01df55756b8349aaa836d8893f3c5c93af46b6d0`
 
 - [Feedback and chat](https://app.slirc.org/#myarc-general)
 
