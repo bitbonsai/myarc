@@ -108,6 +108,7 @@ assets = {
     # 2x the 74rem content width. The peek and the full-size dialog share one embedded copy per theme.
     '@@PRODUCT_SHOT_LIGHT@@': screenshot('product-window-light.png', 2368, 'product-window-light.webp'),
     '@@PRODUCT_SHOT_DARK@@': screenshot('product-window-dark.png', 2368, 'product-window-dark.webp'),
+    '@@PROMO_VIDEO@@': '/myarc-promo.mp4?v=' + hashlib.sha256((ROOT / 'myarc-promo.mp4').read_bytes()).hexdigest()[:12],
     '@@PROMO_POSTER@@': uri('image/webp', (ROOT / 'myarc-promo-poster.webp').read_bytes()),
     '@@GRAIN@@': uri('image/webp', grain_raw),
     '@@FAVICON@@': uri('image/png', (BRAND / 'exports' / 'mark-matte-128.png').read_bytes()),

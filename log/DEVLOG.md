@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-13: Homepage product film
+
+- Change: replaced the 60-second film and its poster. The player and download link use the MP4 hash to refresh cached copies.
+- Verified: `mise run site-check`, homepage browser checks and Chrome playback over HTTP at 390 and 1440 px. Reduced motion kept the poster visible until manual playback.
+- Limit: the separate blog hover check expects an image in the first captioned figure of “A proper welcome”, which contains a video.
+
 ## 2026-12-13: Sidebar mini player and automatic Picture in Picture
 
 - Change: added a per-window media card, inline speaker indicators and a General switch for automatic PiP. Chromium commit `9c0b6b66cf` handles entry, visibility and muted dismissal.

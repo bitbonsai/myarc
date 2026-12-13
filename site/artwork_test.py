@@ -1,6 +1,7 @@
 """Shadow baking and generated page artwork checks."""
 from pathlib import Path
 import base64
+import hashlib
 import io
 import re
 import unittest
@@ -42,7 +43,10 @@ class ArtworkTests(unittest.TestCase):
                 self.assertEqual(0, image.getpixel((0, 0))[3])
         video = soup.select_one('#building .promo-video')
         self.assertIsNotNone(video)
-        self.assertEqual('/myarc-promo.mp4', video.select_one('source')['src'])
+        digest = hashlib.sha256((ROOT / 'myarc-promo.mp4').read_bytes()).hexdigest()[:12]
+        url = f'/myarc-promo.mp4?v={digest}'
+        self.assertEqual(url, video.select_one('source')['src'])
+        self.assertEqual(url, video.select_one('a')['href'])
         with embedded_image(video['poster']) as poster:
             self.assertEqual((1920, 1080), poster.size)
         css = soup.style.string

@@ -62,13 +62,13 @@ try:
           }
           const stands = document.querySelector('#building')
           if (Array.from(stands.querySelectorAll('.stands h3')).some(label => getComputedStyle(label).fontSize !== '24px')) throw new Error('Status label hierarchy regression')
-          const crop = stands.querySelector('.peek-crop').getBoundingClientRect()
+          const video = stands.querySelector('.promo-video')
+          const box = video.getBoundingClientRect()
           const column = stands.querySelector('h2').getBoundingClientRect()
-          if (Math.abs(crop.left - column.left) > 1 || Math.abs(crop.right - stands.getBoundingClientRect().right) > 1) throw new Error('Screenshot peek is not full content width')
-          const button = [...stands.querySelectorAll('.peek-button')].filter(link => link.getClientRects().length)
-          if (button.length !== 1 || button[0].getBoundingClientRect().top < stands.querySelector('.peek').getBoundingClientRect().bottom) throw new Error('Full-size button missing or overlapping the peek')
+          if (Math.abs(box.left - column.left) > 1 || Math.abs(box.right - column.right) > 1) throw new Error('Promo video is not full content width')
+          if (Math.abs(box.height - box.width * 9 / 16) > 1 || !video.controls || !video.playsInline) throw new Error('Promo video geometry or controls')
           const columns = Array.from(stands.querySelectorAll('.stands li')).map(item => item.getBoundingClientRect())
-          if (columns.some(rect => rect.top < button[0].getBoundingClientRect().bottom)) throw new Error('Status columns overlap the screenshot')
+          if (columns.some(rect => rect.top < box.bottom)) throw new Error('Status columns overlap the video')
           if ((innerWidth <= 768) !== (new Set(columns.map(rect => Math.round(rect.left))).size === 1)) throw new Error('Status columns do not stack on phones only')
           if (document.querySelector('.split,.eyebrow')) throw new Error('Redundant sidebar headings returned')
           const headings = Array.from(document.querySelectorAll('main h2'))
@@ -148,7 +148,8 @@ try:
       const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
       const video = document.querySelector('.promo-video')
       if (!video || !video.getAttribute('poster')?.startsWith('data:image/webp')) throw new Error('Promo video or poster missing')
-      if (!video.querySelector('source[src="/myarc-promo.mp4"]')) throw new Error('Promo video MP4 source missing')
+      const promo = video.querySelector('source')?.getAttribute('src')
+      if (!promo?.startsWith('/myarc-promo.mp4?v=') || video.querySelector('a')?.getAttribute('href') !== promo) throw new Error('Promo video source and download must match')
       const link = document.querySelector('.alpha-link')
       link.click()
       await wait(300)
@@ -174,7 +175,7 @@ try:
       works.querySelector('form').requestSubmit()
       await wait(300)
       if (works.open || document.activeElement !== version) throw new Error('What works close or focus return to the version link')
-      return {peek: 'revealed', shot: 'matching theme', alpha: rows.length + ' rows', changelog: 'swaps to What works'}
+      return {promo, alpha: rows.length + ' rows', changelog: 'swaps to What works'}
     })()"""))
     browser('hover', 'h1')
     browser('focus', '.end .mark')
@@ -185,12 +186,14 @@ try:
       return true
     })()""")
     browser('set', 'media', 'light', 'reduced-motion')
+    browser('reload')
+    browser(expression="document.querySelector('.promo-video').scrollIntoView({block: 'center'})")
     print('Reduced motion:', browser(expression="""(() => {
       if (!matchMedia('(prefers-reduced-motion: reduce)').matches) throw new Error('Reduced motion emulation failed')
       if (document.getAnimations().some(a => a.playState === 'running')) throw new Error('Animation still running')
       if (getComputedStyle(document.documentElement).scrollBehavior !== 'auto') throw new Error('Smooth scroll still active')
-      if (getComputedStyle(document.querySelector('.peek')).transitionDuration !== '0s' || getComputedStyle(document.querySelector('.peek-crop')).animationName !== 'none') throw new Error('Peek motion still active')
-      for (const link of document.querySelectorAll('a')) {
+      if (!document.querySelector('.promo-video').paused) throw new Error('Promo video playing with reduced motion')
+      for (const link of document.querySelectorAll('a:not(video a)')) {
         if (getComputedStyle(link).transitionDuration !== '0s') throw new Error('Link transition still active')
       }
       return 'PASS'
