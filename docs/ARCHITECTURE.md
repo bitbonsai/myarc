@@ -36,6 +36,12 @@ The native Tabs menu calls the same adapter. Reset visits live Pins in the curre
 
 Welcome and Settings call `arc_import.cc` for Arc and Dia imports. Dia's last-used profile comes from bounded `Local State`; missing profile metadata falls back to `Default/Bookmarks`. Native reads open each path component with `O_NOFOLLOW`. `bridge.rs` calls `myarc_import::dia`, then shares Arc's canonical URL checks, preview, idempotent workspace mapping and saved apply path. Dia imports bookmarks and folders only, without reading credentials or opening tabs.
 
+## Sidebar media and Picture in Picture
+
+Each normal workspace window owns a `MiniPlayerController`. It observes existing per-tab media sessions and sends one background source to the sidebar footer. Visible split panes count as foreground. An empty Space can hide the native active tab. Controls bind to the live document and workspace item. Muting the tab can remove its audio focus, so the card keeps Unmute available and requests pause directly from active players if dismissed while muted.
+
+Chromium's `AutoPictureInPictureTabHelper` handles automatic entry, including site permission and asynchronous eligibility checks. Settings > General controls new automatic requests through the Local State boolean `myarc.auto_pip_on_tab_switch` (default true). Manual PiP and system media keys retain Chromium's routing. The native window backend and desktop window manager control PiP placement.
+
 ## Profiles, Spaces and window groups
 
 Each myarc Profile is a Chromium Profile with its own directory under the user data dir, so cookies, storage, history and extensions stay with it. Its workspace file, `myarc-workspace-v1.json` in that directory, holds the Profile's Spaces, Favorites and windows; the Profile's `WorkspaceService` loads and saves it through the Rust core. Several Spaces can share a Profile. Favorites belong to the Profile, Pins to a Space.

@@ -2,8 +2,11 @@
 #include "myarc/feed_viewer.h"
 #include "myarc/feeds_service.h"
 
+#include "build/build_config.h"
+#if BUILDFLAG(IS_POSIX)
 #include <signal.h>
 #include <unistd.h>
+#endif
 
 #include <algorithm>
 #include <cstdlib>
@@ -27,7 +30,6 @@
 #include "base/task/single_thread_task_runner.h"
 #include "base/time/time.h"
 #include "base/timer/timer.h"
-#include "build/build_config.h"
 #include "chrome/browser/favicon/favicon_service_factory.h"
 #include "chrome/browser/history/history_service_factory.h"
 #include "chrome/browser/lifetime/browser_shutdown.h"
@@ -71,6 +73,7 @@
 #include "myarc/arc_import.h"
 #include "myarc/control_host.h"
 #include "myarc/control_tabs.h"
+#include "myarc/mini_player_controller.h"
 #include "myarc/site_icon_fetcher.h"
 #include "myarc/test_buildflags.h"
 #include "myarc/toast.h"
@@ -186,7 +189,11 @@ bool g_durability_hook_done = false;
 
 void KillForTesting() {
   LOG(WARNING) << "Test durability: SIGKILL";
+#if BUILDFLAG(IS_POSIX)
   kill(getpid(), SIGKILL);
+#else
+  std::quick_exit(9);
+#endif
 }
 #endif  // BUILDFLAG(MYARC_TEST_HOOKS)
 
@@ -689,6 +696,9 @@ BrowserWorkspaceAdapter::BrowserWorkspaceAdapter(
     BeginShutdown(*profile_);
   }
   tabs_->AddObserver(this);
+  if (!IsAgentProfileDir(profile_->GetBaseName().AsUTF8Unsafe())) {
+    mini_player_ = std::make_unique<MiniPlayerController>(*this, *tabs_);
+  }
   undo_close_ = std::make_unique<UndoCloseToast>(browser);
   if (auto* fetcher = SiteIconFetcher::ForProfile(*profile_)) {
     site_icon_subscription_ = fetcher->AddStoredCallback(base::BindRepeating(
@@ -1444,6 +1454,9 @@ void BrowserWorkspaceAdapter::SetWindowGroup(uint64_t group, bool hidden) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   group_ = group;
   group_hidden_ = hidden;
+  if (mini_player_) {
+    mini_player_->WorkspaceChanged(hidden);
+  }
   PersistBindings();
 }
 
@@ -1773,6 +1786,12 @@ void BrowserWorkspaceAdapter::ShowActionError(std::string error) {
   ShowToast(parent, std::move(spec));
 }
 
+void BrowserWorkspaceAdapter::SetPlayerUpdate(PlayerUpdate update) {
+  if (mini_player_) {
+    mini_player_->SetUpdate(std::move(update));
+  }
+}
+
 void BrowserWorkspaceAdapter::OnServiceChanged() {
   if (refresh_pending_)
     return;
@@ -1824,6 +1843,9 @@ void BrowserWorkspaceAdapter::Refresh() {
   SyncNativePins();
   SyncSplits();
   ShowSelected();
+  if (mini_player_) {
+    mini_player_->WorkspaceChanged(group_hidden_);
+  }
   if (ready()) {
     const auto sidebar = Sidebar();
     if (sidebar.ok)
@@ -4156,6 +4178,9 @@ void BrowserWorkspaceAdapter::OnTabStripModelChanged(
     const TabStripModelChange& change,
     const TabStripSelectionChange& selection) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (mini_player_) {
+    mini_player_->TabsChanged(change);
+  }
   if (change.type() == TabStripModelChange::kReplaced) {
     const auto* replace = change.GetReplace();
     if (auto* binding = Binding::Get(*replace->old_contents)) {
@@ -4307,6 +4332,7 @@ void BrowserWorkspaceAdapter::OnSplitTabChanged(const SplitTabChange& change) {
 }
 
 void BrowserWorkspaceAdapter::OnTabStripModelDestroyed(TabStripModel*) {
+  mini_player_.reset();
   tabs_ = nullptr;
   bound_ = false;
   OnServiceChanged();

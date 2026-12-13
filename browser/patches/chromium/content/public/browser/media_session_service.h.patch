@@ -1,0 +1,17 @@
+diff --git a/content/public/browser/media_session_service.h b/content/public/browser/media_session_service.h
+index 88cbf2b8a92660552b94c5123b1fc3f815ffbc57..6f635af5f2e4ffa7dc6fd157f377f2478c54fbbc 100644
+--- a/content/public/browser/media_session_service.h
++++ b/content/public/browser/media_session_service.h
+@@ -10,6 +10,12 @@
+ 
+ namespace content {
+ 
++class WebContents;
++
++// Tab mute can remove players from the audio-focus session. Request pause
++// without changing tab mute, including for players started before a tab move.
++CONTENT_EXPORT void PauseMutedMediaPlayers(WebContents& contents);
++
+ // Returns the main control interface into the Media Session Service which runs
+ // in the browser process.
+ CONTENT_EXPORT media_session::MediaSessionService& GetMediaSessionService();

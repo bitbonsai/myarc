@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-13: Sidebar mini player and automatic Picture in Picture
+
+- Change: added a per-window media card, inline speaker indicators and a General switch for automatic PiP. Chromium commit `9c0b6b66cf` handles entry, visibility and muted dismissal.
+- Verified: macOS release GN checks, targeted object and source-set builds, `bridge_check` playback cases and patch export. Upstream source changes apply to the Windows port in a temporary index.
+- Limit: full browser link, desktop runtime tests and screenshot captures pending. Re-export the BrowserView patch after merging the Windows port.
+
 ## 2026-12-12: Fix all 14 full-codebase audit findings (import safety, durability, storage errors, Linux release pipeline)
 
 - Change: added WHATWG URL canonicalization (`url` crate) and length bounds in `myarc-cli` import, rotated and staged `.pre-import.bak` with rollback on rename failure plus validation and `.pre-undo.bak` recovery (`json_codec.rs`), sanitized backup snapshots through `Workspace::from_snapshot`, added explicit `--source-profile` selection and omitted-Profile counts, preserved `space_id == 0` Little Arc archive entries and checked archive success before closing (`archive.rs`, `little_arc.cc`), validated candidate workspace snapshots against a temporary Rust workspace before `.bak` fallback (`workspace_service.cc`), propagated Boost write failures with one-click retry (`boosts_service.cc`, `boost_editor_view.cc`), surfaced Feed save failures with a Profile-scoped retry toast and omitted failed Feed stores from backup export (`feeds_service.{h,cc}`, `bookmarks_export.cc`), prioritized seen IDs in `mark_all_read` (`crates/feeds/src/store.rs`), bounded Linux Media Library thumbnail bytes/pixels/concurrency (`media_library_linux.cc`, `media_library_service.{h,cc}`), and fixed Linux update manifest delivery, version stamping, ARM64 AUR PKGBUILD generation, and ARM64 CLI bundling (`site/{build,download,publish}.py`, `packaging/linux/{build.sh,generate-aur.py}`, `tools/release.sh`, `update_check_linux.cc`).

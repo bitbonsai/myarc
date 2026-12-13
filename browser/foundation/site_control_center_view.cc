@@ -21,6 +21,7 @@
 #include "base/task/sequenced_task_runner.h"
 #include "cc/paint/paint_flags.h"
 #include "chrome/app/chrome_command_ids.h"
+#include "chrome/browser/browser_process.h"
 #include "chrome/browser/content_settings/host_content_settings_map_factory.h"
 #include "chrome/browser/devtools/devtools_window.h"
 #include "chrome/browser/profiles/profile.h"
@@ -42,6 +43,8 @@
 #include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_observer.h"
+#include "components/prefs/pref_service.h"
+#include "myarc/auto_pip_prefs.h"
 #include "myarc/boost_editor_view.h"
 #include "myarc/boosts_service.h"
 #include "myarc/bridge.rs.h"
@@ -825,18 +828,15 @@ class SiteControlCenterView final : public views::View,
         u"Developer Mode", dev_open ? u"On" : u"Off", /*show_chevron=*/false));
     dev_layout->SetFlexForView(dev_body_, 1);
 
-    // 4b. Automatic Picture-In-Picture row (HTTP/HTTPS pages).
-    if (url.SchemeIsHTTPOrHTTPS() && browser_ && browser_->GetProfile()) {
+    // Automatic PiP never runs on HTTP, even with site permission.
+    if (url.SchemeIs("https") && browser_ && browser_->GetProfile()) {
       HostContentSettingsMap* settings_map =
           HostContentSettingsMapFactory::GetForProfile(browser_->GetProfile());
       if (settings_map) {
         const ContentSetting pip_setting = settings_map->GetContentSetting(
             url, url, ContentSettingsType::AUTO_PICTURE_IN_PICTURE);
         const bool pip_allowed = pip_setting == CONTENT_SETTING_ALLOW;
-        const std::u16string pip_status =
-            pip_allowed
-                ? u"Allowed"
-                : (pip_setting == CONTENT_SETTING_BLOCK ? u"Blocked" : u"Ask");
+        const auto pip_status = AutoPipStatus(pip_setting);
 
         auto* pip_row =
             settings_col->AddChildView(std::make_unique<views::View>());
@@ -1057,6 +1057,16 @@ class SiteControlCenterView final : public views::View,
     }
   }
 
+  static std::u16string AutoPipStatus(ContentSetting setting) {
+    if (setting == CONTENT_SETTING_BLOCK) {
+      return u"Blocked";
+    }
+    if (!g_browser_process->local_state()->GetBoolean(kAutoPipOnTabSwitch)) {
+      return u"Off in General";
+    }
+    return setting == CONTENT_SETTING_ALLOW ? u"Allowed" : u"Ask";
+  }
+
   void OnToggleAutoPip() {
     content::WebContents* contents = web_contents();
     if (!contents || !browser_ || !browser_->GetProfile()) {
@@ -1079,12 +1089,13 @@ class SiteControlCenterView final : public views::View,
     settings_map->SetContentSettingDefaultScope(
         url, GURL(), ContentSettingsType::AUTO_PICTURE_IN_PICTURE, next);
 
-    const bool allowed = next == CONTENT_SETTING_ALLOW;
+    const auto actual = settings_map->GetContentSetting(
+        url, url, ContentSettingsType::AUTO_PICTURE_IN_PICTURE);
     if (pip_circle_) {
-      pip_circle_->SetActive(allowed);
+      pip_circle_->SetActive(actual == CONTENT_SETTING_ALLOW);
     }
     if (pip_body_) {
-      pip_body_->SetSubtitle(allowed ? u"Allowed" : u"Blocked");
+      pip_body_->SetSubtitle(AutoPipStatus(actual));
     }
   }
 

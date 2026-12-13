@@ -387,6 +387,18 @@ source_set("boost_editor") {
   ]
 }
 
+source_set("auto_pip_prefs") {
+  sources = [ "auto_pip_prefs.h" ]
+}
+
+source_set("mini_player") {
+  sources = [ "mini_player.h" ]
+  public_deps = [
+    "//base",
+    "//ui/gfx",
+  ]
+}
+
 source_set("site_control_center") {
   sources = [
     "site_control_center_view.cc",
@@ -397,9 +409,11 @@ source_set("site_control_center") {
     "//ui/views",
   ]
   deps = [
+    ":auto_pip_prefs",
     ":boost_editor",
     ":boosts_service",
     ":bridge",
+    ":browser_workspace_adapter",
     ":command_ids",
     ":glass",
     ":icons",
@@ -407,6 +421,7 @@ source_set("site_control_center") {
     ":screenshot",
     "//cc/paint",
     "//chrome/app:command_ids",
+    "//chrome/browser:browser_process",
     "//chrome/browser/content_settings:content_settings_factory",
     "//chrome/browser/devtools",
     "//chrome/browser/profiles:profile",
@@ -420,6 +435,7 @@ source_set("site_control_center") {
     "//chrome/browser/ui/views/page_info",
     "//components/content_settings/core/browser",
     "//components/content_settings/core/common",
+    "//components/prefs",
     "//components/security_state/core",
     "//components/tabs:public",
     "//content/public/browser",
@@ -556,11 +572,15 @@ source_set("browser_workspace_adapter") {
     "control_host.h",
     "control_tabs.cc",
     "control_tabs.h",
+    "mini_player_controller.cc",
+    "mini_player_controller.h",
+    "mini_player_playback.h",
     "site_icon_fetcher.cc",
     "site_icon_fetcher.h",
   ]
   public_deps = [
     ":control_prefs",
+    ":mini_player",
     ":workspace_service",
     "//chrome/browser/ui/tabs:tab_strip_model_observer",
     "//ui/gfx",
@@ -570,6 +590,7 @@ source_set("browser_workspace_adapter") {
     ":agent_profile",
     ":arc_import",
     ":control_prompt",
+    ":feed_viewer",
     ":feeds_service",
     ":screenshot",
     ":settings_window",
@@ -582,9 +603,12 @@ source_set("browser_workspace_adapter") {
     "//chrome/browser/favicon",
     "//chrome/browser/history",
     "//chrome/browser/lifetime",
+    "//chrome/browser/picture_in_picture",
     "//chrome/browser/profiles:profile",
     "//chrome/browser/profiles:profile_manager",
+    "//chrome/browser/profiles:profile_util",
     "//chrome/browser/sessions",
+    "//chrome/browser/ui:browser_commands",
     "//chrome/browser/ui/browser_window",
     "//chrome/browser/ui/navigator",
     "//chrome/browser/ui/tabs",
@@ -608,6 +632,7 @@ source_set("browser_workspace_adapter") {
     "//net",
     "//net/traffic_annotation",
     "//services/data_decoder/public/cpp",
+    "//services/media_session/public/mojom",
     "//services/network/public/cpp",
     "//services/network/public/mojom",
     "//services/service_manager/public/cpp",
@@ -1061,6 +1086,8 @@ source_set("sidebar_view") {
     "library_view.h",
     "media_lightbox.cc",
     "media_lightbox.h",
+    "mini_player_view.cc",
+    "mini_player_view.h",
     "private_canvas.cc",
     "private_canvas.h",
     "profile_swap_cover.cc",
@@ -1079,6 +1106,7 @@ source_set("sidebar_view") {
   public_deps = [
     ":folder_popover",
     ":library_logic",
+    ":mini_player",
     ":sidebar_tint",
     "//base",
     "//ui/base",
@@ -1091,6 +1119,7 @@ source_set("sidebar_view") {
     ":glass",
     ":local_page_marker",
     ":private_glyph_page",
+    ":settings_window",
     ":test_buildflags",
     "//base:i18n",
     "//cc/paint",
@@ -1106,6 +1135,7 @@ source_set("sidebar_view") {
     "//ui/gfx",
     "//ui/gfx/animation",
     "//ui/gfx/geometry",
+    "//ui/native_theme",
     "//ui/snapshot",
     "//ui/views/controls/webview",
     "//url",
@@ -1338,6 +1368,7 @@ source_set("settings_window") {
     "//base",
   ]
   deps = [
+    ":auto_pip_prefs",
     ":boosts_service",
     ":command_ids",
     ":controls",
@@ -1403,6 +1434,7 @@ executable("bridge_check") {
   sources = [
     "bridge_check.cc",
     "feed_viewer_policy.h",
+    "mini_player_playback.h",
   ]
   deps = [
     ":boosts_service",

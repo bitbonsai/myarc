@@ -1,0 +1,19 @@
+diff --git a/content/browser/media/media_web_contents_observer.cc b/content/browser/media/media_web_contents_observer.cc
+index 5ae066dd7efc322926a5f3978ce0d7b4f1f22b26..d366d7c11c3655cdbf01f7940570004833a075b2 100644
+--- a/content/browser/media/media_web_contents_observer.cc
++++ b/content/browser/media/media_web_contents_observer.cc
+@@ -372,6 +372,14 @@ int MediaWebContentsObserver::GetCurrentlyPlayingVideoCount() const {
+       });
+ }
+ 
++void MediaWebContentsObserver::PauseActivePlayers() {
++  for (const auto& [id, info] : player_info_map_) {
++    if (info->is_playing() && IsMediaPlayerRemoteAvailable(id)) {
++      GetMediaPlayerRemote(id)->RequestPause(/*triggered_by_user=*/true);
++    }
++  }
++}
++
+ bool MediaWebContentsObserver::IsPlayerActive(
+     const MediaPlayerId& player_id) const {
+   if (const PlayerInfo* player_info = GetPlayerInfo(player_id))

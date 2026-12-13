@@ -1,0 +1,16 @@
+diff --git a/chrome/browser/picture_in_picture/BUILD.gn b/chrome/browser/picture_in_picture/BUILD.gn
+index b91867f489696701b08683156f173e03604e0c56..b16c505263ebaf1da3e03fa1072e0e9df4748160 100644
+--- a/chrome/browser/picture_in_picture/BUILD.gn
++++ b/chrome/browser/picture_in_picture/BUILD.gn
+@@ -159,6 +159,11 @@ source_set("impl") {
+     deps += [
+       "//chrome/app:generated_resources",
+       "//chrome/browser/ui:browser_tab_strip",
++      "//chrome/browser/ui/browser_window",
++      "//components/prefs",
++      "//myarc:agent_profile",
++      "//myarc:auto_pip_prefs",
++      "//ui/base",
+       "//chrome/browser/ui/color:color_headers",
+       "//chrome/browser/ui/hats",
+       "//chrome/browser/ui/views/picture_in_picture",

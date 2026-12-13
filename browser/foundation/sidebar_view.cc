@@ -39,6 +39,7 @@
 #include "myarc/library_view.h"
 #include "myarc/local_page_marker.h"
 #include "myarc/shortcut_labels.h"
+#include "myarc/mini_player_view.h"
 #include "myarc/sidebar_tint.h"
 #include "myarc/space_icon_catalog.h"
 #include "myarc/space_icon_picker.h"
@@ -214,6 +215,16 @@ void AlignRowContents(views::MdTextButton& button, int icon_size) {
   button.SetImageLabelSpacing(kRowTextStart - lead - icon_size);
 }
 
+void PaintSpeaker(gfx::Canvas* canvas, const views::View& view,
+                  bool muted, int x) {
+  constexpr int size = 14;
+  canvas->DrawImageInt(
+      gfx::CreateVectorIcon(
+          muted ? vector_icons::kVolumeOffIcon : vector_icons::kVolumeUpIcon,
+          size, view.GetColorProvider()->GetColor(ui::kColorSysOnSurfaceSubtle)),
+      view.GetMirroredXWithWidthInView(x, size), (view.height() - size) / 2);
+}
+
 // Arc fills one tile row edge to edge: one tile spans it, two halve it,
 // three or more share it in thirds.
 constexpr size_t kTileColumns = 3;
@@ -227,6 +238,8 @@ class ItemTile final : public views::MdTextButton {
 
  public:
   using views::MdTextButton::MdTextButton;
+
+  void SetSpeaker(bool muted) { speaker_ = muted; }
 
   void SetLook(bool selected, SkColor ink) {
     if (selected_ != selected || ink_ != ink) {
@@ -304,11 +317,15 @@ class ItemTile final : public views::MdTextButton {
     if (ring_) {
       StrokeInside(canvas, kRingWidth, *ring_);
     }
+    if (speaker_) {
+      PaintSpeaker(canvas, *this, *speaker_, width() - 17);
+    }
   }
 
   bool selected_ = false;
   SkColor ink_ = SK_ColorWHITE;
   std::optional<SkColor> ring_;
+  std::optional<bool> speaker_;
   ui::ImageModel icon_;
   ui::ImageModel back_;
 };
@@ -764,6 +781,11 @@ class ItemRow final : public views::View, public views::FocusChangeListener {
     }
   }
 
+  void SetSpeaker(bool muted) {
+    speaker_ = muted;
+    activate_->SetImageLabelSpacing(activate_->GetImageLabelSpacing() + 20);
+  }
+
   void UpdateContent(const std::u16string& title,
                      const ui::ImageModel& icon,
                      std::unique_ptr<views::View> new_badge,
@@ -812,6 +834,9 @@ class ItemRow final : public views::View, public views::FocusChangeListener {
 
   void OnPaint(gfx::Canvas* canvas) override {
     views::View::OnPaint(canvas);
+    if (speaker_) {
+      PaintSpeaker(canvas, *this, *speaker_, kRowTextStart);
+    }
     if (!marked_) {
       return;
     }
@@ -864,6 +889,7 @@ class ItemRow final : public views::View, public views::FocusChangeListener {
   const ui::ImageModel back_;
   bool hovered_ = false;
   bool marked_ = false;
+  std::optional<bool> speaker_;
   base::ScopedObservation<views::FocusManager, views::FocusChangeListener>
       focus_observation_{this};
 };
@@ -2112,6 +2138,8 @@ void SidebarView::DropRows() {
   unread_feed_items_.clear();
   unread_feed_folders_.clear();
   footer_targets_.clear();
+  player_ = nullptr;
+  footer_region_ = nullptr;
   footer_ = nullptr;
   downloads_stack_ = nullptr;
   create_menu_ = nullptr;
@@ -2162,7 +2190,7 @@ void SidebarView::OpenCreateSpace(std::vector<ProfileChoice> profiles,
     rows_scroll_ = nullptr;
     drop_indicator_ = nullptr;
     drop_zones_.clear();
-    while (children().front() != footer_) {
+    while (children().front() != footer_region_) {
       RemoveChildViewT(children().front());
     }
   } else {
@@ -2172,6 +2200,7 @@ void SidebarView::OpenCreateSpace(std::vector<ProfileChoice> profiles,
     footer_targets_ = focus_targets_;
     UpdateFills();
   }
+  player_->SetVisible(false);
   // SetModel rebuilds the rows from scratch once the panel closes.
   current_space_id_ = 0;
   // The panel posts its callbacks and this view owns it, so none outlives
@@ -2246,6 +2275,9 @@ void SidebarView::CloseCreateSpace() {
     return;
   }
   RemoveChildViewT(std::exchange(create_panel_, nullptr));
+  if (player_) {
+    player_->Update(player_state_);
+  }
   current_space_id_ = 0;
   // Drops the panel's preview; Create's new Space arrives with SetModel.
   if (GetWidget()) {
@@ -3665,6 +3697,15 @@ std::unique_ptr<views::View> SidebarView::MakeItem(
             u"back."
       : presentation.is_live ? u"Open tab"
                              : u"Saved site");
+  const bool speaker = presentation.is_live &&
+                       (presentation.audible || presentation.muted);
+  if (speaker) {
+    activate->GetViewAccessibility().SetDescription(
+        presentation.muted ? u"Muted tab" : u"Playing audio");
+    if (tile) {
+      static_cast<ItemTile*>(activate.get())->SetSpeaker(presentation.muted);
+    }
+  }
   activate->GetViewAccessibility().SetIsSelected(selected);
   activate->SetEnabledTextColors(foreground);
   if (tile) {
@@ -3712,8 +3753,11 @@ std::unique_ptr<views::View> SidebarView::MakeItem(
 
   // Today tabs close even while dormant. A folder's Pin only closes its live
   // page.
-  const auto add_row = [this, &item, selectable, in_split,
-                        folder](std::unique_ptr<ItemRow> row) {
+  const auto add_row = [this, &item, selectable, in_split, folder, speaker,
+                        muted = presentation.muted](std::unique_ptr<ItemRow> row) {
+    if (speaker) {
+      row->SetSpeaker(muted);
+    }
     if (!in_split) {
       live_rows_[item.id] = {.row = row.get(),
                              .is_rss_folder = IsRssFolderId(folder)};
@@ -4554,11 +4598,13 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
                            footer_space_id_ == current_space_id_ &&
                            footer_control_client_ == control_client_;
   if (keep_footer) {
-    while (children().front() != footer_) {
+    while (children().front() != footer_region_) {
       RemoveChildViewT(children().front());
     }
   } else {
     footer_targets_.clear();
+    player_ = nullptr;
+    footer_region_ = nullptr;
     footer_ = nullptr;
     downloads_stack_ = nullptr;
     create_menu_ = nullptr;
@@ -5259,6 +5305,20 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
   }
 }
 
+PlayerUpdate SidebarView::PlayerCallback() {
+  return base::BindRepeating(
+      [](base::WeakPtr<SidebarView> sidebar, MiniPlayerState state) {
+        if (!sidebar) {
+          return;
+        }
+        sidebar->player_state_ = std::move(state);
+        if (sidebar->player_ && !sidebar->create_panel_) {
+          sidebar->player_->Update(sidebar->player_state_);
+        }
+      },
+      weak_factory_.GetWeakPtr());
+}
+
 void SidebarView::BuildFooter(const gfx::PointF& spaces_offset,
                               bool space_changed) {
   footer_spaces_ = spaces_;
@@ -5267,7 +5327,10 @@ void SidebarView::BuildFooter(const gfx::PointF& spaces_offset,
   footer_total_keyboard_spaces_ = total_keyboard_spaces_;
   footer_space_id_ = current_space_id_;
   footer_control_client_ = control_client_;
-  auto* footer = AddChildView(Box(Orientation::kHorizontal, 4));
+  footer_region_ = AddChildView(Box(Orientation::kVertical, 8));
+  player_ = footer_region_->AddChildView(std::make_unique<MiniPlayerView>());
+  player_->Update(player_state_);
+  auto* footer = footer_region_->AddChildView(Box(Orientation::kHorizontal, 4));
   // Arc's footer controls sit 2 DIP higher than the sidebar's bottom inset.
   footer->SetProperty(views::kMarginsKey, gfx::Insets::TLBR(0, 0, 2, 0));
   static_cast<views::BoxLayout*>(footer->GetLayoutManager())
@@ -5819,12 +5882,12 @@ void SidebarView::Layout(PassKey) {
                         library_width, height());
   }
   if (downloads_stack_ && footer_) {
-    // Bottom on the footer's top, across the sidebar's inner width. A short
+    // Keep downloads above both the player and the footer buttons. A short
     // window clips the oldest rows rather than placing the stack above it.
     const int height =
         std::clamp(downloads_stack_->GetPreferredSize().height(), 0,
-                   std::max(footer_->y(), 0));
-    downloads_stack_->SetBounds(kSidebarInsets.left(), footer_->y() - height,
+                   std::max(footer_region_->y(), 0));
+    downloads_stack_->SetBounds(kSidebarInsets.left(), footer_region_->y() - height,
                                 width() - kSidebarInsets.width(), height);
   }
   if (create_menu_ && footer_) {
@@ -5832,7 +5895,7 @@ void SidebarView::Layout(PassKey) {
     const int button_right = width() - kSidebarInsets.right();
     const int button_center = button_right - 16;
     create_menu_->Place(button_right - kCreateMenuRightInset,
-                        footer_->y() - kCreateMenuGap,
+                        footer_region_->y() + footer_->y() - kCreateMenuGap,
                         button_center - kCreateMenuNotchShift);
   }
 }

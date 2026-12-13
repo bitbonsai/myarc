@@ -33,6 +33,7 @@
 #include "components/prefs/pref_change_registrar.h"
 #include "components/prefs/pref_service.h"
 #include "myarc/arc_import.h"
+#include "myarc/auto_pip_prefs.h"
 #include "myarc/boosts_service.h"
 #include "myarc/control_prefs.h"
 #include "myarc/control_views.h"
@@ -926,8 +927,20 @@ class GeneralPage : public views::View {
         u"Warn before quitting", /*dark=*/true);
     quit_switch_ = quit_switch.get();
     options_group_->AddRow(u"Warn before quitting", std::move(quit_switch));
-#if BUILDFLAG(IS_MAC)
+    constexpr char16_t kAutoPipLabel[] =
+        u"Open Picture in Picture when leaving a video tab";
+    auto auto_pip = std::make_unique<Switch>(
+        base::BindRepeating(&GeneralPage::ToggleAutoPip, base::Unretained(this)),
+        kAutoPipLabel, /*dark=*/true);
+    auto_pip_switch_ = auto_pip.get();
+    auto_pip->SetTooltipText(
+        u"Eligible sites only. Change permissions in Site Controls.");
+    options_group_->AddRow(kAutoPipLabel, std::move(auto_pip));
     registrar_.Init(local_state_);
+    registrar_.Add(kAutoPipOnTabSwitch,
+                   base::BindRepeating(&GeneralPage::UpdateAutoPip,
+                                       base::Unretained(this)));
+#if BUILDFLAG(IS_MAC)
     registrar_.Add(prefs::kConfirmToQuitEnabled,
                    base::BindRepeating(&GeneralPage::UpdateQuitWarning,
                                        base::Unretained(this)));
@@ -1005,6 +1018,7 @@ class GeneralPage : public views::View {
         ->StartCheckIsDefault(base::BindOnce(&GeneralPage::OnDefaultState,
                                              weak_factory_.GetWeakPtr()));
     UpdateAutoUpdate();
+    UpdateAutoPip();
     UpdateQuitWarning();
 #if BUILDFLAG(IS_LINUX) && BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)
     UpdateWidevine();
@@ -1033,6 +1047,15 @@ class GeneralPage : public views::View {
   }
 
  private:
+  void UpdateAutoPip() {
+    auto_pip_switch_->SetOn(local_state_->GetBoolean(kAutoPipOnTabSwitch));
+  }
+
+  void ToggleAutoPip() {
+    local_state_->SetBoolean(kAutoPipOnTabSwitch,
+                             !local_state_->GetBoolean(kAutoPipOnTabSwitch));
+  }
+
   void UpdateAutoUpdate() {
 #if BUILDFLAG(IS_MAC)
     auto_update_switch_->SetOn(IsAutoUpdateEnabled());
@@ -1184,6 +1207,7 @@ class GeneralPage : public views::View {
   raw_ptr<GeneralRowGroup> options_group_ = nullptr;
   raw_ptr<Switch> auto_update_switch_ = nullptr;
   raw_ptr<Switch> quit_switch_ = nullptr;
+  raw_ptr<Switch> auto_pip_switch_ = nullptr;
 #if BUILDFLAG(IS_LINUX) && BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)
   raw_ptr<Switch> widevine_switch_ = nullptr;
   raw_ptr<views::View> widevine_status_row_ = nullptr;

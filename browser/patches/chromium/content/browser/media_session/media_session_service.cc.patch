@@ -1,0 +1,27 @@
+diff --git a/content/browser/media_session/media_session_service.cc b/content/browser/media_session/media_session_service.cc
+index a8714b1c383fe5a1933d002f3922c8bbb07344c6..11c0ebc7afb9d4f6dd0dbef08128d2361415aae2 100644
+--- a/content/browser/media_session/media_session_service.cc
++++ b/content/browser/media_session/media_session_service.cc
+@@ -5,11 +5,22 @@
+ #include "content/public/browser/media_session_service.h"
+ 
+ #include "base/no_destructor.h"
++#include "content/browser/media/media_web_contents_observer.h"
++#include "content/browser/web_contents/web_contents_impl.h"
+ #include "content/public/browser/browser_thread.h"
+ #include "services/media_session/media_session_service_impl.h"
+ 
+ namespace content {
+ 
++void PauseMutedMediaPlayers(WebContents& contents) {
++  DCHECK_CURRENTLY_ON(BrowserThread::UI);
++  if (contents.IsAudioMuted()) {
++    static_cast<WebContentsImpl&>(contents)
++        .media_web_contents_observer()
++        ->PauseActivePlayers();
++  }
++}
++
+ media_session::MediaSessionService& GetMediaSessionService() {
+   CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M159);
+   static base::NoDestructor<media_session::MediaSessionServiceImpl> service;

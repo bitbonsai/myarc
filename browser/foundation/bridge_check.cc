@@ -23,6 +23,7 @@
 #include "myarc/folder_popover_logic.h"
 #include "myarc/library_logic.h"
 #include "myarc/media_library_service.h"
+#include "myarc/mini_player_playback.h"
 #include "myarc/screenshot.h"
 #include "myarc/sidebar_tint.h"
 #include "myarc/spaces_index.h"
@@ -35,6 +36,34 @@
 #include "url/gurl.h"
 
 namespace {
+
+bool CheckMiniPlayer() {
+  uint64_t sequence = 0;
+  myarc::MiniPlayerPlayback a, b;
+  const auto hidden = a.Rank(false);
+  a.Update(false, true, false, sequence);
+  if (a.Rank(false) != hidden)
+    return false;
+  a.Update(true, true, false, sequence);
+  b.Update(true, true, false, sequence);
+  a.Update(true, true, false, sequence);
+  if (b.Rank(false) <= a.Rank(false) || b.Rank(true) != hidden)
+    return false;
+  b.Update(false, true, false, sequence);
+  if (a.Rank(false) <= b.Rank(false) || b.Rank(false) == hidden)
+    return false;
+  a.Update(false, false, true, sequence);
+  if (!a.playing || a.Rank(false) <= b.Rank(false))
+    return false;
+  a.dismissed = true;
+  a.Update(true, true, false, sequence);
+  if (a.Rank(false) != hidden)
+    return false;
+  a.Update(false, true, false, sequence);
+  a.Update(true, true, false, sequence);
+  b.Update(false, false, false, sequence);
+  return a.Rank(false) > hidden && b.Rank(false) == hidden;
+}
 
 bool CheckDiaImport() {
   using namespace myarc::foundation;
@@ -2410,6 +2439,10 @@ int main(int argc, char** argv) {
   if (!CheckArchiveTimerAndClear()) {
     std::cerr << "Archive timer and Clear Archive checks failed\n";
     return 16;
+  }
+  if (!CheckMiniPlayer()) {
+    std::cerr << "Mini player selection checks failed\n";
+    return 17;
   }
   if (!CheckDownloadsStack()) {
     std::cerr << "Downloads stack checks failed\n";

@@ -1,0 +1,21 @@
+diff --git a/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_strip_observer_helper.cc b/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_strip_observer_helper.cc
+index 1c541e7122130b1e808449dd99b7053379a3b1c7..119b13defdd064b6b87f8fa70634192988b18165 100644
+--- a/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_strip_observer_helper.cc
++++ b/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_strip_observer_helper.cc
+@@ -98,6 +98,16 @@ void AutoPictureInPictureTabStripObserverHelper::OnTabStripModelChanged(
+   RunCallback(is_tab_activated_);
+ }
+ 
++void AutoPictureInPictureTabStripObserverHelper::OnSplitTabChanged(
++    const SplitTabChange&) {
++  // Separating panes can change visibility without changing the active index.
++  const bool was_active = is_tab_activated_;
++  UpdateIsTabActivated(GetCurrentTabStripModel());
++  if (was_active != is_tab_activated_) {
++    RunCallback(is_tab_activated_);
++  }
++}
++
+ void AutoPictureInPictureTabStripObserverHelper::UpdateIsTabActivated(
+     const TabStripModel* tab_strip_model) {
+   // If the tab is not currently in a tab strip model (e.g. it is currently

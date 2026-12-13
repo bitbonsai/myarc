@@ -21,6 +21,7 @@
 #include "base/timer/timer.h"
 #include "myarc/create_space_panel.h"
 #include "myarc/folder_popover.h"
+#include "myarc/mini_player.h"
 #include "myarc/space_icon_catalog.h"
 #include "ui/base/metadata/metadata_header_macros.h"
 #include "ui/base/models/image_model.h"
@@ -63,6 +64,7 @@ inline constexpr char16_t kNewTabLabel[] = u"New Tab";
 class CreateButton;
 class CreateMenu;
 class DownloadsStack;
+class MiniPlayerView;
 class FooterTooltip;
 class LibraryView;
 class SpaceRows;
@@ -434,6 +436,7 @@ class SidebarView final : public views::View,
 
   explicit SidebarView(Delegate& delegate);
   ~SidebarView() override;
+  PlayerUpdate PlayerCallback();
 
   // Copies display values/IDs, retains no Rust borrows. Sections and order come
   // directly from Rust. Call again when model or native title/favicon changes.
@@ -853,6 +856,9 @@ class SidebarView final : public views::View,
   std::unique_ptr<FolderPopover> folder_popover_;
   base::CallbackListSubscription rows_scrolled_;
   // The footer kept across row rebuilds, and the Spaces it shows.
+  MiniPlayerState player_state_;
+  raw_ptr<MiniPlayerView> player_ = nullptr;
+  raw_ptr<views::View> footer_region_ = nullptr;
   raw_ptr<views::View> footer_ = nullptr;
   // Float above the footer, outside the layout, and go with it.
   raw_ptr<DownloadsStack> downloads_stack_ = nullptr;

@@ -1,0 +1,16 @@
+diff --git a/content/public/common/content_switch_dependent_feature_overrides.cc b/content/public/common/content_switch_dependent_feature_overrides.cc
+index 6ace4cbc5e65dad553cfac2d6142a56e6e11f271..73e26453af4ca0fc3ceb16305cfd4b4343b17fbc 100644
+--- a/content/public/common/content_switch_dependent_feature_overrides.cc
++++ b/content/public/common/content_switch_dependent_feature_overrides.cc
+@@ -28,6 +28,11 @@ GetSwitchDependentFeatureOverrides(const base::CommandLine& command_line) {
+     // State to override the feature with.
+     base::FeatureList::OverrideState override_state;
+   } override_info[] = {
++      // myArc desktop: allow eligible videos without a site action handler.
++      // Explicit feature switches take precedence over this default.
++      {"myarc-workspace-sidebar",
++       std::cref(blink::features::kBrowserInitiatedAutomaticPictureInPicture),
++       base::FeatureList::OVERRIDE_ENABLE_FEATURE},
+       // Overrides for --enable-experimental-web-platform-features.
+       {switches::kEnableExperimentalWebPlatformFeatures,
+        std::cref(net::features::kCookieSameSiteConsidersRedirectChain),

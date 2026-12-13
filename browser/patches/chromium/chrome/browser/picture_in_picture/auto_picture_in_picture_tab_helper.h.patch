@@ -1,0 +1,38 @@
+diff --git a/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.h b/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.h
+index cc3e5c3e2662a0387d590ee88788193f759236b8..596129fb5623b7737d710e8c4a369c20add19c54 100644
+--- a/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.h
++++ b/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.h
+@@ -5,6 +5,7 @@
+ #ifndef CHROME_BROWSER_PICTURE_IN_PICTURE_AUTO_PICTURE_IN_PICTURE_TAB_HELPER_H_
+ #define CHROME_BROWSER_PICTURE_IN_PICTURE_AUTO_PICTURE_IN_PICTURE_TAB_HELPER_H_
+ 
++#include "base/functional/callback.h"
+ #include "base/gtest_prod_util.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/memory/weak_ptr.h"
+@@ -130,6 +131,12 @@ class AutoPictureInPictureTabHelper
+   // Returns true if the tab is in PiP mode, and PiP was started by auto-pip.
+   bool IsInAutoPictureInPicture() const;
+ 
++#if !BUILDFLAG(IS_ANDROID)
++  // An empty Space detaches the page without changing the native active tab.
++  void SetMyarcVisibility(bool swapped_out, base::RepeatingClosure reveal);
++  void RevealMyarcOpener();
++#endif
++
+   void set_is_in_auto_picture_in_picture_for_testing(bool auto_pip) {
+     is_in_auto_picture_in_picture_ = auto_pip;
+   }
+@@ -233,6 +240,12 @@ class AutoPictureInPictureTabHelper
+   FRIEND_TEST_ALL_PREFIXES(AutoPictureInPictureWithVideoPlaybackBrowserTest,
+                            DoesNotDocumentAutopip_VideoInRemoteIFrame);
+ 
++#if !BUILDFLAG(IS_ANDROID)
++  bool CanStartMyarcAutoPip() const;
++  bool myarc_swapped_out_ = false;
++  base::RepeatingClosure myarc_reveal_;
++#endif
++
+   void MaybeEnterAutoPictureInPicture();
+ 
+   // If needed, schedules the asynchronous task to get the URL safety. When

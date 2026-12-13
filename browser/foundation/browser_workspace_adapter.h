@@ -20,6 +20,7 @@
 #include "base/timer/timer.h"
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
 #include "components/split_tabs/split_tab_id.h"
+#include "myarc/mini_player.h"
 #include "myarc/workspace_service.h"
 #include "ui/gfx/image/image.h"
 #include "url/gurl.h"
@@ -36,6 +37,7 @@ struct FaviconImageResult;
 
 namespace myarc {
 
+class MiniPlayerController;
 class UndoCloseToast;
 
 // One owner per normal browser window, destroyed before its TabStripModel and
@@ -98,6 +100,7 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   bool restored_group_hidden() const { return restored_group_hidden_; }
   // Saves the window's Profile window group with its session binding.
   void SetWindowGroup(uint64_t group, bool hidden);
+  void SetPlayerUpdate(PlayerUpdate update);
 
   bool ready() const;
   std::string error() const;
@@ -482,6 +485,7 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   const raw_ptr<Profile> profile_;
   const raw_ptr<WorkspaceService> service_;
   raw_ptr<TabStripModel> tabs_;
+  std::unique_ptr<MiniPlayerController> mini_player_;
   uint64_t window_id_ = 0;
   uint64_t restored_window_id_ = 0;
   uint64_t restored_space_id_ = 0;

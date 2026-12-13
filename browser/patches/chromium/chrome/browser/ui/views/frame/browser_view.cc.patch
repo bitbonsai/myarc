@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 0dabb7764594611945a317120e64a8cfa50f2751..a6a4c68877dd10c991cea8d4d46730912c53e8b0 100644
+index 0dabb7764594611945a317120e64a8cfa50f2751..ac620cb39427eb47e24c2c2a491165b676c9fc48 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -10,8 +10,28 @@
@@ -267,7 +267,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..a6a4c68877dd10c991cea8d4d4673091
  
  #if BUILDFLAG(IS_CHROMEOS)
  #include "ash/constants/ash_switches.h"
-@@ -661,4693 +783,12221 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
+@@ -661,4693 +783,12222 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
    return dst->HitTestPoint(*point);
  }
  
@@ -10095,6 +10095,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..a6a4c68877dd10c991cea8d4d4673091
 +    sidebar->SetFocusBehavior(views::View::FocusBehavior::ALWAYS);
 +    sidebar->SetPrivateWindow(GetProfile()->IsIncognitoProfile());
 +    myarc_workspace_sidebar_ = sidebar.get();
++    myarc_workspace_adapter_->SetPlayerUpdate(sidebar->PlayerCallback());
 +    vertical_tab_strip_region_view_->SetMyarcWorkspaceSidebar(
 +        std::move(sidebar));
 +    // Option-Cmd-N from any app, once the first workspace window exists.
@@ -16157,7 +16158,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..a6a4c68877dd10c991cea8d4d4673091
  
  bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
  #if BUILDFLAG(IS_MAC)
-@@ -5424,7 +13074,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
+@@ -5424,7 +13075,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
      // GetActiveWebContents can return null for example under Purify when
      // the animations are running slowly and this function is called on a timer
      // through LoadingAnimationCallback.
@@ -16167,7 +16168,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..a6a4c68877dd10c991cea8d4d4673091
    }
  }
  
-@@ -5554,6 +13205,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
+@@ -5554,6 +13206,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
  
  void BrowserView::UpdateUIForContents(WebContents* contents,
                                        bool should_layout_immediately) {
@@ -16178,7 +16179,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..a6a4c68877dd10c991cea8d4d4673091
    TRACE_EVENT0("ui", "BrowserView::UpdateUIForContents");
    bool needs_layout = MaybeShowBookmarkBar(contents);
  
-@@ -5814,6 +13469,26 @@ void BrowserView::LoadAccelerators() {
+@@ -5814,6 +13470,26 @@ void BrowserView::LoadAccelerators() {
    }
  
  #if BUILDFLAG(IS_MAC)

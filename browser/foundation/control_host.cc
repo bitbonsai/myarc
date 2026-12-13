@@ -1,8 +1,11 @@
 #include "myarc/control_host.h"
 
+#include "build/build_config.h"
+#if BUILDFLAG(IS_POSIX)
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#endif
 
 #include <cstdint>
 #include <limits>
@@ -19,13 +22,15 @@
 #include "base/environment.h"
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
+#if BUILDFLAG(IS_POSIX)
 #include "base/files/scoped_file.h"
+#include "base/posix/eintr_wrapper.h"
+#endif
 #include "base/functional/bind.h"
 #include "base/location.h"
 #include "base/logging.h"
 #include "base/memory/raw_ptr.h"
 #include "base/no_destructor.h"
-#include "base/posix/eintr_wrapper.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
@@ -476,6 +481,7 @@ void OnControlPrefChanged() {
 }
 
 #if BUILDFLAG(MYARC_TEST_HOOKS)
+#if BUILDFLAG(IS_POSIX)
 // Test hooks: a test writes one word to $MYARC_CONTROL_DIR/test-hook and the
 // browser runs it and removes the file. "allow" and "decline" press the
 // prompt's buttons, "stop" stops the active client, and "control-on" and
@@ -512,6 +518,12 @@ std::string TakeTestHook(const base::FilePath& path) {
       std::string_view(buffer, static_cast<size_t>(read_bytes)),
       base::TRIM_ALL));
 }
+#else
+std::string TakeTestHook(const base::FilePath& path) {
+  (void)path;
+  return {};
+}
+#endif  // BUILDFLAG(IS_POSIX)
 
 void RunTestHook(const std::string& hook) {
   if (hook.empty()) {

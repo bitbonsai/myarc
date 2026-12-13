@@ -1,0 +1,12 @@
+diff --git a/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_strip_observer_helper.h b/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_strip_observer_helper.h
+index d15f6f81dac5678fd0c9a6a3fe9308097770f9f6..98a11184d336e3d0e01a894da440e6e69afb8ce7 100644
+--- a/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_strip_observer_helper.h
++++ b/chrome/browser/picture_in_picture/auto_picture_in_picture_tab_strip_observer_helper.h
+@@ -41,6 +41,7 @@ class AutoPictureInPictureTabStripObserverHelper final
+   bool IsTabActivated() override;
+ 
+   // TabStripModelObserver:
++  void OnSplitTabChanged(const SplitTabChange& change) override;
+   void OnTabStripModelChanged(
+       TabStripModel* tab_strip_model,
+       const TabStripModelChange& change,
