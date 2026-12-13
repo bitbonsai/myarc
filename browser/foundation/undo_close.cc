@@ -44,7 +44,7 @@ UndoCloseToast::~UndoCloseToast() {
   Disarm(/*hide_toast=*/false);
 }
 
-void UndoCloseToast::Show(SessionID entry) {
+void UndoCloseToast::Show(SessionID entry, bool show_toast) {
   views::Widget* parent = Parent();
   sessions::TabRestoreService* service = Service();
   // A toast on an ordered-out window would show it (ShowInactive).
@@ -70,7 +70,19 @@ void UndoCloseToast::Show(SessionID entry) {
     }
   }
 
+  silent_disarm_timer_.Stop();
   const int generation = ++generation_;
+  if (!show_toast) {
+    if (IsToastShowing(parent, kToastId)) {
+      DismissToast(parent, kToastId);
+    }
+    silent_disarm_timer_.Start(
+        FROM_HERE, kToastDuration,
+        base::BindOnce(&UndoCloseToast::OnToastDismissed,
+                       weak_factory_.GetWeakPtr(), generation));
+    return;
+  }
+
   ToastSpec spec;
   spec.id = kToastId;
   spec.title = u"Tab closed";
@@ -115,6 +127,7 @@ bool UndoCloseToast::CanHandleAccelerators() const {
 
 void UndoCloseToast::OnWidgetDestroying(views::Widget* widget) {
   // The focus manager goes with the widget.
+  silent_disarm_timer_.Stop();
   focus_manager_ = nullptr;
   entry_.reset();
   service_observation_.Reset();
@@ -198,6 +211,7 @@ void UndoCloseToast::OnToastDismissed(int generation) {
 }
 
 void UndoCloseToast::Disarm(bool hide_toast) {
+  silent_disarm_timer_.Stop();
   entry_.reset();
   ++generation_;
   if (focus_manager_) {

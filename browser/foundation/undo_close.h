@@ -6,6 +6,7 @@
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/scoped_observation.h"
+#include "base/timer/timer.h"
 #include "components/sessions/core/session_id.h"
 #include "components/sessions/core/tab_restore_service_observer.h"
 #include "ui/base/accelerators/accelerator.h"
@@ -40,9 +41,10 @@ class UndoCloseToast final : public ui::AcceleratorTarget,
   UndoCloseToast& operator=(const UndoCloseToast&) = delete;
   ~UndoCloseToast() override;
 
-  // A tab of this window closed into TabRestoreService entry `entry`. Shows
-  // the toast, or restarts it for the newest close.
-  void Show(SessionID entry);
+  // A tab of this window closed into TabRestoreService entry `entry`. Always
+  // arms Cmd+Z for kToastDuration; when `show_toast` is true (closing the last
+  // live tab in a Space), also shows the "Tab closed" toast.
+  void Show(SessionID entry, bool show_toast = true);
 
   // Reopens the closed tab. False when its entry is gone, for example after
   // Cmd+Shift+T reopened it already.
@@ -85,6 +87,7 @@ class UndoCloseToast final : public ui::AcceleratorTarget,
   base::ScopedObservation<sessions::TabRestoreService,
                           sessions::TabRestoreServiceObserver>
       service_observation_{this};
+  base::OneShotTimer silent_disarm_timer_;
   base::WeakPtrFactory<UndoCloseToast> weak_factory_{this};
 };
 

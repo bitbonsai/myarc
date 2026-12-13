@@ -4191,7 +4191,10 @@ void BrowserWorkspaceAdapter::OnTabStripModelChanged(
     if (closed_entry && ready() && !closing() &&
         !ForProfile(*profile_).shutting_down &&
         !browser_shutdown::IsTryingToQuit()) {
-      undo_close_->Show(*closed_entry);
+      const auto sidebar = Sidebar();
+      const bool was_last_tab =
+          sidebar.ok && LatestRecentLiveItem(sidebar) == 0;
+      undo_close_->Show(*closed_entry, /*show_toast=*/was_last_tab);
     }
   }
   // Navigate binds only navigated_or_inserted_contents after it returns.
