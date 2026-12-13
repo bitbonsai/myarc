@@ -117,7 +117,7 @@ Page customization, feed reading, Arc import and opt-in agent control, all built
 
 ### Import from Arc
 
-- macOS (detail crop): Preview Profiles, Spaces, folders and pinned tabs before importing. Importing again adds no duplicates.
+- Linux (detail crop): Preview Profiles, Spaces, folders and pinned tabs before importing. Importing again adds no duplicates.
 
 ## Settings & Shortcuts
 
