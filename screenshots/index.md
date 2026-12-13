@@ -120,10 +120,12 @@ Page customization, feed reading, Arc import and opt-in agent control, all built
 ### Browser control approval
 
 - macOS: The first tool to connect names itself and waits for your answer before it can open tabs or read pages.
+- Linux: The same approval prompt over the current page, naming the connecting CLI or MCP client before granting access.
 
 ### Agent Space
 
 - macOS: A connected tool works in its own Space, with a crimson Stop beside the title that revokes access before the next request.
+- Linux: Isolated tabs for the connected agent with the same crimson Stop button in the sidebar header.
 
 ### Import from Arc
 
