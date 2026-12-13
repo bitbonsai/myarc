@@ -8,7 +8,7 @@ Real captures from macOS and Linux, grouped by feature so the two platforms sit 
 
 - [Workspace & Themes](#workspace): [Dark mode](#dark-mode), [Light mode](#light-mode), [Space themes](#space-themes)
 - [Spaces & Profiles](#spaces-profiles): [Profiles](#profiles), [Space menu](#space-menu), [Space icons & emoji](#space-icons), [Library](#library)
-- [Navigation & Multitasking](#navigation): [Command Bar](#command-bar), [Peek](#peek), [Split View](#split-view), [Little Arc](#little-arc), [Folders](#folders), [Multi-select](#multi-select)
+- [Navigation & Multitasking](#navigation): [Command Bar](#command-bar), [Peek](#peek), [Split View](#split-view), [Little Arc](#little-arc), [Mini Player](#mini-player), [Picture-in-Picture](#picture-in-picture), [Folders](#folders), [Multi-select](#multi-select)
 - [Boosts, RSS & Agents](#extras): [Boosts](#boosts), [RSS reader](#rss), [Local development](#local-development), [Browser control approval](#browser-control-approval), [Agent Space](#agent-space), [Import from Arc](#arc-import)
 - [Settings & Shortcuts](#settings): [Shortcuts](#shortcuts), [Air Traffic Control](#air-traffic-control), [Site Search](#site-search)
 
@@ -79,6 +79,16 @@ Keyboard-first Command Bar, Peek cards, Split View, Little Arc and folders.
 
 - macOS: Links from Slack, mail or a terminal open in a lightweight window you can move into any Space.
 - Linux: The window has its own Wayland app_id, so tiling compositors can float it.
+
+### Mini Player
+
+- macOS: Playing tabs show an inline speaker icon and dock a compact media card above the footer. Hover to reveal the title, PiP and close controls.
+- Linux: The same inline speaker indicator and hover-expanded media controls docked at the bottom of the sidebar.
+
+### Picture-in-Picture
+
+- macOS: Switch away from a playing video or click the PiP button to keep it floating over any tab.
+- Linux: Floating video playback stays on top while you browse, with automatic handoff configurable in Settings.
 
 ### Folders
 
