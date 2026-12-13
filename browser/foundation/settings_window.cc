@@ -3671,8 +3671,126 @@ class ShortcutKeycapButton : public views::Button {
 BEGIN_METADATA(ShortcutKeycapButton)
 END_METADATA
 
-// Individual tactile 3D keycap tiles for the selected shortcut in the detail
-// pane (e.g. [ Alt ] [ Shift ] [ = ] on Linux or [ ⌃ ] [ ⇧ ] [ = ] on macOS).
+// Sculpted mechanical keycap painter modeled on real tapered PBT/ABS keycaps:
+// neutral silver-gray chamfered bevels (no garish blue), crisp outer rim,
+// subtle inner face gradient, and muted recessed empty slots when unbound.
+void PaintSculptedKeycap(gfx::Canvas* canvas,
+                         const gfx::Rect& cap,
+                         bool hovered,
+                         bool recording,
+                         bool empty_slot) {
+  constexpr float kOuterRadius = 9.f;
+  constexpr float kFaceRadius = 6.f;
+  constexpr int kSideInset = 5;
+  constexpr int kTopInset = 3;
+  constexpr int kBottomInset = 7;
+
+  const SkColor rim_stroke = recording
+                                 ? kAccent
+                                 : empty_slot ? SkColorSetRGB(0x4E, 0x53, 0x5E)
+                                              : SkColorSetRGB(0x5E, 0x62, 0x6B);
+  const SkColor shell_top =
+      empty_slot ? SkColorSetRGB(0x36, 0x3A, 0x44)
+      : recording ? SkColorSetRGB(0xDC, 0xEC, 0xFF)
+      : hovered   ? SkColorSetRGB(0xFA, 0xFA, 0xFC)
+                  : SkColorSetRGB(0xF0, 0xF1, 0xF4);
+  const SkColor shell_bottom =
+      empty_slot ? SkColorSetRGB(0x28, 0x2B, 0x33)
+      : recording ? SkColorSetRGB(0xB4, 0xD2, 0xF8)
+      : hovered   ? SkColorSetRGB(0xC6, 0xCA, 0xD2)
+                  : SkColorSetRGB(0xB8, 0xBC, 0xC5);
+  const SkColor face_top =
+      empty_slot ? SkColorSetRGB(0x40, 0x45, 0x50)
+      : recording ? SkColorSetRGB(0xEC, 0xF5, 0xFF)
+      : hovered   ? SkColorSetRGB(0xF8, 0xF9, 0xFB)
+                  : SkColorSetRGB(0xEE, 0xF0, 0xF3);
+  const SkColor face_bottom =
+      empty_slot ? SkColorSetRGB(0x39, 0x3E, 0x48)
+      : recording ? SkColorSetRGB(0xDF, 0xEE, 0xFF)
+      : hovered   ? SkColorSetRGB(0xEC, 0xEE, 0xF3)
+                  : SkColorSetRGB(0xE2, 0xE5, 0xEA);
+  const SkColor face_highlight =
+      empty_slot ? SkColorSetA(SK_ColorWHITE, 0x1A)
+                 : SkColorSetA(SK_ColorWHITE, 0xB8);
+
+  // Outer sculpted shell with vertical chamfer gradient (light top, shaded skirt).
+  {
+    const SkPoint pts[2] = {
+        SkPoint::Make(cap.x(), cap.y()),
+        SkPoint::Make(cap.x(), cap.bottom()),
+    };
+    const SkColor4f colors[2] = {SkColor4f::FromColor(shell_top),
+                                 SkColor4f::FromColor(shell_bottom)};
+    cc::PaintFlags flags;
+    flags.setAntiAlias(true);
+    flags.setShader(cc::PaintShader::MakeLinearGradient(
+        pts, colors, nullptr, 2, SkTileMode::kClamp));
+    canvas->DrawRoundRect(gfx::RectF(cap), kOuterRadius, flags);
+  }
+
+  // Subtle side bevel shading (left & right angled walls).
+  {
+    const SkPoint pts[2] = {
+        SkPoint::Make(cap.x(), cap.y()),
+        SkPoint::Make(cap.right(), cap.y()),
+    };
+    const SkColor edge =
+        empty_slot ? SkColorSetA(SK_ColorBLACK, 0x22)
+                   : SkColorSetA(SK_ColorBLACK, 0x12);
+    const SkColor4f colors[3] = {SkColor4f::FromColor(edge),
+                                 SkColor4f::FromColor(SK_ColorTRANSPARENT),
+                                 SkColor4f::FromColor(edge)};
+    const SkScalar pos[3] = {0.f, 0.5f, 1.f};
+    cc::PaintFlags flags;
+    flags.setAntiAlias(true);
+    flags.setShader(cc::PaintShader::MakeLinearGradient(
+        pts, colors, pos, 3, SkTileMode::kClamp));
+    canvas->DrawRoundRect(gfx::RectF(cap), kOuterRadius, flags);
+  }
+
+  // Crisp outer keycap outline.
+  {
+    cc::PaintFlags stroke;
+    stroke.setAntiAlias(true);
+    stroke.setStyle(cc::PaintFlags::kStroke_Style);
+    stroke.setStrokeWidth(recording ? 1.75f : 1.25f);
+    stroke.setColor(rim_stroke);
+    gfx::RectF r(cap);
+    r.Inset(0.75f);
+    canvas->DrawRoundRect(r, kOuterRadius - 0.5f, stroke);
+  }
+
+  // Recessed top keycap face with subtle gradient and crisp top-edge sheen.
+  gfx::Rect face(cap.x() + kSideInset, cap.y() + kTopInset,
+                 std::max(0, cap.width() - kSideInset * 2),
+                 std::max(0, cap.height() - kTopInset - kBottomInset));
+  if (!face.IsEmpty()) {
+    const SkPoint pts[2] = {
+        SkPoint::Make(face.x(), face.y()),
+        SkPoint::Make(face.x(), face.bottom()),
+    };
+    const SkColor4f colors[2] = {SkColor4f::FromColor(face_top),
+                                 SkColor4f::FromColor(face_bottom)};
+    cc::PaintFlags flags;
+    flags.setAntiAlias(true);
+    flags.setShader(cc::PaintShader::MakeLinearGradient(
+        pts, colors, nullptr, 2, SkTileMode::kClamp));
+    canvas->DrawRoundRect(gfx::RectF(face), kFaceRadius, flags);
+
+    cc::PaintFlags sheen;
+    sheen.setAntiAlias(true);
+    sheen.setStyle(cc::PaintFlags::kStroke_Style);
+    sheen.setStrokeWidth(1.f);
+    sheen.setColor(face_highlight);
+    gfx::RectF fr(face);
+    fr.Inset(0.5f);
+    canvas->DrawRoundRect(fr, kFaceRadius - 0.5f, sheen);
+  }
+}
+
+// Individual tactile sculpted keycap tiles for the selected shortcut in the
+// detail pane, with proportional widths for wide keys (Shift, Cmd/Ctrl, Tab,
+// Caps Lock, Enter, Space, Backspace).
 class ShortcutDetailKeycapsButton : public views::Button {
   METADATA_HEADER(ShortcutDetailKeycapsButton, views::Button)
 
@@ -3686,19 +3804,17 @@ class ShortcutDetailKeycapsButton : public views::Button {
                   const std::u16string& accessible_text,
                   bool recording) {
     recording_ = recording;
-    parts_ = recording ? std::vector<std::u16string>{u"Press keys\u2026"}
-                       : (parts.empty() ? std::vector<std::u16string>{u"---"}
-                                        : parts);
+    unbound_ = !recording && parts.empty();
+    parts_ = recording  ? std::vector<std::u16string>{u"Press keys\u2026"}
+             : unbound_ ? std::vector<std::u16string>{u"", u""}
+                        : parts;
     labels_.clear();
     RemoveAllChildViews();
-    const bool unbound =
-        !recording_ && parts_.size() == 1 && parts_[0] == u"---";
-    const SkColor text_color = recording_ ? kAccent
-                               : unbound  ? SkColorSetRGB(0x7A, 0x7E, 0x88)
-                                          : SkColorSetRGB(0x1E, 0x1E, 0x20);
+    const SkColor text_color =
+        recording_ ? kAccent : SkColorSetRGB(0x1E, 0x20, 0x24);
     for (const std::u16string& part : parts_) {
       const int size =
-          recording_ ? 13 : (part.size() <= 1 ? 17 : (part.size() <= 3 ? 14 : 13));
+          recording_ ? 13 : (part.size() <= 1 ? 18 : (part.size() <= 3 ? 13 : 12));
       const gfx::Font::Weight weight =
           (!recording_ && part.size() <= 1) ? gfx::Font::Weight::BOLD
                                             : gfx::Font::Weight::SEMIBOLD;
@@ -3720,16 +3836,37 @@ class ShortcutDetailKeycapsButton : public views::Button {
       if (i > 0) {
         total_w += kCapGap;
       }
-      total_w += CapWidth(i);
+      total_w += BaseCapWidth(i);
     }
     return gfx::Size(std::max(kCapHeight, total_w), kCapHeight);
   }
 
   void Layout(PassKey) override {
     cap_rects_.clear();
+    if (labels_.empty()) {
+      return;
+    }
+    std::vector<int> widths;
+    widths.reserve(labels_.size());
+    int total_w = 0;
+    for (size_t i = 0; i < labels_.size(); ++i) {
+      const int w = BaseCapWidth(i);
+      widths.push_back(w);
+      total_w += w + (i > 0 ? kCapGap : 0);
+    }
+    const int avail = width();
+    if (avail > 0 && total_w > avail) {
+      const int gaps = kCapGap * static_cast<int>(labels_.size() - 1);
+      const float scale =
+          static_cast<float>(std::max(1, avail - gaps)) /
+          static_cast<float>(std::max(1, total_w - gaps));
+      for (int& w : widths) {
+        w = std::max(32, static_cast<int>(std::floor(w * scale)));
+      }
+    }
     int x = 0;
     for (size_t i = 0; i < labels_.size(); ++i) {
-      const int w = CapWidth(i);
+      const int w = widths[i];
       const gfx::Rect cap(x, 0, w, kCapHeight);
       cap_rects_.push_back(cap);
       labels_[i]->SetBounds(x + kFaceInsetX, kFaceInsetTop,
@@ -3742,21 +3879,8 @@ class ShortcutDetailKeycapsButton : public views::Button {
   void OnPaintBackground(gfx::Canvas* canvas) override {
     const bool hovered = GetState() == STATE_HOVERED ||
                          GetState() == STATE_PRESSED;
-    const SkColor base_fill = recording_ ? kAccent
-                              : hovered  ? SkColorSetRGB(0xC8, 0xD8, 0xF0)
-                                         : SkColorSetRGB(0xD8, 0xDA, 0xDF);
-    const SkColor face_fill = recording_ ? SkColorSetRGB(0xE6, 0xF2, 0xFF)
-                              : hovered  ? SkColorSetRGB(0xF0, 0xF6, 0xFF)
-                                         : SkColorSetRGB(0xF7, 0xF7, 0xF9);
-    const std::optional<SkColor> base_stroke =
-        recording_ ? std::optional<SkColor>(kAccent)
-                   : std::optional<SkColor>(SkColorSetA(SK_ColorBLACK, 0x1A));
     for (const gfx::Rect& cap : cap_rects_) {
-      PaintPanel(canvas, cap, 10.f, base_fill, base_stroke);
-      gfx::Rect face(cap.x() + kFaceInsetX, cap.y() + kFaceInsetTop,
-                     std::max(0, cap.width() - kFaceInsetX * 2),
-                     std::max(0, cap.height() - kFaceInsetTop - kFaceInsetBottom));
-      PaintPanel(canvas, face, 7.f, face_fill, std::nullopt);
+      PaintSculptedKeycap(canvas, cap, hovered, recording_, unbound_);
     }
   }
 
@@ -3768,19 +3892,45 @@ class ShortcutDetailKeycapsButton : public views::Button {
  private:
   static constexpr int kCapHeight = 46;
   static constexpr int kCapMinWidth = 46;
-  static constexpr int kRecordingMinWidth = 148;
-  static constexpr int kCapGap = 8;
-  static constexpr int kFaceInsetX = 3;
-  static constexpr int kFaceInsetTop = 2;
-  static constexpr int kFaceInsetBottom = 5;
+  static constexpr int kRecordingMinWidth = 152;
+  static constexpr int kCapGap = 7;
+  static constexpr int kFaceInsetX = 5;
+  static constexpr int kFaceInsetTop = 3;
+  static constexpr int kFaceInsetBottom = 7;
 
-  int CapWidth(size_t i) const {
+  int BaseCapWidth(size_t i) const {
+    if (recording_) {
+      return kRecordingMinWidth;
+    }
+    if (unbound_) {
+      return kCapMinWidth;
+    }
+    const std::u16string& p = parts_[i];
+    int key_min = kCapMinWidth;
+    if (p == u"\u21E7" || p == u"Shift") {
+      key_min = 68;
+    } else if (p == u"\u2318" || p == u"Cmd" || p == u"Command" ||
+               p == u"Super" || p == u"Ctrl" || p == u"Control") {
+      key_min = 58;
+    } else if (p == u"\u21E5" || p == u"Tab" || p == u"\u21EA" ||
+               p == u"Caps" || p == u"Caps Lock") {
+      key_min = 64;
+    } else if (p == u"\u21A9" || p == u"\u23CE" || p == u"Enter" ||
+               p == u"Return" || p == u"\u232B" || p == u"Delete" ||
+               p == u"Backspace") {
+      key_min = 68;
+    } else if (p == u"Space") {
+      key_min = 84;
+    } else if (p == u"\u2325" || p == u"Opt" || p == u"Option" ||
+               p == u"Alt" || p == u"\u2303") {
+      key_min = 50;
+    }
     const int text_w = labels_[i]->GetPreferredSize().width();
-    const int min_w = recording_ ? kRecordingMinWidth : kCapMinWidth;
-    return std::max(min_w, text_w + kFaceInsetX * 2 + 16);
+    return std::max(key_min, text_w + kFaceInsetX * 2 + 16);
   }
 
   bool recording_ = false;
+  bool unbound_ = false;
   std::vector<std::u16string> parts_;
   std::vector<raw_ptr<views::Label>> labels_;
   std::vector<gfx::Rect> cap_rects_;
@@ -3789,36 +3939,33 @@ class ShortcutDetailKeycapsButton : public views::Button {
 BEGIN_METADATA(ShortcutDetailKeycapsButton)
 END_METADATA
 
-// Arc's two side-by-side blue 3D keycap tiles in the Shortcuts right pane.
+// Two side-by-side sculpted keycap tiles in the Shortcuts idle right pane.
 class HeroKeycapsView : public views::View {
   METADATA_HEADER(HeroKeycapsView, views::View)
 
  public:
   HeroKeycapsView() {
-    left_ = AddLabel(this, u"\u2318", 22, gfx::Font::Weight::BOLD, kAccent);
+    left_ = AddLabel(this, u"\u2318", 20, gfx::Font::Weight::BOLD,
+                     SkColorSetRGB(0x1E, 0x20, 0x24));
     left_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
-    right_ = AddLabel(this, u":)", 20, gfx::Font::Weight::BOLD, kAccent);
+    right_ = AddLabel(this, u":)", 18, gfx::Font::Weight::BOLD,
+                      SkColorSetRGB(0x1E, 0x20, 0x24));
     right_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
   }
 
   gfx::Size CalculatePreferredSize(
       const views::SizeBounds& available_size) const override {
-    return gfx::Size(124, 56);
+    return gfx::Size(118, 50);
   }
 
   void Layout(PassKey) override {
-    left_->SetBounds(5, 3, 46, 42);
-    right_->SetBounds(73, 3, 46, 42);
+    left_->SetBounds(5, 3, 48, 40);
+    right_->SetBounds(70, 3, 38, 40);
   }
 
   void OnPaint(gfx::Canvas* canvas) override {
-    const auto paint_cap = [&](int x) {
-      PaintPanel(canvas, gfx::Rect(x, 0, 56, 54), 12.f, kAccent, std::nullopt);
-      PaintPanel(canvas, gfx::Rect(x + 5, 4, 46, 42), 8.f,
-                 SkColorSetRGB(0xCB, 0xE4, 0xFF), std::nullopt);
-    };
-    paint_cap(0);
-    paint_cap(68);
+    PaintSculptedKeycap(canvas, gfx::Rect(0, 0, 58, 50), false, false, false);
+    PaintSculptedKeycap(canvas, gfx::Rect(65, 0, 48, 50), false, false, false);
   }
 
  private:
@@ -4206,20 +4353,20 @@ class ShortcutsPage : public views::View, public views::TextfieldController {
     const int rw = std::max(0, width() - rx - kSideMargin);
 
     if (selected_id_.empty()) {
-      hero_caps_->SetBounds(rx, body_top + 4, 124, 56);
-      hero_title_->SetBounds(rx, body_top + 74, rw, 20);
+      hero_caps_->SetBounds(rx, body_top + 4, 118, 50);
+      hero_title_->SetBounds(rx, body_top + 68, rw, 20);
       const int bh = hero_body_->GetHeightForWidth(rw);
-      hero_body_->SetBounds(rx, body_top + 100, rw, bh);
+      hero_body_->SetBounds(rx, body_top + 94, rw, bh);
     } else {
-      int y = body_top + 8;
+      int y = body_top + 4;
+      const gfx::Size kc = detail_keycap_->GetPreferredSize();
+      detail_keycap_->SetBounds(rx, y, std::min(rw, kc.width()), kc.height());
+      y += kc.height() + 14;
       const int th = detail_title_->GetHeightForWidth(rw);
       detail_title_->SetBounds(rx, y, rw, th);
       y += th + 4;
       detail_status_->SetBounds(rx, y, rw, 18);
-      y += 28;
-      const gfx::Size kc = detail_keycap_->GetPreferredSize();
-      detail_keycap_->SetBounds(rx, y, std::min(rw, kc.width()), kc.height());
-      y += kc.height() + 10;
+      y += 24;
       const int hh = detail_hint_->GetHeightForWidth(rw);
       detail_hint_->SetBounds(rx, y, rw, hh);
       y += hh + 14;
