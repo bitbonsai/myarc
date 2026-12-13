@@ -476,6 +476,42 @@ bool IsValidCustomAccelerator(const ui::Accelerator& accelerator) {
                   ui::EF_ALT_DOWN)) != 0;
 }
 
+std::optional<std::u16string> ReservedSystemShortcutReason(
+    const ui::Accelerator& accelerator) {
+#if BUILDFLAG(IS_MAC)
+  const ui::KeyboardCode key = accelerator.key_code();
+  const int mods = accelerator.modifiers() & kAllowedModifiers;
+  if (key == ui::VKEY_D && mods == kCmdCtrl) {
+    return u"Look Up";
+  }
+  if (key == ui::VKEY_SPACE && mods == kCmdCtrl) {
+    return u"Emoji & Symbols";
+  }
+  if (key == ui::VKEY_SPACE && mods == kCmd) {
+    return u"Spotlight";
+  }
+  if (key == ui::VKEY_TAB && mods == kCmd) {
+    return u"App Switcher";
+  }
+  if (key == ui::VKEY_OEM_3 && mods == kCmd) {
+    return u"Cycle Windows";
+  }
+  if (key == ui::VKEY_H && mods == kCmd) {
+    return u"Hide";
+  }
+  if (key == ui::VKEY_H && mods == kCmdAlt) {
+    return u"Hide Others";
+  }
+  if (key == ui::VKEY_M && mods == kCmd) {
+    return u"Minimize";
+  }
+  if (key == ui::VKEY_Q && mods == kCmdCtrl) {
+    return u"Lock Screen";
+  }
+#endif
+  return std::nullopt;
+}
+
 bool IsShortcutPriorityLocked(int command_id) {
   return command_id == IDC_EXIT;
 }

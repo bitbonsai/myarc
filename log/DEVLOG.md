@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-13: Reserved macOS shortcut warning and concentric Video PiP corners
+
+- Change: added `ReservedSystemShortcutReason` and a recording-scoped macOS `NSEvent` keyDown monitor so macOS-reserved chords (`⌃⌘D` Look Up, etc.) show an inline amber notice in Settings > Shortcuts instead of failing silently, and updated `VideoOverlayWindowViews` (Chromium commit `08136a3387`) to use `6px` rounded corners anchored `4px` inside the page content area (concentric with the `10px` content border and `20px` window border).
+- Verified: `gn check` on `//myarc:settings_window` and `//myarc:shortcut_prefs`, incremental `autoninja` release `chrome` build, `export_patches.py --check` (235 patches), `check_docs.py`, and background macOS captures confirming concentric PiP corners inside the content frame.
+- Limit: Linux runtime PiP corner rendering was not re-captured on a Linux desktop.
+
 ## 2026-12-13: Revised homepage film
 
 - Change: replaced the film with `myarc-2026-12-13.mp4`, including the faster Space switch, screenshot and Stop click.

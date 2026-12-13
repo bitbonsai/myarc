@@ -75,6 +75,11 @@ bool IsModifierOnlyKey(ui::KeyboardCode key);
 // either a function key (F1-F12) or a non-modifier key with Cmd/Ctrl/Alt.
 bool IsValidCustomAccelerator(const ui::Accelerator& accelerator);
 
+// Returns the OS feature name (e.g. "Look Up") when `accelerator` is reserved
+// by the host OS and should not be bound, or nullopt otherwise.
+std::optional<std::u16string> ReservedSystemShortcutReason(
+    const ui::Accelerator& accelerator);
+
 // True when `command_id` cannot be switched to Prefer Websites (e.g. Quit).
 bool IsShortcutPriorityLocked(int command_id);
 

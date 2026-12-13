@@ -4,10 +4,15 @@
 
 #include "base/apple/bundle_locations.h"
 #include "base/apple/foundation_util.h"
+#include "base/apple/owned_objc.h"
+#include "base/functional/bind.h"
+#include "base/functional/callback.h"
+#include "base/functional/callback_helpers.h"
 #include "base/strings/sys_string_conversions.h"
 #include "components/remote_cocoa/common/native_widget_ns_window.mojom.h"
 #include "myarc/command_ids.h"
 #include "ui/base/models/image_model.h"
+#include "ui/events/event.h"
 #include "ui/gfx/image/image.h"
 #include "ui/views/widget/native_widget_mac.h"
 #include "ui/views/widget/widget.h"
@@ -68,6 +73,36 @@ bool OpenMyarcShortcutsHelp() {
                                          keyEquivalent:@""];
   item.tag = IDC_MYARC_HELP_SHORTCUTS;
   return [NSApp sendAction:@selector(commandDispatch:) to:nil from:item];
+}
+
+base::ScopedClosureRunner InstallShortcutKeyMonitor(
+    views::Widget* widget,
+    base::RepeatingCallback<bool(const ui::KeyEvent&)> handler) {
+  if (!widget || !widget->GetNativeWindow()) {
+    return base::ScopedClosureRunner();
+  }
+  NSWindow* target_window = widget->GetNativeWindow().GetNativeNSWindow();
+  if (!target_window) {
+    return base::ScopedClosureRunner();
+  }
+  id monitor = [NSEvent
+      addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown
+                                   handler:^NSEvent*(NSEvent* event) {
+                                     if (event.window != target_window) {
+                                       return event;
+                                     }
+                                     ui::KeyEvent key_event{
+                                         base::apple::OwnedNSEvent(event)};
+                                     return handler.Run(key_event) ? nil
+                                                                   : event;
+                                   }];
+  return base::ScopedClosureRunner(base::BindOnce(
+      [](id m) {
+        if (m) {
+          [NSEvent removeMonitor:m];
+        }
+      },
+      monitor));
 }
 
 }  // namespace myarc

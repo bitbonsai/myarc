@@ -12,6 +12,7 @@
 #include "base/functional/bind.h"
 #include "base/location.h"
 #include "base/logging.h"
+#include "base/functional/callback_helpers.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ptr_exclusion.h"
 #include "base/memory/raw_ref.h"
@@ -116,6 +117,11 @@ bool IsAutoUpdateEnabled();
 void SetAutoUpdateEnabled(bool enabled);
 // settings_window_mac.mm: dispatches IDC_MYARC_HELP_SHORTCUTS.
 bool OpenMyarcShortcutsHelp();
+// settings_window_mac.mm: intercepts keyDown events on the Settings window
+// before AppKit (Look Up, menu equivalents) while recording a shortcut.
+base::ScopedClosureRunner InstallShortcutKeyMonitor(
+    views::Widget* widget,
+    base::RepeatingCallback<bool(const ui::KeyEvent&)> handler);
 #else
 bool IsSettingsAppActive() {
   return true;
@@ -132,6 +138,11 @@ bool IsAutoUpdateEnabled() {
 void SetAutoUpdateEnabled(bool enabled) {}
 bool OpenMyarcShortcutsHelp() {
   return false;
+}
+base::ScopedClosureRunner InstallShortcutKeyMonitor(
+    views::Widget* widget,
+    base::RepeatingCallback<bool(const ui::KeyEvent&)> handler) {
+  return base::ScopedClosureRunner();
 }
 #endif
 
@@ -4242,10 +4253,11 @@ class ShortcutsPage : public views::View, public views::TextfieldController {
   bool IsRecording() const { return recording_; }
 
   void CancelRecording() {
-    if (!recording_) {
+    if (!recording_ && reserved_notice_.empty()) {
       return;
     }
-    recording_ = false;
+    reserved_notice_.clear();
+    SetRecording(false);
     Refresh();
   }
 
@@ -4268,8 +4280,9 @@ class ShortcutsPage : public views::View, public views::TextfieldController {
   // views::TextfieldController:
   void ContentsChanged(views::Textfield* sender,
                        const std::u16string& new_contents) override {
-    if (recording_) {
-      recording_ = false;
+    if (recording_ || !reserved_notice_.empty()) {
+      reserved_notice_.clear();
+      SetRecording(false);
     }
     RebuildList();
     UpdateDetail();
@@ -4290,8 +4303,9 @@ class ShortcutsPage : public views::View, public views::TextfieldController {
       return true;
     }
     if (code == ui::VKEY_BACK || code == ui::VKEY_DELETE) {
+      reserved_notice_.clear();
       SetShortcutOverride(*local_state_, selected_id_, std::nullopt);
-      recording_ = false;
+      SetRecording(false);
       Refresh();
       return true;
     }
@@ -4299,8 +4313,17 @@ class ShortcutsPage : public views::View, public views::TextfieldController {
     if (!IsValidCustomAccelerator(accel)) {
       return true;  // Ignore bare modifier/character presses while recording.
     }
+    if (auto reason = ReservedSystemShortcutReason(accel)) {
+      reserved_notice_ = FormatShortcutKeycap(accel) +
+                         u" is reserved by macOS (" + *reason +
+                         u"). Choose another shortcut.";
+      UpdateDetail();
+      InvalidateLayout();
+      return true;
+    }
+    reserved_notice_.clear();
     SetShortcutOverride(*local_state_, selected_id_, accel);
-    recording_ = false;
+    SetRecording(false);
     Refresh();
     return true;
   }
@@ -4371,11 +4394,14 @@ class ShortcutsPage : public views::View, public views::TextfieldController {
       if (conflict_panel_->GetVisible()) {
         const int cw = rw - 20;
         const int cth = conflict_text_->GetHeightForWidth(cw);
-        const gfx::Size cb = clear_conflict_->GetPreferredSize();
-        const int ch = cth + cb.height() + 26;
-        conflict_panel_->SetBounds(rx, y, rw, ch);
+        int ch = cth + 20;
         conflict_text_->SetBounds(10, 10, cw, cth);
-        clear_conflict_->SetBounds(10, cth + 16, cb.width(), cb.height());
+        if (clear_conflict_->GetVisible()) {
+          const gfx::Size cb = clear_conflict_->GetPreferredSize();
+          ch = cth + cb.height() + 26;
+          clear_conflict_->SetBounds(10, cth + 16, cb.width(), cb.height());
+        }
+        conflict_panel_->SetBounds(rx, y, rw, ch);
         y += ch + 14;
       }
       int bx = rx;
@@ -4521,29 +4547,46 @@ class ShortcutsPage : public views::View, public views::TextfieldController {
       }
     }
 
-    const auto conflicts = FindConflictingShortcuts(local_state_, spec->id);
-    if (!conflicts.empty()) {
-      std::u16string names;
-      for (size_t i = 0; i < conflicts.size(); ++i) {
-        if (i > 0) {
-          names += u", ";
-        }
-        names += DisplayLabelFor(*conflicts[i]);
-      }
-      conflict_text_->SetText(u"Also used by " + names + u".");
+    if (!reserved_notice_.empty()) {
+      conflict_text_->SetText(reserved_notice_);
+      clear_conflict_->SetVisible(false);
       conflict_panel_->SetVisible(true);
+    } else {
+      const auto conflicts = FindConflictingShortcuts(local_state_, spec->id);
+      if (!conflicts.empty()) {
+        std::u16string names;
+        for (size_t i = 0; i < conflicts.size(); ++i) {
+          if (i > 0) {
+            names += u", ";
+          }
+          names += DisplayLabelFor(*conflicts[i]);
+        }
+        conflict_text_->SetText(u"Also used by " + names + u".");
+        clear_conflict_->SetVisible(true);
+        conflict_panel_->SetVisible(true);
+      }
     }
 
     reset_one_->SetVisible(overridden);
     clear_one_->SetVisible(current.has_value());
   }
 
-  void SelectRow(std::string id, bool start_recording) {
-    selected_id_ = std::move(id);
-    recording_ = start_recording;
+  void SetRecording(bool recording) {
+    recording_ = recording;
     if (recording_) {
       RequestFocus();
+      key_monitor_ = InstallShortcutKeyMonitor(
+          GetWidget(), base::BindRepeating(&ShortcutsPage::OnKeyPressed,
+                                           base::Unretained(this)));
+    } else {
+      key_monitor_ = base::ScopedClosureRunner();
     }
+  }
+
+  void SelectRow(std::string id, bool start_recording) {
+    selected_id_ = std::move(id);
+    reserved_notice_.clear();
+    SetRecording(start_recording);
     Refresh();
   }
 
@@ -4551,10 +4594,8 @@ class ShortcutsPage : public views::View, public views::TextfieldController {
     if (selected_id_.empty()) {
       return;
     }
-    recording_ = !recording_;
-    if (recording_) {
-      RequestFocus();
-    }
+    reserved_notice_.clear();
+    SetRecording(!recording_);
     Refresh();
   }
 
@@ -4562,7 +4603,8 @@ class ShortcutsPage : public views::View, public views::TextfieldController {
     if (!local_state_ || selected_id_.empty()) {
       return;
     }
-    recording_ = false;
+    reserved_notice_.clear();
+    SetRecording(false);
     ResetShortcutOverride(*local_state_, selected_id_);
     Refresh();
   }
@@ -4571,7 +4613,8 @@ class ShortcutsPage : public views::View, public views::TextfieldController {
     if (!local_state_ || selected_id_.empty()) {
       return;
     }
-    recording_ = false;
+    reserved_notice_.clear();
+    SetRecording(false);
     SetShortcutOverride(*local_state_, selected_id_, std::nullopt);
     Refresh();
   }
@@ -4580,7 +4623,8 @@ class ShortcutsPage : public views::View, public views::TextfieldController {
     if (!local_state_ || selected_id_.empty()) {
       return;
     }
-    recording_ = false;
+    reserved_notice_.clear();
+    SetRecording(false);
     SetShortcutPriority(*local_state_, selected_id_, priority);
     Refresh();
   }
@@ -4600,7 +4644,8 @@ class ShortcutsPage : public views::View, public views::TextfieldController {
     if (!local_state_) {
       return;
     }
-    recording_ = false;
+    reserved_notice_.clear();
+    SetRecording(false);
     ResetAllShortcuts(*local_state_);
     Refresh();
   }
@@ -4615,7 +4660,9 @@ class ShortcutsPage : public views::View, public views::TextfieldController {
   base::RepeatingClosure open_help_;
   std::vector<std::u16string> space_names_;
   std::string selected_id_;
+  std::u16string reserved_notice_;
   bool recording_ = false;
+  base::ScopedClosureRunner key_monitor_;
 
   raw_ptr<Panel> banner_ = nullptr;
   raw_ptr<views::Label> banner_text_ = nullptr;
