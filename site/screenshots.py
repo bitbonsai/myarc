@@ -264,17 +264,11 @@ CSS = '''
     .screenshots-page h1 { font-size: 4rem; line-height: 1.02; letter-spacing: -.045em }
     .sc-lede { margin-top: 1.125rem; color: var(--quiet); font-size: 1.25rem; line-height: 1.48 }
 
-    /* Contents: categories and their features, every one an anchor */
-    .sc-toc { margin-top: 2.25rem; padding: 1.25rem 1.5rem 1.375rem; border-radius: 1.25rem; border: 1px solid var(--sc-border); background: color-mix(in srgb, currentColor 3%, transparent) }
-    .sc-toc-title { font-size: .8125rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--quiet) }
-    .sc-toc-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .25rem 2rem; margin-top: .875rem; list-style: none }
-    .sc-toc-groups > li { padding: .375rem 0; border-top: 1px solid color-mix(in srgb, currentColor 8%, transparent) }
-    .sc-toc-groups a { color: inherit; text-decoration: none }
-    .sc-toc-groups > li > a { font-size: 1rem; font-weight: 600; letter-spacing: -.01em }
-    .sc-toc-groups a:hover, .sc-toc-groups a:focus-visible { color: var(--link-solid) }
-    .sc-toc-features { display: flex; flex-wrap: wrap; gap: .125rem .75rem; margin-top: .375rem; list-style: none }
-    .sc-toc-features a { color: var(--quiet); font-size: .875rem; line-height: 1.5 }
-    @media (max-width: 52rem) { .sc-toc-groups { grid-template-columns: minmax(0, 1fr) } }
+    /* Compact category jump pills (no boxed TOC or dividers) */
+    .sc-toc { margin-top: 1.5rem }
+    .sc-toc-groups { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none }
+    .sc-toc-groups a { display: inline-flex; align-items: center; padding: .4rem .875rem; border-radius: 999px; border: 1px solid var(--sc-border); color: var(--quiet); font-size: .875rem; font-weight: 500; text-decoration: none; transition: border-color .15s ease, color .15s ease, background-color .15s ease }
+    .sc-toc-groups a:hover, .sc-toc-groups a:focus-visible { border-color: var(--link-solid); color: var(--link-solid); background: rgb(var(--link-rgb) / .06) }
 
     /* Platform filter pills */
     .sc-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin-top: 2rem; padding-bottom: 1.25rem; border-bottom: 1px solid var(--sc-border) }
@@ -474,12 +468,9 @@ def build_screenshots(root, template, embed):
         md_lines.append(f'- [{group_title}](#{slug}): '
                         + ', '.join(f'[{feature[1]}](#{feature[0]})' for feature in features))
     md_lines.append('')
-    toc_html = ['<nav class="sc-toc" aria-label="Screenshot categories">',
-                '<h2 class="sc-toc-title">Contents</h2>', '<ol class="sc-toc-groups">']
-    for slug, group_title, _, features in GROUPS:
-        links = ''.join(f'<li><a href="#{feature[0]}">{escape(feature[1])}</a></li>' for feature in features)
-        toc_html.append(f'<li><a href="#{slug}">{escape(group_title)}</a>'
-                        f'<ul class="sc-toc-features">{links}</ul></li>')
+    toc_html = ['<nav class="sc-toc" aria-label="Screenshot categories">', '<ol class="sc-toc-groups">']
+    for slug, group_title, _, _ in GROUPS:
+        toc_html.append(f'<li><a href="#{slug}">{escape(group_title)}</a></li>')
     toc_html += ['</ol>', '</nav>']
 
     for slug, group_title, subtitle, features in GROUPS:
