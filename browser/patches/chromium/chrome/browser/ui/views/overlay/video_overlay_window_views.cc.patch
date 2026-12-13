@@ -1,8 +1,22 @@
 diff --git a/chrome/browser/ui/views/overlay/video_overlay_window_views.cc b/chrome/browser/ui/views/overlay/video_overlay_window_views.cc
-index a20b96209b1a4b764141ebe910119047a3954cda..c3ba07a28e5c6d6ae463a7f36ace8c755a4a3f46 100644
+index a20b96209b1a4b764141ebe910119047a3954cda..be44942f27cb938b1a1d58916d748fe9dd943faa 100644
 --- a/chrome/browser/ui/views/overlay/video_overlay_window_views.cc
 +++ b/chrome/browser/ui/views/overlay/video_overlay_window_views.cc
-@@ -70,6 +70,7 @@
+@@ -13,11 +13,13 @@
+ #include "base/memory/ptr_util.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/notreached.h"
++#include "base/scoped_observation.h"
+ #include "base/strings/strcat.h"
+ #include "base/strings/utf_string_conversions.h"
+ #include "base/time/time.h"
+ #include "base/timer/timer.h"
+ #include "build/build_config.h"
++#include "cc/paint/paint_flags.h"
+ #include "chrome/browser/media/media_engagement_service.h"
+ #include "chrome/browser/picture_in_picture/picture_in_picture_occlusion_tracker.h"
+ #include "chrome/browser/picture_in_picture/picture_in_picture_window_manager.h"
+@@ -70,11 +72,13 @@
  #include "ui/gfx/canvas.h"
  #include "ui/gfx/favicon_size.h"
  #include "ui/gfx/geometry/resize_utils.h"
@@ -10,7 +24,13 @@ index a20b96209b1a4b764141ebe910119047a3954cda..c3ba07a28e5c6d6ae463a7f36ace8c75
  #include "ui/gfx/geometry/skia_conversions.h"
  #include "ui/gfx/text_constants.h"
  #include "ui/views/background.h"
-@@ -262,15 +263,20 @@ class OverlayWindowFrameView : public views::FrameView {
+ #include "ui/views/controls/image_view.h"
+ #include "ui/views/controls/label.h"
++#include "ui/views/view_observer.h"
+ #include "ui/views/widget/widget_delegate.h"
+ #include "ui/views/window/frame_view.h"
+ #include "url/origin.h"
+@@ -262,15 +266,20 @@ class OverlayWindowFrameView : public views::FrameView {
      // Allows for dragging and resizing the window.
      return (window_component == HTNOWHERE) ? HTCAPTION : window_component;
    }
@@ -32,7 +52,58 @@ index a20b96209b1a4b764141ebe910119047a3954cda..c3ba07a28e5c6d6ae463a7f36ace8c75
  
        root_view_layer->SetRoundedCornerRadius(window_radii);
        root_view_layer->SetIsFastRoundedCorner(true);
-@@ -365,6 +371,9 @@ std::unique_ptr<VideoOverlayWindowViews> VideoOverlayWindowViews::Create(
+@@ -292,6 +301,50 @@ class OverlayWindowFrameView : public views::FrameView {
+ BEGIN_METADATA(OverlayWindowFrameView)
+ END_METADATA
+ 
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
++// Subtle 1px rounded hairline rim painted above the video and controls so dark
++// PiP windows stay distinct against dark page backgrounds.
++class PipRimView : public views::View, public views::ViewObserver {
++  METADATA_HEADER(PipRimView, views::View)
++
++ public:
++  explicit PipRimView(views::View* tracked_view) {
++    SetPaintToLayer();
++    layer()->SetFillsBoundsOpaquely(false);
++    SetCanProcessEventsWithinSubtree(false);
++    if (tracked_view) {
++      SetBoundsRect(gfx::Rect(tracked_view->size()));
++      observation_.Observe(tracked_view);
++    }
++  }
++
++  void OnViewBoundsChanged(views::View* observed_view) override {
++    SetBoundsRect(gfx::Rect(observed_view->size()));
++  }
++
++  void OnViewIsDeleting(views::View* observed_view) override {
++    observation_.Reset();
++  }
++
++  void OnPaint(gfx::Canvas* canvas) override {
++    cc::PaintFlags flags;
++    flags.setAntiAlias(true);
++    flags.setStyle(cc::PaintFlags::kStroke_Style);
++    flags.setStrokeWidth(1.0f);
++    flags.setColor(SkColorSetARGB(0x28, 0xFF, 0xFF, 0xFF));
++    gfx::RectF rect(GetLocalBounds());
++    rect.Inset(0.5f);
++    canvas->DrawRoundRect(rect, 5.5f, flags);
++  }
++
++ private:
++  base::ScopedObservation<views::View, views::ViewObserver> observation_{this};
++};
++
++BEGIN_METADATA(PipRimView)
++END_METADATA
++#endif
++
+ // OverlayWindow implementation of WidgetDelegate.
+ class OverlayWindowWidgetDelegate : public views::WidgetDelegate {
+  public:
+@@ -365,6 +418,9 @@ std::unique_ptr<VideoOverlayWindowViews> VideoOverlayWindowViews::Create(
                                                 chromeos::AppType::BROWSER);
    params.rounded_corners =
        gfx::RoundedCornersF(chromeos::kPipRoundedCornerRadius);
@@ -42,7 +113,7 @@ index a20b96209b1a4b764141ebe910119047a3954cda..c3ba07a28e5c6d6ae463a7f36ace8c75
  #endif
  
    overlay_window->Init(std::move(params));
-@@ -527,6 +536,23 @@ gfx::Rect VideoOverlayWindowViews::CalculateAndUpdateWindowBounds() {
+@@ -527,6 +583,23 @@ gfx::Rect VideoOverlayWindowViews::CalculateAndUpdateWindowBounds() {
      origin.SetToMin(default_origin);
    } else {
      origin = default_origin;
@@ -66,7 +137,18 @@ index a20b96209b1a4b764141ebe910119047a3954cda..c3ba07a28e5c6d6ae463a7f36ace8c75
    }
  
    return gfx::Rect(origin, window_size);
-@@ -1744,7 +1770,7 @@ void VideoOverlayWindowViews::ShowInactive() {
+@@ -1420,6 +1493,10 @@ void VideoOverlayWindowViews::OnRootViewReady() {
+     contents_view->AddChildView(std::move(child));
+   }
+   view_holder_.clear();
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
++  contents_view->AddChildView(
++      std::make_unique<PipRimView>(controls_container_view_));
++#endif
+ 
+   // Don't show the controls until the mouse hovers over the window.
+   UpdateControlsVisibility(false, /*should_animate=*/false);
+@@ -1744,7 +1821,7 @@ void VideoOverlayWindowViews::ShowInactive() {
  #endif
  
    views::Widget::SetVisibleOnAllWorkspaces(true);

@@ -4289,15 +4289,55 @@ class ShortcutsPage : public views::View, public views::TextfieldController {
     InvalidateLayout();
   }
 
+  bool HandleKeyEvent(views::Textfield* sender,
+                      const ui::KeyEvent& key_event) override {
+    if (key_event.type() != ui::EventType::kKeyPressed || recording_) {
+      return false;
+    }
+    const ui::KeyboardCode code = key_event.key_code();
+    if (code == ui::VKEY_DOWN) {
+      MoveSelection(1);
+      return true;
+    }
+    if (code == ui::VKEY_UP) {
+      MoveSelection(-1);
+      return true;
+    }
+    if (code == ui::VKEY_RETURN && !selected_id_.empty()) {
+      reserved_notice_.clear();
+      SetRecording(true);
+      Refresh();
+      return true;
+    }
+    return false;
+  }
+
   bool SkipDefaultKeyEventProcessing(const ui::KeyEvent& event) override {
     return recording_;
   }
 
   bool OnKeyPressed(const ui::KeyEvent& event) override {
-    if (!recording_ || selected_id_.empty() || !local_state_) {
+    const ui::KeyboardCode code = event.key_code();
+    if (!recording_) {
+      if (code == ui::VKEY_DOWN) {
+        MoveSelection(1);
+        return true;
+      }
+      if (code == ui::VKEY_UP) {
+        MoveSelection(-1);
+        return true;
+      }
+      if (code == ui::VKEY_RETURN && !selected_id_.empty()) {
+        reserved_notice_.clear();
+        SetRecording(true);
+        Refresh();
+        return true;
+      }
       return false;
     }
-    const ui::KeyboardCode code = event.key_code();
+    if (selected_id_.empty() || !local_state_) {
+      return false;
+    }
     if (code == ui::VKEY_ESCAPE) {
       CancelRecording();
       return true;
@@ -4438,6 +4478,8 @@ class ShortcutsPage : public views::View, public views::TextfieldController {
 
   void RebuildList() {
     rows_container_->RemoveAllChildViews();
+    visible_ids_.clear();
+    selected_row_view_ = nullptr;
     const std::u16string_view query = search_->GetText();
 
     std::vector<const ShortcutSpec*> custom_specs;
@@ -4469,7 +4511,7 @@ class ShortcutsPage : public views::View, public views::TextfieldController {
         const bool is_recording = is_selected && recording_;
         const bool has_conflict =
             !FindConflictingShortcuts(local_state_, spec->id).empty();
-        rows_container_->AddChildView(std::make_unique<ShortcutRowView>(
+        auto* row = rows_container_->AddChildView(std::make_unique<ShortcutRowView>(
             base::BindRepeating(&ShortcutsPage::SelectRow,
                                 base::Unretained(this), std::string(spec->id),
                                 /*start_recording=*/false),
@@ -4478,6 +4520,10 @@ class ShortcutsPage : public views::View, public views::TextfieldController {
                                 /*start_recording=*/true),
             spec->id, DisplayLabelFor(*spec), FormatShortcutKeycap(current),
             is_selected, is_recording, has_conflict));
+        visible_ids_.emplace_back(spec->id);
+        if (is_selected) {
+          selected_row_view_ = row;
+        }
       }
     };
 
@@ -4583,10 +4629,39 @@ class ShortcutsPage : public views::View, public views::TextfieldController {
     }
   }
 
+  void MoveSelection(int delta) {
+    if (visible_ids_.empty()) {
+      return;
+    }
+    size_t next = delta > 0 ? 0 : visible_ids_.size() - 1;
+    if (!selected_id_.empty()) {
+      auto it = std::ranges::find(visible_ids_, selected_id_);
+      if (it != visible_ids_.end()) {
+        const ptrdiff_t cur = std::distance(visible_ids_.begin(), it);
+        const ptrdiff_t target = std::clamp<ptrdiff_t>(
+            cur + delta, 0, static_cast<ptrdiff_t>(visible_ids_.size()) - 1);
+        next = static_cast<size_t>(target);
+      }
+    }
+    selected_id_ = visible_ids_[next];
+    reserved_notice_.clear();
+    SetRecording(false);
+    Refresh();
+    if (selected_row_view_) {
+      rows_container_->SizeToPreferredSize();
+      rows_container_->SetSize(
+          gfx::Size(scroll_->width() - 2, rows_container_->height()));
+      selected_row_view_->ScrollViewToVisible();
+    }
+  }
+
   void SelectRow(std::string id, bool start_recording) {
     selected_id_ = std::move(id);
     reserved_notice_.clear();
     SetRecording(start_recording);
+    if (!start_recording) {
+      RequestFocus();
+    }
     Refresh();
   }
 
@@ -4659,6 +4734,8 @@ class ShortcutsPage : public views::View, public views::TextfieldController {
   const raw_ptr<PrefService> local_state_;
   base::RepeatingClosure open_help_;
   std::vector<std::u16string> space_names_;
+  std::vector<std::string> visible_ids_;
+  raw_ptr<views::View> selected_row_view_ = nullptr;
   std::string selected_id_;
   std::u16string reserved_notice_;
   bool recording_ = false;

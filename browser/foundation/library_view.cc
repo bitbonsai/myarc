@@ -471,6 +471,81 @@ class ArchiveRow final : public TileButton {
 BEGIN_METADATA(ArchiveRow)
 END_METADATA
 
+// Library > Downloads row: file-type icon, filename over relative timestamp and
+// source host.
+class DownloadRow final : public TileButton {
+  METADATA_HEADER(DownloadRow, TileButton)
+
+ public:
+  DownloadRow(PressedCallback callback,
+              const SidebarView::DownloadPresentation& download,
+              base::Time now)
+      : TileButton(std::move(callback)), custom_icon_(!download.icon.IsEmpty()) {
+    auto* layout = SetLayoutManager(std::make_unique<views::BoxLayout>(
+        Orientation::kHorizontal, gfx::Insets::VH(9, 12), 12));
+    layout->set_cross_axis_alignment(CrossAxis::kCenter);
+    icon_ = AddChildView(std::make_unique<views::ImageView>(
+        custom_icon_ ? download.icon
+                     : ui::ImageModel::FromVectorIcon(
+                           kCircleArrowDownIcon, GetColors(nullptr).muted, 16)));
+    icon_->SetImageSize(gfx::Size(16, 16));
+    icon_->SetPreferredSize(gfx::Size(20, 20));
+    auto* text = AddChildView(Box(Orientation::kVertical, gfx::Insets(), 2));
+    layout->SetFlexForView(text, 1);
+    title_ = text->AddChildView(MakeLabel(
+        download.name,
+        gfx::FontList().Derive(1, gfx::Font::NORMAL, gfx::Font::Weight::NORMAL),
+        SK_ColorWHITE));
+    std::u16string subtitle;
+    if (!download.time.is_null()) {
+      subtitle = library::AgeLabel(download.time, now);
+    }
+    if (!download.detail.empty()) {
+      if (!subtitle.empty()) {
+        subtitle += u" \u00B7 ";
+      }
+      subtitle += download.detail;
+    }
+    if (!subtitle.empty()) {
+      detail_ = text->AddChildView(
+          MakeLabel(subtitle, gfx::FontList(), GetColors(nullptr).muted));
+      detail_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+      detail_->SetElideBehavior(gfx::ELIDE_TAIL);
+    }
+    title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    title_->SetElideBehavior(gfx::ELIDE_TAIL);
+    SetTooltipText(subtitle.empty() ? download.name
+                                    : download.name + u"\n" + subtitle);
+    GetViewAccessibility().SetName(u"Open " + download.name);
+    GetViewAccessibility().SetDescription(subtitle);
+  }
+
+ private:
+  void Update() override {
+    TileButton::Update();
+    const Colors colors = GetColors(GetColorProvider());
+    if (!custom_icon_) {
+      icon_->SetImage(ui::ImageModel::FromVectorIcon(kCircleArrowDownIcon,
+                                                     colors.muted, 16));
+    }
+    if (GetColorProvider()) {
+      title_->SetEnabledColor(
+          GetColorProvider()->GetColor(ui::kColorSysOnSurface));
+    }
+    if (detail_) {
+      detail_->SetEnabledColor(colors.muted);
+    }
+  }
+
+  raw_ptr<views::ImageView> icon_ = nullptr;
+  raw_ptr<views::Label> title_ = nullptr;
+  raw_ptr<views::Label> detail_ = nullptr;
+  bool custom_icon_ = false;
+};
+
+BEGIN_METADATA(DownloadRow)
+END_METADATA
+
 // Rounded-square site favicon tile for Boost rows, dimmed with a diagonal slash
 // when disabled (matching Arc's Library -> Boosts list).
 class BoostIconTile final : public views::View {
@@ -1729,7 +1804,8 @@ void LibraryView::AddArchiveRows(views::View& rows) {
   std::u16string day;
   for (const auto& tab : archived_) {
     if ((!library::MatchesSearch(tab.title, query_) &&
-         !library::MatchesSearch(tab.url, query_)) ||
+         !library::MatchesSearch(tab.url, query_) &&
+         !library::MatchesSearch(tab.space, query_)) ||
         !library::MatchesArchiveFilter(tab.space_id, tab.archived, now,
                                        archive_filter_.space_id,
                                        archive_filter_.range)) {
@@ -1866,7 +1942,8 @@ void LibraryView::UpdateList(bool keep_scroll) {
 
   std::vector<SidebarView::DownloadPresentation> downloads;
   for (const auto& download : downloads_) {
-    if (library::MatchesSearch(download.name, query_)) {
+    if (library::MatchesSearch(download.name, query_) ||
+        library::MatchesSearch(download.detail, query_)) {
       downloads.push_back(download);
     }
   }
@@ -1874,7 +1951,8 @@ void LibraryView::UpdateList(bool keep_scroll) {
   const bool any_archived =
       std::ranges::any_of(archived_, [this, now](const auto& tab) {
         return (library::MatchesSearch(tab.title, query_) ||
-                library::MatchesSearch(tab.url, query_)) &&
+                library::MatchesSearch(tab.url, query_) ||
+                library::MatchesSearch(tab.space, query_)) &&
                library::MatchesArchiveFilter(tab.space_id, tab.archived, now,
                                              archive_filter_.space_id,
                                              archive_filter_.range);
@@ -2026,24 +2104,15 @@ void LibraryView::UpdateList(bool keep_scroll) {
     AddArchiveRows(*rows);
     AddBoostRows(*rows);
     for (const auto& download : downloads) {
-      auto row =
-          TextButton(base::BindRepeating(
-                         [](LibraryView* view, uint32_t id) {
-                           view->PostAction(base::BindOnce(
-                               &SidebarView::Delegate::OpenDownload,
-                               base::Unretained(&view->delegate_.get()), id));
-                         },
-                         base::Unretained(this), download.id),
-                     download.name);
-      row->SetImageModel(views::Button::STATE_NORMAL,
-                         ui::ImageModel::FromVectorIcon(kCircleArrowDownIcon,
-                                                        colors.muted, 16));
-      row->SetMinSize(gfx::Size(0, 36));
-      row->SetTooltipText(download.detail.empty()
-                              ? download.name
-                              : download.name + u"\n" + download.detail);
-      row->GetViewAccessibility().SetName(u"Open " + download.name);
-      row->GetViewAccessibility().SetDescription(download.detail);
+      auto row = std::make_unique<DownloadRow>(
+          base::BindRepeating(
+              [](LibraryView* view, uint32_t id) {
+                view->PostAction(base::BindOnce(
+                    &SidebarView::Delegate::OpenDownload,
+                    base::Unretained(&view->delegate_.get()), id));
+              },
+              base::Unretained(this), download.id),
+          download, now);
       keyed_views_.emplace_back(download.id, row.get());
       rows->AddChildView(std::move(row));
     }

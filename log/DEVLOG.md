@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-13: PiP hairline rim, Library download timestamps/archive Space search, Shortcuts keyboard navigation
+
+- Change: added a 1px translucent hairline rim to rounded Video PiP windows (`PipRimView`, Chromium commit `eb8952dc2a`), replaced Library > Downloads rows with two-line `DownloadRow` tiles showing file icons, relative timestamps (`AgeLabel`) and source host, extended Archived Tabs search to match Space names and Downloads search to match host details (`library_view.cc`), and added `↑`/`↓` selection and `Enter`-to-record in Settings > Shortcuts (`settings_window.cc`).
+- Verified: `gn check` on `//myarc:settings_window`, incremental `autoninja` release `chrome` build, `export_patches.py --check` (235 patches), `check_docs.py`, and background macOS PiP capture confirming the 1px hairline rim on 6px concentric corners.
+- Limit: Library > Downloads rows and Shortcuts keyboard navigation were verified by build/GN checks without interactive UI captures.
+
 ## 2026-12-13: Reserved macOS shortcut warning and concentric Video PiP corners
 
 - Change: added `ReservedSystemShortcutReason` and a recording-scoped macOS `NSEvent` keyDown monitor so macOS-reserved chords (`⌃⌘D` Look Up, etc.) show an inline amber notice in Settings > Shortcuts instead of failing silently, and updated `VideoOverlayWindowViews` (Chromium commit `08136a3387`) to use `6px` rounded corners anchored `4px` inside the page content area (concentric with the `10px` content border and `20px` window border).
