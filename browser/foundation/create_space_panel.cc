@@ -200,6 +200,10 @@ std::unique_ptr<views::BubbleDialogDelegate> MakeSpacePickerPopover(
   delegate->SetShowTitle(false);
   delegate->SetTitle(title);
   delegate->set_margins(gfx::Insets());
+  if (arrow == views::BubbleBorder::TOP_LEFT) {
+    // Leave 4 DIP of breathing room below the anchor pill's rounded bottom edge.
+    delegate->set_anchor_view_insets(gfx::Insets::TLBR(0, 0, -4, 0));
+  }
   delegate->set_corner_radius(kPickerRadius);
   delegate->set_close_on_deactivate(!hold);
   delegate->SetBackgroundColor(dark ? kPickerDark : SK_ColorWHITE);

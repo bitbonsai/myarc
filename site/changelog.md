@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.13 (2026-12-13)
+
+Added the sidebar Mini Player for background audio and video, automatic Picture-in-Picture when switching tabs (configurable in Settings > General), and inline speaker indicators on playing tabs. Fixed Space themes and light mode not painting behind the Linux sidebar, limited the Tab closed Undo toast to closing the last tab in a Space, and added breathing room below Space title popovers.
+
 ## v2026.12.12 (2026-12-12)
 
 Closing a tab or split pane now shows a 5-second Undo toast with Cmd+Z (Ctrl+Z on Linux) restore that puts panes back on the same side. Fixed multi-Profile windows stacking after a crash relaunch, kept Space colors active during Battery Saver and screen sharing, and updated the Space Theme Picker with double-click to add, Delete to remove, Reverse, and Reset to default. Linux release builds now store profiles in `~/.config/myarc` (move `~/.config/chromium` if keeping an existing profile).
