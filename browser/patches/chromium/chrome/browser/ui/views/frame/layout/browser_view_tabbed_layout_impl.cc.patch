@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
-index 87b2cca2a37cf11275148f49e8cde0125aaeb566..d00a6156747691df97f33df32b084b68e26139d4 100644
+index 87b2cca2a37cf11275148f49e8cde0125aaeb566..2dd8cb05ce447d756f276c0cd1009cd0806fffbb 100644
 --- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
 +++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
 @@ -9,6 +9,7 @@
@@ -315,7 +315,7 @@ index 87b2cca2a37cf11275148f49e8cde0125aaeb566..d00a6156747691df97f33df32b084b68
      if (in_glass_mode()) {
        if (!is_fullscreen(layout_data_->window_state)) {
          frame_color.opacity = 0.0f;
-@@ -1646,9 +1771,10 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+@@ -1646,9 +1771,17 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
        vertical_tabs_background_color.opacity = static_cast<float>(
            (1.0 - flyover_background_base_opacity) * frame_color.opacity +
            flyover_background_base_opacity * flyover_panel_opacity);
@@ -324,11 +324,18 @@ index 87b2cca2a37cf11275148f49e8cde0125aaeb566..d00a6156747691df97f33df32b084b68
 +          peek_color(vertical_tabs_background_color));
      } else {
 -      vertical_tabs_background->SetPrimaryColor(frame_color);
-+      vertical_tabs_background->SetPrimaryColor(peek_color(frame_color));
++      auto vertical_tabs_background_color = frame_color;
++      if (myarc_peek && animation.expand_on_hover_width == 0.0) {
++        // Non-Mac myArc paints the Space gradient on BrowserView's backdrop;
++        // keep the docked sidebar transparent so that gradient shows through.
++        vertical_tabs_background_color.opacity = 0.0f;
++      }
++      vertical_tabs_background->SetPrimaryColor(
++          peek_color(vertical_tabs_background_color));
      }
  
      // Ensure that corners of the window remain rounded.
-@@ -1691,12 +1817,23 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+@@ -1691,12 +1824,23 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
            vertical_tabs_bottom_corner_size;
      }
  
@@ -354,7 +361,7 @@ index 87b2cca2a37cf11275148f49e8cde0125aaeb566..d00a6156747691df97f33df32b084b68
        shadow_frame->SetShadowCornerRadius(vertical_tabs_bottom_corner_size);
        shadow_frame->SetShadowOpacity(vertical_tabs_bottom_corner_amount);
        shadow_frame->SetShadowVisible(true);
-@@ -1726,19 +1863,37 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+@@ -1726,19 +1870,37 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
      if (animation.expand_on_hover_width > 0.0) {
        vertical_tabs_outline.bottom = true;
      }
