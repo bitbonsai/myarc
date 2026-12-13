@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-13: Revised homepage film
+
+- Change: replaced the film with `myarc-2026-12-13.mp4`, including the faster Space switch, screenshot and Stop click.
+- Verified: the supplied file is 60 seconds at 1080p30. Its 6.4-second poster matches the existing WebP byte for byte.
+- Cache: the player and download link use `/myarc-promo.mp4?v=765c0a03fc03`.
+
 ## 2026-12-13: Homepage feature status
 
 - Change: put custom shortcuts and the Mini Player under Works now, described two-tab Split View and moved Windows and optional built-in AI to Next.
