@@ -162,10 +162,14 @@ GROUPS = [
             ('browser-control-approval', 'Browser control approval', [
                     {'id': 'macos-control-approval', 'ver': 'v2026.12.08', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-control-approval.png'),
                      'caption': 'The first tool to connect names itself and waits for your answer before it can open tabs or read pages.'},
+                    {'id': 'linux-control-approval', 'ver': 'v2026.12.13', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-control-approval.png'),
+                     'caption': 'The same approval prompt over the current page, naming the connecting CLI or MCP client before granting access.'},
             ]),
             ('agent-space', 'Agent Space', [
                     {'id': 'macos-agent-space', 'ver': 'v2026.12.08', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-agent-space.png'),
                      'caption': 'A connected tool works in its own Space, with a crimson Stop beside the title that revokes access before the next request.'},
+                    {'id': 'linux-agent-space', 'ver': 'v2026.12.13', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-agent-space.png'),
+                     'caption': 'Isolated tabs for the connected agent with the same crimson Stop button in the sidebar header.'},
             ]),
             ('arc-import', 'Import from Arc', [
                     {'id': 'linux-arc-import', 'ver': 'v2026.12.12', 'os': 'linux', 'crop': True, 'src': ('linux', 'linux-arc-import-crop.png'),
