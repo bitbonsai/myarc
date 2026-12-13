@@ -183,9 +183,9 @@ GROUPS = [
         'Remap 84 commands, decide whether websites or myArc win a shortcut conflict, route links with Air Traffic Control and add Site Search shortcuts.',
         [
             ('shortcuts', 'Shortcuts', [
-                    {'id': 'macos-shortcuts', 'ver': 'v2026.12.07', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-shortcuts.png'),
+                    {'id': 'macos-shortcuts', 'ver': 'v2026.12.13.1', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-shortcuts.png'),
                      'caption': 'Rebind 84 commands and choose Prefer Websites or Prefer myArc per shortcut. A quick double press overrides the choice.'},
-                    {'id': 'linux-shortcuts', 'ver': 'v2026.12.07', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-shortcuts.png'),
+                    {'id': 'linux-shortcuts', 'ver': 'v2026.12.13.1', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-shortcuts.png'),
                      'caption': 'The same 84 commands and per-shortcut priority.'},
             ]),
             ('air-traffic-control', 'Air Traffic Control', [
