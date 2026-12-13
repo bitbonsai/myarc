@@ -50,9 +50,9 @@ GROUPS = [
                     {'id': 'linux-space-theme', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-space-theme.png'),
                      'caption': 'The same red runs through the sidebar and around the page card.'},
                     {'id': 'macos-theme-picker', 'os': 'macos', 'crop': True, 'src': ('macos', 'macos-theme-picker-crop.png'),
-                     'caption': 'Pick any color and tint strength per Space, with a live preview in the sidebar.'},
+                     'caption': 'Drag dots on the spatial color pad to blend a two-stop gradient, set opacity, tilt the angle dial and add grain.'},
                     {'id': 'linux-theme-picker', 'os': 'linux', 'crop': True, 'src': ('linux', 'linux-theme-picker-crop.png'),
-                     'caption': 'Choose a color swatch and set opacity with a slider, and the sidebar tints as you go.'},
+                     'caption': 'Double-click the pad to add a second stop, flip the gradient, adjust opacity and grain, and watch the sidebar update live.'},
             ]),
         ],
     ),
@@ -93,8 +93,8 @@ GROUPS = [
             ('command-bar', 'Command Bar', [
                     {'id': 'macos-command-bar', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-command-bar.png'),
                      'caption': 'Press ⌘L or ⌘T to jump to open tabs, search, switch Spaces or run browser actions.'},
-                    {'id': 'linux-command-bar', 'os': 'linux', 'crop': True, 'src': ('linux', 'linux-command-bar-crop.png'),
-                     'caption': 'Ctrl+L or Ctrl+T opens the same centered Command Bar.'},
+                    {'id': 'linux-command-bar', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-command-bar.png'),
+                     'caption': 'Ctrl+L or Ctrl+T opens the same centered Command Bar to switch tabs or open URLs.'},
             ]),
             ('peek', 'Peek', [
                     {'id': 'macos-peek', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-peek.png'),
