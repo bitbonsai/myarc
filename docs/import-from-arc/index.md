@@ -92,4 +92,4 @@ The command follows the same rules as the Settings window: it is idempotent, so 
 - It stops with an error while myArc is running (`SingletonLock` in the profile directory), because a running browser would overwrite the import. Quit myArc first.
 - Only the CLI can import. The command is not an MCP tool, so an agent driving myArc cannot rewrite your sidebar on its own.
 
-[Next: Spaces and Profiles →](https://myarc.dev/docs/spaces-and-profiles/)
+[Next: Arc browser alternative for macOS and Linux →](https://myarc.dev/docs/arc-browser-alternative/)

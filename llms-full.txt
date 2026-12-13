@@ -445,6 +445,12 @@ How to move from Arc to myArc: install myArc, import your Spaces, learn the shor
 - [Import from Arc](https://myarc.dev/docs/import-from-arc/)
 
   Import your Spaces, folders, pinned tabs and Favorites from Arc or your bookmarks from Dia, preview what myArc will add, and import again without duplicates.
+- [Arc browser alternative for macOS and Linux](https://myarc.dev/docs/arc-browser-alternative/)
+
+  How myArc compares to Arc: Chromium 159 with Spaces, Profiles, Peek, Split View, Little Arc, CSS Boosts, direct Arc import, no account, and native macOS and Linux builds.
+- [Arc browser alternative for Linux](https://myarc.dev/docs/arc-alternative-linux/)
+
+  Native Chromium 159 browser for Linux (x86\_64 and ARM64) with Arc's vertical sidebar, Spaces, Profiles, Peek, Split View, Little Arc, CSS Boosts, and .deb, .rpm, Arch, and tarball packages.
 
 ## Your workspace
 
@@ -676,6 +682,125 @@ The command follows the same rules as the Settings window: it is idempotent, so 
 
 - It stops with an error while myArc is running (`SingletonLock` in the profile directory), because a running browser would overwrite the import. Quit myArc first.
 - Only the CLI can import. The command is not an MCP tool, so an agent driving myArc cannot rewrite your sidebar on its own.
+
+[Next: Arc browser alternative for macOS and Linux →](https://myarc.dev/docs/arc-browser-alternative/)
+
+
+---
+
+HTML: https://myarc.dev/docs/arc-browser-alternative/
+
+# Arc browser alternative for macOS and Linux
+
+How myArc compares to Arc: Chromium 159 with Spaces, Profiles, Peek, Split View, Little Arc, CSS Boosts, direct Arc import, no account, and native macOS and Linux builds.
+
+myArc is a GPL-3.0 browser built on ungoogled-chromium (Chromium 159\) for people who want Arc's sidebar workflow without an account or a cloud service. It runs natively on Apple silicon Macs and Linux (`x86_64` and `arm64`), and reads your Arc sidebar directly from disk.
+
+myArc is an independent project with no ties to Arc or The Browser Company.
+
+## What carries over from Arc
+
+Spaces and Profiles stay separate, as in Arc. Several Spaces can share one Profile with the same cookies, extensions, and logins, or a Space can use a Profile of its own. [Spaces and Profiles](https://myarc.dev/docs/spaces-and-profiles/) explains how they fit together.
+
+The sidebar uses the same hierarchy: Favorites sit across the top for the active Profile, pinned tabs and folders (nested up to 9 levels deep) stay inside each Space, and temporary tabs live under Today until they archive. Each Space keeps its own gradient theme, grain, and icon.
+
+Daily browsing shortcuts work the same way. Clicking a link inside a pinned tab or Favorite opens a [Peek](https://myarc.dev/docs/peek/) overlay instead of replacing the page. Split View puts two tabs side by side or stacked vertically. Little Arc (`Option+Cmd+N` on macOS, or links opened from other apps) gives you a quick window you can move into a Space or close. `Cmd+T` and `Cmd+L` open the floating Command Bar.
+
+Boosts let you restyle a site with colors, fonts, element zapping, and custom CSS. Subscribed RSS feeds live in the sidebar and open articles beside the feed list. Downloads, Media, Archived Tabs, and Boosts sit together in the Library drawer.
+
+Because myArc compiles Chromium directly, Chrome Web Store extensions (Manifest V3) and native messaging work, including 1Password with Touch ID on macOS.
+
+## What myArc changes
+
+Arc required an account before you could open a tab, kept its source closed, and never shipped on Linux. myArc takes a different path:
+
+- There is no account and no cloud sync. Your workspace lives in a local JSON file next to your Chromium profile, written atomically with a `.bak` backup before each change. Nothing uploads in the background. [Your data](https://myarc.dev/docs/your-data/) lists the paths on disk.
+- Ad and tracker blocking is built in and enabled by default, with a per-site switch in the URL pill. See [Ad blocking](https://myarc.dev/docs/ad-blocking/).
+- Every release ships a signed, notarized Apple silicon DMG (and a Homebrew cask) alongside Linux `.tar.xz`, `.deb`, `.rpm`, and Arch `.pkg.tar.zst` packages for `x86_64` and `arm64`.
+- A bundled `myarc` CLI and local MCP server let scripts or AI agents drive the browser inside an isolated Agent Space. Browser control is off by default and needs explicit approval in Settings. See [CLI and MCP](https://myarc.dev/docs/cli-and-mcp/).
+
+## Arc and myArc compared
+
+| Feature | Arc | myArc |
+| --- | --- | --- |
+| Engine | Chromium | ungoogled-chromium (Chromium 159\) |
+| License | Proprietary | GPL-3.0 open source |
+| Platforms | macOS, Windows | macOS (Apple silicon), Linux (`x86_64`, `arm64`) |
+| Account required | Yes | No |
+| Arc sidebar import | — | Direct `StorableSidebar.json` or Markdown export |
+| Spaces and Profiles | Yes | Yes (kept distinct) |
+| Peek, Split View, Little Arc | Yes | Yes (Split View holds up to 2 tabs) |
+| Boosts | CSS and JavaScript | CSS only |
+| Easels | Yes | No (out of scope) |
+| AI features | Built-in cloud AI | Off by default; local CLI and MCP opt-in |
+| Built-in ad blocking | No | Yes, with per-site toggle |
+
+## Moving your Arc setup
+
+On macOS, myArc reads Arc's `StorableSidebar.json` directly without modifying Arc. Before writing anything, it previews the exact count of Profiles, Favorites, Spaces, folders, and pinned tabs it will add. Running the import again later adds only new links without creating duplicates.
+
+If you are moving from a Mac to Linux, copy `StorableSidebar.json` or Arc's Markdown export to the Linux machine and import it from Settings or the `myarc import` command. [Import from Arc](https://myarc.dev/docs/import-from-arc/) walks through the steps and CLI options.
+
+## What is missing or different
+
+myArc is still in beta, and several Arc features are absent or limited:
+
+- Windows is not released yet, and Intel Macs are not supported.
+- Widevine DRM is not available on macOS yet because it requires commercial VMP signing. When Netflix, Spotify Web Player, or Disney\+ requests Widevine on macOS, myArc offers a one-click Open in Safari prompt. On Linux `x86_64`, Widevine is available as an opt-in in Settings \> General.
+- Boosts are CSS only (no JavaScript Boosts), Easels are out of scope, and there is no Mini Player yet.
+- Split View holds two tabs at most and cannot be pinned or placed in a folder, except for an RSS feed paired with an open post.
+
+See [Known limitations](https://myarc.dev/docs/known-limitations/) for the complete list and crash-recovery rules.
+
+To try it, grab the latest build on the [download page](https://myarc.dev/download/) or read [Install myArc](https://myarc.dev/docs/install/).
+
+[Next: Arc browser alternative for Linux →](https://myarc.dev/docs/arc-alternative-linux/)
+
+
+---
+
+HTML: https://myarc.dev/docs/arc-alternative-linux/
+
+# Arc browser alternative for Linux
+
+Native Chromium 159 browser for Linux (x86\_64 and ARM64) with Arc's vertical sidebar, Spaces, Profiles, Peek, Split View, Little Arc, CSS Boosts, and .deb, .rpm, Arch, and tarball packages.
+
+Arc never shipped on Linux. myArc brings Arc's vertical sidebar, Spaces, and Profiles to Linux as a native Chromium 159 build, packaged for `x86_64` and `arm64` with no Electron wrapper and no account requirement.
+
+## Built for Linux desktops
+
+myArc uses the same Rust workspace core and Chromium 159 browser UI on Linux as on macOS. It renders natively on Wayland and X11 through Chromium Ozone, runs Manifest V3 extensions from the Chrome Web Store, and includes built-in ad blocking and the bundled `myarc` CLI and MCP server.
+
+A few details are tuned specifically for Linux setups:
+
+- Little Arc windows set their own Wayland `app_id` and X11 `WM_CLASS` (`myarc-little-arc`), so tiling compositors like Hyprland and Sway can float them while main browser windows stay tiled. See [Tiling window managers on Linux](https://myarc.dev/docs/install/#tiling-window-managers-on-linux) for the window rules.
+- Release builds store your profile and workspace JSON under `${XDG_CONFIG_HOME:-~/.config}/myarc`. Nothing syncs to a cloud account.
+- Widevine DRM is off by default. On Linux `x86_64`, enabling it in Settings \> General downloads Google's Widevine component and activates DRM playback after a restart.
+
+## Linux packages
+
+Every release publishes eight Linux packages across `x86_64` and `arm64`, with SHA-256 checksums on the [download page](https://myarc.dev/download/):
+
+| Format | Distributions | Architectures |
+| --- | --- | --- |
+| `.deb` | Debian, Ubuntu, Pop!\_OS, Mint | `amd64`, `arm64` |
+| `.rpm` | Fedora, openSUSE, RHEL derivatives | `x86_64`, `aarch64` |
+| `.pkg.tar.zst` | Arch Linux, EndeavourOS, CachyOS | `x86_64`, `aarch64` |
+| `.tar.xz` | Any Linux distribution | `x86_64`, `arm64` |
+
+## Moving from Arc on macOS to Linux
+
+You do not have to rebuild your sidebar by hand when switching from a Mac to Linux. Copy `~/Library/Application Support/Arc/StorableSidebar.json` from your Mac (which keeps your Profiles, Favorites, nested folders, and custom tab titles) or export your Spaces as Markdown from Arc, then import that file in myArc's Settings or through `myarc import`.
+
+[Import from Arc](https://myarc.dev/docs/import-from-arc/) covers the import steps, preview screen, duplicate protection, and `--undo`.
+
+## Linux caveats
+
+- Widevine opt-in is `x86_64` only because Google does not publish a Linux `arm64` Widevine binary.
+- Chromium security fixes ship with the next myArc release rather than as separate out-of-band updates.
+- As on macOS, Split View holds two tabs at most, Boosts are CSS only, and Easels and the Mini Player are not built. [Known limitations](https://myarc.dev/docs/known-limitations/) has the full list.
+
+Download the latest Linux build from the [download page](https://myarc.dev/download/), or read [Arc browser alternative for macOS and Linux](https://myarc.dev/docs/arc-browser-alternative/) for the full feature comparison with Arc.
 
 [Next: Spaces and Profiles →](https://myarc.dev/docs/spaces-and-profiles/)
 

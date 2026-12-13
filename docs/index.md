@@ -12,6 +12,12 @@ How to move from Arc to myArc: install myArc, import your Spaces, learn the shor
 - [Import from Arc](https://myarc.dev/docs/import-from-arc/)
 
   Import your Spaces, folders, pinned tabs and Favorites from Arc or your bookmarks from Dia, preview what myArc will add, and import again without duplicates.
+- [Arc browser alternative for macOS and Linux](https://myarc.dev/docs/arc-browser-alternative/)
+
+  How myArc compares to Arc: Chromium 159 with Spaces, Profiles, Peek, Split View, Little Arc, CSS Boosts, direct Arc import, no account, and native macOS and Linux builds.
+- [Arc browser alternative for Linux](https://myarc.dev/docs/arc-alternative-linux/)
+
+  Native Chromium 159 browser for Linux (x86\_64 and ARM64) with Arc's vertical sidebar, Spaces, Profiles, Peek, Split View, Little Arc, CSS Boosts, and .deb, .rpm, Arch, and tarball packages.
 
 ## Your workspace
 
