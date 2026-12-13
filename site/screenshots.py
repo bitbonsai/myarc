@@ -41,13 +41,13 @@ GROUPS = [
             ('light-mode', 'Light mode', [
                     {'id': 'macos-light', 'ver': 'v2026.12.03', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-light.png'),
                      'caption': 'Pinned folders, Favorites and Spaces in light appearance.'},
-                    {'id': 'linux-light', 'ver': 'v2026.12.07', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-light-wayland.png'),
+                    {'id': 'linux-light', 'ver': 'v2026.12.13', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-light-wayland.png'),
                      'caption': 'A pale lavender Space gradient runs from the sidebar around the page card.'},
             ]),
             ('space-themes', 'Space themes', [
                     {'id': 'macos-two-themes', 'ver': 'v2026.12.12', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-two-themes.png'),
                      'caption': 'A red Work Space. Each Space keeps its own tint and opacity, so you can tell at a glance which one you are in.'},
-                    {'id': 'linux-space-theme', 'ver': 'v2026.12.07', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-space-theme.png'),
+                    {'id': 'linux-space-theme', 'ver': 'v2026.12.13', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-space-theme.png'),
                      'caption': 'The same red runs through the sidebar and around the page card.'},
                     {'id': 'macos-theme-picker', 'ver': 'v2026.12.12', 'os': 'macos', 'crop': True, 'src': ('macos', 'macos-theme-picker-crop.png'),
                      'caption': 'Drag dots on the spatial color pad to blend a two-stop gradient, set opacity, tilt the angle dial and add grain.'},
@@ -72,9 +72,9 @@ GROUPS = [
                      'caption': 'Change the icon, rename, edit the theme color, or export a Space as standard Netscape HTML.'},
             ]),
             ('space-icons', 'Space icons & emoji', [
-                    {'id': 'macos-icon-picker', 'ver': 'v2026.12.03', 'os': 'macos', 'crop': True, 'src': ('macos', 'macos-icon-picker-crop.png'),
+                    {'id': 'macos-icon-picker', 'ver': 'v2026.12.13', 'os': 'macos', 'crop': True, 'src': ('macos', 'macos-icon-picker-crop.png'),
                      'caption': 'Choose from 45 filled icons, or search Unicode 15.1 emoji, for every Space.'},
-                    {'id': 'linux-icon-picker', 'ver': 'v2026.12.07', 'os': 'linux', 'crop': True, 'src': ('linux', 'linux-icon-picker-crop.png'),
+                    {'id': 'linux-icon-picker', 'ver': 'v2026.12.13', 'os': 'linux', 'crop': True, 'src': ('linux', 'linux-icon-picker-crop.png'),
                      'caption': 'The same searchable icon and emoji picker in the sidebar.'},
             ]),
             ('library', 'Library', [
@@ -113,6 +113,18 @@ GROUPS = [
                      'caption': 'Links from Slack, mail or a terminal open in a lightweight window you can move into any Space.'},
                     {'id': 'linux-little-arc', 'ver': 'v2026.12.07', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-little-arc.png'),
                      'caption': 'The window has its own Wayland app_id, so tiling compositors can float it.'},
+            ]),
+            ('mini-player', 'Mini Player', [
+                    {'id': 'macos-mini-player', 'ver': 'v2026.12.13', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-mini-player.png'),
+                     'caption': 'Playing tabs show an inline speaker icon and dock a compact media card above the footer. Hover to reveal the title, PiP and close controls.'},
+                    {'id': 'linux-mini-player', 'ver': 'v2026.12.13', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-mini-player.png'),
+                     'caption': 'The same inline speaker indicator and hover-expanded media controls docked at the bottom of the sidebar.'},
+            ]),
+            ('picture-in-picture', 'Picture-in-Picture', [
+                    {'id': 'macos-pip', 'ver': 'v2026.12.13', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-pip.png'),
+                     'caption': 'Switch away from a playing video or click the PiP button to keep it floating over any tab.'},
+                    {'id': 'linux-pip', 'ver': 'v2026.12.13', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-pip.png'),
+                     'caption': 'Floating video playback stays on top while you browse, with automatic handoff configurable in Settings.'},
             ]),
             ('folders', 'Folders', [
                     {'id': 'macos-folder-open-links', 'ver': 'v2026.12.12', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-folder-open-links.png'),
