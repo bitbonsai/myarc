@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.13.1 (2026-12-13)
+
+Settings > Shortcuts now shows each shortcut as individual sculpted mechanical keycaps above the action title, with proportional widths for wide keys like Shift, Command, Control, Tab, Caps Lock, Enter, and Space, and blank recessed keycaps when no shortcut is selected or bound.
+
 ## v2026.12.13 (2026-12-13)
 
 Added the sidebar Mini Player for background audio and video, automatic Picture-in-Picture when switching tabs (configurable in Settings > General), and inline speaker indicators on playing tabs. Fixed Space themes and light mode not painting behind the Linux sidebar, limited the Tab closed Undo toast to closing the last tab in a Space, and added breathing room below Space title popovers.
