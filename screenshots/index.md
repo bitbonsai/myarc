@@ -30,8 +30,8 @@ Sidebar-first browsing in light and dark mode, with a color gradient per Space.
 
 - macOS: A red Work Space. Each Space keeps its own tint and opacity, so you can tell at a glance which one you are in.
 - Linux: The same red runs through the sidebar and around the page card.
-- macOS (detail crop): Pick any color and tint strength per Space, with a live preview in the sidebar.
-- Linux (detail crop): Choose a color swatch and set opacity with a slider, and the sidebar tints as you go.
+- macOS (detail crop): Drag dots on the spatial color pad to blend a two-stop gradient, set opacity, tilt the angle dial and add grain.
+- Linux (detail crop): Double-click the pad to add a second stop, flip the gradient, adjust opacity and grain, and watch the sidebar update live.
 
 ## Spaces & Profiles
 
@@ -63,7 +63,7 @@ Keyboard-first Command Bar, Peek cards, Split View, Little Arc and folders.
 ### Command Bar
 
 - macOS: Press ⌘L or ⌘T to jump to open tabs, search, switch Spaces or run browser actions.
-- Linux (detail crop): Ctrl+L or Ctrl+T opens the same centered Command Bar.
+- Linux: Ctrl+L or Ctrl+T opens the same centered Command Bar to switch tabs or open URLs.
 
 ### Peek
 
