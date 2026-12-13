@@ -156,7 +156,7 @@ GROUPS = [
                      'caption': 'A connected tool works in its own Space, with a crimson Stop beside the title that revokes access before the next request.'},
             ]),
             ('arc-import', 'Import from Arc', [
-                    {'id': 'macos-arc-import', 'os': 'macos', 'crop': True, 'src': ('macos', 'macos-arc-import-crop.png'),
+                    {'id': 'linux-arc-import', 'os': 'linux', 'crop': True, 'src': ('linux', 'linux-arc-import-crop.png'),
                      'caption': 'Preview Profiles, Spaces, folders and pinned tabs before importing. Importing again adds no duplicates.'},
             ]),
         ],
