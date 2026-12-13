@@ -3939,38 +3939,22 @@ class ShortcutDetailKeycapsButton : public views::Button {
 BEGIN_METADATA(ShortcutDetailKeycapsButton)
 END_METADATA
 
-// Two side-by-side sculpted keycap tiles in the Shortcuts idle right pane.
+// Two blank sculpted keycap tiles in the Shortcuts idle (unselected) right pane.
 class HeroKeycapsView : public views::View {
   METADATA_HEADER(HeroKeycapsView, views::View)
 
  public:
-  HeroKeycapsView() {
-    left_ = AddLabel(this, u"\u2318", 20, gfx::Font::Weight::BOLD,
-                     SkColorSetRGB(0x1E, 0x20, 0x24));
-    left_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
-    right_ = AddLabel(this, u":)", 18, gfx::Font::Weight::BOLD,
-                      SkColorSetRGB(0x1E, 0x20, 0x24));
-    right_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
-  }
+  HeroKeycapsView() = default;
 
   gfx::Size CalculatePreferredSize(
       const views::SizeBounds& available_size) const override {
     return gfx::Size(118, 50);
   }
 
-  void Layout(PassKey) override {
-    left_->SetBounds(5, 3, 48, 40);
-    right_->SetBounds(70, 3, 38, 40);
-  }
-
   void OnPaint(gfx::Canvas* canvas) override {
-    PaintSculptedKeycap(canvas, gfx::Rect(0, 0, 58, 50), false, false, false);
-    PaintSculptedKeycap(canvas, gfx::Rect(65, 0, 48, 50), false, false, false);
+    PaintSculptedKeycap(canvas, gfx::Rect(0, 0, 58, 50), false, false, true);
+    PaintSculptedKeycap(canvas, gfx::Rect(65, 0, 48, 50), false, false, true);
   }
-
- private:
-  raw_ptr<views::Label> left_ = nullptr;
-  raw_ptr<views::Label> right_ = nullptr;
 };
 
 BEGIN_METADATA(HeroKeycapsView)
