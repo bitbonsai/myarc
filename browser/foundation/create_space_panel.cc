@@ -188,22 +188,41 @@ END_METADATA
 
 }  // namespace
 
+// Adds vertical breathing room below a TOP_LEFT-anchored pill without detaching
+// the bubble from its anchor view.
+class SpacePickerBubbleDelegate final : public views::BubbleDialogDelegate {
+ public:
+  SpacePickerBubbleDelegate(views::View* anchor,
+                            views::BubbleBorder::Arrow arrow,
+                            int bottom_gap)
+      : views::BubbleDialogDelegate(anchor, arrow), bottom_gap_(bottom_gap) {}
+
+  gfx::Rect GetAnchorRect() const override {
+    gfx::Rect rect = views::BubbleDialogDelegate::GetAnchorRect();
+    if (bottom_gap_ > 0) {
+      rect.Inset(gfx::Insets::TLBR(0, 0, -bottom_gap_, 0));
+    }
+    return rect;
+  }
+
+ private:
+  const int bottom_gap_;
+};
+
 std::unique_ptr<views::BubbleDialogDelegate> MakeSpacePickerPopover(
     views::View* anchor,
     views::BubbleBorder::Arrow arrow,
     const std::u16string& title,
     bool dark,
     bool hold) {
-  auto delegate = std::make_unique<views::BubbleDialogDelegate>(anchor, arrow);
+  const int bottom_gap = arrow == views::BubbleBorder::TOP_LEFT ? 4 : 0;
+  auto delegate = std::make_unique<SpacePickerBubbleDelegate>(anchor, arrow,
+                                                              bottom_gap);
   delegate->SetButtons(static_cast<int>(ui::mojom::DialogButton::kNone));
   delegate->SetShowCloseButton(false);
   delegate->SetShowTitle(false);
   delegate->SetTitle(title);
   delegate->set_margins(gfx::Insets());
-  if (arrow == views::BubbleBorder::TOP_LEFT) {
-    // Leave 4 DIP of breathing room below the anchor pill's rounded bottom edge.
-    delegate->set_anchor_view_insets(gfx::Insets::TLBR(0, 0, -4, 0));
-  }
   delegate->set_corner_radius(kPickerRadius);
   delegate->set_close_on_deactivate(!hold);
   delegate->SetBackgroundColor(dark ? kPickerDark : SK_ColorWHITE);
