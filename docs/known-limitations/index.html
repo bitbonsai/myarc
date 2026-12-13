@@ -193,7 +193,7 @@
       aspect-ratio: 16 / 9;
       border-radius: 1.25rem;
     }
-    .stands { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2.5rem 3rem; margin-top: 3.5rem }
+    .stands { display: grid; grid-template-columns: 2fr 1fr; gap: 2.5rem 3rem; margin-top: 3.5rem }
     .stands p { margin-top: .75rem; color: var(--quiet) }
     .stands-links { display: flex; flex-wrap: wrap; gap: 1rem 2.5rem; margin-top: 2.5rem }
     .stands-links a { font-weight: 500 }
@@ -369,7 +369,6 @@
     .works li + li { margin-top: .375rem }
     .works li::marker { color: rgb(var(--link-rgb) / .7) }
     .works kbd { padding: .05em .4em; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-bottom-width: 2px; border-radius: .375rem; background: color-mix(in srgb, currentColor 6%, transparent); font-family: inherit; font-size: 1rem; font-weight: 500; white-space: nowrap }
-    .works-later { margin-top: 1.25rem; color: var(--quiet) }
     .works-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem 1.5rem; margin-top: 1.75rem }
     .works-actions a:not(.button) { font-weight: 500 }
     @media (prefers-color-scheme: dark) {
@@ -665,6 +664,7 @@
 <ul>
 <li>On macOS, Widevine DRM (needed by Netflix, Spotify Web Player and Disney+) is not available yet because it requires commercial VMP signing. When a page requests Widevine on macOS, myArc offers an Open in Safari dialog once per origin per session. On Linux (x86_64), Widevine is available as an opt-in in Settings &gt; General (off by default; downloads Google's Widevine component on opt-in and activates after a restart).</li>
 <li>H.264 and AAC are included, so most other web video plays.</li>
+<li>The sidebar Mini Player controls playback in background tabs. To keep video in its tab when you switch away, turn off automatic Picture-in-Picture in <strong>Settings &gt; General</strong>.</li>
 </ul>
 <h2 id="what-doesnt-work-yet">What doesn't work yet</h2>
 <ul>
@@ -672,8 +672,7 @@
 <li>Split View holds two tabs at most, and a split can't be pinned or put in a folder. The one exception is a subscribed feed: the post you open from it splits with it, and the two show as one row in the RSS folder.</li>
 <li>Peek's split button splits a copy of the pinned page, because a split can't hold a pinned tab yet. Cmd+Z doesn't bring back a closed Peek, so use Cmd+Shift+T.</li>
 <li>Little Arc windows don't come back after a relaunch. Option-Cmd-N works from any app while Links from other apps open in Little Arc is on in Settings &gt; Links, unless another app such as Raycast already uses that key.</li>
-<li>Boosts are CSS only (no JavaScript Boosts), and there is no Mini Player yet.</li>
-<li>The Shortcuts tab in Settings.</li>
+<li>Boosts support custom CSS only.</li>
 <li>Only the dark appearance has been compared with Arc. Light mode, Reduce Transparency and full-screen layouts haven't been checked.</li>
 </ul>
 <h2 id="after-a-crash">After a crash</h2>
@@ -708,4 +707,4 @@
 </svg>
  by <a href="https://github.com/bitbonsai">@bitbonsai</a> for Arc enthusiasts.</p>
       </div>
-    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.97285890df78.js"></script><script defer src="../_assets/docs-search.4b53e9b78c1b.js"></script></body></html>
+    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.97285890df78.js"></script><script defer src="../_assets/docs-search.d9ea33af1217.js"></script></body></html>

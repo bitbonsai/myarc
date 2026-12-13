@@ -18,6 +18,7 @@ myArc is a beta build on Chromium 159\. Expect rough edges, and Chromium securit
 
 - On macOS, Widevine DRM (needed by Netflix, Spotify Web Player and Disney\+) is not available yet because it requires commercial VMP signing. When a page requests Widevine on macOS, myArc offers an Open in Safari dialog once per origin per session. On Linux (x86\_64), Widevine is available as an opt-in in Settings \> General (off by default; downloads Google's Widevine component on opt-in and activates after a restart).
 - H.264 and AAC are included, so most other web video plays.
+- The sidebar Mini Player controls playback in background tabs. To keep video in its tab when you switch away, turn off automatic Picture-in-Picture in **Settings \> General**.
 
 ## What doesn't work yet
 
@@ -25,8 +26,7 @@ myArc is a beta build on Chromium 159\. Expect rough edges, and Chromium securit
 - Split View holds two tabs at most, and a split can't be pinned or put in a folder. The one exception is a subscribed feed: the post you open from it splits with it, and the two show as one row in the RSS folder.
 - Peek's split button splits a copy of the pinned page, because a split can't hold a pinned tab yet. Cmd\+Z doesn't bring back a closed Peek, so use Cmd\+Shift\+T.
 - Little Arc windows don't come back after a relaunch. Option-Cmd-N works from any app while Links from other apps open in Little Arc is on in Settings \> Links, unless another app such as Raycast already uses that key.
-- Boosts are CSS only (no JavaScript Boosts), and there is no Mini Player yet.
-- The Shortcuts tab in Settings.
+- Boosts support custom CSS only.
 - Only the dark appearance has been compared with Arc. Light mode, Reduce Transparency and full-screen layouts haven't been checked.
 
 ## After a crash

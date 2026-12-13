@@ -29,7 +29,7 @@ How to move from Arc to myArc: install myArc, import your Spaces, learn the shor
   How links from pinned tabs and Favorites open in a preview over the page, and how to keep, split, reopen or turn off that preview.
 - [Keyboard shortcuts](https://myarc.dev/docs/shortcuts/)
 
-  The shortcuts that work in myArc today, and the Arc shortcuts that are still missing.
+  How to change keyboard shortcuts, choose whether a website gets priority and find the defaults for macOS and Linux.
 - [Your data](https://myarc.dev/docs/your-data/)
 
   Where myArc keeps your workspace on disk, how to back it up, and what it sends over the network. There is no account.

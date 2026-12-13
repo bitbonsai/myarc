@@ -21,7 +21,7 @@ An open-source browser bringing back Arc, with no account required and optional 
   If you used Arc, you already know myArc. One-click import brings over your Profiles, Spaces, Favorites, folders and pinned tabs.
 - ### AI by choice
 
-  AI stays off until you turn it on, with a local model or your own API key. Agents connect over CLI or MCP only when you approve, and stop on your click.
+  Agents need your approval to connect over CLI or MCP. They work in a separate Space, and you can stop them at any time.
 - ### Built in the open
 
   The code is GPL-3.0, and the plans and decisions are public too. If I stop, anyone can pick it up where I left off.
@@ -37,15 +37,12 @@ Your browser cannot play this video. [Download the MP4](https://myarc.dev/myarc-
 
 - ### Works now
 
-  Spaces across isolated Profiles, Favorites, pinned tabs and nested folders, Split View, Peek, Little Arc, CSS Boosts, built-in RSS, one-click Arc import and Space export, built-in ad blocking, Chromium extensions, and opt-in CLI and MCP agent control.
+  On macOS and Linux, you can import your Arc setup and customize keyboard shortcuts. Open two pages side by side or stack them in Split View. The Mini Player keeps playback controls in the sidebar as you switch tabs.
 - ### Next
 
-  Linux beta polish, multi-pane Split View, custom shortcuts, and durability, accessibility and memory gates.
-- ### Later
+  Windows support and optional built-in AI. You’ll be able to run a model locally, use your own API key or choose a hosted service.
 
-  Windows builds, plus optional AI with a local model, your own API key, or a hosted option.
-
-[Download myArc Beta 2026.12.13 →](https://myarc.dev/download/) [Full alpha checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
+[Download myArc Beta 2026.12.13 →](https://myarc.dev/download/) [Feature list →](https://github.com/bitbonsai/myarc#try-it) [Full alpha checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
 
 ## Read along
 
