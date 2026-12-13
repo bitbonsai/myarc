@@ -1,10 +1,10 @@
 # Roadmap
 
-Updated: 2026-12-02. Stage: M3 macOS beta (`v2026.11.30.5`). All **Required for alpha** gates in [ALPHA.md](docs/ALPHA.md) are closed, a pre-beta security audit ran before `v2026.11.30.1`, and signed, notarized macOS Apple silicon beta builds (macOS 15+) ship with Sparkle updates and Homebrew. Linux build feasibility is underway; accessibility review, onboarding reveal frame trace, upstream memory baseline and power-loss durability remain open for M4.
+Updated: 2026-12-13. **myArc** beta ships on macOS (Apple silicon, macOS 15+) and Linux (x86_64 and ARM64). Both platforms have two-tab Split View, custom keyboard shortcuts and the sidebar Mini Player.
 
 ## Delivery strategy
 
-Current implementation priority: close M3/M4 beta gates in [GAPS.md](docs/GAPS.md) and [INDEX.md](.plans/INDEX.md), continue Linux feasibility, and finish remaining Arc parity items. Safety, privacy and distribution release gates stay in force.
+Next: Windows support and optional built-in AI. The [release scorecard](docs/SCORECARD.md) tracks the evidence required for 1.0 separately from new features. See [ranked gaps](docs/GAPS.md) and the [release plan](.plans/1.0-RELEASE.md) for open checks.
 
 Run two coordinated tracks: **preserve people's setups** and **build a dependable browser**. An export/conversion tool can be useful before the browser is ready; it must never be marketed as a browser replacement. Animated onboarding is in the launch scope, with its design explored immediately and its final quality validated in the real browser.
 
@@ -23,13 +23,13 @@ Dates assume work starts October 24, access to a suitable Mac/build runner, and 
 | M2: Desktop alpha | Nov 14–27 | macOS Apple Silicon alpha with sidebar, Spaces/Profiles, tabs, command bar, recovery, initial import, animated onboarding, two-pane Split View, Little Arc and default-on ad and tracker blocking | Core journeys pass; profile isolation and crash recovery tests pass; a notarized build opens on a clean Mac. Distribution remains limited and experimental. |
 | M3: Daily-use beta | Nov 28–Dec 11 | Durability hardening; Peek; CSS/appearance Boosts; accessibility; updater; measured extension matrix | Complete [scorecard](docs/SCORECARD.md) on supported hardware. No data-loss, isolation, or updater blocker. Optional features can slip. |
 | M4: Release decision | Dec 12–18 | Candidate build plus compatibility, migration, accessibility, update, recovery and external-agent control evidence | Ship only after all P0 gates pass, including animated onboarding and MA-011 CLI/MCP control. If gates fail, publish preservation tooling and an honest progress report, not a replacement claim. |
-| M5: Sustain and expand | After launch gates | Security cadence; verified Windows/Linux builds; opt-in AI providers; paid hosted service pilot | Each platform and service earns its own support promise; desktop account-free operation stays independent. |
+| M5: Sustain and expand | After launch gates | Security cadence; Windows builds and installer; opt-in AI providers; paid hosted service pilot | Each platform and service earns its own support promise; desktop account-free operation stays independent. |
 
 ## Critical path
 
 Foundation proof → workspace/profile integration → import transaction and durable storage → core browsing → secure updates and daily-use evaluation → release. Onboarding design starts during M0; its integration depends on workspace/import contracts. It is a separate release gate, not spare-time polish.
 
-The CLI/MCP control path is a release gate alongside the browsing and onboarding journeys. Built-in AI providers and cloud sync do not block browser launch; connecting an external agent is independently optional for each user. Easels are excluded. Full JavaScript Boost sharing, complex splits, Live Folders, mobile, and multi-device sync follow measured demand.
+The CLI/MCP control path is a release gate alongside the browsing and onboarding journeys. Built-in AI providers and cloud sync do not block browser launch; connecting an external agent is independently optional for each user. Easels are excluded. Full JavaScript Boost sharing, Live Folders, mobile, and multi-device sync follow measured demand.
 
 ## Scope fallback
 

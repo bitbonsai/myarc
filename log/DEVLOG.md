@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-13: Homepage feature status
+
+- Change: put custom shortcuts and the Mini Player under Works now, described two-tab Split View and moved Windows and optional built-in AI to Next.
+- Verified: `mise run site-check` and Chrome layout, feature dialog and focus return at six widths from 320 to 1440 px.
+- Docs: updated the roadmap and four guides for custom shortcuts, two-tab Split View and the Mini Player. Linux Space and Split View defaults match the accelerator table. Native key dispatch was not retested.
+
 ## 2026-12-13: Homepage product film
 
 - Change: replaced the 60-second film and its poster. The player and download link use the MP4 hash to refresh cached copies.

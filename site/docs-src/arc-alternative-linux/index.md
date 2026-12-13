@@ -11,7 +11,9 @@ Arc never shipped on Linux. myArc brings Arc's vertical sidebar, Spaces, and Pro
 
 myArc uses the same Rust workspace core and Chromium 159 browser UI on Linux as on macOS. It renders natively on Wayland and X11 through Chromium Ozone, runs Manifest V3 extensions from the Chrome Web Store, and includes built-in ad blocking and the bundled `myarc` CLI and MCP server.
 
-A few details are tuned specifically for Linux setups:
+The sidebar Mini Player controls background playback. You can change [keyboard shortcuts](../shortcuts/) in Settings. By default, Alt+1 selects the first Space and Alt+Shift+= opens Split View.
+
+Linux desktop integration:
 
 - Little Arc windows set their own Wayland `app_id` and X11 `WM_CLASS` (`myarc-little-arc`), so tiling compositors like Hyprland and Sway can float them while main browser windows stay tiled. See [Tiling window managers on Linux](../install/#tiling-window-managers-on-linux) for the window rules.
 - Release builds store your profile and workspace JSON under `${XDG_CONFIG_HOME:-~/.config}/myarc`. Nothing syncs to a cloud account.
@@ -38,6 +40,6 @@ You do not have to rebuild your sidebar by hand when switching from a Mac to Lin
 
 - Widevine opt-in is `x86_64` only because Google does not publish a Linux `arm64` Widevine binary.
 - Chromium security fixes ship with the next myArc release rather than as separate out-of-band updates.
-- As on macOS, Split View holds two tabs at most, Boosts are CSS only, and Easels and the Mini Player are not built. [Known limitations](../known-limitations/) has the full list.
+- As on macOS, Split View holds two tabs and Boosts support CSS only. Easels are out of scope. [Known limitations](../known-limitations/) has the full list.
 
 Download the latest Linux build from the [download page](https://myarc.dev/download/), or read [Arc browser alternative for macOS and Linux](../arc-browser-alternative/) for the full feature comparison with Arc.

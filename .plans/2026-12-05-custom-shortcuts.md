@@ -1,11 +1,11 @@
 # Custom Shortcuts and Settings > Shortcuts Panel
 
 Date: 2026-12-05
-Status: Planned
+Status: Settings > Shortcuts shipped in `v2026.12.05` with 84 commands. Per-shortcut website priority shipped in `v2026.12.07`.
 
 ## Goal
 
-Enable the disabled `Shortcuts` tab in `SettingsWindow` with an Arc-parity panel for browsing, searching, remapping, clearing, and resetting keyboard shortcuts, backed by a single command registry and persisted overrides across macOS and Linux.
+Provide a `Shortcuts` tab in `SettingsWindow` with an Arc-parity panel for browsing, searching, remapping, clearing, and resetting keyboard shortcuts, backed by a single command registry and persisted overrides across macOS and Linux.
 
 ## Scope
 

@@ -40,21 +40,20 @@ What works today:
 - Chromium 159 with official PGO/ThinLTO builds, extensions, and built-in ad and tracker blocking (uBlock Origin Lite)
 - A sidebar with Favorites, pinned tabs, nested folders, Archive Restore, and temporary tabs, next to a rounded page card you can drag from any tinted border
 - Spaces with a 2D gradient Theme Picker (angle, opacity, grain, presets), spread across Profiles that keep logins apart
-- Peek, Little Arc, Split View with panes on any side, and Site Controls (Reading Mode, Copy Screenshot, Boost toggles, per-site cache/cookie clear)
+- Peek, Little Arc, two-tab Split View (side by side or stacked), and Site Controls (Reading Mode, Copy Screenshot, Boost toggles, per-site cache/cookie clear)
 - Boosts that restyle any site with your own CSS
 - RSS feeds cached locally in SQLite so subscribed feeds open right away, even after a restart
 - One-click import from Arc (`StorableSidebar.json`), Dia (live profiles and pinned tabs on macOS, bookmarks on Linux), and Chrome/Safari/Firefox, plus `myarc import` CLI and Space export
-- The command bar (Cmd+L / Cmd+T), Arc's shortcuts with per-shortcut website priority, and two-finger sidebar swipe between Spaces
+- The command bar (Cmd+L / Cmd+T), [custom keyboard shortcuts](https://myarc.dev/docs/shortcuts/) with per-shortcut website priority, and two-finger sidebar swipe between Spaces
+- Sidebar Mini Player and automatic Picture-in-Picture when switching tabs
 - Opt-in Widevine DRM on Linux and a native Open in Safari handoff on macOS
 - Opt-in CLI (`myarc`) and MCP (`myarc mcp`) browser control in a separate Agent Space
 - A native Settings window (Cmd+,) and an animated welcome
 
 ## Where it's going
 
-- The rest of Arc parity, tracked in [PARITY.md](docs/PARITY.md).
-- Linux beta polish, and Windows builds.
-- Accessibility and durability checks, and testing against more extensions.
-- Optional AI, off by default, with a model on your Mac or your own API key.
+- Windows support.
+- Optional built-in AI, off by default, with a local model, your own API key or a hosted service.
 
 The [roadmap](ROADMAP.md) and [ranked gaps](docs/GAPS.md) track what comes next.
 

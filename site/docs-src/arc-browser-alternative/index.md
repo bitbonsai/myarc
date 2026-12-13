@@ -15,7 +15,9 @@ Spaces and Profiles stay separate, as in Arc. Several Spaces can share one Profi
 
 The sidebar uses the same hierarchy: Favorites sit across the top for the active Profile, pinned tabs and folders (nested up to 9 levels deep) stay inside each Space, and temporary tabs live under Today until they archive. Each Space keeps its own gradient theme, grain, and icon.
 
-Daily browsing shortcuts work the same way. Clicking a link inside a pinned tab or Favorite opens a [Peek](../peek/) overlay instead of replacing the page. Split View puts two tabs side by side or stacked vertically. Little Arc (`Option+Cmd+N` on macOS, or links opened from other apps) gives you a quick window you can move into a Space or close. `Cmd+T` and `Cmd+L` open the floating Command Bar.
+You can change [keyboard shortcuts](../shortcuts/) in Settings and choose whether a site or the browser gets priority. Clicking a link inside a pinned tab or Favorite opens a [Peek](../peek/) overlay instead of replacing the page. Split View puts two tabs side by side or stacked vertically. Little Arc (`Option+Cmd+N` or links opened from other apps) gives you a quick window you can move into a Space or close. `Cmd+T` and `Cmd+L` open the floating Command Bar.
+
+The sidebar Mini Player controls background audio and video. Automatic Picture-in-Picture keeps a video visible when you switch tabs.
 
 Boosts let you restyle a site with colors, fonts, element zapping, and custom CSS. Subscribed RSS feeds live in the sidebar and open articles beside the feed list. Downloads, Media, Archived Tabs, and Boosts sit together in the Library drawer.
 
@@ -58,7 +60,7 @@ myArc is still in beta, and several Arc features are absent or limited:
 
 - Windows is not released yet, and Intel Macs are not supported.
 - Widevine DRM is not available on macOS yet because it requires commercial VMP signing. When Netflix, Spotify Web Player, or Disney+ requests Widevine on macOS, myArc offers a one-click Open in Safari prompt. On Linux `x86_64`, Widevine is available as an opt-in in Settings > General.
-- Boosts are CSS only (no JavaScript Boosts), Easels are out of scope, and there is no Mini Player yet.
+- Boosts support CSS only. Easels are out of scope.
 - Split View holds two tabs at most and cannot be pinned or placed in a folder, except for an RSS feed paired with an open post.
 
 See [Known limitations](../known-limitations/) for the complete list and crash-recovery rules.
