@@ -266,7 +266,7 @@ CSS = '''
 
     /* Compact category jump pills (no boxed TOC or dividers) */
     .sc-toc { margin-top: 1.5rem }
-    .sc-toc-groups { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none }
+    .sc-toc-groups { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0; padding: 0; list-style: none }
     .sc-toc-groups a { display: inline-flex; align-items: center; padding: .4rem .875rem; border-radius: 999px; border: 1px solid var(--sc-border); color: var(--quiet); font-size: .875rem; font-weight: 500; text-decoration: none; transition: border-color .15s ease, color .15s ease, background-color .15s ease }
     .sc-toc-groups a:hover, .sc-toc-groups a:focus-visible { border-color: var(--link-solid); color: var(--link-solid); background: rgb(var(--link-rgb) / .06) }
 
