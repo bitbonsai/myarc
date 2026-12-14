@@ -195,10 +195,10 @@ pub fn render_viewer_html(feed: &Feed, raw_source: &str, options: &RenderOptions
 
     // Unobtrusive pill shown when a background fetch finds new posts while the
     // feed is already visible, instead of hard-reloading under the user.
-    out.push_str("<div id=\"feed-updated-banner\" class=\"feed-updated-banner\" hidden>");
+    out.push_str("<div id=\"feed-updated-banner\" class=\"feed-updated-banner\" hidden><div class=\"feed-updated-inner\">");
     out.push_str("<button id=\"feed-updated-btn\" class=\"feed-updated-btn\" type=\"button\">");
     out.push_str("<span class=\"feed-updated-dot\" aria-hidden=\"true\"></span>");
-    out.push_str("<span>New posts available &middot; Refresh</span></button></div>\n");
+    out.push_str("<span>New posts available &middot; Refresh</span></button></div></div>\n");
 
     // Main feed items list
     out.push_str("<main id=\"feed-view\">\n");
@@ -401,16 +401,37 @@ body {
   animation: none;
 }
 .feed-updated-banner {
-  display: flex;
-  justify-content: center;
-  margin-bottom: 14px;
+  display: grid;
+  grid-template-rows: 0fr;
+  margin-top: 0;
+  margin-bottom: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: grid-template-rows 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    margin-top 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    margin-bottom 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease;
+}
+.feed-updated-banner.is-visible {
+  grid-template-rows: 1fr;
+  margin-top: -5px;
+  margin-bottom: 9px;
+  opacity: 1;
+  pointer-events: auto;
 }
 .feed-updated-banner[hidden] { display: none; }
+.feed-updated-inner {
+  overflow: hidden;
+  min-height: 0;
+  display: flex;
+  justify-content: center;
+}
 .feed-updated-btn {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   height: 32px;
+  margin: 5px 6px;
   padding: 0 14px;
   border-radius: 999px;
   border: 1px solid var(--border-hover);
@@ -420,7 +441,15 @@ body {
   font-size: 13.5px;
   font-weight: 500;
   cursor: pointer;
-  transition: background 150ms ease, transform 150ms ease;
+  transform: translateY(-6px) scale(0.96);
+  transition: background 150ms ease,
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.feed-updated-banner.is-visible .feed-updated-btn {
+  transform: translateY(0) scale(1);
+}
+.feed-updated-banner.is-visible .feed-updated-btn:active {
+  transform: translateY(0) scale(0.97);
 }
 .feed-updated-btn:hover {
   background: rgba(3, 75, 244, 0.16);
@@ -1117,7 +1146,7 @@ h1 {
 .caught-up-note { margin: 4px 0 0; }
 @media (prefers-reduced-motion: reduce) {
   .shell, .empty:not([hidden]) { animation: none; }
-  .btn, .item, .split-hint, .read-toggle, .unread-toggle { transition: none; }
+  .btn, .item, .split-hint, .read-toggle, .unread-toggle, .feed-updated-banner, .feed-updated-btn { transition: none; }
   .btn-primary:hover { transform: none; }
 }
 /* After a click or tap, nothing but a text field keeps a focus ring. The
@@ -1384,11 +1413,39 @@ if (backRow && backBtn && window.history.length > 1) {
 const feedUpdatedBanner = document.getElementById('feed-updated-banner')
 const feedUpdatedBtn = document.getElementById('feed-updated-btn')
 if (feedUpdatedBanner && feedUpdatedBtn) {
-  document.addEventListener('myarc-feed-updated', () => {
+  let reloadingFeed = false
+  const showFeedUpdated = () => {
+    if (reloadingFeed) return
+    if (!feedUpdatedBanner.hidden && feedUpdatedBanner.classList.contains('is-visible')) return
     feedUpdatedBanner.hidden = false
-  })
-  feedUpdatedBtn.addEventListener('click', () => {
+    if (!reduceMotion.matches) feedUpdatedBanner.getBoundingClientRect()
+    feedUpdatedBanner.classList.add('is-visible')
+  }
+  const finishReload = () => {
+    feedUpdatedBanner.hidden = true
     window.location.reload()
+  }
+  document.addEventListener('myarc-feed-updated', showFeedUpdated)
+  feedUpdatedBtn.addEventListener('click', () => {
+    if (reloadingFeed) return
+    reloadingFeed = true
+    if (reduceMotion.matches) {
+      feedUpdatedBanner.classList.remove('is-visible')
+      finishReload()
+      return
+    }
+    let done = false
+    const onEnd = (event) => {
+      if (event && (event.target !== feedUpdatedBanner || event.propertyName !== 'grid-template-rows')) return
+      if (done) return
+      done = true
+      clearTimeout(fallback)
+      feedUpdatedBanner.removeEventListener('transitionend', onEnd)
+      finishReload()
+    }
+    const fallback = setTimeout(() => onEnd(null), 280)
+    feedUpdatedBanner.addEventListener('transitionend', onEnd)
+    feedUpdatedBanner.classList.remove('is-visible')
   })
 }
 
@@ -1972,6 +2029,8 @@ mod tests {
         assert!(html.contains(".is-reload .shell {"));
         assert!(html.contains("type==='reload'"));
         assert!(html.contains("id=\"feed-updated-banner\""));
+        assert!(html.contains(".feed-updated-banner.is-visible {"));
+        assert!(html.contains("grid-template-rows 240ms cubic-bezier(0.22, 1, 0.36, 1)"));
         assert!(html.contains("document.addEventListener('myarc-feed-updated'"));
     }
 }
