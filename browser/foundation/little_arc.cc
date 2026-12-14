@@ -53,6 +53,7 @@
 #include "myarc/app_activation.h"
 #include "myarc/bridge.rs.h"
 #include "myarc/browser_workspace_adapter.h"
+#include "myarc/corner_radii.h"
 #include "myarc/icons.h"
 #include "myarc/little_arc_prefs.h"
 #include "myarc/shortcut_labels.h"
@@ -1708,15 +1709,10 @@ bool LittleArcHeader::IsDraggableAt(const gfx::Point& point) const {
 
 // static
 int LittleArcHeader::CardRadius() {
-#if BUILDFLAG(IS_MAC)
-  // macOS 26 windows have a 20 pt corner (kMyarcWindowCornerRadius in
-  // browser_native_widget_mac.mm). What sits kCardInset inside it is concentric
-  // at that radius less the inset.
-  if (base::mac::MacOSMajorVersion() >= 26) {
-    return 20 - kCardInset;
-  }
-#endif
-  return 10;
+  // Concentric with the system window corner radius (20 pt on macOS 26,
+  // 16 pt on macOS 15 / non-Mac) less the card inset.
+  return radii::ConcentricInt(static_cast<int>(radii::WindowCornerRadius()),
+                              kCardInset);
 }
 
 void LittleArcHeader::Layout(PassKey) {

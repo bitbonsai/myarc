@@ -2,6 +2,7 @@
 #define MYARC_GLASS_MAC_H_
 
 #include "build/build_config.h"
+#include "myarc/corner_radii.h"
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "ui/gfx/geometry/insets.h"
@@ -26,7 +27,9 @@ namespace myarc {
 // modal panels, About myArc, and the Sparkle updater UI.
 namespace dialog {
 
-inline constexpr float kCornerRadius = 16.0f;
+inline float CornerRadius() {
+  return radii::SheetCornerRadius();
+}
 inline constexpr int kPadding = 24;
 inline constexpr int kTitleTopPadding = 36;
 inline constexpr int kButtonMinWidth = 84;

@@ -62,7 +62,7 @@ namespace {
 constexpr int kWidth = 440;
 constexpr int kInset = dialog::kPadding;
 constexpr int kTextWidth = kWidth - 2 * kInset;
-constexpr float kRadius = dialog::kCornerRadius;
+// DRM fallback dialog corners match the canonical sheet corner radius.
 constexpr int kButtonMinWidth = dialog::kButtonMinWidth;
 constexpr SkColor kTitleColor = SkColorSetRGB(0xF5, 0xF5, 0xF7);
 constexpr SkColor kBodyColor = SkColorSetRGB(0xD0, 0xD0, 0xD4);
@@ -214,7 +214,8 @@ class DrmFallbackView : public views::BoxLayoutView {
   }
 
   void OnPaint(gfx::Canvas* canvas) override {
-    PaintDarkGlassSurface(canvas, gfx::RectF(GetLocalBounds()), kRadius);
+    PaintDarkGlassSurface(canvas, gfx::RectF(GetLocalBounds()),
+                          radii::SheetCornerRadius());
   }
 
  private:
@@ -277,7 +278,8 @@ class DrmFallbackDialog : public content::WebContentsObserver,
     } else {
       widget_->ShowInactive();
     }
-    ApplyWidgetGlass(*widget_, GlassMaterial::kSheet, kRadius, /*dark=*/true);
+    ApplyWidgetGlass(*widget_, GlassMaterial::kSheet,
+                     radii::SheetCornerRadius(), /*dark=*/true);
     contents->GetViewAccessibility().AnnounceText(kDialogTitle);
   }
 

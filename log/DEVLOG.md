@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-14: Unified macOS corner radii tokens and concentric inner corners (#17)
+
+- Change: added `browser/foundation/corner_radii.{h,cc}` (`WindowCornerRadius`, `SheetCornerRadius`, `PopoverCornerRadius` returning 20 pt on macOS 26 matching AppKit `unifiedCompact` / `BrowserFrameViewMac` and 16 pt on macOS 15 / non-Mac, plus `Concentric`/`ConcentricInt`), and aligned Settings, dialogs/sheets, updater, Site Controls, Boost Editor, Folder popover, and Little Arc to share one token source with concentric inner radii (`Site Controls` tiles `20 - 14 = 6 pt`, `FolderPopover` rows `20 - 6 = 14 pt`, `LittleArc` header `20 - 8 = 12 pt`).
+- Verified: probed AppKit `_getCachedWindowCornerRadius` on macOS 26.7.3, ran `gn check` on modified targets, incremental macOS Release `autoninja` `chrome` build (1m43s), and measured live background captures of the main window and Settings window (`diag = 6 px` at 1x -> 20 pt on both).
+- Limit: macOS 15 Sequoia fallback (16 pt) was not measured live on a Sequoia machine; Linux build parity follows on the next Linux sync.
+
 ## 2026-12-14: Toast UAF fix (#18), Split/Feed menu polish (#16), and blink-free RSS loading
 
 - Change: recreated toast widgets on replacement in `ToastHost::Show` so Chromium 159's `RootView::SetContentsView` never leaves `announce_view_` dangling (#18); swapped `Add Left Split` above `Add Right Split` in `ShowSplitMenu` and added aligned decorative SVG icons + `white-space: nowrap` to the Feed Viewer More menu (#16); eliminated RSS double-load/blink by skipping unchanged-body SQLite writes/notifications, writing cache before `NotifyUnreadChanged`, tracking all rendered item IDs in `HasPostsNotShown`, skipping async card-shuffle on cached loads, suppressing `feed-slide-in` on reloads, and showing an in-page `New posts available · Refresh` pill when new items arrive while viewing a feed.

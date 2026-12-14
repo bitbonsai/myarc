@@ -122,7 +122,7 @@ constexpr int kCardWidth = 244;
 constexpr int kCodeCardWidth = 380;
 constexpr int kPadWidth = 220;
 constexpr int kPadHeight = 152;
-constexpr int kCardCornerRadius = 16;
+// Boost editor popover uses the canonical popover corner radius.
 constexpr SkColor kCardBg = SkColorSetRGB(0x1C, 0x1D, 0x24);
 constexpr SkColor kCardGlassTint = SkColorSetARGB(0x52, 0x12, 0x13, 0x1A);
 constexpr SkColor kPillBg = SkColorSetARGB(0x1E, 0xFF, 0xFF, 0xFF);
@@ -4384,7 +4384,8 @@ bool ShowBoostEditor(BrowserWindowInterface& browser, uint64_t boost_id) {
   slot->delegate->SetShowTitle(false);
   slot->delegate->SetTitle(u"Boost Editor");
   slot->delegate->set_margins(gfx::Insets(14));
-  slot->delegate->set_corner_radius(kCardCornerRadius);
+  slot->delegate->set_corner_radius(
+      static_cast<int>(radii::PopoverCornerRadius()));
   slot->delegate->set_close_on_deactivate(false);
   slot->delegate->SetBackgroundColor(kCardBg);
   slot->view = slot->delegate->SetContentsView(std::make_unique<BoostEditorView>(

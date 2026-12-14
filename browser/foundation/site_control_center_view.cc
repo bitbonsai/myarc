@@ -101,9 +101,16 @@ using CrossAxis = views::BoxLayout::CrossAxisAlignment;
 
 constexpr int kPopoverWidth = 286;
 constexpr int kPopoverPadding = 14;
-constexpr int kPopoverCornerRadius = 16;
 constexpr int kTopButtonHeight = 36;
-constexpr int kTopButtonRadius = 8;
+int PopoverCornerRadius() {
+  return static_cast<int>(radii::PopoverCornerRadius());
+}
+// Concentric with the popover corner less kPopoverPadding (20 - 14 = 6 pt on
+// macOS 26), floored at 6 pt so macOS 15 tiles stay crisp.
+int TopButtonRadius() {
+  return std::max(6, radii::ConcentricInt(PopoverCornerRadius(),
+                                          kPopoverPadding));
+}
 constexpr int kCircleSize = 34;
 constexpr int kFooterPillHeight = 32;
 constexpr int kMaxBoostRows = 4;
@@ -186,7 +193,8 @@ class ActionTileButton final : public views::Button {
     } else {
       fill.setColor(hovered ? kPillHover : kPillFill);
     }
-    canvas->DrawRoundRect(bounds, kTopButtonRadius, fill);
+    const float radius = static_cast<float>(TopButtonRadius());
+    canvas->DrawRoundRect(bounds, radius, fill);
 
     if (bordered_) {
       gfx::RectF stroke_bounds = bounds;
@@ -196,7 +204,7 @@ class ActionTileButton final : public views::Button {
       stroke.setStyle(cc::PaintFlags::kStroke_Style);
       stroke.setStrokeWidth(1.f);
       stroke.setColor(hovered ? kTopBtnBorderHover : kTopBtnBorder);
-      canvas->DrawRoundRect(stroke_bounds, kTopButtonRadius - 0.5f, stroke);
+      canvas->DrawRoundRect(stroke_bounds, radius - 0.5f, stroke);
     }
 
     const SkColor ink =
@@ -439,7 +447,8 @@ class SecurityPillButton final : public views::Button {
     fill.setAntiAlias(true);
     fill.setStyle(cc::PaintFlags::kFill_Style);
     fill.setColor(hovered ? kPillHover : kPillFill);
-    canvas->DrawRoundRect(bounds, kTopButtonRadius, fill);
+    const float radius = static_cast<float>(TopButtonRadius());
+    canvas->DrawRoundRect(bounds, radius, fill);
   }
 };
 
@@ -1206,7 +1215,7 @@ bool ToggleSiteControlCenter(BrowserWindowInterface& browser,
   slot->delegate->SetShowTitle(false);
   slot->delegate->SetTitle(u"Site Controls");
   slot->delegate->set_margins(gfx::Insets(kPopoverPadding));
-  slot->delegate->set_corner_radius(kPopoverCornerRadius);
+  slot->delegate->set_corner_radius(PopoverCornerRadius());
   slot->delegate->set_close_on_deactivate(true);
   slot->delegate->SetBackgroundColor(kOpaqueBg);
   slot->delegate->SetHighlightedElement(kLocationIconElementId);

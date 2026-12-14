@@ -471,6 +471,8 @@ source_set("controls") {
 
 source_set("glass") {
   sources = [
+    "corner_radii.cc",
+    "corner_radii.h",
     "glass_mac.h",
     "glass_surface.cc",
   ]
@@ -479,6 +481,7 @@ source_set("glass") {
     "//ui/gfx/geometry",
   ]
   deps = [
+    "//base",
     "//build:buildflag_header_h",
     "//cc/paint",
     "//ui/gfx",
@@ -970,6 +973,7 @@ source_set("little_arc") {
     ":agent_profile",
     ":bridge",
     ":browser_workspace_adapter",
+    ":glass",
     ":little_arc_prefs",
     ":settings_window",
     ":sidebar_view",

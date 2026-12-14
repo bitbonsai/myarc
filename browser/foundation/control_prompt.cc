@@ -51,7 +51,7 @@ namespace {
 constexpr int kWidth = 360;
 constexpr int kInset = dialog::kPadding;
 constexpr int kTextWidth = kWidth - 2 * kInset;
-constexpr float kRadius = dialog::kCornerRadius;
+// Prompt corners match the canonical sheet corner radius.
 constexpr int kButtonMinWidth = dialog::kButtonMinWidth;
 // The quit prompt is a short question, so its card is narrower.
 constexpr int kQuitWidth = 320;
@@ -326,7 +326,8 @@ class PromptView : public views::BoxLayoutView {
   }
 
   void OnPaint(gfx::Canvas* canvas) override {
-    PaintDarkGlassSurface(canvas, gfx::RectF(GetLocalBounds()), kRadius);
+    PaintDarkGlassSurface(canvas, gfx::RectF(GetLocalBounds()),
+                          radii::SheetCornerRadius());
   }
 
  private:
@@ -479,7 +480,7 @@ ControlPrompt::ControlPrompt(views::Widget& parent, const Copy& copy, Done done)
   ApplyWidgetGlass(*widget_,
                    copy.centered ? GlassMaterial::kSheet
                                  : GlassMaterial::kPopover,
-                   kRadius, /*dark=*/true);
+                   radii::SheetCornerRadius(), /*dark=*/true);
   contents->GetViewAccessibility().AnnounceText(copy.title);
 }
 

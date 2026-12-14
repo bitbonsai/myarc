@@ -447,7 +447,7 @@ bool ApplyBubbleGlass(views::Widget& widget,
   }
 
   gfx::Insets insets;
-  const float radius = dialog::kCornerRadius;
+  const float radius = radii::PopoverCornerRadius();
   if (frame) {
     frame->SetRoundedCorners(gfx::RoundedCornersF(radius));
     if (frame->GetBorder()) {

@@ -96,7 +96,8 @@ constexpr char kCaptureUpdaterUi[] = "myarc-capture-updater-ui";
 // framework and its first check stay off the startup path.
 constexpr int64_t kStartDelaySeconds = 5;
 constexpr CGFloat kWindowWidth = 448;
-constexpr CGFloat kWindowCornerRadius = dialog::kCornerRadius;
+// Updater panel corners share the canonical window corner radius
+// (myarc::radii::WindowCornerRadius()).
 // Bounds on untrusted release notes read from an appcast or remote URL.
 constexpr size_t kMaxReleaseNotesInputBytes = 16 * 1024;
 constexpr NSUInteger kMaxReleaseNotesChars = 360;
@@ -333,8 +334,8 @@ NSString* FormatByteProgress(uint64_t received, uint64_t expected) {
   const NSRect bounds = self.bounds;
   NSBezierPath* outer =
       [NSBezierPath bezierPathWithRoundedRect:bounds
-                                      xRadius:myarc::kWindowCornerRadius
-                                      yRadius:myarc::kWindowCornerRadius];
+                                      xRadius:myarc::radii::WindowCornerRadius()
+                                      yRadius:myarc::radii::WindowCornerRadius()];
   [NSGraphicsContext saveGraphicsState];
   [outer addClip];
 
@@ -737,7 +738,7 @@ static NSColor* SkToNSColor(SkColor color) {
 - (void)ensureWindow {
   if (_window) {
     myarc::ApplyNSWindowGlass(_window, myarc::GlassMaterial::kHud,
-                              myarc::kWindowCornerRadius, /*dark=*/true);
+                              myarc::radii::WindowCornerRadius(), /*dark=*/true);
     return;
   }
 
@@ -763,7 +764,7 @@ static NSColor* SkToNSColor(SkColor color) {
   _window.contentView = root;
 
   myarc::ApplyNSWindowGlass(_window, myarc::GlassMaterial::kHud,
-                            myarc::kWindowCornerRadius, /*dark=*/true);
+                            myarc::radii::WindowCornerRadius(), /*dark=*/true);
 
   _canvas = [[MyarcUpdaterCanvasView alloc] initWithFrame:rect];
   _canvas.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
@@ -1963,7 +1964,7 @@ NSImage* AboutGitHubIcon() {
   window.contentView = root;
 
   myarc::ApplyNSWindowGlass(window, myarc::GlassMaterial::kHud,
-                            myarc::kWindowCornerRadius, /*dark=*/true);
+                            myarc::radii::WindowCornerRadius(), /*dark=*/true);
 
   // MyarcUpdaterCanvasView is flipped (y = 0 at top).
   MyarcUpdaterCanvasView* canvas =

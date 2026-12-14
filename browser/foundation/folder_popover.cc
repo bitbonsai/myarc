@@ -54,9 +54,13 @@ namespace {
 constexpr int kWidth = 220;
 constexpr int kHeaderHeight = 44;
 constexpr int kRowHeight = 41;
-constexpr int kListInset = 3;
-constexpr float kRadius = 14;
-constexpr float kRowRadius = 6;
+constexpr int kListInset = 6;
+float PopoverRadius() {
+  return radii::PopoverCornerRadius();
+}
+float RowRadius() {
+  return radii::Concentric(PopoverRadius(), kListInset);
+}
 constexpr int kGap = 5;
 // The panel keeps this far from the window's top and bottom, and scrolls past
 // eight rows.
@@ -126,7 +130,7 @@ class FolderLinkRow final : public views::View {
 
   void SetHighlighted(bool highlighted) {
     SetBackground(highlighted ? views::CreateRoundedRectBackground(
-                                    style_.row_fill, kRowRadius)
+                                    style_.row_fill, RowRadius())
                               : nullptr);
     SchedulePaint();
   }
@@ -295,7 +299,7 @@ class FolderPopoverPanel final : public views::View,
   }
 
   void OnPaint(gfx::Canvas* canvas) override {
-    PaintGlassSurface(canvas, gfx::RectF(GetLocalBounds()), kRadius,
+    PaintGlassSurface(canvas, gfx::RectF(GetLocalBounds()), PopoverRadius(),
                       {.dark = style_.dark, .ambient_glow = false, .rim = true});
   }
 
@@ -520,7 +524,8 @@ void FolderPopover::Open(uint64_t folder_id,
   panel_ = widget->SetContentsView(std::move(panel));
   widget_ = std::move(widget);
   widget_->SetBounds(PanelBounds(panel_->Height()));
-  ApplyWidgetGlass(*widget_, GlassMaterial::kPopover, kRadius, style.dark);
+  ApplyWidgetGlass(*widget_, GlassMaterial::kPopover, PopoverRadius(),
+                   style.dark);
   widget_observation_.Observe(widget_.get());
   parent_observation_.Observe(parent);
   widget_->ShowInactive();

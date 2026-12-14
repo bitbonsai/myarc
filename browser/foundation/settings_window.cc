@@ -440,7 +440,8 @@ constexpr SkColor kWindowFill = SkColorSetRGB(0x22, 0x22, 0x23);
 // Frosted dark glass tint over behind-window NSVisualEffectView, calibrated
 // to stay high-contrast over both bright white and dark pages behind Settings.
 constexpr SkColor kWindowGlassTint = SkColorSetARGB(0x80, 0x18, 0x18, 0x1D);
-constexpr float kWindowCornerRadius = 16.f;
+// Window corners match the measured macOS 26 / 15 system window radius
+// (radii::WindowCornerRadius()) so Settings aligns with the main browser window.
 constexpr SkColor kTitleText = SkColorSetRGB(0xB2, 0xB2, 0xB6);
 constexpr SkColor kTabText = SkColorSetRGB(0x9E, 0x9E, 0xA2);
 constexpr SkColor kTabIcon = SkColorSetRGB(0xAB, 0xAB, 0xAF);
@@ -5491,7 +5492,8 @@ class SettingsView : public views::View {
         edge, edge_colors, nullptr, 2, SkTileMode::kClamp));
     gfx::RectF inset = bounds;
     inset.Inset(0.5f);
-    canvas->DrawRoundRect(inset, kWindowCornerRadius * scale - 0.5f, rim);
+    canvas->DrawRoundRect(inset, radii::WindowCornerRadius() * scale - 0.5f,
+                          rim);
   }
 
   void Layout(PassKey) override {
@@ -5655,7 +5657,8 @@ void SettingsWindow::Show(Section section, bool inactive) {
     params.native_widget = CreateSettingsNativeWidget(widget_.get());
 #endif
     widget_->Init(std::move(params));
-    ApplyWidgetGlass(*widget_, GlassMaterial::kWindow, kWindowCornerRadius,
+    ApplyWidgetGlass(*widget_, GlassMaterial::kWindow,
+                     radii::WindowCornerRadius(),
                      /*dark=*/true);
     widget_->MakeCloseSynchronous(base::BindOnce(
         [](base::WeakPtr<SettingsWindow> self,
