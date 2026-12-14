@@ -18,6 +18,12 @@ How to move from Arc to myArc: install myArc, import your Spaces, learn the shor
 - [Arc browser alternative for Linux](https://myarc.dev/docs/arc-alternative-linux/)
 
   Native Chromium 159 browser for Linux (x86\_64 and ARM64) with Arc's vertical sidebar, Spaces, Profiles, Peek, Split View, Little Arc, CSS Boosts, and .deb, .rpm, Arch, and tarball packages.
+- [myArc vs Zen Browser](https://myarc.dev/docs/myarc-vs-zen/)
+
+  How myArc and Zen Browser compare on engine, extensions, platforms, Arc import, sync, and CLI/MCP control.
+- [myArc vs Dia](https://myarc.dev/docs/myarc-vs-dia/)
+
+  How myArc and Dia compare on Arc's sidebar, accounts, open source, Linux support, and how AI connects to the browser.
 
 ## Your workspace
 

@@ -18,6 +18,8 @@ Beta builds are available now for macOS (Apple silicon, macOS 15+, signed and no
 - [Import from Arc](https://myarc.dev/docs/import-from-arc/index.md): Import your Spaces, folders, pinned tabs and Favorites from Arc or your bookmarks from Dia, preview what myArc will add, and import again without duplicates.
 - [Arc browser alternative for macOS and Linux](https://myarc.dev/docs/arc-browser-alternative/index.md): How myArc compares to Arc: Chromium 159 with Spaces, Profiles, Peek, Split View, Little Arc, CSS Boosts, direct Arc import, no account, and native macOS and Linux builds.
 - [Arc browser alternative for Linux](https://myarc.dev/docs/arc-alternative-linux/index.md): Native Chromium 159 browser for Linux (x86_64 and ARM64) with Arc's vertical sidebar, Spaces, Profiles, Peek, Split View, Little Arc, CSS Boosts, and .deb, .rpm, Arch, and tarball packages.
+- [myArc vs Zen Browser](https://myarc.dev/docs/myarc-vs-zen/index.md): How myArc and Zen Browser compare on engine, extensions, platforms, Arc import, sync, and CLI/MCP control.
+- [myArc vs Dia](https://myarc.dev/docs/myarc-vs-dia/index.md): How myArc and Dia compare on Arc's sidebar, accounts, open source, Linux support, and how AI connects to the browser.
 - [Spaces and Profiles](https://myarc.dev/docs/spaces-and-profiles/index.md): How Spaces, Profiles, pinned tabs, Favorites and temporary tabs fit together in the myArc sidebar.
 - [Peek](https://myarc.dev/docs/peek/index.md): How links from pinned tabs and Favorites open in a preview over the page, and how to keep, split, reopen or turn off that preview.
 - [Keyboard shortcuts](https://myarc.dev/docs/shortcuts/index.md): How to change keyboard shortcuts, choose whether a website gets priority and find the defaults for macOS and Linux.

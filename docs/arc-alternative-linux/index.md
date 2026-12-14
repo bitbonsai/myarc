@@ -43,4 +43,4 @@ You do not have to rebuild your sidebar by hand when switching from a Mac to Lin
 
 Download the latest Linux build from the [download page](https://myarc.dev/download/), or read [Arc browser alternative for macOS and Linux](https://myarc.dev/docs/arc-browser-alternative/) for the full feature comparison with Arc.
 
-[Next: Spaces and Profiles →](https://myarc.dev/docs/spaces-and-profiles/)
+[Next: myArc vs Zen Browser →](https://myarc.dev/docs/myarc-vs-zen/)
