@@ -76,7 +76,7 @@ myarc click -i @e4
 claude mcp add --scope user myarc -- "/Applications/myArc.app/Contents/Helpers/myarc" mcp
 ```
 
-See [CLI and MCP docs](https://myarc.dev/docs/cli-and-mcp/) and the bundled [Claude Code skill](skills/myarc-browser/SKILL.md).
+See [CLI and MCP docs](https://myarc.dev/docs/cli-and-mcp/), the bundled [Claude Code skill](skills/myarc-browser/SKILL.md), and the [Glama MCP directory listing](https://glama.ai/mcp/servers/bitbonsai/myarc).
 
 ## Where it's going
 
