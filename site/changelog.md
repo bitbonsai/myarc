@@ -4,19 +4,30 @@ One entry per release, newest first, written for people using myArc. The homepag
 
 ## v2026.12.14 (2026-12-14)
 
-Fixed a Linux crash when closing a second tab while the Undo toast is still open (#18). RSS feeds no longer flash on unchanged refreshes and now show a refresh pill when new posts arrive. Video Picture-in-Picture windows get rounded corners with a subtle rim. In Settings > Shortcuts, you can move with the arrow keys, press Enter to record, and see a warning for macOS-reserved shortcuts. Library > Downloads shows file icons, relative timestamps, and host search; Archived Tabs searches by Space name; and the Split and Feed menus match the rest of the app (#16).
+- Fixed a Linux crash when closing a second tab while the Undo toast is open (#18).
+- RSS feeds stop flashing on unchanged refreshes and show an in-page refresh pill when new posts arrive.
+- Video Picture-in-Picture windows get rounded corners with a subtle rim.
+- Settings > Shortcuts adds arrow-key navigation, Enter to record, and a warning for macOS-reserved shortcuts.
+- Library > Downloads shows file icons, relative timestamps, and host search; Archived Tabs searches by Space name.
+- Split and Feed menus match the rest of the app (#16).
 
 ## v2026.12.13.1 (2026-12-13)
 
-Settings > Shortcuts now shows each shortcut as individual sculpted mechanical keycaps above the action title, with proportional widths for wide keys like Shift, Command, Control, Tab, Caps Lock, Enter, and Space, and blank recessed keycaps when no shortcut is selected or bound.
+- Settings > Shortcuts renders each binding as sculpted mechanical keycaps with proportional widths for wide keys (Shift, Command, Control, Tab, Caps Lock, Enter, Space).
+- Unbound or unselected actions show blank recessed keycaps.
 
 ## v2026.12.13 (2026-12-13)
 
-Added the sidebar Mini Player for background audio and video, automatic Picture-in-Picture when switching tabs (configurable in Settings > General), and inline speaker indicators on playing tabs. Fixed Space themes and light mode not painting behind the Linux sidebar, limited the Tab closed Undo toast to closing the last tab in a Space, and added breathing room below Space title popovers.
+- Added the sidebar Mini Player for background audio and video, automatic Picture-in-Picture on tab switch (toggle in Settings > General), and speaker indicators on playing tabs.
+- Fixed Space themes and light mode behind the Linux sidebar.
+- Limited the Tab closed Undo toast to closing the last live tab in a Space, and added breathing room below Space title popovers.
 
 ## v2026.12.12 (2026-12-12)
 
-Closing a tab or split pane now shows a 5-second Undo toast with Cmd+Z (Ctrl+Z on Linux) restore that puts panes back on the same side. Fixed multi-Profile windows stacking after a crash relaunch, kept Space colors active during Battery Saver and screen sharing, and updated the Space Theme Picker with double-click to add, Delete to remove, Reverse, and Reset to default. Linux release builds now store profiles in `~/.config/myarc` (move `~/.config/chromium` if keeping an existing profile).
+- Closing a tab or split pane shows a 5-second Undo toast with Cmd+Z (Ctrl+Z on Linux) restore back to the same side.
+- Fixed multi-Profile windows stacking after a crash relaunch and kept Space colors active during Battery Saver and screen sharing.
+- Space Theme Picker adds double-click to add, Delete to remove, Reverse, and Reset to default.
+- Linux release builds now store profiles in `~/.config/myarc` (move `~/.config/chromium` to keep an existing profile).
 
 ## v2026.12.11.2 (2026-12-11)
 

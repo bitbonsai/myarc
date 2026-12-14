@@ -28,9 +28,13 @@ def load_changelog(root):
             day = date.fromisoformat(match[2])
         except ValueError:
             raise ValueError(f'changelog.md: {heading.strip()} has an invalid date') from None
-        body = ' '.join(body.split())
+        lines = [line.strip() for line in body.strip().splitlines() if line.strip()]
+        if lines and all(line.startswith('- ') for line in lines):
+            body = '\n'.join(f'- {" ".join(line[2:].split())}' for line in lines)
+        else:
+            body = ' '.join(body.split())
         if not body or len(body) > MAX_BODY:
-            raise ValueError(f'changelog.md: v{match[1]} needs one paragraph of 1 to {MAX_BODY} characters')
+            raise ValueError(f'changelog.md: v{match[1]} needs 1 to {MAX_BODY} characters')
         entries.append((match[1], day, body))
     if len(entries) > MAX_ENTRIES:
         raise ValueError(f'changelog.md: at most {MAX_ENTRIES} entries')
@@ -47,6 +51,14 @@ def check_release(entries, release):
         raise ValueError(f'changelog.md: the first entry must be v{release["version"]}, the version in release.json')
 
 
+def render_body(body):
+    lines = body.splitlines()
+    if lines and all(line.startswith('- ') for line in lines):
+        bullets = ''.join(f'<li>{MD.renderInline(line[2:])}</li>' for line in lines)
+        return f'<ul class="changelog-bullets">{bullets}</ul>'
+    return f'<p>{MD.renderInline(body)}</p>'
+
+
 def dialog(entries, release):
     """The Recent updates dialog for a published release, else nothing."""
     if not release:
@@ -54,7 +66,7 @@ def dialog(entries, release):
     items = ''.join(
         f'<li><div class="changelog-head"><span class="version-pill">v{escape(version)}</span>'
         f'<time class="changelog-date" datetime="{day.isoformat()}">{day:%B} {day.day}, {day.year}</time></div>'
-        f'<p>{MD.renderInline(body)}</p></li>'
+        f'{render_body(body)}</li>'
         for version, day, body in entries)
     close = ('<form method="dialog"><button class="works-close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" '
              'stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" '

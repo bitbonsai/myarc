@@ -45,6 +45,16 @@ class ChangelogTests(unittest.TestCase):
         self.assertIsNone(first.b)
         self.assertEqual(['works-link'], page.select_one('.works-actions a')['class'])
 
+    def test_bullet_entries_render_as_a_list(self):
+        text = '## v2099.01.02.1 (2099-01-02)\n\n- Fixed a `crash`.\n- Added a pill.\n'
+        entries = load(text)
+        page = BeautifulSoup(dialog(entries, RELEASE), 'html.parser')
+        bullets = page.select('.changelog-bullets li')
+        self.assertEqual(2, len(bullets))
+        self.assertEqual('Fixed a crash.', bullets[0].get_text())
+        self.assertEqual('crash', bullets[0].code.get_text())
+        self.assertEqual('Added a pill.', bullets[1].get_text())
+
     def test_bad_files_are_refused(self):
         self.assertEqual(load('# Changelog\n'), [])
         for text in ('## 2099.01.02 (2099-01-02)\n\nNo v.\n', '## v2099.01.02 (2099-13-02)\n\nBad date.\n',
