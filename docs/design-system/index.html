@@ -394,8 +394,11 @@
     .version-pill { display: inline-flex; align-items: center; padding: .125rem .625rem; border-radius: 1rem; background: rgb(var(--link-rgb) / .14); color: var(--link-solid); font-size: .875rem; font-weight: 600; letter-spacing: 0 }
     .works .changelog-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; margin-top: 1.25rem; padding: 0 0 1rem; list-style: none; overscroll-behavior: contain; scrollbar-width: none; -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 1.5rem), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 1.5rem), transparent) }
     .works .changelog-list::-webkit-scrollbar { display: none }
-    .works .changelog-list li { color: var(--quiet) }
-    .works .changelog-list li + li { margin-top: 1.25rem }
+    .works .changelog-list > li { color: var(--quiet) }
+    .works .changelog-list > li + li { margin-top: 1.25rem }
+    .works .changelog-bullets { margin-top: .375rem; padding-left: 1.125rem; list-style: disc }
+    .works .changelog-bullets li { color: var(--quiet) }
+    .works .changelog-bullets li + li { margin-top: .25rem }
     .changelog-head { display: flex; align-items: center; flex-wrap: wrap; gap: .625rem; margin-bottom: .375rem }
     .changelog-date { font-size: .875rem; color: var(--quiet) }
     .changelog-list p { margin: 0 }
