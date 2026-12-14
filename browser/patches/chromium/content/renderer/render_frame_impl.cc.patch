@@ -1,0 +1,31 @@
+diff --git a/content/renderer/render_frame_impl.cc b/content/renderer/render_frame_impl.cc
+index ca04d96bd8681ffb68f8fb0ac1f505c6916622bb..a6354930211944d33a58cf1ce0011cec66817daf 100644
+--- a/content/renderer/render_frame_impl.cc
++++ b/content/renderer/render_frame_impl.cc
+@@ -5839,6 +5839,16 @@ void RenderFrameImpl::BeginNavigation(
+   // process: DownloadURL handles downloads, OpenURL handles all navigations
+   // that will end up in a different tab/window, and BeginNavigation handles
+   // everything else.
++  // Let the browser decide whether an Alt-click can split the source tab.
++  // Keep the original kSaveToDisk disposition distinct from Ctrl/Cmd+Alt.
++  if (info->navigation_policy == blink::kWebNavigationPolicyDownload &&
++      info->navigation_type == blink::kWebNavigationTypeLinkClicked &&
++      info->triggering_event_info ==
++          blink::mojom::TriggeringEventInfo::kFromTrustedEvent &&
++      info->has_transient_user_activation && url.SchemeIsHTTPOrHTTPS()) {
++    OpenURL(std::move(info));
++    return;
++  }
+   if (info->navigation_policy == blink::kWebNavigationPolicyDownload) {
+     mojo::PendingRemote<blink::mojom::BlobURLToken> blob_url_token =
+         CloneBlobURLToken(info->blob_url_token);
+@@ -6173,7 +6183,8 @@ void RenderFrameImpl::OpenURL(std::unique_ptr<blink::WebNavigationInfo> info) {
+        policy == blink::kWebNavigationPolicyNewWindow ||
+        policy == blink::kWebNavigationPolicyNewPopup ||
+        policy == blink::kWebNavigationPolicyPictureInPicture ||
+-       policy == blink::kWebNavigationPolicySplitView)) {
++       policy == blink::kWebNavigationPolicySplitView ||
++       policy == blink::kWebNavigationPolicyDownload)) {
+     frame_->ConsumeTransientUserActivation();
+   }
+ 

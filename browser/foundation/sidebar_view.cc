@@ -6140,6 +6140,17 @@ void SidebarView::ClickItem(uint64_t id,
                             bool tile,
                             const ui::Event& event) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  constexpr int kModifiers = ui::EF_COMMAND_DOWN | ui::EF_CONTROL_DOWN |
+                             ui::EF_ALT_DOWN | ui::EF_SHIFT_DOWN |
+                             ui::EF_ALTGR_DOWN;
+  if (event.IsMouseEvent() && event.AsMouseEvent()->IsOnlyLeftMouseButton() &&
+      (event.flags() & kModifiers) ==
+          (ui::EF_PLATFORM_ACCELERATOR | ui::EF_ALT_DOWN)) {
+    const auto* row = RowMenuState(id);
+    if (row && delegate_->OpenItemInLittleArc(GURL(row->url))) {
+      return;
+    }
+  }
   const bool range = event.IsShiftDown();
   if ((range || event.IsCommandDown()) &&
       std::ranges::contains(selectable_rows_, id,

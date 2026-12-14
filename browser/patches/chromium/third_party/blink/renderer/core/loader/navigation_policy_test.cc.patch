@@ -1,0 +1,27 @@
+diff --git a/third_party/blink/renderer/core/loader/navigation_policy_test.cc b/third_party/blink/renderer/core/loader/navigation_policy_test.cc
+index 5717abf55e6d68789886615f5cd6f9a803bec13e..79b1f06d0f0f2034f81ec4fe6dbf4aaa0d3f3c60 100644
+--- a/third_party/blink/renderer/core/loader/navigation_policy_test.cc
++++ b/third_party/blink/renderer/core/loader/navigation_policy_test.cc
+@@ -523,6 +523,22 @@ TEST_F(NavigationPolicyTest, EventAltClickWithUserEvent) {
+             GetPolicyFromEvent(modifiers, button, modifiers, button));
+ }
+ 
++TEST_F(NavigationPolicyTest, AltShortcutsRequireExactPrimaryClick) {
++#if BUILDFLAG(IS_MAC)
++  const int other = WebInputEvent::kControlKey;
++#else
++  const int other = WebInputEvent::kMetaKey;
++#endif
++  const int modifiers = WebInputEvent::kAltKey | other;
++  const auto left = WebMouseEvent::Button::kLeft;
++  EXPECT_EQ(kNavigationPolicyCurrentTab,
++            GetPolicyFromEvent(modifiers, left, modifiers, left));
++  const auto middle = WebMouseEvent::Button::kMiddle;
++  EXPECT_EQ(kNavigationPolicyNewBackgroundTab,
++            GetPolicyFromEvent(WebInputEvent::kAltKey, middle,
++                               WebInputEvent::kAltKey, middle));
++}
++
+ TEST_F(NavigationPolicyTest, EventAltClickWithDifferentUserEvent) {
+   int modifiers = WebInputEvent::kAltKey;
+   WebMouseEvent::Button button = WebMouseEvent::Button::kLeft;

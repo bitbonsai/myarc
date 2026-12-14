@@ -1,0 +1,18 @@
+diff --git a/third_party/blink/renderer/core/loader/navigation_policy.cc b/third_party/blink/renderer/core/loader/navigation_policy.cc
+index 6c1436f2ac19c8b263c904531b8f18d9af8bc12e..46f64e6124167ec9bff2e7633215683022615e67 100644
+--- a/third_party/blink/renderer/core/loader/navigation_policy.cc
++++ b/third_party/blink/renderer/core/loader/navigation_policy.cc
+@@ -55,9 +55,13 @@ NavigationPolicy NavigationPolicyFromEventModifiers(int16_t button,
+                                                     bool meta) {
+ #if BUILDFLAG(IS_MAC)
+   const bool new_tab_modifier = (button == 1) || meta;
++  const bool other_modifier = ctrl;
+ #else
+   const bool new_tab_modifier = (button == 1) || ctrl;
++  const bool other_modifier = meta;
+ #endif
++  // Reserve myArc's Alt shortcuts for primary clicks with no extra modifier.
++  alt = alt && button == 0 && !other_modifier;
+   if (new_tab_modifier && alt && !shift) {
+     return kNavigationPolicySplitView;
+   }

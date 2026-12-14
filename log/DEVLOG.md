@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-14: Split View and Little Arc modifier clicks (#2, #3)
+
+- Change: Option+Click (Alt+Click on Linux) opens a web link beside the active tab. Cmd+Option+Click (Ctrl+Alt+Click on Linux) uses the Little Arc link preference for Today tabs, Pins and Favorites too. Chromium `c2b5daedfd`.
+- Verified: macOS Release background captures with CDP modifier clicks showed a split, a new tab when already split, and a Little Arc link window. GN, Release build, patch check, formatting, Clippy, 833 Rust tests and 6 onboarding tests passed.
+- Limit: the bundled CLI cannot send modifier clicks. PID-targeted sidebar input produced no visible change in the inactive window. Sidebar clicks, Linux and the new Blink unit test still need runtime verification.
+
 ## 2026-12-14: Visual Ctrl+Tab recent-tab switcher overlay (#1)
 
 - Change: added `RecentTabs::recent_within` and `RecentTabs::reset_cycle` in `crates/workspace/src/tab_ops.rs` (bridged as `recent_tabs_in` and `reset_recent_tab_cycle`), implemented `TabSwitcherOverlay` (`browser/foundation/tab_switcher.{h,cc}`) as a centered frosted-glass floating switcher bar supporting dark/light themes, up to 5 MRU tabs (favicon + title), click-to-commit, Esc/focus-loss cancel, Reduce Motion, and macOS + Linux Aura Ctrl-release handling, and wired deferred commit/cancel into `BrowserWorkspaceAdapter::CycleRecentTab` (plus `--myarc-test-ctrl-tab=overlay` under `MYARC_TEST_HOOKS`).

@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 0dabb7764594611945a317120e64a8cfa50f2751..ac620cb39427eb47e24c2c2a491165b676c9fc48 100644
+index 0dabb7764594611945a317120e64a8cfa50f2751..59a36e8f38aab8e3838e3bd0897664bf7511185a 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -10,8 +10,28 @@
@@ -267,7 +267,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..ac620cb39427eb47e24c2c2a491165b6
  
  #if BUILDFLAG(IS_CHROMEOS)
  #include "ash/constants/ash_switches.h"
-@@ -661,4693 +783,12222 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
+@@ -661,4693 +783,12226 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
    return dst->HitTestPoint(*point);
  }
  
@@ -11323,7 +11323,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..ac620cb39427eb47e24c2c2a491165b6
 -    return ui::ImageModel::FromImage(
 -        WindowMetadataController::From(browser_.get())->GetCurrentPageIcon());
 +  if (disposition == WindowOpenDisposition::kNewSplitView) {
-+    return myarc::OpenLittleArcOnModifierClick(*browser_->GetProfile(), url);
++    return OpenItemInLittleArc(url);
    }
 -
 -  return ui::ImageModel();
@@ -11784,7 +11784,12 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..ac620cb39427eb47e24c2c2a491165b6
 -
 -  // Create the toolbar overlay widget.
 -  overlay_widget_ = OverlayWidgetMac::Create(this, GetWidget());
--
++void BrowserView::PlayMyarcIntro() {
++  if (myarc_onboarding_) {
++    myarc_onboarding_->PlayIntro();
++  }
++}
+ 
 -  // Create a new TopContainerOverlayView. The tab strip, omnibox, bookmarks
 -  // etc. will be contained within this view. Right clicking on the blank space
 -  // that is not taken up by the child views should show the context menu. Set
@@ -11793,10 +11798,8 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..ac620cb39427eb47e24c2c2a491165b6
 -  std::unique_ptr<TopContainerOverlayView> overlay_view =
 -      std::make_unique<TopContainerOverlayView>(weak_ptr_factory_.GetWeakPtr());
 -  overlay_view->set_context_menu_controller(browser_widget());
-+void BrowserView::PlayMyarcIntro() {
-+  if (myarc_onboarding_) {
-+    myarc_onboarding_->PlayIntro();
-+  }
++bool BrowserView::OpenItemInLittleArc(const GURL& url) {
++  return myarc::OpenLittleArcOnModifierClick(*browser_->GetProfile(), url);
 +}
  
 -  overlay_view->SetEventTargeter(std::make_unique<views::ViewTargeter>(
@@ -16158,7 +16161,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..ac620cb39427eb47e24c2c2a491165b6
  
  bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
  #if BUILDFLAG(IS_MAC)
-@@ -5424,7 +13075,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
+@@ -5424,7 +13079,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
      // GetActiveWebContents can return null for example under Purify when
      // the animations are running slowly and this function is called on a timer
      // through LoadingAnimationCallback.
@@ -16168,7 +16171,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..ac620cb39427eb47e24c2c2a491165b6
    }
  }
  
-@@ -5554,6 +13206,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
+@@ -5554,6 +13210,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
  
  void BrowserView::UpdateUIForContents(WebContents* contents,
                                        bool should_layout_immediately) {
@@ -16179,7 +16182,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..ac620cb39427eb47e24c2c2a491165b6
    TRACE_EVENT0("ui", "BrowserView::UpdateUIForContents");
    bool needs_layout = MaybeShowBookmarkBar(contents);
  
-@@ -5814,6 +13470,26 @@ void BrowserView::LoadAccelerators() {
+@@ -5814,6 +13474,26 @@ void BrowserView::LoadAccelerators() {
    }
  
  #if BUILDFLAG(IS_MAC)

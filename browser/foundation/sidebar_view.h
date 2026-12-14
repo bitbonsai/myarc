@@ -217,6 +217,7 @@ class SidebarView final : public views::View,
     // IDs are Rust IDs in this view's parent-owned window, not native tab IDs.
     // Resolve the saved canonical URL in the controller for dormant items.
     virtual void ActivateItem(uint64_t item_id) = 0;
+    virtual bool OpenItemInLittleArc(const GURL& url) = 0;
     virtual void CloseLiveItem(uint64_t item_id) = 0;
     // Before closing several rows together, shows the row closing the one on
     // screen alone would show next, when it is among them.

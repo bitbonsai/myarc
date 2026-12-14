@@ -2,7 +2,7 @@ diff --git a/content/browser/renderer_host/render_widget_host_view_mac.mm b/cont
 index 031d41c19c84c4af95f701b56a6c1f4dd7dfa05b..2698d7ec63530d00a7ec0c2f3ee1c48c09d4a385 100644
 --- a/content/browser/renderer_host/render_widget_host_view_mac.mm
 +++ b/content/browser/renderer_host/render_widget_host_view_mac.mm
-@@ -562,6 +562,7 @@ void RenderWidgetHostViewMac::ShowWithVisibility(
+@@ -562,6 +562,7 @@ void SendVisibleTimeRequestToDelegatedFrameHost(
  
  void RenderWidgetHostViewMac::Hide() {
    is_visible_ = false;
@@ -10,7 +10,7 @@ index 031d41c19c84c4af95f701b56a6c1f4dd7dfa05b..2698d7ec63530d00a7ec0c2f3ee1c48c
    ns_view_->SetVisible(is_visible_);
    browser_compositor_->SetViewVisible(is_visible_);
    WasOccluded();
-@@ -2056,8 +2057,8 @@ void RenderWidgetHostViewMac::OnFirstResponderChanged(bool is_first_responder) {
+@@ -2056,8 +2057,8 @@ void CombineTextNodesAndMakeCallback(SpeechCallback callback,
          host()->delegate() &&
          host()->delegate()->GetRenderWidgetHostWithPageFocus() &&
          host()->delegate()->GetRenderWidgetHostWithPageFocus()->is_focused();

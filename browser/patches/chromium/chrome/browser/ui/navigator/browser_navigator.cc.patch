@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/navigator/browser_navigator.cc b/chrome/browser/ui/navigator/browser_navigator.cc
-index 3dd21b8a25d8f5153d21d6cfe3bfbb9968b258f5..e5c6a7df42a57b5c72dc94d2299e5c65376d4795 100644
+index 3dd21b8a25d8f5153d21d6cfe3bfbb9968b258f5..3d3c96bb848353f2720e16f6384fa1c506484a05 100644
 --- a/chrome/browser/ui/navigator/browser_navigator.cc
 +++ b/chrome/browser/ui/navigator/browser_navigator.cc
-@@ -789,6 +789,41 @@ base::WeakPtr<content::NavigationHandle> NavigateImpl(
+@@ -789,6 +789,63 @@ base::WeakPtr<content::NavigationHandle> NavigateImpl(
    }
  #endif
  
@@ -11,9 +11,19 @@ index 3dd21b8a25d8f5153d21d6cfe3bfbb9968b258f5..e5c6a7df42a57b5c72dc94d2299e5c65
 +  // focus or switch the user's Space.
 +  BrowserWindow* myarc_window =
 +      source_browser ? BrowserWindow::FromBrowser(source_browser) : nullptr;
++  // Blink gives Alt-click its download disposition. Keep it distinct from
++  // Ctrl/Cmd+Alt (kNewSplitView) until after the Little Arc hook below.
++  const bool alt_link =
++      params->disposition == WindowOpenDisposition::kSaveToDisk &&
++      params->source_contents && params->is_renderer_initiated &&
++      params->user_gesture && params->original_user_gesture &&
++      ui::PageTransitionCoreTypeIs(params->transition,
++                                   ui::PAGE_TRANSITION_LINK) &&
++      params->url.SchemeIsHTTPOrHTTPS();
 +  uint64_t myarc_agent_space = 0;
 +  if (myarc_window && params->source_contents &&
-+      (params->disposition == WindowOpenDisposition::kNewForegroundTab ||
++      (alt_link || params->disposition == WindowOpenDisposition::kNewSplitView ||
++       params->disposition == WindowOpenDisposition::kNewForegroundTab ||
 +       params->disposition == WindowOpenDisposition::kNewBackgroundTab ||
 +       params->disposition == WindowOpenDisposition::kNewPopup ||
 +       params->disposition == WindowOpenDisposition::kNewWindow)) {
@@ -41,10 +51,22 @@ index 3dd21b8a25d8f5153d21d6cfe3bfbb9968b258f5..e5c6a7df42a57b5c72dc94d2299e5c65
 +    return nullptr;
 +  }
 +
++  if (alt_link && !myarc_agent_space) {
++    auto* tabs = source_browser ? source_browser->GetTabStripModel() : nullptr;
++    const bool can_split =
++        myarc_window && myarc_window->IsMyarcWorkspaceActive() &&
++        source_browser->GetType() == BrowserWindowInterface::TYPE_NORMAL &&
++        !source_browser->GetProfile()->IsOffTheRecord() &&
++        tabs->GetActiveWebContents() == params->source_contents &&
++        !tabs->GetActiveTab()->IsSplit();
++    params->disposition = can_split ? WindowOpenDisposition::kNewSplitView
++                                    : WindowOpenDisposition::kNewForegroundTab;
++  }
++
    if (!AdjustNavigateParamsForURL(params)) {
      return nullptr;
    }
-@@ -815,8 +850,19 @@ base::WeakPtr<content::NavigationHandle> NavigateImpl(
+@@ -815,8 +872,19 @@ base::WeakPtr<content::NavigationHandle> NavigateImpl(
    // has a chance to replace |params->browser| with another one, but after the
    // above check that relies on the original source_contents value.
    if (!params->source_contents && params->browser) {
@@ -66,7 +88,7 @@ index 3dd21b8a25d8f5153d21d6cfe3bfbb9968b258f5..e5c6a7df42a57b5c72dc94d2299e5c65
    }
  
    WebContents* contents_to_navigate_or_insert =
-@@ -1137,10 +1183,16 @@ base::WeakPtr<content::NavigationHandle> NavigateImpl(
+@@ -1137,10 +1205,16 @@ base::WeakPtr<content::NavigationHandle> NavigateImpl(
  
        std::optional<tab_groups::TabGroupId> group = params->group;
        if (!(params->tabstrip_add_types & AddTabTypes::ADD_PINNED)) {
