@@ -1,40 +1,46 @@
 ---
 title: myArc vs Dia
-summary: "How myArc compares to Dia: open-source Chromium with Arc's sidebar, Spaces, Profiles, no account, and Linux support vs Dia's closed-source, account-based AI browser."
+summary: "How myArc and Dia compare on Arc's sidebar, accounts, open source, Linux support, and how AI connects to the browser."
 area: Getting started
 order: 6
 ---
 
-[Dia](https://www.diabrowser.com/) is The Browser Company's successor to Arc, built around an AI assistant, a horizontal tab bar by default, and a required account. myArc takes the opposite path: it keeps Arc's vertical sidebar, Spaces, Profiles, and pinned tabs, stays open source under GPL-3.0, and requires no account.
+[Dia](https://www.diabrowser.com/) is The Browser Company's successor to Arc. Both Dia and myArc run on Chromium, but they aim at different ways of browsing. Dia centers on a built-in cloud AI assistant and requires an account. myArc keeps Arc's vertical sidebar, Spaces, and Profiles, stays GPL-3.0 open source, and requires no account.
 
 myArc is an independent project with no ties to Dia, Arc, or The Browser Company.
 
-## Where they differ
+## Sidebar and workspace
 
-- **Sidebar and workspace model.** myArc keeps Arc's layout: Favorites across the top of the sidebar, pinned tabs and nested folders per Space, temporary Today tabs that archive automatically, Peek, Split View, Little Arc, and CSS Boosts. Dia moved away from Arc's sidebar model toward a simpler chat-centric tab layout.
-- **Account and local data.** Dia requires an account and ties features to its hosted service. myArc needs no account and sends no browsing data to a cloud backend; your workspace lives in local JSON files on your machine. See [Your data](../your-data/).
-- **AI approach.** Dia puts cloud AI at the center of the browser. In myArc, AI is off by default. When you want an AI coding agent such as Claude Code to drive the browser, you turn on the bundled `myarc` CLI and local MCP server (`myarc mcp`), which runs inside a separate Agent Space with its own Profile and per-tool Allow/Stop approval. See [CLI and MCP](../cli-and-mcp/).
-- **Open source and platforms.** Dia is closed source and macOS-focused. myArc is GPL-3.0 and ships signed, notarized builds for Apple silicon Macs alongside native Linux packages (`.deb`, `.rpm`, Arch `.pkg.tar.zst`, and `.tar.xz`) for `x86_64` and `arm64`.
-- **Moving from Dia or Arc.** myArc imports directly from Arc's `StorableSidebar.json` and also imports Dia's live profiles and pinned tabs on macOS (and Dia bookmarks on Linux). See [Import from Arc](../import-from-arc/).
+myArc keeps the layout Arc users already know: Favorites pinned across the top for the active Profile, pinned tabs and nested folders per Space, and temporary Today tabs that archive on a schedule. Peek, Little Arc, two-tab Split View, the sidebar Mini Player, and CSS Boosts are built into that model. See [Spaces and Profiles](../spaces-and-profiles/).
 
-## Side-by-side comparison
+Dia moves away from Arc's sidebar hierarchy toward a simpler tab bar built around an AI chat experience. If you used Arc for its sidebar organization rather than its AI features, myArc keeps that workflow intact.
 
-| Feature | myArc | Dia |
+## Accounts, license, and platforms
+
+Dia is closed source and requires an account tied to its hosted service. myArc is GPL-3.0, needs no account, and keeps your workspace in local JSON files on disk. Nothing syncs to a server. See [Your data](../your-data/).
+
+myArc also ships on Linux (`x86_64` and `arm64`, with `.deb`, `.rpm`, Arch `.pkg.tar.zst`, and `.tar.xz` packages) alongside signed, notarized Apple silicon macOS builds.
+
+## How AI fits in
+
+In Dia, cloud AI is always part of the browser. In myArc, AI is off by default. Rather than bundling a mandatory assistant, myArc includes a `myarc` CLI and a local MCP server (`myarc mcp`) so you can connect your own coding agent, such as Claude Code, when you choose to. Connected tools only see a dedicated Agent Space with its own Profile and cookies, and every tool asks for Allow or Stop approval in the window. See [CLI and MCP](../cli-and-mcp/).
+
+## Comparison
+
+| Area | myArc | Dia |
 |---|---|---|
 | Engine | ungoogled-chromium (Chromium 159) | Chromium |
 | License | GPL-3.0 open source | Proprietary |
 | Platforms | macOS (Apple silicon), Linux (`x86_64`, `arm64`) | macOS |
 | Account required | No | Yes |
-| Arc-style sidebar, Spaces, Profiles | Yes | Limited / chat-first UI |
+| Arc sidebar, Spaces, Profiles | Yes | No (AI-centered tab layout) |
 | Peek, Split View, Little Arc, Boosts | Yes (CSS Boosts) | No |
-| AI features | Off by default; opt-in local CLI & MCP | Built-in cloud AI |
-| Built-in ad blocking | Yes (uBlock Origin Lite) | No |
-| Direct import from Arc and Dia | Yes | Arc migration |
+| Ad blocking | Built in (uBlock Origin Lite) | No |
+| AI | Off by default; opt-in local CLI and MCP | Built-in cloud AI |
+| Import from Arc and Dia | Direct `StorableSidebar.json` and Dia import | Arc migration |
 
-## Which one fits better
+## Moving over
 
-Pick **myArc** if you want Arc's sidebar, Spaces, and Profiles in an open-source Chromium browser with no account, local files, Linux support, and opt-in MCP control for your own agents.
-
-Pick **Dia** if you want a managed, built-in cloud AI assistant directly in the address bar and prefer a conventional tab layout over Arc's sidebar.
+On macOS, myArc imports directly from Arc's `StorableSidebar.json` and from Dia's live profiles and pinned tabs (and from Dia bookmarks on Linux). The importer previews what it will add before writing and avoids duplicates on later runs. See [Import from Arc](../import-from-arc/).
 
 To try myArc, grab the latest build on the [download page](https://myarc.dev/download/) or check [Known limitations](../known-limitations/).
