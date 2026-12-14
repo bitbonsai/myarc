@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-14: Disk-full and schema-upgrade durability checks (1.0 gate)
+
+- Change: added `tools/check_durability_disk_schema.sh` to verify live native `ENOSPC` disk-full preservation and recovery (on a 32 MiB HFS+ RAM disk), minimal older v1 upgrade, additive v1 keys, and newer v2 refusal without touching files or falling back to `.bak`, and recorded the results in `docs/SCORECARD.md` and `.plans/1.0-RELEASE.md`.
+- Verified: `tools/check_durability_disk_schema.sh` passed 4 of 4 cases against `out/MyarcRelease/myArc.app` (Chromium `c2b5daedfd`, macOS `26.7.3`) plus `python3 tools/check_docs.py`.
+- Limit: macOS only so far (uses `hdiutil`/`newfs_hfs` RAM disk); power-loss testing, onboarding reveal frame trace, and upstream Chromium memory baseline delta remain open in `docs/SCORECARD.md`.
+
 ## 2026-12-14: Split View and Little Arc modifier clicks (#2, #3)
 
 - Change: Option+Click (Alt+Click on Linux) opens a web link beside the active tab. Cmd+Option+Click (Ctrl+Alt+Click on Linux) uses the Little Arc link preference for Today tabs, Pins and Favorites too. Chromium `c2b5daedfd`.
