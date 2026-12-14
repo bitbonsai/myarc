@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-14: macOS extension compatibility matrix (1.0 gate)
+
+- Change: extended `tools/check_extension_store.mjs` with `info`, `update`, and `uninstall` modes and added `tools/check_extension_matrix.sh` covering bundled uBlock Origin Lite, Bitwarden Password Manager, React Developer Tools, and Dark Reader across install, use, restart, update, and removal; recorded results in `docs/SCORECARD.md` and `.plans/1.0-RELEASE.md`.
+- Verified: `tools/check_extension_matrix.sh` passed 25 of 25 checks against `out/MyarcRelease/myArc.app` (Chromium `c2b5daedfd`, macOS `26.7.3`) plus `python3 tools/check_docs.py`.
+- Limit: Linux extension matrix run and interactive DevTools panel UI check remain open.
+
 ## 2026-12-14: Disk-full and schema-upgrade durability checks (1.0 gate)
 
 - Change: added `tools/check_durability_disk_schema.sh` to verify live native `ENOSPC` disk-full preservation and recovery (on a 32 MiB HFS+ RAM disk), minimal older v1 upgrade, additive v1 keys, and newer v2 refusal without touching files or falling back to `.bak`, and recorded the results in `docs/SCORECARD.md` and `.plans/1.0-RELEASE.md`.

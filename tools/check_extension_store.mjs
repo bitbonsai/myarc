@@ -16,9 +16,9 @@
 import fs from 'node:fs'
 
 const [mode, profile, id, url] = process.argv.slice(2)
-if (!['enable', 'worker', 'inject', 'quit'].includes(mode) || !profile ||
+if (!['enable', 'info', 'worker', 'inject', 'update', 'uninstall', 'quit'].includes(mode) || !profile ||
     (mode !== 'quit' && !id) || (mode === 'inject' && !url)) {
-  console.error('usage: check_extension_store.mjs enable|worker|inject|quit <profile dir> [extension ID] [URL]')
+  console.error('usage: check_extension_store.mjs enable|info|worker|inject|update|uninstall|quit <profile dir> [extension ID] [URL]')
   process.exit(64)
 }
 
@@ -120,6 +120,75 @@ if (mode === 'enable') {
   cdp.close()
   console.log(`${before}; enabled from chrome://extensions: ${after}`)
   process.exit(after ? 0 : 1)
+}
+
+if (mode === 'info' || mode === 'update' || mode === 'uninstall') {
+  const browser = await session((await json('version')).webSocketDebuggerUrl)
+  await browser.send('Target.createTarget', { url: 'chrome://extensions/', background: true })
+  browser.close()
+  const page = await findTarget((t) => t.type === 'page' && t.url.startsWith('chrome://extensions'), 15)
+  if (!page) throw new Error('chrome://extensions never opened')
+  const cdp = await session(page.webSocketDebuggerUrl)
+  const getInfo = () => evaluate(cdp, `chrome.management.get('${id}').then((e) => ({
+    name: e.name, version: e.version, enabled: e.enabled, installType: e.installType,
+    mayDisable: e.mayDisable })).catch(() => null)`)
+  let info = null
+  for (let i = 0; i < 60 && !info; i++) {
+    info = await getInfo()
+    if (!info) await sleep(500)
+  }
+  if (!info) {
+    await cdp.send('Page.close').catch(() => {})
+    cdp.close()
+    console.log(`${mode}: extension ${id} not found`)
+    process.exit(1)
+  }
+  if (mode === 'info') {
+    await cdp.send('Page.close').catch(() => {})
+    cdp.close()
+    console.log(`info: ${info.name} ${info.version}, enabled ${info.enabled}, install type ${info.installType}, mayDisable ${info.mayDisable}`)
+    process.exit(info.enabled ? 0 : 1)
+  }
+  if (mode === 'update') {
+    await evaluate(cdp, `new Promise((resolve) => chrome.developerPrivate.autoUpdate(() => resolve(chrome.runtime.lastError?.message ?? 'ok')))`)
+    const after = await getInfo()
+    await cdp.send('Page.close').catch(() => {})
+    cdp.close()
+    console.log(`update: ${after?.name ?? id} ${after?.version ?? 'missing'}, enabled ${after?.enabled ?? false}`)
+    process.exit(after?.enabled ? 0 : 1)
+  }
+  // uninstall: invoke uninstallSelf from the extension's own service worker so
+  // Chromium runs the real UninstallExtension path without popping a modal
+  // confirm dialog that would activate the background browser.
+  const browser2 = await session((await json('version')).webSocketDebuggerUrl)
+  let worker = null
+  for (let i = 0; i < 40 && !worker; i++) {
+    const { targetInfos } = await browser2.send('Target.getTargets')
+    worker = targetInfos.find((t) => t.type === 'service_worker' && t.url.startsWith(origin))
+    if (!worker) await sleep(250)
+  }
+  if (!worker) {
+    browser2.close()
+    await cdp.send('Page.close').catch(() => {})
+    cdp.close()
+    console.log(`uninstall: ${info.name} worker not running`)
+    process.exit(1)
+  }
+  const { sessionId } = await browser2.send('Target.attachToTarget', { targetId: worker.targetId, flatten: true })
+  // Do not await the promise: uninstalling kills the worker before the promise resolves.
+  browser2.send('Runtime.evaluate', {
+    expression: `chrome.management.uninstallSelf({ showConfirmDialog: false })`,
+  }, sessionId).catch(() => {})
+  let still = await getInfo()
+  for (let i = 0; i < 40 && still; i++) {
+    await sleep(250)
+    still = await getInfo()
+  }
+  browser2.close()
+  await cdp.send('Page.close').catch(() => {})
+  cdp.close()
+  console.log(`uninstall: ${info.name} removed=${!still}`)
+  process.exit(!still ? 0 : 1)
 }
 
 if (mode === 'worker') {
