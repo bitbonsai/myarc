@@ -1,6 +1,6 @@
 # Index
 
-Tracker for active work. Release evidence lives in docs/SCORECARD.md; ranked blockers in docs/GAPS.md. Updated 2026-12-13 for `v2026.12.13` (macOS and Linux).
+Tracker for active work. Release evidence lives in docs/SCORECARD.md; ranked blockers in docs/GAPS.md. Updated 2026-12-14 for `v2026.12.14` (macOS and Linux).
 
 ## Active
 
@@ -24,13 +24,10 @@ Tracker for active work. Release evidence lives in docs/SCORECARD.md; ranked blo
 
 ## Recently shipped
 
-- `v2026.12.13`: sidebar Mini Player and automatic Picture-in-Picture on macOS and Linux.
+- `v2026.12.14` (2026-12-14): fixed Linux toast-reuse SIGSEGV (#18), stopped RSS reload blink (unchanged-body skip, cache-before-notify, in-page refresh pill), rounded Video PiP corners with hairline rim, Settings > Shortcuts keyboard nav and macOS-reserved warnings, Library Downloads icons/timestamps/host search and Archive Space search, and Split/Feed menu polish (#16). Unified macOS corner radii tokens (#17) landed on `main` (`a8388c28`) for the next release.
+- `v2026.12.13`–`v2026.12.13.1`: sidebar Mini Player, automatic Picture-in-Picture, sculpted mechanical Shortcuts keycaps, and Linux sidebar Space theme fix.
 - `v2026.12.12`: [Undo close](2026-11-29-undo-close.md) and the Profile window relaunch fix. The [release plan](1.0-RELEASE.md) records verification for Profile windows and Archive Restore.
-- `v2026.12.07.4` to `v2026.12.07.10` (2026-12-07): amber local page marker with a hairline ring that the port chip hides or shows, and the chip stays clickable on hover; a closed folder shows only the link being read, multi-select drag onto a folder; a swapped-out Profile window closes its command bar and the incoming one takes the keyboard; the agent's window never shows the welcome; feed view polish (Oklab header glow, no click focus ring, Show more only on cut-off posts, feed actions first in the row menu); Linux window backdrop follows the Space theme and light or dark mode. `/screenshots/` regrouped by category and feature at 2880x1800 on both platforms; post [From purple to amber](../site/posts/from-purple-to-amber/index.md).
-- `v2026.12.07` to `v2026.12.07.3` (2026-12-07): per-shortcut Prefer Websites or Prefer myArc ([plan](../.archive/2026-12-07-shortcut-priority.md)), two-finger sidebar swipe between Spaces, Little Arc floats in tiling window managers (disabled fullscreen button on macOS, `myarc-little-arc` app ID on Linux), concentric Little Arc header corners on macOS 26.
-- `v2026.12.05`: [custom keyboard shortcuts](2026-12-05-custom-shortcuts.md) in Settings.
-- On `main` since `v2026.11.30.5` (2026-11-30 to 2026-12-02): [RSS cookie-banner refusal](2026-11-30-rss-cookie-refuse.md) (`bbda34f`), onboarding coach marks removed (`6d2737d`), default-browser toast after welcome (`7ad9779`), single-frame Profile swap handover (`07996ac`), sidebar focus rings kept inside rows (`084d84d`), steady planet Space icons and global footer order across Profiles (`d51265f`, `4c4039b`), welcome page card rework and non-Mac site shortcut rewriting (`2346224`).
-- Beta release `v2026.11.30.5`: macOS 15 Sequoia sidebar material and rounded page card fallback, and closing a split pane with X keeps the sibling pane active.
-- Beta releases `v2026.11.30.1` to `v2026.11.30.4`: dedicated Agent Profile, pre-beta security audit fixes, directional splits, Actions mode (`Cmd+Shift+P`), multi-select context menu, styled DMG, sidebar clicks stay in window, launch command bar closes on page show, RSS read-card clearing and live reload, glass caught-up check, saved favicons for unloaded tabs.
+- `v2026.12.07.4` to `v2026.12.07.10` (2026-12-07): amber local page marker with clickable port chip, closed folder shows only active link, multi-select drag onto folder, swapped-out Profile command bar fix, feed view polish, Linux Space theme backdrop, and 2880x1800 `/screenshots/` gallery.
+- `v2026.12.05`–`v2026.12.07.3`: custom keyboard shortcuts with Prefer Websites / Prefer myArc, two-finger sidebar swipe between Spaces, and Little Arc tiling WM float + macOS 26 concentric header corners.
 
 Archived plans: .archive/
