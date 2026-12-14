@@ -25,8 +25,9 @@
 <p align="center">
   <a href="https://myarc.dev/screenshots/">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="site/screenshots-src/macos/macos-dark.png">
-      <img src="site/screenshots-src/macos/macos-light.png" alt="myArc browser window with sidebar, Spaces, and rounded page card" width="900">
+      <source media="(prefers-color-scheme: dark)" srcset="https://myarc.dev/product-window-dark.webp">
+      <source media="(prefers-color-scheme: light)" srcset="https://myarc.dev/product-window-light.webp">
+      <img src="https://myarc.dev/product-window-light.webp" alt="myArc browser window with sidebar, Spaces, and rounded page card" width="900">
     </picture>
   </a>
 </p>
