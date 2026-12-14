@@ -437,6 +437,7 @@ def content(release):
             '<p class="dl-brew-label">Or install with Homebrew</p>'
             f'<div class="dl-cmd"><pre><code>{escape(brew_cmd)}</code></pre>'
             f'<button type="button" class="dl-copy" data-copy="{escape(brew_cmd, quote=True)}">Copy</button></div>'
+            f'<p class="dl-brew-note">Want plain <code>brew install --cask myarc</code>? Official Homebrew Cask requires 75 <a href="{REPO}">GitHub stars</a>.</p>'
             '</div>'
             f'{upcoming}'
             '<details class="dl-verify">'
@@ -658,6 +659,8 @@ CSS = '''
     .dl-brew { margin-top: 1.125rem; padding-top: 1rem; border-top: 1px solid var(--dl-border) }
     .dl-brew-label { color: var(--quiet); font-size: .875rem; font-weight: 500 }
     .dl-brew .dl-cmd { margin-top: .5rem }
+    .dl-brew-note { margin-top: .5rem; color: var(--quiet); font-size: .8125rem; line-height: 1.45 }
+    .dl-brew-note code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: .8125rem; color: var(--text) }
 
     /* Progressive SHA-256 verification disclosure */
     .dl-verify { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--dl-border) }
