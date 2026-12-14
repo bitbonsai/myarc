@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.14 (2026-12-14)
+
+Fixed a Linux crash when closing a second tab while the Undo toast is still visible (#18) and stopped RSS feeds from blinking on unchanged refreshes, showing an in-page refresh pill when new posts arrive. Video Picture-in-Picture now has 6 px concentric rounded corners with a hairline rim. Settings > Shortcuts adds Up/Down/Enter navigation and warns on macOS-reserved keys, Library > Downloads adds file icons, relative timestamps, and host search, Archived Tabs searches by Space name, and Split and Feed menus are tidied up (#16).
+
 ## v2026.12.13.1 (2026-12-13)
 
 Settings > Shortcuts now shows each shortcut as individual sculpted mechanical keycaps above the action title, with proportional widths for wide keys like Shift, Command, Control, Tab, Caps Lock, Enter, and Space, and blank recessed keycaps when no shortcut is selected or bound.
