@@ -31,196 +31,249 @@ One entry per release, newest first, written for people using myArc. The homepag
 
 ## v2026.12.11.2 (2026-12-11)
 
-Import from Dia on macOS now brings over your profiles and pinned tabs (with a Bookmarks Only option when Dia is closed). Opening a link from another app or the terminal now shows the tab right away instead of hiding it behind a blank canvas.
+- Import from Dia on macOS now brings over your profiles and pinned tabs (with a Bookmarks Only option when Dia is closed).
+- Opening a link from another app or the terminal shows the tab right away instead of hiding it behind a blank canvas.
 
 ## v2026.12.11.1 (2026-12-11)
 
-Faster Apple Silicon builds, smoother sidebar updates when switching tabs or loading pages, and RSS feeds that stay cached across restarts so they open right away. You can also drag the window from any of the tinted borders around the page.
+- Faster Apple Silicon builds and smoother sidebar updates when switching tabs or loading pages.
+- RSS feeds stay cached across restarts so they open right away.
+- Drag the window from any of the tinted borders around the page.
 
 ## v2026.12.11 (2026-12-11)
 
-Fixes the Chromium 159 modal dialog crashes and cuts page render, startup, and large-workspace latency by up to 54% with official Chromium optimizations. RSS subscriptions open right away from cache, and loading tabs show a spinner in the sidebar.
+- Fixed Chromium 159 modal dialog crashes.
+- Official Chromium optimizations cut page render, startup, and large-workspace latency by up to 54%.
+- RSS subscriptions open right away from cache, and loading tabs show a spinner in the sidebar.
 
 ## v2026.12.10.3 (2026-12-10)
 
-Little Arc no longer crashes on Chromium 159 when an external link arrives while several Profiles are open. After a crash, Restore pages no longer hangs on its shimmer: it shows a centered frosted dialog in myArc's own copy. The Space Theme Picker keeps its gradient angle when you reopen it, and its pad is now always spatial, with the rainbow-wheel Hue toggle inline and a borderless grain pill.
+- Fixed a Little Arc crash on Chromium 159 when an external link arrives while several Profiles are open.
+- Restore pages after a crash no longer hangs on its shimmer and shows a centered frosted dialog.
+- Space Theme Picker keeps its gradient angle when reopened, keeps its pad spatial, and adds an inline rainbow-wheel Hue toggle and borderless grain pill.
 
 ## v2026.12.10.2 (2026-12-10)
 
-The Space Theme Picker now separates its gradient angle from the dot positions: drag either dot as before, then tilt the gradient with a new Angle control that turns 45 degrees on a click or 0 to 359 degrees when you drag. A circular Swap button sits beside the minus and plus buttons, and the pad no longer shows a mouse-click focus ring. The macOS glass popover now clips its backing layers, removing the square outline at its corners.
+- Space Theme Picker separates gradient angle from dot positions with a new Angle control (45-degree clicks or 0–359-degree drag) and a circular Swap button.
+- The color pad no longer shows a mouse-click focus ring.
+- macOS glass popovers clip their backing layers, removing the square corner outline.
 
 ## v2026.12.10.1 (2026-12-10)
 
-myArc now runs on Chromium 159.0.8154.58. A new Dia bookmarks importer brings your browsing across, from `myarc import --from dia` or one click on the welcome screen and in Settings. The welcome screen is reworked with Import from Arc [A], Import from Dia [D], and a ghost Let's go [↩]. It also fixes the welcome window reopening on top of itself and its sizing on Linux and with Reduce Motion (#12, #13).
+- Upgraded to Chromium 159.0.8154.58.
+- Added a Dia bookmarks importer via `myarc import --from dia`, the welcome screen, or Settings.
+- Reworked the welcome screen with Import from Arc [A], Import from Dia [D], and a ghost Let's go [↩], fixing reopen overlap and Linux / Reduce Motion sizing (#12, #13).
 
 ## v2026.12.10 (2026-12-10)
 
-`myarc import` now brings your browsing over on its own: Arc imports, HTML bookmark files and myArc backups, each with a dry run and an undo. Linux plays DRM video with opt-in Widevine, and macOS shows a native Open in Safari dialog when a site needs DRM. Site Controls gains Copy Screenshot with a confirmation toast, the extension install dialog is polished, and Archive Restore works again.
+- Added `myarc import` for Arc exports, HTML bookmarks, and myArc backups, each with dry run and undo.
+- Linux plays DRM video with opt-in Widevine; macOS offers a native Open in Safari dialog when a site needs DRM.
+- Site Controls adds Copy Screenshot with a confirmation toast, the extension install dialog is polished, and Archive Restore works again.
 
 ## v2026.12.09.3 (2026-12-09)
 
-The Space Theme Picker now has a 2D dotted color pad with draggable 2-color gradients (tilting along the line between both dots), 9 presets, an Opacity slider, and a tactile Grain dial with a live noise preview pill. Unthemed Agent Spaces now use a distinct neutral gray, custom dialogs show translucent ESC and Return keycaps, Site Controls gains inline Boost toggles plus per-site Clear Cache and Clear Cookies, and the Tabs menu adds Reset all tabs in this Space and Reveal Tab in Sidebar.
+- Space Theme Picker adds a 2D dotted color pad with draggable 2-color gradients, 9 presets, an Opacity slider, and a tactile Grain dial with a live noise pill.
+- Unthemed Agent Spaces use a distinct neutral gray, and custom dialogs show translucent ESC and Return keycaps.
+- Site Controls adds inline Boost toggles plus per-site Clear Cache and Clear Cookies; the Tabs menu adds Reset all tabs in this Space and Reveal Tab in Sidebar.
 
 ## v2026.12.09.2 (2026-12-09)
 
-Fixes macOS Secure Keyboard Entry staying active after switching away from a password field (which blocked AeroSpace and other global shortcuts) and makes the Agent Space Stop label crisp white. Hardens browser control, persistence, and imports: batch timeouts and Little Arc promotion no longer leave dangling references, approval prompts bind to prompt IDs, Feed Viewer runs in an opaque sandbox, feed stores stay under 4 MiB and keep path case, Cross-Profile moves keep custom Pin names and check saves, Arc imports keep Favorites folders, and CLI quiet waits/revisions/scroll flags align.
+- Fixed macOS Secure Keyboard Entry staying active after leaving a password field (which blocked AeroSpace and other global shortcuts) and made the Agent Space Stop label crisp white.
+- Hardened browser control, persistence, and imports: fixed batch timeout and Little Arc promotion lifetimes, bound approval prompts to prompt IDs, sandboxed Feed Viewer, kept feed stores under 4 MiB with path case, preserved custom Pin names across Profile moves, kept Arc Favorites folders, and aligned CLI flags.
 
 ## v2026.12.09.1 (2026-12-09)
 
-Background agent control is much faster: fills insert in one step when nobody is watching (keeping typed input when the window is frontmost and on rich editors), `-q` skips intermediate outlines, `myarc batch` runs up to 16 actions in one call, and the IPC server wakes immediately with 0% idle CPU. The approval dialog now centers with a robot icon and brings myArc forward, the Agent Space has a red Stop button, and open Little Arcs appear in a sidebar group at 960×600.
+- Faster background agent control: instant background fills (keeping typed input when frontmost or on rich editors), `-q` skips intermediate outlines, `myarc batch` runs up to 16 actions in one call, and IPC wakes immediately with 0% idle CPU.
+- Approval dialog centers with a robot icon and brings myArc forward, Agent Space has a red Stop button, and open Little Arcs appear in a sidebar group at 960×600.
 
 ## v2026.12.09 (2026-12-09)
 
-The sidebar's Move to menu now lists Spaces from other Profiles, opening the URL in the target Profile before removing the source tab. Browser control adds read-only `myarc text` for full pages without outline truncation, `-o` and MCP `output_path` with safe JSON key summaries, `MYARC_MAX_INLINE_BYTES` scratchpad auto-spooling, `myarc show` to bring the Agent Space forward, and `--state-file` / `MYARC_CLI_STATE_PATH` for read-only sandboxes.
+- Sidebar Move to menu lists Spaces from other Profiles, opening the URL in the target Profile before removing the source tab.
+- Browser control adds `myarc text` for full pages without truncation, `-o` and MCP `output_path` with safe JSON key summaries, `MYARC_MAX_INLINE_BYTES` scratchpad spooling, `myarc show` for the Agent Space, and `--state-file` / `MYARC_CLI_STATE_PATH` for read-only sandboxes.
 
 ## v2026.12.08 (2026-12-08)
 
-Switching Profiles is instant and the outgoing Space's colour fades into the new one, with no grey blink, and the switch follows your swipe and your natural scrolling setting. Quitting asks in a myArc dialog with Don't ask again, and hidden windows close quietly instead of flashing over your work. Errors show as a toast in plainer words, the sidebar draws loading rows and a card with Retry when a Space won't load, and hovering a closed folder lists its links. A Profile's window group survives a relaunch, and closing a tab whose page sits in another window closes it there.
+- Profile switches are instant with a smooth Space-color fade (no grey blink) and follow swipe and natural scrolling.
+- Quitting asks in a myArc dialog with Don't ask again, and hidden windows close quietly.
+- Errors show as plain-worded toasts, the sidebar draws loading rows and Retry cards, and hovering a closed folder lists its links.
+- Profile window groups survive relaunch, and closing a tab open in another window closes it there.
 
 ## v2026.12.07.10 (2026-12-07)
 
-In the feed view, Show more now appears only under posts that are cut off. Short items, like Hacker News entries with a single Comments link, no longer show a button that does nothing.
+- Feed view Show more appears only under posts that are actually cut off, hiding the button on short items.
 
 ## v2026.12.07.9 (2026-12-07)
 
-The port chip on a local page can now be clicked. Hovering the address field used to swap the chip for the action icons, so the pointer never reached it. The chip stays put now, with the icons to its left, and a click hides or shows the line around the page.
+- The port chip on a local page stays put on hover (with action icons to its left) so you can click it to toggle the outline around the page.
 
 ## v2026.12.07.8 (2026-12-07)
 
-Fixes a Command Bar that showed a caret but ignored typing. It happened after switching to a Space in another Profile, or to the Agent Space, when that Profile's window opened on an empty Space. The bar on screen belonged to the window that had just been swapped out. A swapped-out window now closes its bar, and the window you land in gets the keyboard.
+- Fixed a Command Bar that showed a caret but ignored typing after switching to a Space in another Profile; swapped-out windows now close their bar so the active window gets the keyboard.
 
 ## v2026.12.07.7 (2026-12-07)
 
-When an agent opens its window through the CLI or MCP, that window no longer shows the welcome. A welcome you have not finished waits for one of your own windows.
+- Agent windows opened through the CLI or MCP no longer show the welcome; an unfinished welcome waits for your own window.
 
 ## v2026.12.07.6 (2026-12-07)
 
-A closed folder now shows only the link you are reading. Since v2026.12.07.4 it also listed links that were open in the background, which made folders look like they would not close. An open folder still lists everything in it. On a feed row, Mark as Read and Unsubscribe moved to the top of the menu. Clicking the logo or a button in the feed view no longer leaves a blue ring around it.
+- Closed folders now show only the link you are reading, instead of background open links.
+- Moved Mark as Read and Unsubscribe to the top of the feed row menu, and removed the click focus ring in the feed view.
 
 ## v2026.12.07.5 (2026-12-07)
 
-Local development pages are now marked in amber, so they no longer look like the blue split ring or the purple sidebar. The outline around the page is thinner, and clicking the port chip in the address field hides or shows it. The header of a feed fades smoothly, where it used to show bands. On Linux, the window takes the color of the Space theme and follows light and dark mode, and the Little Arc address field reaches the left edge.
+- Local development pages use an amber marker with a thinner outline toggled by the port chip.
+- Feed headers fade smoothly without color banding.
+- Linux windows follow Space themes and light/dark mode, and the Little Arc address field reaches the left edge.
 
 ## v2026.12.07.4 (2026-12-07)
 
-Two folder fixes from user reports. Dragging several selected tabs onto a folder now moves all of them, where before only one landed. A collapsed folder keeps showing every link you have open inside it, and it used to show a single one. In Settings, the Shortcuts detail view draws each key of a shortcut as its own keycap.
+- Dragging several selected tabs onto a folder now moves all of them.
+- Collapsed folders keep showing every open link inside them.
+- Settings > Shortcuts draws each key of a shortcut as its own keycap.
 
 ## v2026.12.07.3 (2026-12-07)
 
-A small polish pass on the Little Arc header for macOS 26. The `⌘O` keycap in the Open in button and the Space chip in the address field are now rounded to nest inside their controls, so every curve at the window corner lines up.
+- Polished the Little Arc header on macOS 26 so the `⌘O` keycap and Space chip nest concentrically with the window corner.
 
 ## v2026.12.07.2 (2026-12-07)
 
-Little Arc now really floats in AeroSpace on macOS. The previous build still had a working fullscreen button, so AeroSpace kept tiling it. The button is disabled now, along with zoom. The Open in button, the address pill and the page card in a Little Arc also follow the curve of the window corner on macOS 26.
+- Disabled fullscreen and zoom buttons on Little Arc so AeroSpace reliably floats it on macOS.
+- Aligned the Little Arc Open in button, address pill, and page card with the macOS 26 window corner curve.
 
 ## v2026.12.07.1 (2026-12-07)
 
-Little Arc now floats in tiling window managers. On macOS it no longer has a fullscreen button, so AeroSpace floats it with no setup, and video in the page can still go fullscreen. On Linux its windows have their own app ID, `myarc-little-arc`, so one Hyprland or Sway rule can float them. The Linux install docs list the rules.
+- Little Arc floats in tiling window managers: fullscreen is removed on macOS (video still goes fullscreen), and Linux sets the `myarc-little-arc` app ID for Hyprland and Sway rules.
 
 ## v2026.12.07 (2026-12-07)
 
-Settings → Shortcuts now lets you choose Prefer Websites or Prefer myArc for each shortcut. When a site uses the same keys, it gets them first, and a quick double press runs the myArc command anyway. Quit myArc always stays with myArc. A two-finger horizontal swipe over the sidebar switches Spaces, including Spaces in your other Profiles.
+- Settings → Shortcuts adds per-shortcut Prefer Websites or Prefer myArc priority (double-press still runs myArc; Quit always stays with myArc).
+- Two-finger horizontal swipe over the sidebar switches Spaces, including across Profiles.
 
 ## v2026.12.06.1 (2026-12-06)
 
-Sites that still send retired Privacy Sandbox directives in their `Permissions-Policy` header, such as `attribution-reporting`, `private-aggregation`, `join-ad-interest-group` and `run-ad-auction`, no longer fill the console with Unrecognized feature warnings. myArc now ignores those directives silently.
+- Silently ignores retired Privacy Sandbox directives in `Permissions-Policy` headers (`attribution-reporting`, `private-aggregation`, `join-ad-interest-group`, `run-ad-auction`) so the console stays clean.
 
 ## v2026.12.05.2 (2026-12-05)
 
-Settings → Advanced adds an Import from Another Browser button right below Import from Arc to bring over bookmarks, history and passwords from Chrome, Safari or Firefox, and adds a bottom scroll fade so overflowing sections are easy to spot.
+- Settings → Advanced adds Import from Another Browser (Chrome, Safari, Firefox) below Import from Arc, plus a bottom scroll fade for overflowing sections.
 
 ## v2026.12.05.1 (2026-12-05)
 
-Adds bookmarklet support: drag `javascript:` links onto the sidebar to pin them, click a bookmarklet to run it on the active tab, and import bookmarklets from Arc without breaking workspace restore. Also fixes RSS feeds that stay open in the main window so they reload automatically when a background poll finds new posts instead of waiting for a tab switch.
+- Added bookmarklet support: pin `javascript:` links in the sidebar, click to run on the active tab, and import them from Arc.
+- Open RSS feeds reload automatically when a background poll finds new posts.
 
 ## v2026.12.05 (2026-12-05)
 
-Settings adds full Shortcuts customization, Profiles controls, Links with Air Traffic Control routing and Little Arc idle archiving, Site Search shortcuts in Search, an automatic-update toggle in General, and a Boosts toggle plus full backup Export Data in Advanced. Command Bar adds Site Search shortcuts, softer per-site glow, and cleaner borderless frosted glass with native Liquid Glass on macOS 26.
+- Settings adds Shortcuts customization, Profiles controls, Links with Air Traffic Control and Little Arc idle archiving, Site Search shortcuts, automatic-update toggle in General, and Boosts toggle plus full backup Export Data in Advanced.
+- Command Bar adds Site Search shortcuts, softer per-site glow, and borderless frosted glass with native Liquid Glass on macOS 26.
 
 ## v2026.12.04 (2026-12-04)
 
-Buttons and switches share one style across myArc's native windows, with a blue primary button and gray secondary buttons, and their labels stay bright when the window is in the background. Settings shows a green check when myArc is your default browser. The Linux beta adds ARM64 packages next to x86_64, as `.tar.xz`, `.deb`, `.rpm` and Arch packages.
+- Unified button and switch styling across myArc windows with bright labels when unfocused, plus a green check in Settings when myArc is your default browser.
+- Added Linux ARM64 packages (`.tar.xz`, `.deb`, `.rpm`, Arch) alongside x86_64.
 
 ## v2026.12.03.1 (2026-12-03)
 
-Fixes a crash when opening a split pane's menu a second time, for example to switch a split between side by side and stacked, and the same crash in Site Controls' More menu. The split pane menu now shows icons like Arc's and lists Add Right Split and Add Left Split, which stay unavailable until a split can hold more than two tabs.
+- Fixed a crash when opening a split pane menu or Site Controls More menu a second time.
+- Split pane menu shows Arc-style icons and lists Add Right Split and Add Left Split (disabled until multi-pane splits land).
 
 ## v2026.12.03 (2026-12-03)
 
-Fixes a crash when a toast finishes fading out, such as Copy URL. Closing any tab, including a Favorite with Cmd+W, now returns to the tab you used before instead of jumping to the first Pin. Right-clicking a tab adds New Folder to Move to, multi-select adds Remove from Folder, filing into a closed folder opens it, and the `myarc` CLI and MCP server add folder commands.
+- Fixed a crash when a toast finishes fading out.
+- Closing any tab (including Favorites with Cmd+W) returns to your previous tab instead of jumping to the first Pin.
+- Added New Folder to Move to, Remove from Folder on multi-select, auto-open when filing into a closed folder, and CLI/MCP folder commands.
 
 ## v2026.12.02 (2026-12-02)
 
-Space icons hold steady: Spaces without one show the planet, emoji sit centered, and the icon picker opens on Icons. The footer keeps every Profile's Spaces in one fixed order and outlines the Profile you're in. Space menus follow Arc's, work on other Profiles' Spaces and can delete a Profile's last Space, and all menus use the native macOS look. Toasts share one style, myArc can offer to become your default browser, posts opened from a feed refuse cookie banners, and launches no longer open the Agent Profile.
+- Steady Space icons (planet default, centered emoji, picker opens on Icons), fixed footer Space order across Profiles, and native macOS menus that work across Profiles and can delete a Profile's last Space.
+- Unified toast styling, default-browser prompt, cookie-banner refusal on posts opened from feeds, and launches no longer open the Agent Profile.
 
 ## v2026.11.30.5 (2026-11-30)
 
-myArc now runs on macOS 15 Sequoia, with a frosted sidebar and a rounded page card. Closing the right pane of a split with its X keeps you on the left pane, such as an RSS feed, instead of jumping to the last tab.
+- Added macOS 15 Sequoia support with a frosted sidebar and rounded page card.
+- Closing the right pane of a split keeps you on the left pane instead of jumping to the last tab.
 
 ## v2026.11.30.4 (2026-11-30)
 
-Favorites and Pins show their own icons again right after a restart or update, in place of a globe.
+- Favorites and Pins show their saved icons right after a restart or update instead of a globe.
 
 ## v2026.11.30.3 (2026-11-30)
 
-myArc opens on an empty Space canvas with the command bar ready, and the bar closes once a page shows. Select several sidebar rows to copy links, mute, split, duplicate, move, file in a new folder or archive them. A Today tab open in another window moves to the one you clicked, and Favorites keep their icons after a restart. In RSS, marking a post read clears its card, an open feed picks up new posts, and an empty unread list says you're all caught up. The DMG has a new look, and About shows a Beta badge.
+- Empty Space canvas opens with the command bar ready and closes it once a page shows; multi-select sidebar rows to copy, mute, split, duplicate, move, file, or archive.
+- Today tabs open in another window move to the clicked window, and Favorites keep their icons after restart.
+- RSS clears read cards, picks up new posts, and shows an all-caught-up state; styled DMG and Beta badge in About.
 
 ## v2026.11.30.2 (2026-11-30)
 
-Press Tab in the command bar to switch to Actions, now marked by a pill and a short glow, or open Actions directly with Cmd+Shift+P. The command bar adds 19 actions, and each action with a keyboard shortcut shows it as a pill. Closing a tab in Today or on an empty Space canvas now keeps your selection there. Double-clicking the sidebar's resize edge resets its width, and the reset now sticks.
+- Press Tab in the command bar (or Cmd+Shift+P) for Actions mode, with 19 new actions and shortcut pills.
+- Closing a tab in Today or on an empty Space keeps your selection there, and double-clicking the sidebar resize edge resets and saves its width.
 
 ## v2026.11.30.1 (2026-11-30)
 
-First macOS Beta release. The Agent Space now runs in its own dedicated Agent Profile with separate cookies, logins, and storage. The command bar adds Add Top, Left, Right, and Bottom Split; Little Arc stays in front when a link from another app activates myArc; and RSS adds an unread-only filter that keeps your open post visible and closes blank panes cleanly. The `myarc` CLI adds `hover`, `dblclick`, `focus`, and `scrollintoview`, and this build ships our pre-beta security audit fixes.
+- First macOS Beta release with a dedicated Agent Profile (separate cookies, logins, and storage) and pre-beta security audit fixes.
+- Command bar adds Add Top, Left, Right, and Bottom Split; Little Arc stays in front on external links; RSS adds an unread-only filter.
+- `myarc` CLI adds `hover`, `dblclick`, `focus`, and `scrollintoview`.
 
 ## v2026.11.29.1 (2026-11-29)
 
-A focused address pill on a localhost page now shows a purple focus ring to match its tint, in place of the blue one.
+- Focused address pill on a localhost page shows a purple focus ring to match its tint.
 
 ## v2026.11.29 (2026-11-29)
 
-Ctrl+1 to Ctrl+9 and Option+Cmd+Left/Right switch Spaces across Profiles. Split View opens instantly, its menu can move, separate or stack panes, and you can drag a tab onto another tab or either half of the page to split. Read RSS posts are dimmed with a check to toggle them, and a feed shares one sidebar row with the post you open from it. Reading Mode backs small icons in dark themes, private windows get a glass glyph, and localhost pages use purple.
+- Ctrl+1–Ctrl+9 and Option+Cmd+Left/Right switch Spaces across Profiles.
+- Instant Split View with pane move, separate, stack, and drag-to-split.
+- Dimmed read RSS posts with check toggle and shared sidebar row for feed + article; dark Reading Mode icons, private-window glass glyph, and purple localhost pages.
 
 ## v2026.11.28.1 (2026-11-28)
 
-The RSS folder now shows an unread dot when new posts arrive, each open feed shows an unread counter, and right-clicking a feed or the RSS folder lets you mark items as read. The `myarc` CLI embeds the full agent guide under `myarc skill`, and folders now nest up to 9 levels deep.
+- RSS folder unread dot, per-feed unread counters, and right-click mark-as-read.
+- `myarc skill` embeds the full agent guide, and folders nest up to 9 levels deep.
 
 ## v2026.11.28 (2026-11-28)
 
-The `myarc` CLI now adds `screenshot [<path>]`, `scroll`, and `wait` short commands, supports `-i` compact interactive outlines on every outline command, and waits for pages to finish loading on `open`, `back`, `forward`, and `reload` (`--no-wait` to opt out). The `myarc-browser` skill also adds general browser-automation triggers so you can opt in to using `myarc` as an `agent-browser` replacement.
+- `myarc` CLI adds `screenshot [<path>]`, `scroll`, `wait`, `-i` compact interactive outlines, and load waiting on `open`/`back`/`forward`/`reload` (`--no-wait` to opt out).
+- `myarc-browser` skill adds general browser-automation triggers.
 
 ## v2026.11.27.1 (2026-11-27)
 
-Folders now nest in the sidebar, with subfolder creation, drag-to-nest, and full Arc import/export preservation. Built-in RSS adds feed discovery in the address bar, a native feed reader, Space RSS folder subscriptions with one-click unsubscribe, and a split-view toggle. Split View now animates open and closed, modal dialogs float as frosted-glass windows with a red close dot and aligned button colors, About myArc adds a copyable version pill, and macOS native messaging extensions (including 1Password) fall back to Chrome, Arc, and Chromium host manifests.
+- Nested sidebar folders with drag-to-nest and Arc import/export support.
+- Built-in RSS feed discovery, native feed reader, Space RSS subscriptions, and split-view toggle.
+- Animated Split View, frosted-glass modal dialogs, copyable About version pill, and macOS native messaging fallback (including 1Password) to Chrome, Arc, and Chromium manifests.
 
 ## v2026.11.27 (2026-11-27)
 
-All dialogs, permission prompts, bubbles, and About myArc now share the dark frosted glass material, crisp rim border, 12 DIP corners, 24 DIP padding, and 7 DIP buttons. Clicking the site-controls icon in the URL pill opens the new Site Control Center popover with Copy URL, Boost, Screenshot, Reading Mode, live Boosts controls, and Extensions. You can also export any Space into a folder in another Space or to a local HTML/JSON file, and Library Media and the sidebar downloads stack show crisp framed thumbnails and video badges.
+- Unified dark frosted glass across dialogs, prompts, bubbles, and About myArc.
+- New Site Control Center popover with Copy URL, Boost, Screenshot, Reading Mode, live Boosts controls, and Extensions.
+- Space export to another Space or HTML/JSON, plus framed thumbnails and video badges in Library Media and the sidebar downloads stack.
 
 ## v2026.11.26 (2026-11-26)
 
-Drag the sidebar edge to resize it across Arc's 160 to 500 DIP range, or double-click the edge to reset it. The Boost Editor now uses smoked dark glass, Tree-sitter CSS syntax highlighting, inline autocomplete with Tab and arrow-key cycling, auto-indent, auto-save, a specific element picker, and improved CSS Smart Invert. Little Arc stops oscillating on load, and the footer Profile capsule hover sits flush inside the pill.
+- Resizable sidebar (160–500 DIP) with double-click to reset.
+- Boost Editor moves to smoked dark glass with Tree-sitter CSS highlighting, autocomplete, auto-indent, auto-save, element picker, and improved Smart Invert.
+- Fixed Little Arc load oscillation and flush footer Profile capsule hover.
 
 ## v2026.11.25.2 (2026-11-25)
 
-CSS-only Boosts are here, with a floating editor for colors, fonts, element zapping, and custom CSS, plus a Profile-wide kill switch in Library. The macOS menu bar now follows Arc's layout, Library adds Media with a lightbox preview, and Archived Tabs can be filtered by Space and date.
+- Added CSS-only Boosts with a floating editor (colors, fonts, zapping, custom CSS) and a Profile-wide kill switch in Library.
+- Arc-style macOS menu bar, Library Media with lightbox preview, and Archived Tabs Space/date filters.
 
 ## v2026.11.25.1 (2026-11-25)
 
-Space icons and the default Space planet now use filled Ionicons so every Space has the same visual weight in the sidebar. Dark favicons on dark sidebars also invert their lightness to stay readable.
+- Filled Ionicons for Space icons and default planet, and automatic lightness inversion for dark favicons on dark sidebars.
 
 ## v2026.11.25 (2026-11-25)
 
-Clicking New Space, New Folder, New Split or New Tab in the sidebar's "+" menu works again. Before, only Return chose a row.
+- Fixed clicking New Space, New Folder, New Split, and New Tab in the sidebar "+" menu.
 
 ## v2026.11.24.2 (2026-11-24)
 
-Check for Updates shows both the myArc and the Chromium version when you're up to date.
+- Check for Updates shows both the myArc and Chromium versions when up to date.
 
 ## v2026.11.24.1 (2026-11-24)
 
-The tab context menu follows Arc's, with Mute, Duplicate, Move to, Archive Tab and Archive Tabs Below.
+- Arc-style tab context menu with Mute, Duplicate, Move to, Archive Tab, and Archive Tabs Below.
 
 ## v2026.11.24 (2026-11-24)
 
-Right-clicking empty sidebar space opens the Space menu, including New Folder. The app is now plain myArc, and it keeps the profile from myArc Nightly.
+- Right-clicking empty sidebar space opens the Space menu, including New Folder.
+- Renamed from myArc Nightly to plain myArc while keeping your existing profile.
