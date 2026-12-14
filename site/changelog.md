@@ -4,7 +4,7 @@ One entry per release, newest first, written for people using myArc. The homepag
 
 ## v2026.12.14 (2026-12-14)
 
-Fixed a Linux crash when closing a second tab while the Undo toast is still visible (#18) and stopped RSS feeds from blinking on unchanged refreshes, showing an in-page refresh pill when new posts arrive. Video Picture-in-Picture now has 6 px concentric rounded corners with a hairline rim. Settings > Shortcuts adds Up/Down/Enter navigation and warns on macOS-reserved keys, Library > Downloads adds file icons, relative timestamps, and host search, Archived Tabs searches by Space name, and Split and Feed menus are tidied up (#16).
+Fixed a Linux crash when closing a second tab while the Undo toast is still open (#18). RSS feeds no longer flash on unchanged refreshes and now show a refresh pill when new posts arrive. Video Picture-in-Picture windows get rounded corners with a subtle rim. In Settings > Shortcuts, you can move with the arrow keys, press Enter to record, and see a warning for macOS-reserved shortcuts. Library > Downloads shows file icons, relative timestamps, and host search; Archived Tabs searches by Space name; and the Split and Feed menus match the rest of the app (#16).
 
 ## v2026.12.13.1 (2026-12-13)
 
