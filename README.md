@@ -9,6 +9,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/bitbonsai/myarc/stargazers"><img src="https://img.shields.io/github/stars/bitbonsai/myarc?style=flat&color=034bf4" alt="GitHub stars"></a>
   <a href="https://github.com/bitbonsai/myarc/releases/latest"><img src="https://img.shields.io/github/v/release/bitbonsai/myarc?label=release&color=034bf4" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/Chromium-159-4285F4?logo=googlechrome&logoColor=white" alt="Chromium 159">
   <img src="https://img.shields.io/badge/Rust-core-DEA584?logo=rust&logoColor=black" alt="Rust core">
@@ -19,6 +20,15 @@
 
 <p align="center">
   <a href="https://app.slirc.org/#myarc-general"><img src="design/brand/assets/slirc-chat-badge.svg" alt="Chat on Slirc"></a>
+</p>
+
+<p align="center">
+  <a href="https://myarc.dev/screenshots/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="site/screenshots-src/macos/macos-dark.png">
+      <img src="site/screenshots-src/macos/macos-light.png" alt="myArc browser window with sidebar, Spaces, and rounded page card" width="900">
+    </picture>
+  </a>
 </p>
 
 Arc is being [sunsetted](https://arc.net/). myArc is an open-source browser that brings back the way Arc works: the sidebar, Spaces, pinned tabs and the command bar. It runs on Chromium, needs no account and keeps your workspace on your machine.
@@ -32,6 +42,8 @@ The [beta](https://myarc.dev/download/) runs on macOS and Linux. Recent tabs can
 ```sh
 brew install --cask bitbonsai/tap/myarc
 ```
+
+> Official `brew install --cask myarc` requires 75 GitHub stars. If you'd like plain Homebrew install, a star helps get us there.
 
 **Linux.** x86_64 and ARM64, packaged for Arch and Omarchy (`.pkg.tar.zst`), Debian and Ubuntu (`.deb`), Fedora and openSUSE (`.rpm`), plus a `.tar.xz` for other distros. The [download page](https://myarc.dev/download/#linux) has the install command for each, and myArc tells you in the app when a new beta is out.
 
@@ -49,6 +61,21 @@ What works today:
 - Opt-in Widevine DRM on Linux and a native Open in Safari handoff on macOS
 - Opt-in CLI (`myarc`) and MCP (`myarc mcp`) browser control in a separate Agent Space
 - A native Settings window (Cmd+,) and an animated welcome
+
+## CLI and MCP control
+
+Browser control is off by default (`Settings > Advanced > Allow agents to control myArc`). Agents run in a separate Agent Space and Profile with their own cookies and logins, and every tool asks for Allow/Stop approval before connecting.
+
+```sh
+# Drive a page from the terminal
+myarc open -i https://myarc.dev
+myarc click -i @e4
+
+# Or add the built-in MCP server to Claude Code
+claude mcp add --scope user myarc -- "/Applications/myArc.app/Contents/Helpers/myarc" mcp
+```
+
+See [CLI and MCP docs](https://myarc.dev/docs/cli-and-mcp/) and the bundled [Claude Code skill](skills/myarc-browser/SKILL.md).
 
 ## Where it's going
 
