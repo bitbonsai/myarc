@@ -1080,6 +1080,19 @@ impl Workspace {
         placement: Placement,
         canonical_url: Option<&str>,
     ) -> Result<(), WorkspaceError> {
+        self.set_item_placement(item_id, placement, canonical_url)?;
+        self.prune_folders();
+        self.clear_hidden_selections();
+        Ok(())
+    }
+
+    // Batch drops repair folder membership and selections once, after all rows move.
+    fn set_item_placement(
+        &mut self,
+        item_id: ItemId,
+        placement: Placement,
+        canonical_url: Option<&str>,
+    ) -> Result<(), WorkspaceError> {
         let item = self.item(item_id)?;
         self.validate_placement(placement)?;
         let url = match placement {
@@ -1125,8 +1138,6 @@ impl Workspace {
                 break;
             }
         }
-        self.prune_folders();
-        self.clear_hidden_selections();
         Ok(())
     }
 

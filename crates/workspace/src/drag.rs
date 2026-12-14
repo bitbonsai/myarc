@@ -4,8 +4,8 @@
 //! A window's Pins and Today tabs can be dragged. Dropping one on a folder puts
 //! it in that folder, pinning a Today tab on the way. Dropping it among the
 //! ungrouped Pins takes it out of any folder, and dropping it in Today unpins
-//! it. Dragging within a section reorders it. Favorites don't take part: they
-//! are Profile-wide, and their tiles have their own drop rules.
+//! it. Dragging within a section reorders it. Indexed batch drops also support
+//! Profile-wide Favorites.
 //!
 //! A split's row drags as one item, as in Arc: both tabs move together within
 //! Today, left then right, and a row dropped on a split lands above it. Pins
@@ -21,9 +21,11 @@
 //! folder hides its Pins from the keyboard too, except its selected Pin, which
 //! still shows.
 
+use std::collections::BTreeSet;
+
 use crate::{
-    FolderId, ItemId, Placement, SidebarSnapshot, SpaceId, WindowId, Workspace, WorkspaceError,
-    is_bookmarklet_url,
+    FolderId, ItemId, ItemPage, Placement, SidebarSnapshot, SpaceId, WindowId, Workspace,
+    WorkspaceError, is_bookmarklet_url, visible,
 };
 
 /// Where a dragged row lands, in the window's current Space. `before` names the
@@ -102,24 +104,180 @@ impl Workspace {
         if !pinned && self.feed_split_of(item_id).is_some() {
             return Err(WorkspaceError::NotDraggable(item_id));
         }
-        // Bookmarklets live only in Pins and Folders; Today holds tabs.
-        if pinned
-            && matches!(target, DropTarget::Today { .. })
-            && self
-                .item(item_id)?
-                .canonical_url
-                .as_deref()
-                .is_some_and(is_bookmarklet_url)
-        {
-            return Err(WorkspaceError::InvalidUrl);
-        }
         self.check_drop_target(space_id, target)?;
-        let saved = self.state.clone();
-        let result = self.apply_drop(space_id, item_id, pinned, target, page_url);
-        if result.is_err() {
-            self.state = saved;
+        let pin = Placement::Pin { space_id };
+        let (placement, folder, before) = match target {
+            DropTarget::Pins { before } => (pin, None, before),
+            DropTarget::Folder { folder, before } => (pin, Some(folder), before),
+            DropTarget::Today { before } => (
+                Placement::Temporary { space_id },
+                None,
+                before.map(|id| self.split_row(id)),
+            ),
+        };
+        self.apply_drop_rows(placement, folder, before, &[ItemPage { item_id, page_url }])
+    }
+
+    /// Moves rows in caller order to a zero-based gap in the original section.
+    /// Indices past the last row append. Pins exclude folder contents. A Today
+    /// split counts once; either pane moves the pair. Only Today tabs use a
+    /// supplied live URL. A duplicate or invalid row rejects the entire drop.
+    pub fn move_items_to_placement(
+        &mut self,
+        placement: Placement,
+        index: usize,
+        items: &[ItemPage<'_>],
+    ) -> Result<(), WorkspaceError> {
+        self.validate_placement(placement)?;
+        self.drop_rows(placement, None, index, items)
+    }
+
+    /// Like `move_items_to_placement`, counting only this folder's direct Pins.
+    pub fn move_items_to_folder_at(
+        &mut self,
+        folder_id: FolderId,
+        index: usize,
+        items: &[ItemPage<'_>],
+    ) -> Result<(), WorkspaceError> {
+        let folder = self.folder(folder_id)?;
+        let pin = Placement::Pin {
+            space_id: folder.space_id,
+        };
+        self.drop_rows(pin, Some(folder_id), index, items)
+    }
+
+    fn drop_rows(
+        &mut self,
+        placement: Placement,
+        folder: Option<FolderId>,
+        index: usize,
+        items: &[ItemPage<'_>],
+    ) -> Result<(), WorkspaceError> {
+        if items.is_empty() {
+            return Ok(());
         }
-        result
+        let mut moving = BTreeSet::new();
+        for page in items {
+            let id = page.item_id;
+            let item = self.item(id)?;
+            let allowed = match placement {
+                Placement::Temporary { space_id } | Placement::Pin { space_id } => {
+                    visible(item.placement, space_id)
+                }
+                Placement::Favorite { profile_id } => match item.placement {
+                    Placement::Temporary { space_id } | Placement::Pin { space_id } => {
+                        self.space(space_id)?.profile_id == profile_id
+                    }
+                    Placement::Favorite { profile_id: owner } => owner == profile_id,
+                },
+            };
+            if !allowed {
+                return Err(WorkspaceError::ItemNotVisible(id));
+            }
+            if self.split_of(id).is_some() {
+                if !matches!(placement, Placement::Temporary { .. }) {
+                    return Err(WorkspaceError::SplitNotPinnable(id));
+                }
+                if matches!(item.placement, Placement::Temporary { .. })
+                    && self.feed_split_of(id).is_some()
+                {
+                    return Err(WorkspaceError::NotDraggable(id));
+                }
+            }
+            if !moving.insert(self.split_row(id)) {
+                return Err(WorkspaceError::DuplicateItem(id));
+            }
+        }
+        // Anchor to the first stationary row, even when the gap is inside the selection.
+        let stationary = |id: &ItemId| !moving.contains(id);
+        let before = if let Some(folder) = folder {
+            self.folder(folder)?
+                .items
+                .iter()
+                .copied()
+                .skip(index)
+                .find(stationary)
+        } else {
+            self.items()
+                .iter()
+                .filter(|item| {
+                    item.placement == placement
+                        && match placement {
+                            Placement::Pin { .. } => self.folder_of(item.id).is_none(),
+                            Placement::Temporary { .. } => {
+                                self.split_row(item.id) == item.id
+                                    && self.feed_split_of(item.id).is_none()
+                            }
+                            Placement::Favorite { .. } => true,
+                        }
+                })
+                .map(|item| item.id)
+                .skip(index)
+                .find(stationary)
+        };
+        self.apply_drop_rows(placement, folder, before, items)?;
+        if let Some(folder) = folder {
+            self.open_folder_chain(folder);
+        }
+        Ok(())
+    }
+
+    fn apply_drop_rows(
+        &mut self,
+        placement: Placement,
+        folder: Option<FolderId>,
+        before: Option<ItemId>,
+        items: &[ItemPage<'_>],
+    ) -> Result<(), WorkspaceError> {
+        let saved = self.state.clone();
+        for &page in items {
+            if let Err(error) = self.move_drop_row(page, placement, folder, before) {
+                self.state = saved;
+                return Err(error);
+            }
+        }
+        self.prune_folders();
+        self.clear_hidden_selections();
+        Ok(())
+    }
+
+    fn move_drop_row(
+        &mut self,
+        page: ItemPage<'_>,
+        placement: Placement,
+        folder: Option<FolderId>,
+        before: Option<ItemId>,
+    ) -> Result<(), WorkspaceError> {
+        let id = page.item_id;
+        let item = self.item(id)?;
+        if let Placement::Temporary { space_id } = placement {
+            if item.placement != placement {
+                if item
+                    .canonical_url
+                    .as_deref()
+                    .is_some_and(is_bookmarklet_url)
+                {
+                    return Err(WorkspaceError::InvalidUrl);
+                }
+                self.unpin_to_today(id, space_id);
+            }
+            if let Some(split) = self.split_of(id) {
+                return self.move_split_before(split, before);
+            }
+        } else if item.placement != placement {
+            let url = match item.placement {
+                Placement::Temporary { .. } => page.page_url,
+                _ => None,
+            };
+            self.set_item_placement(id, placement, url)?;
+        }
+        if folder.is_some() {
+            return self.move_pin_to_folder(id, folder, before);
+        }
+        if matches!(placement, Placement::Pin { .. }) {
+            self.move_pin_to_folder(id, None, None)?;
+        }
+        self.move_item_before(id, before)
     }
 
     pub(crate) fn check_drop_target(
@@ -164,43 +322,6 @@ impl Workspace {
         Ok(())
     }
 
-    fn apply_drop(
-        &mut self,
-        space_id: SpaceId,
-        item_id: ItemId,
-        pinned: bool,
-        target: DropTarget,
-        page_url: Option<&str>,
-    ) -> Result<(), WorkspaceError> {
-        let pin = Placement::Pin { space_id };
-        match target {
-            DropTarget::Pins { before } => {
-                if !pinned {
-                    self.set_placement(item_id, pin, page_url)?;
-                }
-                self.move_pin_to_folder(item_id, None, None)?;
-                self.move_item_before(item_id, before)
-            }
-            DropTarget::Folder { folder, before } => {
-                if !pinned {
-                    self.set_placement(item_id, pin, page_url)?;
-                }
-                self.move_pin_to_folder(item_id, Some(folder), before)
-            }
-            DropTarget::Today { before } => {
-                if pinned {
-                    self.unpin_to_today(item_id, space_id);
-                }
-                // A row never lands between a split's two tabs.
-                let before = before.map(|id| self.split_row(id));
-                match self.split_of(item_id) {
-                    Some(split) => self.move_split_before(split, before),
-                    None => self.move_item_before(item_id, before),
-                }
-            }
-        }
-    }
-
     /// A Pin becomes a Today tab that remembers its saved URL and title.
     fn unpin_to_today(&mut self, item_id: ItemId, space_id: SpaceId) {
         if let Some(item) = self.state.items.iter_mut().find(|item| item.id == item_id) {
@@ -208,8 +329,6 @@ impl Workspace {
             item.name.clear();
             item.last_viewed_secs = 0;
         }
-        self.prune_folders();
-        self.clear_hidden_selections();
     }
 }
 

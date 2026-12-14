@@ -52,6 +52,189 @@ fn temporary(workspace: &Workspace) -> Vec<ItemId> {
     sidebar.temporary.iter().map(|item| item.id).collect()
 }
 
+const TODAY: Placement = Placement::Temporary { space_id: S1 };
+const PINS: Placement = Placement::Pin { space_id: S1 };
+const FAVORITES: Placement = Placement::Favorite { profile_id: P1 };
+
+fn pages<const N: usize>(ids: [ItemId; N]) -> [ItemPage<'static>; N] {
+    ids.map(|item_id| ItemPage {
+        item_id,
+        page_url: None,
+    })
+}
+
+fn round_trip(workspace: &Workspace) {
+    let snapshot = workspace.snapshot();
+    let json = json_codec::encode_workspace_json(&snapshot);
+    let decoded = json_codec::decode_workspace_json(json.as_bytes()).unwrap();
+    assert_eq!(
+        Workspace::from_snapshot(decoded).unwrap().snapshot(),
+        snapshot
+    );
+}
+
+#[test]
+fn batch_today_indices_count_rows_before_the_drag() {
+    let mut w = Workspace::default();
+    let [a, b, c, d, e, f] = std::array::from_fn(|_| w.add_temporary_item(S1).unwrap());
+    w.move_items_to_placement(TODAY, 5, &pages([b, d])).unwrap();
+    assert_eq!(temporary(&w), [a, c, e, b, d, f]);
+    w.move_items_to_placement(TODAY, 1, &pages([b, d])).unwrap();
+    assert_eq!(temporary(&w), [a, b, d, c, e, f]);
+    // Dropping between selected rows keeps the group together.
+    w.move_items_to_placement(TODAY, 2, &pages([b, d])).unwrap();
+    assert_eq!(temporary(&w), [a, b, d, c, e, f]);
+    w.move_items_to_placement(TODAY, usize::MAX, &pages([d, b]))
+        .unwrap();
+    assert_eq!(temporary(&w), [a, c, e, f, d, b]);
+    w.move_items_to_placement(TODAY, 0, &pages([d, b])).unwrap();
+    assert_eq!(temporary(&w), [d, b, a, c, e, f]);
+    round_trip(&w);
+}
+
+#[test]
+fn batch_saves_live_or_remembered_pages_and_counts_only_ungrouped_pins() {
+    let mut w = Workspace::default();
+    let folder = w.create_folder(S1, "Reading").unwrap();
+    let [first, hidden, last] = std::array::from_fn(|_| pin(&mut w, "https://pin.example/"));
+    w.move_pin_to_folder(hidden, Some(folder), None).unwrap();
+    let a = today(&mut w, "https://a.example/");
+    let b = w.add_temporary_item(S1).unwrap();
+    let mut dragged = pages([a, b]);
+    dragged[1].page_url = Some("https://live.example/");
+    w.move_items_to_placement(PINS, 1, &dragged).unwrap();
+    assert_eq!(ungrouped(&w), [first, a, b, last]);
+    assert_eq!(item(&w, b).canonical_url.as_deref(), dragged[1].page_url);
+    w.move_items_to_placement(PINS, 3, &pages([hidden, first]))
+        .unwrap();
+    assert_eq!(ungrouped(&w), [a, b, hidden, first, last]);
+    assert!(items(&w, folder).is_empty());
+    w.move_items_to_placement(TODAY, 0, &pages([a, b])).unwrap();
+    w.move_items_to_placement(FAVORITES, 0, &pages([first, last]))
+        .unwrap();
+    w.move_items_to_placement(FAVORITES, 1, &pages([a, b]))
+        .unwrap();
+    let favorites = |w: &Workspace| {
+        w.items()
+            .iter()
+            .filter(|i| i.placement == FAVORITES)
+            .map(|i| i.id)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(favorites(&w), [first, a, b, last]);
+    w.move_items_to_placement(FAVORITES, 4, &pages([first, b]))
+        .unwrap();
+    assert_eq!(favorites(&w), [a, last, first, b]);
+    round_trip(&w);
+    w.move_items_to_placement(TODAY, 0, &pages([first, b]))
+        .unwrap();
+    assert_eq!(temporary(&w), [first, b]);
+    round_trip(&w);
+}
+
+#[test]
+fn batch_folder_gaps_follow_folder_order_and_pins_leave_their_old_folders() {
+    let mut w = Workspace::default();
+    let src = w.create_folder(S1, "Source").unwrap();
+    let dest = w.create_folder_in(S1, Some(src), "Destination").unwrap();
+    let [a, b, c, d] = std::array::from_fn(|_| pin(&mut w, "https://pin.example/"));
+    w.move_items_to_folder(src, &pages([a])).unwrap();
+    w.move_items_to_folder(dest, &pages([d, c])).unwrap();
+    w.set_folder_open(src, false).unwrap();
+    w.set_folder_open(dest, false).unwrap();
+    let [x, y] = std::array::from_fn(|_| today(&mut w, "https://today.example/"));
+    w.move_items_to_folder_at(dest, 1, &pages([x, y])).unwrap();
+    assert_eq!(items(&w, dest), [d, x, y, c]);
+    assert!(w.folders().iter().all(|f| f.open));
+    w.move_items_to_folder_at(dest, 3, &pages([d, x])).unwrap();
+    assert_eq!(items(&w, dest), [y, d, x, c]);
+    w.move_items_to_folder_at(dest, 1, &pages([a, b])).unwrap();
+    assert!(items(&w, src).is_empty());
+    assert_eq!(items(&w, dest), [y, a, b, d, x, c]);
+    round_trip(&w);
+    w.move_items_to_folder_at(src, 0, &pages([d])).unwrap();
+    w.move_items_to_placement(PINS, 0, &pages([x])).unwrap();
+    w.rename_item(a, "Saved").unwrap();
+    w.move_items_to_placement(TODAY, 0, &pages([d, x, a]))
+        .unwrap();
+    assert_eq!(temporary(&w), [d, x, a]);
+    assert!(items(&w, src).is_empty());
+    assert_eq!(items(&w, dest), [y, b, c]);
+    assert!(item(&w, a).name.is_empty());
+    round_trip(&w);
+}
+
+#[test]
+fn batch_refuses_bad_rows_and_rolls_back_late_url_failures() {
+    let mut w = Workspace::default();
+    let folder = w.create_folder(S1, "Reading").unwrap();
+    let a = pin(&mut w, "https://a.example/");
+    w.move_pin_to_folder(a, Some(folder), None).unwrap();
+    let b = w.add_temporary_item(S1).unwrap();
+    let other = w.create_space(P1, "Other").unwrap();
+    let foreign = w.add_temporary_item(other).unwrap();
+    let bookmarklet = pin(&mut w, "javascript:void(0)");
+    let before = w.snapshot();
+    for (target, id, error) in [
+        (PINS, a, WorkspaceError::DuplicateItem(a)),
+        (PINS, 999, WorkspaceError::UnknownItem(999)),
+        (PINS, foreign, WorkspaceError::ItemNotVisible(foreign)),
+        (FAVORITES, b, WorkspaceError::CanonicalUrlRequired),
+        (TODAY, bookmarklet, WorkspaceError::InvalidUrl),
+        (FAVORITES, bookmarklet, WorkspaceError::InvalidUrl),
+        (
+            Placement::Favorite { profile_id: 2 },
+            b,
+            WorkspaceError::UnknownProfile(2),
+        ),
+    ] {
+        assert_eq!(
+            w.move_items_to_placement(target, 0, &pages([a, id])),
+            Err(error)
+        );
+        assert_eq!(w.snapshot(), before);
+    }
+    let mut bad = pages([bookmarklet, b]);
+    bad[1].page_url = Some("invalid");
+    assert_eq!(
+        w.move_items_to_folder_at(folder, 0, &bad),
+        Err(WorkspaceError::InvalidUrl)
+    );
+    assert_eq!(w.snapshot(), before);
+    assert_eq!(
+        w.move_items_to_folder_at(999, 0, &bad),
+        Err(WorkspaceError::UnknownFolder(999))
+    );
+    assert_eq!(w.snapshot(), before);
+}
+
+#[test]
+fn batch_today_counts_a_split_once_and_saved_sections_refuse_it() {
+    let mut w = Workspace::default();
+    let [a, b, c, d, e] = std::array::from_fn(|_| today(&mut w, "https://today.example/"));
+    w.create_split(b, c).unwrap();
+    let folder = w.create_folder(S1, "Reading").unwrap();
+    let before = w.snapshot();
+    for target in [PINS, FAVORITES] {
+        assert_eq!(
+            w.move_items_to_placement(target, 0, &pages([a, c])),
+            Err(WorkspaceError::SplitNotPinnable(c))
+        );
+        assert_eq!(w.snapshot(), before);
+    }
+    assert_eq!(
+        w.move_items_to_folder_at(folder, 0, &pages([a, b])),
+        Err(WorkspaceError::SplitNotPinnable(b))
+    );
+    assert_eq!(w.snapshot(), before);
+    w.move_items_to_placement(TODAY, 2, &pages([e, a])).unwrap();
+    assert_eq!(temporary(&w), [b, c, e, a, d]);
+    w.move_items_to_placement(TODAY, 4, &pages([c, e])).unwrap();
+    assert_eq!(temporary(&w), [a, d, b, c, e]);
+    assert_eq!(w.splits(), before.splits);
+    round_trip(&w);
+}
+
 #[test]
 fn a_pin_dropped_on_a_folder_moves_in_at_the_end() {
     let mut workspace = Workspace::default();

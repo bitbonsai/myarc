@@ -668,7 +668,7 @@ impl Workspace {
         Ok(())
     }
 
-    fn open_folder_chain(&mut self, id: FolderId) {
+    pub(crate) fn open_folder_chain(&mut self, id: FolderId) {
         let mut current = Some(id);
         let mut steps = 0;
         let limit = self.state.folders.len();
@@ -746,7 +746,7 @@ impl Workspace {
         })
     }
 
-    fn folder(&self, id: FolderId) -> Result<&Folder, WorkspaceError> {
+    pub(crate) fn folder(&self, id: FolderId) -> Result<&Folder, WorkspaceError> {
         self.state
             .folders
             .iter()
