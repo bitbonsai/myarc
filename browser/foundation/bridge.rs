@@ -1611,6 +1611,11 @@ mod ffi {
         // first, and returns the target, or 0 when there is none. Ids missing
         // from `shown` stay in the list for when their Space is shown again.
         fn cycle_recent_tab(recent: &mut RecentTabs, shown: &[u64], step: i32) -> u64;
+        // Up to five most recent ids in `shown`, newest first, for the visual
+        // Ctrl+Tab switcher overlay.
+        fn recent_tabs_in(recent: &RecentTabs, shown: &[u64]) -> Vec<u64>;
+        // Cancels a cycle in progress without mutating the MRU order.
+        fn reset_recent_tab_cycle(recent: &mut RecentTabs);
 
         // The sidebar rows selected with Cmd-click and Shift-click in one
         // window, kept by the sidebar between calls. `order` is the rows
@@ -2255,6 +2260,14 @@ pub fn cycle_recent_tab(recent: &mut RecentTabs, shown: &[u64], step: i32) -> u6
         .0
         .cycle_within(step, |id| shown.contains(&id))
         .unwrap_or(0)
+}
+
+pub fn recent_tabs_in(recent: &RecentTabs, shown: &[u64]) -> Vec<u64> {
+    recent.0.recent_within(|id| shown.contains(&id))
+}
+
+pub fn reset_recent_tab_cycle(recent: &mut RecentTabs) {
+    recent.0.reset_cycle();
 }
 
 fn row_selection(order: &[u64], selected: &[u64], anchor: u64) -> workspace::selection::Selection {

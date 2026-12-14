@@ -118,18 +118,27 @@ impl RecentTabs {
         self.cycle_within(step, |_| true)
     }
 
+    /// Up to `SWITCHER_DEPTH` most recent ids accepted by `shown`, newest first.
+    pub fn recent_within(&self, shown: impl Fn(ItemId) -> bool) -> Vec<ItemId> {
+        self.order
+            .iter()
+            .copied()
+            .filter(|id| shown(*id))
+            .take(SWITCHER_DEPTH)
+            .collect()
+    }
+
+    /// End a cycle in progress without changing the MRU order (e.g. Esc or focus loss).
+    pub fn reset_cycle(&mut self) {
+        self.cursor = 0;
+    }
+
     /// `cycle` over only the ids `shown` accepts, for example the rows of the window's
     /// current Space. The five most recent accepted ids form the switcher, so ids of
     /// other Spaces neither count nor block. `shown` must answer the same way for every
     /// press of one cycle.
     pub fn cycle_within(&mut self, step: i32, shown: impl Fn(ItemId) -> bool) -> Option<ItemId> {
-        let targets: Vec<ItemId> = self
-            .order
-            .iter()
-            .copied()
-            .filter(|id| shown(*id))
-            .take(SWITCHER_DEPTH)
-            .collect();
+        let targets = self.recent_within(shown);
         let window = targets.len();
         if window < 2 {
             return None;
@@ -460,5 +469,23 @@ mod tests {
         assert_eq!(tabs.recent().last(), Some(&10));
         // The newest five stay reachable.
         assert_eq!(tabs.cycle(1), Some(total - 2));
+    }
+
+    #[test]
+    fn recent_within_caps_at_switcher_depth_and_filters() {
+        let tabs = recents(&[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+        let odd = tabs.recent_within(|id| id % 2 == 1);
+        assert_eq!(odd, vec![1, 3, 5, 7, 9]);
+        assert_eq!(tabs.recent_within(|id| id == 42), Vec::<ItemId>::new());
+    }
+
+    #[test]
+    fn reset_cycle_keeps_order_and_restarts_cursor() {
+        let mut tabs = recents(&[1, 2, 3, 4]);
+        assert_eq!(tabs.cycle(1), Some(2));
+        assert_eq!(tabs.cycle(1), Some(3));
+        tabs.reset_cycle();
+        assert_eq!(tabs.recent(), &[1, 2, 3, 4]);
+        assert_eq!(tabs.cycle(1), Some(2));
     }
 }

@@ -75,6 +75,7 @@
 #include "myarc/control_tabs.h"
 #include "myarc/mini_player_controller.h"
 #include "myarc/site_icon_fetcher.h"
+#include "myarc/tab_switcher.h"
 #include "myarc/test_buildflags.h"
 #include "myarc/toast.h"
 #include "myarc/undo_close.h"
@@ -2093,10 +2094,11 @@ void BrowserWorkspaceAdapter::Refresh() {
     const auto sidebar = Sidebar();
     const std::string value =
         command_line->GetSwitchValueASCII(kMyarcTestCtrlTab);
-    // 0 runs the browser command.
+    // 0 runs the browser command; "overlay" keeps the visual switcher open.
     int presses = 0;
+    const bool hold_overlay = value == "overlay";
     if (sidebar.ok && sidebar.temporary.size() >= 3 &&
-        (value == "command" ||
+        (value == "command" || hold_overlay ||
          (base::StringToInt(value, &presses) && presses != 0)) &&
         LocalPage(*tabs_, sidebar.temporary[0].id) &&
         LocalPage(*tabs_, sidebar.temporary[1].id) &&
@@ -2110,7 +2112,7 @@ void BrowserWorkspaceAdapter::Refresh() {
           FROM_HERE,
           base::BindOnce(
               [](base::WeakPtr<BrowserWorkspaceAdapter> adapter,
-                 std::vector<uint64_t> rows, int presses) {
+                 std::vector<uint64_t> rows, int presses, bool hold_overlay) {
                 if (!adapter || !adapter->ready())
                   return;
                 for (uint64_t row : rows) {
@@ -2130,6 +2132,13 @@ void BrowserWorkspaceAdapter::Refresh() {
                     }
                   }
                 };
+                if (hold_overlay) {
+                  auto result = adapter->CycleRecentTab(1, false);
+                  LOG_IF(ERROR, !result.ok) << "Test Ctrl+Tab overlay failed: "
+                                            << std::string(result.error);
+                  log(adapter);
+                  return;
+                }
                 if (!presses) {
                   chrome::ExecuteCommand(adapter->browser_,
                                          IDC_CYCLE_TO_NEXT_TAB);
@@ -2149,7 +2158,8 @@ void BrowserWorkspaceAdapter::Refresh() {
                 adapter->EndRecentTabCycle();
                 log(adapter);
               },
-              weak_factory_.GetWeakPtr(), std::move(rows), presses),
+              weak_factory_.GetWeakPtr(), std::move(rows), presses,
+              hold_overlay),
           base::Seconds(2));
     }
   }
@@ -4068,8 +4078,11 @@ void BrowserWorkspaceAdapter::TouchRecent(uint64_t item) {
 }
 
 void BrowserWorkspaceAdapter::RemoveRecent(uint64_t item) {
-  if (item)
+  if (item) {
+    if (cycling_ && std::ranges::contains(cycle_items_, item))
+      CancelRecentTabCycle();
     foundation::remove_recent_tab(*recent_, item);
+  }
 }
 
 void BrowserWorkspaceAdapter::RemoveRecentIfNoLocalPage(uint64_t item) {
@@ -4127,28 +4140,107 @@ void BrowserWorkspaceAdapter::SelectRecentLiveItem(uint64_t closed_item) {
     Remember(service_->SelectItem(window_id_, next));
 }
 
+std::vector<TabSwitcherItem> BrowserWorkspaceAdapter::BuildTabSwitcherItems(
+    const foundation::SidebarResult& sidebar,
+    const std::vector<uint64_t>& ids) const {
+  std::vector<TabSwitcherItem> items;
+  items.reserve(ids.size());
+  auto find_record =
+      [&](uint64_t id) -> const foundation::ItemRecord* {
+    for (const auto* section :
+         {&sidebar.favorites, &sidebar.pins, &sidebar.temporary}) {
+      for (const auto& row : *section) {
+        if (row.id == id)
+          return &row;
+      }
+    }
+    return nullptr;
+  };
+  for (uint64_t id : ids) {
+    TabSwitcherItem entry;
+    entry.id = id;
+    const foundation::ItemRecord* record = find_record(id);
+    if (auto meta = Metadata(id)) {
+      entry.title = std::move(meta->title);
+      entry.icon = std::move(meta->icon);
+    }
+    if (entry.title.empty() && record) {
+      entry.title = base::UTF8ToUTF16(std::string(record->title));
+      if (entry.title.empty()) {
+        const GURL url(std::string(record->canonical_url));
+        if (url.is_valid() && !url.host().empty()) {
+          entry.title = base::UTF8ToUTF16(url.host());
+        } else if (!record->canonical_url.empty()) {
+          entry.title = base::UTF8ToUTF16(std::string(record->canonical_url));
+        }
+      }
+    }
+    if (entry.icon.IsEmpty() && record) {
+      entry.icon = SavedIcon(*record);
+    }
+    items.push_back(std::move(entry));
+  }
+  return items;
+}
+
 foundation::MutationResult BrowserWorkspaceAdapter::CycleRecentTab(
     int step,
     bool watch_release) {
   const auto sidebar = Sidebar();
   if (!sidebar.ok)
     return Fail(std::string(sidebar.error));
-  // A row can show without a touch, for example after a Space switch, so the
-  // shown one leads a new cycle.
-  TouchRecent(sidebar.selected_item_id);
+
+  const bool opening = !cycling_;
+  if (opening) {
+    // A row can show without a touch, for example after a Space switch, so the
+    // shown one leads a new cycle.
+    TouchRecent(sidebar.selected_item_id);
+    const auto recent_ids = foundation::recent_tabs_in(
+        *recent_, rust::Slice<const uint64_t>(sidebar.row_order.data(),
+                                              sidebar.row_order.size()));
+    if (recent_ids.size() < 2)
+      return Ok(sidebar.selected_item_id);
+    cycle_items_.assign(recent_ids.begin(), recent_ids.end());
+  }
+
   const uint64_t target = foundation::cycle_recent_tab(
       *recent_,
-      rust::Slice<const uint64_t>(sidebar.row_order.data(),
-                                  sidebar.row_order.size()),
+      rust::Slice<const uint64_t>(cycle_items_.data(), cycle_items_.size()),
       step);
-  if (!target)
+  if (!target) {
+    CancelRecentTabCycle();
     return Ok(sidebar.selected_item_id);
-  cycling_ = true;
-  auto result = ActivateItem(target);
-  if (!result.ok) {
-    EndRecentTabCycle();
-    return result;
   }
+
+  cycling_ = true;
+  pending_cycle_target_ = target;
+
+  if (!tab_switcher_) {
+    tab_switcher_ = std::make_unique<TabSwitcherOverlay>();
+  }
+
+  if (opening) {
+    views::Widget* parent =
+        browser_ && browser_->GetWindow()
+            ? views::Widget::GetWidgetForNativeWindow(
+                  browser_->GetWindow()->GetNativeWindow())
+            : nullptr;
+    if (parent && !parent->IsClosed()) {
+      TabSwitcherOverlay::Callbacks callbacks;
+      callbacks.on_commit = base::BindRepeating(
+          &BrowserWorkspaceAdapter::CommitRecentTabCycle,
+          weak_factory_.GetWeakPtr());
+      callbacks.on_cancel = base::BindRepeating(
+          &BrowserWorkspaceAdapter::CancelRecentTabCycle,
+          weak_factory_.GetWeakPtr());
+      tab_switcher_->Show(parent, BuildTabSwitcherItems(sidebar, cycle_items_),
+                          target, watch_release, std::move(callbacks));
+    }
+  } else {
+    tab_switcher_->SetHighlighted(target);
+  }
+
+#if BUILDFLAG(IS_MAC)
   if (watch_release && !ctrl_release_timer_.IsRunning()) {
     // Unretained: the timer is a member, so it stops with this adapter.
     ctrl_release_timer_.Start(
@@ -4160,17 +4252,49 @@ foundation::MutationResult BrowserWorkspaceAdapter::CycleRecentTab(
             },
             base::Unretained(this)));
   }
-  return result;
+#endif
+  return Ok(target);
 }
 
 void BrowserWorkspaceAdapter::EndRecentTabCycle() {
+  if (!cycling_) {
+    ctrl_release_timer_.Stop();
+    return;
+  }
+  CommitRecentTabCycle(pending_cycle_target_);
+}
+
+void BrowserWorkspaceAdapter::CommitRecentTabCycle(uint64_t target) {
   ctrl_release_timer_.Stop();
   if (!cycling_)
     return;
   cycling_ = false;
+  pending_cycle_target_ = 0;
+  cycle_items_.clear();
+  if (tab_switcher_)
+    tab_switcher_->Dismiss();
+  if (target) {
+    auto result = ActivateItem(target);
+    if (result.ok) {
+      TouchRecent(target);
+      return;
+    }
+  }
   const auto sidebar = Sidebar();
   if (sidebar.ok)
     TouchRecent(sidebar.selected_item_id);
+}
+
+void BrowserWorkspaceAdapter::CancelRecentTabCycle() {
+  ctrl_release_timer_.Stop();
+  if (!cycling_)
+    return;
+  cycling_ = false;
+  pending_cycle_target_ = 0;
+  cycle_items_.clear();
+  foundation::reset_recent_tab_cycle(*recent_);
+  if (tab_switcher_)
+    tab_switcher_->Dismiss();
 }
 
 void BrowserWorkspaceAdapter::OnTabStripModelChanged(

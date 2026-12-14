@@ -38,7 +38,9 @@ struct FaviconImageResult;
 namespace myarc {
 
 class MiniPlayerController;
+class TabSwitcherOverlay;
 class UndoCloseToast;
+struct TabSwitcherItem;
 
 // One owner per normal browser window, destroyed before its TabStripModel and
 // Profile. UI-sequence only. Browser owns every WebContents; Rust owns all IDs,
@@ -404,14 +406,16 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   foundation::MutationResult StepSpace(int delta);
   foundation::MutationResult ActivateSidebarItemAt(int index);
   foundation::MutationResult StepSidebarItem(int delta);
-  // Arc's Ctrl+Tab (BC-008): shows the row `step` places back in the order
-  // this window showed the rows of its Space, five at most, and -1 goes the
-  // other way. The order holds still until the cycle ends, so each press
-  // while Ctrl stays down goes one further. `watch_release` ends the cycle
-  // when Ctrl comes up; otherwise the caller calls EndRecentTabCycle.
+  // Arc's Ctrl+Tab (BC-008): opens or steps the visual recent-tab switcher
+  // overlay over the five most recent rows of this Space, newest first (`-1`
+  // goes backward). The MRU order stays unchanged until the user commits (Ctrl
+  // release, click, or EndRecentTabCycle) or cancels (Esc, focus loss, or
+  // CancelRecentTabCycle).
   foundation::MutationResult CycleRecentTab(int step, bool watch_release);
-  // The row shown now becomes the most recent.
+  // Commits the currently highlighted tab in the switcher and dismisses it.
   void EndRecentTabCycle();
+  // Cancels an open switcher cycle without changing the active tab or MRU.
+  void CancelRecentTabCycle();
 
  private:
   friend class WorkspaceLifecycleBridge;
@@ -537,12 +541,20 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   bool icons_found_ = false;
   base::CancelableTaskTracker icon_tracker_;
   base::CancelableTaskTracker visit_tracker_;
+  void CommitRecentTabCycle(uint64_t target);
+  std::vector<TabSwitcherItem> BuildTabSwitcherItems(
+      const foundation::SidebarResult& sidebar,
+      const std::vector<uint64_t>& ids) const;
   // Rows newest first, for Ctrl+Tab and MRU-on-close. Not persisted.
   rust::Box<foundation::RecentTabs> recent_ = foundation::new_recent_tabs();
   bool cycling_ = false;
+  uint64_t pending_cycle_target_ = 0;
+  std::vector<uint64_t> cycle_items_;
   bool closing_in_progress_ = false;
-  // While cycling, checks whether Ctrl is still down.
+  // While cycling on macOS, checks whether Ctrl is still down.
   base::RepeatingTimer ctrl_release_timer_;
+  // Floating frosted-glass Ctrl+Tab switcher overlay.
+  std::unique_ptr<TabSwitcherOverlay> tab_switcher_;
   // The "Tab closed" toast and its Cmd+Z, after a tab of this window closes.
   std::unique_ptr<UndoCloseToast> undo_close_;
   SEQUENCE_CHECKER(sequence_checker_);

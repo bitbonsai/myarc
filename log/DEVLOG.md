@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-14: Visual Ctrl+Tab recent-tab switcher overlay (#1)
+
+- Change: added `RecentTabs::recent_within` and `RecentTabs::reset_cycle` in `crates/workspace/src/tab_ops.rs` (bridged as `recent_tabs_in` and `reset_recent_tab_cycle`), implemented `TabSwitcherOverlay` (`browser/foundation/tab_switcher.{h,cc}`) as a centered frosted-glass floating switcher bar supporting dark/light themes, up to 5 MRU tabs (favicon + title), click-to-commit, Esc/focus-loss cancel, Reduce Motion, and macOS + Linux Aura Ctrl-release handling, and wired deferred commit/cancel into `BrowserWorkspaceAdapter::CycleRecentTab` (plus `--myarc-test-ctrl-tab=overlay` under `MYARC_TEST_HOOKS`).
+- Verified: `gn check` on `//myarc:tab_switcher` and `//myarc:browser_workspace_adapter`, incremental macOS Release `autoninja` `chrome` build (1m48s), `cargo fmt --all -- --check`, `rustfmt --check --edition 2024 browser/foundation/bridge.rs`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked`, and `python3 tools/check_docs.py`.
+- Limit: `out/MyarcHooks` is not present on this machine (only `out/MyarcRelease`, which strips `MYARC_TEST_HOOKS`), and macOS background `CGEvent.postToPid` does not dispatch `Ctrl+Tab` to an inactive app, so live overlay screenshot capture awaits a hooks build or interactive macOS/Linux verification.
+
 ## 2026-12-14: Unified macOS corner radii tokens and concentric inner corners (#17)
 
 - Change: added `browser/foundation/corner_radii.{h,cc}` (`WindowCornerRadius`, `SheetCornerRadius`, `PopoverCornerRadius` returning 20 pt on macOS 26 matching AppKit `unifiedCompact` / `BrowserFrameViewMac` and 16 pt on macOS 15 / non-Mac, plus `Concentric`/`ConcentricInt`), and aligned Settings, dialogs/sheets, updater, Site Controls, Boost Editor, Folder popover, and Little Arc to share one token source with concentric inner radii (`Site Controls` tiles `20 - 14 = 6 pt`, `FolderPopover` rows `20 - 6 = 14 pt`, `LittleArc` header `20 - 8 = 12 pt`).

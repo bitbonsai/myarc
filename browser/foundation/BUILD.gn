@@ -597,6 +597,7 @@ source_set("browser_workspace_adapter") {
     ":feeds_service",
     ":screenshot",
     ":settings_window",
+    ":tab_switcher",
     ":test_buildflags",
     ":toast",
     ":undo_close",
@@ -1213,6 +1214,36 @@ source_set("sidebar_tint") {
     "//ui/gfx",
     "//ui/views",
   ]
+}
+
+source_set("tab_switcher") {
+  sources = [
+    "tab_switcher.cc",
+    "tab_switcher.h",
+  ]
+  public_deps = [
+    "//base",
+    "//ui/base",
+    "//ui/gfx",
+    "//ui/views",
+  ]
+  deps = [
+    ":glass",
+    "//cc/paint",
+    "//components/vector_icons",
+    "//skia",
+    "//ui/accessibility",
+    "//ui/color",
+    "//ui/compositor",
+    "//ui/events:events_base",
+    "//ui/gfx/geometry",
+  ]
+  if (use_aura) {
+    public_deps += [
+      "//ui/aura",
+      "//ui/events",
+    ]
+  }
 }
 
 source_set("toast") {
