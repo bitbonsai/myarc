@@ -49,13 +49,15 @@ class FeedTabHelper final : public content::WebContentsObserver,
   ~FeedTabHelper() override;
 
   // Records that the next committing navigation to `url` was rendered by the
-  // built-in feed viewer, snapshots the outgoing page (if any) before the feed
-  // commits, starts the X-axis slide transition, and invokes `on_ready`.
+  // built-in feed viewer. When `animate_transition` is true, snapshots the
+  // outgoing page (if any) before the feed commits, starts the X-axis slide
+  // transition, and invokes `on_ready`.
   // `command_token` is the secret the viewer puts in its command fragments.
   void PreparePendingFeedTransition(const GURL& url,
                                     std::string title,
                                     std::string command_token,
-                                    base::OnceClosure on_ready);
+                                    base::OnceClosure on_ready,
+                                    bool animate_transition = true);
 
   // Returns the active feed URL if the currently committed primary main-frame
   // document is a rendered myArc Feed Viewer page.
@@ -68,8 +70,10 @@ class FeedTabHelper final : public content::WebContentsObserver,
   }
 
   // The link and ID of each item of the feed about to commit, recorded when
-  // it is a subscription, so opening an item marks it read.
-  void SetPendingFeedItems(std::vector<std::pair<GURL, std::string>> items);
+  // it is a subscription, so opening an item marks it read, plus all rendered
+  // item IDs (including items without HTTP(S) links) for change detection.
+  void SetPendingFeedItems(std::vector<std::pair<GURL, std::string>> items,
+                           std::vector<std::string> all_item_ids);
   // Marks the item linking to `article_url` in the active feed read.
   void MarkArticleRead(const GURL& article_url);
   // Marks the item with `item_id` in the active feed read or unread, for the
@@ -116,6 +120,8 @@ class FeedTabHelper final : public content::WebContentsObserver,
   std::string active_feed_token_;
   std::vector<std::pair<GURL, std::string>> pending_feed_items_;
   std::vector<std::pair<GURL, std::string>> active_feed_items_;
+  std::vector<std::string> pending_feed_item_ids_;
+  std::vector<std::string> active_feed_item_ids_;
   std::vector<DiscoveredFeed> discovered_feeds_;
   base::CallbackListSubscription unread_subscription_;
   base::WeakPtrFactory<FeedTabHelper> weak_factory_{this};

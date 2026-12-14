@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-14: Toast UAF fix (#18), Split/Feed menu polish (#16), and blink-free RSS loading
+
+- Change: recreated toast widgets on replacement in `ToastHost::Show` so Chromium 159's `RootView::SetContentsView` never leaves `announce_view_` dangling (#18); swapped `Add Left Split` above `Add Right Split` in `ShowSplitMenu` and added aligned decorative SVG icons + `white-space: nowrap` to the Feed Viewer More menu (#16); eliminated RSS double-load/blink by skipping unchanged-body SQLite writes/notifications, writing cache before `NotifyUnreadChanged`, tracking all rendered item IDs in `HasPostsNotShown`, skipping async card-shuffle on cached loads, suppressing `feed-slide-in` on reloads, and showing an in-page `New posts available · Refresh` pill when new items arrive while viewing a feed.
+- Verified: `cargo fmt`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test -p myarc-feeds --locked` (44 tests), `python3 tools/check_docs.py`, `node --test design/onboarding/state.test.mjs`, `gn check` on `toast`/`split_pane_header`/`feeds_service`, and incremental macOS Release `autoninja` `chrome` build (1m37s).
+- Limit: Linux Wayland crash repro (#18) and live interactive feed-refresh / menu screenshots were not re-captured on desktop before release cut.
+
 ## 2026-12-13: PiP hairline rim, Library download timestamps/archive Space search, Shortcuts keyboard navigation
 
 - Change: added a 1px translucent hairline rim to rounded Video PiP windows (`PipRimView`, Chromium commit `eb8952dc2a`), replaced Library > Downloads rows with two-line `DownloadRow` tiles showing file icons, relative timestamps (`AgeLabel`) and source host, extended Archived Tabs search to match Space names and Downloads search to match host details (`library_view.cc`), and added `↑`/`↓` selection and `Enter`-to-record in Settings > Shortcuts (`settings_window.cc`).

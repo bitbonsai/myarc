@@ -252,10 +252,12 @@ class ToastHost : public views::WidgetObserver {
       replaced_dismiss = std::move(target->on_dismiss);
       target->on_primary.Reset();
       target->on_secondary.Reset();
-      if (target->interactive != interactive) {
-        target->contents = nullptr;
-        target->widget.reset();
-      }
+      // RootView::SetContentsView removes all child views, which destroys the
+      // hidden AnnounceTextView a previous AnnounceText created on non-Mac
+      // platforms while leaving RootView::announce_view_ dangling. Give a
+      // replaced toast a fresh widget instead of calling SetContentsView twice.
+      target->contents = nullptr;
+      target->widget.reset();
     } else {
       while (entries_.size() >= kMaxToasts) {
         RemoveAt(0, /*run_dismiss=*/true);

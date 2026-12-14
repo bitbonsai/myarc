@@ -294,13 +294,14 @@ class FeedViewerURLLoaderThrottle final : public blink::URLLoaderThrottle,
               }
               read_ids = std::move(record.read_ids);
               unread_only = record.unread_only;
-              for (size_t i = 0; record.ok && i < record.item_ids.size() &&
-                                 i < record.item_links.size();
-                   ++i) {
-                const GURL link(std::string(record.item_links[i]));
-                if (link.SchemeIsHTTPOrHTTPS()) {
-                  feed_items_.emplace_back(link,
-                                           std::string(record.item_ids[i]));
+              for (size_t i = 0; record.ok && i < record.item_ids.size(); ++i) {
+                const std::string id(record.item_ids[i]);
+                feed_item_ids_.push_back(id);
+                if (i < record.item_links.size()) {
+                  const GURL link(std::string(record.item_links[i]));
+                  if (link.SchemeIsHTTPOrHTTPS()) {
+                    feed_items_.emplace_back(link, id);
+                  }
                 }
               }
             }
@@ -392,7 +393,8 @@ class FeedViewerURLLoaderThrottle final : public blink::URLLoaderThrottle,
     if (rendered_feed && wc_getter_) {
       if (content::WebContents* wc = wc_getter_.Run()) {
         if (auto* helper = FeedTabHelper::FromWebContents(wc)) {
-          helper->SetPendingFeedItems(std::move(feed_items_));
+          helper->SetPendingFeedItems(std::move(feed_items_),
+                                      std::move(feed_item_ids_));
           helper->PreparePendingFeedTransition(
               response_url_, std::move(rendered_title), command_token,
               base::BindOnce(
@@ -421,6 +423,7 @@ class FeedViewerURLLoaderThrottle final : public blink::URLLoaderThrottle,
   bool upstream_complete_ = false;
   std::vector<uint8_t> buffer_;
   std::vector<std::pair<GURL, std::string>> feed_items_;
+  std::vector<std::string> feed_item_ids_;
   network::URLLoaderCompletionStatus upstream_status_{net::OK};
 
   mojo::PendingRemote<network::mojom::URLLoader> original_loader_;
@@ -488,7 +491,8 @@ FeedTabHelper::~FeedTabHelper() = default;
 void FeedTabHelper::PreparePendingFeedTransition(const GURL& url,
                                                  std::string title,
                                                  std::string command_token,
-                                                 base::OnceClosure on_ready) {
+                                                 base::OnceClosure on_ready,
+                                                 bool animate_transition) {
   pending_feed_url_ = url;
   pending_feed_title_ = std::move(title);
   pending_feed_token_ = std::move(command_token);
@@ -496,7 +500,8 @@ void FeedTabHelper::PreparePendingFeedTransition(const GURL& url,
   const GURL current_url = web_contents()->GetLastCommittedURL();
   content::RenderWidgetHostView* rwhv =
       web_contents()->GetRenderWidgetHostView();
-  if (current_url.is_empty() || current_url == url || !rwhv) {
+  if (!animate_transition || current_url.is_empty() || current_url == url ||
+      !rwhv) {
     std::move(on_ready).Run();
     return;
   }
@@ -522,8 +527,10 @@ void FeedTabHelper::PreparePendingFeedTransition(const GURL& url,
 }
 
 void FeedTabHelper::SetPendingFeedItems(
-    std::vector<std::pair<GURL, std::string>> items) {
+    std::vector<std::pair<GURL, std::string>> items,
+    std::vector<std::string> all_item_ids) {
   pending_feed_items_ = std::move(items);
+  pending_feed_item_ids_ = std::move(all_item_ids);
 }
 
 void FeedTabHelper::MarkArticleRead(const GURL& article_url) {
@@ -602,12 +609,19 @@ void FeedTabHelper::OnFeedsUnreadChanged() {
       !HasPostsNotShown()) {
     return;
   }
-  web_contents()->GetController().Reload(content::ReloadType::NORMAL,
-                                         /*check_for_repost=*/false);
+  // Notify the visible feed page instead of hard-reloading it under the user,
+  // avoiding a flash right after a cached feed opens.
+  content::RenderFrameHost* rfh = web_contents()->GetPrimaryMainFrame();
+  if (!rfh || !rfh->IsRenderFrameLive()) {
+    return;
+  }
+  rfh->ExecuteJavaScriptInIsolatedWorld(
+      u"document.dispatchEvent(new Event('myarc-feed-updated'))",
+      base::NullCallback(), ISOLATED_WORLD_ID_CHROME_INTERNAL);
 }
 
 bool FeedTabHelper::HasPostsNotShown() const {
-  if (!active_feed_url_.has_value() || active_feed_items_.empty()) {
+  if (!active_feed_url_.has_value() || active_feed_item_ids_.empty()) {
     return false;
   }
   Profile* profile =
@@ -620,10 +634,9 @@ bool FeedTabHelper::HasPostsNotShown() const {
     return false;
   }
   return std::ranges::any_of(*latest, [this](const std::string& id) {
-    return std::ranges::none_of(active_feed_items_,
-                                [&id](const auto& item) {
-                                  return item.second == id;
-                                });
+    return std::ranges::none_of(
+        active_feed_item_ids_,
+        [&id](const std::string& shown) { return shown == id; });
   });
 }
 
@@ -784,19 +797,23 @@ void FeedTabHelper::DidFinishNavigation(
     active_feed_title_ = std::move(pending_feed_title_);
     active_feed_token_ = std::move(pending_feed_token_);
     active_feed_items_ = std::move(pending_feed_items_);
+    active_feed_item_ids_ = std::move(pending_feed_item_ids_);
     pending_feed_url_.reset();
     pending_feed_title_.clear();
     pending_feed_token_.clear();
     pending_feed_items_.clear();
+    pending_feed_item_ids_.clear();
   } else {
     pending_feed_url_.reset();
     pending_feed_title_.clear();
     pending_feed_token_.clear();
     pending_feed_items_.clear();
+    pending_feed_item_ids_.clear();
     active_feed_url_.reset();
     active_feed_title_.clear();
     active_feed_token_.clear();
     active_feed_items_.clear();
+    active_feed_item_ids_.clear();
   }
   if (!discovered_feeds_.empty()) {
     discovered_feeds_.clear();
@@ -1020,12 +1037,15 @@ class CachedFeedURLLoaderRequestInterceptor final
     foundation::FeedFetchRecord record =
         feeds_service.RecordFetch(url_spec, bytes);
     std::vector<std::pair<GURL, std::string>> feed_items;
-    for (size_t i = 0; record.ok && i < record.item_ids.size() &&
-                       i < record.item_links.size();
-         ++i) {
-      const GURL link(std::string(record.item_links[i]));
-      if (link.SchemeIsHTTPOrHTTPS()) {
-        feed_items.emplace_back(link, std::string(record.item_ids[i]));
+    std::vector<std::string> feed_item_ids;
+    for (size_t i = 0; record.ok && i < record.item_ids.size(); ++i) {
+      const std::string id(record.item_ids[i]);
+      feed_item_ids.push_back(id);
+      if (i < record.item_links.size()) {
+        const GURL link(std::string(record.item_links[i]));
+        if (link.SchemeIsHTTPOrHTTPS()) {
+          feed_items.emplace_back(link, id);
+        }
       }
     }
 
@@ -1052,9 +1072,11 @@ class CachedFeedURLLoaderRequestInterceptor final
     if (content::WebContents* wc =
             content::WebContents::FromFrameTreeNodeId(frame_tree_node_id_)) {
       if (auto* helper = FeedTabHelper::FromWebContents(wc)) {
-        helper->SetPendingFeedItems(std::move(feed_items));
+        helper->SetPendingFeedItems(std::move(feed_items),
+                                    std::move(feed_item_ids));
         helper->PreparePendingFeedTransition(feed_url, std::move(title),
-                                             command_token, base::DoNothing());
+                                             command_token, base::DoNothing(),
+                                             /*animate_transition=*/false);
       }
     }
 

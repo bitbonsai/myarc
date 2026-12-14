@@ -639,10 +639,10 @@ void SplitPaneHeader::ShowSplitMenu() {
   menu_model_->AddItemWithIcon(kMoveRight, u"Move Right",
                                icon(kMoveSplitRightIcon));
   menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
-  menu_model_->AddItemWithIcon(kAddRightSplit, u"Add Right Split",
-                               icon(kAddRightSplitIcon));
   menu_model_->AddItemWithIcon(kAddLeftSplit, u"Add Left Split",
                                icon(kAddLeftSplitIcon));
+  menu_model_->AddItemWithIcon(kAddRightSplit, u"Add Right Split",
+                               icon(kAddRightSplitIcon));
   menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
   menu_model_->AddItemWithIcon(
       kToggleLayout,

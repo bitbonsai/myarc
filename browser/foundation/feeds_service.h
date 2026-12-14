@@ -108,6 +108,10 @@ class FeedsService final : public base::SupportsUserData::Data {
   void SaveNow();
   void OnSaved(uint64_t generation, bool ok);
   void NotifyUnreadChanged();
+  foundation::FeedFetchRecord RecordFetchInternal(
+      std::string_view feed_url,
+      base::span<const uint8_t> body,
+      bool* unread_changed);
   void OnCacheLoaded(std::vector<LoadedCacheRow> rows);
   // Queues every subscription for a background fetch.
   void PollAll();

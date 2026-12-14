@@ -57,7 +57,7 @@ pub fn render_viewer_html(feed: &Feed, raw_source: &str, options: &RenderOptions
     out.push_str(&title_esc);
     out.push_str("</title>\n<style>\n");
     out.push_str(VIEWER_CSS);
-    out.push_str("\n</style>\n</head>\n<body>\n<div class=\"shell\" data-subscribed=\"");
+    out.push_str("\n</style>\n<script>if(performance.getEntriesByType&&performance.getEntriesByType('navigation')[0]?.type==='reload')document.documentElement.classList.add('is-reload')</script>\n</head>\n<body>\n<div class=\"shell\" data-subscribed=\"");
     out.push_str(if options.is_subscribed {
         "true"
     } else {
@@ -115,16 +115,22 @@ pub fn render_viewer_html(feed: &Feed, raw_source: &str, options: &RenderOptions
     if let Some(feed_url) = &feed.feed_url {
         out.push_str("<button id=\"copy-url\" class=\"menu-item\" type=\"button\" role=\"menuitem\" data-url=\"");
         out.push_str(&escape_html(feed_url));
-        out.push_str("\">Copy feed URL</button>\n");
+        out.push_str("\"><span class=\"menu-item-icon\" aria-hidden=\"true\">");
+        out.push_str(LINK_ICON_SVG);
+        out.push_str("</span><span class=\"menu-item-label\">Copy feed URL</span></button>\n");
     }
-    out.push_str("<button id=\"toggle-raw\" class=\"menu-item\" type=\"button\" role=\"menuitem\" aria-pressed=\"false\">Raw source</button>\n");
+    out.push_str("<button id=\"toggle-raw\" class=\"menu-item\" type=\"button\" role=\"menuitem\" aria-pressed=\"false\"><span class=\"menu-item-icon\" aria-hidden=\"true\">");
+    out.push_str(CODE_ICON_SVG);
+    out.push_str("</span><span class=\"menu-item-label\">Raw source</span></button>\n");
     out.push_str("<button id=\"toggle-cookies\" class=\"menu-item\" type=\"button\" role=\"menuitem\" aria-pressed=\"");
     out.push_str(if options.refuse_cookie_banners {
         "true"
     } else {
         "false"
     });
-    out.push_str("\">Refuse cookie banners</button>\n");
+    out.push_str("\"><span class=\"menu-item-icon\" aria-hidden=\"true\">");
+    out.push_str(COOKIE_ICON_SVG);
+    out.push_str("</span><span class=\"menu-item-label\">Refuse cookie banners</span></button>\n");
     out.push_str("</div>\n</div>\n</div>\n</div>\n");
 
     // Footer strip inside the hero card: metadata left, search box with icon right
@@ -186,6 +192,13 @@ pub fn render_viewer_html(feed: &Feed, raw_source: &str, options: &RenderOptions
     out.push_str("</div>\n</div>\n");
     out.push_str("</div>\n</div>\n");
     out.push_str("</header>\n");
+
+    // Unobtrusive pill shown when a background fetch finds new posts while the
+    // feed is already visible, instead of hard-reloading under the user.
+    out.push_str("<div id=\"feed-updated-banner\" class=\"feed-updated-banner\" hidden>");
+    out.push_str("<button id=\"feed-updated-btn\" class=\"feed-updated-btn\" type=\"button\">");
+    out.push_str("<span class=\"feed-updated-dot\" aria-hidden=\"true\"></span>");
+    out.push_str("<span>New posts available &middot; Refresh</span></button></div>\n");
 
     // Main feed items list
     out.push_str("<main id=\"feed-view\">\n");
@@ -323,6 +336,12 @@ const EYE_ICON_SVG: &str = r##"<svg viewBox="0 0 16 16" width="16" height="16" f
 
 const SPLIT_ICON_SVG: &str = r##"<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><line x1="10" y1="3.5" x2="10" y2="16.5"/></svg>"##;
 
+const LINK_ICON_SVG: &str = r##"<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.8 9.2a3.1 3.1 0 0 0 4.4 0l1.6-1.6a3.1 3.1 0 0 0-4.4-4.4l-.9.9"/><path d="M9.2 6.8a3.1 3.1 0 0 0-4.4 0L3.2 8.4a3.1 3.1 0 0 0 4.4 4.4l.9-.9"/></svg>"##;
+
+const CODE_ICON_SVG: &str = r##"<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 4.5L2 8l3.5 3.5"/><path d="M10.5 4.5L14 8l-3.5 3.5"/></svg>"##;
+
+const COOKIE_ICON_SVG: &str = r##"<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8.5a5.5 5.5 0 1 1-6-6 2.3 2.3 0 0 0 2.7 2.7 2.3 2.3 0 0 0 3.3 3.3z"/><circle cx="6.2" cy="7.2" r="0.6" fill="currentColor" stroke="none"/><circle cx="8.8" cy="10.2" r="0.6" fill="currentColor" stroke="none"/><circle cx="5.8" cy="10.4" r="0.6" fill="currentColor" stroke="none"/></svg>"##;
+
 /// The check above the empty unread-only list when WebGL2 can't draw the
 /// glass one.
 const CAUGHT_UP_ART: &str = r##"<svg viewBox="0 0 64 64" width="64" height="64" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 33l11 11 25-26"/></svg>"##;
@@ -377,6 +396,49 @@ body {
   margin: 0 auto;
   padding: 40px 24px 72px;
   animation: feed-slide-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.is-reload .shell {
+  animation: none;
+}
+.feed-updated-banner {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 14px;
+}
+.feed-updated-banner[hidden] { display: none; }
+.feed-updated-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-hover);
+  background: var(--accent-soft);
+  color: var(--link-solid);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 150ms ease, transform 150ms ease;
+}
+.feed-updated-btn:hover {
+  background: rgba(3, 75, 244, 0.16);
+}
+@media (prefers-color-scheme: dark) {
+  .feed-updated-btn:hover {
+    background: rgba(143, 177, 255, 0.22);
+  }
+}
+.feed-updated-btn:focus-visible {
+  outline: 0.1875rem solid var(--link-solid);
+  outline-offset: 2px;
+}
+.feed-updated-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: currentColor;
 }
 @keyframes feed-slide-in {
   from {
@@ -702,7 +764,7 @@ h1 {
   top: calc(100% + 6px);
   right: 0;
   z-index: 20;
-  min-width: 176px;
+  min-width: 216px;
   padding: 6px;
   border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.20);
@@ -725,7 +787,8 @@ h1 {
 .menu-item {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
+  gap: 9px;
   width: 100%;
   min-height: 34px;
   padding: 0 12px;
@@ -737,7 +800,20 @@ h1 {
   font-size: 14px;
   font-weight: 500;
   text-align: left;
+  white-space: nowrap;
   cursor: pointer;
+}
+.menu-item-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  opacity: 0.8;
+}
+.menu-item[aria-pressed="true"] .menu-item-icon {
+  opacity: 1;
 }
 .menu-item:hover, .menu-item:focus-visible {
   background: rgba(255, 255, 255, 0.10);
@@ -1305,6 +1381,17 @@ if (backRow && backBtn && window.history.length > 1) {
   })
 }
 
+const feedUpdatedBanner = document.getElementById('feed-updated-banner')
+const feedUpdatedBtn = document.getElementById('feed-updated-btn')
+if (feedUpdatedBanner && feedUpdatedBtn) {
+  document.addEventListener('myarc-feed-updated', () => {
+    feedUpdatedBanner.hidden = false
+  })
+  feedUpdatedBtn.addEventListener('click', () => {
+    window.location.reload()
+  })
+}
+
 const moreMenuBtn = document.getElementById('more-menu-btn')
 const moreMenu = document.getElementById('more-menu')
 const closeMoreMenu = () => {
@@ -1355,20 +1442,21 @@ if (toggleCookies) {
 if (copyUrl) {
   copyUrl.addEventListener('click', async () => {
     const url = copyUrl.dataset.url || window.location.href
+    const label = copyUrl.querySelector('.menu-item-label') || copyUrl
     try {
       if (window.location.protocol === 'file:') {
         await navigator.clipboard.writeText(url)
       } else {
         tellBrowser('copy-url')
       }
-      const prev = copyUrl.textContent
-      copyUrl.textContent = 'Copied'
+      const prev = label.textContent
+      label.textContent = 'Copied'
       setTimeout(() => {
-        copyUrl.textContent = prev
+        label.textContent = prev
         closeMoreMenu()
       }, 900)
     } catch {
-      copyUrl.textContent = 'Copy failed'
+      label.textContent = 'Copy failed'
     }
   })
 }
@@ -1819,10 +1907,31 @@ mod tests {
             ..RenderOptions::default()
         });
         assert!(html.contains("id=\"toggle-cookies\""));
-        assert!(html.contains("aria-pressed=\"true\">Refuse cookie banners</button>"));
+        assert!(html.contains(
+            "aria-pressed=\"true\"><span class=\"menu-item-icon\" aria-hidden=\"true\">"
+        ));
+        assert!(
+            html.contains("<span class=\"menu-item-label\">Refuse cookie banners</span></button>")
+        );
         assert!(html.contains("tellBrowser('refuse-cookies:' + (next ? '1' : '0'))"));
         let html = render(&RenderOptions::default());
-        assert!(html.contains("aria-pressed=\"false\">Refuse cookie banners</button>"));
+        assert!(html.contains(
+            "aria-pressed=\"false\"><span class=\"menu-item-icon\" aria-hidden=\"true\">"
+        ));
+    }
+
+    #[test]
+    fn the_more_menu_rows_have_decorative_icons_and_do_not_wrap() {
+        let html = render(&RenderOptions::default());
+        assert_eq!(
+            html.matches("<span class=\"menu-item-icon\" aria-hidden=\"true\">")
+                .count(),
+            3
+        );
+        assert!(html.contains("<span class=\"menu-item-label\">Copy feed URL</span>"));
+        assert!(html.contains("<span class=\"menu-item-label\">Raw source</span>"));
+        assert!(html.contains("<span class=\"menu-item-label\">Refuse cookie banners</span>"));
+        assert!(html.contains("white-space: nowrap;"));
     }
 
     #[test]
@@ -1855,5 +1964,14 @@ mod tests {
         assert!(html.contains("openCard = card"));
         // Only the browser's word that the pane closed lets it go.
         assert!(html.contains("document.addEventListener('myarc-post-closed'"));
+    }
+
+    #[test]
+    fn reloads_suppress_slide_in_and_updates_show_refresh_pill() {
+        let html = render(&RenderOptions::default());
+        assert!(html.contains(".is-reload .shell {"));
+        assert!(html.contains("type==='reload'"));
+        assert!(html.contains("id=\"feed-updated-banner\""));
+        assert!(html.contains("document.addEventListener('myarc-feed-updated'"));
     }
 }

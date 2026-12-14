@@ -373,8 +373,15 @@ void FeedsService::CacheFeedBody(std::string_view feed_url,
     return;
   }
   const std::string key(feed_url);
+  const std::string resolved_mime =
+      mime_type.empty() ? "application/xml" : std::string(mime_type);
   if (auto existing = cached_feeds_.find(key);
       existing != cached_feeds_.end()) {
+    if (existing->second.body == body &&
+        existing->second.mime_type == resolved_mime) {
+      existing->second.fetched_at = base::TimeTicks::Now();
+      return;
+    }
     cached_feeds_bytes_ -= existing->second.body.size();
     cached_feeds_.erase(existing);
   }
@@ -390,8 +397,6 @@ void FeedsService::CacheFeedBody(std::string_view feed_url,
     cached_feeds_bytes_ -= oldest->second.body.size();
     cached_feeds_.erase(oldest);
   }
-  const std::string resolved_mime =
-      mime_type.empty() ? "application/xml" : std::string(mime_type);
   if (io_runner_ && !cache_db_path_.empty()) {
     io_runner_->PostTask(
         FROM_HERE,
@@ -453,7 +458,21 @@ void FeedsService::RefreshFeed(std::string_view feed_url) {
 foundation::FeedFetchRecord FeedsService::RecordFetch(
     std::string_view feed_url,
     base::span<const uint8_t> body) {
+  bool unread_changed = false;
+  foundation::FeedFetchRecord record =
+      RecordFetchInternal(feed_url, body, &unread_changed);
+  if (unread_changed) {
+    NotifyUnreadChanged();
+  }
+  return record;
+}
+
+foundation::FeedFetchRecord FeedsService::RecordFetchInternal(
+    std::string_view feed_url,
+    base::span<const uint8_t> body,
+    bool* unread_changed) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  *unread_changed = false;
   if (load_failed_) {
     return {};
   }
@@ -469,9 +488,7 @@ foundation::FeedFetchRecord FeedsService::RecordFetch(
       ids.emplace_back(id);
     }
     SaveNow();
-    if (record.unread != before) {
-      NotifyUnreadChanged();
-    }
+    *unread_changed = record.unread != before;
   }
   return record;
 }
@@ -614,9 +631,23 @@ void FeedsService::OnFetched(std::string feed_url,
   loader_.reset();
   // A feed unsubscribed meanwhile no longer records; RecordFetch checks.
   if (body && code >= 200 && code < 300) {
-    auto record = RecordFetch(feed_url, base::as_byte_span(*body));
-    if (record.ok) {
-      CacheFeedBody(feed_url, mime_type, std::move(*body));
+    if (auto existing = cached_feeds_.find(feed_url);
+        existing != cached_feeds_.end() && existing->second.body == *body &&
+        latest_item_ids_.contains(feed_url)) {
+      // Unchanged body: bump freshness without rewriting SQLite or notifying.
+      existing->second.fetched_at = base::TimeTicks::Now();
+    } else {
+      bool unread_changed = false;
+      auto record = RecordFetchInternal(feed_url, base::as_byte_span(*body),
+                                        &unread_changed);
+      if (record.ok) {
+        // Update the cache before notifying observers so any reload reads the
+        // fresh body rather than the stale cached one.
+        CacheFeedBody(feed_url, mime_type, std::move(*body));
+      }
+      if (unread_changed) {
+        NotifyUnreadChanged();
+      }
     }
   }
   FetchNext();
