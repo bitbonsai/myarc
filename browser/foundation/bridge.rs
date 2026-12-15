@@ -1209,6 +1209,21 @@ mod ffi {
             item_ids: &[u64],
             page_urls: Vec<String>,
         ) -> MutationResult;
+        fn move_items_to_placement(
+            workspace: &mut Workspace,
+            kind: PlacementKind,
+            owner_id: u64,
+            index: usize,
+            item_ids: &[u64],
+            page_urls: Vec<String>,
+        ) -> MutationResult;
+        fn move_items_to_folder_at(
+            workspace: &mut Workspace,
+            folder_id: u64,
+            index: usize,
+            item_ids: &[u64],
+            page_urls: Vec<String>,
+        ) -> MutationResult;
         // Moves Today tabs and Pins into `space_id` of the same Profile in one
         // step. An error changes nothing.
         fn move_items_to_space(
@@ -3738,6 +3753,47 @@ pub fn move_items_to_folder(
         workspace
             .0
             .move_items_to_folder(folder_id, &items)
+            .map(|()| 0),
+    )
+}
+
+pub fn move_items_to_placement(
+    workspace: &mut Workspace,
+    kind: ffi::PlacementKind,
+    owner_id: u64,
+    index: usize,
+    item_ids: &[u64],
+    page_urls: Vec<String>,
+) -> ffi::MutationResult {
+    let placement = match placement(kind, owner_id) {
+        Ok(value) => value,
+        Err(error) => return reject(error),
+    };
+    let Some(items) = item_pages(item_ids, &page_urls) else {
+        return reject("Each item needs one page URL entry");
+    };
+    outcome(
+        workspace
+            .0
+            .move_items_to_placement(placement, index, &items)
+            .map(|()| 0),
+    )
+}
+
+pub fn move_items_to_folder_at(
+    workspace: &mut Workspace,
+    folder_id: u64,
+    index: usize,
+    item_ids: &[u64],
+    page_urls: Vec<String>,
+) -> ffi::MutationResult {
+    let Some(items) = item_pages(item_ids, &page_urls) else {
+        return reject("Each item needs one page URL entry");
+    };
+    outcome(
+        workspace
+            .0
+            .move_items_to_folder_at(folder_id, index, &items)
             .map(|()| 0),
     )
 }

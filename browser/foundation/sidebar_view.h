@@ -51,6 +51,7 @@ class ScrollView;
 
 namespace myarc::foundation {
 enum class DropTargetKind : std::uint8_t;
+enum class PlacementKind : std::uint8_t;
 struct FolderRecord;
 struct ItemRecord;
 struct SidebarResult;
@@ -257,6 +258,11 @@ class SidebarView final : public views::View,
     // Pins `item_id` first if needed. Zero `folder_id` takes it out of its
     // folder.
     virtual void MovePinToFolder(uint64_t item_id, uint64_t folder_id) = 0;
+    // Group drops use the gap in the original section, before removing rows.
+    virtual bool DropItems(const std::vector<uint64_t>& items,
+                           foundation::PlacementKind placement,
+                           uint64_t folder,
+                           size_t index) = 0;
     // A dragged Pin or Today tab landed on `target`: a folder (`folder_id`),
     // the ungrouped Pins or Today, above `before_id` or at the end with 0.
     // Returns false when the workspace rejected it; the parent reports why.
@@ -606,10 +612,12 @@ class SidebarView final : public views::View,
     uint64_t item = 0;
     // The row after it in its section, or 0 at the section's end.
     uint64_t next = 0;
+    // Original section index, including hidden Pins. A split counts once.
+    size_t index = 0;
     // A favicon tile, laid out left to right.
     bool tile = false;
     // A split's row, which stands for its left tab and lands in Today only.
-    bool split = false;
+    uint64_t split_right = 0;
     // A Favorite's tile. Favorites reorder among themselves, and a row
     // dropped there becomes a Favorite.
     bool favorite = false;
@@ -624,6 +632,7 @@ class SidebarView final : public views::View,
     foundation::DropTargetKind kind;
     uint64_t folder = 0;
     uint64_t before = 0;
+    size_t index = 0;
     gfx::Rect mark;
     // `mark` outlines a folder row rather than drawing a line.
     bool outline = false;
@@ -635,11 +644,12 @@ class SidebarView final : public views::View,
   };
   struct RowDrag {
     uint64_t item = 0;
+    std::vector<uint64_t> group;
     bool split = false;
     bool favorite = false;
     // True when dragging a folder row (`item` is the folder ID).
     bool is_folder = false;
-    // An unsplit Today tab, which can split with another or with the page.
+    // A lone unsplit Today tab, which can split with another or with the page.
     bool today = false;
     // The page half it would split into past the sidebar, 0 left or 1
     // right, or -1.

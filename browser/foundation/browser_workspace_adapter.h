@@ -332,6 +332,10 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
       const std::vector<uint64_t>& items);
   // A sidebar drag's drop in this window's Space; see WorkspaceService. A
   // live Today tab pins the page it shows now.
+  foundation::MutationResult DropItems(const std::vector<uint64_t>& items,
+                                       foundation::PlacementKind placement,
+                                       uint64_t folder,
+                                       size_t index);
   foundation::MutationResult DropItem(uint64_t item,
                                       foundation::DropTargetKind target,
                                       uint64_t folder,

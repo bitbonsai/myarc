@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
-index 39f1b1c4311eabf5253579509d7f6810a2c0e652..81ebedcf369a1258d0584009d1e169990171341c 100644
+index 39f1b1c4311eabf5253579509d7f6810a2c0e652..ca570cbc4299cd0e212c138ab0f6e735539050ad 100644
 --- a/chrome/browser/ui/views/frame/browser_view.h
 +++ b/chrome/browser/ui/views/frame/browser_view.h
 @@ -8,11 +8,14 @@
@@ -147,7 +147,7 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..81ebedcf369a1258d0584009d1e16999
    base::WeakPtr<BrowserView> GetAsWeakPtr() {
      return weak_ptr_factory_.GetWeakPtr();
    }
-@@ -1262,12 +1343,408 @@ class BrowserView : public BrowserWindow,
+@@ -1262,12 +1343,412 @@ class BrowserView : public BrowserWindow,
  
    // Anchor point for help bubbles and other dialogs that want to reliably
    // anchor outside the content area of the window.
@@ -172,6 +172,10 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..81ebedcf369a1258d0584009d1e16999
 +                  uint64_t parent,
 +                  uint64_t before) override;
 +  void MovePinToFolder(uint64_t item, uint64_t folder) override;
++  bool DropItems(const std::vector<uint64_t>& items,
++                 myarc::foundation::PlacementKind placement,
++                 uint64_t folder,
++                 size_t index) override;
 +  bool DropItem(uint64_t item,
 +                myarc::foundation::DropTargetKind target,
 +                uint64_t folder,
@@ -556,7 +560,7 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..81ebedcf369a1258d0584009d1e16999
  
    // A mapping between accelerators and command IDs.
    std::map<ui::Accelerator, int> accelerator_table_;
-@@ -1420,6 +1897,7 @@ class BrowserView : public BrowserWindow,
+@@ -1420,6 +1901,7 @@ class BrowserView : public BrowserWindow,
    base::EnumSet<TabStripAndWebAppViewsReparentedState>
        tab_strip_web_apps_reparented_state_;
  

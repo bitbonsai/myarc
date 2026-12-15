@@ -1572,6 +1572,37 @@ bool CheckRenameAndDrop() {
       sidebar.row_order.size() != 2) {
     return false;
   }
+  // A group lands before the folder's existing Pin, then moves together.
+  auto other = add_temporary_item(*restored, 1);
+  const uint64_t ids[] = {pin.id, other.id};
+  const rust::Slice<const uint64_t> group(ids, 2);
+  rust::Vec<rust::String> urls;
+  urls.push_back("");
+  urls.push_back("https://c.test/");
+  if (!other.ok ||
+      !move_items_to_folder_at(*restored, folder.id, 0, group, std::move(urls))
+           .ok) {
+    return false;
+  }
+  sidebar = sidebar_snapshot(*restored, 1);
+  const auto& filed = sidebar.folders[0].items;
+  if (filed.size() != 3 || filed[0] != pin.id || filed[1] != other.id ||
+      filed[2] != tab.id) {
+    return false;
+  }
+  rust::Vec<rust::String> saved;
+  saved.push_back("");
+  saved.push_back("");
+  if (!move_items_to_placement(*restored, PlacementKind::Temporary, 1, 0,
+                               group, std::move(saved))
+           .ok) {
+    return false;
+  }
+  sidebar = sidebar_snapshot(*restored, 1);
+  if (sidebar.temporary.size() != 2 || sidebar.temporary[0].id != pin.id ||
+      sidebar.temporary[1].id != other.id) {
+    return false;
+  }
   const auto before = EncodeWorkspaceMetadata(export_snapshot(*restored));
   return !drop_item(*restored, 1, tab.id, DropTargetKind::Folder, 99, 0, false,
                     "")

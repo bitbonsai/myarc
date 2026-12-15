@@ -291,6 +291,17 @@ class WorkspaceService final : public base::SupportsUserData::Data {
       uint64_t folder,
       const std::vector<uint64_t>& items,
       const std::vector<std::string>& page_urls);
+  foundation::MutationResult MoveItemsToPlacement(
+      foundation::PlacementKind placement,
+      uint64_t owner,
+      size_t index,
+      const std::vector<uint64_t>& items,
+      const std::vector<std::string>& page_urls);
+  foundation::MutationResult MoveItemsToFolderAt(
+      uint64_t folder,
+      size_t index,
+      const std::vector<uint64_t>& items,
+      const std::vector<std::string>& page_urls);
   // Moves Today tabs and Pins into `space` of the same Profile in one step.
   foundation::MutationResult MoveItemsToSpace(
       uint64_t space,

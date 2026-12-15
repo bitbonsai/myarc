@@ -3101,11 +3101,11 @@ void SidebarView::OnRowDragEvent(ui::Event& event) {
         if ((zone.item || zone.is_folder_row) && zone.view->Contains(target)) {
           row_drag_ = RowDrag{
               .item = zone.item ? zone.item : zone.folder,
-              .split = zone.split,
+              .split = zone.split_right != 0,
               .favorite = zone.favorite,
               .is_folder = zone.is_folder_row && !zone.item,
               .today = zone.kind == foundation::DropTargetKind::Today &&
-                       zone.item && !zone.split,
+                       zone.item && !zone.split_right,
               .source = zone.view,
               .press = point};
           break;
@@ -3121,6 +3121,32 @@ void SidebarView::OnRowDragEvent(ui::Event& event) {
           return;
         }
         row_drag_->lifted = true;
+        if (!row_drag_->is_folder && selected_rows_.size() > 1) {
+          // Both panes are selectable, but a Today split moves as one row.
+          std::map<uint64_t, uint64_t> split_rows;
+          for (const auto& zone : drop_zones_) {
+            if (zone.split_right) {
+              split_rows[zone.item] = zone.item;
+              split_rows[zone.split_right] = zone.item;
+            }
+          }
+          std::vector<uint64_t> group;
+          bool has_split = false;
+          for (uint64_t id : selected_rows_) {
+            if (auto it = split_rows.find(id); it != split_rows.end()) {
+              id = it->second;
+              has_split = true;
+            }
+            if (group.empty() || group.back() != id) {
+              group.push_back(id);
+            }
+          }
+          if (std::ranges::contains(group, row_drag_->item)) {
+            row_drag_->group = std::move(group);
+            row_drag_->split = has_split;
+            row_drag_->today = false;
+          }
+        }
         CloseFolderPopover();
         // The press won't end in a click, so the button lets go of it.
         if (auto* button = views::Button::AsButton(target)) {
@@ -3232,6 +3258,7 @@ std::optional<SidebarView::Drop> SidebarView::DropAt(
     }
     Drop drop = {
         .kind = zone.kind, .folder = zone.folder, .favorite = zone.favorite};
+    drop.index = zone.index;
     if (!zone.item) {
       drop.before = zone.next;
       if (zone.kind == foundation::DropTargetKind::Folder) {
@@ -3250,7 +3277,7 @@ std::optional<SidebarView::Drop> SidebarView::DropAt(
     // An unsplit Today tab over the middle half of another splits with it;
     // the top and bottom quarters still reorder.
     if (row_drag_ && row_drag_->today &&
-        zone.kind == foundation::DropTargetKind::Today && !zone.split &&
+        zone.kind == foundation::DropTargetKind::Today && !zone.split_right &&
         zone.item != row_drag_->item) {
       const int rel_y = point.y() - bounds.y();
       const int quarter = std::max(4, bounds.height() / 4);
@@ -3264,6 +3291,9 @@ std::optional<SidebarView::Drop> SidebarView::DropAt(
     const bool before_row = zone.tile ? point.x() < bounds.CenterPoint().x()
                                       : point.y() < bounds.CenterPoint().y();
     drop.before = before_row ? zone.item : zone.next;
+    if (!before_row) {
+      ++drop.index;
+    }
     if (zone.tile) {
       // In the middle of the 8 DIP gap beside the tile.
       const int x = before_row ? bounds.x() - 4 : bounds.right() + 4;
@@ -3417,7 +3447,7 @@ void SidebarView::EndRowDrag(bool commit) {
   if (!row_drag_) {
     return;
   }
-  const RowDrag drag = *std::exchange(row_drag_, std::nullopt);
+  const RowDrag drag = std::exchange(row_drag_, std::nullopt).value();
   autoscroll_timer_.Stop();
   ShowDrop(std::nullopt);
   if (drag.page_side >= 0) {
@@ -3440,38 +3470,20 @@ void SidebarView::EndRowDrag(bool commit) {
     } else if (drag.is_folder) {
       dropped = delegate_->MoveFolder(drag.item, drag.drop->folder,
                                       drag.drop->before);
+    } else if (!drag.group.empty()) {
+      auto placement = foundation::PlacementKind::Pin;
+      if (drag.drop->favorite) {
+        placement = foundation::PlacementKind::Favorite;
+      } else if (drag.drop->kind == foundation::DropTargetKind::Today) {
+        placement = foundation::PlacementKind::Temporary;
+      }
+      dropped = delegate_->DropItems(drag.group, placement, drag.drop->folder,
+                                     drag.drop->index);
+      if (weak && dropped) {
+        ClearRowSelection();
+      }
     } else if (drag.drop->favorite) {
       dropped = delegate_->DropFavorite(drag.item, drag.drop->before);
-    } else if (drag.drop->kind == foundation::DropTargetKind::Folder) {
-      const rust::Vec<uint64_t> targets =
-          foundation::row_selection_menu_targets(
-              rust::Slice<const uint64_t>(selected_rows_.data(),
-                                          selected_rows_.size()),
-              drag.item);
-      if (targets.size() > 1) {
-        std::vector<uint64_t> items(targets.begin(), targets.end());
-        ClearRowSelection();
-        if (drag.drop->before == 0) {
-          delegate_->MoveItemsToFolder(items, drag.drop->folder);
-          dropped = true;
-        } else {
-          for (const uint64_t id : items) {
-            if (id == drag.drop->before) {
-              continue;
-            }
-            if (delegate_->DropItem(id, drag.drop->kind, drag.drop->folder,
-                                    drag.drop->before)) {
-              dropped = true;
-            }
-            if (!weak) {
-              return;
-            }
-          }
-        }
-      } else {
-        dropped = delegate_->DropItem(drag.item, drag.drop->kind,
-                                      drag.drop->folder, drag.drop->before);
-      }
     } else {
       dropped = delegate_->DropItem(drag.item, drag.drop->kind,
                                     drag.drop->folder, drag.drop->before);
@@ -4654,9 +4666,17 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
   const auto pin_shown = [&model](uint64_t id) {
     return !model.pins_collapsed || id == model.selected_item_id;
   };
+  size_t pin_count = 0;
+  size_t pin_index = 0;
   for (const auto& item : model.pins) {
-    if (!private_window_ && !foldered.contains(item.id) && pin_shown(item.id)) {
-      tile_items.push_back(&item);
+    if (!private_window_ && !foldered.contains(item.id)) {
+      if (pin_shown(item.id)) {
+        if (model.pins_collapsed) {
+          pin_index = pin_count;
+        }
+        tile_items.push_back(&item);
+      }
+      ++pin_count;
     }
   }
   views::View* tiles_row = nullptr;
@@ -4679,6 +4699,7 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
                              .kind = foundation::DropTargetKind::Pins,
                              .item = tile_items[i]->id,
                              .next = next == tile_items.end() ? 0 : (*next)->id,
+                             .index = i,
                              .tile = true,
                              .favorite = true});
     }
@@ -4692,6 +4713,7 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
                              .kind = foundation::DropTargetKind::Pins,
                              .item = tile_items[i]->id,
                              .next = next == tile_items.end() ? 0 : (*next)->id,
+                             .index = pin_index++,
                              .tile = true});
     }
   }
@@ -4749,7 +4771,9 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
     // Dropping on the title adds the row to the end of the ungrouped Pins,
     // which is how a Pin leaves a folder when no Pin tiles show.
     drop_zones_.push_back(
-        {.view = heading.get(), .kind = foundation::DropTargetKind::Pins});
+        {.view = heading.get(),
+         .kind = foundation::DropTargetKind::Pins,
+         .index = pin_count});
     // Its menu holds the Space's commands and makes a folder.
     heading->set_context_menu_controller(this);
     if (agent && !control_client_.empty()) {
@@ -4911,6 +4935,7 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
     drop_zones_.push_back({.view = rows->AddChildView(std::move(folder_view)),
                            .kind = foundation::DropTargetKind::Folder,
                            .folder = folder.id,
+                           .index = folder.items.size(),
                            .is_folder_row = true,
                            .parent_folder = folder.parent_id,
                            .next_folder = next_sibling});
@@ -4952,7 +4977,8 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
                .kind = foundation::DropTargetKind::Folder,
                .folder = folder.id,
                .item = id,
-               .next = i + 1 < folder.items.size() ? folder.items[i + 1] : 0});
+               .next = i + 1 < folder.items.size() ? folder.items[i + 1] : 0,
+               .index = i});
           continue;
         }
       }
@@ -4965,7 +4991,8 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
            .kind = foundation::DropTargetKind::Folder,
            .folder = folder.id,
            .item = id,
-           .next = i + 1 < folder.items.size() ? folder.items[i + 1] : 0});
+           .next = i + 1 < folder.items.size() ? folder.items[i + 1] : 0,
+           .index = i});
     }
   }
 
@@ -5018,6 +5045,7 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
     split_right[split.left] = split.right;
     split_rights.insert(split.right);
   }
+  size_t today_index = 0;
   for (size_t i = 0; i < model.temporary.size(); ++i) {
     const auto& item = model.temporary[i];
     if (split_rights.contains(item.id) || feed_articles.contains(item.id)) {
@@ -5037,7 +5065,8 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
              .kind = foundation::DropTargetKind::Today,
              .item = item.id,
              .next = after != model.temporary.end() ? after->id : 0,
-             .split = true});
+             .index = today_index++,
+             .split_right = right->id});
         continue;
       }
     }
@@ -5048,7 +5077,8 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
                            .item = item.id,
                            .next = i + 1 < model.temporary.size()
                                        ? model.temporary[i + 1].id
-                                       : 0});
+                                       : 0,
+                           .index = today_index++});
   }
   // Open Little Arcs follow Today, as Arc lists them. None open leaves no
   // heading, row or gap.

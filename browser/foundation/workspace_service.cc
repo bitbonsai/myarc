@@ -1673,6 +1673,39 @@ foundation::MutationResult WorkspaceService::MoveItemsToFolder(
       std::move(*urls)));
 }
 
+foundation::MutationResult WorkspaceService::MoveItemsToPlacement(
+    foundation::PlacementKind placement,
+    uint64_t owner,
+    size_t index,
+    const std::vector<uint64_t>& items,
+    const std::vector<std::string>& page_urls) {
+  if (!CanMutate())
+    return Failure("Workspace is not loaded. Check storage state.");
+  auto urls = PageUrls(page_urls);
+  if (!urls)
+    return Failure(kUnpinnableUrl);
+  return Changed(foundation::move_items_to_placement(
+      *workspace_, placement, owner, index,
+      rust::Slice<const uint64_t>(items.data(), items.size()),
+      std::move(*urls)));
+}
+
+foundation::MutationResult WorkspaceService::MoveItemsToFolderAt(
+    uint64_t folder,
+    size_t index,
+    const std::vector<uint64_t>& items,
+    const std::vector<std::string>& page_urls) {
+  if (!CanMutate())
+    return Failure("Workspace is not loaded. Check storage state.");
+  auto urls = PageUrls(page_urls);
+  if (!urls)
+    return Failure(kUnpinnableUrl);
+  return Changed(foundation::move_items_to_folder_at(
+      *workspace_, folder, index,
+      rust::Slice<const uint64_t>(items.data(), items.size()),
+      std::move(*urls)));
+}
+
 foundation::MutationResult WorkspaceService::MoveItemsToSpace(
     uint64_t space,
     const std::vector<uint64_t>& items) {

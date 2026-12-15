@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-15: Atomic sidebar group drag (#5)
+
+- Change: dragging selected rows moves them in sidebar order to Favorites, Pins, a folder or Today in one Rust mutation. A split counts once. Chromium `9995a0aeef`.
+- Verified: GN dependency checks, macOS release build, bridge check for indexed filing and return to Today, patch export check, Rust formatting and 833 workspace tests passed.
+- Limit: real pointer drags remain unverified. The preview still shows the lifted row.
+
 ## 2026-12-14: macOS extension compatibility matrix (1.0 gate)
 
 - Change: extended `tools/check_extension_store.mjs` with `info`, `update`, and `uninstall` modes and added `tools/check_extension_matrix.sh` covering bundled uBlock Origin Lite, Bitwarden Password Manager, React Developer Tools, and Dark Reader across install, use, restart, update, and removal; recorded results in `docs/SCORECARD.md` and `.plans/1.0-RELEASE.md`.

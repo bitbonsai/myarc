@@ -3649,6 +3649,31 @@ foundation::MutationResult BrowserWorkspaceAdapter::MoveItemsToSpace(
   return Remember(service_->MoveItemsToSpace(space, items));
 }
 
+foundation::MutationResult BrowserWorkspaceAdapter::DropItems(
+    const std::vector<uint64_t>& items,
+    foundation::PlacementKind placement,
+    uint64_t folder,
+    size_t index) {
+  if (!ready())
+    return Fail(error());
+  const auto sidebar = Sidebar();
+  if (!sidebar.ok)
+    return Fail("This window is still opening. Try again in a moment.");
+  const bool pins = placement != foundation::PlacementKind::Temporary;
+  const auto urls = pins ? FolderPageUrls(items)
+                         : std::vector<std::string>(items.size());
+  const auto& space = sidebar.current_space;
+  const uint64_t owner = placement == foundation::PlacementKind::Favorite
+                             ? space.profile_id
+                             : space.id;
+  auto result = folder ? service_->MoveItemsToFolderAt(folder, index, items, urls)
+                       : service_->MoveItemsToPlacement(placement, owner, index,
+                                                        items, urls);
+  if (result.ok && pins)
+    SaveFiledTitles(items);
+  return Remember(std::move(result));
+}
+
 foundation::MutationResult BrowserWorkspaceAdapter::DropItem(
     uint64_t item,
     foundation::DropTargetKind target,

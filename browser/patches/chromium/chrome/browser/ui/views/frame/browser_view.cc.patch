@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 0dabb7764594611945a317120e64a8cfa50f2751..59a36e8f38aab8e3838e3bd0897664bf7511185a 100644
+index 0dabb7764594611945a317120e64a8cfa50f2751..ada031b58ada380c4a2b8ff45acad19c3b9ca89d 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -10,8 +10,28 @@
@@ -267,7 +267,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..59a36e8f38aab8e3838e3bd0897664bf
  
  #if BUILDFLAG(IS_CHROMEOS)
  #include "ash/constants/ash_switches.h"
-@@ -661,4693 +783,12226 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
+@@ -661,4693 +783,12237 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
    return dst->HitTestPoint(*point);
  }
  
@@ -12122,27 +12122,22 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..59a36e8f38aab8e3838e3bd0897664bf
  
 -void BrowserView::DeleteBrowserWindow() {
 -  CHECK(browser_widget_);
--
++void BrowserView::DeleteFolder(uint64_t folder) {
++  ShowMyarcDeleteFolderDialog(folder);
++}
+ 
 -  // Window placement is expected to be saved when the window closes.
 -  // Determination for whether placement should be saved depends on the
 -  // BrowserWidget object. `SaveWindowPlacementIfNeeded()` must be called here
 -  // before the frame is destroyed to mitigate UAF risk.
 -  browser_widget_->SaveWindowPlacementIfNeeded();
-+void BrowserView::DeleteFolder(uint64_t folder) {
-+  ShowMyarcDeleteFolderDialog(folder);
++void BrowserView::SetFolderOpen(uint64_t folder, bool open) {
++  MyarcWorkspaceResult(myarc_workspace_adapter_->SetFolderOpen(folder, open));
 +}
  
 -  browser_widget_.reset();
 -  // BrowserWidget owns BrowserView in its views::View hierarchy and `this` will
 -  // not be valid after this returns.
-+void BrowserView::SetFolderOpen(uint64_t folder, bool open) {
-+  MyarcWorkspaceResult(myarc_workspace_adapter_->SetFolderOpen(folder, open));
- }
- 
--void BrowserView::SetForceShowBookmarkBarFlag(
--    BookmarkBarController::ForceShowFlag flag) {
--  BookmarkBarController::From(browser_.get())
--      ->SetForceShowBookmarkBarFlag(flag);
 +bool BrowserView::MoveFolder(uint64_t folder,
 +                             uint64_t parent,
 +                             uint64_t before) {
@@ -12152,13 +12147,28 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..59a36e8f38aab8e3838e3bd0897664bf
 +  return ok;
  }
  
+-void BrowserView::SetForceShowBookmarkBarFlag(
+-    BookmarkBarController::ForceShowFlag flag) {
+-  BookmarkBarController::From(browser_.get())
+-      ->SetForceShowBookmarkBarFlag(flag);
++void BrowserView::MovePinToFolder(uint64_t item, uint64_t folder) {
++  MyarcWorkspaceResult(
++      myarc_workspace_adapter_->MovePinToFolder(item, folder));
+ }
+ 
 -void BrowserView::ClearForceShowBookmarkBarFlag(
 -    BookmarkBarController::ForceShowFlag flag) {
 -  BookmarkBarController::From(browser_.get())
 -      ->ClearForceShowBookmarkBarFlag(flag);
-+void BrowserView::MovePinToFolder(uint64_t item, uint64_t folder) {
-+  MyarcWorkspaceResult(
-+      myarc_workspace_adapter_->MovePinToFolder(item, folder));
++bool BrowserView::DropItems(const std::vector<uint64_t>& items,
++                            myarc::foundation::PlacementKind placement,
++                            uint64_t folder,
++                            size_t index) {
++  auto result =
++      myarc_workspace_adapter_->DropItems(items, placement, folder, index);
++  const bool ok = result.ok;
++  MyarcWorkspaceResult(std::move(result));
++  return ok;
  }
  
 -BookmarkBar::State BrowserView::bookmark_bar_state() const {
@@ -16161,7 +16171,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..59a36e8f38aab8e3838e3bd0897664bf
  
  bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
  #if BUILDFLAG(IS_MAC)
-@@ -5424,7 +13079,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
+@@ -5424,7 +13090,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
      // GetActiveWebContents can return null for example under Purify when
      // the animations are running slowly and this function is called on a timer
      // through LoadingAnimationCallback.
@@ -16171,7 +16181,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..59a36e8f38aab8e3838e3bd0897664bf
    }
  }
  
-@@ -5554,6 +13210,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
+@@ -5554,6 +13221,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
  
  void BrowserView::UpdateUIForContents(WebContents* contents,
                                        bool should_layout_immediately) {
@@ -16182,7 +16192,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..59a36e8f38aab8e3838e3bd0897664bf
    TRACE_EVENT0("ui", "BrowserView::UpdateUIForContents");
    bool needs_layout = MaybeShowBookmarkBar(contents);
  
-@@ -5814,6 +13474,26 @@ void BrowserView::LoadAccelerators() {
+@@ -5814,6 +13485,26 @@ void BrowserView::LoadAccelerators() {
    }
  
  #if BUILDFLAG(IS_MAC)
