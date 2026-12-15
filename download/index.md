@@ -13,11 +13,11 @@ Arc's workflow on Chromium with ungoogled-chromium privacy patches and Chrome ex
 
 [See macOS \& Linux screenshots →](https://myarc.dev/screenshots/)
 
-v2026.12.14Beta
+v2026.12.15Beta
 
-December 14, 2026
+December 15, 2026
 
-[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v2026.12.14/myArc-2026.12.14-arm64.dmg)[Download for Linux](https://myarc.dev/download/#linux)
+[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v2026.12.15/myArc-2026.12.15-arm64.dmg)[Download for Linux](https://myarc.dev/download/#linux)
 
 185.1 MB · Apple silicon · macOS 15\+ · Notarized
 
@@ -37,10 +37,10 @@ Verify download (SHA-256)
 
 SHA-256
 
-`3e91a7dece47d2c218167d82f209709ef02e45716b78040a64d3e2ebfa60ec10`
+`4bdc8e3d406cc9a5079fcb5a9614d37acfce10c49a5934c2a5c73aebeacff81c`
 
 ```
-shasum -a 256 ~/Downloads/myArc-2026.12.14-arm64.dmg
+shasum -a 256 ~/Downloads/myArc-2026.12.15-arm64.dmg
 ```
 
 Copy
@@ -203,11 +203,11 @@ SHA-256 `e6047ed3c55c190650c877ed57bb84070b407b47cc9d48ffc5a2764e916de0bc`
 
 - [Feedback and chat](https://app.slirc.org/#myarc-general)
 
-  Read #general on Slirc without an account, and sign in when you want to post.
+  Read #general on Slirc without an account, or join [r/myArcBrowser](https://www.reddit.com/r/myArcBrowser/) on Reddit.
 - [Report a problem](https://github.com/bitbonsai/myarc/issues)
 
   Include your myArc and OS versions, and leave out private pages.
-- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v2026.12.14)
+- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v2026.12.15)
 
   Every published build.
 - [Build from source](https://github.com/bitbonsai/myarc/blob/main/browser/README.md)

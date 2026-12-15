@@ -6,7 +6,7 @@ Real captures from macOS and Linux, grouped by feature so the two platforms sit 
 
 ## Contents
 
-- [Workspace & Themes](#workspace): [Dark mode](#dark-mode), [Light mode](#light-mode), [Space themes](#space-themes)
+- [Workspace & Themes](#workspace): [Dark mode](#dark-mode), [Show Toolbar](#toolbar), [Light mode](#light-mode), [Space themes](#space-themes)
 - [Spaces & Profiles](#spaces-profiles): [Profiles](#profiles), [Space menu](#space-menu), [Space icons & emoji](#space-icons), [Library](#library)
 - [Navigation & Multitasking](#navigation): [Command Bar](#command-bar), [Peek](#peek), [Split View](#split-view), [Little Arc](#little-arc), [Mini Player](#mini-player), [Picture-in-Picture](#picture-in-picture), [Folders](#folders), [Multi-select](#multi-select)
 - [Boosts, RSS & Agents](#extras): [Boosts](#boosts), [RSS reader](#rss), [Local development](#local-development), [Browser control approval](#browser-control-approval), [Agent Space](#agent-space), [Import from Arc](#arc-import)
@@ -20,6 +20,11 @@ Sidebar-first browsing in light and dark mode, with a color gradient per Space.
 
 - macOS: Dusk indigo-to-plum gradient behind a translucent Liquid Glass sidebar and a rounded page card.
 - Linux: Native Wayland with the same Dusk gradient and window controls built into the sidebar.
+
+### Show Toolbar
+
+- macOS: With the sidebar hidden, navigation and the address stay beside the window controls.
+- Linux: Ctrl+Shift+D moves navigation above the page and leaves more room for tabs.
 
 ### Light mode
 

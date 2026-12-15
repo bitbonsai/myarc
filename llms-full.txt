@@ -7,7 +7,7 @@ HTML: https://myarc.dev/
 An open-source browser bringing back Arc, with no account required and optional AI.
 
 [Download for macOS](https://myarc.dev/download/)[Download for Linux](https://myarc.dev/download/#linux)
-[v2026.12.14](https://github.com/bitbonsai/myarc/releases)
+[v2026.12.15](https://github.com/bitbonsai/myarc/releases)
 
 ## How you browse is part of how you work. It should outlast the company behind your browser.
 
@@ -44,7 +44,7 @@ Your browser cannot play this video. [Download the MP4](https://myarc.dev/myarc-
 
   Windows support and optional built-in AI. You’ll be able to run a model locally, use your own API key or choose a hosted service.
 
-[Download myArc Beta 2026.12.14 →](https://myarc.dev/download/) [Feature list →](https://github.com/bitbonsai/myarc#try-it) [Full alpha checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
+[Download myArc Beta 2026.12.15 →](https://myarc.dev/download/) [Feature list →](https://github.com/bitbonsai/myarc#try-it) [Full alpha checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
 
 ## Read along
 
@@ -62,7 +62,7 @@ Your browser cannot play this video. [Download the MP4](https://myarc.dev/myarc-
   How the terminal and AI agents drive the browser, and what you let them do.
 - [Feedback and chat](https://app.slirc.org/#myarc-general)
 
-  Read #general on Slirc without an account, and sign in when you want to post.
+  Read #general on Slirc without an account, and sign in when you want to post. Or join [r/myArcBrowser](https://www.reddit.com/r/myArcBrowser/) on Reddit.
 - [Contributing](https://github.com/bitbonsai/myarc/blob/main/CONTRIBUTING.md)
 
   How to help without drifting from the product.
@@ -224,11 +224,11 @@ Arc's workflow on Chromium with ungoogled-chromium privacy patches and Chrome ex
 
 [See macOS \& Linux screenshots →](https://myarc.dev/screenshots/)
 
-v2026.12.14Beta
+v2026.12.15Beta
 
-December 14, 2026
+December 15, 2026
 
-[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v2026.12.14/myArc-2026.12.14-arm64.dmg)[Download for Linux](https://myarc.dev/download/#linux)
+[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v2026.12.15/myArc-2026.12.15-arm64.dmg)[Download for Linux](https://myarc.dev/download/#linux)
 
 185.1 MB · Apple silicon · macOS 15\+ · Notarized
 
@@ -248,10 +248,10 @@ Verify download (SHA-256)
 
 SHA-256
 
-`3e91a7dece47d2c218167d82f209709ef02e45716b78040a64d3e2ebfa60ec10`
+`4bdc8e3d406cc9a5079fcb5a9614d37acfce10c49a5934c2a5c73aebeacff81c`
 
 ```
-shasum -a 256 ~/Downloads/myArc-2026.12.14-arm64.dmg
+shasum -a 256 ~/Downloads/myArc-2026.12.15-arm64.dmg
 ```
 
 Copy
@@ -414,11 +414,11 @@ SHA-256 `e6047ed3c55c190650c877ed57bb84070b407b47cc9d48ffc5a2764e916de0bc`
 
 - [Feedback and chat](https://app.slirc.org/#myarc-general)
 
-  Read #general on Slirc without an account, and sign in when you want to post.
+  Read #general on Slirc without an account, or join [r/myArcBrowser](https://www.reddit.com/r/myArcBrowser/) on Reddit.
 - [Report a problem](https://github.com/bitbonsai/myarc/issues)
 
   Include your myArc and OS versions, and leave out private pages.
-- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v2026.12.14)
+- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v2026.12.15)
 
   Every published build.
 - [Build from source](https://github.com/bitbonsai/myarc/blob/main/browser/README.md)
@@ -1043,6 +1043,7 @@ The table shows Mac keys on Apple devices and Linux keys elsewhere. Standard Chr
 | Cmd\+T | Opens the command bar for a new tab | Same |
 | Cmd\+L | Opens the command bar on the current address | Same |
 | Cmd\+S | Hides or shows the sidebar | Same |
+| Cmd\+Shift\+D | Shows or hides the optional top toolbar | Same |
 | Cmd\+D | Pins the current tab to its Space, or unpins it if it's pinned. A Favorite stays: remove it from its right-click menu | Same |
 | Cmd\+Option\+Left, Cmd\+Option\+Right | Switches to the previous or next Space | Same |
 | Cmd\+Option\+Up, Cmd\+Option\+Down | Opens the previous or next row of the sidebar | Same |
@@ -1052,9 +1053,11 @@ The table shows Mac keys on Apple devices and Linux keys elsewhere. Standard Chr
 | Ctrl\+Cmd\+N | Opens a blank window | Same |
 | Cmd\+, | Opens Settings | Same |
 | Cmd\+Q | Quits without asking. Settings \> General has a switch to turn on a warning | Same key |
-| Ctrl\+Tab | Switches to your last tab. Hold Ctrl and press Tab again to go further back through the five most recent, and add Shift to go the other way | Same |
+| Ctrl\+Tab | Shows the floating recent-tab switcher while Ctrl is held. Press Tab to step through the five most recent tabs, Shift\+Tab to go back, release Ctrl to switch, or Esc to cancel | Same |
 | Cmd\+O | Turns a Peek card into a tab, or moves a Little Arc page into your current Space | Same |
 | Cmd\+Option\+N | Opens Little Arc, a small window for a quick page, from any app | Same |
+| Option\+Click (link) | Opens the link beside the current tab in Split View | Same |
+| Cmd\+Option\+Click (link or sidebar row) | Opens the link or tab in Little Arc | Same |
 
 Cmd\+1 to Cmd\+8 open the first eight rows of the sidebar, Favorites first, and Cmd\+9 opens the last. In a Little Arc, Cmd\+Option\+O opens a menu of your Spaces under the Open in button. Pick one to move the page there.
 
@@ -1469,7 +1472,7 @@ The `myarc` command exits with code 3 when myArc isn't running or browser contro
 
 ## Report a problem
 
-Open an issue on [GitHub](https://github.com/bitbonsai/myarc/issues). Include the myArc version, shown at the top of the app menu next to the Apple menu, your macOS version and the steps that cause the problem. Leave out private pages.
+Open an issue on [GitHub](https://github.com/bitbonsai/myarc/issues) for bugs, or post on [r/myArcBrowser](https://www.reddit.com/r/myArcBrowser/) for questions and discussion. Include the myArc version, shown at the top of the app menu next to the Apple menu, your OS version and the steps that cause the problem. Leave out private pages.
 
 [Next: Design system →](https://myarc.dev/docs/design-system/)
 

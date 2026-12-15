@@ -9,6 +9,7 @@ Beta builds are available now for macOS (Apple silicon, macOS 15+, signed and no
 - [Overview](https://myarc.dev/index.md): Markdown equivalent of the homepage.
 - [Progress journal](https://myarc.dev/blog/index.md): Published development updates.
 - [Download](https://myarc.dev/download/index.md): Beta build status, requirements and known limitations.
+- [Community (Reddit)](https://www.reddit.com/r/myArcBrowser/): Discussions, tips and feedback on r/myArcBrowser.
 - [Repository](https://github.com/bitbonsai/myarc): Public source and plans.
 
 ## Docs
