@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/toolbar/toolbar_view.cc b/chrome/browser/ui/views/toolbar/toolbar_view.cc
-index 92f0a46aa4976d206b03b5552c710d4217fe177c..4152e86fa27803378865235323da2fb3cfb829c4 100644
+index 92f0a46aa4976d206b03b5552c710d4217fe177c..4c56487dbd0dddc35dc114b6ea5575a01cfdf66f 100644
 --- a/chrome/browser/ui/views/toolbar/toolbar_view.cc
 +++ b/chrome/browser/ui/views/toolbar/toolbar_view.cc
 @@ -5,6 +5,7 @@
@@ -48,7 +48,16 @@ index 92f0a46aa4976d206b03b5552c710d4217fe177c..4152e86fa27803378865235323da2fb3
  namespace {
  
  // Gets the display mode for a given browser.
-@@ -477,6 +488,10 @@ void ToolbarView::Init() {
+@@ -259,6 +270,8 @@ bool IsPositionInWindowCaptionForView(const views::View* view,
+   return true;
+ }
+ 
++constexpr int kMyarcToolbarHeight = 38;
++
+ void SetRefreshMargins(views::View* button, bool expanded) {
+   button->SetProperty(
+       views::kMarginsKey,
+@@ -477,6 +490,10 @@ void ToolbarView::Init() {
      location_bar_ = toolbar_webview_->GetLocationBar();
    }
  
@@ -59,7 +68,27 @@ index 92f0a46aa4976d206b03b5552c710d4217fe177c..4152e86fa27803378865235323da2fb3
    bool is_glic_left_of_profile =
        features::kGlicToolbarButtonLocationParam.Get() ==
            features::GlicToolbarButtonLocation::kLeftOfProfileChip ||
-@@ -1479,12 +1494,118 @@ gfx::Size ToolbarView::GetMinimumSize() const {
+@@ -1414,6 +1431,9 @@ bool ToolbarView::GetAcceleratorForCommandId(
+ 
+ gfx::Size ToolbarView::CalculatePreferredSize(
+     const views::SizeBounds& available_size) const {
++  if (!myarc_sidebar_toggle_ && browser_view_->HasMyarcWorkspaceSidebar()) {
++    return GetMinimumSize();
++  }
+   gfx::Size size;
+   switch (display_mode_) {
+     case DisplayMode::kCustomTab:
+@@ -1442,6 +1462,9 @@ gfx::Size ToolbarView::CalculatePreferredSize(
+ }
+ 
+ gfx::Size ToolbarView::GetMinimumSize() const {
++  if (!myarc_sidebar_toggle_ && browser_view_->HasMyarcWorkspaceSidebar()) {
++    return gfx::Size(240, kMyarcToolbarHeight);
++  }
+   gfx::Size size;
+   switch (display_mode_) {
+     case DisplayMode::kCustomTab:
+@@ -1479,12 +1502,146 @@ gfx::Size ToolbarView::GetMinimumSize() const {
    return size;
  }
  
@@ -122,28 +151,45 @@ index 92f0a46aa4976d206b03b5552c710d4217fe177c..4152e86fa27803378865235323da2fb3
      return;
    }
  
-+  if (myarc_sidebar_toggle_ && location_bar_view_) {
++  const bool top =
++      !myarc_sidebar_toggle_ && browser_view_->HasMyarcWorkspaceSidebar();
++  if ((top || myarc_sidebar_toggle_) && location_bar_view_) {
 +    // Like Arc, the header keeps every control at any allowed sidebar width
 +    // (tabs::kMyarcSidebarMinWidth) and on blank Spaces, where navigation is
 +    // disabled rather than hidden.
 +    // Peek/collapse animations pass through narrower widths; lay out at the
 +    // minimum and let the sidebar clip, so nothing gets negative bounds.
 +    const int w = std::max(width(), tabs::kMyarcSidebarMinWidth);
-+    const bool show_toggle = w >= 198;
++    const bool show_toggle = !top && w >= 198;
 +    // Arc on macOS 26 spaces navigation 34 DIP apart at its 228 DIP default
 +    // width; tighten down to 30 DIP at 198 DIP, and drop the toggle below
 +    // 198 DIP (matching Arc's narrowest width) so nav buttons clear the
 +    // traffic lights cleanly.
 +    const int squeeze = std::clamp(228 - w, 0, 28);
-+    const int pitch = show_toggle ? (34 - squeeze / 7) : 26;
++    const int pitch = top ? 32 : (show_toggle ? (34 - squeeze / 7) : 26);
 +    const int reload_x =
-+        show_toggle ? (w - 36 + squeeze * 3 / 28) : (w - 28);
++        top ? 76 : (show_toggle ? (w - 36 + squeeze * 3 / 28) : (w - 28));
++    const int y = top ? (height() - 32) / 2 : 8;
++    // The top container already excludes the window controls. Leave room
++    // for the address even when many extension actions are pinned.
++    if (top && extensions_container_) {
++      extensions_container_->SetMyarcSidebarMode(true);
++      extensions_container_->SetMyarcRevealed(true);
++    }
++    const bool show_extensions =
++        top && extensions_container_ && extensions_container_->GetVisible();
++    const int extensions_width =
++        show_extensions
++            ? std::min(extensions_container_->GetPreferredSize().width(),
++                       std::max(0, width() - 240))
++            : 0;
 +    views::ProposedLayout layout;
 +    layout.host_size = size();
 +    for (views::View* child : children()) {
 +      const bool visible =
 +          (child == myarc_sidebar_toggle_ && show_toggle) ||
-+          (child == location_bar_view_ && !myarc_url_pill_hidden_) ||
++          (child == location_bar_view_ && (top || !myarc_url_pill_hidden_)) ||
++          (child == extensions_container_ && show_extensions) ||
 +          child == back_ || child == forward_ || child == reload_;
 +      gfx::Rect bounds;
 +      if (child == myarc_sidebar_toggle_) {
@@ -151,13 +197,24 @@ index 92f0a46aa4976d206b03b5552c710d4217fe177c..4152e86fa27803378865235323da2fb3
 +        // The header row centres on y=24, as Arc's does.
 +        bounds = gfx::Rect(77, 8, 32, 32);
 +      } else if (child == back_) {
-+        bounds = gfx::Rect(reload_x - 2 * pitch, 8, 24, 32);
++        bounds = gfx::Rect(reload_x - 2 * pitch, y, 24, 32);
 +      } else if (child == forward_) {
-+        bounds = gfx::Rect(reload_x - pitch, 8, 24, 32);
++        bounds = gfx::Rect(reload_x - pitch, y, 24, 32);
 +      } else if (child == reload_) {
-+        bounds = gfx::Rect(reload_x, 8, 24, 32);
++        bounds = gfx::Rect(reload_x, y, 24, 32);
 +      } else if (child == location_bar_view_) {
-+        bounds = gfx::Rect(8, 46, w - 16, 36);
++        if (top) {
++          const int available = std::max(0, width() - extensions_width - 128);
++          const int pill = std::min(640, available);
++          bounds = gfx::Rect(
++              std::clamp((width() - pill) / 2, 112, 112 + available - pill), y,
++              pill, 32);
++        } else {
++          bounds = gfx::Rect(8, 46, w - 16, 36);
++        }
++      } else if (child == extensions_container_) {
++        bounds = gfx::Rect(width() - extensions_width - 8, 0, extensions_width,
++                           height());
 +      }
 +      // Constrain the pill so unchanged bounds still lay out hover/focus
 +      // actions.
@@ -178,7 +235,7 @@ index 92f0a46aa4976d206b03b5552c710d4217fe177c..4152e86fa27803378865235323da2fb3
    if (display_mode_ == DisplayMode::kCustomTab) {
      custom_tab_bar_->SetBounds(0, 0, width(),
                                 custom_tab_bar_->GetPreferredSize().height());
-@@ -1592,7 +1713,7 @@ void ToolbarView::InitLayout() {
+@@ -1592,7 +1749,7 @@ void ToolbarView::InitLayout() {
                                 views::MaximumFlexSizeRule::kUnbounded)
            .WithOrder(location_bar_flex_order);
  

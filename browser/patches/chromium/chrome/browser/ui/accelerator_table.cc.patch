@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/accelerator_table.cc b/chrome/browser/ui/accelerator_table.cc
-index 894876ec16ae6c3361c12647f6f3dd256fe58531..048198de725545a2461851ead5cf7c1891603f36 100644
+index 894876ec16ae6c3361c12647f6f3dd256fe58531..ae837131f166d722b5640d267a937726562e30ad 100644
 --- a/chrome/browser/ui/accelerator_table.cc
 +++ b/chrome/browser/ui/accelerator_table.cc
 @@ -9,6 +9,7 @@
@@ -20,7 +20,7 @@ index 894876ec16ae6c3361c12647f6f3dd256fe58531..048198de725545a2461851ead5cf7c18
  #include "printing/buildflags/buildflags.h"
  #include "ui/base/accelerators/accelerator.h"
  #include "ui/base/ui_base_features.h"
-@@ -406,6 +410,50 @@ std::vector<AcceleratorMapping> GetAcceleratorList() {
+@@ -406,6 +410,51 @@ std::vector<AcceleratorMapping> GetAcceleratorList() {
        accelerators->insert(accelerators->end(), table.begin(), table.end());
      }
  
@@ -43,6 +43,7 @@ index 894876ec16ae6c3361c12647f6f3dd256fe58531..048198de725545a2461851ead5cf7c18
 +      bind(ui::VKEY_Q, kCtrl, IDC_EXIT);
 +      if (command_line->HasSwitch("myarc-workspace-sidebar")) {
 +        bind(ui::VKEY_D, kCtrl, IDC_MYARC_TOGGLE_PIN);
++        bind(ui::VKEY_D, kCtrl | ui::EF_SHIFT_DOWN, IDC_MYARC_TOGGLE_TOOLBAR);
 +        for (int i = 0; i < 9; ++i) {
 +          const int command = i == 8 ? IDC_MYARC_SELECT_LAST_SPACE
 +                                     : IDC_MYARC_SELECT_SPACE_0 + i;

@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_frame_view_mac.mm b/chrome/browser/ui/views/frame/browser_frame_view_mac.mm
-index 8615eb60acaf1a7a9a23a08b505577c8eefb700b..f614ed19df46bbf8eefcfdc9ddc508bd54fb23c2 100644
+index 8615eb60acaf1a7a9a23a08b505577c8eefb700b..8b6e31d3cf6632526b5ef72743788a6468e14834 100644
 --- a/chrome/browser/ui/views/frame/browser_frame_view_mac.mm
 +++ b/chrome/browser/ui/views/frame/browser_frame_view_mac.mm
 @@ -21,6 +21,7 @@
@@ -20,7 +20,15 @@ index 8615eb60acaf1a7a9a23a08b505577c8eefb700b..f614ed19df46bbf8eefcfdc9ddc508bd
  #include "chrome/browser/ui/views/bookmarks/bookmark_bar_view.h"
  #include "chrome/browser/ui/views/frame/browser_native_widget.h"
  #include "chrome/browser/ui/views/frame/browser_view.h"
-@@ -69,6 +72,50 @@
+@@ -40,6 +43,7 @@
+ #include "chrome/browser/ui/views/frame/glass_frame_service.h"
+ #include "chrome/browser/ui/views/frame/tab_strip_region_view.h"
+ #include "chrome/browser/ui/views/tabs/tab_strip.h"
++#include "chrome/browser/ui/views/frame/top_container_view.h"
+ #include "chrome/browser/ui/views/toolbar/toolbar_view.h"
+ #include "chrome/browser/ui/views/web_apps/frame_toolbar/web_app_frame_toolbar_utils.h"
+ #include "chrome/browser/ui/web_applications/app_browser_controller.h"
+@@ -69,6 +73,55 @@
  
  namespace {
  
@@ -41,6 +49,11 @@ index 8615eb60acaf1a7a9a23a08b505577c8eefb700b..f614ed19df46bbf8eefcfdc9ddc508bd
 +// How much of the myArc sidebar is on screen: the slide while it hides or
 +// shows, the peek while it is hidden, 1 while it is pinned.
 +double GetMyarcSidebarVisibleFraction(BrowserView* browser_view) {
++  // With the toolbar above the page, its leading exclusion owns the lights.
++  if (browser_view->HasMyarcWorkspaceSidebar() && browser_view->toolbar() &&
++      browser_view->toolbar()->parent() == browser_view->top_container()) {
++    return 1.0;
++  }
 +  auto* const controller =
 +      tabs::VerticalTabStripStateController::From(browser_view->browser());
 +  if (!controller || !controller->ShouldDisplayVerticalTabs()) {
@@ -71,7 +84,7 @@ index 8615eb60acaf1a7a9a23a08b505577c8eefb700b..f614ed19df46bbf8eefcfdc9ddc508bd
  FullscreenToolbarStyle GetUserPreferredToolbarStyle(bool always_show) {
    // In Kiosk mode, we don't show top Chrome UI.
    if (base::CommandLine::ForCurrentProcess()->HasSwitch(switches::kKioskMode)) {
-@@ -469,6 +516,11 @@ FullscreenToolbarStyle GetUserPreferredToolbarStyle(bool always_show) {
+@@ -469,6 +522,11 @@ FullscreenToolbarStyle GetUserPreferredToolbarStyle(bool always_show) {
  BrowserFrameViewMac::GetCaptionButtonBounds() const {
    BoundsAndMargins result;
  
@@ -83,7 +96,7 @@ index 8615eb60acaf1a7a9a23a08b505577c8eefb700b..f614ed19df46bbf8eefcfdc9ddc508bd
    // In popups, the titlebar is system-drawn and the caption buttons aren't part
    // of the client area.
    if (GetBrowserView()->browser()->GetType() ==
-@@ -527,6 +579,20 @@ FullscreenToolbarStyle GetUserPreferredToolbarStyle(bool always_show) {
+@@ -527,6 +585,20 @@ FullscreenToolbarStyle GetUserPreferredToolbarStyle(bool always_show) {
  }
  
  void BrowserFrameViewMac::Layout(PassKey) {

@@ -38,6 +38,12 @@ GROUPS = [
                     {'id': 'linux-dark', 'ver': 'v2026.12.12', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-dark-wayland.png'),
                      'caption': 'Native Wayland with the same Dusk gradient and window controls built into the sidebar.'},
             ]),
+            ('toolbar', 'Show Toolbar', [
+                    {'id': 'macos-toolbar', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-toolbar.png'),
+                     'caption': 'With the sidebar hidden, navigation and the address stay beside the window controls.'},
+                    {'id': 'linux-toolbar', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-toolbar.png'),
+                     'caption': 'Ctrl+Shift+D moves navigation above the page and leaves more room for tabs.'},
+            ]),
             ('light-mode', 'Light mode', [
                     {'id': 'macos-light', 'ver': 'v2026.12.03', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-light.png'),
                      'caption': 'Pinned folders, Favorites and Spaces in light appearance.'},

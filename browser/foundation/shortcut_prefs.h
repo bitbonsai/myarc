@@ -17,6 +17,8 @@ class PrefService;
 
 namespace myarc {
 
+inline constexpr char kShowToolbarPref[] = "myarc.show_toolbar";
+
 // Local State dictionary mapping stable shortcut action IDs to either:
 //   - {"key": int(ui::KeyboardCode), "modifiers": int(ui::EventFlags)}
 //   - null (explicitly unbound, shown as "---")

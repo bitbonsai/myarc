@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/accelerator_table_unittest.cc b/chrome/browser/ui/accelerator_table_unittest.cc
-index a45d64bc07d83b707ec5e18ff0100adb30e2660e..25b55f9b9404cf34d7cd5f31d94c0d600bfcfd37 100644
+index a45d64bc07d83b707ec5e18ff0100adb30e2660e..1cdcb39a7c73239152e0193ed474dd95b94f8755 100644
 --- a/chrome/browser/ui/accelerator_table_unittest.cc
 +++ b/chrome/browser/ui/accelerator_table_unittest.cc
 @@ -17,6 +17,11 @@
@@ -14,7 +14,7 @@ index a45d64bc07d83b707ec5e18ff0100adb30e2660e..25b55f9b9404cf34d7cd5f31d94c0d60
  #if BUILDFLAG(IS_CHROMEOS)
  #include "ash/accelerators/accelerator_table.h"
  #include "ash/public/cpp/accelerators.h"
-@@ -51,6 +56,59 @@ TEST(AcceleratorTableTest, CheckDuplicatedAccelerators) {
+@@ -51,6 +56,60 @@ TEST(AcceleratorTableTest, CheckDuplicatedAccelerators) {
    }
  }
  
@@ -39,6 +39,7 @@ index a45d64bc07d83b707ec5e18ff0100adb30e2660e..25b55f9b9404cf34d7cd5f31d94c0d60
 +  constexpr int kAltShift = ui::EF_ALT_DOWN | ui::EF_SHIFT_DOWN;
 +  expect(ui::VKEY_C, kCtrl | ui::EF_SHIFT_DOWN, IDC_COPY_URL);
 +  expect(ui::VKEY_D, kCtrl, IDC_MYARC_TOGGLE_PIN);
++  expect(ui::VKEY_D, kCtrl | ui::EF_SHIFT_DOWN, IDC_MYARC_TOGGLE_TOOLBAR);
 +  for (int i = 0; i < 9; ++i) {
 +    const int command =
 +        i == 8 ? IDC_MYARC_SELECT_LAST_SPACE : IDC_MYARC_SELECT_SPACE_0 + i;

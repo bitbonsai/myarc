@@ -69,6 +69,7 @@ pub enum Command {
     ZoomReset,
     DevTools,
     ToggleSidebar,
+    ToggleToolbar,
     FullScreen,
     NewWindow,
     NewPrivateWindow,
@@ -157,6 +158,12 @@ const COMMANDS: &[(Command, &str, bool, &[&str])] = &[
         "Developer Tools",
         true,
         &["inspect", "console", "devtools"],
+    ),
+    (
+        Command::ToggleToolbar,
+        "Toggle Toolbar",
+        false,
+        &["hide", "show"],
     ),
     (
         Command::ToggleSidebar,
@@ -633,6 +640,7 @@ fn command_shortcut(command: Command) -> &'static str {
         Command::ZoomReset => "⌘0",
         Command::DevTools => "⌥⌘I",
         Command::ToggleSidebar => "⌘S",
+        Command::ToggleToolbar => "⇧⌘D",
         Command::FullScreen => "⌃⌘F",
         Command::NewWindow => "⌘N",
         Command::NewPrivateWindow => "⇧⌘N",
@@ -1203,6 +1211,7 @@ mod tests {
             ("history", "View History", "⌘Y"),
             ("downloads", "Downloads", "⌥⌘L"),
             ("sidebar", "Toggle Sidebar", "⌘S"),
+            ("toolbar", "Toggle Toolbar", "⇧⌘D"),
             ("task", "Open Task Manager", ""),
             ("top split", "Add Top Split", ""),
         ] {

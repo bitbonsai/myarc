@@ -185,6 +185,8 @@ constexpr ShortcutSpec kCatalog[] = {
     {"little_arc_pick_space", IDC_MYARC_LITTLE_ARC_PICK_SPACE,
      u"Show Little Arc \"Open In\" Menu", ui::VKEY_O, kCmdAlt, ui::VKEY_O,
      kCtrlAlt},
+    {"toggle_toolbar", IDC_MYARC_TOGGLE_TOOLBAR, u"Show/Hide Toolbar",
+     ui::VKEY_D, kCmdShift, ui::VKEY_D, kCtrlShift},
     {"toggle_sidebar", IDC_TOGGLE_VERTICAL_TABS_COLLAPSE,
      u"Show/Hide Sidebar", ui::VKEY_S, kCmd, ui::VKEY_S, kCtrl},
     {"stop_loading", IDC_STOP, u"Stop Loading",
@@ -397,6 +399,7 @@ std::u16string FormatKeyCode(ui::KeyboardCode key) {
 }  // namespace
 
 void RegisterShortcutPrefs(PrefRegistrySimple& registry) {
+  registry.RegisterBooleanPref(kShowToolbarPref, false);
   registry.RegisterDictionaryPref(kShortcutOverridesPref);
   registry.RegisterDictionaryPref(kShortcutPrioritiesPref);
 }

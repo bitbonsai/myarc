@@ -3112,3 +3112,7 @@ State: polish intentionally uncommitted for review; no push, Linux runtime and l
 Undo close: closing a tab or split pane shows a 5 s "Tab closed" glass toast with Undo; Cmd+Z (Ctrl+Z on Linux) reopens that exact Recently Closed entry unless focus is in a page or native text field. A reopened pane rejoins its split on the same side, a post beside its RSS feed included (`reopen_split` in `split.rs`).
 Checks: Cargo fmt, bridge rustfmt, workspace Clippy/tests, `check_docs.py`, `gn check //myarc:undo_close`, MyarcRelease chrome build passed.
 Open: native Cmd+Z checks need a frontmost keyboard-level run (page text field undo while toast shows, split side, RSS post); the toast's Undo button is a VoiceOver target but not in the Tab order.
+
+Toolbar #4: View and Actions move the native navigation buttons, URL pill and pinned extensions above the page. Local State remembers myarc.show_toolbar (off by default); customize Cmd/Ctrl+Shift+D in Shortcuts.
+Checks: macOS release build, focus-manager shortcut and Actions round trip, relaunch and sidebar collapse; Linux release build and Wayland capture on bb8 against its older checkout. Both gallery shots are 2880x1800.
+Open: physical keyboard, fullscreen transitions, Little Arc and pinned extension popups were not exercised.

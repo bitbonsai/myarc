@@ -58,6 +58,7 @@
 #define IDC_MYARC_OPEN_PROFILE_FOLDER 35447
 // Cmd+Shift+P: the command bar straight in Actions mode.
 #define IDC_MYARC_COMMAND_BAR_ACTIONS 35448
+#define IDC_MYARC_TOGGLE_TOOLBAR 35449
 // Top-level Arc menu tags.
 #define IDC_MYARC_SPACES_MENU 35450
 #define IDC_MYARC_TABS_MENU 35451

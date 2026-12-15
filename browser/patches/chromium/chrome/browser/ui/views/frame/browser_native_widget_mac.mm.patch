@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_native_widget_mac.mm b/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
-index 261d99025282d4150b4a158a76e4f343ffa8df45..243739e57771c43be0ee8eb4df2a7544150019bc 100644
+index 261d99025282d4150b4a158a76e4f343ffa8df45..7e44763770723f46f9a1832fb04580c758b40fbc 100644
 --- a/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
 +++ b/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
 @@ -4,10 +4,15 @@
@@ -193,7 +193,19 @@ index 261d99025282d4150b4a158a76e4f343ffa8df45..243739e57771c43be0ee8eb4df2a7544
  }
  
  void BrowserNativeWidgetMac::OnWindowWillStartLiveResize() {
-@@ -502,6 +611,11 @@ - (NSTouchBar*)makeTouchBar {
+@@ -428,6 +537,11 @@ - (NSTouchBar*)makeTouchBar {
+       // be enabled.
+       result->disable_if_has_no_key_equivalent = true;
+       break;
++    case IDC_MYARC_TOGGLE_TOOLBAR:
++      result->new_title.emplace(browser_view_->IsMyarcWindowCommandChecked(tag)
++                                    ? u"Hide Toolbar"
++                                    : u"Show Toolbar");
++      break;
+     case IDC_FULLSCREEN: {
+       result->new_title.emplace(l10n_util::GetStringUTF16(
+           browser->GetWindow()->IsFullscreen() ? IDS_EXIT_FULLSCREEN_MAC
+@@ -502,6 +616,11 @@ - (NSTouchBar*)makeTouchBar {
      default:
        result->set_toggle_state = false;
        break;
@@ -205,7 +217,7 @@ index 261d99025282d4150b4a158a76e4f343ffa8df45..243739e57771c43be0ee8eb4df2a7544
      case IDC_SHOW_BOOKMARK_BAR: {
        PrefService* prefs = browser->GetProfile()->GetPrefs();
        result->new_toggle_state =
-@@ -650,10 +764,16 @@ - (NSTouchBar*)makeTouchBar {
+@@ -650,10 +769,16 @@ - (NSTouchBar*)makeTouchBar {
      // This is based on the rough approximation that reserved commands are
      // also the ones that we want to be quickly repeatable.
      // https://crbug.com/41385540.
@@ -225,7 +237,7 @@ index 261d99025282d4150b4a158a76e4f343ffa8df45..243739e57771c43be0ee8eb4df2a7544
      if (!chrome::BrowserCommandController::From(browser)
               ->IsReservedCommandOrKey(command, dummy_event)) {
        return false;
-@@ -747,15 +867,17 @@ - (NSTouchBar*)makeTouchBar {
+@@ -747,15 +872,17 @@ - (NSTouchBar*)makeTouchBar {
                           NSWindowStyleMaskTitled | NSWindowStyleMaskResizable;
      params->window_title_hidden = true;
    } else if (browser_view_->GetIsNormalType() ||
@@ -246,7 +258,7 @@ index 261d99025282d4150b4a158a76e4f343ffa8df45..243739e57771c43be0ee8eb4df2a7544
        params->window_title_hidden = true;
      }
    } else {
-@@ -798,6 +920,36 @@ - (NSTouchBar*)makeTouchBar {
+@@ -798,6 +925,36 @@ - (NSTouchBar*)makeTouchBar {
  
  void BrowserNativeWidgetMac::OnWidgetInitDone() {
    NativeWidgetMac::OnWidgetInitDone();
@@ -283,7 +295,7 @@ index 261d99025282d4150b4a158a76e4f343ffa8df45..243739e57771c43be0ee8eb4df2a7544
    if (!GetWidget()->HasObserver(this)) {
      GetWidget()->AddObserver(this);
    }
-@@ -937,16 +1089,32 @@ - (NSTouchBar*)makeTouchBar {
+@@ -937,16 +1094,32 @@ - (NSTouchBar*)makeTouchBar {
    // it means that the event was not handled, so we must return either
    // NOT_HANDLED or NOT_HANDLED_IS_SHORTCUT.
    NSEvent* ns_event = event.os_event.Get();
@@ -316,7 +328,7 @@ index 261d99025282d4150b4a158a76e4f343ffa8df45..243739e57771c43be0ee8eb4df2a7544
    return content::KeyboardEventProcessingResult::NOT_HANDLED;
  }
  
-@@ -988,7 +1156,7 @@ - (NSTouchBar*)makeTouchBar {
+@@ -988,7 +1161,7 @@ - (NSTouchBar*)makeTouchBar {
  void BrowserNativeWidgetMac::OnVerticalTabStripModeChanged(
      tabs::VerticalTabStripStateController* controller) {
    last_theme_color_.reset();
@@ -325,7 +337,7 @@ index 261d99025282d4150b4a158a76e4f343ffa8df45..243739e57771c43be0ee8eb4df2a7544
    UpdateBackgroundColor();
  }
  
-@@ -1077,7 +1245,14 @@ - (NSTouchBar*)makeTouchBar {
+@@ -1077,7 +1250,14 @@ - (NSTouchBar*)makeTouchBar {
      return;
    }
  
@@ -340,7 +352,7 @@ index 261d99025282d4150b4a158a76e4f343ffa8df45..243739e57771c43be0ee8eb4df2a7544
      GetNSWindowHost()->SetLayerAndCompositorOpaque(false);
      [ns_window setOpaque:NO];
  
-@@ -1091,17 +1266,37 @@ - (NSTouchBar*)makeTouchBar {
+@@ -1091,17 +1271,37 @@ - (NSTouchBar*)makeTouchBar {
      if (!glass_background_view_) {
        NSView* const content_view = [ns_window contentView];
  
@@ -383,7 +395,7 @@ index 261d99025282d4150b4a158a76e4f343ffa8df45..243739e57771c43be0ee8eb4df2a7544
  
        tint_view_ = tint_view;
        [glass_view addSubview:tint_view_];
-@@ -1111,16 +1306,18 @@ - (NSTouchBar*)makeTouchBar {
+@@ -1111,16 +1311,18 @@ - (NSTouchBar*)makeTouchBar {
                      positioned:NSWindowBelow
                      relativeTo:nil];
  
@@ -412,7 +424,7 @@ index 261d99025282d4150b4a158a76e4f343ffa8df45..243739e57771c43be0ee8eb4df2a7544
      }
  
      UpdateBackgroundGeometry();
-@@ -1177,6 +1374,23 @@ - (NSTouchBar*)makeTouchBar {
+@@ -1177,6 +1379,23 @@ - (NSTouchBar*)makeTouchBar {
      tint_view_.frame = glass_background_view_.bounds;
    }
  
@@ -436,7 +448,7 @@ index 261d99025282d4150b4a158a76e4f343ffa8df45..243739e57771c43be0ee8eb4df2a7544
    if (opaque_background_view_) {
      int opaque_x = 0;
      int opaque_y = 0;
-@@ -1216,6 +1430,55 @@ - (NSTouchBar*)makeTouchBar {
+@@ -1216,6 +1435,55 @@ - (NSTouchBar*)makeTouchBar {
  
    const bool is_vertical_tabs = browser_view_->ShouldDrawVerticalTabStrip();
  
@@ -492,7 +504,7 @@ index 261d99025282d4150b4a158a76e4f343ffa8df45..243739e57771c43be0ee8eb4df2a7544
    auto* const glass_frame_service = GlassFrameService::GetInstance();
    const bool are_multiple_profiles_open =
        glass_frame_service && glass_frame_service->HasMultipleOpenProfiles();
-@@ -1233,8 +1496,11 @@ - (NSTouchBar*)makeTouchBar {
+@@ -1233,8 +1501,11 @@ - (NSTouchBar*)makeTouchBar {
    has_multiple_profiles_open_ = are_multiple_profiles_open;
  
    const double tint_opacity =

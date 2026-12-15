@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/cocoa/accelerators_cocoa.mm b/chrome/browser/ui/cocoa/accelerators_cocoa.mm
-index 7182077016dc6e932a039a6f0fd75f939dca50a9..0844ba5db2eb984d3cd0cd6353092a2ed30efc4f 100644
+index 7182077016dc6e932a039a6f0fd75f939dca50a9..78e20f3358ea98e41e3a29010298127c1cfb7999 100644
 --- a/chrome/browser/ui/cocoa/accelerators_cocoa.mm
 +++ b/chrome/browser/ui/cocoa/accelerators_cocoa.mm
 @@ -10,11 +10,13 @@
@@ -16,7 +16,7 @@ index 7182077016dc6e932a039a6f0fd75f939dca50a9..0844ba5db2eb984d3cd0cd6353092a2e
  #include "printing/buildflags/buildflags.h"
  #import "ui/base/accelerators/platform_accelerator_cocoa.h"
  #import "ui/events/cocoa/cocoa_event_utils.h"
-@@ -145,6 +147,26 @@
+@@ -145,6 +147,27 @@
      CHECK(result.second, base::NotFatalUntil::M162);
    }
  
@@ -34,6 +34,7 @@ index 7182077016dc6e932a039a6f0fd75f939dca50a9..0844ba5db2eb984d3cd0cd6353092a2e
 +    if (base::CommandLine::ForCurrentProcess()->HasSwitch(
 +            "myarc-workspace-sidebar")) {
 +      accelerators_.erase(IDC_BOOKMARK_THIS_TAB);
++      accelerators_.erase(IDC_BOOKMARK_ALL_TABS);
 +      accelerators_.erase(IDC_NEW_SPLIT_TAB);
 +      accelerators_[IDC_MYARC_NEW_LITTLE_ARC] =
 +          ui::Accelerator(ui::VKEY_N, ui::EF_COMMAND_DOWN | ui::EF_ALT_DOWN);

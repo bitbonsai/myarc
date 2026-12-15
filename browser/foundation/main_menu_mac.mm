@@ -135,6 +135,10 @@ void UpdateViewMenu(NSMenu* main_menu) {
     RemoveItemWithTag(view_menu, tag);
   }
 
+  RemoveItemWithTag(view_menu, IDC_MYARC_TOGGLE_TOOLBAR);
+  [view_menu insertItem:MakeCommandItem(@"Show Toolbar", IDC_MYARC_TOGGLE_TOOLBAR)
+                atIndex:0];
+
   // Insert Split View actions right above Expand Current Split (which was
   // placed after the reload items by main_menu_builder.mm).
   NSInteger expand_index = [view_menu indexOfItemWithTag:IDC_MYARC_EXPAND_SPLIT];
