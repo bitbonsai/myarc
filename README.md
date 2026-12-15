@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <a href="https://app.slirc.org/#myarc-general"><img src="design/brand/assets/slirc-chat-badge.svg?v=2" alt="Slirc #myarc-general"></a>
+  <a href="https://app.slirc.org/#myarc-general"><img src="design/brand/assets/slirc-badge.svg" alt="Slirc #myarc-general"></a>
   <a href="https://www.reddit.com/r/myArcBrowser/"><img src="https://img.shields.io/badge/Reddit-r%2FmyArcBrowser-FF4500?style=flat&logo=reddit&logoColor=white" alt="r/myArcBrowser on Reddit"></a>
 </p>
 
