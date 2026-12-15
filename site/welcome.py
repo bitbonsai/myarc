@@ -38,6 +38,7 @@ LINKS = [
     ('Release notes', '/download/', 'What works in this build, and the latest download.'),
     ('GitHub', REPO, 'The code, the plans and the roadmap.'),
     ('Feedback and chat', 'https://app.slirc.org/#myarc-general', 'Read #general on Slirc without an account, and sign in when you want to post.'),
+    ('Reddit', 'https://www.reddit.com/r/myArcBrowser/', 'Discussions, tips and feedback on r/myArcBrowser.'),
     ('Report an issue', REPO + '/issues', 'Found a bug? Tell me what happened.'),
 ]
 

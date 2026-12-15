@@ -5,7 +5,7 @@
 <h1 align="center">myArc, forever yours.</h1>
 
 <p align="center">
-  <a href="https://myarc.dev/download/"><b>Download beta</b></a> · <a href="https://myarc.dev">Website</a> · <a href="https://myarc.dev/blog/">Blog</a>
+  <a href="https://myarc.dev/download/"><b>Download beta</b></a> · <a href="https://myarc.dev">Website</a> · <a href="https://myarc.dev/blog/">Blog</a> · <a href="https://www.reddit.com/r/myArcBrowser/">Reddit</a>
 </p>
 
 <p align="center">
@@ -20,6 +20,7 @@
 
 <p align="center">
   <a href="https://app.slirc.org/#myarc-general"><img src="design/brand/assets/slirc-chat-badge.svg" alt="Chat on Slirc"></a>
+  <a href="https://www.reddit.com/r/myArcBrowser/"><img src="https://img.shields.io/badge/Reddit-r%2FmyArcBrowser-FF4500?style=flat&logo=reddit&logoColor=white" alt="r/myArcBrowser on Reddit"></a>
 </p>
 
 <p align="center">
