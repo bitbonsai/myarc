@@ -210,9 +210,17 @@ constexpr int kRowTextStart = 36;
 // Leads a row's icon of `icon_size` so it centres on kRowIconCenter and its
 // title starts at kRowTextStart.
 void AlignRowContents(views::MdTextButton& button, int icon_size) {
-  const int lead = kRowIconCenter - icon_size / 2;
-  button.SetCustomPadding(gfx::Insets::TLBR(6, lead, 6, 8));
-  button.SetImageLabelSpacing(kRowTextStart - lead - icon_size);
+  const int icon_w = icon_size > 0 ? icon_size : 16;
+  const int lead = kRowIconCenter - icon_w / 2;
+  const gfx::Insets padding = gfx::Insets::TLBR(6, lead, 6, 8);
+  button.SetCustomPadding(padding);
+  // MdTextButton::UpdatePadding() drops custom_padding_ to NullBorder when
+  // text is empty (e.g. a newly loading tab before its title arrives), which
+  // would slam the globe icon against the left edge. Keep the leading inset.
+  if (button.GetText().empty()) {
+    button.SetBorder(views::CreateEmptyBorder(padding));
+  }
+  button.SetImageLabelSpacing(kRowTextStart - lead - icon_w);
 }
 
 void PaintSpeaker(gfx::Canvas* canvas, const views::View& view,
@@ -793,6 +801,12 @@ class ItemRow final : public views::View, public views::FocusChangeListener {
     if (activate_) {
       if (activate_->GetText() != title) {
         activate_->SetText(title);
+        if (title.empty()) {
+          const int icon_w = icon.Size().width() > 0 ? icon.Size().width() : 16;
+          const int lead = kRowIconCenter - icon_w / 2;
+          activate_->SetBorder(
+              views::CreateEmptyBorder(gfx::Insets::TLBR(6, lead, 6, 8)));
+        }
         activate_->SetTooltipText(title);
         activate_->GetViewAccessibility().SetName(title);
       }
