@@ -1,5 +1,11 @@
 # Development log
 
+## 2026-12-15: Homepage film, 57-second cut
+
+- Change: replaced `site/myarc-promo.mp4` with the 57-second, 60 fps cut: captions on the left, YouTube site search, and one typed request driving the agent's CLI steps. The player and download link use `/myarc-promo.mp4?v=22cfca7cc862`. The poster is unchanged.
+- Verified: site build, unit tests, gallery test, `check.py`, `check_seo.py` and `tools/check_docs.py` passed. The publish changed four files: `index.html`, `index.md`, `llms-full.txt` and the MP4. The live page carries the new digest in the player and the fallback link, and the served MP4 matches the export byte for byte.
+- Limit: `check_browser.py` was not run. The page copy and the player label still say 60-second.
+
 ## 2026-12-15: Atomic sidebar group drag (#5)
 
 - Change: dragging selected rows moves them in sidebar order to Favorites, Pins, a folder or Today in one Rust mutation. A split counts once. Chromium `9995a0aeef`.
