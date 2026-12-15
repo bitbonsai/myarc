@@ -26,6 +26,7 @@ The table shows Mac keys on Apple devices and Linux keys elsewhere. Standard Chr
 | Cmd+T | Opens the command bar for a new tab | Same |
 | Cmd+L | Opens the command bar on the current address | Same |
 | Cmd+S | Hides or shows the sidebar | Same |
+| Cmd+Shift+D | Shows or hides the optional top toolbar | Same |
 | Cmd+D | Pins the current tab to its Space, or unpins it if it's pinned. A Favorite stays: remove it from its right-click menu | Same |
 | Cmd+Option+Left, Cmd+Option+Right | Switches to the previous or next Space | Same |
 | Cmd+Option+Up, Cmd+Option+Down | Opens the previous or next row of the sidebar | Same |
@@ -35,9 +36,11 @@ The table shows Mac keys on Apple devices and Linux keys elsewhere. Standard Chr
 | Ctrl+Cmd+N | Opens a blank window | Same |
 | Cmd+, | Opens Settings | Same |
 | Cmd+Q | Quits without asking. Settings > General has a switch to turn on a warning | Same key |
-| Ctrl+Tab | Switches to your last tab. Hold Ctrl and press Tab again to go further back through the five most recent, and add Shift to go the other way | Same |
+| Ctrl+Tab | Shows the floating recent-tab switcher while Ctrl is held. Press Tab to step through the five most recent tabs, Shift+Tab to go back, release Ctrl to switch, or Esc to cancel | Same |
 | Cmd+O | Turns a Peek card into a tab, or moves a Little Arc page into your current Space | Same |
 | Cmd+Option+N | Opens Little Arc, a small window for a quick page, from any app | Same |
+| Option+Click (link) | Opens the link beside the current tab in Split View | Same |
+| Cmd+Option+Click (link or sidebar row) | Opens the link or tab in Little Arc | Same |
 
 Cmd+1 to Cmd+8 open the first eight rows of the sidebar, Favorites first, and Cmd+9 opens the last. In a Little Arc, Cmd+Option+O opens a menu of your Spaces under the Open in button. Pick one to move the page there.
 

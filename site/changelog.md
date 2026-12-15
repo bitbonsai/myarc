@@ -2,6 +2,14 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.15 (2026-12-15)
+
+- Visual Ctrl+Tab switcher showing up to five recent tabs while Ctrl is held.
+- Optional top toolbar toggled via Cmd+Shift+D (Ctrl+Shift+D on Linux), View > Show Toolbar, or Command Bar Actions.
+- Option-clicking (Alt-clicking) a link opens Split View; Cmd+Option-clicking a link or sidebar row opens Little Arc.
+- Drag multi-selected sidebar tabs together across Favorites, Pinned, folders, and Today.
+- Concentric macOS corner radii (#17), fixed loading globe inset, and animated RSS refresh pill.
+
 ## v2026.12.14 (2026-12-14)
 
 - Fixed a Linux crash when closing a second tab while the Undo toast is open (#18).
