@@ -95,6 +95,7 @@ pub mod peek;
 pub mod selection;
 pub mod site_icon;
 pub mod tab_ops;
+pub mod title_badge;
 pub mod url_label;
 
 #[derive(Debug, PartialEq, Eq)]
