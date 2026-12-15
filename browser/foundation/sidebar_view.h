@@ -555,6 +555,8 @@ class SidebarView final : public views::View,
   // The Profile's history lost entries: the open folder panel looks its last
   // visits up again.
   void RefreshFolderPopoverVisits();
+  // Interactions that can take the pointer outside the floating sidebar.
+  bool HasPeekInteraction() const;
   // Shows the downloads stack without hover and keeps it up, for captures.
   void ShowDownloadsStackForCapture();
 

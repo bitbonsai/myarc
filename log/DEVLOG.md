@@ -1,5 +1,9 @@
 # Development log
 
+## 2026-12-16: Collapsed sidebar hover
+- The live sidebar peeks at 0–6 DIP and waits 150 ms before hiding. Menus, pickers, rename dialogs and drags hold it open. Reduce Motion skips the peek animation.
+- Chromium `d1ad426443`: macOS release build, three GN checks, interactive test compilation, formatting, 833 Rust tests, patch and docs checks passed. Live pointer behavior and Linux remain unverified.
+
 ## 2026-12-15: Homepage film, 57-second cut
 
 - Change: replaced `site/myarc-promo.mp4` with the 57-second, 60 fps cut: captions on the left, YouTube site search, and one typed request driving the agent's CLI steps. The player and download link use `/myarc-promo.mp4?v=22cfca7cc862`. The poster is unchanged.

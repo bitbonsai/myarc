@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view_interactive_uitest.cc b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view_interactive_uitest.cc
-index bb8c59587f4e44fd013a274993b71e02f45c7f4a..715aaeaf9d5382eef13b3a58217f4e775db94de7 100644
+index bb8c59587f4e44fd013a274993b71e02f45c7f4a..fb1f8a6acc095aae8371a689e73bd31038914ddc 100644
 --- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view_interactive_uitest.cc
 +++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view_interactive_uitest.cc
 @@ -13,6 +13,9 @@
@@ -33,7 +33,7 @@ index bb8c59587f4e44fd013a274993b71e02f45c7f4a..715aaeaf9d5382eef13b3a58217f4e77
  #include "ui/compositor/layer.h"
  #include "ui/events/keycodes/keyboard_codes.h"
  #include "ui/views/view.h"
-@@ -162,6 +171,123 @@ class VerticalTabStripRegionViewInteractiveUiTest
+@@ -162,6 +171,131 @@ class VerticalTabStripRegionViewInteractiveUiTest
    base::HistogramTester histogram_tester_;
  };
  
@@ -125,6 +125,14 @@ index bb8c59587f4e44fd013a274993b71e02f45c7f4a..715aaeaf9d5382eef13b3a58217f4e77
 +        return region->is_expanded_on_hover() &&
 +               !pinned_view->title_for_testing()->GetVisible() &&
 +               pinned_view->GetTabIconForTesting()->bounds() == pinned_icon;
++      }),
++      Do([&] {
++        // Crossing a popup boundary must not start a collapse immediately.
++        region->OnMouseExited(ui::MouseEvent(ui::EventType::kMouseExited,
++                                             gfx::Point(), gfx::Point(),
++                                             base::TimeTicks(), 0, 0));
++        EXPECT_TRUE(region->is_expanded_on_hover());
++        EXPECT_TRUE(settled());
 +      }),
 +      MoveMouseTo(kMultiContentsViewElementId), Do([&] {
 +        ASSERT_TRUE(base::test::RunUntil(

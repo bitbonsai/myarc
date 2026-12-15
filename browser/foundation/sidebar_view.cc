@@ -4023,6 +4023,20 @@ void SidebarView::WatchRowsScroll(views::ScrollView* scroll) {
       &SidebarView::CloseFolderPopover, base::Unretained(this)));
 }
 
+bool SidebarView::HasPeekInteraction() const {
+  if (row_drag_ || create_panel_ || create_menu_open_ || space_picker_widget_ ||
+      pending_space_picker_ || (menu_runner_ && menu_runner_->IsRunning()) ||
+      (folder_popover_ && folder_popover_->IsOpen())) {
+    return true;
+  }
+  // BrowserView owns the window-modal rename and edit dialogs.
+  return std::ranges::any_of(
+      views::Widget::GetAllOwnedWidgets(GetWidget()->GetNativeView()),
+      [](const views::Widget* widget) {
+        return widget->IsVisible() && widget->IsModal();
+      });
+}
+
 void SidebarView::RefreshFolderPopoverVisits() {
   if (folder_popover_) {
     folder_popover_->RefreshLastVisits();

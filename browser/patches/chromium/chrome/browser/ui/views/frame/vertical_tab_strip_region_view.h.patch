@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
-index 6abb5907caa39b6bf53e74d1189420f88c2d2d12..ce4cf8d7e5893309fcc56b0f0c52877985800aa3 100644
+index 6abb5907caa39b6bf53e74d1189420f88c2d2d12..8355b3531875176e1c648233bbc854cde8b407a9 100644
 --- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
 +++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
 @@ -28,6 +28,7 @@
@@ -57,7 +57,15 @@ index 6abb5907caa39b6bf53e74d1189420f88c2d2d12..ce4cf8d7e5893309fcc56b0f0c528779
    std::unique_ptr<ExpandOnHoverLock> GetExpandOnHoverLock(
        ExpandOnHoverLockType lock_type) override;
  
-@@ -193,6 +211,9 @@ class VerticalTabStripRegionView final
+@@ -181,6 +199,7 @@ class VerticalTabStripRegionView final
+   bool HasOrganizerPanelView() const override;
+ 
+   void HandleMouseExited();
++  void CheckMyarcPeekExit();
+ 
+   void AddTabStripView(std::unique_ptr<views::View> view) override;
+   std::unique_ptr<views::View> RemoveTabStripView(views::View* view) override;
+@@ -193,6 +212,9 @@ class VerticalTabStripRegionView final
  
    // Get whether the collapse/expand animation is running.
    bool IsAnimatingSize() const;
@@ -67,7 +75,7 @@ index 6abb5907caa39b6bf53e74d1189420f88c2d2d12..ce4cf8d7e5893309fcc56b0f0c528779
  
    bool IsCollapseButtonHovered() const;
  
-@@ -203,6 +224,7 @@ class VerticalTabStripRegionView final
+@@ -203,6 +225,7 @@ class VerticalTabStripRegionView final
    // Returns whether the resize area should be visible.
    bool ShouldShowResizeArea() const;
  
@@ -75,7 +83,7 @@ index 6abb5907caa39b6bf53e74d1189420f88c2d2d12..ce4cf8d7e5893309fcc56b0f0c528779
    void OnExpandOnHoverEnabledChanged(bool enabled);
    void HandlePaintAsActiveChanged();
    void UpdateExpandOnHoverState(std::optional<bool> hovered = std::nullopt);
-@@ -227,6 +249,16 @@ class VerticalTabStripRegionView final
+@@ -227,6 +250,16 @@ class VerticalTabStripRegionView final
    raw_ptr<views::View> organizer_panel_view_ = nullptr;
    double organizer_panel_show_percent_ = 0.0;
  
@@ -92,7 +100,7 @@ index 6abb5907caa39b6bf53e74d1189420f88c2d2d12..ce4cf8d7e5893309fcc56b0f0c528779
    raw_ptr<views::View> content_area_view_ = nullptr;
    raw_ptr<VerticalTabStripTopContainer> top_button_container_ = nullptr;
    raw_ptr<views::Separator> top_button_separator_ = nullptr;
-@@ -263,6 +295,9 @@ class VerticalTabStripRegionView final
+@@ -263,6 +296,9 @@ class VerticalTabStripRegionView final
  
    base::OneShotTimer expand_on_hover_timer_;
    bool is_expanded_on_hover_ = false;
