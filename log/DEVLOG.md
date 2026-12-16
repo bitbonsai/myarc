@@ -3134,3 +3134,7 @@ Gallery: macOS capture added. Linux capture and light appearance verification re
 Favorite and top-level Pin tiles: per-item coral count, dot or off. Hovering live Gmail shows up to five messages and Compose in a native glass popover.
 Checks: macOS release build, GN, bridge_check, Rust formatting, Clippy, workspace tests, docs and synthetic Gmail script tests passed. Native capture confirmed all three badge modes and accessible names.
 Open: live Gmail hover and click routing, native menu clicks, Linux build and capture, light appearance and Gmail gallery shots.
+
+Gmail preview rows show Reply and Delete on hover or focus. Delete stays in the background and removes the row after clicking Gmail’s control.
+Checks: macOS release build, both GN targets, docs and eight synthetic Gmail tests covering stale rows, bounded Reply polling and exclusive toolbar selection.
+Open: live Gmail interaction, native keyboard and pointer checks, Linux build and gallery captures on both platforms.

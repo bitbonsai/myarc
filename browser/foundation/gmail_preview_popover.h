@@ -36,7 +36,9 @@ class GmailPreviewPopover final : public ui::EventObserver {
  private:
   void Read();
   void Show(base::Value result);
-  void Open(int index);
+  enum class Action { kOpen, kReply, kDelete };
+  void RunAction(int index, Action action);
+  void OnDeleted(int index, base::Value result);
   void CheckPointer();
   void OnEvent(const ui::Event& event) override;
 

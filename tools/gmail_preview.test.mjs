@@ -36,6 +36,136 @@ test('preview reads at most five visible messages and refuses stale clicks', () 
   assert.deepEqual(clicks, [1])
 })
 
+const inbox = () => {
+  const clicks = []
+  const events = []
+  const replies = []
+  const toolbar = []
+  const timers = []
+  let now = 0
+  const button = name => ({
+    click: () => clicks.push(name),
+    checkVisibility: () => true,
+    closest: () => null,
+    getAttribute: () => null,
+    dataset: {}
+  })
+  const rows = [0, 1].map(index => ({
+    ...button(`open ${index}`),
+    id: `row${index}`,
+    matches: selector => selector === 'tr.zA',
+    classList: { contains: () => false },
+    dispatchEvent: event => events.push(event.type),
+    querySelector(selector) {
+      if (selector === '.bog') return { textContent: 'Subject' }
+      if (selector.includes('Delete') && events.includes('mouseover')) return this.trash
+      if (selector === '[role="checkbox"]') return this.box
+      return null
+    },
+    trash: button(`delete ${index}`),
+    box: {
+      checked: false,
+      getAttribute() { return String(this.checked) },
+      click() {
+        clicks.push(`toggle ${index}`)
+        this.checked = !this.checked
+      }
+    }
+  }))
+  const context = {
+    location: { href: '#inbox' },
+    performance: { now: () => now },
+    setTimeout: (callback, delay) => timers.push(() => {
+      now += delay
+      callback()
+    }),
+    MouseEvent: class { constructor(type) { this.type = type } },
+    document: {
+      getElementsByClassName: () => rows,
+      querySelectorAll: selector => {
+        if (selector.includes('Reply')) return replies
+        if (selector.includes('aria-checked')) return rows.map(row => row.box).filter(box => box.checked)
+        if (selector.includes('Delete')) return toolbar
+        return []
+      }
+    }
+  }
+  runInNewContext(script('kReadInbox'), context)
+  return { act: context.myarcOpenGmailRow, rows, clicks, events, replies, toolbar, timers, button, location: context.location }
+}
+
+test('Reply opens only its row, then clicks a newly visible Reply once', () => {
+  const { act, clicks, replies, timers, button } = inbox()
+  replies.push(button('old'))
+  act(1, 'reply')
+  timers.shift()()
+  assert.deepEqual(clicks, ['open 1'])
+  replies.push(button('reply'), { ...button('all'), dataset: { tooltip: 'Reply all' } })
+  timers.shift()()
+  assert.deepEqual(clicks, ['open 1', 'reply'])
+  assert.equal(timers.length, 0)
+})
+
+test('Reply stops polling after timeout or navigating away from the thread', () => {
+  for (const navigate of [true, false]) {
+    const { act, clicks, replies, timers, button, location } = inbox()
+    act(0, 'reply')
+    location.href = '#inbox/thread'
+    timers.shift()()
+    if (navigate) {
+      location.href = '#inbox/other'
+      replies.push(button('wrong'))
+    }
+    for (let i = 0; i < 21 && timers.length; ++i) timers.shift()()
+    assert.equal(timers.length, 0)
+    assert.deepEqual(clicks, ['open 0'])
+  }
+})
+
+test('Delete reveals row actions, never opens the thread and handles shifted rows', () => {
+  const { act, rows, events, clicks } = inbox()
+  assert.equal(act(0, 'delete'), true)
+  assert.deepEqual(events, ['mouseenter', 'mouseover'])
+  assert.equal(act(0, 'delete'), false)
+  rows.shift()
+  assert.equal(act(1, 'delete'), true)
+  assert.deepEqual(clicks, ['delete 0', 'delete 1'])
+})
+
+test('Delete rechecks identity after Gmail reveals the hover controls', () => {
+  const { act, rows, clicks } = inbox()
+  rows[0].dispatchEvent = () => { rows[0].id = 'another thread' }
+  assert.equal(act(0, 'delete'), false)
+  assert.deepEqual(clicks, [])
+})
+
+test('toolbar Delete requires exclusive selection and rolls back if unavailable', () => {
+  const { act, rows, toolbar, clicks, button } = inbox()
+  rows[1].trash = null
+  rows[0].box.checked = true
+  assert.equal(act(1, 'delete'), false)
+  assert.deepEqual(clicks, [])
+  rows[0].box.checked = false
+  assert.equal(act(1, 'delete'), false)
+  assert.equal(rows[1].box.checked, false)
+  toolbar.push(button('toolbar delete'))
+  assert.equal(act(1, 'delete'), true)
+  assert.deepEqual(clicks, ['toggle 1', 'toggle 1', 'toggle 1', 'toolbar delete'])
+})
+
+test('Reply and Delete refuse recycled, replaced and hidden rows', () => {
+  for (const action of ['reply', 'delete']) {
+    const { act, rows, clicks, events, timers } = inbox()
+    rows[0].id = 'recycled'
+    assert.equal(act(0, action), false)
+    rows[1].checkVisibility = () => false
+    assert.equal(act(1, action), false)
+    rows[1] = { ...rows[1], checkVisibility: () => true }
+    assert.equal(act(1, action), false)
+    assert.deepEqual([clicks, events, timers], [[], [], []])
+  }
+})
+
 test('compose prefers the Gmail button and falls back to the inbox hash', () => {
   let clicks = 0
   const location = {}
