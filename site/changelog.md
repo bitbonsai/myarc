@@ -2,6 +2,14 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.16 (2026-12-16)
+
+- Collapsed sidebar peeks open on left-edge hover and stays open through menus and drags.
+- Favorites own the top tile grid; Space pins sit as rows below folders (legacy pins migrate once).
+- Favorite tiles show live unread counts or dots (per-tile toggle), keep badges in threads, wake one by one, and dot on Web Notifications.
+- Local hover previews (no OAuth) for Gmail (scrollable, Reply, Delete), Google Calendar, and HEY.
+- Added Mark all as read to the RSS viewer menu, red trash icons on destructive items, and fixed Little Arc activation on macOS.
+
 ## v2026.12.15 (2026-12-15)
 
 - Visual Ctrl+Tab switcher showing up to five recent tabs while Ctrl is held.
