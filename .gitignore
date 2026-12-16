@@ -9,6 +9,8 @@ design/brand/exports/*
 profiles/
 # Chromium's profiles/ sources, patched upstream files rather than user data.
 !browser/patches/chromium/chrome/browser/profiles/
+# iPadOS Swift source directory for multi-Profile storage, not user data.
+!apple/ipados/MyArcKit/Sources/MyArcStorage/Profiles/
 research-private/
 .env
 .env.*
