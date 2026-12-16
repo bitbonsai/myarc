@@ -100,7 +100,6 @@ private final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
 /// and URLs with Rust.
 @MainActor
 public final class WebTabController: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
-    private static let previewWorld = WKContentWorld.world(name: "myarc.preview")
     private static let mediaWorld = WKContentWorld.world(name: "myarc.media")
     private static let mediaMessageName = "myarcMediaState"
     private static let titlePersistDebounceNanoseconds: UInt64 = 250_000_000
@@ -156,6 +155,7 @@ public final class WebTabController: NSObject, ObservableObject, WKNavigationDel
         var favicon: Task<Void, Never>?
         var mediaRefresh: Task<Void, Never>?
         var audibleMonitor: Task<Void, Never>?
+        var heyUnreadPoll: Task<Void, Never>?
 
         mutating func cancelAll() {
             titlePersist?.cancel()
@@ -166,6 +166,8 @@ public final class WebTabController: NSObject, ObservableObject, WKNavigationDel
             mediaRefresh = nil
             audibleMonitor?.cancel()
             audibleMonitor = nil
+            heyUnreadPoll?.cancel()
+            heyUnreadPoll = nil
         }
     }
 
@@ -192,6 +194,7 @@ public final class WebTabController: NSObject, ObservableObject, WKNavigationDel
     private var faviconGeneration: UInt64 = 0
     private var hasInstalledMediaHandler = false
     public private(set) var hasCommittedDocument = false
+    public private(set) var committedURL: URL?
 
     private let taskStore = OSAllocatedUnfairLock<TaskHandles>(initialState: TaskHandles())
     nonisolated(unsafe) private var observations: [NSKeyValueObservation] = []
@@ -311,13 +314,16 @@ public final class WebTabController: NSObject, ObservableObject, WKNavigationDel
         load(url)
     }
 
-    public func evaluateInPreviewWorld(_ js: String) async throws -> Any? {
+    public func evaluateInPreviewWorld(
+        _ js: String,
+        arguments: [String: Any] = [:]
+    ) async throws -> Any? {
         guard !isInvalidated else { return nil }
         return try await webView.callAsyncJavaScript(
             js,
-            arguments: [:],
+            arguments: arguments,
             in: nil,
-            contentWorld: Self.previewWorld
+            contentWorld: PreviewScripts.previewWorld
         )
     }
 
@@ -502,18 +508,24 @@ public final class WebTabController: NSObject, ObservableObject, WKNavigationDel
         guard !isInvalidated else { return }
         hasCommittedDocument = true
         let committedURL = webView.url
+        self.committedURL = committedURL
 
-        // New document: bump generation, cancel stale favicon work, clear old icon,
-        // and reset media playback state for the incoming page.
+        // New document: bump generation, cancel stale favicon/HEY poll work, clear old
+        // icon, reset media state, and drop HEY unread counts outside app.hey.com.
         faviconGeneration &+= 1
         stopAudibleMonitor()
         taskStore.withLock { handles in
             handles.favicon?.cancel()
             handles.favicon = nil
+            handles.heyUnreadPoll?.cancel()
+            handles.heyUnreadPoll = nil
         }
         updatePresentation {
             $0.faviconURL = nil
             $0.isAudible = false
+            if PreviewKind.detect(for: committedURL) != .hey {
+                $0.domUnreadCount = 0
+            }
         }
 
         handleURLChange(committedURL, committed: true)
@@ -524,6 +536,7 @@ public final class WebTabController: NSObject, ObservableObject, WKNavigationDel
 
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard !isInvalidated else { return }
+        committedURL = webView.url
         handleURLChange(webView.url, committed: true)
         handleTitleChange(webView.title)
         updatePresentation {
@@ -534,6 +547,24 @@ public final class WebTabController: NSObject, ObservableObject, WKNavigationDel
         }
         if let finishedURL = webView.url {
             scheduleFaviconDiscoveryAndFetch(for: finishedURL, generation: faviconGeneration)
+        }
+        if PreviewKind.detect(for: committedURL) == .hey {
+            let generation = faviconGeneration
+            let task = Task { @MainActor [weak self] in
+                guard let self, !self.isInvalidated else { return }
+                guard let count = await FavoritePreviewExtractor().pollHeyUnreadCount(in: self) else {
+                    return
+                }
+                guard !self.isInvalidated, !Task.isCancelled,
+                    self.faviconGeneration == generation,
+                    PreviewKind.detect(for: self.committedURL) == .hey
+                else { return }
+                self.setDOMUnreadCount(count)
+            }
+            taskStore.withLock { handles in
+                handles.heyUnreadPoll?.cancel()
+                handles.heyUnreadPoll = task
+            }
         }
         for interceptor in navigationInterceptors {
             interceptor.webTab(self, didFinish: webView.url)

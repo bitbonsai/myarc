@@ -14,6 +14,7 @@ public struct FavoriteTileView: View {
     public let onTap: @MainActor () -> Void
     public let onPreviewRequested: (@MainActor (ItemDTO, CGRect) -> Void)?
     public let onHoverEnded: (@MainActor () -> Void)?
+    public let onPreviewNow: (@MainActor (ItemDTO, CGRect) -> Void)?
 
     @State private var isHovered = false
     @State private var isRenamePresented = false
@@ -27,7 +28,8 @@ public struct FavoriteTileView: View {
         isSelected: Bool,
         onTap: @escaping @MainActor () -> Void,
         onPreviewRequested: (@MainActor (ItemDTO, CGRect) -> Void)? = nil,
-        onHoverEnded: (@MainActor () -> Void)? = nil
+        onHoverEnded: (@MainActor () -> Void)? = nil,
+        onPreviewNow: (@MainActor (ItemDTO, CGRect) -> Void)? = nil
     ) {
         self.item = item
         self.presentation = presentation
@@ -35,12 +37,22 @@ public struct FavoriteTileView: View {
         self.onTap = onTap
         self.onPreviewRequested = onPreviewRequested
         self.onHoverEnded = onHoverEnded
+        self.onPreviewNow = onPreviewNow
     }
 
     private var pageURL: URL? {
         presentation.currentURL
             ?? item.canonicalUrl.flatMap(URL.init(string:))
             ?? presentation.faviconURL
+    }
+
+    private var previewURL: URL? {
+        presentation.currentURL
+            ?? item.canonicalUrl.flatMap(URL.init(string:))
+    }
+
+    private var supportsPreview: Bool {
+        PreviewKind.detect(for: previewURL) != nil
     }
 
     private var badge: ResolvedUnreadBadge {
@@ -201,9 +213,9 @@ public struct FavoriteTileView: View {
         Button("Move to Space Pins", systemImage: "pin") {
             model.setPlacement(item.id, placement: .pin(spaceId: model.snapshot.currentSpace.id))
         }
-        if let onPreviewRequested {
+        if supportsPreview, let previewHandler = onPreviewNow ?? onPreviewRequested {
             Button("Preview", systemImage: "eye") {
-                onPreviewRequested(item, tileFrame)
+                previewHandler(item, tileFrame)
             }
         }
         if isLive {
