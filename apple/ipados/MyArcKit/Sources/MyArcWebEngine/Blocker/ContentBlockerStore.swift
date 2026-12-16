@@ -137,7 +137,7 @@ public enum ContentBlockerStore {
             return config
         }
         if backupExists, let backupData = try? Data(contentsOf: backup), let config = decode(backupData) {
-            try? AtomicFileStore.setAsideCorrupt(at: url)
+            _ = try? AtomicFileStore.setAsideCorrupt(at: url)
             try? AtomicFileStore.writeAtomically(backupData, to: url)
             return config
         }

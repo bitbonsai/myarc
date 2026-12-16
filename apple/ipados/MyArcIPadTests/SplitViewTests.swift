@@ -45,7 +45,7 @@ final class SplitViewTests: XCTestCase {
 
     func testToggleExpandFocusedSplitUsesRustExpandRatio() throws {
         let model = try makeModel()
-        let (left, right) = try makePair(model)
+        let (_, right) = try makePair(model)
         XCTAssertTrue(model.createSplit(with: right))
         let split = try XCTUnwrap(model.activeSplit)
 

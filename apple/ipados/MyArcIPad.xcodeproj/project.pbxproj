@@ -52,6 +52,7 @@
 			buildPhases = (A00000000000000000000030, A00000000000000000000031, A00000000000000000000032);
 			buildRules = ();
 			dependencies = (A0000000000000000000002D);
+			fileSystemSynchronizedGroups = (A0000000000000000000002E);
 			name = MyArcIPadUITests;
 			packageProductDependencies = ();
 			productName = MyArcIPadUITests;
@@ -313,16 +314,6 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		A0000000000000000000002A = {
-			isa = PBXFileReference;
-			lastKnownFileType = sourcecode.swift;
-			path = MyArcIPadUITests.swift;
-			sourceTree = "<group>";
-		};
-		A0000000000000000000002B = {
-			isa = PBXBuildFile;
-			fileRef = A0000000000000000000002A;
-		};
 		A0000000000000000000002C = {
 			isa = PBXContainerItemProxy;
 			containerPortal = A00000000000000000000001;
@@ -336,8 +327,7 @@
 			targetProxy = A0000000000000000000002C;
 		};
 		A0000000000000000000002E = {
-			isa = PBXGroup;
-			children = (A0000000000000000000002A);
+			isa = PBXFileSystemSynchronizedRootGroup;
 			path = MyArcIPadUITests;
 			sourceTree = "<group>";
 		};
@@ -351,7 +341,7 @@
 		A00000000000000000000030 = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (A0000000000000000000002B);
+			files = ();
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		A00000000000000000000031 = {

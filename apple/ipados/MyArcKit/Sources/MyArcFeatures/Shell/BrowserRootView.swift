@@ -6,21 +6,29 @@ import UIKit
 public struct BrowserRootView: View {
     @State private var viewModel: BrowserViewModel?
     @State private var failure: String?
+    private let rootURL: URL?
+    private let managesAutoArchive: Bool
 
-    public init(viewModel: BrowserViewModel? = nil) {
+    public init(
+        viewModel: BrowserViewModel? = nil,
+        rootURL: URL? = nil,
+        managesAutoArchive: Bool = true
+    ) {
         _viewModel = State(initialValue: viewModel)
+        self.rootURL = rootURL
+        self.managesAutoArchive = managesAutoArchive
     }
 
     public var body: some View {
         if let viewModel {
-            BrowserRootHost(model: viewModel)
+            BrowserRootHost(model: viewModel, managesAutoArchive: managesAutoArchive)
         } else if let failure {
             ContentUnavailableView("Workspace unavailable", systemImage: "exclamationmark.triangle",
                 description: Text(failure))
         } else {
             ProgressView().task {
                 do {
-                    let registry = try ProfileRegistry()
+                    let registry = try ProfileRegistry(rootURL: rootURL)
                     let coordinator = ICloudSyncCoordinator(registry: registry)
                     let model = BrowserViewModel(
                         registry: registry, syncCoordinator: coordinator)
@@ -36,18 +44,23 @@ public struct BrowserRootView: View {
 
 private struct BrowserRootHost: View {
     @ObservedObject var model: BrowserViewModel
+    let managesAutoArchive: Bool
 
     var body: some View {
         KeyCommandHostView(
             isRecentSwitcherPresented: model.isRecentTabsSwitcherPresented,
             onCommand: { command in model.perform(command) },
-            content: { BrowserShell().environmentObject(model) }
+            content: {
+                BrowserShell(managesAutoArchive: managesAutoArchive)
+                    .environmentObject(model)
+            }
         )
     }
 }
 
 private struct BrowserShell: View {
     @EnvironmentObject private var model: BrowserViewModel
+    let managesAutoArchive: Bool
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
@@ -87,21 +100,26 @@ private struct BrowserShell: View {
             }
             .onAppear {
                 model.ensurePeekRouterRegistered()
-                Task { @MainActor in await model.refreshSubscribedFeedsInBackground() }
+                if managesAutoArchive {
+                    Task { @MainActor in await model.refreshSubscribedFeedsInBackground() }
+                }
             }
             .onChange(of: model.activeSession.id) { _, _ in
                 model.ensurePeekRouterRegistered()
             }
             .task {
-                guard archiveScheduler == nil else { return }
+                guard managesAutoArchive, archiveScheduler == nil else { return }
                 let scheduler = AutoArchiveScheduler(model: model)
                 archiveScheduler = scheduler
                 scheduler.start()
             }
             .onChange(of: scenePhase) { _, phase in
-                if phase == .active {
+                if phase == .active, managesAutoArchive {
                     archiveScheduler?.runPass()
-                    Task { @MainActor in await model.refreshSubscribedFeedsInBackground() }
+                    Task { @MainActor in
+                        await model.triggerSyncNow()
+                        await model.refreshSubscribedFeedsInBackground()
+                    }
                 }
             }
             .onDisappear {
@@ -114,14 +132,21 @@ private struct BrowserShell: View {
         let floating = shown && !docked
         let motion: Animation? = reduceMotion ? nil : .spring(duration: 0.26)
         return ZStack(alignment: .leading) {
-            Group {
-                if let split = model.activeSplit {
-                    SplitWebContainerView(split: split)
-                } else {
-                    WebContentCardView()
+            VStack(spacing: 0) {
+                if !docked {
+                    collapsedTopBar(active: !shown)
                 }
+                Group {
+                    if let split = model.activeSplit {
+                        SplitWebContainerView(split: split)
+                    } else {
+                        WebContentCardView()
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.bottom, 8)
+                .padding(.top, docked ? 8 : 4)
             }
-            .padding(8)
             .padding(.leading, docked ? width : 0)
             .accessibilityHidden(compact && shown)
 
@@ -140,7 +165,7 @@ private struct BrowserShell: View {
                 })
                     .frame(width: 12)
                     .accessibilityElement()
-                    .accessibilityLabel("Show Sidebar")
+                    .accessibilityLabel("Peek Sidebar")
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAction { model.toggleSidebar() }
             }
@@ -211,6 +236,23 @@ private struct BrowserShell: View {
                     if model.activeToast?.id == toast.id { model.activeToast = nil }
                 }
         }
+    }
+
+    private func collapsedTopBar(active: Bool) -> some View {
+        HStack(spacing: 8) {
+            Button("Show Sidebar", systemImage: "sidebar.left", action: model.toggleSidebar)
+                .labelStyle(.iconOnly)
+                .frame(width: 44, height: 36)
+                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+                .accessibilityIdentifier(active ? "myarc.sidebar.toggle" : "myarc.sidebar.toggle.hidden")
+                .accessibilityHidden(!active)
+                .allowsHitTesting(active)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 40)
+        .accessibilityHidden(!active)
     }
 
     private func dismissDrawer() {

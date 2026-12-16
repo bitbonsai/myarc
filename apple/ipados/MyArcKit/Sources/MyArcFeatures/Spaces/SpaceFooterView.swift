@@ -39,6 +39,7 @@ struct SpaceFooterView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Library")
+            .accessibilityIdentifier("myarc.spaceFooter.library")
 
             ScrollView(.horizontal) {
                 HStack(spacing: 4) {
@@ -84,6 +85,7 @@ struct SpaceFooterView: View {
                     .contentShape(Rectangle())
             }
             .accessibilityLabel("Add")
+            .accessibilityIdentifier("myarc.spaceFooter.add")
         }
         .frame(height: 44)
         .sheet(isPresented: $showCreateSpace) {
@@ -142,6 +144,7 @@ struct SpaceFooterView: View {
         .buttonStyle(.plain)
         .help(label)
         .accessibilityLabel(label)
+        .accessibilityIdentifier("myarc.spaceFooter.space.\(profileID.uuidString).\(space.id)")
         .accessibilityAddTraits(isActive ? .isSelected : [])
         .contextMenu {
             Button("Edit Space / Theme…", systemImage: "paintpalette") {

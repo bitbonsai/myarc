@@ -55,6 +55,7 @@ struct SidebarListView: View {
                 .font(.headline)
                 .lineLimit(1)
                 .truncationMode(.tail)
+                .accessibilityIdentifier("myarc.sidebar.spaceTitle")
             Spacer(minLength: 0)
             Button {
                 model.setPinsCollapsed(!snapshot.pinsCollapsed)
@@ -117,6 +118,7 @@ struct SidebarListView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("myarc.sidebar.newTab")
         case .today(let item):
             SidebarItemRowView(
                 item: item, depth: 0, folderId: nil,

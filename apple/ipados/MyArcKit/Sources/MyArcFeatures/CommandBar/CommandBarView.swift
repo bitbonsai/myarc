@@ -203,6 +203,7 @@ private struct CommandBarTextField: UIViewRepresentable {
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         field.accessibilityLabel = placeholder
+        field.accessibilityIdentifier = "myarc.commandBar.input"
         field.placeholder = placeholder
         field.onMoveHighlight = { [weak coordinator = context.coordinator] delta in
             coordinator?.parent.onMoveHighlight(delta)

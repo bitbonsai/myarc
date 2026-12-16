@@ -88,6 +88,19 @@ struct SidebarItemRowView: View {
         return model.feedService.unreadCount(for: url)
     }
 
+    private var rowAccessibilityLabel: String {
+        var parts = [displayTitle]
+        if feedUnreadCount > 0 {
+            parts.append("\(feedUnreadCount) unread")
+        }
+        if presentation.isMuted {
+            parts.append("muted")
+        } else if presentation.isAudible {
+            parts.append("playing audio")
+        }
+        return parts.joined(separator: ", ")
+    }
+
     private var dropTarget: SidebarDropTarget {
         if let folderId {
             return .folderItem(folderId: folderId, before: item.id)
@@ -109,6 +122,7 @@ struct SidebarItemRowView: View {
                         profileID: model.activeSession.id,
                         fallback: FaviconFetcher.monogram(
                             for: presentation.currentURL ?? item.canonicalUrl.flatMap(URL.init(string:))))
+                    .accessibilityHidden(true)
                     Text(displayTitle)
                         .font(.subheadline)
                         .lineLimit(1)
@@ -134,6 +148,8 @@ struct SidebarItemRowView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(rowAccessibilityLabel)
+            .accessibilityIdentifier("myarc.sidebar.tab.\(item.id)")
 
             if isHovered || isSelected {
                 Button {
@@ -147,6 +163,7 @@ struct SidebarItemRowView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
                 .accessibilityLabel(isPinned ? "Close Pinned Page" : "Close Tab")
+                .accessibilityIdentifier("myarc.sidebar.closeTab")
             }
         }
         .frame(height: 34)

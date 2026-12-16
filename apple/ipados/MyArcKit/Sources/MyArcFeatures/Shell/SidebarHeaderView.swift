@@ -13,9 +13,12 @@ struct SidebarHeaderView: View {
         let url = current.flatMap { $0.host?.isEmpty == false ? $0 : nil }
         let loading = page?.isLoading == true
         let discoveredFeeds = model.activeDiscoveredFeeds
+        let sidebarShown = model.isSidebarVisible || model.isSidebarPeeking
         VStack(spacing: 4) {
             HStack(spacing: 0) {
                 Button("Toggle Sidebar", systemImage: "sidebar.left", action: model.toggleSidebar)
+                    .accessibilityIdentifier(sidebarShown ? "myarc.sidebar.toggle" : "myarc.sidebar.toggle.hidden")
+                    .accessibilityHidden(!sidebarShown)
                 Spacer()
                 Button("Back", systemImage: "chevron.left", action: model.goBack)
                     .disabled(page?.canGoBack != true)
@@ -27,6 +30,7 @@ struct SidebarHeaderView: View {
                 Button("Site Controls", systemImage: "slider.horizontal.3") {
                     showSiteControls.toggle()
                 }
+                .accessibilityIdentifier("myarc.header.siteControls")
                 .popover(isPresented: $showSiteControls, arrowEdge: .leading) {
                     SiteControlsPopover()
                         .environmentObject(model)
@@ -45,6 +49,7 @@ struct SidebarHeaderView: View {
                         .padding(.leading, 12)
                         .contentShape(Rectangle())
                 }
+                .accessibilityIdentifier("myarc.header.addressPill")
                 if !discoveredFeeds.isEmpty {
                     Button("Feeds on this Page", systemImage: "dot.radiowaves.up.forward") {
                         showFeedDiscovery = true

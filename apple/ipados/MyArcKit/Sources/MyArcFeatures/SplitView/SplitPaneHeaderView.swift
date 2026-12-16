@@ -40,6 +40,7 @@ struct SplitPaneHeaderView: View {
                 controller?.goBack()
             }
             .disabled(page?.canGoBack != true)
+            .accessibilityIdentifier("myarc.split.back.\(side == .left ? "left" : "right")")
 
             compactButton("Forward", systemImage: "chevron.right") {
                 model.focusSplitPane(side, for: split)
@@ -75,6 +76,7 @@ struct SplitPaneHeaderView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Edit Address for \(side == .left ? "Left" : "Right") Pane")
+            .accessibilityIdentifier("myarc.split.header.\(side == .left ? "left" : "right")")
 
             compactButton("Swap Panes", systemImage: "arrow.left.arrow.right") {
                 model.focusSplitPane(side, for: split)
@@ -84,6 +86,7 @@ struct SplitPaneHeaderView: View {
                 model.focusSplitPane(side, for: split)
                 model.separateSplit(for: split)
             }
+            .accessibilityIdentifier("myarc.split.separate.\(side == .left ? "left" : "right")")
             compactButton("Close Pane", systemImage: "xmark") {
                 model.closeItem(itemId)
             }

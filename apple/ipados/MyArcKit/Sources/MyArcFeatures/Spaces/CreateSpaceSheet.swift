@@ -39,6 +39,7 @@ struct CreateSpaceSheet: View {
                 Section("Name") {
                     TextField("Space Name", text: $name)
                         .textInputAutocapitalization(.words)
+                        .accessibilityIdentifier("myarc.createSpace.name")
                     if let validationError {
                         Text(validationError).font(.caption).foregroundStyle(MyArcColors.danger)
                     }

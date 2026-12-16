@@ -222,7 +222,9 @@ public struct KeyCommandHostView<Content: View>: UIViewControllerRepresentable {
         let controller = KeyCommandHostController(onCommand: onCommand)
         controller.isRecentSwitcherPresented = isRecentSwitcherPresented
         let bridge = context.coordinator.transactionBridge
-        bridge.disablesAnimations = context.transaction.disablesAnimations
+        if bridge.disablesAnimations != context.transaction.disablesAnimations {
+            bridge.disablesAnimations = context.transaction.disablesAnimations
+        }
         controller.embed(
             UIHostingController(
                 rootView: AnyView(HostedTransactionWrapper(bridge: bridge, content: content))
