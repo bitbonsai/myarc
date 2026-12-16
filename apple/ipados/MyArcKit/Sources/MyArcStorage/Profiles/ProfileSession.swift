@@ -56,6 +56,7 @@ public final class ProfileSession: ObservableObject, Identifiable {
         let feedsURL = directoryURL.appendingPathComponent(ProfileFileName.feeds)
         let boostsURL = directoryURL.appendingPathComponent(ProfileFileName.boosts)
 
+        try SyncFeedInstall.recover(workspace: workspaceURL, feeds: feedsURL)
         let loadedWorkspace = try Self.loadWorkspace(at: workspaceURL)
         let resolvedWindowId = try Self.ensureWindow(in: loadedWorkspace)
         let loadedFeeds = try Self.loadFeeds(at: feedsURL)
@@ -117,6 +118,49 @@ public final class ProfileSession: ObservableObject, Identifiable {
         } catch {
             lastSaveError = error.localizedDescription
             throw error
+        }
+    }
+
+    func installForSync(_ kind: SyncedFileKind, from original: SyncInput, to result: SyncInput) throws {
+        try ensureWritable()
+        if result.data == original.data {
+            // Sync Now can run between editing the engine and its normal save.
+            let url = directoryURL.appendingPathComponent(kind.filename)
+            let missing = !FileManager.default.fileExists(atPath: url.path)
+            if try missing || Data(contentsOf: url) != result.data {
+                try AtomicFileStore.writeAtomically(result.data, to: url)
+            }
+        } else if let feeds = result.feeds, feeds != original.feeds {
+            let pending = try SyncFeedInstall.stage(workspace: result.data, feeds: feeds, at: feedsURL)
+            try applySyncedData(result.data, kind: kind)
+            try applySyncedData(feeds, kind: .feeds)
+            try FileManager.default.removeItem(at: pending)
+        } else {
+            try applySyncedData(result.data, kind: kind)
+        }
+    }
+
+    // A feed refresh must not replace the live workspace or discard unsaved tabs.
+    private func applySyncedData(_ data: Data, kind: SyncedFileKind) throws {
+        try ensureWritable()
+        let json = String(decoding: data, as: UTF8.self)
+        switch kind {
+        case .workspace:
+            let updated = try WorkspaceEngine(json: json)
+            let snapshot = try updated.sidebarSnapshot(windowId: windowId)
+            try AtomicFileStore.writeAtomically(data, to: workspaceURL)
+            workspace = updated
+            sidebarSnapshot = snapshot
+        case .feeds:
+            let updated = try FeedsEngine(json: json)
+            try AtomicFileStore.writeAtomically(data, to: feedsURL)
+            feeds = updated
+        case .boosts:
+            let updated = try BoostsEngine(json: json)
+            try AtomicFileStore.writeAtomically(data, to: boostsURL)
+            boosts = updated
+        case .profiles:
+            throw ProfileStoreError.invalidManifest
         }
     }
 

@@ -26,6 +26,11 @@ public final class ProfileRegistry: ObservableObject {
         }
         throw lastError ?? POSIXError(.EIO)
     }
+    var onSessionCreated: ((ProfileSession) -> Void)? {
+        didSet {
+            for session in sessions.values { onSessionCreated?(session) }
+        }
+    }
     private var sessions: [UUID: ProfileSession] = [:]
     private var pendingDeletions: [PendingProfileDeletion] = []
     private var deletionInProgress = false
@@ -110,6 +115,7 @@ public final class ProfileRegistry: ObservableObject {
         }
         let session = try ProfileSession(record: record, rootURL: rootURL)
         sessions[profileID] = session
+        onSessionCreated?(session)
         return session
     }
 
@@ -128,6 +134,7 @@ public final class ProfileRegistry: ObservableObject {
         do {
             let session = try ProfileSession(record: record, rootURL: rootURL)
             sessions[record.id] = session
+            onSessionCreated?(session)
             return session
         } catch {
             profiles = previous
@@ -195,8 +202,9 @@ public final class ProfileRegistry: ObservableObject {
         }
         let pendingIDs = pendingDeletionIDs
         let survivors = profiles.filter { $0.id != id && !pendingIDs.contains($0.id) }
-        guard let fallbackSurvivor =
-            survivors.first(where: { $0.isDefault }) ?? survivors.first
+        guard
+            let fallbackSurvivor =
+                survivors.first(where: { $0.isDefault }) ?? survivors.first
         else {
             throw ProfileStoreError.cannotDeleteLastProfile
         }
@@ -327,11 +335,24 @@ public final class ProfileRegistry: ObservableObject {
         }
     }
 
+    var currentManifest: ProfilesManifest {
+        ProfilesManifest(
+            activeProfileID: activeProfileID, profiles: profiles, pendingDeletions: pendingDeletions)
+    }
+
+    // Only the local deletion workflow may retire sessions or remove WebKit data.
+    func applySyncedManifest(_ manifest: ProfilesManifest) throws {
+        guard Self.isValid(manifest), manifest.activeProfileID == activeProfileID,
+            manifest.pendingDeletions == pendingDeletions
+        else { throw ProfileStoreError.invalidManifest }
+        guard profiles != manifest.profiles else { return }
+        _ = try writeManifestData(manifest)
+        profiles = manifest.profiles
+        for record in profiles { sessions[record.id]?.updateRecord(record) }
+    }
+
     private func persistManifest() throws {
-        let manifest = ProfilesManifest(
-            version: 1, activeProfileID: activeProfileID, profiles: profiles,
-            pendingDeletions: pendingDeletions)
-        try writeManifest(manifest)
+        try writeManifest(currentManifest)
     }
 
     private func writeManifestData(_ manifest: ProfilesManifest) throws -> Data {
@@ -372,7 +393,7 @@ public final class ProfileRegistry: ObservableObject {
         if isDefault {
             let baseNames = [
                 ProfileFileName.workspace, ProfileFileName.feeds, ProfileFileName.boosts,
-                ProfileFileName.blockerDisabledHosts,
+                ProfileFileName.blockerDisabledHosts, ProfileFileName.feeds + ".sync-install",
             ]
             let suffixes = ["", ".bak", ".tmp", ".corrupt", ".bak.tmp"]
             for name in baseNames {
@@ -434,7 +455,7 @@ public final class ProfileRegistry: ObservableObject {
         }
     }
 
-    private static func encodeManifest(_ manifest: ProfilesManifest) throws -> Data {
+    nonisolated static func encodeManifest(_ manifest: ProfilesManifest) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         return try encoder.encode(manifest)
@@ -445,7 +466,7 @@ public final class ProfileRegistry: ObservableObject {
         try AtomicFileStore.writeAtomically(data, to: url)
     }
 
-    private static func isValid(_ manifest: ProfilesManifest) -> Bool {
+    nonisolated static func isValid(_ manifest: ProfilesManifest) -> Bool {
         guard manifest.version == 1, !manifest.profiles.isEmpty else { return false }
         let ids = Set(manifest.profiles.map(\.id))
         guard ids.count == manifest.profiles.count else { return false }
@@ -464,7 +485,7 @@ public final class ProfileRegistry: ObservableObject {
         return true
     }
 
-    private static func isValidProfileName(_ name: String) -> Bool {
+    nonisolated private static func isValidProfileName(_ name: String) -> Bool {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         return !trimmed.isEmpty && trimmed == name && trimmed.utf8.count <= 64
     }
