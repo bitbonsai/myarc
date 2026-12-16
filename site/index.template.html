@@ -132,10 +132,6 @@
     /* macOS and Linux download buttons: the visitor's platform is solid blue, the secondary one is ghost (border only). */
     .button.os-cta:not([data-primary]), .button.ghost { background: transparent; color: var(--btn-ghost-text); box-shadow: inset 0 0 0 var(--btn-ring) var(--btn-ghost-ring) }
     .button.os-cta:not([data-primary]):hover, .button.os-cta:not([data-primary]):focus-visible, .button.ghost:hover, .button.ghost:focus-visible { background: var(--btn-ghost-hover); color: var(--btn-ghost-text); box-shadow: inset 0 0 0 var(--btn-ring) var(--btn-ghost-text) }
-    .cta-soon { display: flex; align-items: center; flex-wrap: wrap; gap: 1.25rem 1.75rem; margin-top: 1rem }
-    .button.ghost-dashed { background: transparent; color: var(--btn-ghost-text); border: var(--btn-ring) dashed var(--btn-ghost-ring); opacity: .78; cursor: pointer }
-    .button.ghost-dashed:hover, .button.ghost-dashed:focus-visible { background: var(--btn-ghost-hover); color: var(--btn-ghost-text); border-color: var(--btn-ghost-text); opacity: 1 }
-    .soon-icon { width: 1rem; height: 1rem; flex: none }
     .soon-status { align-self: flex-start; width: fit-content; margin: .5rem 0 1.25rem }
     @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
       .button:hover { transform: scale(1.02) }
@@ -167,8 +163,13 @@
     /* Hero. Headline owns the left, the ribbon sits past the right column edge. */
     .hero { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: center; gap: 2rem 3rem; padding: 4rem 0 6rem }
     .hero-copy p { max-width: 34rem; margin-top: 1.75rem; font-size: 1.375rem; line-height: 1.45; color: var(--quiet) }
-    .cta { display: flex; align-items: center; flex-wrap: wrap; gap: 1.25rem 1.75rem; margin-top: 2.5rem }
+    .cta { display: flex; flex-direction: column; align-items: flex-start; gap: 1.125rem; margin-top: 2.5rem }
+    .cta-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem 1.25rem }
+    .cta-meta { display: flex; align-items: center; flex-wrap: wrap; gap: .375rem .625rem; font-size: .9375rem; color: var(--muted) }
     .cta a:not(.button) { font-weight: 500 }
+    .cta-dot { opacity: .45 }
+    .soon-link { padding: 0; border: 0; background: none; font: inherit; font-weight: 500; color: var(--ink); text-decoration: underline dotted var(--btn-ghost-ring); text-underline-offset: .25em; cursor: pointer; transition: color .15s ease-out, text-decoration-color .15s ease-out }
+    .soon-link:hover, .soon-link:focus-visible { color: var(--accent); text-decoration: underline solid currentColor }
     .hero-art { --shift: 6%; position: relative; justify-self: end; width: 100%; max-width: 34rem; aspect-ratio: 1; transform: translateX(var(--shift)); pointer-events: none }
     /* Transparent image padding holds baked shadows outside the original artwork box. */
     .hero-art img { position: absolute; top: -25%; left: -25%; width: 150%; max-width: none }
@@ -526,12 +527,17 @@
           <h1 id="headline" class="rise">myArc,<br>forever yours.</h1>
           <p class="rise">An open-source browser bringing back Arc, with no account required and optional AI.</p>
           <div class="cta rise">
-            <!--cta--><a class="button" href="https://github.com/bitbonsai/myarc"><svg class="github-icon" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><path fill-rule="evenodd" clip-rule="evenodd" d="M8 0C3.58 0 0 3.58 0 8C0 11.54 2.29 14.53 5.47 15.59C5.87 15.66 6.02 15.42 6.02 15.21C6.02 15.02 6.01 14.39 6.01 13.72C4 14.09 3.48 13.23 3.32 12.78C3.23 12.55 2.84 11.84 2.5 11.65C2.22 11.5 1.82 11.13 2.49 11.12C3.12 11.11 3.57 11.7 3.72 11.94C4.44 13.15 5.59 12.81 6.05 12.6C6.12 12.08 6.33 11.73 6.56 11.53C4.78 11.33 2.92 10.64 2.92 7.58C2.92 6.71 3.23 5.99 3.74 5.43C3.66 5.23 3.38 4.41 3.82 3.31C3.82 3.31 4.49 3.1 6.02 4.13C6.66 3.95 7.34 3.86 8.02 3.86C8.7 3.86 9.38 3.95 10.02 4.13C11.55 3.09 12.22 3.31 12.22 3.31C12.66 4.41 12.38 5.23 12.3 5.43C12.81 5.99 13.12 6.7 13.12 7.58C13.12 10.65 11.25 11.33 9.47 11.53C9.76 11.78 10.01 12.26 10.01 13.01C10.01 14.08 10 14.94 10 15.21C10 15.42 10.15 15.67 10.55 15.59C13.71 14.53 16 11.53 16 8C16 3.58 12.42 0 8 0Z" transform="scale(64)" fill="currentColor"/></svg>Follow development</a><!--/cta-->
-            <!--works-label--><a class="works-link" href="https://github.com/bitbonsai/myarc#try-it">See what works</a><!--/works-label-->
-          </div>
-          <div class="cta-soon rise">
-            <button type="button" class="button ghost-dashed soon-windows-link" aria-haspopup="dialog"><svg class="soon-icon" viewBox="0 0 88 88" fill="currentColor" aria-hidden="true" focusable="false"><path d="m0 12.402 35.687-4.86.016 34.423-35.67.203zm35.67 33.529.028 34.453L.028 75.48.026 45.7zm4.326-39.025L87.314 0v41.527l-47.318.376zm47.329 39.349-.011 41.34-47.318-6.678-.066-34.739z"/></svg>Windows (soon)</button>
-            <button type="button" class="button ghost-dashed soon-ipad-link" aria-haspopup="dialog"><svg class="soon-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="16" height="20" x="4" y="2" rx="2" ry="2"/><line x1="12" x2="12.01" y1="18" y2="18"/></svg>iPadOS (soon)</button>
+            <div class="cta-buttons">
+              <!--cta--><a class="button" href="https://github.com/bitbonsai/myarc"><svg class="github-icon" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false"><path fill-rule="evenodd" clip-rule="evenodd" d="M8 0C3.58 0 0 3.58 0 8C0 11.54 2.29 14.53 5.47 15.59C5.87 15.66 6.02 15.42 6.02 15.21C6.02 15.02 6.01 14.39 6.01 13.72C4 14.09 3.48 13.23 3.32 12.78C3.23 12.55 2.84 11.84 2.5 11.65C2.22 11.5 1.82 11.13 2.49 11.12C3.12 11.11 3.57 11.7 3.72 11.94C4.44 13.15 5.59 12.81 6.05 12.6C6.12 12.08 6.33 11.73 6.56 11.53C4.78 11.33 2.92 10.64 2.92 7.58C2.92 6.71 3.23 5.99 3.74 5.43C3.66 5.23 3.38 4.41 3.82 3.31C3.82 3.31 4.49 3.1 6.02 4.13C6.66 3.95 7.34 3.86 8.02 3.86C8.7 3.86 9.38 3.95 10.02 4.13C11.55 3.09 12.22 3.31 12.22 3.31C12.66 4.41 12.38 5.23 12.3 5.43C12.81 5.99 13.12 6.7 13.12 7.58C13.12 10.65 11.25 11.33 9.47 11.53C9.76 11.78 10.01 12.26 10.01 13.01C10.01 14.08 10 14.94 10 15.21C10 15.42 10.15 15.67 10.55 15.59C13.71 14.53 16 11.53 16 8C16 3.58 12.42 0 8 0Z" transform="scale(64)" fill="currentColor"/></svg>Follow development</a><!--/cta-->
+            </div>
+            <div class="cta-meta">
+              <!--works-label--><a class="works-link" href="https://github.com/bitbonsai/myarc#try-it">See what works</a><!--/works-label-->
+              <span class="cta-dot" aria-hidden="true">·</span>
+              <span>Coming soon:</span>
+              <button type="button" class="soon-link soon-windows-link" aria-haspopup="dialog">Windows</button>
+              <span class="cta-dot" aria-hidden="true">·</span>
+              <button type="button" class="soon-link soon-ipad-link" aria-haspopup="dialog">iPadOS</button>
+            </div>
           </div>
         </div>
         @@RIBBON@@
