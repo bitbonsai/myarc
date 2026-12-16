@@ -14,7 +14,11 @@ let package = Package(
         .binaryTarget(name: "MyArcCoreBinary", path: "../Frameworks/MyArcCore.xcframework"),
         .target(name: "MyArcCoreFFI", dependencies: ["MyArcCoreBinary"]),
         .target(name: "MyArcStorage", dependencies: ["MyArcCoreFFI"]),
-        .target(name: "MyArcWebEngine", dependencies: ["MyArcCoreFFI", "MyArcStorage"]),
+        .target(
+            name: "MyArcWebEngine",
+            dependencies: ["MyArcCoreFFI", "MyArcStorage"],
+            resources: [.process("Resources")]
+        ),
         .target(name: "MyArcFeatures", dependencies: ["MyArcCoreFFI", "MyArcStorage", "MyArcWebEngine"]),
         .testTarget(name: "MyArcCoreFFITests", dependencies: ["MyArcCoreFFI"]),
     ]

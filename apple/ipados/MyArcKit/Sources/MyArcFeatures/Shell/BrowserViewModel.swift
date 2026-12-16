@@ -31,6 +31,7 @@ public struct PeekSession: Identifiable, Equatable, Sendable {
 public final class BrowserViewModel: ObservableObject {
     public let registry: ProfileRegistry
     public let webPool: WebViewPool
+    public let contentBlocker: ContentBlockerService
     public var onTriggerSyncNow: (@MainActor () async -> Void)?
 
     @Published public var isSidebarVisible = true
@@ -63,9 +64,17 @@ public final class BrowserViewModel: ObservableObject {
     public init(registry: ProfileRegistry, webPool: WebViewPool = WebViewPool()) {
         self.registry = registry
         self.webPool = webPool
-        webPool.objectWillChange.merge(with: registry.objectWillChange).sink { [weak self] in
-            self?.objectWillChange.send()
-        }.store(in: &changes)
+        let blocker = ContentBlockerService()
+        blocker.webPool = webPool
+        blocker.sessionProvider = { [weak registry] id in try? registry?.session(for: id) }
+        self.contentBlocker = blocker
+        if !webPool.configurationCustomizers.contains(where: { $0 === blocker }) {
+            webPool.configurationCustomizers.append(blocker)
+        }
+        webPool.objectWillChange.merge(with: registry.objectWillChange)
+            .merge(with: contentBlocker.objectWillChange).sink { [weak self] in
+                self?.objectWillChange.send()
+            }.store(in: &changes)
         registry.$activeProfileID
             .compactMap { [weak registry] id in try? registry?.session(for: id) }
             .map { $0.$sidebarSnapshot }
@@ -78,6 +87,14 @@ public final class BrowserViewModel: ObservableObject {
             .store(in: &changes)
         ensurePeekRouterRegistered()
         hydrateSelection()
+        prepareContentBlocker(for: activeSession)
+    }
+
+    private func prepareContentBlocker(for session: ProfileSession) {
+        let blocker = contentBlocker
+        Task { @MainActor [weak blocker] in
+            await blocker?.prepare(for: session)
+        }
     }
 
     func ensurePeekRouterRegistered() {
@@ -365,14 +382,19 @@ public final class BrowserViewModel: ObservableObject {
     }
 
     public func switchSpace(to spaceId: UInt64, in profileID: UUID? = nil) {
-        let switched = updateWorkspace {
+        var switchedSession: ProfileSession?
+        let didUpdate = updateWorkspace {
             let target = try registry.session(for: profileID ?? activeSession.id)
             try target.workspace.selectSpace(windowId: target.windowId, spaceId: spaceId)
             if target.id != activeSession.id {
                 _ = try registry.switchProfile(to: target.id)
             }
+            switchedSession = target
         }
-        if switched {
+        if didUpdate {
+            if let switchedSession {
+                prepareContentBlocker(for: switchedSession)
+            }
             clearPeekStateForContextChange()
         }
     }
@@ -517,6 +539,7 @@ public final class BrowserViewModel: ObservableObject {
     public func createProfile(named name: String) -> ProfileRecord? {
         do {
             let session = try registry.createProfile(name: name)
+            prepareContentBlocker(for: session)
             return session.record
         } catch {
             showToast(error.localizedDescription, isError: true)
@@ -537,6 +560,7 @@ public final class BrowserViewModel: ObservableObject {
             _ = try registry.switchProfile(to: id)
             hydrateSelection()
             clearPeekStateForContextChange()
+            prepareContentBlocker(for: activeSession)
         } catch {
             showToast(error.localizedDescription, isError: true)
         }
@@ -553,6 +577,7 @@ public final class BrowserViewModel: ObservableObject {
         }
         do {
             try await registry.deleteProfile(id)
+            await contentBlocker.deleteProfile(id)
             hydrateSelection()
             if affectsPeek { clearPeekStateForContextChange() }
         } catch {
@@ -579,6 +604,10 @@ public final class BrowserViewModel: ObservableObject {
 
     public func showToast(_ text: String, isError: Bool = false) {
         activeToast = ToastMessage(text: text, isError: isError)
+    }
+
+    public func blockerLevel(forHost host: String, in session: ProfileSession? = nil) -> Int32 {
+        contentBlocker.blockingLevel(forHost: host, in: session ?? activeSession)
     }
 
     private static func isWebURL(_ url: URL) -> Bool {
@@ -617,5 +646,25 @@ public final class BrowserViewModel: ObservableObject {
             isWebURL(url)
         else { return nil }
         return url
+    }
+}
+
+extension BrowserViewModel: ContentBlockerControlling {
+    public var isGlobalBlockingEnabled: Bool { contentBlocker.isGlobalBlockingEnabled }
+
+    public func isBlockingEnabled(forHost host: String, in session: ProfileSession) -> Bool {
+        contentBlocker.isBlockingEnabled(forHost: host, in: session)
+    }
+
+    public func blockingLevel(forHost host: String, in session: ProfileSession) -> Int32 {
+        contentBlocker.blockingLevel(forHost: host, in: session)
+    }
+
+    public func setBlockingEnabled(_ enabled: Bool, forHost host: String, in session: ProfileSession) async throws {
+        try await contentBlocker.setBlockingEnabled(enabled, forHost: host, in: session)
+    }
+
+    public func setGlobalBlockingEnabled(_ enabled: Bool, in session: ProfileSession) async throws {
+        try await contentBlocker.setGlobalBlockingEnabled(enabled, in: session)
     }
 }
