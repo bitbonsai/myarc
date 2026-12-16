@@ -26,7 +26,7 @@ Before writing the changelog or cutting the release, inspect the commits since t
 4. **Feature docs (`site/docs-src/*/index.md`)**: update any affected guide (`spaces-and-profiles`, `shortcuts`, `import-from-arc`, `cli-and-mcp`, `install`, `peek`, `ad-blocking`, `your-data`, `design-system`).
 5. **Repo docs**: check `README.md`, `ROADMAP.md`, `docs/ALPHA.md`, and `docs/GAPS.md` for stale "planned / missing" items.
 6. **Screenshots (`site/screenshots.py`)**: note any new or visually changed UI that needs 1:1 macOS + Linux captures (2880x1800 full-window shots, macOS first then Linux, `'ver': 'v<VERSION>'`).
-7. **Changelog (`site/changelog.md`)**: add `## v<VERSION> (YYYY-MM-DD)` at the top. **Must be a single paragraph of at most 600 characters** or `site/build.py` fails.
+7. **Changelog (`site/changelog.md`)**: add `## v<VERSION> (YYYY-MM-DD)` at the top. **Must be a bullet list (`- `) or single paragraph of at most 600 characters** or `site/build.py` fails. Always run `diataxis` and `unslop` (plus `clarity`) on it.
 
 ## 3. Patch Sync & Pre-Release Checks
 
@@ -56,9 +56,10 @@ Before writing the changelog or cutting the release, inspect the commits since t
   - Upload replacement assets with `gh release upload v<VERSION> --clobber ...`.
   - If the macOS DMG changed, update `site/release.json` (`sha256`, `size_bytes`, `ed_signature`), push to `main`, run `.venv/bin/python site/publish.py`, and update `bitbonsai/homebrew-tap` via `tools/update_homebrew_cask.sh`.
 
-## 5. Post-Release Verification
+## 5. Post-Release Verification & Comms
 
 1. `gh release view v<VERSION> --json assets --jq '.assets[].name'` — confirm macOS DMG plus all 8 Linux assets (`x86_64` and `arm64`/`aarch64` `.tar.xz`, `.deb`, `.rpm`, `.pkg.tar.zst`).
 2. Confirm `https://myarc.dev/` and `https://myarc.dev/download/` serve `v<VERSION>` and working download links.
 3. Confirm `bitbonsai/homebrew-tap` `Casks/myarc.rb` matches `site/release.json` version and SHA-256.
 4. If new UI shipped without updated 1:1 macOS + Linux screenshots, capture and publish them to `/screenshots/`.
+5. **Release comms (`r/myArcBrowser` + announcements):** draft a release post for `r/myArcBrowser` (plain Markdown, easy to copy). Every piece of release communication — changelog entries, GitHub release notes, Reddit posts, social updates, and issue-closing replies — MUST go through both `diataxis` (Reference mode) and `unslop` before delivery.
