@@ -1079,6 +1079,8 @@ source_set("folder_popover_logic") {
 
 source_set("sidebar_view") {
   sources = [
+    "calendar_preview_popover.cc",
+    "calendar_preview_popover.h",
     "create_menu.cc",
     "create_menu.h",
     "create_space_panel.cc",

@@ -253,15 +253,14 @@ class ItemTile final : public views::MdTextButton {
 
   void SetSpeaker(bool muted) { speaker_ = muted; }
 
-  void SetPreview(GmailPreviewPopover* preview, uint64_t id) {
+  void SetPreview(SidebarPreviewPopover* preview, uint64_t id) {
     preview_ = preview->GetWeakPtr();
     id_ = id;
   }
 
   void SetTitleAndBadge(const SidebarView::ItemPresentation& item,
                         UnreadBadgeMode mode) {
-    gmail_ = item.current_url.SchemeIs("https") &&
-             item.current_url.host() == "mail.google.com";
+    previewable_ = SidebarPreviewPopover::Supports(item.current_url);
     const auto badge =
         foundation::parse_title_badge(base::UTF16ToUTF8(item.favorite_title));
     dot_ = mode != UnreadBadgeMode::Off &&
@@ -297,7 +296,7 @@ class ItemTile final : public views::MdTextButton {
   void OnMouseEntered(const ui::MouseEvent& event) override {
     views::MdTextButton::OnMouseEntered(event);
     ShowBack(true);
-    if (gmail_ && preview_ && !event.IsAnyButton()) {
+    if (previewable_ && preview_ && !event.IsAnyButton()) {
       preview_->Enter(*this, id_, ink_ == SK_ColorWHITE);
     }
   }
@@ -378,9 +377,9 @@ class ItemTile final : public views::MdTextButton {
     }
   }
 
-  base::WeakPtr<GmailPreviewPopover> preview_;
+  base::WeakPtr<SidebarPreviewPopover> preview_;
   uint64_t id_ = 0;
-  bool gmail_ = false;
+  bool previewable_ = false;
   bool dot_ = false;
   std::u16string badge_label_;
   bool selected_ = false;
@@ -815,7 +814,7 @@ class ItemRow final : public views::View, public views::FocusChangeListener {
     views::View::WillClearFocusManager();
   }
 
-  void SetGmailPreview(GmailPreviewPopover& preview, uint64_t id) {
+  void SetPreview(SidebarPreviewPopover& preview, uint64_t id) {
     preview_ = preview.GetWeakPtr();
     preview_id_ = id;
   }
@@ -960,7 +959,7 @@ class ItemRow final : public views::View, public views::FocusChangeListener {
     }
   }
 
-  base::WeakPtr<GmailPreviewPopover> preview_;
+  base::WeakPtr<SidebarPreviewPopover> preview_;
   uint64_t preview_id_ = 0;
   raw_ptr<views::MdTextButton> activate_ = nullptr;
   raw_ptr<myarc::LocalPageChip> port_chip_ = nullptr;
@@ -1601,7 +1600,7 @@ SidebarView::SidebarView(Delegate& delegate)
   AddPreTargetHandler(row_drag_handler_.get());
   FolderPopover::Delegate* popover_delegate = this;
   folder_popover_ = std::make_unique<FolderPopover>(this, popover_delegate);
-  gmail_preview_ = std::make_unique<GmailPreviewPopover>();
+  hover_preview_ = std::make_unique<SidebarPreviewPopover>();
   SetUnavailable(Unavailable::kLoading);
 }
 
@@ -1621,7 +1620,7 @@ void SidebarView::ShowContextMenuForViewImpl(
   if (!GetWidget() || (menu_runner_ && menu_runner_->IsRunning())) {
     return;
   }
-  gmail_preview_->Close();
+  hover_preview_->Close();
   CloseFolderPopover();
   menu_other_space_.reset();
   menu_little_arc_ = 0;
@@ -3819,7 +3818,7 @@ std::unique_ptr<views::View> SidebarView::MakeItem(
            : presentation.title);
   if (tile) {
     auto* button = static_cast<ItemTile*>(activate.get());
-    button->SetPreview(gmail_preview_.get(), item.id);
+    button->SetPreview(hover_preview_.get(), item.id);
     button->SetTitleAndBadge(presentation, item.unread_badge_mode);
   } else {
     activate->GetViewAccessibility().SetName(presentation.title);
@@ -3885,9 +3884,8 @@ std::unique_ptr<views::View> SidebarView::MakeItem(
   const auto add_row = [this, &item, &presentation, selectable, in_split,
                         folder, speaker](std::unique_ptr<ItemRow> row) {
     if (item.placement == foundation::PlacementKind::Pin &&
-        presentation.current_url.SchemeIs("https") &&
-        presentation.current_url.host() == "mail.google.com") {
-      row->SetGmailPreview(*gmail_preview_, item.id);
+        SidebarPreviewPopover::Supports(presentation.current_url)) {
+      row->SetPreview(*hover_preview_, item.id);
     }
     if (speaker) {
       row->SetSpeaker(presentation.muted);
@@ -4132,7 +4130,7 @@ void SidebarView::WatchRowsScroll(views::ScrollView* scroll) {
 }
 
 bool SidebarView::HasPeekInteraction() const {
-  if (gmail_preview_->IsOpen() || row_drag_ || create_panel_ || create_menu_open_ || space_picker_widget_ ||
+  if (hover_preview_->IsOpen() || row_drag_ || create_panel_ || create_menu_open_ || space_picker_widget_ ||
       pending_space_picker_ || (menu_runner_ && menu_runner_->IsRunning()) ||
       (folder_popover_ && folder_popover_->IsOpen())) {
     return true;
@@ -4733,7 +4731,7 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
     selection_anchor_ = 0;
     CloseFolderPopover();
   }
-  gmail_preview_->Close();
+  hover_preview_->Close();
   active_item_id_ = model.selected_item_id;
   rows_scroll_ = nullptr;
   new_tab_ = nullptr;

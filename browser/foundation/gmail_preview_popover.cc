@@ -14,6 +14,7 @@
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
 #include "myarc/browser_workspace_adapter.h"
+#include "myarc/calendar_preview_popover.h"
 #include "myarc/glass_mac.h"
 #include "myarc/icons.h"
 #include "ui/base/metadata/metadata_header_macros.h"
@@ -30,6 +31,7 @@
 #include "ui/views/event_monitor.h"
 #include "ui/views/focus/focus_manager.h"
 #include "ui/views/widget/widget.h"
+#include "url/gurl.h"
 
 namespace myarc {
 namespace {
@@ -138,8 +140,8 @@ constexpr char16_t kComposeScript[] =
   else location.hash = 'inbox?compose=new'
 })())JS";
 
-content::RenderFrameHost* GmailFrame(BrowserWorkspaceAdapter* adapter,
-                                     uint64_t item) {
+content::RenderFrameHost* PreviewFrame(BrowserWorkspaceAdapter* adapter,
+                                       uint64_t item) {
   if (!adapter || !adapter->ready()) {
     return nullptr;
   }
@@ -151,7 +153,7 @@ content::RenderFrameHost* GmailFrame(BrowserWorkspaceAdapter* adapter,
   auto* frame = page->GetPrimaryMainFrame();
   const auto& url = frame->GetLastCommittedURL();
   return frame->IsRenderFrameLive() && frame->IsActive() &&
-                 url.SchemeIs("https") && url.host() == "mail.google.com"
+                 SidebarPreviewPopover::Supports(url)
              ? frame
              : nullptr;
 }
@@ -308,10 +310,12 @@ END_METADATA
 class ComposeButton final : public views::Button {
   METADATA_HEADER(ComposeButton, views::Button)
  public:
-  explicit ComposeButton(PressedCallback callback)
+  ComposeButton(PressedCallback callback, bool calendar)
       : Button(std::move(callback)) {
-    GetViewAccessibility().SetName(u"Compose");
-    SetTooltipText(u"Compose");
+    const auto* label = calendar ? u"Create event" : u"Compose";
+    GetViewAccessibility().SetName(label);
+    SetTooltipText(label);
+    SetFocusBehavior(FocusBehavior::ALWAYS);
   }
   void PaintButtonContents(gfx::Canvas* canvas) override {
     PaintGlassSurface(canvas, gfx::RectF(GetLocalBounds()), 16,
@@ -346,10 +350,15 @@ END_METADATA
 
 }  // namespace
 
-GmailPreviewPopover::GmailPreviewPopover() = default;
-GmailPreviewPopover::~GmailPreviewPopover() = default;
+SidebarPreviewPopover::SidebarPreviewPopover() = default;
+SidebarPreviewPopover::~SidebarPreviewPopover() = default;
 
-void GmailPreviewPopover::Enter(views::View& tile, uint64_t item, bool dark) {
+bool SidebarPreviewPopover::Supports(const GURL& url) {
+  return url.SchemeIs("https") && (url.host() == "mail.google.com" ||
+                                   url.host() == "calendar.google.com");
+}
+
+void SidebarPreviewPopover::Enter(views::View& tile, uint64_t item, bool dark) {
   if (tile_.view() == &tile && widget_) {
     delay_.Stop();
     return;
@@ -364,10 +373,10 @@ void GmailPreviewPopover::Enter(views::View& tile, uint64_t item, bool dark) {
        ui::EventType::kScroll, ui::EventType::kKeyPressed,
        ui::EventType::kTouchPressed});
   delay_.Start(FROM_HERE, base::Milliseconds(250), this,
-               &GmailPreviewPopover::Read);
+               &SidebarPreviewPopover::Read);
 }
 
-void GmailPreviewPopover::Exit(views::View& tile) {
+void SidebarPreviewPopover::Exit(views::View& tile) {
   if (tile_.view() != &tile) {
     return;
   }
@@ -378,34 +387,49 @@ void GmailPreviewPopover::Exit(views::View& tile) {
   }
 }
 
-void GmailPreviewPopover::Read() {
+void SidebarPreviewPopover::Read() {
   auto* tile = tile_.view();
   if (!tile || !tile->IsDrawn() || !tile->GetWidget()->IsActive() ||
       !tile->IsMouseHovered()) {
     return Close();
   }
-  auto* frame = GmailFrame(
+  auto* frame = PreviewFrame(
       BrowserWorkspaceAdapter::ForWindow(tile->GetWidget()->GetNativeWindow()),
       item_);
   if (!frame) {
     return Close();
   }
+  calendar_ = frame->GetLastCommittedURL().host() == "calendar.google.com";
   document_ = frame->GetWeakDocumentPtr();
-  delay_.Start(FROM_HERE, base::Seconds(2), this, &GmailPreviewPopover::Close);
+  delay_.Start(FROM_HERE, base::Seconds(2), this,
+               &SidebarPreviewPopover::Close);
   frame->ExecuteJavaScriptInIsolatedWorld(
-      kReadInbox,
-      base::BindOnce(&GmailPreviewPopover::Show, weak_factory_.GetWeakPtr()),
+      calendar_ ? kReadCalendar : kReadInbox,
+      base::BindOnce(&SidebarPreviewPopover::Show, weak_factory_.GetWeakPtr()),
       ISOLATED_WORLD_ID_CHROME_INTERNAL);
 }
 
-void GmailPreviewPopover::Show(base::Value result) {
+void SidebarPreviewPopover::Show(base::Value result) {
   delay_.Stop();
   auto* tile = tile_.view();
-  const auto* rows = result.GetIfList();
   auto* frame = document_.AsRenderFrameHostIfValid();
   if (!tile || !tile->IsDrawn() || !tile->GetWidget()->IsActive() ||
-      !tile->IsMouseHovered() || !frame || !frame->IsActive() || !rows ||
-      rows->empty() || rows->size() > 5) {
+      !tile->IsMouseHovered() || !frame || !frame->IsActive()) {
+    return Close();
+  }
+  if (calendar_) {
+    auto panel = CalendarPanel(
+        result, dark_,
+        base::BindRepeating(&SidebarPreviewPopover::RunAction,
+                            weak_factory_.GetWeakPtr(), Action::kOpen));
+    if (!panel) {
+      return Close();
+    }
+    const int height = panel->height();
+    return ShowPanel(std::move(panel), height);
+  }
+  const auto* rows = result.GetIfList();
+  if (!rows || rows->empty() || rows->size() > 5) {
     return Close();
   }
   auto panel = std::make_unique<InboxPanel>(dark_);
@@ -417,8 +441,9 @@ void GmailPreviewPopover::Show(base::Value result) {
       return Close();
     }
     const auto bind = [this, index](Action action) {
-      return base::BindRepeating(&GmailPreviewPopover::RunAction,
-                                 weak_factory_.GetWeakPtr(), index, action);
+      return base::BindRepeating(&SidebarPreviewPopover::RunAction,
+                                 weak_factory_.GetWeakPtr(), action, index,
+                                 GURL());
     };
     auto* message = panel->AddChildView(std::make_unique<MessageButton>(
         bind(Action::kOpen), bind(Action::kReply), bind(Action::kDelete), *row,
@@ -427,10 +452,18 @@ void GmailPreviewPopover::Show(base::Value result) {
     message->SetBounds(5, y, kWidth - 10, kRowHeight);
     y += kRowHeight;
   }
+  ShowPanel(std::move(panel), y);
+}
+
+void SidebarPreviewPopover::ShowPanel(std::unique_ptr<views::View> panel,
+                                      int y) {
+  auto* tile = tile_.view();
   panel
-      ->AddChildView(std::make_unique<ComposeButton>(base::BindRepeating(
-          &GmailPreviewPopover::RunAction, weak_factory_.GetWeakPtr(), kCompose,
-          Action::kOpen)))
+      ->AddChildView(std::make_unique<ComposeButton>(
+          base::BindRepeating(&SidebarPreviewPopover::RunAction,
+                              weak_factory_.GetWeakPtr(), Action::kOpen,
+                              kCompose, GURL()),
+          calendar_))
       ->SetBounds(kWidth - 42, y + 2, 32, 32);
   auto* parent = tile->GetWidget();
   const gfx::Rect anchor = tile->GetBoundsInScreen();
@@ -450,17 +483,17 @@ void GmailPreviewPopover::Show(base::Value result) {
   params.opacity = views::Widget::InitParams::WindowOpacity::kTranslucent;
   params.activatable = views::Widget::InitParams::Activatable::kYes;
   params.shadow_type = views::Widget::InitParams::ShadowType::kDrop;
-  params.name = "MyarcGmailPreview";
+  params.name = calendar_ ? "MyarcCalendarPreview" : "MyarcGmailPreview";
   widget_ = std::make_unique<views::Widget>(std::move(params));
   widget_->SetContentsView(std::move(panel));
   widget_->SetBounds(bounds);
   ApplyWidgetGlass(*widget_, GlassMaterial::kPopover, kRadius, dark_);
   widget_->ShowInactive();
   pointer_.Start(FROM_HERE, base::Milliseconds(45), this,
-                 &GmailPreviewPopover::CheckPointer);
+                 &SidebarPreviewPopover::CheckPointer);
 }
 
-void GmailPreviewPopover::CheckPointer() {
+void SidebarPreviewPopover::CheckPointer() {
   auto* tile = tile_.view();
   auto* frame = document_.AsRenderFrameHostIfValid();
   if (!tile || !tile->IsDrawn() || !frame || !frame->IsActive() ||
@@ -475,11 +508,11 @@ void GmailPreviewPopover::CheckPointer() {
     delay_.Stop();
   } else if (!delay_.IsRunning()) {
     delay_.Start(FROM_HERE, base::Milliseconds(180), this,
-                 &GmailPreviewPopover::Close);
+                 &SidebarPreviewPopover::Close);
   }
 }
 
-void GmailPreviewPopover::OnEvent(const ui::Event& event) {
+void SidebarPreviewPopover::OnEvent(const ui::Event& event) {
   if (event.IsKeyEvent() && event.AsKeyEvent()->key_code() != ui::VKEY_ESCAPE) {
     // ShowInactive keeps hover from taking focus. Tab opts into the popup.
     if (widget_ && !widget_->IsActive() &&
@@ -504,7 +537,7 @@ void GmailPreviewPopover::OnEvent(const ui::Event& event) {
   Close();
 }
 
-void GmailPreviewPopover::RunAction(int index, Action action) {
+void SidebarPreviewPopover::RunAction(Action action, int index, GURL join) {
   auto* tile = tile_.view();
   auto* adapter = tile && tile->GetWidget()
                       ? BrowserWorkspaceAdapter::ForWindow(
@@ -513,15 +546,22 @@ void GmailPreviewPopover::RunAction(int index, Action action) {
   const auto document = document_;
   const auto item = item_;
   auto* frame = document.AsRenderFrameHostIfValid();
-  if (!frame || frame != GmailFrame(adapter, item)) {
+  if (!frame || frame != PreviewFrame(adapter, item)) {
     return Close();
   }
-  const auto call =
-      u"globalThis.myarcOpenGmailRow?.(" + base::NumberToString16(index);
+  if (join.is_valid()) {
+    Close();
+    adapter->OpenInCurrentSpace(join);
+    return;
+  }
+  const bool calendar = calendar_;
+  const auto call = (calendar ? u"globalThis.myarcOpenCalendarEvent?.("
+                              : u"globalThis.myarcOpenGmailRow?.(") +
+                    base::NumberToString16(index);
   if (action == Action::kDelete) {
     frame->ExecuteJavaScriptInIsolatedWorld(
         call + u", 'delete')",
-        base::BindOnce(&GmailPreviewPopover::OnDeleted,
+        base::BindOnce(&SidebarPreviewPopover::OnDeleted,
                        weak_factory_.GetWeakPtr(), index),
         ISOLATED_WORLD_ID_CHROME_INTERNAL);
     return;
@@ -536,12 +576,12 @@ void GmailPreviewPopover::RunAction(int index, Action action) {
   }
   frame->ExecuteJavaScriptInIsolatedWorld(
       index == kCompose
-          ? kComposeScript
+          ? (calendar ? kCreateEvent : kComposeScript)
           : call + (action == Action::kReply ? u", 'reply')" : u")"),
       base::NullCallback(), ISOLATED_WORLD_ID_CHROME_INTERNAL);
 }
 
-void GmailPreviewPopover::OnDeleted(int index, base::Value result) {
+void SidebarPreviewPopover::OnDeleted(int index, base::Value result) {
   if (!result.is_bool() || !result.GetBool()) {
     return;
   }
@@ -565,7 +605,7 @@ void GmailPreviewPopover::OnDeleted(int index, base::Value result) {
   widget_->SetBounds(bounds);
 }
 
-void GmailPreviewPopover::Close() {
+void SidebarPreviewPopover::Close() {
   weak_factory_.InvalidateWeakPtrs();
   delay_.Stop();
   pointer_.Stop();

@@ -1,5 +1,9 @@
 # Development log
 
+## 2026-12-16: Google Calendar hover preview
+- Live Favorites and Pins share Gmail’s hover controller. Calendar reads visible events locally into a six-hour glass timeline with event, Join and Create actions.
+- 14 Node tests, both GN checks and the macOS release build passed. Live Calendar hover, Linux and gallery captures remain unverified.
+
 ## 2026-12-16: Collapsed sidebar hover
 - The live sidebar peeks at 0–6 DIP and waits 150 ms before hiding. Menus, pickers, rename dialogs and drags hold it open. Reduce Motion skips the peek animation.
 - Chromium `d1ad426443`: macOS release build, three GN checks, interactive test compilation, formatting, 833 Rust tests, patch and docs checks passed. Live pointer behavior and Linux remain unverified.

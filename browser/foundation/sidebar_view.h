@@ -60,7 +60,7 @@ struct SidebarResult;
 
 namespace myarc {
 
-class GmailPreviewPopover;
+class SidebarPreviewPopover;
 
 // The New Tab row's label, which an empty page's row shows too.
 inline constexpr char16_t kNewTabLabel[] = u"New Tab";
@@ -874,7 +874,7 @@ class SidebarView final : public views::View,
   uint64_t capture_folder_popover_ = 0;
   // The hover panel of a closed folder, and the scroll that closes it.
   std::unique_ptr<FolderPopover> folder_popover_;
-  std::unique_ptr<GmailPreviewPopover> gmail_preview_;
+  std::unique_ptr<SidebarPreviewPopover> hover_preview_;
   base::CallbackListSubscription rows_scrolled_;
   // The footer kept across row rebuilds, and the Spaces it shows.
   MiniPlayerState player_state_;

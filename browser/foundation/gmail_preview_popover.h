@@ -10,6 +10,7 @@
 #include "ui/events/event_observer.h"
 #include "ui/views/view_tracker.h"
 
+class GURL;
 namespace base {
 class Value;
 }
@@ -20,14 +21,15 @@ class Widget;
 
 namespace myarc {
 
-class GmailPreviewPopover final : public ui::EventObserver {
+class SidebarPreviewPopover final : public ui::EventObserver {
  public:
-  GmailPreviewPopover();
-  ~GmailPreviewPopover() override;
+  SidebarPreviewPopover();
+  ~SidebarPreviewPopover() override;
 
-  base::WeakPtr<GmailPreviewPopover> GetWeakPtr() {
+  base::WeakPtr<SidebarPreviewPopover> GetWeakPtr() {
     return lifetime_.GetWeakPtr();
   }
+  static bool Supports(const GURL& url);
   void Enter(views::View& tile, uint64_t item, bool dark);
   void Exit(views::View& tile);
   void Close();
@@ -36,22 +38,24 @@ class GmailPreviewPopover final : public ui::EventObserver {
  private:
   void Read();
   void Show(base::Value result);
+  void ShowPanel(std::unique_ptr<views::View> panel, int y);
   enum class Action { kOpen, kReply, kDelete };
-  void RunAction(int index, Action action);
+  void RunAction(Action action, int index, GURL join);
   void OnDeleted(int index, base::Value result);
   void CheckPointer();
   void OnEvent(const ui::Event& event) override;
 
   views::ViewTracker tile_;
   uint64_t item_ = 0;
+  bool calendar_ = false;
   bool dark_ = false;
   content::WeakDocumentPtr document_;
   base::OneShotTimer delay_;
   base::RepeatingTimer pointer_;
   std::unique_ptr<views::EventMonitor> monitor_;
   std::unique_ptr<views::Widget> widget_;
-  base::WeakPtrFactory<GmailPreviewPopover> lifetime_{this};
-  base::WeakPtrFactory<GmailPreviewPopover> weak_factory_{this};
+  base::WeakPtrFactory<SidebarPreviewPopover> lifetime_{this};
+  base::WeakPtrFactory<SidebarPreviewPopover> weak_factory_{this};
 };
 
 }  // namespace myarc
