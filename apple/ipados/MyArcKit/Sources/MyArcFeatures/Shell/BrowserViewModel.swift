@@ -43,6 +43,7 @@ public final class BrowserViewModel: ObservableObject {
     @Published public var activeToast: ToastMessage?
     @Published public var activePeek: PeekSession?
     @Published public private(set) var lastClosedPeekURL: URL?
+    @Published public private(set) var splitMetrics: [SplitDTO: SplitPaneMetrics] = [:]
     public var peekSettings = PeekSettingsDTO()
 
     private var lastClosedPeekSourceItemId: UInt64?
@@ -57,6 +58,40 @@ public final class BrowserViewModel: ObservableObject {
     public var activeTabController: WebTabController? {
         guard let id = snapshot.selectedItemId else { return nil }
         return webPool.liveTabs[ProfileTabKey(profileID: activeSession.id, itemId: id)]
+    }
+
+    public var activeSplit: SplitDTO? {
+        guard let id = snapshot.selectedItemId else { return nil }
+        return snapshot.splits.first { $0.contains(id) }
+    }
+
+    public func metrics(for split: SplitDTO) -> SplitPaneMetrics {
+        if let stored = splitMetrics[split] { return stored }
+        var defaults = SplitPaneMetrics()
+        if snapshot.selectedItemId == split.right { defaults.focusedPane = 1 }
+        return defaults
+    }
+
+    public var focusedSplitPane: Int {
+        guard let split = activeSplit else { return 0 }
+        return metrics(for: split).focusedPane
+    }
+
+    public var focusedSplitSide: SplitSideDTO {
+        focusedSplitPane == 0 ? .left : .right
+    }
+
+    public func setSplitRatio(_ ratio: CGFloat, for split: SplitDTO) {
+        var metrics = metrics(for: split)
+        let finite = ratio.isFinite ? ratio : 0.5
+        metrics.ratio = min(max(finite, 0.2), 0.8)
+        splitMetrics[split] = metrics
+    }
+
+    public func resetSplitRatio(for split: SplitDTO) {
+        var metrics = metrics(for: split)
+        metrics.ratio = 0.5
+        splitMetrics[split] = metrics
     }
 
     private var changes = Set<AnyCancellable>()
@@ -127,9 +162,16 @@ public final class BrowserViewModel: ObservableObject {
     }
 
     private func hydrateSelection() {
-        let id = selectedItem?.id
-        webPool.setVisibleTabs(id.map { [$0] } ?? [], in: activeSession.id)
-        if let id { webPool.liveTab(for: id, in: activeSession) }
+        var visible = Set<UInt64>()
+        if let id = selectedItem?.id { visible.insert(id) }
+        if let split = activeSplit {
+            visible.insert(split.left)
+            visible.insert(split.right)
+        }
+        webPool.setVisibleTabs(visible, in: activeSession.id)
+        for id in visible {
+            webPool.liveTab(for: id, in: activeSession)
+        }
     }
 
     @discardableResult
@@ -147,9 +189,36 @@ public final class BrowserViewModel: ObservableObject {
     }
 
     public func selectItem(_ itemId: UInt64) {
-        updateWorkspace {
+        let selected = updateWorkspace {
             try activeSession.workspace.selectItemInItsSpace(windowId: windowId, itemId: itemId)
         }
+        if selected, let split = snapshot.splits.first(where: { $0.contains(itemId) }),
+            let side = split.side(of: itemId)
+        {
+            var metrics = metrics(for: split)
+            metrics.focusedPane = side.paneIndex
+            splitMetrics[split] = metrics
+        }
+    }
+
+    @discardableResult
+    public func focusSplitPane(_ pane: Int, for split: SplitDTO) -> Bool {
+        focusSplitPane(pane == 1 ? .right : .left, for: split)
+    }
+
+    @discardableResult
+    public func focusSplitPane(_ side: SplitSideDTO, for split: SplitDTO) -> Bool {
+        guard snapshot.splits.contains(split), item(split.left) != nil, item(split.right) != nil else {
+            return false
+        }
+        var metrics = metrics(for: split)
+        metrics.focusedPane = side.paneIndex
+        splitMetrics[split] = metrics
+        let target = split.item(for: side)
+        if snapshot.selectedItemId != target {
+            selectItem(target)
+        }
+        return true
     }
 
     public func resetItemToCanonical(_ itemId: UInt64) {
@@ -226,10 +295,25 @@ public final class BrowserViewModel: ObservableObject {
 
     public func closeItem(_ itemId: UInt64) {
         guard let item = item(itemId) else { return }
+        let split = snapshot.splits.first(where: { $0.contains(itemId) })
+        let shouldSelectPartner = split != nil && activeSplit == split
+        let splitPartner: (itemId: UInt64, side: SplitSideDTO)? = split.flatMap { split in
+            guard let side = split.side(of: itemId), let partner = split.partner(of: itemId) else {
+                return nil
+            }
+            return (partner, side)
+        }
+        let partnerId = splitPartner?.itemId
         let closed = updateWorkspace {
-            try webPool.closeTabAndRecordUndo(item: item, in: activeSession)
+            try webPool.closeTabAndRecordUndo(
+                item: item, in: activeSession, splitPartner: splitPartner)
+            if shouldSelectPartner, let partnerId, self.item(partnerId) != nil {
+                try activeSession.workspace.selectItemInItsSpace(
+                    windowId: self.windowId, itemId: partnerId)
+            }
         }
         if closed {
+            if let split { splitMetrics.removeValue(forKey: split) }
             lastClosedPeekURL = nil
             lastClosedPeekSourceItemId = nil
         }
@@ -314,6 +398,7 @@ public final class BrowserViewModel: ObservableObject {
     @discardableResult
     public func expandPeekToSplit() -> Bool {
         guard let peek = activePeek else { return false }
+        var createdSplit: SplitDTO?
         let expanded = updateWorkspace {
             let workspace = activeSession.workspace
             let spaceId = snapshot.currentSpace.id
@@ -362,6 +447,7 @@ public final class BrowserViewModel: ObservableObject {
                         domain: "myarc.peek", code: 2,
                         userInfo: [NSLocalizedDescriptionKey: "Cannot open this Peek in Split View."])
                 }
+                createdSplit = SplitDTO(left: sourceTempId, right: peekId)
                 try workspace.selectItem(windowId: windowId, itemId: peekId)
             } catch {
                 for id in createdIds.reversed() {
@@ -371,9 +457,192 @@ public final class BrowserViewModel: ObservableObject {
             }
         }
         if expanded {
+            if let createdSplit {
+                var metrics = metrics(for: createdSplit)
+                metrics.focusedPane = 1
+                splitMetrics[createdSplit] = metrics
+            }
             clearPeekStateForContextChange()
         }
         return expanded
+    }
+
+    @discardableResult
+    public func createSplit(with itemId: UInt64) -> Bool {
+        guard let target = item(itemId) else { return false }
+        var touchedMetrics: (split: SplitDTO, metrics: SplitPaneMetrics)?
+        let created = updateWorkspace {
+            let workspace = activeSession.workspace
+            let sidebar = snapshot
+            let spaceId = sidebar.currentSpace.id
+            var createdTemporary: [UInt64] = []
+
+            func addBlankTemporary() throws -> UInt64 {
+                let id = try workspace.addTemporaryItem(spaceId: spaceId)
+                createdTemporary.append(id)
+                return id
+            }
+
+            let selected = selectedItem
+            let leftId: UInt64
+            let rightId: UInt64
+            if let selected, selected.id != itemId {
+                leftId = selected.id
+                rightId = itemId
+            } else if selected?.id == itemId {
+                leftId = itemId
+                rightId = try addBlankTemporary()
+            } else {
+                leftId = try addBlankTemporary()
+                rightId = itemId
+            }
+
+            do {
+                _ = try workspace.createSplit(leftItemId: leftId, rightItemId: rightId)
+                let split = SplitDTO(left: leftId, right: rightId)
+                var metrics = SplitPaneMetrics()
+                if sidebar.selectedItemId == rightId { metrics.focusedPane = 1 }
+                touchedMetrics = (split, metrics)
+                if sidebar.selectedItemId != leftId && sidebar.selectedItemId != rightId {
+                    try workspace.selectItemInItsSpace(windowId: windowId, itemId: leftId)
+                }
+            } catch {
+                for id in createdTemporary.reversed() {
+                    try? workspace.liveTabClosed(itemId: id)
+                }
+                throw error
+            }
+        }
+        if created, let touchedMetrics {
+            splitMetrics[touchedMetrics.split] = splitMetrics[touchedMetrics.split] ?? touchedMetrics.metrics
+        }
+        return created && item(target.id) != nil
+    }
+
+    @discardableResult
+    public func openNewTabInSplit() -> Bool {
+        var newRightId: UInt64?
+        let created = updateWorkspace {
+            let workspace = activeSession.workspace
+            let sidebar = snapshot
+            let spaceId = sidebar.currentSpace.id
+            var createdTemporary: [UInt64] = []
+
+            func addBlankTemporary() throws -> UInt64 {
+                let id = try workspace.addTemporaryItem(spaceId: spaceId)
+                createdTemporary.append(id)
+                return id
+            }
+
+            do {
+                let selected = selectedItem
+                let anchorId: UInt64
+                if let selected {
+                    if case .temporary = selected.placement,
+                        !sidebar.splits.contains(where: { $0.contains(selected.id) })
+                    {
+                        anchorId = selected.id
+                    } else if sidebar.splits.contains(where: { $0.contains(selected.id) }) {
+                        throw NSError(
+                            domain: "myarc.split", code: 1,
+                            userInfo: [NSLocalizedDescriptionKey: "Separate the current split before opening a new tab in Split View."])
+                    } else {
+                        throw NSError(
+                            domain: "myarc.split", code: 1,
+                            userInfo: [NSLocalizedDescriptionKey: "Select a Today tab before opening a new tab in Split View."])
+                    }
+                } else {
+                    anchorId = try addBlankTemporary()
+                }
+
+                let rightId = try addBlankTemporary()
+                guard try workspace.createSplit(leftItemId: anchorId, rightItemId: rightId) else {
+                    throw NSError(
+                        domain: "myarc.split", code: 2,
+                        userInfo: [NSLocalizedDescriptionKey: "Cannot open a new tab in Split View."])
+                }
+                try workspace.selectItemInItsSpace(windowId: windowId, itemId: rightId)
+                newRightId = rightId
+            } catch {
+                for id in createdTemporary.reversed() {
+                    try? workspace.liveTabClosed(itemId: id)
+                }
+                throw error
+            }
+        }
+        if created, let newRightId, let split = snapshot.splits.first(where: { $0.contains(newRightId) }) {
+            var metrics = metrics(for: split)
+            metrics.focusedPane = 1
+            splitMetrics[split] = metrics
+        }
+        return created
+    }
+
+    @discardableResult
+    public func createSplit(with item: ItemDTO) -> Bool {
+        createSplit(with: item.id)
+    }
+
+    @discardableResult
+    public func separateSplit(for itemId: UInt64) -> Bool {
+        let existing = snapshot.splits.first(where: { $0.contains(itemId) })
+        var removed: SplitDTO?
+        let separated = updateWorkspace {
+            removed = try activeSession.workspace.separateSplit(itemId: itemId)
+        }
+        if separated {
+            if let existing { splitMetrics.removeValue(forKey: existing) }
+            if let removed { splitMetrics.removeValue(forKey: removed) }
+            return removed != nil || existing != nil
+        }
+        return false
+    }
+
+    @discardableResult
+    public func separateSplit(for split: SplitDTO) -> Bool {
+        separateSplit(for: split.left)
+    }
+
+    @discardableResult
+    public func swapSplit(for itemId: UInt64) -> Bool {
+        let existing = snapshot.splits.first(where: { $0.contains(itemId) })
+        var swapped: SplitDTO?
+        let swappedOK = updateWorkspace {
+            swapped = try activeSession.workspace.swapSplit(itemId: itemId)
+        }
+        guard swappedOK, let swapped else { return false }
+        if let existing {
+            var metrics = splitMetrics.removeValue(forKey: existing) ?? metrics(for: existing)
+            metrics.focusedPane = 1 - (metrics.focusedPane == 1 ? 1 : 0)
+            metrics.ratio = 1 - metrics.ratio
+            splitMetrics[swapped] = metrics
+        }
+        return true
+    }
+
+    @discardableResult
+    public func swapSplit(for split: SplitDTO) -> Bool {
+        swapSplit(for: split.left)
+    }
+
+    @discardableResult
+    public func toggleExpandFocusedSplit() -> Bool {
+        guard let split = activeSplit else { return false }
+        return toggleExpandFocusedSplit(for: split)
+    }
+
+    @discardableResult
+    public func toggleExpandFocusedSplit(for split: SplitDTO) -> Bool {
+        guard snapshot.splits.contains(split) else { return false }
+        var metrics = metrics(for: split)
+        metrics.focusedPane = metrics.focusedPane == 1 ? 1 : 0
+        let ratio = WorkspaceEngine.splitExpandRatio(
+            currentRatio: Double(metrics.ratio),
+            focusedPane: UInt32(metrics.focusedPane)
+        )
+        metrics.ratio = CGFloat(ratio)
+        splitMetrics[split] = metrics
+        return true
     }
 
     public func toggleSidebar() {

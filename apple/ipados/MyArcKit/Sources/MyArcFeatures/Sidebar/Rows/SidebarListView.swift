@@ -119,9 +119,13 @@ struct SidebarListView: View {
             .buttonStyle(.plain)
             .keyboardShortcut("t", modifiers: .command)
         case .today(let item):
-            SidebarItemRowView(item: item, depth: 0, folderId: nil)
+            SidebarItemRowView(
+                item: item, depth: 0, folderId: nil,
+                onOpenInSplitView: { target in
+                    model.createSplit(with: target.id)
+                })
         case .todaySplit(let split, let left, let right):
-            SidebarSplitRowPlaceholderView(split: split, left: left, right: right)
+            SplitSidebarRowView(split: split, left: left, right: right)
         }
     }
 
@@ -150,60 +154,6 @@ struct SidebarListView: View {
     private func openNewTab() {
         model.commandBarInitialQuery = ""
         model.isCommandBarPresented = true
-    }
-}
-
-/// Placeholder combined pill for a split row until t013 supplies `SplitSidebarRowView`.
-private struct SidebarSplitRowPlaceholderView: View {
-    @EnvironmentObject private var model: BrowserViewModel
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    let split: SplitDTO
-    let left: ItemDTO
-    let right: ItemDTO
-
-    var body: some View {
-        HStack(spacing: 0) {
-            half(left)
-            Rectangle()
-                .fill(.primary.opacity(0.15))
-                .frame(width: 1, height: 16)
-            half(right)
-        }
-        .frame(height: 34)
-        .background(
-            RoundedRectangle(cornerRadius: MyArcRadii.sidebarRow)
-                .fill(
-                    .primary.opacity(
-                        model.snapshot.selectedItemId == left.id
-                            || model.snapshot.selectedItemId == right.id ? 0.1 : 0))
-        )
-        .clipShape(RoundedRectangle(cornerRadius: MyArcRadii.sidebarRow))
-    }
-
-    private func half(_ item: ItemDTO) -> some View {
-        Button {
-            model.selectItem(item.id)
-            model.isSidebarPeeking = false
-            if sizeClass == .compact { model.isSidebarVisible = false }
-        } label: {
-            HStack(spacing: 4) {
-                Text(title(item))
-                    .font(.caption)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 6)
-            .frame(maxWidth: .infinity, maxHeight: 34)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func title(_ item: ItemDTO) -> String {
-        if !item.name.isEmpty { return item.name }
-        if !item.title.isEmpty { return item.title }
-        return item.canonicalUrl.flatMap(URL.init(string:))?.host ?? "New Tab"
     }
 }
 

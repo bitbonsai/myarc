@@ -55,10 +55,16 @@ private struct BrowserShell: View {
         let floating = shown && !docked
         let motion: Animation? = reduceMotion ? nil : .spring(duration: 0.26)
         ZStack(alignment: .leading) {
-            WebContentCardView()
-                .padding(8)
-                .padding(.leading, docked ? width : 0)
-                .accessibilityHidden(compact && shown)
+            Group {
+                if let split = model.activeSplit {
+                    SplitWebContainerView(split: split)
+                } else {
+                    WebContentCardView()
+                }
+            }
+            .padding(8)
+            .padding(.leading, docked ? width : 0)
+            .accessibilityHidden(compact && shown)
 
             if floating {
                 Color.black.opacity(compact ? 0.2 : 0.001)

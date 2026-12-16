@@ -39,9 +39,14 @@ public struct FolderDTO: Codable, Equatable, Sendable, Identifiable {
     public let items: [UInt64]
 }
 
-public struct SplitDTO: Codable, Equatable, Sendable {
+public struct SplitDTO: Codable, Equatable, Hashable, Sendable {
     public let left: UInt64
     public let right: UInt64
+
+    public init(left: UInt64, right: UInt64) {
+        self.left = left
+        self.right = right
+    }
 }
 
 public struct ArchivedTabDTO: Codable, Equatable, Sendable, Identifiable {
