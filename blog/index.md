@@ -4,6 +4,12 @@ HTML: https://myarc.dev/blog/
 
 December 2026
 
+## [A Windows build of myArc in a day, on Linux](https://myarc.dev/blog/windows-in-a-day/)
+
+December 12, 2026
+
+I sat down on Saturday to wrap up myArc 1.0. Less than six hours later, I had a full Windows build of myArc compiled on my Linux box for $0 a month.
+
 ## [I threw Neon at myArc. It's 50% faster now.](https://myarc.dev/blog/faster-with-neon/)
 
 December 11, 2026
