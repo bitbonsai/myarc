@@ -165,11 +165,11 @@
     .hero-copy p { max-width: 34rem; margin-top: 1.75rem; font-size: 1.375rem; line-height: 1.45; color: var(--quiet) }
     .cta { display: flex; flex-direction: column; align-items: flex-start; gap: 1.125rem; margin-top: 2.5rem }
     .cta-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem 1.25rem }
-    .cta-meta { display: flex; align-items: center; flex-wrap: wrap; gap: .375rem .625rem; font-size: .9375rem; color: var(--muted) }
+    .cta-meta { display: flex; align-items: center; flex-wrap: wrap; gap: .375rem .625rem; font-size: .9375rem; color: var(--quiet) }
     .cta a:not(.button) { font-weight: 500 }
     .cta-dot { opacity: .45 }
-    .soon-link { padding: 0; border: 0; background: none; font: inherit; font-weight: 500; color: var(--ink); text-decoration: underline dotted var(--btn-ghost-ring); text-underline-offset: .25em; cursor: pointer; transition: color .15s ease-out, text-decoration-color .15s ease-out }
-    .soon-link:hover, .soon-link:focus-visible { color: var(--accent); text-decoration: underline solid currentColor }
+    .soon-link { padding: 0; border: 0; background: none; font: inherit; font-weight: 500; color: var(--link-solid); text-decoration: underline dotted currentColor; text-underline-offset: .25em; cursor: pointer; transition: opacity .15s ease-out }
+    .soon-link:hover, .soon-link:focus-visible { text-decoration: underline solid currentColor }
     .hero-art { --shift: 6%; position: relative; justify-self: end; width: 100%; max-width: 34rem; aspect-ratio: 1; transform: translateX(var(--shift)); pointer-events: none }
     /* Transparent image padding holds baked shadows outside the original artwork box. */
     .hero-art img { position: absolute; top: -25%; left: -25%; width: 150%; max-width: none }
