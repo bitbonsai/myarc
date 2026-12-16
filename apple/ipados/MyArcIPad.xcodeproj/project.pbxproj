@@ -2,7 +2,7 @@
 {
 	archiveVersion = 1;
 	classes = {};
-	objectVersion = 60;
+	objectVersion = 77;
 	objects = {
 		A00000000000000000000001 = {
 			isa = PBXProject;
@@ -39,6 +39,7 @@
 			buildPhases = (A00000000000000000000024, A00000000000000000000025, A00000000000000000000026);
 			buildRules = ();
 			dependencies = (A0000000000000000000001D);
+			fileSystemSynchronizedGroups = (A0000000000000000000001E);
 			name = MyArcIPadTests;
 			packageProductDependencies = (A00000000000000000000016, A00000000000000000000017, A00000000000000000000018, A00000000000000000000019);
 			productName = MyArcIPadTests;
@@ -239,8 +240,7 @@
 			targetProxy = A0000000000000000000001C;
 		};
 		A0000000000000000000001E = {
-			isa = PBXGroup;
-			children = (A0000000000000000000001A, A00000000000000000000046);
+			isa = PBXFileSystemSynchronizedRootGroup;
 			path = MyArcIPadTests;
 			sourceTree = "<group>";
 		};
@@ -270,7 +270,7 @@
 		A00000000000000000000024 = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (A0000000000000000000001B, A00000000000000000000047);
+			files = (A00000000000000000000047);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		A00000000000000000000025 = {

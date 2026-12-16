@@ -3150,3 +3150,7 @@ Open: live drag, keyboard and Gmail hover checks, Linux verification.
 Gmail shows the five newest visible messages with a Lucide Reply icon. Gmail and Calendar previews slide and fade unless Reduce Motion is on.
 Checks: 16 preview tests including sorted row actions, both GN targets, macOS release build and docs.
 Open: live hover reversal, glass rendering and Reduce Motion checks on macOS and Linux.
+
+iPadOS t003: Xcode shell and local MyArcKit package wrap workspace, feeds, Boosts and Arc import through the existing XCFramework.
+Checks: macmini iPad Pro 13-inch (M5) Simulator, 9 tests passed, zero Swift concurrency warnings. Built app targets iPad only, minimum OS 17.0.
+Open: physical device signing and iCloud runtime checks.
