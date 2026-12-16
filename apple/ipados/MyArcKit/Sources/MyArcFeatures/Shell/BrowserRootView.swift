@@ -1,6 +1,7 @@
 import MyArcCoreFFI
 import MyArcStorage
 import SwiftUI
+import UIKit
 
 public struct BrowserRootView: View {
     @State private var viewModel: BrowserViewModel?
@@ -135,12 +136,31 @@ private struct BrowserShell: View {
 
 struct SidebarPanel: View {
     static let width: CGFloat = 256
+    @EnvironmentObject private var model: BrowserViewModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 8) {
             SidebarHeaderView()
-            FavoritesGridView()
-            SidebarListView()
+            VStack(spacing: 8) {
+                FavoritesGridView()
+                SidebarListView()
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 40).onEnded { value in
+                    let dx = value.translation.width
+                    guard abs(dx) > abs(value.translation.height), abs(dx) > 50 else { return }
+                    var moved = false
+                    withAnimation(reduceMotion ? nil : .spring(duration: 0.3)) {
+                        moved = model.cycleSpace(forward: dx < 0)
+                    }
+                    if moved {
+                        UISelectionFeedbackGenerator().selectionChanged()
+                    }
+                }
+            )
             SpaceFooterView()
         }
         .padding(8)
@@ -194,24 +214,3 @@ private struct SidebarListView: View {
     }
 }
 
-private struct SpaceFooterView: View {
-    @EnvironmentObject private var model: BrowserViewModel
-
-    var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 4) {
-                ForEach(model.snapshot.spaces) { space in
-                    Button { model.switchSpace(to: space.id) } label: {
-                        SpaceIconView(icon: space.icon)
-                            .frame(width: 44, height: 44)
-                            .background(.primary.opacity(space.id == model.snapshot.currentSpace.id ? 0.1 : 0),
-                                in: Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(space.name)
-                }
-            }
-        }
-        .scrollIndicators(.hidden)
-    }
-}

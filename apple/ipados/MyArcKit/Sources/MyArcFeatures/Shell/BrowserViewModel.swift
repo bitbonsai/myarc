@@ -139,6 +139,186 @@ public final class BrowserViewModel: ObservableObject {
         }
     }
 
+    @discardableResult
+    public func cycleSpace(forward: Bool) -> Bool {
+        let spaces = snapshot.spaces
+        guard spaces.count > 1,
+            let index = spaces.firstIndex(where: { $0.id == snapshot.currentSpace.id })
+        else { return false }
+        let next = (index + (forward ? 1 : -1) + spaces.count) % spaces.count
+        switchSpace(to: spaces[next].id)
+        return true
+    }
+
+    @discardableResult
+    public func createSpace(
+        name: String, icon: SpaceIconDTO? = nil, theme: SpaceThemeDTO? = nil,
+        color2: UInt32? = nil, grain: UInt8 = 0, angle: UInt16? = nil,
+        in profileID: UUID? = nil
+    ) -> UInt64? {
+        do {
+            let target = try registry.session(for: profileID ?? activeSession.id)
+            let id = try target.workspace.createSpace(name: name, icon: icon, theme: theme)
+            if theme != nil && (color2 != nil || grain != 0 || angle != nil) {
+                _ = try target.workspace.setSpaceTheme(
+                    spaceId: id, color: theme?.color, opacity: theme?.opacity,
+                    color2: color2, grain: grain, angle: angle)
+            }
+            try target.refreshSnapshot()
+            try target.persistWorkspace()
+            switchSpace(to: id, in: target.id)
+            return id
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+            return nil
+        }
+    }
+
+    @discardableResult
+    public func setSpaceTheme(
+        spaceId: UInt64, state: SpaceThemeDraft, in profileID: UUID? = nil
+    ) -> Bool {
+        do {
+            let target = try registry.session(for: profileID ?? activeSession.id)
+            _ = try target.workspace.setSpaceTheme(
+                spaceId: spaceId, color: state.color, opacity: UInt8(clamping: state.opacity),
+                color2: state.useGradient ? state.color2 : nil,
+                grain: UInt8(clamping: state.grain),
+                angle: state.useGradient
+                    ? UInt16(clamping: ((state.angle % 360) + 360) % 360) : nil)
+            try target.refreshSnapshot()
+            try target.persistWorkspace()
+            if target.id == activeSession.id { hydrateSelection() } else { objectWillChange.send() }
+            return true
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+            return false
+        }
+    }
+
+    @discardableResult
+    public func resetSpaceTheme(spaceId: UInt64, in profileID: UUID? = nil) -> Bool {
+        do {
+            let target = try registry.session(for: profileID ?? activeSession.id)
+            _ = try target.workspace.setSpaceTheme(spaceId: spaceId)
+            try target.refreshSnapshot()
+            try target.persistWorkspace()
+            if target.id == activeSession.id { hydrateSelection() } else { objectWillChange.send() }
+            return true
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+            return false
+        }
+    }
+
+    public func renameSpace(_ spaceId: UInt64, to name: String, in profileID: UUID? = nil) {
+        do {
+            let target = try registry.session(for: profileID ?? activeSession.id)
+            try target.workspace.renameSpace(spaceId: spaceId, name: name)
+            try target.refreshSnapshot()
+            try target.persistWorkspace()
+            if target.id == activeSession.id { hydrateSelection() } else { objectWillChange.send() }
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    @discardableResult
+    public func deleteSpace(_ spaceId: UInt64, in profileID: UUID? = nil) -> Bool {
+        do {
+            let target = try registry.session(for: profileID ?? activeSession.id)
+            let spaces = try target.workspace.sidebarSnapshot(windowId: target.windowId).spaces
+            guard spaces.count > 1 else {
+                showToast("The last Space in a Profile cannot be deleted.", isError: true)
+                return false
+            }
+            let deletion = try target.workspace.deleteSpace(spaceId: spaceId, archiveAtSecs: nil)
+            for itemId in deletion.removedItems {
+                webPool.closeLiveTab(itemId: itemId, profileID: target.id)
+            }
+            try target.refreshSnapshot()
+            try target.persistWorkspace()
+            if target.id == activeSession.id { hydrateSelection() } else { objectWillChange.send() }
+            return true
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+            return false
+        }
+    }
+
+    public func moveSpace(_ spaceId: UInt64, left: Bool, in profileID: UUID? = nil) {
+        do {
+            let target = try registry.session(for: profileID ?? activeSession.id)
+            let spaces = try target.workspace.sidebarSnapshot(windowId: target.windowId).spaces
+            guard let index = spaces.firstIndex(where: { $0.id == spaceId }) else { return }
+            if left {
+                guard index > 0 else { return }
+                try target.workspace.moveSpaceBefore(
+                    spaceId: spaceId, beforeSpaceId: spaces[index - 1].id)
+            } else {
+                guard index + 1 < spaces.count else { return }
+                let before: UInt64? = index + 2 < spaces.count ? spaces[index + 2].id : nil
+                try target.workspace.moveSpaceBefore(spaceId: spaceId, beforeSpaceId: before)
+            }
+            try target.refreshSnapshot()
+            try target.persistWorkspace()
+            if target.id == activeSession.id { hydrateSelection() } else { objectWillChange.send() }
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    public func createFolder(named name: String) {
+        updateWorkspace {
+            _ = try activeSession.workspace.createFolder(
+                spaceId: snapshot.currentSpace.id, name: name)
+        }
+    }
+
+    @discardableResult
+    public func createProfile(named name: String) -> ProfileRecord? {
+        do {
+            let session = try registry.createProfile(name: name)
+            return session.record
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+            return nil
+        }
+    }
+
+    public func renameProfile(_ id: UUID, to name: String) {
+        do {
+            try registry.renameProfile(id, to: name)
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    public func switchProfile(to id: UUID) {
+        do {
+            _ = try registry.switchProfile(to: id)
+            hydrateSelection()
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    public func deleteProfile(_ id: UUID) async {
+        let canDelete =
+            registry.profiles.count > 1 && registry.profiles.contains(where: { $0.id == id })
+        if canDelete {
+            if registry.activeProfileID == id { webPool.visibleTabKeys = [] }
+            webPool.evictTabs(forProfile: id)
+        }
+        do {
+            try await registry.deleteProfile(id)
+            hydrateSelection()
+        } catch {
+            hydrateSelection()
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
     public func goBack() { activeTabController?.goBack() }
     public func goForward() { activeTabController?.goForward() }
 
