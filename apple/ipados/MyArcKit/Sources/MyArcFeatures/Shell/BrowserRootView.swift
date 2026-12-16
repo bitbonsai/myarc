@@ -34,7 +34,9 @@ private struct BrowserShell: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.scenePhase) private var scenePhase
     @State private var pointerOutside = false
+    @State private var archiveScheduler: AutoArchiveScheduler?
 
     private let width = SidebarPanel.width
     private var compact: Bool { sizeClass == .compact }
@@ -140,6 +142,19 @@ private struct BrowserShell: View {
         .onChange(of: model.activeSession.id) { _, _ in
             model.ensurePeekRouterRegistered()
         }
+        .task {
+            guard archiveScheduler == nil else { return }
+            let scheduler = AutoArchiveScheduler(model: model)
+            archiveScheduler = scheduler
+            scheduler.start()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { archiveScheduler?.runPass() }
+        }
+        .onDisappear {
+            archiveScheduler?.stop()
+            archiveScheduler = nil
+        }
     }
 
     private func dismissDrawer() {
@@ -184,44 +199,4 @@ struct SidebarPanel: View {
     }
 }
 
-private struct SidebarListView: View {
-    @EnvironmentObject private var model: BrowserViewModel
-    @Environment(\.horizontalSizeClass) private var sizeClass
-
-    var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 4) {
-                Text(model.snapshot.currentSpace.name)
-                    .font(.headline).padding(8)
-                rows(model.snapshot.spacePins)
-                Divider()
-                Text("Today").font(.caption).foregroundStyle(.secondary).padding(8)
-                rows(model.snapshot.temporary)
-            }
-        }
-    }
-
-    private func rows(_ items: [ItemDTO]) -> some View {
-        ForEach(items) { item in
-            HStack(spacing: 0) {
-                Button {
-                    model.selectItem(item.id)
-                    model.isSidebarPeeking = false
-                    if sizeClass == .compact { model.isSidebarVisible = false }
-                } label: {
-                    let title = item.title.isEmpty ? item.canonicalUrl ?? "New Tab" : item.title
-                    Text(item.name.isEmpty ? title : item.name)
-                        .lineLimit(1).padding(.leading, 8)
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                Button("Close Tab", systemImage: "xmark") { model.closeItem(item.id) }
-                    .labelStyle(.iconOnly).frame(width: 44, height: 44)
-            }
-            .buttonStyle(.plain)
-            .background(.primary.opacity(item.id == model.snapshot.selectedItemId ? 0.1 : 0),
-                in: RoundedRectangle(cornerRadius: MyArcRadii.sidebarRow))
-        }
-    }
-}
 
