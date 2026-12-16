@@ -5,12 +5,14 @@ import UniformTypeIdentifiers
 struct SidebarHeaderView: View {
     @EnvironmentObject private var model: BrowserViewModel
     @State private var showSiteControls = false
+    @State private var showFeedDiscovery = false
 
     var body: some View {
         let page = model.activeTabController?.presentation
         let current = page?.currentURL ?? model.selectedItem?.canonicalUrl.flatMap(URL.init(string:))
         let url = current.flatMap { $0.host?.isEmpty == false ? $0 : nil }
         let loading = page?.isLoading == true
+        let discoveredFeeds = model.activeDiscoveredFeeds
         VStack(spacing: 4) {
             HStack(spacing: 0) {
                 Button("Toggle Sidebar", systemImage: "sidebar.left", action: model.toggleSidebar)
@@ -45,6 +47,20 @@ struct SidebarHeaderView: View {
                         .contentShape(Rectangle())
                 }
                 .keyboardShortcut("l", modifiers: .command)
+                if !discoveredFeeds.isEmpty {
+                    Button("Feeds on this Page", systemImage: "dot.radiowaves.up.forward") {
+                        showFeedDiscovery = true
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(HeaderButtonStyle())
+                    .foregroundStyle(
+                        discoveredFeeds.contains { model.feedService.unreadCount(for: $0.url) > 0 }
+                            ? MyArcColors.primary : Color.secondary)
+                    .popover(isPresented: $showFeedDiscovery) {
+                        FeedDiscoverySheet(feeds: discoveredFeeds)
+                            .environmentObject(model)
+                    }
+                }
                 Button("Copy URL", systemImage: "doc.on.doc") {
                     guard let url else { return }
                     UIPasteboard.general.setItems([[

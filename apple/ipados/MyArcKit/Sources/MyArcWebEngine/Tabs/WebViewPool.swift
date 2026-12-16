@@ -221,6 +221,9 @@ public final class WebViewPool: ObservableObject {
             controller.onPresentationChange = nil
             controller.invalidate()
         }
+        for interceptor in navigationInterceptors {
+            interceptor.webTabDidClose(profileID: profileID, itemId: itemId)
+        }
         lruOrder.removeAll { $0 == key }
         cachedPresentations.removeValue(forKey: key)
         monitoredFavoriteKeys.remove(key)
@@ -578,6 +581,9 @@ public final class WebViewPool: ObservableObject {
 
         controller.onPresentationChange = nil
         controller.invalidate()
+        for interceptor in navigationInterceptors {
+            interceptor.webTabDidClose(profileID: key.profileID, itemId: key.itemId)
+        }
         lruOrder.removeAll { $0 == key }
     }
 

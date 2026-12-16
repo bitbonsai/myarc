@@ -144,6 +144,7 @@ private struct BrowserShell: View {
         }
         .onAppear {
             model.ensurePeekRouterRegistered()
+            Task { @MainActor in await model.refreshSubscribedFeedsInBackground() }
         }
         .onChange(of: model.activeSession.id) { _, _ in
             model.ensurePeekRouterRegistered()
@@ -155,7 +156,10 @@ private struct BrowserShell: View {
             scheduler.start()
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { archiveScheduler?.runPass() }
+            if phase == .active {
+                archiveScheduler?.runPass()
+                Task { @MainActor in await model.refreshSubscribedFeedsInBackground() }
+            }
         }
         .onDisappear {
             archiveScheduler?.stop()

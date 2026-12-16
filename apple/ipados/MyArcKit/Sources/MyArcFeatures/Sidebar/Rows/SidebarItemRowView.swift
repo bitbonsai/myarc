@@ -78,6 +78,16 @@ struct SidebarItemRowView: View {
         return false
     }
 
+    private var feedUnreadCount: UInt32 {
+        guard isPinned, let folderId,
+            let folder = model.snapshot.folders.first(where: { $0.id == folderId }),
+            folder.name.caseInsensitiveCompare("RSS") == .orderedSame
+                || folder.name.caseInsensitiveCompare("Feeds") == .orderedSame,
+            let url = item.canonicalUrl
+        else { return 0 }
+        return model.feedService.unreadCount(for: url)
+    }
+
     private var dropTarget: SidebarDropTarget {
         if let folderId {
             return .folderItem(folderId: folderId, before: item.id)
@@ -104,6 +114,11 @@ struct SidebarItemRowView: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                     Spacer(minLength: 0)
+                    if feedUnreadCount > 0 {
+                        UnreadBadgeView(
+                            badge: .count(
+                                feedUnreadCount > 99 ? "99+" : "\(feedUnreadCount)"))
+                    }
                     if presentation.isAudible || presentation.isMuted {
                         Image(
                             systemName: presentation.isMuted

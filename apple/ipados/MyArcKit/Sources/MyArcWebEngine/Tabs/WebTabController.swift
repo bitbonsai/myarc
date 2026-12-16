@@ -31,6 +31,9 @@ public protocol WebTabNavigationIntercepting: AnyObject, Sendable {
 
     @MainActor
     func webTab(_ controller: WebTabController, didFinish url: URL?)
+
+    @MainActor
+    func webTabDidClose(profileID: UUID, itemId: UInt64)
 }
 
 public extension WebTabNavigationIntercepting {
@@ -63,6 +66,9 @@ public extension WebTabNavigationIntercepting {
 
     @MainActor
     func webTab(_ controller: WebTabController, didFinish url: URL?) {}
+
+    @MainActor
+    func webTabDidClose(profileID: UUID, itemId: UInt64) {}
 }
 
 /// Extension hook for customizing `WKWebViewConfiguration` and its
@@ -184,6 +190,10 @@ public final class WebTabController: NSObject, ObservableObject, WKNavigationDel
         }
     }
 
+    /// The real feed URL being displayed by the synthetic viewer document.
+    /// Substituted wherever the viewer's reserved origin would otherwise leak.
+    public var syntheticViewerURL: URL?
+
     public var placement: PlacementDTO
     public var navigationInterceptors: [any WebTabNavigationIntercepting]
     public var onPresentationChange: ((TabPresentation) -> Void)?
@@ -278,6 +288,9 @@ public final class WebTabController: NSObject, ObservableObject, WKNavigationDel
 
     public func load(_ url: URL) {
         guard !isInvalidated else { return }
+        if url.host?.lowercased() != FeedNavigationInterceptor.viewerHost {
+            syntheticViewerURL = nil
+        }
         webView.load(URLRequest(url: url))
     }
 
@@ -509,6 +522,11 @@ public final class WebTabController: NSObject, ObservableObject, WKNavigationDel
         hasCommittedDocument = true
         let committedURL = webView.url
         self.committedURL = committedURL
+        if let committedURL,
+            committedURL.host?.lowercased() != FeedNavigationInterceptor.viewerHost
+        {
+            syntheticViewerURL = nil
+        }
 
         // New document: bump generation, cancel stale favicon/HEY poll work, clear old
         // icon, reset media state, and drop HEY unread counts outside app.hey.com.
@@ -545,7 +563,7 @@ public final class WebTabController: NSObject, ObservableObject, WKNavigationDel
             $0.canGoBack = webView.canGoBack
             $0.canGoForward = webView.canGoForward
         }
-        if let finishedURL = webView.url {
+        if let finishedURL = displayURL(for: webView.url) {
             scheduleFaviconDiscoveryAndFetch(for: finishedURL, generation: faviconGeneration)
         }
         if PreviewKind.detect(for: committedURL) == .hey {
@@ -586,7 +604,7 @@ public final class WebTabController: NSObject, ObservableObject, WKNavigationDel
         withError error: any Error
     ) {
         guard !isInvalidated else { return }
-        let revertedURL = webView.url
+        let revertedURL = displayURL(for: webView.url)
         updatePresentation {
             $0.isLoading = false
             $0.currentURL = revertedURL
@@ -652,20 +670,29 @@ public final class WebTabController: NSObject, ObservableObject, WKNavigationDel
     private func handleURLChange(_ newURL: URL?, committed: Bool) {
         guard !isInvalidated else { return }
         if let newURL {
-            updatePresentation { $0.currentURL = newURL }
-            recomputeNavigatedAway(liveURL: newURL)
+            guard let resolvedURL = displayURL(for: newURL) else { return }
+            updatePresentation { $0.currentURL = resolvedURL }
+            recomputeNavigatedAway(liveURL: resolvedURL)
             if committed,
                 case .temporary = placement,
-                !Self.isBlankURL(newURL),
+                !Self.isBlankURL(resolvedURL),
                 let session
             {
                 _ = try? session.workspace.setTemporaryPage(
                     itemId: itemId,
-                    url: newURL.absoluteString,
+                    url: resolvedURL.absoluteString,
                     title: presentation.title
                 )
             }
         }
+    }
+
+    private func displayURL(for url: URL?) -> URL? {
+        guard let url else { return nil }
+        if url.host?.lowercased() == FeedNavigationInterceptor.viewerHost {
+            return syntheticViewerURL ?? canonicalURL
+        }
+        return url
     }
 
     private func recomputeNavigatedAway(liveURL: URL?) {

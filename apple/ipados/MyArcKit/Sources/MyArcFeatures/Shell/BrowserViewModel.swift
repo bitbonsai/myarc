@@ -34,6 +34,8 @@ public final class BrowserViewModel: ObservableObject {
     public let webPool: WebViewPool
     public let contentBlocker: ContentBlockerService
     public let boostInjector: BoostInjector
+    public let feedService: FeedService
+    public let feedInterceptor: FeedNavigationInterceptor
     public var onTriggerSyncNow: (@MainActor () async -> Void)?
 
     @Published public var boostsKillSwitchEnabled: Bool {
@@ -68,6 +70,11 @@ public final class BrowserViewModel: ObservableObject {
     public var activeTabController: WebTabController? {
         guard let id = snapshot.selectedItemId else { return nil }
         return webPool.liveTabs[ProfileTabKey(profileID: activeSession.id, itemId: id)]
+    }
+    public var activeDiscoveredFeeds: [DiscoveredFeedDTO] {
+        guard let id = snapshot.selectedItemId else { return [] }
+        return feedInterceptor.discoveredFeeds[
+            ProfileTabKey(profileID: activeSession.id, itemId: id)] ?? []
     }
 
     public var activeSplit: SplitDTO? {
@@ -107,11 +114,18 @@ public final class BrowserViewModel: ObservableObject {
     private var changes = Set<AnyCancellable>()
 
     public init(registry: ProfileRegistry, webPool: WebViewPool = WebViewPool()) {
+        let service = FeedService()
+        let interceptor = FeedNavigationInterceptor(feedService: service)
         self.registry = registry
         self.webPool = webPool
+        self.feedService = service
+        self.feedInterceptor = interceptor
         let blocker = ContentBlockerService()
         blocker.webPool = webPool
-        blocker.sessionProvider = { [weak registry] id in try? registry?.session(for: id) }
+        blocker.sessionProvider = { [weak registry] id in 
+            guard let registry else { return nil }
+            return try? registry.session(for: id)
+        }
         self.contentBlocker = blocker
         self.boostInjector = BoostInjector(registry: registry)
         self.boostsKillSwitchEnabled = UserDefaults.standard.bool(
@@ -129,8 +143,35 @@ public final class BrowserViewModel: ObservableObject {
         }) {
             webPool.navigationInterceptors.append(boostInjector)
         }
+        interceptor.sessionProvider = { [weak registry] id in
+            guard let registry else { return nil }
+            return try? registry.session(for: id)
+        }
+        interceptor.activeSpaceIdProvider = { [weak self] profileID in
+            guard let self, let session = try? self.registry.session(for: profileID) else {
+                return nil
+            }
+            return session.sidebarSnapshot.currentSpace.id
+        }
+        interceptor.onOpenArticle = { [weak self] controller, url, subscribed in
+            guard let self else { return }
+            guard subscribed else {
+                self.openURLInNewTab(url)
+                return
+            }
+            if !self.openFeedArticleInSplit(url, fromFeedItemId: controller.itemId) {
+                self.openURLInNewTab(url)
+            }
+        }
+        interceptor.onShowToast = { [weak self] text, isError in
+            self?.showToast(text, isError: isError)
+        }
+        webPool.navigationInterceptors.removeAll { $0 is FeedNavigationInterceptor }
+        webPool.navigationInterceptors.insert(interceptor, at: 0)
         webPool.objectWillChange.merge(with: registry.objectWillChange)
-            .merge(with: contentBlocker.objectWillChange).sink { [weak self] in
+            .merge(with: contentBlocker.objectWillChange)
+            .merge(with: feedService.objectWillChange)
+            .merge(with: feedInterceptor.objectWillChange).sink { [weak self] in
                 self?.objectWillChange.send()
             }.store(in: &changes)
         registry.$activeProfileID
@@ -140,12 +181,24 @@ public final class BrowserViewModel: ObservableObject {
             .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &changes)
         registry.$activeProfileID
+            .compactMap { [weak registry] id -> ProfileSession? in
+                guard let registry else { return nil }
+                return try? registry.session(for: id)
+            }
+            .sink { [weak self] session in
+                self?.feedService.activateProfile(session.id)
+                self?.feedService.refreshUnreadCounts(in: session)
+            }
+            .store(in: &changes)
+        registry.$activeProfileID
             .dropFirst()
             .sink { [weak self] _ in self?.clearPeekStateForContextChange() }
             .store(in: &changes)
         ensurePeekRouterRegistered()
         hydrateSelection()
         prepareContentBlocker(for: activeSession)
+        feedService.activateProfile(activeSession.id)
+        feedService.refreshUnreadCounts(in: activeSession)
     }
 
     private func prepareContentBlocker(for session: ProfileSession) {
@@ -248,11 +301,16 @@ public final class BrowserViewModel: ObservableObject {
         guard let item = item(itemId), let raw = item.canonicalUrl, let url = URL(string: raw)
         else { return }
         if let tab = webPool.liveTabs[ProfileTabKey(profileID: activeSession.id, itemId: itemId)] {
+            feedInterceptor.prepareForNormalNavigation(tab)
             tab.resetToCanonicalURL(url)
         } else {
             selectItem(itemId)
-            webPool.liveTabs[ProfileTabKey(profileID: activeSession.id, itemId: itemId)]?
-                .resetToCanonicalURL(url)
+            if let tab = webPool.liveTabs[
+                ProfileTabKey(profileID: activeSession.id, itemId: itemId)
+            ] {
+                feedInterceptor.prepareForNormalNavigation(tab)
+                tab.resetToCanonicalURL(url)
+            }
         }
     }
 
@@ -310,9 +368,100 @@ public final class BrowserViewModel: ObservableObject {
     public func navigateSelectedOrNewTab(to url: URL) {
         guard Self.isWebURL(url) else { return }
         if let tab = activeTabController {
+            feedInterceptor.prepareForNormalNavigation(tab)
             tab.load(url)
         } else {
             openURLInNewTab(url)
+        }
+    }
+
+    @discardableResult
+    public func openFeedArticleInSplit(
+        _ articleURL: URL, fromFeedItemId feedItemId: UInt64
+    ) -> Bool {
+        guard Self.isWebURL(articleURL) else { return false }
+        let workspace = activeSession.workspace
+        let spaceId = snapshot.currentSpace.id
+        if let split = snapshot.splits.first(where: {
+            $0.left == feedItemId || $0.right == feedItemId
+        }) {
+            let partner = split.left == feedItemId ? split.right : split.left
+            if let partnerItem = item(partner), case .temporary = partnerItem.placement {
+                let partnerKey = ProfileTabKey(profileID: activeSession.id, itemId: partner)
+                let wasLive = webPool.liveTabs[partnerKey] != nil
+                let succeeded = updateWorkspace {
+                    _ = try workspace.setTemporaryPage(
+                        itemId: partner, url: articleURL.absoluteString, title: "")
+                    try workspace.selectItem(windowId: windowId, itemId: partner)
+                }
+                if succeeded {
+                    if wasLive {
+                        if let tab = webPool.liveTab(
+                            for: partner, in: activeSession, createIfNeeded: false)
+                        {
+                            feedInterceptor.prepareForNormalNavigation(tab)
+                            tab.load(articleURL)
+                        }
+                    } else if webPool.liveTabs[partnerKey] == nil {
+                        webPool.liveTab(
+                            for: partner, in: activeSession, initialURL: articleURL)
+                    }
+                    return true
+                }
+                return false
+            }
+        }
+        return updateWorkspace {
+            let articleId = try workspace.addTemporaryItem(spaceId: spaceId)
+            do {
+                _ = try workspace.setTemporaryPage(
+                    itemId: articleId, url: articleURL.absoluteString, title: "")
+                _ = try workspace.createSplit(leftItemId: feedItemId, rightItemId: articleId)
+                try workspace.selectItem(windowId: windowId, itemId: articleId)
+            } catch {
+                try? workspace.liveTabClosed(itemId: articleId)
+                throw error
+            }
+        }
+    }
+
+    public func refreshSubscribedFeedsInBackground() async {
+        await feedService.refreshSubscribedFeeds(in: activeSession)
+    }
+
+    public func isFeedSubscribed(_ feedURL: String) -> Bool {
+        guard let url = URL(string: feedURL) else { return false }
+        return feedService.isSubscribed(feedURL: url, in: activeSession)
+    }
+
+    public func openDiscoveredFeed(_ feed: DiscoveredFeedDTO) {
+        guard let url = URL(string: feed.url), Self.isWebURL(url) else { return }
+        if let tab = activeTabController {
+            feedInterceptor.prepareForNormalNavigation(tab)
+            tab.load(url)
+        } else {
+            openURLInNewTab(url)
+        }
+    }
+
+    public func toggleFeedSubscription(_ feed: DiscoveredFeedDTO) {
+        guard let url = URL(string: feed.url), Self.isWebURL(url) else { return }
+        do {
+            if feedService.isSubscribed(feedURL: url, in: activeSession) {
+                try feedService.unsubscribe(feedURL: url, in: activeSession)
+                showToast("Unsubscribed")
+            } else {
+                let trimmed = feed.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                let title = trimmed.isEmpty ? (url.host ?? "Feed") : trimmed
+                let siteURL = activeTabController?.webView.url
+                    ?? activeTabController?.presentation.currentURL
+                try feedService.subscribe(
+                    feedURL: url, title: title, siteURL: siteURL, in: activeSession,
+                    spaceId: snapshot.currentSpace.id)
+                showToast("Subscribed to \(title)")
+            }
+        } catch {
+            showToast(error.localizedDescription, isError: true)
         }
     }
 
@@ -1063,7 +1212,13 @@ public final class BrowserViewModel: ObservableObject {
 
     public func reloadOrStop() {
         guard let tab = activeTabController else { return }
-        if tab.presentation.isLoading { tab.stopLoading() } else { tab.reload() }
+        if tab.presentation.isLoading {
+            tab.stopLoading()
+        } else if feedInterceptor.isShowingFeed(tab) {
+            feedInterceptor.reloadFeed(tab)
+        } else {
+            tab.reload()
+        }
     }
 
     public func showToast(_ text: String, isError: Bool = false) {
