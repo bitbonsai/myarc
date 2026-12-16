@@ -5,7 +5,7 @@ import SwiftUI
 struct MyArcIPadApp: App {
     var body: some Scene {
         WindowGroup {
-            MyArcRootPlaceholderView()
+            BrowserRootView()
         }
     }
 }
