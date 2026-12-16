@@ -475,6 +475,7 @@ impl Workspace {
                 canonical_url,
                 title,
                 name,
+                unread_badge_mode: Default::default(),
                 last_viewed_secs: 0,
             });
             root_items.push(cur_item_id);
@@ -508,6 +509,7 @@ impl Workspace {
                     canonical_url,
                     title,
                     name,
+                    unread_badge_mode: Default::default(),
                     last_viewed_secs: 0,
                 });
                 new_items.push(cur_item_id);

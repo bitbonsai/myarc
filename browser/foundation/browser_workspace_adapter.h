@@ -23,6 +23,7 @@
 #include "myarc/mini_player.h"
 #include "myarc/workspace_service.h"
 #include "ui/gfx/image/image.h"
+#include "ui/gfx/native_ui_types.h"
 #include "url/gurl.h"
 
 class BrowserWindowInterface;
@@ -299,6 +300,8 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   foundation::MutationResult SetAllFoldersOpen(bool open);
   // Opens the active item's enclosing folder if it is collapsed.
   foundation::MutationResult RevealActiveTabFolder();
+  foundation::MutationResult SetItemUnreadBadgeMode(
+      uint64_t item, foundation::UnreadBadgeMode mode);
   // A Pin's own name, shown instead of its page title; empty clears it.
   foundation::MutationResult RenameItem(uint64_t item, std::string_view name);
   // Toggles audio mute on `item`'s live page, if any.
@@ -403,6 +406,7 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   // Spaces in footer order. A closed folder's Pins are skipped, except the
   // selected one. Index -1 means the last row;
   // an index past the end does nothing. Steps wrap around.
+  static BrowserWorkspaceAdapter* ForWindow(gfx::NativeWindow window);
   static BrowserWorkspaceAdapter* ForBrowser(BrowserWindowInterface& browser);
   // Pins the selected temporary item or unpins the selected Space Pin.
   foundation::MutationResult TogglePin();

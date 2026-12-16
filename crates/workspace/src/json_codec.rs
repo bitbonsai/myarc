@@ -360,6 +360,11 @@ pub fn encode_workspace_json(snapshot: &WorkspaceSnapshot) -> String {
             out.push_str(",\"name\":");
             push_json_string(&mut out, &item.name);
         }
+        match item.unread_badge_mode {
+            crate::UnreadBadgeMode::Count => {}
+            crate::UnreadBadgeMode::Dot => out.push_str(",\"unread_badge_mode\":\"dot\""),
+            crate::UnreadBadgeMode::Off => out.push_str(",\"unread_badge_mode\":\"off\""),
+        }
         if item.last_viewed_secs > 0 {
             push_id(&mut out, "viewed_secs", item.last_viewed_secs);
         }
@@ -718,6 +723,11 @@ fn read_item(value: &Value) -> Result<Item, CodecError> {
         canonical_url: has_url.then(|| url.to_owned()),
         title: title.to_owned(),
         name: name.to_owned(),
+        unread_badge_mode: match record.get("unread_badge_mode").and_then(Value::as_str) {
+            Some("dot") => crate::UnreadBadgeMode::Dot,
+            Some("off") => crate::UnreadBadgeMode::Off,
+            _ => crate::UnreadBadgeMode::Count,
+        },
         last_viewed_secs,
     })
 }
@@ -1209,6 +1219,7 @@ mod tests {
                     canonical_url: Some(String::from("https://example.test/docs")),
                     title: String::from("Docs"),
                     name: String::from("Team Docs"),
+                    unread_badge_mode: Default::default(),
                     last_viewed_secs: 0,
                 },
                 Item {
@@ -1217,6 +1228,7 @@ mod tests {
                     canonical_url: Some(String::from("javascript:alert(1)")),
                     title: String::from("Bookmarklet"),
                     name: String::from("Run"),
+                    unread_badge_mode: Default::default(),
                     last_viewed_secs: 0,
                 },
                 Item {
@@ -1225,6 +1237,7 @@ mod tests {
                     canonical_url: None,
                     title: String::from("Today"),
                     name: String::new(),
+                    unread_badge_mode: Default::default(),
                     last_viewed_secs: 0,
                 },
             ],
@@ -1287,6 +1300,43 @@ mod tests {
             decode_workspace_json(encoded.as_bytes()).unwrap(),
             golden_snapshot()
         );
+    }
+
+    #[test]
+    fn badge_modes_round_trip_only_when_overridden() {
+        use crate::UnreadBadgeMode::{Count, Dot, Off};
+        let mut ws = crate::Workspace::default();
+        let pin = ws.add_temporary_item(1).unwrap();
+        let favorite = ws.add_temporary_item(1).unwrap();
+        let today = ws.add_temporary_item(1).unwrap();
+        ws.set_placement(
+            pin,
+            Placement::Pin { space_id: 1 },
+            Some("https://example.test/"),
+        )
+        .unwrap();
+        ws.set_placement(
+            favorite,
+            Placement::Favorite { profile_id: 1 },
+            Some("https://example.test/mail"),
+        )
+        .unwrap();
+        let original = encode_workspace_json(&ws.snapshot());
+        assert!(!original.contains("unread_badge_mode"));
+        assert!(ws.set_item_unread_badge_mode(today, Dot).is_err());
+        for (id, mode) in [(pin, Dot), (favorite, Off)] {
+            assert!(ws.set_item_unread_badge_mode(id, mode).unwrap());
+            assert!(!ws.set_item_unread_badge_mode(id, mode).unwrap());
+        }
+        let encoded = encode_workspace_json(&ws.snapshot());
+        assert_eq!(
+            decode_workspace_json(encoded.as_bytes()).unwrap(),
+            ws.snapshot()
+        );
+        for id in [pin, favorite] {
+            ws.set_item_unread_badge_mode(id, Count).unwrap();
+        }
+        assert_eq!(encode_workspace_json(&ws.snapshot()), original);
     }
 
     #[test]

@@ -195,6 +195,8 @@ class WorkspaceService final : public base::SupportsUserData::Data {
   // Rust bounds it. Never notifies or writes by itself: a changed title is
   // saved with the next metadata write or the shutdown flush.
   foundation::MutationResult SetTitle(uint64_t item, std::string_view title);
+  foundation::MutationResult SetItemUnreadBadgeMode(
+      uint64_t item, foundation::UnreadBadgeMode mode);
   // Saved items only: the name the row shows instead of the page title. An
   // empty name clears it.
   foundation::MutationResult RenameItem(uint64_t item, std::string_view name);

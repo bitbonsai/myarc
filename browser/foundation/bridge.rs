@@ -122,6 +122,12 @@ mod ffi {
         anchor: u64,
     }
 
+    enum UnreadBadgeMode {
+        Count,
+        Dot,
+        Off,
+    }
+
     enum PlacementKind {
         Temporary,
         Pin,
@@ -466,6 +472,7 @@ mod ffi {
         // Browser-open clock reading when a temporary item was last seen;
         // zero when not recorded yet.
         last_viewed_secs: u64,
+        unread_badge_mode: UnreadBadgeMode,
     }
 
     // A folder of a Space's Pins. `items` are Pins of `space_id` in folder
@@ -1068,6 +1075,11 @@ mod ffi {
         fn set_title(workspace: &mut Workspace, item_id: u64, title: &str) -> MutationResult;
         // Saved items only. An empty name clears it. `id` is 1 when the
         // stored name changed, else 0.
+        fn set_item_unread_badge_mode(
+            workspace: &mut Workspace,
+            item_id: u64,
+            mode: UnreadBadgeMode,
+        ) -> MutationResult;
         fn rename_item(workspace: &mut Workspace, item_id: u64, name: &str) -> MutationResult;
         // Drops a Pin or Today tab of the window's Space on `target`: zero
         // `folder_id` unless it is a folder, zero `before` for the end. With
@@ -3644,6 +3656,27 @@ pub fn move_folder(
     )
 }
 
+fn badge_mode(mode: ffi::UnreadBadgeMode) -> workspace::UnreadBadgeMode {
+    match mode {
+        ffi::UnreadBadgeMode::Dot => workspace::UnreadBadgeMode::Dot,
+        ffi::UnreadBadgeMode::Off => workspace::UnreadBadgeMode::Off,
+        _ => workspace::UnreadBadgeMode::Count,
+    }
+}
+
+pub fn set_item_unread_badge_mode(
+    workspace: &mut Workspace,
+    item_id: u64,
+    mode: ffi::UnreadBadgeMode,
+) -> ffi::MutationResult {
+    outcome(
+        workspace
+            .0
+            .set_item_unread_badge_mode(item_id, badge_mode(mode))
+            .map(u64::from),
+    )
+}
+
 pub fn rename_item(workspace: &mut Workspace, item_id: u64, name: &str) -> ffi::MutationResult {
     outcome(workspace.0.rename_item(item_id, name).map(u64::from))
 }
@@ -3924,6 +3957,11 @@ fn item_record(item: workspace::Item) -> ffi::ItemRecord {
         workspace::Placement::Favorite { profile_id } => (ffi::PlacementKind::Favorite, profile_id),
     };
     ffi::ItemRecord {
+        unread_badge_mode: match item.unread_badge_mode {
+            workspace::UnreadBadgeMode::Count => ffi::UnreadBadgeMode::Count,
+            workspace::UnreadBadgeMode::Dot => ffi::UnreadBadgeMode::Dot,
+            workspace::UnreadBadgeMode::Off => ffi::UnreadBadgeMode::Off,
+        },
         id: item.id,
         placement,
         owner_id,
@@ -4057,6 +4095,7 @@ pub fn restore_snapshot(
             Err(error) => return reject(error),
         };
         items.push(workspace::Item {
+            unread_badge_mode: badge_mode(item.unread_badge_mode),
             id: item.id,
             placement,
             canonical_url: item.has_url.then_some(item.canonical_url),

@@ -281,8 +281,17 @@ pub enum Placement {
     Favorite { profile_id: ProfileId },
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum UnreadBadgeMode {
+    #[default]
+    Count,
+    Dot,
+    Off,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Item {
+    pub unread_badge_mode: UnreadBadgeMode,
     pub id: ItemId,
     pub placement: Placement,
     /// Saved URL of a saved item. Navigating a live page must not update it
@@ -1017,6 +1026,7 @@ impl Workspace {
             canonical_url: None,
             title: String::new(),
             name: String::new(),
+            unread_badge_mode: Default::default(),
             last_viewed_secs: 0,
         });
         self.state.next_item_id = next;
@@ -1052,6 +1062,7 @@ impl Workspace {
             canonical_url: Some(url.to_owned()),
             title: clean_title(title),
             name: String::new(),
+            unread_badge_mode: Default::default(),
             last_viewed_secs: 0,
         });
         self.state.next_item_id = next;
@@ -1267,6 +1278,23 @@ impl Workspace {
         Ok(true)
     }
 
+    pub fn set_item_unread_badge_mode(
+        &mut self,
+        item_id: ItemId,
+        mode: UnreadBadgeMode,
+    ) -> Result<bool, WorkspaceError> {
+        let item = self
+            .state
+            .items
+            .iter_mut()
+            .find(|item| item.id == item_id)
+            .ok_or(WorkspaceError::UnknownItem(item_id))?;
+        if matches!(item.placement, Placement::Temporary { .. }) {
+            return Err(WorkspaceError::NotSaved(item_id));
+        }
+        Ok(std::mem::replace(&mut item.unread_badge_mode, mode) != mode)
+    }
+
     /// Rename a saved item, as Arc's Rename does for a pinned tab. The name shows
     /// instead of the page title until cleared. Control characters become
     /// spaces, the name is trimmed and cut to `MAX_TITLE_BYTES` on a character
@@ -1417,6 +1445,7 @@ impl Workspace {
                     item.canonical_url = None;
                     item.title.clear();
                     item.name.clear();
+                    item.unread_badge_mode = UnreadBadgeMode::Count;
                     item.last_viewed_secs = 0;
                     break;
                 }

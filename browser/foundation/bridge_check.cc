@@ -1525,10 +1525,12 @@ bool CheckRenameAndDrop() {
             : std::nullopt;
   auto* plain_items = plain_root ? plain_root->FindList("items") : nullptr;
   if (!plain_items || plain_items->size() != 1 ||
-      (*plain_items)[0].GetDict().contains("name")) {
+      (*plain_items)[0].GetDict().contains("name") ||
+      (*plain_items)[0].GetDict().contains("unread_badge_mode")) {
     return false;
   }
-  if (rename_item(*model, pin.id, " Team docs ").id != 1 ||
+  if (!set_item_unread_badge_mode(*model, pin.id, UnreadBadgeMode::Dot).ok ||
+      rename_item(*model, pin.id, " Team docs ").id != 1 ||
       rename_item(*model, pin.id, "Team docs").id != 0) {
     return false;
   }
@@ -1542,7 +1544,8 @@ bool CheckRenameAndDrop() {
   }
   auto sidebar = sidebar_snapshot(*restored, 1);
   if (!sidebar.ok || sidebar.pins.size() != 1 ||
-      sidebar.pins[0].name != "Team docs") {
+      sidebar.pins[0].name != "Team docs" ||
+      sidebar.pins[0].unread_badge_mode != UnreadBadgeMode::Dot) {
     return false;
   }
   auto root = base::JSONReader::ReadDict(*encoded, base::JSON_PARSE_RFC);

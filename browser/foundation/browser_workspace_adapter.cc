@@ -40,6 +40,7 @@
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/ui/browser_commands.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
 #include "chrome/browser/ui/navigator/browser_navigator.h"
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
 #include "chrome/browser/ui/tabs/split_tab_metrics.h"
@@ -3578,6 +3579,12 @@ foundation::MutationResult BrowserWorkspaceAdapter::RevealActiveTabFolder() {
   return Ok();
 }
 
+foundation::MutationResult BrowserWorkspaceAdapter::SetItemUnreadBadgeMode(
+    uint64_t item, foundation::UnreadBadgeMode mode) {
+  return Remember(ready() ? service_->SetItemUnreadBadgeMode(item, mode)
+                          : Fail(error()));
+}
+
 foundation::MutationResult BrowserWorkspaceAdapter::RenameItem(
     uint64_t item,
     std::string_view name) {
@@ -3981,6 +3988,12 @@ foundation::MutationResult BrowserWorkspaceAdapter::FocusSplitPane(int index) {
     tabs_->ActivateTabAt(target);
   panes[index]->GetContents()->Focus();
   return Ok(ItemIdForContents(*panes[index]->GetContents()));
+}
+
+BrowserWorkspaceAdapter* BrowserWorkspaceAdapter::ForWindow(
+    gfx::NativeWindow window) {
+  auto* browser = GlobalBrowserCollection::GetInstance()->FindBrowserWithWindow(window);
+  return browser ? ForBrowser(*browser) : nullptr;
 }
 
 BrowserWorkspaceAdapter* BrowserWorkspaceAdapter::ForBrowser(

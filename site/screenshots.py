@@ -104,7 +104,7 @@ GROUPS = [
             ]),
             ('favorite-badges', 'Favorite unread badges', [
                     {'id': 'macos-favorite-badges', 'ver': 'main', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-favorite-badges.png'),
-                     'caption': 'Inbox shows three unread messages. Team chat shows a dot because its page title gives no count.'},
+                     'caption': 'Inbox shows six unread messages. Team chat shows a dot instead of its count.'},
             ]),
             ('peek', 'Peek', [
                     {'id': 'macos-peek', 'ver': 'v2026.12.03', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-peek.png'),

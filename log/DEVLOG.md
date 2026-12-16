@@ -3130,3 +3130,7 @@ Open: physical keyboard, fullscreen transitions, Little Arc and pinned extension
 Favorite tiles: parse live titles before saved names replace them. Update the count or dot and accessible name in place.
 Checks: macOS release build, GN, Rust formatting and workspace tests, docs and site build. Native capture showed 3, 99+ (125 accessible), then clear, plus a dot and a dormant tile without a badge.
 Gallery: macOS capture added. Linux capture and light appearance verification remain open.
+
+Favorite and top-level Pin tiles: per-item coral count, dot or off. Hovering live Gmail shows up to five messages and Compose in a native glass popover.
+Checks: macOS release build, GN, bridge_check, Rust formatting, Clippy, workspace tests, docs and synthetic Gmail script tests passed. Native capture confirmed all three badge modes and accessible names.
+Open: live Gmail hover and click routing, native menu clicks, Linux build and capture, light appearance and Gmail gallery shots.

@@ -1181,6 +1181,7 @@ fn old_snapshot_with_space_one_loads_unchanged() {
             canonical_url: Some(URL.into()),
             title: String::new(),
             name: String::new(),
+            unread_badge_mode: Default::default(),
             last_viewed_secs: 0,
         }],
         windows: vec![WindowState {

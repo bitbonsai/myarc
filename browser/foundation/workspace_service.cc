@@ -339,6 +339,10 @@ std::optional<std::string> EncodeWorkspaceMetadata(
       out.append(",\"name\":");
       append_rstr(item.name);
     }
+    if (item.unread_badge_mode == foundation::UnreadBadgeMode::Dot)
+      out.append(",\"unread_badge_mode\":\"dot\"");
+    else if (item.unread_badge_mode == foundation::UnreadBadgeMode::Off)
+      out.append(",\"unread_badge_mode\":\"off\"");
     // Builds without Auto Archive reject the key; saved items never carry it.
     if (item.last_viewed_secs) {
       out.append(",\"viewed_secs\":");
@@ -587,6 +591,12 @@ MetadataResult DecodeWorkspaceMetadata(std::string_view json) {
     const auto* title = record->FindString("title");
     const bool viewed = record->contains("viewed_secs");
     foundation::ItemRecord item;
+    const auto* mode = record->FindString("unread_badge_mode");
+    item.unread_badge_mode = foundation::UnreadBadgeMode::Count;
+    if (mode && *mode == "dot")
+      item.unread_badge_mode = foundation::UnreadBadgeMode::Dot;
+    else if (mode && *mode == "off")
+      item.unread_badge_mode = foundation::UnreadBadgeMode::Off;
     if ((record->contains("title") && !title) ||
         (title && !BoundedText(*title, limits.title_bytes)) || !kind ||
         *kind < static_cast<int>(foundation::PlacementKind::Temporary) ||
@@ -1364,6 +1374,13 @@ foundation::MutationResult WorkspaceService::SetTitle(uint64_t item,
   if (result.ok && result.id && !ephemeral_)
     dirty_ = true;
   return result;
+}
+
+foundation::MutationResult WorkspaceService::SetItemUnreadBadgeMode(
+    uint64_t item, foundation::UnreadBadgeMode mode) {
+  if (!CanMutate())
+    return Failure("Workspace is not loaded. Check storage state.");
+  return Changed(foundation::set_item_unread_badge_mode(*workspace_, item, mode));
 }
 
 foundation::MutationResult WorkspaceService::RenameItem(uint64_t item,

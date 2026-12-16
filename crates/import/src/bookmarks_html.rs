@@ -415,6 +415,7 @@ mod tests {
             canonical_url: Some(url.into()),
             title: title.into(),
             name: String::new(),
+            unread_badge_mode: Default::default(),
             last_viewed_secs: 0,
         }
     }

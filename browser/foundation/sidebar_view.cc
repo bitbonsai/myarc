@@ -28,6 +28,7 @@
 #include "components/vector_icons/vector_icons.h"
 #include "myarc/app_activation.h"
 #include "myarc/bridge.rs.h"
+#include "myarc/browser_workspace_adapter.h"
 #include "myarc/control_views.h"
 #include "myarc/controls.h"
 #include "myarc/create_menu.h"
@@ -35,6 +36,7 @@
 #include "myarc/downloads_stack.h"
 #include "myarc/footer_button.h"
 #include "myarc/glass_mac.h"
+#include "myarc/gmail_preview_popover.h"
 #include "myarc/icons.h"
 #include "myarc/library_view.h"
 #include "myarc/local_page_marker.h"
@@ -237,6 +239,8 @@ void PaintSpeaker(gfx::Canvas* canvas, const views::View& view,
 // three or more share it in thirds.
 constexpr size_t kTileColumns = 3;
 
+using foundation::UnreadBadgeMode;
+
 // A Favorite or Pin tile. Arc and Zen fill the selected tile with a bright
 // grey that glares on a dark sidebar; this one takes a quiet wash of the
 // sidebar's ink and a faint inner edge instead, and the hovered tile half that
@@ -249,13 +253,24 @@ class ItemTile final : public views::MdTextButton {
 
   void SetSpeaker(bool muted) { speaker_ = muted; }
 
-  void SetTitleAndBadge(const SidebarView::ItemPresentation& item) {
+  void SetPreview(GmailPreviewPopover* preview, uint64_t id) {
+    preview_ = preview->GetWeakPtr();
+    id_ = id;
+  }
+
+  void SetTitleAndBadge(const SidebarView::ItemPresentation& item,
+                        UnreadBadgeMode mode) {
+    gmail_ = item.current_url.SchemeIs("https") &&
+             item.current_url.host() == "mail.google.com";
     const auto badge =
         foundation::parse_title_badge(base::UTF16ToUTF8(item.favorite_title));
-    dot_ = badge.dot;
-    badge_label_ = base::UTF8ToUTF16(std::string(badge.label));
+    dot_ = mode != UnreadBadgeMode::Off &&
+           (badge.dot || (mode == UnreadBadgeMode::Dot && badge.count));
+    badge_label_ = mode == UnreadBadgeMode::Count
+                       ? base::UTF8ToUTF16(std::string(badge.label))
+                       : std::u16string();
     std::u16string name = item.title;
-    if (badge.count) {
+    if (badge.count && mode != UnreadBadgeMode::Off) {
       name += u", " + base::NumberToString16(badge.count) + u" unread";
     } else if (dot_) {
       name += u", unread";
@@ -289,11 +304,16 @@ class ItemTile final : public views::MdTextButton {
   void OnMouseEntered(const ui::MouseEvent& event) override {
     views::MdTextButton::OnMouseEntered(event);
     ShowBack(true);
+    if (gmail_ && preview_ && !event.IsAnyButton()) {
+      preview_->Enter(*this, id_, ink_ == SK_ColorWHITE);
+    }
   }
 
   void OnMouseExited(const ui::MouseEvent& event) override {
     views::MdTextButton::OnMouseExited(event);
     ShowBack(false);
+    if (preview_)
+      preview_->Exit(*this);
   }
 
  private:
@@ -326,21 +346,21 @@ class ItemTile final : public views::MdTextButton {
     const bool dark = ink_ == SK_ColorWHITE;
     cc::PaintFlags flags;
     flags.setAntiAlias(true);
-    flags.setColor(dark ? SkColorSetRGB(0x89, 0xC4, 0xFF)
-                        : SkColorSetRGB(0x06, 0x5E, 0xC5));
+    flags.setColor(dark ? SkColorSetRGB(0xE5, 0x48, 0x4D)
+                        : SkColorSetRGB(0xDC, 0x3E, 0x42));
     if (dot_) {
-      canvas->DrawCircle(gfx::Point(width() - 8, 8), 3, flags);
+      canvas->DrawCircle(gfx::Point(width() - 9, height() - 9), 3, flags);
       return;
     }
     const gfx::FontList base_font;
     const auto font = base_font.Derive(10 - base_font.GetFontSize(),
                                        gfx::Font::NORMAL,
                                        gfx::Font::Weight::SEMIBOLD);
-    const int w = gfx::Canvas::GetStringWidth(badge_label_, font) + 6;
-    const gfx::Rect pill(width() - w - 4, 2, w, 12);
-    canvas->DrawRoundRect(gfx::RectF(pill), 6, flags);
+    const int w = std::max(15, gfx::Canvas::GetStringWidth(badge_label_, font) + 8);
+    const gfx::Rect pill(width() - w - 5, 5, w, 15);
+    canvas->DrawRoundRect(gfx::RectF(pill), 7.5f, flags);
     canvas->DrawStringRectWithFlags(badge_label_, font,
-                                    dark ? SK_ColorBLACK : SK_ColorWHITE, pill,
+                                    SK_ColorWHITE, pill,
                                     gfx::Canvas::TEXT_ALIGN_CENTER);
   }
 
@@ -370,6 +390,9 @@ class ItemTile final : public views::MdTextButton {
     }
   }
 
+  base::WeakPtr<GmailPreviewPopover> preview_;
+  uint64_t id_ = 0;
+  bool gmail_ = false;
   bool dot_ = false;
   std::u16string badge_label_;
   bool selected_ = false;
@@ -586,6 +609,8 @@ enum ItemCommand {
   kClose,
   kStopControl,
   kCopyLink,
+  kUnreadDot,
+  kUnreadCount,
   kNewFolder,
   kRenameFolder,
   kDeleteFolder,
@@ -1575,6 +1600,7 @@ SidebarView::SidebarView(Delegate& delegate)
   AddPreTargetHandler(row_drag_handler_.get());
   FolderPopover::Delegate* popover_delegate = this;
   folder_popover_ = std::make_unique<FolderPopover>(this, popover_delegate);
+  gmail_preview_ = std::make_unique<GmailPreviewPopover>();
   SetUnavailable(Unavailable::kLoading);
 }
 
@@ -1594,6 +1620,7 @@ void SidebarView::ShowContextMenuForViewImpl(
   if (!GetWidget() || (menu_runner_ && menu_runner_->IsRunning())) {
     return;
   }
+  gmail_preview_->Close();
   CloseFolderPopover();
   menu_other_space_.reset();
   menu_little_arc_ = 0;
@@ -1792,6 +1819,11 @@ void SidebarView::ShowContextMenuForViewImpl(
   }
   if (!menu_state_.url.empty()) {
     menu_model_->AddItem(kCopyLink, u"Copy Link");
+    menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
+  }
+  if (menu_state_.badge_mode) {
+    menu_model_->AddCheckItem(kUnreadDot, u"Show Unread Dot");
+    menu_model_->AddCheckItem(kUnreadCount, u"Show Unread Count");
     menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
   }
   bool added_page_group = false;
@@ -2055,6 +2087,10 @@ std::optional<bool> SidebarView::SelectionMutes(
 }
 
 bool SidebarView::IsCommandIdChecked(int command_id) const {
+  if (command_id == kUnreadDot)
+    return menu_state_.badge_mode == UnreadBadgeMode::Dot;
+  if (command_id == kUnreadCount)
+    return menu_state_.badge_mode == UnreadBadgeMode::Count;
   // A selection's Move to checks the current Space.
   const size_t space = static_cast<size_t>(command_id - kMoveToSpaceFirst);
   return command_id >= kMoveToSpaceFirst &&
@@ -2749,6 +2785,19 @@ void SidebarView::ExecuteCommand(int command_id, int event_flags) {
   // Each call can synchronously rebuild or destroy the view. Touch no members
   // after dispatch. Only the parent/Rust can validate and acknowledge success.
   switch (command_id) {
+    case kUnreadDot:
+    case kUnreadCount: {
+      if (!GetWidget())
+        return;
+      if (auto* adapter = BrowserWorkspaceAdapter::ForWindow(
+              GetWidget()->GetNativeWindow())) {
+        const auto mode = command_id == kUnreadDot ? UnreadBadgeMode::Dot
+                                                   : UnreadBadgeMode::Count;
+        adapter->SetItemUnreadBadgeMode(
+            id, menu_state_.badge_mode == mode ? UnreadBadgeMode::Off : mode);
+      }
+      return;
+    }
     case kPin:
       delegate_->PinItem(id);
       return;
@@ -3763,7 +3812,9 @@ std::unique_ptr<views::View> SidebarView::MakeItem(
                                           u"the pinned page")
            : presentation.title);
   if (tile) {
-    static_cast<ItemTile*>(activate.get())->SetTitleAndBadge(presentation);
+    auto* button = static_cast<ItemTile*>(activate.get());
+    button->SetPreview(gmail_preview_.get(), item.id);
+    button->SetTitleAndBadge(presentation, item.unread_badge_mode);
   } else {
     activate->GetViewAccessibility().SetName(presentation.title);
   }
@@ -3816,7 +3867,8 @@ std::unique_ptr<views::View> SidebarView::MakeItem(
       in_split,
       saved && presentation.navigated_away,
       presentation.audible,
-      presentation.muted};
+      presentation.muted,
+      tile ? std::optional(item.unread_badge_mode) : std::nullopt};
   TrackFocus(activate.get(), FocusAction::kActivate, item.id, menu_state);
   if (tile) {
     activate->SetHorizontalAlignment(gfx::ALIGN_CENTER);
@@ -4075,7 +4127,7 @@ void SidebarView::WatchRowsScroll(views::ScrollView* scroll) {
 }
 
 bool SidebarView::HasPeekInteraction() const {
-  if (row_drag_ || create_panel_ || create_menu_open_ || space_picker_widget_ ||
+  if (gmail_preview_->IsOpen() || row_drag_ || create_panel_ || create_menu_open_ || space_picker_widget_ ||
       pending_space_picker_ || (menu_runner_ && menu_runner_->IsRunning()) ||
       (folder_popover_ && folder_popover_->IsOpen())) {
     return true;
@@ -4329,6 +4381,7 @@ bool SidebarView::TryUpdateInPlace(const RowsInputs& prev,
                                    a.has_url == b.has_url &&
                                    a.canonical_url == b.canonical_url &&
                                    a.name == b.name &&
+                                   a.unread_badge_mode == b.unread_badge_mode &&
                                    a.last_viewed_secs == b.last_viewed_secs;
                           }) ||
       !std::ranges::equal(pm.pins, nm.pins) ||
@@ -4437,7 +4490,7 @@ bool SidebarView::TryUpdateInPlace(const RowsInputs& prev,
         }
         slot.tile->SetImageModel(views::Button::STATE_NORMAL, np.icon);
         slot.tile->SetTooltipText(np.title);
-        static_cast<ItemTile*>(slot.tile.get())->SetTitleAndBadge(np);
+        static_cast<ItemTile*>(slot.tile.get())->SetTitleAndBadge(np, item.unread_badge_mode);
       }
     } else if (slot.row) {
       auto* row = static_cast<ItemRow*>(slot.row.get());
@@ -4682,6 +4735,7 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
     selection_anchor_ = 0;
     CloseFolderPopover();
   }
+  gmail_preview_->Close();
   active_item_id_ = model.selected_item_id;
   rows_scroll_ = nullptr;
   new_tab_ = nullptr;

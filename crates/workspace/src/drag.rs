@@ -327,6 +327,7 @@ impl Workspace {
         if let Some(item) = self.state.items.iter_mut().find(|item| item.id == item_id) {
             item.placement = Placement::Temporary { space_id };
             item.name.clear();
+            item.unread_badge_mode = crate::UnreadBadgeMode::Count;
             item.last_viewed_secs = 0;
         }
     }
