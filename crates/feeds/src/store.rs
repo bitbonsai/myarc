@@ -25,7 +25,7 @@ fn normalize_feed_url(raw: &str) -> Option<String> {
 /// The key subscriptions are matched by: scheme and host lowercased, path and
 /// query kept as written, fragment dropped. HTTP paths and queries can be
 /// case-sensitive, so `/News` and `/news` stay distinct feeds.
-fn url_key(raw: &str) -> Option<String> {
+pub(crate) fn url_key(raw: &str) -> Option<String> {
     let normalized = normalize_feed_url(raw)?;
     let (scheme, rest) = normalized.split_once("://")?;
     let authority_end = rest.find(['/', '?']).unwrap_or(rest.len());
@@ -97,6 +97,17 @@ impl FeedStore {
 
     pub fn subscriptions(&self) -> &[Subscription] {
         &self.subscriptions
+    }
+
+    /// A store holding `subscriptions` as given, trimmed to fit
+    /// [`MAX_STORE_BYTES`]. Callers keep IDs and URLs unique.
+    pub(crate) fn from_parts(next_id: SubscriptionId, subscriptions: Vec<Subscription>) -> Self {
+        let mut store = Self {
+            next_id: next_id.max(1),
+            subscriptions,
+        };
+        store.enforce_byte_budget();
+        store
     }
 
     pub fn subscriptions_for_space(&self, space_id: u64) -> Vec<&Subscription> {
@@ -275,7 +286,12 @@ impl FeedStore {
         sub.seen_ids = new_seen;
         sub.unread_count = unread;
         self.enforce_byte_budget();
-        Ok(unread)
+        // Trimming to the byte budget can drop IDs and recount.
+        Ok(self
+            .subscriptions
+            .iter()
+            .find(|s| s.id == id)
+            .map_or(unread, |s| s.unread_count))
     }
 
     /// Marks one item (by ID or URL) as read and decrements `unread_count`.
@@ -345,14 +361,15 @@ impl FeedStore {
     /// Trims the oldest seen and read IDs until the encoded snapshot fits
     /// [`MAX_STORE_BYTES`], so a valid store can never write a file its own
     /// decoder rejects. The newest IDs are the ones a fetch just saw, so they
-    /// survive. Stored `unread_count` values stay as counted before the trim.
+    /// survive. Subscriptions that lost IDs get their `unread_count` recounted.
     fn enforce_byte_budget(&mut self) {
         let mut len = self.encode_snapshot().len();
+        let mut trimmed = vec![false; self.subscriptions.len()];
         while len > MAX_STORE_BYTES {
             let over = len - MAX_STORE_BYTES;
             let mut freed = 0usize;
             for seen in [true, false] {
-                for sub in self.subscriptions.iter_mut() {
+                for (index, sub) in self.subscriptions.iter_mut().enumerate() {
                     if freed >= over {
                         break;
                     }
@@ -363,11 +380,20 @@ impl FeedStore {
                     };
                     while freed < over && !ids.is_empty() {
                         freed += ids.remove(0).len() + 3;
+                        trimmed[index] = true;
                     }
                 }
                 if freed >= over {
                     break;
                 }
+            }
+            for (sub, _) in self
+                .subscriptions
+                .iter_mut()
+                .zip(&trimmed)
+                .filter(|(_, trimmed)| **trimmed)
+            {
+                recount_unread(sub);
             }
             let next = self.encode_snapshot().len();
             if freed == 0 || next >= len {
@@ -519,7 +545,7 @@ impl FeedStore {
     }
 }
 
-fn recount_unread(sub: &mut Subscription) {
+pub(crate) fn recount_unread(sub: &mut Subscription) {
     sub.unread_count = sub
         .seen_ids
         .iter()

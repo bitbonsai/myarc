@@ -1,0 +1,2045 @@
+//! Deterministic merge of two workspace snapshots for file-based sync.
+//!
+//! Two devices edit the same workspace offline and sync through a shared file
+//! (iCloud Drive), with no server to order their edits. `merge_snapshots`
+//! combines the local and remote snapshots against the last snapshot both
+//! agreed on (`base`), or as a 2-way union on the very first sync when there is
+//! no common base.
+//!
+//! The rules, in order of precedence:
+//! - Edited user data is never dropped: an entity deleted on one side and
+//!   modified on the other survives, and so does a Space or folder that the
+//!   other side filled with new or edited Pins.
+//! - Fields merge 3-way: a field changed on one side only takes that change;
+//!   a field both sides changed differently takes the local value and counts
+//!   one resolved conflict.
+//! - IDs both sides minted offline for different entities are kept on the
+//!   local side and remapped on the remote side, cascading to every reference.
+//! - Window state is device-local: the local windows stay, repaired to point at
+//!   Spaces and items that still exist.
+//! - The result always loads with `Workspace::from_snapshot`.
+//!
+//! Merging is pure and deterministic: the same inputs give the same output on
+//! every device, with no clock, randomness or I/O.
+
+#![forbid(unsafe_code)]
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::archive::ArchiveInterval;
+use crate::{
+    ArchivedTab, Folder, FolderId, Item, ItemId, MAX_ARCHIVED_TABS, MAX_FOLDER_DEPTH, MAX_FOLDERS,
+    MAX_ITEMS, MAX_SPACES, MAX_SPLITS, Placement, ProfileId, SNAPSHOT_VERSION, Space, SpaceIcon,
+    SpaceId, SpaceTheme, Split, UnreadBadgeMode, Workspace, WorkspaceError, WorkspaceSnapshot,
+    folder::folder_depth_in, is_bookmarklet_url, next_id, validate_pin_url, validate_url, visible,
+};
+
+/// What a merge changed beyond copying fields, for logs and diagnostics.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MergeReport {
+    /// Remote Spaces whose ID changed, to a fresh ID or to a matching local Space.
+    pub remapped_spaces: usize,
+    /// Remote folders whose ID changed, to a fresh ID or to a matching local folder.
+    pub remapped_folders: usize,
+    /// Remote items and archived tabs whose ID changed, to a fresh ID or to a
+    /// matching local item.
+    pub remapped_items: usize,
+    /// Fields or entities both sides changed differently, settled
+    /// deterministically (local wins a field, an edit wins over a delete).
+    pub conflicts_resolved: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MergeOutcome {
+    pub snapshot: WorkspaceSnapshot,
+    pub report: MergeReport,
+}
+
+/// Merges `local` and `remote` against their common ancestor `base`, or as a
+/// 2-way union when `base` is `None` (the first sync between two devices).
+///
+/// Both `local` and `remote` must load with `Workspace::from_snapshot`; `base`
+/// must have the same version and Profile. The returned snapshot always loads.
+///
+/// Callers must advance `base` to the merged snapshot after every sync, as the
+/// iCloud sync base does: the merged result is what both devices agree on
+/// next. With a base, entities created since it are never matched by content,
+/// because two offline creations that look alike (two Spaces named "Work")
+/// are still different entities; a colliding ID is remapped instead. Merging
+/// against the advanced base is idempotent:
+/// `merge(Some(&merged), &merged, &merged) == merged`.
+///
+/// Without a base (first sync), entities are matched by content so merging a
+/// device with a copy of itself adds nothing twice.
+pub fn merge_snapshots(
+    base: Option<&WorkspaceSnapshot>,
+    local: &WorkspaceSnapshot,
+    remote: &WorkspaceSnapshot,
+) -> Result<MergeOutcome, WorkspaceError> {
+    check_header(local)?;
+    check_header(remote)?;
+    if let Some(base) = base {
+        check_header(base)?;
+    }
+    if remote.profile_id != local.profile_id
+        || base.is_some_and(|base| base.profile_id != local.profile_id)
+    {
+        return Err(WorkspaceError::InvalidSnapshot(
+            "snapshots to merge belong to different Profiles",
+        ));
+    }
+    // Loading normalizes both sides the same way the browser would see them.
+    let local = Workspace::from_snapshot(local.clone())?.snapshot();
+    let remote = Workspace::from_snapshot(remote.clone())?.snapshot();
+
+    let mut report = MergeReport::default();
+    let mut ids = Allocator::new(base, &local, &remote);
+    let remote = remap_remote(base, &local, &remote, &mut ids, &mut report)?;
+    let mut picker = Picker::default();
+    let snapshot = merge_remapped(base, &local, &remote, &mut ids, &mut picker);
+    report.conflicts_resolved = picker.conflicts;
+
+    // The final gate: what `from_snapshot` accepts is what the browser loads.
+    let snapshot = Workspace::from_snapshot(snapshot)?.snapshot();
+    Ok(MergeOutcome { snapshot, report })
+}
+
+fn check_header(snapshot: &WorkspaceSnapshot) -> Result<(), WorkspaceError> {
+    if snapshot.version != SNAPSHOT_VERSION {
+        return Err(WorkspaceError::UnsupportedSnapshotVersion(snapshot.version));
+    }
+    Ok(())
+}
+
+/// Hands out IDs past every ID any of the three snapshots used or reserved.
+struct Allocator {
+    space: SpaceId,
+    folder: FolderId,
+    item: ItemId,
+    window: u64,
+}
+
+impl Allocator {
+    fn new(
+        base: Option<&WorkspaceSnapshot>,
+        local: &WorkspaceSnapshot,
+        remote: &WorkspaceSnapshot,
+    ) -> Self {
+        let mut allocator = Self {
+            space: 1,
+            folder: 1,
+            item: 1,
+            window: 1,
+        };
+        for snapshot in base.into_iter().chain([local, remote]) {
+            allocator.reserve(snapshot);
+        }
+        allocator
+    }
+
+    fn reserve(&mut self, snapshot: &WorkspaceSnapshot) {
+        let past = |ids: &mut dyn Iterator<Item = u64>| ids.map(|id| id.saturating_add(1)).max();
+        self.space = self
+            .space
+            .max(snapshot.next_space_id)
+            .max(past(&mut snapshot.spaces.iter().map(|space| space.id)).unwrap_or(1));
+        self.folder = self
+            .folder
+            .max(snapshot.next_folder_id)
+            .max(past(&mut snapshot.folders.iter().map(|folder| folder.id)).unwrap_or(1));
+        let item_ids = snapshot
+            .items
+            .iter()
+            .map(|item| item.id)
+            .chain(snapshot.archived.iter().map(|tab| tab.id));
+        self.item = self
+            .item
+            .max(snapshot.next_item_id)
+            .max(past(&mut item_ids.into_iter()).unwrap_or(1));
+        self.window = self
+            .window
+            .max(snapshot.next_window_id)
+            .max(past(&mut snapshot.windows.iter().map(|window| window.id)).unwrap_or(1));
+    }
+
+    fn take(counter: &mut u64, kind: &'static str) -> Result<u64, WorkspaceError> {
+        let id = *counter;
+        *counter = next_id(id, kind)?;
+        Ok(id)
+    }
+}
+
+/// Settles one field 3-way and counts the conflicts it had to break.
+#[derive(Default)]
+struct Picker {
+    conflicts: usize,
+}
+
+impl Picker {
+    /// The changed side when only one side changed `base`; local when both
+    /// changed differently or there is no base to tell which one changed.
+    fn pick<V: Clone + PartialEq>(&mut self, base: Option<&V>, local: &V, remote: &V) -> V {
+        if local == remote {
+            return local.clone();
+        }
+        match base {
+            Some(base) if local == base => remote.clone(),
+            Some(base) if remote == base => local.clone(),
+            _ => {
+                self.conflicts += 1;
+                local.clone()
+            }
+        }
+    }
+
+    /// An entity present on one side only: added there (kept), or deleted on
+    /// the other side (dropped unless this side modified it since `base`).
+    fn one_sided<T: Clone>(&mut self, in_base: bool, side: &T, modified: bool) -> Option<T> {
+        if !in_base {
+            return Some(side.clone());
+        }
+        if modified {
+            self.conflicts += 1;
+            Some(side.clone())
+        } else {
+            None
+        }
+    }
+}
+
+#[derive(Default)]
+struct Remap {
+    spaces: BTreeMap<SpaceId, SpaceId>,
+    folders: BTreeMap<FolderId, FolderId>,
+    items: BTreeMap<ItemId, ItemId>,
+    archived: BTreeMap<ItemId, ItemId>,
+}
+
+impl Remap {
+    fn space(&self, id: SpaceId) -> SpaceId {
+        self.spaces.get(&id).copied().unwrap_or(id)
+    }
+
+    fn folder(&self, id: FolderId) -> FolderId {
+        self.folders.get(&id).copied().unwrap_or(id)
+    }
+
+    fn item(&self, id: ItemId) -> ItemId {
+        self.items.get(&id).copied().unwrap_or(id)
+    }
+
+    fn placement(&self, placement: Placement) -> Placement {
+        match placement {
+            Placement::Temporary { space_id } => Placement::Temporary {
+                space_id: self.space(space_id),
+            },
+            Placement::Pin { space_id } => Placement::Pin {
+                space_id: self.space(space_id),
+            },
+            favorite @ Placement::Favorite { .. } => favorite,
+        }
+    }
+}
+
+fn count_changed(map: &BTreeMap<u64, u64>) -> usize {
+    map.iter().filter(|(from, to)| from != to).count()
+}
+
+fn space_key(space: &Space) -> (ProfileId, String) {
+    (space.profile_id, space.name.to_ascii_lowercase())
+}
+
+/// An ordered stand-in for `Placement`, which has no `Ord`.
+fn placement_key(placement: Placement) -> (u8, u64) {
+    match placement {
+        Placement::Temporary { space_id } => (0, space_id),
+        Placement::Pin { space_id } => (1, space_id),
+        Placement::Favorite { profile_id } => (2, profile_id),
+    }
+}
+
+fn is_saved(placement: Placement) -> bool {
+    !matches!(placement, Placement::Temporary { .. })
+}
+
+/// Item IDs and archived tab IDs share one counter, so they share a namespace.
+fn used_item_ids(snapshot: &WorkspaceSnapshot) -> BTreeSet<ItemId> {
+    snapshot
+        .items
+        .iter()
+        .map(|item| item.id)
+        .chain(snapshot.archived.iter().map(|tab| tab.id))
+        .collect()
+}
+
+/// Local entities a remote entity may turn out to be, grouped by match key,
+/// in local order. Each local entity matches at most one remote entity.
+struct Candidates<K> {
+    by_key: BTreeMap<K, Vec<u64>>,
+    keys: BTreeMap<u64, K>,
+    taken: BTreeSet<u64>,
+}
+
+impl<K: Ord + Clone> Candidates<K> {
+    fn new(entries: impl Iterator<Item = (u64, K)>) -> Self {
+        let mut by_key: BTreeMap<K, Vec<u64>> = BTreeMap::new();
+        let mut keys = BTreeMap::new();
+        for (id, key) in entries {
+            if keys.contains_key(&id) {
+                continue;
+            }
+            by_key.entry(key.clone()).or_default().push(id);
+            keys.insert(id, key);
+        }
+        Self {
+            by_key,
+            keys,
+            taken: BTreeSet::new(),
+        }
+    }
+
+    /// The local entity with the same ID and key, so a replayed or already
+    /// merged remote entity keeps its ID.
+    fn claim_same(&mut self, id: u64, key: &K, accept: impl Fn(u64) -> bool) -> bool {
+        let same = self.keys.get(&id) == Some(key) && !self.taken.contains(&id) && accept(id);
+        if same {
+            self.taken.insert(id);
+        }
+        same
+    }
+
+    /// The first unclaimed local entity with this key.
+    fn claim(&mut self, key: &K, accept: impl Fn(u64) -> bool) -> Option<u64> {
+        let id = self
+            .by_key
+            .get(key)?
+            .iter()
+            .copied()
+            .find(|id| !self.taken.contains(id) && accept(*id))?;
+        self.taken.insert(id);
+        Some(id)
+    }
+}
+
+type ItemKey = ((u8, u64), Option<String>, String, String);
+
+/// What makes two items created on different devices the same item on a first
+/// sync: a saved item by where it is saved and its URL, a Today tab by its
+/// Space, URL, title and name.
+fn item_key(item: &Item, placement: Placement) -> Option<ItemKey> {
+    if is_saved(placement) {
+        let url = item.canonical_url.clone()?;
+        Some((
+            placement_key(placement),
+            Some(url),
+            String::new(),
+            String::new(),
+        ))
+    } else {
+        Some((
+            placement_key(placement),
+            item.canonical_url.clone(),
+            item.title.clone(),
+            item.name.clone(),
+        ))
+    }
+}
+
+type FolderKey = (SpaceId, Option<FolderId>, String);
+
+fn folder_key(space_id: SpaceId, parent_id: Option<FolderId>, name: &str) -> FolderKey {
+    (space_id, parent_id, name.to_ascii_lowercase())
+}
+
+/// A copy of `remote` whose IDs no longer collide with different local
+/// entities.
+///
+/// With a base, entities absent from it are new on each side and never match
+/// by content: every remote ID a local entity also uses gets a fresh ID.
+///
+/// Without a base (first sync), a remote entity matches a local one when they
+/// look the same: Spaces by Profile and name, saved items by placement and URL,
+/// Today tabs by Space, URL, title and name, folders by Space, parent and name
+/// unless both hold Pins and share none, and archived tabs by URL and Space. A
+/// matched remote entity takes the local ID; every other remote ID that a
+/// local entity uses gets a fresh ID.
+fn remap_remote(
+    base: Option<&WorkspaceSnapshot>,
+    local: &WorkspaceSnapshot,
+    remote: &WorkspaceSnapshot,
+    ids: &mut Allocator,
+    report: &mut MergeReport,
+) -> Result<WorkspaceSnapshot, WorkspaceError> {
+    let mut remap = Remap::default();
+    // Content matching is for first syncs only; see `merge_snapshots`.
+    let matching = base.is_none();
+    let base_spaces: BTreeSet<SpaceId> = base
+        .map(|base| base.spaces.iter().map(|space| space.id).collect())
+        .unwrap_or_default();
+    let base_folders: BTreeSet<FolderId> = base
+        .map(|base| base.folders.iter().map(|folder| folder.id).collect())
+        .unwrap_or_default();
+    let base_used: BTreeSet<ItemId> = base.map(used_item_ids).unwrap_or_default();
+    let local_spaces: BTreeSet<SpaceId> = local.spaces.iter().map(|space| space.id).collect();
+    let local_folders: BTreeSet<FolderId> = local.folders.iter().map(|folder| folder.id).collect();
+    let local_used = used_item_ids(local);
+
+    // Spaces: same-ID matches first, so a content match never steals them.
+    let mut candidates = Candidates::new(
+        local
+            .spaces
+            .iter()
+            .filter(|space| matching && !base_spaces.contains(&space.id))
+            .map(|space| (space.id, space_key(space))),
+    );
+    let fresh_spaces: Vec<&Space> = remote
+        .spaces
+        .iter()
+        .filter(|space| !base_spaces.contains(&space.id))
+        .collect();
+    let mut resolved = BTreeSet::new();
+    for space in &fresh_spaces {
+        if candidates.claim_same(space.id, &space_key(space), |_| true) {
+            resolved.insert(space.id);
+        }
+    }
+    for space in &fresh_spaces {
+        if resolved.contains(&space.id) {
+            continue;
+        }
+        if let Some(local_id) = candidates.claim(&space_key(space), |_| true) {
+            remap.spaces.insert(space.id, local_id);
+        } else if local_spaces.contains(&space.id) {
+            let fresh = Allocator::take(&mut ids.space, "space")?;
+            remap.spaces.insert(space.id, fresh);
+        }
+    }
+
+    // Items, by their placement after the Space remap.
+    let mut candidates = Candidates::new(local.items.iter().filter_map(|item| {
+        if !matching || base_used.contains(&item.id) {
+            return None;
+        }
+        Some((item.id, item_key(item, item.placement)?))
+    }));
+    let fresh_items: Vec<(&Item, Option<ItemKey>)> = remote
+        .items
+        .iter()
+        .filter(|item| !base_used.contains(&item.id))
+        .map(|item| (item, item_key(item, remap.placement(item.placement))))
+        .collect();
+    let mut resolved = BTreeSet::new();
+    for (item, key) in &fresh_items {
+        if key
+            .as_ref()
+            .is_some_and(|key| candidates.claim_same(item.id, key, |_| true))
+        {
+            resolved.insert(item.id);
+        }
+    }
+    for (item, key) in &fresh_items {
+        if resolved.contains(&item.id) {
+            continue;
+        }
+        if let Some(local_id) = key.as_ref().and_then(|key| candidates.claim(key, |_| true)) {
+            remap.items.insert(item.id, local_id);
+        } else if local_used.contains(&item.id) {
+            let fresh = Allocator::take(&mut ids.item, "item")?;
+            remap.items.insert(item.id, fresh);
+        }
+    }
+
+    // Archived tabs share the item ID namespace.
+    let archived_key = |tab: &ArchivedTab, space_id: SpaceId| (tab.url.clone(), space_id);
+    let mut candidates = Candidates::new(
+        local
+            .archived
+            .iter()
+            .filter(|tab| matching && !base_used.contains(&tab.id))
+            .map(|tab| (tab.id, archived_key(tab, tab.space_id))),
+    );
+    let fresh_tabs: Vec<(&ArchivedTab, (String, SpaceId))> = remote
+        .archived
+        .iter()
+        .filter(|tab| !base_used.contains(&tab.id))
+        .map(|tab| (tab, archived_key(tab, remap.space(tab.space_id))))
+        .collect();
+    let mut resolved = BTreeSet::new();
+    for (tab, key) in &fresh_tabs {
+        if candidates.claim_same(tab.id, key, |_| true) {
+            resolved.insert(tab.id);
+        }
+    }
+    for (tab, key) in &fresh_tabs {
+        if resolved.contains(&tab.id) {
+            continue;
+        }
+        if let Some(local_id) = candidates.claim(key, |_| true) {
+            remap.archived.insert(tab.id, local_id);
+        } else if local_used.contains(&tab.id) {
+            let fresh = Allocator::take(&mut ids.item, "item")?;
+            remap.archived.insert(tab.id, fresh);
+        }
+    }
+
+    // Folders, parents before children so a child's parent is already
+    // remapped. Same-name folders match unless both hold Pins and share none,
+    // so two distinct folders that happen to share a name stay apart.
+    let local_contents: BTreeMap<FolderId, BTreeSet<ItemId>> = local
+        .folders
+        .iter()
+        .map(|folder| (folder.id, folder.items.iter().copied().collect()))
+        .collect();
+    let mut candidates = Candidates::new(
+        local
+            .folders
+            .iter()
+            .filter(|folder| matching && !base_folders.contains(&folder.id))
+            .map(|folder| {
+                (
+                    folder.id,
+                    folder_key(folder.space_id, folder.parent_id, &folder.name),
+                )
+            }),
+    );
+    let mut by_depth: BTreeMap<usize, Vec<&Folder>> = BTreeMap::new();
+    for folder in &remote.folders {
+        if !base_folders.contains(&folder.id) {
+            by_depth
+                .entry(folder_depth_in(&remote.folders, folder.id))
+                .or_default()
+                .push(folder);
+        }
+    }
+    for level in by_depth.values() {
+        let keyed: Vec<(&Folder, FolderKey, BTreeSet<ItemId>)> = level
+            .iter()
+            .map(|folder| {
+                let key = folder_key(
+                    remap.space(folder.space_id),
+                    folder.parent_id.map(|parent| remap.folder(parent)),
+                    &folder.name,
+                );
+                let items = folder.items.iter().map(|id| remap.item(*id)).collect();
+                (*folder, key, items)
+            })
+            .collect();
+        let shares =
+            |items: &BTreeSet<ItemId>, local_id: FolderId| match local_contents.get(&local_id) {
+                Some(local_items) => {
+                    local_items.is_empty() || items.is_empty() || !local_items.is_disjoint(items)
+                }
+                None => false,
+            };
+        let mut resolved = BTreeSet::new();
+        for (folder, key, items) in &keyed {
+            if candidates.claim_same(folder.id, key, |id| shares(items, id)) {
+                resolved.insert(folder.id);
+            }
+        }
+        for (folder, key, items) in &keyed {
+            if resolved.contains(&folder.id) {
+                continue;
+            }
+            if let Some(local_id) = candidates.claim(key, |id| shares(items, id)) {
+                remap.folders.insert(folder.id, local_id);
+            } else if local_folders.contains(&folder.id) {
+                let fresh = Allocator::take(&mut ids.folder, "folder")?;
+                remap.folders.insert(folder.id, fresh);
+            }
+        }
+    }
+
+    report.remapped_spaces += count_changed(&remap.spaces);
+    report.remapped_folders += count_changed(&remap.folders);
+    report.remapped_items += count_changed(&remap.items) + count_changed(&remap.archived);
+
+    let mut out = remote.clone();
+    for space in &mut out.spaces {
+        space.id = remap.space(space.id);
+    }
+    for item in &mut out.items {
+        item.id = remap.item(item.id);
+        item.placement = remap.placement(item.placement);
+    }
+    for folder in &mut out.folders {
+        folder.id = remap.folder(folder.id);
+        folder.space_id = remap.space(folder.space_id);
+        folder.parent_id = folder.parent_id.map(|parent| remap.folder(parent));
+        for item in &mut folder.items {
+            *item = remap.item(*item);
+        }
+    }
+    for split in &mut out.splits {
+        split.left = remap.item(split.left);
+        split.right = remap.item(split.right);
+    }
+    for tab in &mut out.archived {
+        tab.id = remap.archived.get(&tab.id).copied().unwrap_or(tab.id);
+        tab.space_id = remap.space(tab.space_id);
+    }
+    // Remote windows are device-local and never merged.
+    out.windows.clear();
+    Ok(out)
+}
+
+fn index_by<T, K: Ord>(entries: &[T], key: impl Fn(&T) -> K) -> BTreeMap<K, &T> {
+    let mut map = BTreeMap::new();
+    for entry in entries {
+        map.entry(key(entry)).or_insert(entry);
+    }
+    map
+}
+
+/// Local order, then remote entries local lacks, in remote order.
+fn union_order(local: impl Iterator<Item = u64>, remote: impl Iterator<Item = u64>) -> Vec<u64> {
+    let mut seen = BTreeSet::new();
+    local.chain(remote).filter(|id| seen.insert(*id)).collect()
+}
+
+/// Order-preserving 3-way merge of an ID list: local order, minus entries
+/// either side removed since `base`, plus entries remote added at the end.
+fn merge_list(base: Option<&[u64]>, local: &[u64], remote: &[u64]) -> Vec<u64> {
+    let in_base = |id: &u64| base.is_some_and(|base| base.contains(id));
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::with_capacity(local.len().max(remote.len()));
+    for id in local {
+        let removed_by_remote = in_base(id) && !remote.contains(id);
+        if !removed_by_remote && seen.insert(*id) {
+            out.push(*id);
+        }
+    }
+    for id in remote {
+        let removed_by_local = in_base(id) && !local.contains(id);
+        if !removed_by_local && seen.insert(*id) {
+            out.push(*id);
+        }
+    }
+    out
+}
+
+fn placement_space(placement: Placement) -> Option<SpaceId> {
+    match placement {
+        Placement::Temporary { space_id } | Placement::Pin { space_id } => Some(space_id),
+        Placement::Favorite { .. } => None,
+    }
+}
+
+/// Any change since `base`, a visit included: a deleted item the other side
+/// still used survives rather than vanishing under the user.
+fn item_modified(base: &Item, side: &Item) -> bool {
+    base != side
+}
+
+/// Any change since `base`, opening or closing included.
+fn folder_modified(base: &Folder, side: &Folder) -> bool {
+    base != side
+}
+
+/// Spaces holding items or folders that `side` added or edited since `base`,
+/// so deleting such a Space on the other side would lose those edits.
+fn touched_spaces(base: Option<&WorkspaceSnapshot>, side: &WorkspaceSnapshot) -> BTreeSet<SpaceId> {
+    let mut touched = BTreeSet::new();
+    let Some(base) = base else {
+        return touched;
+    };
+    let base_items = index_by(&base.items, |item| item.id);
+    let base_folders = index_by(&base.folders, |folder| folder.id);
+    for item in &side.items {
+        if base_items
+            .get(&item.id)
+            .is_none_or(|base| item_modified(base, item))
+        {
+            touched.extend(placement_space(item.placement));
+        }
+    }
+    for folder in &side.folders {
+        if base_folders
+            .get(&folder.id)
+            .is_none_or(|base| folder_modified(base, folder))
+        {
+            touched.insert(folder.space_id);
+        }
+    }
+    touched
+}
+
+fn merge_space(picker: &mut Picker, base: Option<&Space>, local: &Space, remote: &Space) -> Space {
+    // Theme fields merge one by one, so one side's grain and the other's
+    // angle both survive. Without a theme, the extras mean nothing.
+    let theme = picker.pick::<Option<SpaceTheme>>(
+        base.map(|base| &base.theme),
+        &local.theme,
+        &remote.theme,
+    );
+    let (theme_color_2, theme_grain, theme_angle) = if theme.is_none() {
+        (None, 0, None)
+    } else {
+        (
+            picker.pick(
+                base.map(|base| &base.theme_color_2),
+                &local.theme_color_2,
+                &remote.theme_color_2,
+            ),
+            picker.pick(
+                base.map(|base| &base.theme_grain),
+                &local.theme_grain,
+                &remote.theme_grain,
+            ),
+            picker.pick(
+                base.map(|base| &base.theme_angle),
+                &local.theme_angle,
+                &remote.theme_angle,
+            ),
+        )
+    };
+    Space {
+        id: local.id,
+        profile_id: local.profile_id,
+        name: picker.pick(base.map(|base| &base.name), &local.name, &remote.name),
+        icon: picker.pick::<Option<SpaceIcon>>(
+            base.map(|base| &base.icon),
+            &local.icon,
+            &remote.icon,
+        ),
+        theme,
+        theme_color_2,
+        theme_grain,
+        theme_angle,
+        agent: picker.pick(base.map(|base| &base.agent), &local.agent, &remote.agent),
+    }
+}
+
+/// Whether an item with this placement may hold this URL.
+fn valid_placed_url(placement: Placement, url: Option<&str>) -> bool {
+    match (placement, url) {
+        (Placement::Temporary { .. }, None) => true,
+        (Placement::Pin { .. }, Some(url)) => validate_pin_url(url).is_ok(),
+        (_, Some(url)) => validate_url(url).is_ok(),
+        (_, None) => false,
+    }
+}
+
+fn merge_item(picker: &mut Picker, base: Option<&Item>, local: &Item, remote: &Item) -> Item {
+    // Placement and URL merge independently, so a move on one side and a URL
+    // edit on the other both survive. When the pair is invalid (a saved item
+    // without a URL, a bookmarklet Favorite), the nearest valid pair wins.
+    let placement = picker.pick(
+        base.map(|base| &base.placement),
+        &local.placement,
+        &remote.placement,
+    );
+    let canonical_url = picker.pick(
+        base.map(|base| &base.canonical_url),
+        &local.canonical_url,
+        &remote.canonical_url,
+    );
+    let candidates = [
+        (placement, &canonical_url),
+        (placement, &local.canonical_url),
+        (placement, &remote.canonical_url),
+        (local.placement, &local.canonical_url),
+    ];
+    let (index, (placement, canonical_url)) = candidates
+        .into_iter()
+        .enumerate()
+        .find(|(_, (placement, url))| valid_placed_url(*placement, url.as_deref()))
+        .unwrap_or((3, (local.placement, &local.canonical_url)));
+    if index > 0 {
+        picker.conflicts += 1;
+    }
+    let canonical_url = canonical_url.clone();
+    Item {
+        id: local.id,
+        unread_badge_mode: picker.pick::<UnreadBadgeMode>(
+            base.map(|base| &base.unread_badge_mode),
+            &local.unread_badge_mode,
+            &remote.unread_badge_mode,
+        ),
+        placement,
+        canonical_url,
+        title: picker.pick(base.map(|base| &base.title), &local.title, &remote.title),
+        name: picker.pick(base.map(|base| &base.name), &local.name, &remote.name),
+        last_viewed_secs: local.last_viewed_secs.max(remote.last_viewed_secs),
+    }
+}
+
+fn merge_folder(
+    picker: &mut Picker,
+    base: Option<&Folder>,
+    local: &Folder,
+    remote: &Folder,
+) -> Folder {
+    Folder {
+        id: local.id,
+        space_id: picker.pick(
+            base.map(|base| &base.space_id),
+            &local.space_id,
+            &remote.space_id,
+        ),
+        parent_id: picker.pick(
+            base.map(|base| &base.parent_id),
+            &local.parent_id,
+            &remote.parent_id,
+        ),
+        name: picker.pick(base.map(|base| &base.name), &local.name, &remote.name),
+        open: picker.pick(base.map(|base| &base.open), &local.open, &remote.open),
+        items: merge_list(
+            base.map(|base| base.items.as_slice()),
+            &local.items,
+            &remote.items,
+        ),
+    }
+}
+
+fn folder_holding(folders: &[Folder], item_id: ItemId) -> Option<FolderId> {
+    folders
+        .iter()
+        .find(|folder| folder.items.contains(&item_id))
+        .map(|folder| folder.id)
+}
+
+fn merge_remapped(
+    base: Option<&WorkspaceSnapshot>,
+    local: &WorkspaceSnapshot,
+    remote: &WorkspaceSnapshot,
+    ids: &mut Allocator,
+    picker: &mut Picker,
+) -> WorkspaceSnapshot {
+    let empty = WorkspaceSnapshot {
+        spaces: Vec::new(),
+        items: Vec::new(),
+        windows: Vec::new(),
+        archived: Vec::new(),
+        folders: Vec::new(),
+        splits: Vec::new(),
+        ..local.clone()
+    };
+    let base_or_empty = base.unwrap_or(&empty);
+
+    // Spaces.
+    let touched_local = touched_spaces(base, local);
+    let touched_remote = touched_spaces(base, remote);
+    let base_spaces = index_by(&base_or_empty.spaces, |space| space.id);
+    let local_spaces = index_by(&local.spaces, |space| space.id);
+    let remote_spaces = index_by(&remote.spaces, |space| space.id);
+    let mut spaces = Vec::new();
+    for id in union_order(
+        local.spaces.iter().map(|space| space.id),
+        remote.spaces.iter().map(|space| space.id),
+    ) {
+        let base_space = base_spaces.get(&id).copied();
+        let merged = match (local_spaces.get(&id), remote_spaces.get(&id)) {
+            (Some(local), Some(remote)) => Some(merge_space(picker, base_space, local, remote)),
+            (Some(local), None) => picker.one_sided(
+                base_space.is_some(),
+                *local,
+                base_space != Some(*local) || touched_local.contains(&id),
+            ),
+            (None, Some(remote)) => picker.one_sided(
+                base_space.is_some(),
+                *remote,
+                base_space != Some(*remote) || touched_remote.contains(&id),
+            ),
+            (None, None) => None,
+        };
+        spaces.extend(merged);
+    }
+    if spaces.is_empty() {
+        spaces.push(local.spaces[0].clone());
+    }
+    spaces.truncate(MAX_SPACES);
+    let mut agents = BTreeSet::new();
+    for space in &mut spaces {
+        if space.agent && !agents.insert(space.profile_id) {
+            space.agent = false;
+        }
+    }
+    let space_ids: BTreeSet<SpaceId> = spaces.iter().map(|space| space.id).collect();
+    let fallback_space = spaces[0].id;
+
+    // Items.
+    let base_items = index_by(&base_or_empty.items, |item| item.id);
+    let local_items = index_by(&local.items, |item| item.id);
+    let remote_items = index_by(&remote.items, |item| item.id);
+    let mut items = Vec::new();
+    for id in union_order(
+        local.items.iter().map(|item| item.id),
+        remote.items.iter().map(|item| item.id),
+    ) {
+        let base_item = base_items.get(&id).copied();
+        let merged = match (local_items.get(&id), remote_items.get(&id)) {
+            (Some(local), Some(remote)) => Some(merge_item(picker, base_item, local, remote)),
+            (Some(local), None) => picker.one_sided(
+                base_item.is_some(),
+                *local,
+                base_item.is_some_and(|base| item_modified(base, local)),
+            ),
+            (None, Some(remote)) => picker.one_sided(
+                base_item.is_some(),
+                *remote,
+                base_item.is_some_and(|base| item_modified(base, remote)),
+            ),
+            (None, None) => None,
+        };
+        items.extend(merged);
+    }
+    // Items of a Space that could not be kept move to the first Space.
+    for item in &mut items {
+        match &mut item.placement {
+            Placement::Temporary { space_id } | Placement::Pin { space_id }
+                if !space_ids.contains(space_id) =>
+            {
+                *space_id = fallback_space;
+                picker.conflicts += 1;
+            }
+            _ => {}
+        }
+    }
+    if items.len() > MAX_ITEMS {
+        // Today tabs go before saved items, newest first.
+        let mut excess = items.len() - MAX_ITEMS;
+        let mut index = items.len();
+        while excess > 0 && index > 0 {
+            index -= 1;
+            if !is_saved(items[index].placement) {
+                items.remove(index);
+                excess -= 1;
+            }
+        }
+        items.truncate(MAX_ITEMS);
+    }
+    // A bookmarklet Pin can't live in the agent Space: the Space stops being
+    // the agent Space rather than losing the Pin.
+    for space in &mut spaces {
+        if space.agent
+            && items.iter().any(|item| {
+                item.placement == Placement::Pin { space_id: space.id }
+                    && item
+                        .canonical_url
+                        .as_deref()
+                        .is_some_and(is_bookmarklet_url)
+            })
+        {
+            space.agent = false;
+            picker.conflicts += 1;
+        }
+    }
+
+    // Folders.
+    let base_folders = index_by(&base_or_empty.folders, |folder| folder.id);
+    let local_folders = index_by(&local.folders, |folder| folder.id);
+    let remote_folders = index_by(&remote.folders, |folder| folder.id);
+    let mut folders = Vec::new();
+    for id in union_order(
+        local.folders.iter().map(|folder| folder.id),
+        remote.folders.iter().map(|folder| folder.id),
+    ) {
+        let base_folder = base_folders.get(&id).copied();
+        let merged = match (local_folders.get(&id), remote_folders.get(&id)) {
+            (Some(local), Some(remote)) => Some(merge_folder(picker, base_folder, local, remote)),
+            (Some(local), None) => picker.one_sided(
+                base_folder.is_some(),
+                *local,
+                base_folder.is_some_and(|base| folder_modified(base, local)),
+            ),
+            (None, Some(remote)) => picker.one_sided(
+                base_folder.is_some(),
+                *remote,
+                base_folder.is_some_and(|base| folder_modified(base, remote)),
+            ),
+            (None, None) => None,
+        };
+        folders.extend(merged);
+    }
+    folders.truncate(MAX_FOLDERS);
+    for folder in &mut folders {
+        if !space_ids.contains(&folder.space_id) {
+            folder.space_id = fallback_space;
+            folder.parent_id = None;
+            picker.conflicts += 1;
+        }
+    }
+    assign_pins_to_folders(base, local, remote, &items, &mut folders, picker);
+    repair_folder_tree(&mut folders);
+
+    // Splits: a pair either side ended since the base ends.
+    let split_key = |split: &Split| (split.left, split.right);
+    let base_splits: BTreeSet<(ItemId, ItemId)> =
+        base_or_empty.splits.iter().map(split_key).collect();
+    let local_splits: BTreeSet<(ItemId, ItemId)> = local.splits.iter().map(split_key).collect();
+    let remote_splits: BTreeSet<(ItemId, ItemId)> = remote.splits.iter().map(split_key).collect();
+    let item_index = index_by(&items, |item| item.id);
+    let mut placed = BTreeSet::new();
+    let mut splits = Vec::new();
+    for split in local.splits.iter().chain(&remote.splits) {
+        let key = split_key(split);
+        let in_local = local_splits.contains(&key);
+        let in_remote = remote_splits.contains(&key);
+        let in_base = base_splits.contains(&key);
+        let keep = (in_local && in_remote) || (!in_base && (in_local || in_remote));
+        if !keep || splits.contains(split) {
+            continue;
+        }
+        let (Some(left), Some(right)) = (item_index.get(&split.left), item_index.get(&split.right))
+        else {
+            continue;
+        };
+        let same_space = placement_space(left.placement).is_some()
+            && placement_space(left.placement) == placement_space(right.placement);
+        let both_pins = matches!(left.placement, Placement::Pin { .. })
+            && matches!(right.placement, Placement::Pin { .. });
+        if split.left != split.right
+            && same_space
+            && !both_pins
+            && !placed.contains(&split.left)
+            && !placed.contains(&split.right)
+            && splits.len() < MAX_SPLITS
+        {
+            placed.insert(split.left);
+            placed.insert(split.right);
+            splits.push(*split);
+        }
+    }
+
+    // Archived tabs: 3-way by ID, the newer close wins, oldest first.
+    let base_archived = index_by(&base_or_empty.archived, |tab| tab.id);
+    let local_archived = index_by(&local.archived, |tab| tab.id);
+    let remote_archived = index_by(&remote.archived, |tab| tab.id);
+    let live: BTreeSet<ItemId> = items.iter().map(|item| item.id).collect();
+    let mut archived: Vec<ArchivedTab> = Vec::new();
+    for id in union_order(
+        local.archived.iter().map(|tab| tab.id),
+        remote.archived.iter().map(|tab| tab.id),
+    ) {
+        if live.contains(&id) {
+            continue;
+        }
+        let tab = match (local_archived.get(&id), remote_archived.get(&id)) {
+            (Some(local), Some(remote)) => Some(if remote.archived_secs > local.archived_secs {
+                *remote
+            } else {
+                *local
+            }),
+            // Reopened or expired on the other side since the base: gone,
+            // unless this side archived it again or changed it since.
+            (Some(tab), None) | (None, Some(tab)) => match base_archived.get(&id) {
+                Some(base_tab) if base_tab == tab => None,
+                Some(_) => {
+                    picker.conflicts += 1;
+                    Some(*tab)
+                }
+                None => Some(*tab),
+            },
+            (None, None) => None,
+        };
+        archived.extend(tab.cloned());
+    }
+    archived.sort_by_key(|tab| tab.archived_secs);
+    let excess = archived.len().saturating_sub(MAX_ARCHIVED_TABS);
+    archived.drain(..excess);
+
+    // Device-local window state, repaired against the merged Spaces and items.
+    let mut windows = local.windows.clone();
+    for window in &mut windows {
+        if !space_ids.contains(&window.space_id) {
+            window.space_id = fallback_space;
+        }
+        if let Some(selected) = window.selected_item_id {
+            let shown = item_index
+                .get(&selected)
+                .is_some_and(|item| visible(item.placement, window.space_id));
+            if !shown {
+                window.selected_item_id = None;
+            }
+        }
+    }
+
+    let archive_interval = picker.pick::<ArchiveInterval>(
+        base.map(|base| &base.archive_interval),
+        &local.archive_interval,
+        &remote.archive_interval,
+    );
+
+    let past =
+        |ids: &mut dyn Iterator<Item = u64>| ids.map(|id| id.saturating_add(1)).max().unwrap_or(1);
+    let next_space_id = ids
+        .space
+        .max(past(&mut spaces.iter().map(|space| space.id)));
+    let next_folder_id = ids
+        .folder
+        .max(past(&mut folders.iter().map(|folder| folder.id)));
+    let next_item_id = ids.item.max(past(
+        &mut items
+            .iter()
+            .map(|item| item.id)
+            .chain(archived.iter().map(|tab| tab.id)),
+    ));
+    let next_window_id = ids
+        .window
+        .max(past(&mut windows.iter().map(|window| window.id)));
+
+    WorkspaceSnapshot {
+        version: SNAPSHOT_VERSION,
+        profile_id: local.profile_id,
+        spaces,
+        items,
+        windows,
+        archived,
+        open_secs: local.open_secs.max(remote.open_secs),
+        archive_interval,
+        folders,
+        splits,
+        quick_start_pending: local.quick_start_pending && remote.quick_start_pending,
+        next_space_id,
+        next_item_id,
+        next_window_id,
+        next_folder_id,
+    }
+}
+
+/// Settles which folder each Pin sits in, 3-way like any other field, so a Pin
+/// both sides filed differently lands in exactly one folder. Entries that are
+/// not Pins of the folder's Space are dropped and show ungrouped.
+fn assign_pins_to_folders(
+    base: Option<&WorkspaceSnapshot>,
+    local: &WorkspaceSnapshot,
+    remote: &WorkspaceSnapshot,
+    items: &[Item],
+    folders: &mut [Folder],
+    picker: &mut Picker,
+) {
+    let base_items: BTreeSet<ItemId> = base
+        .map(|base| base.items.iter().map(|item| item.id).collect())
+        .unwrap_or_default();
+    let local_items: BTreeSet<ItemId> = local.items.iter().map(|item| item.id).collect();
+    let remote_items: BTreeSet<ItemId> = remote.items.iter().map(|item| item.id).collect();
+    let folder_spaces: BTreeMap<FolderId, SpaceId> = folders
+        .iter()
+        .map(|folder| (folder.id, folder.space_id))
+        .collect();
+    let folder_order: Vec<FolderId> = folders.iter().map(|folder| folder.id).collect();
+
+    let mut owner: BTreeMap<ItemId, FolderId> = BTreeMap::new();
+    for item in items {
+        let Placement::Pin { space_id } = item.placement else {
+            continue;
+        };
+        let local_owner = folder_holding(&local.folders, item.id);
+        let remote_owner = folder_holding(&remote.folders, item.id);
+        let chosen = match (
+            local_items.contains(&item.id),
+            remote_items.contains(&item.id),
+        ) {
+            (true, true) => {
+                let base_owner = base
+                    .filter(|_| base_items.contains(&item.id))
+                    .map(|base| folder_holding(&base.folders, item.id));
+                let one_changed = local_owner == remote_owner
+                    || base_owner.is_some_and(|base_owner| {
+                        local_owner == base_owner || remote_owner == base_owner
+                    });
+                match (local_owner, remote_owner) {
+                    _ if one_changed => {
+                        picker.pick(base_owner.as_ref(), &local_owner, &remote_owner)
+                    }
+                    // Filed into two folders: the first folder in merged order
+                    // that can hold the Pin wins, whichever side filed it.
+                    (Some(l), Some(r)) => {
+                        picker.conflicts += 1;
+                        folder_order
+                            .iter()
+                            .copied()
+                            .find(|id| {
+                                (*id == l || *id == r) && folder_spaces.get(id) == Some(&space_id)
+                            })
+                            .or(Some(l))
+                    }
+                    (l, r) if base_owner.is_none() => l.or(r),
+                    _ => picker.pick(base_owner.as_ref(), &local_owner, &remote_owner),
+                }
+            }
+            (true, false) => local_owner,
+            (false, _) => remote_owner,
+        };
+        if let Some(folder) = chosen.filter(|folder| folder_spaces.get(folder) == Some(&space_id)) {
+            owner.insert(item.id, folder);
+        }
+    }
+
+    let mut placed = BTreeSet::new();
+    for folder in folders.iter_mut() {
+        folder
+            .items
+            .retain(|id| owner.get(id) == Some(&folder.id) && placed.insert(*id));
+    }
+    for item in items {
+        if let Some(&folder_id) = owner.get(&item.id) {
+            if placed.insert(item.id) {
+                if let Some(folder) = folders.iter_mut().find(|folder| folder.id == folder_id) {
+                    folder.items.push(item.id);
+                }
+            }
+        }
+    }
+}
+
+/// Promotes folders to top level when their parent is gone or in another
+/// Space, when they sit in a cycle, or when they nest `MAX_FOLDER_DEPTH` deep.
+fn repair_folder_tree(folders: &mut [Folder]) {
+    let spaces: BTreeMap<FolderId, SpaceId> = folders
+        .iter()
+        .map(|folder| (folder.id, folder.space_id))
+        .collect();
+    for folder in folders.iter_mut() {
+        if let Some(parent) = folder.parent_id {
+            if parent == folder.id || spaces.get(&parent) != Some(&folder.space_id) {
+                folder.parent_id = None;
+            }
+        }
+    }
+    for index in 0..folders.len() {
+        let mut seen = BTreeSet::from([folders[index].id]);
+        let mut current = folders[index].parent_id;
+        while let Some(parent) = current {
+            if !seen.insert(parent) {
+                folders[index].parent_id = None;
+                break;
+            }
+            current = folders
+                .iter()
+                .find(|folder| folder.id == parent)
+                .and_then(|folder| folder.parent_id);
+        }
+    }
+    for _ in 0..folders.len() {
+        let mut promoted = false;
+        for index in 0..folders.len() {
+            if folder_depth_in(folders, folders[index].id) >= MAX_FOLDER_DEPTH {
+                folders[index].parent_id = None;
+                promoted = true;
+            }
+        }
+        if !promoted {
+            break;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{DEFAULT_PROFILE_ID, DEFAULT_SPACE_NAME, WindowState};
+
+    fn space(id: SpaceId, name: &str) -> Space {
+        Space {
+            id,
+            profile_id: DEFAULT_PROFILE_ID,
+            name: name.to_string(),
+            icon: None,
+            theme: None,
+            theme_color_2: None,
+            theme_grain: 0,
+            theme_angle: None,
+            agent: false,
+        }
+    }
+
+    fn pin(id: ItemId, space_id: SpaceId, url: &str) -> Item {
+        Item {
+            unread_badge_mode: UnreadBadgeMode::Count,
+            id,
+            placement: Placement::Pin { space_id },
+            canonical_url: Some(url.to_string()),
+            title: String::new(),
+            name: String::new(),
+            last_viewed_secs: 0,
+        }
+    }
+
+    fn favorite(id: ItemId, url: &str) -> Item {
+        Item {
+            placement: Placement::Favorite {
+                profile_id: DEFAULT_PROFILE_ID,
+            },
+            ..pin(id, 1, url)
+        }
+    }
+
+    fn today(id: ItemId, space_id: SpaceId) -> Item {
+        Item {
+            placement: Placement::Temporary { space_id },
+            canonical_url: None,
+            ..pin(id, space_id, "https://unused.test/")
+        }
+    }
+
+    fn folder(
+        id: FolderId,
+        space_id: SpaceId,
+        parent_id: Option<FolderId>,
+        name: &str,
+        items: &[ItemId],
+    ) -> Folder {
+        Folder {
+            id,
+            space_id,
+            parent_id,
+            name: name.to_string(),
+            open: true,
+            items: items.to_vec(),
+        }
+    }
+
+    /// A valid snapshot with the given content and counters just past it.
+    fn snapshot(spaces: Vec<Space>, items: Vec<Item>, folders: Vec<Folder>) -> WorkspaceSnapshot {
+        let mut snapshot = Workspace::default().snapshot();
+        snapshot.quick_start_pending = false;
+        snapshot.windows[0].space_id = spaces[0].id;
+        snapshot.next_space_id = spaces.iter().map(|s| s.id + 1).max().unwrap_or(1);
+        snapshot.next_item_id = items.iter().map(|i| i.id + 1).max().unwrap_or(1);
+        snapshot.next_folder_id = folders.iter().map(|f| f.id + 1).max().unwrap_or(1);
+        snapshot.spaces = spaces;
+        snapshot.items = items;
+        snapshot.folders = folders;
+        Workspace::from_snapshot(snapshot.clone()).expect("fixture loads");
+        snapshot
+    }
+
+    fn merge(
+        base: Option<&WorkspaceSnapshot>,
+        local: &WorkspaceSnapshot,
+        remote: &WorkspaceSnapshot,
+    ) -> MergeOutcome {
+        let outcome = merge_snapshots(base, local, remote).expect("merge succeeds");
+        Workspace::from_snapshot(outcome.snapshot.clone()).expect("merged snapshot loads");
+        outcome
+    }
+
+    fn item<'a>(snapshot: &'a WorkspaceSnapshot, url: &str) -> &'a Item {
+        snapshot
+            .items
+            .iter()
+            .find(|item| item.canonical_url.as_deref() == Some(url))
+            .unwrap_or_else(|| panic!("{url} missing"))
+    }
+
+    fn folder_named<'a>(snapshot: &'a WorkspaceSnapshot, name: &str) -> &'a Folder {
+        snapshot
+            .folders
+            .iter()
+            .find(|folder| folder.name == name)
+            .unwrap_or_else(|| panic!("folder {name} missing"))
+    }
+
+    fn base_snapshot() -> WorkspaceSnapshot {
+        snapshot(
+            vec![space(1, DEFAULT_SPACE_NAME)],
+            vec![pin(1, 1, "https://a.test/"), today(2, 1)],
+            vec![folder(1, 1, None, "Root", &[1])],
+        )
+    }
+
+    #[test]
+    fn colliding_offline_ids_remap_remote_and_cascade() {
+        let base = base_snapshot();
+        // Both devices create Space 2, a Pin 3 in it, folder 2 holding the Pin
+        // with a nested folder 3, and a split of new Today tabs 4 and 5.
+        let side = |name: &str, url: &str| {
+            let mut s = base.clone();
+            s.spaces.push(space(2, name));
+            s.items.push(pin(3, 2, url));
+            s.items.push(today(4, 2));
+            s.items.push(today(5, 2));
+            s.folders
+                .push(folder(2, 2, None, &format!("{name} folder"), &[3]));
+            s.folders
+                .push(folder(3, 2, Some(2), &format!("{name} child"), &[]));
+            s.splits.push(Split { left: 4, right: 5 });
+            s.next_space_id = 3;
+            s.next_item_id = 6;
+            s.next_folder_id = 4;
+            Workspace::from_snapshot(s.clone()).expect("side loads");
+            s
+        };
+        let local = side("Work", "https://local.test/");
+        let remote = side("Home", "https://remote.test/");
+
+        let outcome = merge(Some(&base), &local, &remote);
+        let merged = &outcome.snapshot;
+        assert_eq!(outcome.report.remapped_spaces, 1);
+        assert_eq!(outcome.report.remapped_folders, 2);
+        assert_eq!(outcome.report.remapped_items, 3);
+
+        let names: Vec<&str> = merged.spaces.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, [DEFAULT_SPACE_NAME, "Work", "Home"]);
+        let home = merged.spaces.iter().find(|s| s.name == "Home").unwrap().id;
+        assert_ne!(home, 2);
+
+        let remote_pin = item(merged, "https://remote.test/");
+        assert_eq!(remote_pin.placement, Placement::Pin { space_id: home });
+        assert_eq!(item(merged, "https://local.test/").id, 3);
+        assert_ne!(remote_pin.id, 3);
+
+        let home_folder = folder_named(merged, "Home folder");
+        assert_eq!(home_folder.space_id, home);
+        assert_eq!(home_folder.items, [remote_pin.id]);
+        assert_eq!(
+            folder_named(merged, "Home child").parent_id,
+            Some(home_folder.id)
+        );
+        assert_eq!(folder_named(merged, "Work folder").items, [3]);
+        assert_eq!(folder_named(merged, "Work child").parent_id, Some(2));
+
+        assert_eq!(merged.splits.len(), 2);
+        assert_eq!(merged.splits[0], Split { left: 4, right: 5 });
+        let remote_split = merged.splits[1];
+        for id in [remote_split.left, remote_split.right] {
+            let tab = merged.items.iter().find(|i| i.id == id).unwrap();
+            assert_eq!(tab.placement, Placement::Temporary { space_id: home });
+        }
+        assert!(merged.next_item_id > remote_split.left.max(remote_split.right));
+    }
+
+    #[test]
+    fn first_sync_dedupes_everyday_and_saved_items() {
+        let local = snapshot(
+            vec![space(1, DEFAULT_SPACE_NAME), space(2, "Work")],
+            vec![
+                favorite(1, "https://mail.test/"),
+                pin(2, 1, "https://a.test/"),
+                pin(3, 2, "https://work.test/"),
+            ],
+            vec![folder(1, 1, None, "Reading", &[2])],
+        );
+        // The other device numbered things differently.
+        let remote = snapshot(
+            vec![space(1, "Home"), space(2, "everyday")],
+            vec![
+                pin(1, 2, "https://a.test/"),
+                favorite(2, "https://mail.test/"),
+                pin(3, 1, "https://home.test/"),
+            ],
+            vec![folder(1, 2, None, "reading", &[1])],
+        );
+
+        let outcome = merge(None, &local, &remote);
+        let merged = &outcome.snapshot;
+        let names: Vec<&str> = merged.spaces.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, [DEFAULT_SPACE_NAME, "Work", "Home"]);
+        let everyday_count = merged
+            .spaces
+            .iter()
+            .filter(|s| s.name.eq_ignore_ascii_case(DEFAULT_SPACE_NAME))
+            .count();
+        assert_eq!(everyday_count, 1);
+
+        let urls: Vec<&str> = merged
+            .items
+            .iter()
+            .filter_map(|i| i.canonical_url.as_deref())
+            .collect();
+        assert_eq!(
+            urls,
+            [
+                "https://mail.test/",
+                "https://a.test/",
+                "https://work.test/",
+                "https://home.test/"
+            ]
+        );
+        assert_eq!(item(merged, "https://a.test/").id, 2);
+        assert_eq!(item(merged, "https://mail.test/").id, 1);
+        let home = merged.spaces.iter().find(|s| s.name == "Home").unwrap().id;
+        assert_eq!(
+            item(merged, "https://home.test/").placement,
+            Placement::Pin { space_id: home }
+        );
+
+        assert_eq!(merged.folders.len(), 1);
+        assert_eq!(merged.folders[0].items, [2]);
+    }
+
+    #[test]
+    fn delete_wins_over_unmodified_and_edit_wins_over_delete() {
+        let base = snapshot(
+            vec![space(1, DEFAULT_SPACE_NAME), space(2, "Work")],
+            vec![
+                pin(1, 1, "https://a.test/"),
+                pin(2, 1, "https://b.test/"),
+                pin(3, 2, "https://c.test/"),
+            ],
+            Vec::new(),
+        );
+        // Local deletes Pin 1 and Space 2 (with its Pin 3); remote leaves Pin 1
+        // alone but renames Pin 2, which local also deleted, and edits Pin 3.
+        let mut local = base.clone();
+        local.items.clear();
+        local.spaces.retain(|space| space.id != 2);
+        let mut remote = base.clone();
+        remote.items[1].name = String::from("Renamed");
+        remote.items[2].title = String::from("Edited");
+
+        let outcome = merge(Some(&base), &local, &remote);
+        let merged = &outcome.snapshot;
+        assert!(merged.items.iter().all(|i| i.id != 1), "delete wins");
+        assert_eq!(item(merged, "https://b.test/").name, "Renamed");
+        assert_eq!(item(merged, "https://c.test/").title, "Edited");
+        // Space 2 survives because remote edited a Pin inside it.
+        assert!(merged.spaces.iter().any(|s| s.id == 2));
+        assert_eq!(outcome.report.conflicts_resolved, 3);
+
+        // With no edit on the remote side, local's deletes all go through.
+        let outcome = merge(Some(&base), &local, &base);
+        assert!(outcome.snapshot.items.is_empty());
+        assert_eq!(outcome.snapshot.spaces.len(), 1);
+        assert_eq!(outcome.report.conflicts_resolved, 0);
+    }
+
+    #[test]
+    fn concurrent_reparenting_cycle_is_broken() {
+        let base = snapshot(
+            vec![space(1, DEFAULT_SPACE_NAME)],
+            vec![pin(1, 1, "https://a.test/")],
+            vec![folder(1, 1, None, "A", &[1]), folder(2, 1, None, "B", &[])],
+        );
+        let mut local = base.clone();
+        local.folders[0].parent_id = Some(2); // A into B
+        let mut remote = base.clone();
+        remote.folders[1].parent_id = Some(1); // B into A
+
+        let outcome = merge(Some(&base), &local, &remote);
+        let merged = &outcome.snapshot;
+        let parent = |id| {
+            merged
+                .folders
+                .iter()
+                .find(|f| f.id == id)
+                .unwrap()
+                .parent_id
+        };
+        assert!(
+            !(parent(1) == Some(2) && parent(2) == Some(1)),
+            "cycle broken"
+        );
+        assert!(parent(1).is_none() || parent(2).is_none());
+        assert_eq!(merged.folders.len(), 2);
+        assert_eq!(folder_named(merged, "A").items, [1]);
+    }
+
+    #[test]
+    fn pin_filed_into_two_folders_ends_in_one() {
+        let base = snapshot(
+            vec![space(1, DEFAULT_SPACE_NAME)],
+            vec![pin(1, 1, "https://a.test/")],
+            vec![folder(1, 1, None, "A", &[]), folder(2, 1, None, "B", &[])],
+        );
+        let mut local = base.clone();
+        local.folders[0].items = vec![1];
+        let mut remote = base.clone();
+        remote.folders[1].items = vec![1];
+
+        let outcome = merge(Some(&base), &local, &remote);
+        let holders: Vec<&str> = outcome
+            .snapshot
+            .folders
+            .iter()
+            .filter(|f| f.items.contains(&1))
+            .map(|f| f.name.as_str())
+            .collect();
+        assert_eq!(holders, ["A"]);
+        assert!(outcome.report.conflicts_resolved >= 1);
+
+        // Only remote moved it: remote's folder wins.
+        let outcome = merge(Some(&base), &base, &remote);
+        assert_eq!(folder_named(&outcome.snapshot, "B").items, [1]);
+        assert!(folder_named(&outcome.snapshot, "A").items.is_empty());
+    }
+
+    #[test]
+    fn local_windows_survive_and_repair_when_remote_deletes_their_space() {
+        let base = snapshot(
+            vec![space(1, DEFAULT_SPACE_NAME), space(2, "Work")],
+            vec![pin(1, 2, "https://a.test/"), favorite(2, "https://f.test/")],
+            Vec::new(),
+        );
+        let mut local = base.clone();
+        local.windows = vec![
+            WindowState {
+                id: 1,
+                space_id: 2,
+                selected_item_id: Some(1),
+            },
+            WindowState {
+                id: 3,
+                space_id: 2,
+                selected_item_id: Some(2),
+            },
+        ];
+        local.next_window_id = 4;
+        local.quick_start_pending = true;
+        local.open_secs = 10;
+        let mut remote = base.clone();
+        remote.spaces.retain(|s| s.id != 2);
+        remote.items.retain(|i| i.id != 1);
+        remote.windows = vec![WindowState {
+            id: 7,
+            space_id: 1,
+            selected_item_id: None,
+        }];
+        remote.next_window_id = 8;
+        remote.open_secs = 99;
+
+        let outcome = merge(Some(&base), &local, &remote);
+        let merged = &outcome.snapshot;
+        assert_eq!(merged.spaces.len(), 1);
+        assert_eq!(
+            merged.windows,
+            [
+                WindowState {
+                    id: 1,
+                    space_id: 1,
+                    selected_item_id: None,
+                },
+                WindowState {
+                    id: 3,
+                    space_id: 1,
+                    selected_item_id: Some(2),
+                },
+            ]
+        );
+        assert_eq!(merged.next_window_id, 8);
+        assert_eq!(merged.open_secs, 99);
+        assert!(!merged.quick_start_pending);
+    }
+
+    #[test]
+    fn scalar_fields_merge_three_way() {
+        let base = base_snapshot();
+        let mut local = base.clone();
+        local.spaces[0].name = String::from("Local name");
+        local.items[0].last_viewed_secs = 5;
+        let mut remote = base.clone();
+        remote.spaces[0].icon = Some(SpaceIcon::Named(String::from("star")));
+        remote.items[0].title = String::from("Remote title");
+        remote.items[0].last_viewed_secs = 9;
+        remote.archive_interval = ArchiveInterval::Days7;
+
+        let outcome = merge(Some(&base), &local, &remote);
+        let merged = &outcome.snapshot;
+        assert_eq!(merged.spaces[0].name, "Local name");
+        assert_eq!(
+            merged.spaces[0].icon,
+            Some(SpaceIcon::Named(String::from("star")))
+        );
+        assert_eq!(merged.items[0].title, "Remote title");
+        assert_eq!(merged.items[0].last_viewed_secs, 9);
+        assert_eq!(merged.archive_interval, ArchiveInterval::Days7);
+        assert_eq!(outcome.report.conflicts_resolved, 0);
+
+        // Both renamed: local wins and the conflict is counted.
+        remote.spaces[0].name = String::from("Remote name");
+        let outcome = merge(Some(&base), &local, &remote);
+        assert_eq!(outcome.snapshot.spaces[0].name, "Local name");
+        assert_eq!(outcome.report.conflicts_resolved, 1);
+    }
+
+    #[test]
+    fn archived_tabs_merge_by_id_and_stay_bounded() {
+        let mut base = base_snapshot();
+        let tab = |id, secs| ArchivedTab {
+            id,
+            space_id: 1,
+            url: format!("https://archived.test/{id}"),
+            title: String::new(),
+            archived_secs: secs,
+        };
+        base.archived = vec![tab(10, 1)];
+        base.next_item_id = 11;
+        let mut local = base.clone();
+        local.archived = vec![tab(10, 5)];
+        let mut remote = base.clone();
+        remote.archived = vec![tab(10, 7), tab(11, 3)];
+        remote.next_item_id = 12;
+
+        let merged = merge(Some(&base), &local, &remote).snapshot;
+        let entries: Vec<(ItemId, u64)> = merged
+            .archived
+            .iter()
+            .map(|t| (t.id, t.archived_secs))
+            .collect();
+        assert_eq!(entries, [(11, 3), (10, 7)]);
+    }
+
+    #[test]
+    fn rejects_version_and_profile_mismatch() {
+        let base = base_snapshot();
+        let mut other = base.clone();
+        other.version = 2;
+        assert_eq!(
+            merge_snapshots(None, &base, &other),
+            Err(WorkspaceError::UnsupportedSnapshotVersion(2))
+        );
+        let mut other = base.clone();
+        other.profile_id = 2;
+        assert!(matches!(
+            merge_snapshots(None, &base, &other),
+            Err(WorkspaceError::InvalidSnapshot(_))
+        ));
+    }
+
+    #[test]
+    fn merging_again_is_stable_and_never_panics() {
+        let base = base_snapshot();
+        let mut local = base.clone();
+        local.spaces.push(space(2, "Work"));
+        local.items.push(pin(3, 2, "https://local.test/"));
+        local.folders.push(folder(2, 2, None, "L", &[3]));
+        local.next_space_id = 3;
+        local.next_item_id = 4;
+        local.next_folder_id = 3;
+        let mut remote = base.clone();
+        remote.spaces.push(space(2, "Home"));
+        remote.items.push(pin(3, 2, "https://remote.test/"));
+        remote.items.retain(|i| i.id != 2);
+        remote.folders.push(folder(2, 2, None, "R", &[3]));
+        remote.next_space_id = 3;
+        remote.next_item_id = 4;
+        remote.next_folder_id = 3;
+
+        let merged = merge(Some(&base), &local, &remote).snapshot;
+        // Callers advance the base to the merged snapshot after each sync.
+        let again = merge(Some(&merged), &merged, &merged);
+        assert_eq!(again.snapshot, merged);
+        assert_eq!(again.report, MergeReport::default());
+        assert_eq!(merge(None, &merged, &merged).snapshot, merged);
+    }
+
+    #[test]
+    fn replaying_colliding_offline_ids_is_idempotent() {
+        let base = base_snapshot();
+        let side = |name: &str, url: &str| {
+            let mut s = base.clone();
+            s.spaces.push(space(2, name));
+            s.items.push(pin(3, 2, url));
+            s.items.push(today(4, 2));
+            s.items.push(today(5, 2));
+            s.folders
+                .push(folder(2, 2, None, &format!("{name} folder"), &[3]));
+            s.folders
+                .push(folder(3, 2, Some(2), &format!("{name} child"), &[]));
+            s.splits.push(Split { left: 4, right: 5 });
+            s.next_space_id = 3;
+            s.next_item_id = 6;
+            s.next_folder_id = 4;
+            s
+        };
+        let local = side("Work", "https://local.test/");
+        let remote = side("Home", "https://remote.test/");
+        let merged = merge(Some(&base), &local, &remote).snapshot;
+        // With the base advanced to the merged snapshot, syncing again is a no-op.
+        let again = merge(Some(&merged), &merged, &merged);
+        assert_eq!(again.snapshot, merged);
+        assert_eq!(again.report, MergeReport::default());
+    }
+
+    #[test]
+    fn offline_spaces_with_the_same_name_stay_distinct() {
+        let base = base_snapshot();
+        let side = |icon: &str, color: u32| {
+            let mut s = base.clone();
+            let mut work = space(2, "Work");
+            work.icon = Some(SpaceIcon::Emoji(icon.to_string()));
+            work.theme = Some(SpaceTheme { color, opacity: 50 });
+            s.spaces.push(work);
+            s.next_space_id = 3;
+            Workspace::from_snapshot(s.clone()).expect("side loads");
+            s
+        };
+        let local = side("💼", 0x112233);
+        let remote = side("🏠", 0x445566);
+
+        let outcome = merge(Some(&base), &local, &remote);
+        let merged = &outcome.snapshot;
+        assert_eq!(outcome.report.remapped_spaces, 1);
+        assert_eq!(outcome.report.conflicts_resolved, 0);
+        let works: Vec<&Space> = merged.spaces.iter().filter(|s| s.name == "Work").collect();
+        assert_eq!(works.len(), 2);
+        assert_eq!(works[0].id, 2);
+        assert_eq!(works[0].icon, local.spaces[1].icon);
+        assert_eq!(works[0].theme, local.spaces[1].theme);
+        assert_ne!(works[1].id, 2);
+        assert_eq!(works[1].icon, remote.spaces[1].icon);
+        assert_eq!(works[1].theme, remote.spaces[1].theme);
+        assert_eq!(merge(Some(merged), merged, merged).snapshot, *merged);
+    }
+
+    #[test]
+    fn first_sync_self_merge_keeps_today_tabs_once() {
+        let mut news = today(3, 1);
+        news.canonical_url = Some("https://news.test/".to_string());
+        news.title = "News".to_string();
+        let mut docs = today(4, 1);
+        docs.canonical_url = Some("https://docs.test/".to_string());
+        docs.title = "Docs".to_string();
+        let snap = snapshot(
+            vec![space(1, DEFAULT_SPACE_NAME)],
+            vec![pin(1, 1, "https://a.test/"), today(2, 1), news, docs],
+            vec![folder(1, 1, None, "Root", &[1])],
+        );
+        let snap = Workspace::from_snapshot(snap).unwrap().snapshot();
+
+        let outcome = merge(None, &snap, &snap);
+        assert_eq!(outcome.snapshot, snap);
+        assert_eq!(outcome.report, MergeReport::default());
+
+        // Same Today tabs under different IDs on the other device still match.
+        let mut renumbered = snap.clone();
+        for item in &mut renumbered.items {
+            if !is_saved(item.placement) {
+                item.id += 10;
+            }
+        }
+        renumbered.next_item_id += 10;
+        let merged = merge(None, &snap, &renumbered).snapshot;
+        let today_tabs = merged
+            .items
+            .iter()
+            .filter(|i| !is_saved(i.placement))
+            .count();
+        assert_eq!(today_tabs, 3);
+    }
+
+    #[test]
+    fn independent_field_edits_both_survive() {
+        let mut base = snapshot(
+            vec![space(1, DEFAULT_SPACE_NAME), space(2, "Work")],
+            vec![pin(1, 1, "https://a.test/")],
+            Vec::new(),
+        );
+        base.spaces[0].theme = Some(SpaceTheme {
+            color: 0x112233,
+            opacity: 80,
+        });
+        Workspace::from_snapshot(base.clone()).expect("base loads");
+        let mut local = base.clone();
+        local.items[0].placement = Placement::Pin { space_id: 2 };
+        local.spaces[0].theme_grain = 20;
+        let mut remote = base.clone();
+        remote.items[0].canonical_url = Some(String::from("https://b.test/"));
+        remote.spaces[0].theme_angle = Some(90);
+
+        let outcome = merge(Some(&base), &local, &remote);
+        let merged = &outcome.snapshot;
+        assert_eq!(merged.items[0].placement, Placement::Pin { space_id: 2 });
+        assert_eq!(
+            merged.items[0].canonical_url.as_deref(),
+            Some("https://b.test/")
+        );
+        assert_eq!(merged.spaces[0].theme_grain, 20);
+        assert_eq!(merged.spaces[0].theme_angle, Some(90));
+        assert_eq!(outcome.report.conflicts_resolved, 0);
+
+        // Clearing the theme on one side clears the other side's extras.
+        let mut local = base.clone();
+        local.spaces[0].theme = None;
+        let outcome = merge(Some(&base), &local, &remote);
+        let space = &outcome.snapshot.spaces[0];
+        assert_eq!((space.theme, space.theme_angle), (None, None));
+
+        // A saved item never ends up without a URL: unsaving on one side and
+        // moving to a Favorite on the other keeps a valid saved URL.
+        let mut local = base.clone();
+        local.items[0].placement = Placement::Temporary { space_id: 1 };
+        local.items[0].canonical_url = None;
+        let mut remote = base.clone();
+        remote.items[0].placement = Placement::Favorite {
+            profile_id: DEFAULT_PROFILE_ID,
+        };
+        let outcome = merge(Some(&base), &local, &remote);
+        let item = &outcome.snapshot.items[0];
+        assert!(valid_placed_url(
+            item.placement,
+            item.canonical_url.as_deref()
+        ));
+    }
+
+    #[test]
+    fn visits_folder_toggles_and_rearchived_tabs_beat_deletes() {
+        let mut base = snapshot(
+            vec![space(1, DEFAULT_SPACE_NAME)],
+            vec![pin(1, 1, "https://a.test/"), today(2, 1)],
+            vec![folder(1, 1, None, "A", &[1])],
+        );
+        let tab = |secs| ArchivedTab {
+            id: 9,
+            space_id: 1,
+            url: String::from("https://archived.test/"),
+            title: String::new(),
+            archived_secs: secs,
+        };
+        base.archived = vec![tab(1)];
+        base.next_item_id = 10;
+        Workspace::from_snapshot(base.clone()).expect("base loads");
+
+        let mut local = base.clone();
+        local.items.retain(|i| i.id != 2);
+        local.folders.clear();
+        local.archived.clear();
+        let mut remote = base.clone();
+        remote.items[1].last_viewed_secs = 42;
+        remote.folders[0].open = false;
+        remote.archived = vec![tab(5)];
+
+        let outcome = merge(Some(&base), &local, &remote);
+        let merged = &outcome.snapshot;
+        assert_eq!(
+            merged
+                .items
+                .iter()
+                .find(|i| i.id == 2)
+                .unwrap()
+                .last_viewed_secs,
+            42
+        );
+        assert_eq!(merged.folders.len(), 1);
+        assert!(!merged.folders[0].open);
+        assert_eq!(merged.archived, [tab(5)]);
+        assert_eq!(outcome.report.conflicts_resolved, 3);
+
+        // Untouched on the other side, every delete goes through.
+        let merged = merge(Some(&base), &local, &base).snapshot;
+        assert!(merged.items.iter().all(|i| i.id != 2));
+        assert!(merged.folders.is_empty());
+        assert!(merged.archived.is_empty());
+    }
+
+    #[test]
+    fn first_folder_in_merged_order_wins_either_way() {
+        let base = snapshot(
+            vec![space(1, DEFAULT_SPACE_NAME)],
+            vec![pin(1, 1, "https://a.test/")],
+            vec![folder(1, 1, None, "A", &[]), folder(2, 1, None, "B", &[])],
+        );
+        let mut into_a = base.clone();
+        into_a.folders[0].items = vec![1];
+        let mut into_b = base.clone();
+        into_b.folders[1].items = vec![1];
+        for (local, remote) in [(&into_a, &into_b), (&into_b, &into_a)] {
+            for base in [Some(&base), None] {
+                let merged = merge(base, local, remote).snapshot;
+                assert_eq!(folder_named(&merged, "A").items, [1]);
+                assert!(folder_named(&merged, "B").items.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn first_sync_keeps_distinct_same_name_folders_apart() {
+        let local = snapshot(
+            vec![space(1, DEFAULT_SPACE_NAME)],
+            vec![pin(1, 1, "https://a.test/")],
+            vec![folder(1, 1, None, "Read", &[1])],
+        );
+        let remote = snapshot(
+            vec![space(1, DEFAULT_SPACE_NAME)],
+            vec![pin(1, 1, "https://b.test/")],
+            vec![folder(1, 1, None, "Read", &[1])],
+        );
+        let merged = merge(None, &local, &remote).snapshot;
+        assert_eq!(merged.folders.len(), 2);
+        let b = item(&merged, "https://b.test/").id;
+        assert_eq!(merged.folders[0].items, [1]);
+        assert_eq!(merged.folders[1].items, [b]);
+    }
+
+    #[test]
+    fn concurrent_nesting_past_max_depth_is_flattened() {
+        let count = MAX_FOLDER_DEPTH as u64 + 3;
+        let folders: Vec<Folder> = (1..=count)
+            .map(|id| folder(id, 1, None, &format!("F{id}"), &[]))
+            .collect();
+        let base = snapshot(vec![space(1, DEFAULT_SPACE_NAME)], Vec::new(), folders);
+        let half = count / 2;
+        let mut local = base.clone();
+        for folder in &mut local.folders[1..half as usize] {
+            folder.parent_id = Some(folder.id - 1);
+        }
+        let mut remote = base.clone();
+        for folder in &mut remote.folders[half as usize..] {
+            folder.parent_id = Some(folder.id - 1);
+        }
+        Workspace::from_snapshot(local.clone()).expect("local loads");
+        Workspace::from_snapshot(remote.clone()).expect("remote loads");
+
+        let merged = merge(Some(&base), &local, &remote).snapshot;
+        assert_eq!(merged.folders.len(), count as usize);
+        for folder in &merged.folders {
+            assert!(folder_depth_in(&merged.folders, folder.id) < MAX_FOLDER_DEPTH);
+        }
+    }
+
+    #[test]
+    fn merged_collections_stay_within_limits() {
+        let spaces: Vec<Space> = (1..=MAX_SPACES as u64)
+            .map(|id| space(id, &format!("S{id}")))
+            .collect();
+        let base = snapshot(spaces, Vec::new(), Vec::new());
+        let mut local = base.clone();
+        local.spaces.pop();
+        local.spaces.push(space(MAX_SPACES as u64 + 1, "Local"));
+        local.next_space_id = MAX_SPACES as u64 + 2;
+        let mut remote = base.clone();
+        remote.spaces.pop();
+        remote.spaces.push(space(MAX_SPACES as u64 + 1, "Remote"));
+        remote.next_space_id = MAX_SPACES as u64 + 2;
+        // The last base Space is edited on remote, so it survives local's
+        // delete; together with both new Spaces that is one too many.
+        remote.spaces.insert(0, base.spaces[MAX_SPACES - 1].clone());
+        remote.spaces[0].name = String::from("Edited");
+        remote.spaces.remove(2);
+        Workspace::from_snapshot(remote.clone()).expect("remote loads");
+
+        let merged = merge(Some(&base), &local, &remote).snapshot;
+        assert_eq!(merged.spaces.len(), MAX_SPACES);
+        assert!(merged.spaces.iter().any(|s| s.name == "Local"));
+    }
+
+    #[test]
+    fn exhausted_allocator_errors_instead_of_panicking() {
+        let base = base_snapshot();
+        let mut local = base.clone();
+        local.spaces.push(space(2, "Work"));
+        local.next_space_id = u64::MAX;
+        let mut remote = base.clone();
+        remote.spaces.push(space(2, "Home"));
+        remote.next_space_id = 3;
+        assert_eq!(
+            merge_snapshots(Some(&base), &local, &remote),
+            Err(WorkspaceError::IdExhausted("space"))
+        );
+    }
+
+    #[test]
+    fn remote_item_colliding_with_local_archived_tab_is_remapped() {
+        let base = base_snapshot();
+        let mut local = base.clone();
+        local.archived.push(ArchivedTab {
+            id: 3,
+            space_id: 1,
+            url: String::from("https://closed.test/"),
+            title: String::new(),
+            archived_secs: 1,
+        });
+        local.next_item_id = 4;
+        let mut remote = base.clone();
+        remote.items.push(pin(3, 1, "https://new.test/"));
+        remote.next_item_id = 4;
+
+        let outcome = merge(Some(&base), &local, &remote);
+        let merged = &outcome.snapshot;
+        assert_eq!(outcome.report.remapped_items, 1);
+        assert_eq!(merged.archived[0].id, 3);
+        assert_ne!(item(merged, "https://new.test/").id, 3);
+    }
+}

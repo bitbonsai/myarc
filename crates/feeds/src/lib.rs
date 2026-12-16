@@ -12,6 +12,7 @@ use std::fmt;
 pub mod date;
 pub mod discover;
 pub mod json_feed;
+pub mod merge;
 pub mod opml;
 pub mod render;
 pub mod rss_atom;

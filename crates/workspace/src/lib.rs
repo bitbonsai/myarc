@@ -39,6 +39,7 @@ pub mod command_bar;
 pub mod drag;
 pub mod folder;
 pub mod json_codec;
+pub mod merge;
 pub mod site_search;
 pub mod split;
 pub mod store;
