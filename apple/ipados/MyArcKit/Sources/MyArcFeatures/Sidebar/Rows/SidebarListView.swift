@@ -117,7 +117,6 @@ struct SidebarListView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .keyboardShortcut("t", modifiers: .command)
         case .today(let item):
             SidebarItemRowView(
                 item: item, depth: 0, folderId: nil,
@@ -152,8 +151,7 @@ struct SidebarListView: View {
     }
 
     private func openNewTab() {
-        model.commandBarInitialQuery = ""
-        model.isCommandBarPresented = true
+        model.openCommandBar(mode: .newTab)
     }
 }
 

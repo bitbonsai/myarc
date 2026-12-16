@@ -16,8 +16,7 @@ struct WebContentCardView: View {
                 WebPage(webView: tab.webView, onTap: onTap)
             } else {
                 Button("New Tab", systemImage: "plus") {
-                    model.commandBarInitialQuery = ""
-                    model.isCommandBarPresented = true
+                    model.openCommandBar(mode: .newTab)
                 }
                 .buttonStyle(.bordered)
             }

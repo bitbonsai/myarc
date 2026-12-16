@@ -3,7 +3,24 @@ import Foundation
 import MyArcCoreFFI
 import MyArcStorage
 import MyArcWebEngine
+import UIKit
 import WebKit
+
+public struct RecentTabSwitcherItem: Identifiable, Equatable, Sendable {
+    public let id: UInt64
+    public let title: String
+    public let host: String
+    public let url: URL?
+    public let isLive: Bool
+
+    public init(id: UInt64, title: String, host: String, url: URL?, isLive: Bool) {
+        self.id = id
+        self.title = title
+        self.host = host
+        self.url = url
+        self.isLive = isLive
+    }
+}
 
 public struct ToastMessage: Identifiable, Equatable, Sendable {
     public let id = UUID()
@@ -50,6 +67,11 @@ public final class BrowserViewModel: ObservableObject {
     @Published public var isSidebarPeeking = false
     @Published public var isCommandBarPresented = false
     @Published public var commandBarInitialQuery = ""
+    @Published public var commandBarMode: CommandBarMode = .newTab
+    @Published public var commandBarRevision = 0
+    @Published public var isRecentTabsSwitcherPresented = false
+    @Published public private(set) var recentTabsSwitcherTargetId: UInt64?
+    @Published public private(set) var recentTabsSwitcherItems: [RecentTabSwitcherItem] = []
     @Published public var isLibraryPresented = false
     @Published public var isSettingsPresented = false
     @Published public var activeToast: ToastMessage?
@@ -62,6 +84,27 @@ public final class BrowserViewModel: ObservableObject {
     private var activePeekProfileID: UUID?
     private var lastClosedPeekProfileID: UUID?
     private var peekRouter: PeekNavigationRouter?
+
+    private struct RecentTabOrder {
+        static let depth = 5
+        var ids: [UInt64] = []
+
+        mutating func touch(_ id: UInt64) {
+            ids.removeAll { $0 == id }
+            ids.insert(id, at: 0)
+            if ids.count > Self.depth { ids.removeLast(ids.count - Self.depth) }
+        }
+    }
+
+    private struct RecentSpaceKey: Hashable {
+        let profileID: UUID
+        let spaceID: UInt64
+    }
+
+    private var recentTabsBySpace: [RecentSpaceKey: RecentTabOrder] = [:]
+    private var recentSwitcherIds: [UInt64] = []
+    private var recentSwitcherIndex = 0
+    private var recentSwitcherCommitTask: Task<Void, Never>?
 
     public var activeSession: ProfileSession { registry.activeSession }
     public var windowId: UInt64 { activeSession.windowId }
@@ -113,7 +156,8 @@ public final class BrowserViewModel: ObservableObject {
 
     private var changes = Set<AnyCancellable>()
 
-    public init(registry: ProfileRegistry, webPool: WebViewPool = WebViewPool()) {
+    public init(registry: ProfileRegistry, webPool explicitPool: WebViewPool? = nil) {
+        let webPool = explicitPool ?? WebViewPool()
         let service = FeedService()
         let interceptor = FeedNavigationInterceptor(feedService: service)
         self.registry = registry
@@ -247,6 +291,40 @@ public final class BrowserViewModel: ObservableObject {
         webPool.setVisibleTabs(visible, in: activeSession.id)
         for id in visible {
             webPool.liveTab(for: id, in: activeSession)
+        }
+        syncRecentTabs()
+    }
+
+    private func syncRecentTabs() {
+        let snap = snapshot
+        let key = RecentSpaceKey(profileID: activeSession.id, spaceID: snap.currentSpace.id)
+        let validIds = Set(
+            snap.temporary.map(\.id) + snap.favorites.map(\.id) + snap.pins.map(\.id))
+        if var order = recentTabsBySpace[key] {
+            order.ids.removeAll { !validIds.contains($0) }
+            if order.ids.isEmpty {
+                recentTabsBySpace.removeValue(forKey: key)
+            } else {
+                recentTabsBySpace[key] = order
+            }
+        }
+        if let id = snap.selectedItemId, validIds.contains(id) {
+            var order = recentTabsBySpace[key] ?? RecentTabOrder()
+            order.touch(id)
+            recentTabsBySpace[key] = order
+        }
+    }
+
+    private func forgetRecentTab(_ id: UInt64) {
+        let profileID = activeSession.id
+        for key in Array(recentTabsBySpace.keys) where key.profileID == profileID {
+            guard var order = recentTabsBySpace[key] else { continue }
+            order.ids.removeAll { $0 == id }
+            if order.ids.isEmpty {
+                recentTabsBySpace.removeValue(forKey: key)
+            } else {
+                recentTabsBySpace[key] = order
+            }
         }
     }
 
@@ -486,6 +564,7 @@ public final class BrowserViewModel: ObservableObject {
         }
         if closed {
             if let split { splitMetrics.removeValue(forKey: split) }
+            forgetRecentTab(itemId)
             lastClosedPeekURL = nil
             lastClosedPeekSourceItemId = nil
         }
@@ -823,6 +902,7 @@ public final class BrowserViewModel: ObservableObject {
     }
 
     public func switchSpace(to spaceId: UInt64, in profileID: UUID? = nil) {
+        cancelRecentTabSwitcher()
         var switchedSession: ProfileSession?
         let didUpdate = updateWorkspace {
             let target = try registry.session(for: profileID ?? activeSession.id)
@@ -997,6 +1077,7 @@ public final class BrowserViewModel: ObservableObject {
     }
 
     public func switchProfile(to id: UUID) {
+        cancelRecentTabSwitcher()
         do {
             _ = try registry.switchProfile(to: id)
             hydrateSelection()
@@ -1008,6 +1089,7 @@ public final class BrowserViewModel: ObservableObject {
     }
 
     public func deleteProfile(_ id: UUID) async {
+        cancelRecentTabSwitcher()
         let affectsPeek =
             id == activeSession.id || activePeekProfileID == id || lastClosedPeekProfileID == id
         let canDelete =
@@ -1223,6 +1305,256 @@ public final class BrowserViewModel: ObservableObject {
 
     public func showToast(_ text: String, isError: Bool = false) {
         activeToast = ToastMessage(text: text, isError: isError)
+    }
+
+    // MARK: - Command Bar & hardware shortcuts
+
+    public func openCommandBar(mode: CommandBarMode) {
+        cancelRecentTabSwitcher()
+        commandBarMode = mode
+        switch mode {
+        case .newTab:
+            commandBarInitialQuery = ""
+        case .editCurrentURL:
+            commandBarInitialQuery = currentPageURL()?.absoluteString ?? ""
+        }
+        commandBarRevision &+= 1
+        isCommandBarPresented = true
+    }
+
+    public func closeCommandBar() {
+        isCommandBarPresented = false
+        commandBarInitialQuery = ""
+    }
+
+    public func commandBarResults(query: String, mode: CommandBarMode) -> [CommandBarResultItem] {
+        CommandBarModel.results(query: query, mode: mode, browser: self)
+    }
+
+    public func executeCommandBarResult(_ result: CommandBarResultItem) {
+        let model = CommandBarModel(mode: commandBarMode, query: "", browser: self)
+        model.execute(result)
+    }
+
+    public func currentPageURL() -> URL? {
+        activeTabController?.presentation.currentURL
+            ?? selectedItem?.canonicalUrl.flatMap(URL.init(string:))
+    }
+
+    public func copyToPasteboard(_ text: String) {
+        UIPasteboard.general.string = text
+    }
+
+    public func copyCurrentURL() {
+        guard let url = currentPageURL() else {
+            showToast("No URL to copy", isError: true)
+            return
+        }
+        UIPasteboard.general.string = url.absoluteString
+        showToast("URL copied")
+    }
+
+    public func spaceName(for item: ItemDTO) -> String {
+        switch item.placement {
+        case .favorite:
+            return snapshot.currentSpace.name
+        case .pin(let spaceId), .temporary(let spaceId):
+            return snapshot.spaces.first { $0.id == spaceId }?.name ?? snapshot.currentSpace.name
+        }
+    }
+
+    public func revealItem(_ itemId: UInt64) {
+        guard let target = item(itemId) else { return }
+        switch target.placement {
+        case .pin(let spaceId), .temporary(let spaceId):
+            if spaceId != snapshot.currentSpace.id { switchSpace(to: spaceId) }
+        case .favorite:
+            break
+        }
+        guard item(itemId) != nil else { return }
+        selectItem(itemId)
+        isSidebarPeeking = false
+    }
+
+    // MARK: - Recent tabs switcher
+
+    public func recentTabIds(in spaceId: UInt64? = nil, profileID: UUID? = nil) -> [UInt64] {
+        let key = RecentSpaceKey(
+            profileID: profileID ?? activeSession.id,
+            spaceID: spaceId ?? snapshot.currentSpace.id)
+        return recentTabsBySpace[key]?.ids ?? []
+    }
+
+    public func cycleRecentTab(step: Int) {
+        if isCommandBarPresented { closeCommandBar() }
+        let window = recentTabIds().filter { item($0) != nil }
+        guard window.count >= 2 else {
+            if isRecentTabsSwitcherPresented { cancelRecentTabSwitcher() }
+            return
+        }
+        if !isRecentTabsSwitcherPresented {
+            recentSwitcherIds = Array(window.prefix(5))
+            recentSwitcherIndex = 0
+            isRecentTabsSwitcherPresented = true
+        } else {
+            recentSwitcherIds = recentSwitcherIds.filter { item($0) != nil }
+            guard recentSwitcherIds.count >= 2 else {
+                cancelRecentTabSwitcher()
+                return
+            }
+            if let current = recentTabsSwitcherTargetId,
+                let index = recentSwitcherIds.firstIndex(of: current)
+            {
+                recentSwitcherIndex = index
+            } else {
+                recentSwitcherIndex = min(recentSwitcherIndex, recentSwitcherIds.count - 1)
+            }
+        }
+        let count = recentSwitcherIds.count
+        recentSwitcherIndex = ((recentSwitcherIndex + step) % count + count) % count
+        recentTabsSwitcherTargetId = recentSwitcherIds[recentSwitcherIndex]
+        recentTabsSwitcherItems = recentSwitcherIds.compactMap { recentSwitcherItem(for: $0) }
+        scheduleRecentSwitcherCommit()
+    }
+
+    public func commitRecentTabSwitcher() {
+        guard isRecentTabsSwitcherPresented, let target = recentTabsSwitcherTargetId else {
+            cancelRecentTabSwitcher()
+            return
+        }
+        recentSwitcherCommitTask?.cancel()
+        recentSwitcherCommitTask = nil
+        isRecentTabsSwitcherPresented = false
+        recentTabsSwitcherTargetId = nil
+        recentTabsSwitcherItems = []
+        recentSwitcherIds = []
+        recentSwitcherIndex = 0
+        guard let targetItem = item(target) else { return }
+        if case .pin(let spaceId) = targetItem.placement, spaceId != snapshot.currentSpace.id {
+            switchSpace(to: spaceId)
+        }
+        selectItem(target)
+        isSidebarPeeking = false
+    }
+
+    public func selectRecentTab(id: UInt64) {
+        guard isRecentTabsSwitcherPresented, let index = recentSwitcherIds.firstIndex(of: id) else {
+            return
+        }
+        recentSwitcherIndex = index
+        recentTabsSwitcherTargetId = id
+        commitRecentTabSwitcher()
+    }
+
+    public func cancelRecentTabSwitcher() {
+        recentSwitcherCommitTask?.cancel()
+        recentSwitcherCommitTask = nil
+        isRecentTabsSwitcherPresented = false
+        recentTabsSwitcherTargetId = nil
+        recentTabsSwitcherItems = []
+        recentSwitcherIds = []
+        recentSwitcherIndex = 0
+    }
+
+    private func scheduleRecentSwitcherCommit() {
+        recentSwitcherCommitTask?.cancel()
+        recentSwitcherCommitTask = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .milliseconds(1200)) } catch { return }
+            guard !Task.isCancelled else { return }
+            self?.commitRecentTabSwitcher()
+        }
+    }
+
+    private func recentSwitcherItem(for id: UInt64) -> RecentTabSwitcherItem? {
+        guard let item = item(id) else { return nil }
+        let presentation = webPool.presentation(for: item, in: activeSession.id)
+        let title: String
+        if !item.name.isEmpty {
+            title = item.name
+        } else if !presentation.title.isEmpty {
+            title = presentation.title
+        } else if !item.title.isEmpty {
+            title = item.title
+        } else if let host = (presentation.currentURL ?? item.canonicalUrl.flatMap(URL.init(string:)))?.host,
+            !host.isEmpty
+        {
+            title = host
+        } else {
+            title = "New Tab"
+        }
+        let url = presentation.currentURL ?? item.canonicalUrl.flatMap(URL.init(string:))
+        let host = url?.host?.isEmpty == false ? url!.host! : (url?.absoluteString ?? "")
+        return RecentTabSwitcherItem(
+            id: id, title: title, host: host, url: url,
+            isLive: webPool.isTabLive(itemId: id, profileID: activeSession.id))
+    }
+
+    public func perform(_ command: BrowserKeyCommand) {
+        switch command {
+        case .newTab:
+            openCommandBar(mode: .newTab)
+        case .focusAddressBar:
+            openCommandBar(mode: .editCurrentURL)
+        case .closeTab:
+            if let id = selectedItem?.id { closeItem(id) }
+        case .reopenClosedTab:
+            undoCloseTab()
+        case .toggleSidebar:
+            toggleSidebar()
+        case .togglePin:
+            guard let item = selectedItem else { return }
+            switch item.placement {
+            case .temporary: pinTodayToSpace(item)
+            case .pin: unsavePinToToday(item)
+            case .favorite: break
+            }
+        case .clearUnpinnedTabs:
+            clearUnpinned()
+        case .copyCurrentURL:
+            copyCurrentURL()
+        case .reload:
+            reloadOrStop()
+        case .back:
+            goBack()
+        case .forward:
+            goForward()
+        case .nextRecentTab:
+            cycleRecentTab(step: 1)
+        case .previousRecentTab:
+            cycleRecentTab(step: -1)
+        case .nextSpace:
+            _ = cycleSpace(forward: true)
+        case .previousSpace:
+            _ = cycleSpace(forward: false)
+        case .addSplitView:
+            _ = openNewTabInSplit()
+        case .toggleExpandSplit:
+            _ = toggleExpandFocusedSplit()
+        case .selectFavorite(let index):
+            let favorites = snapshot.favorites
+            guard favorites.indices.contains(index - 1) else { return }
+            revealItem(favorites[index - 1].id)
+        case .selectSpace(let index):
+            let spaces = snapshot.spaces
+            guard spaces.indices.contains(index - 1) else { return }
+            switchSpace(to: spaces[index - 1].id)
+        case .openSettings:
+            isSettingsPresented = true
+        case .escape:
+            dismissTransientUI()
+        case .commitRecentTab:
+            commitRecentTabSwitcher()
+        }
+    }
+
+    public func dismissTransientUI() {
+        if isCommandBarPresented {
+            closeCommandBar()
+        } else if isRecentTabsSwitcherPresented {
+            cancelRecentTabSwitcher()
+        } else if activePeek != nil {
+            dismissPeek()
+        }
     }
 
     public func blockerLevel(forHost host: String, in session: ProfileSession? = nil) -> Int32 {

@@ -13,7 +13,7 @@ public struct BrowserRootView: View {
 
     public var body: some View {
         if let viewModel {
-            BrowserShell().environmentObject(viewModel)
+            BrowserRootHost(model: viewModel)
         } else if let failure {
             ContentUnavailableView("Workspace unavailable", systemImage: "exclamationmark.triangle",
                 description: Text(failure))
@@ -26,6 +26,18 @@ public struct BrowserRootView: View {
                 }
             }
         }
+    }
+}
+
+private struct BrowserRootHost: View {
+    @ObservedObject var model: BrowserViewModel
+
+    var body: some View {
+        KeyCommandHostView(
+            isRecentSwitcherPresented: model.isRecentTabsSwitcherPresented,
+            onCommand: { command in model.perform(command) },
+            content: { BrowserShell().environmentObject(model) }
+        )
     }
 }
 
@@ -52,9 +64,45 @@ private struct BrowserShell: View {
     }
 
     var body: some View {
+        shellContent
+            .onChange(of: compact) { _, isCompact in
+                if isCompact { dismissDrawer() }
+            }
+    }
+
+    private var shellContent: some View {
+        content
+            .overlay { transientOverlays }
+            .overlay(alignment: .bottom) { toastOverlay }
+            .onAppear {
+                model.ensurePeekRouterRegistered()
+                Task { @MainActor in await model.refreshSubscribedFeedsInBackground() }
+            }
+            .onChange(of: model.activeSession.id) { _, _ in
+                model.ensurePeekRouterRegistered()
+            }
+            .task {
+                guard archiveScheduler == nil else { return }
+                let scheduler = AutoArchiveScheduler(model: model)
+                archiveScheduler = scheduler
+                scheduler.start()
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active {
+                    archiveScheduler?.runPass()
+                    Task { @MainActor in await model.refreshSubscribedFeedsInBackground() }
+                }
+            }
+            .onDisappear {
+                archiveScheduler?.stop()
+                archiveScheduler = nil
+            }
+    }
+
+    private var content: some View {
         let floating = shown && !docked
         let motion: Animation? = reduceMotion ? nil : .spring(duration: 0.26)
-        ZStack(alignment: .leading) {
+        return ZStack(alignment: .leading) {
             Group {
                 if let split = model.activeSplit {
                     SplitWebContainerView(split: split)
@@ -104,9 +152,6 @@ private struct BrowserShell: View {
         .background { background(solid: false).ignoresSafeArea() }
         .animation(motion, value: docked)
         .animation(motion, value: shown)
-        .onChange(of: compact) { _, isCompact in
-            if isCompact { dismissDrawer() }
-        }
         // Track the stationary shell, not the moving boundary between strip and panel.
         .onContinuousHover { phase in
             guard model.isSidebarPeeking else { return }
@@ -123,47 +168,37 @@ private struct BrowserShell: View {
             do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
             if pointerOutside { model.isSidebarPeeking = false }
         }
-        .overlay {
-            if let peek = model.activePeek {
-                PeekSheetView(
-                    peek: peek,
-                    websiteDataStore: model.activeSession.websiteDataStore
-                )
-                .id(peek.id)
-            }
+    }
+
+    @ViewBuilder private var transientOverlays: some View {
+        if let peek = model.activePeek {
+            PeekSheetView(
+                peek: peek,
+                websiteDataStore: model.activeSession.websiteDataStore
+            )
+            .id(peek.id)
         }
-        .overlay(alignment: .bottom) {
-            if let toast = model.activeToast {
-                Label(toast.text, systemImage: toast.isError ? "exclamationmark.triangle" : "checkmark")
-                    .padding().background(.regularMaterial, in: Capsule()).padding()
-                    .task(id: toast.id) {
-                        do { try await Task.sleep(for: .seconds(3)) } catch { return }
-                        if model.activeToast?.id == toast.id { model.activeToast = nil }
-                    }
-            }
+        if model.isCommandBarPresented {
+            CommandBarView(
+                browser: model,
+                mode: model.commandBarMode,
+                initialQuery: model.commandBarInitialQuery
+            )
+            .id(model.commandBarRevision)
         }
-        .onAppear {
-            model.ensurePeekRouterRegistered()
-            Task { @MainActor in await model.refreshSubscribedFeedsInBackground() }
+        if model.isRecentTabsSwitcherPresented {
+            RecentTabsSwitcherView()
         }
-        .onChange(of: model.activeSession.id) { _, _ in
-            model.ensurePeekRouterRegistered()
-        }
-        .task {
-            guard archiveScheduler == nil else { return }
-            let scheduler = AutoArchiveScheduler(model: model)
-            archiveScheduler = scheduler
-            scheduler.start()
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active {
-                archiveScheduler?.runPass()
-                Task { @MainActor in await model.refreshSubscribedFeedsInBackground() }
-            }
-        }
-        .onDisappear {
-            archiveScheduler?.stop()
-            archiveScheduler = nil
+    }
+
+    @ViewBuilder private var toastOverlay: some View {
+        if let toast = model.activeToast {
+            Label(toast.text, systemImage: toast.isError ? "exclamationmark.triangle" : "checkmark")
+                .padding().background(.regularMaterial, in: Capsule()).padding()
+                .task(id: toast.id) {
+                    do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                    if model.activeToast?.id == toast.id { model.activeToast = nil }
+                }
         }
     }
 

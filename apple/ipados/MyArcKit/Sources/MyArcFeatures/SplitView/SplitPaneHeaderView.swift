@@ -63,8 +63,7 @@ struct SplitPaneHeaderView: View {
 
             Button {
                 model.focusSplitPane(side, for: split)
-                model.commandBarInitialQuery = displayURL?.absoluteString ?? ""
-                model.isCommandBarPresented = true
+                model.openCommandBar(mode: .editCurrentURL)
             } label: {
                 Text(displayText)
                     .font(.caption2.weight(isFocused ? .medium : .regular))

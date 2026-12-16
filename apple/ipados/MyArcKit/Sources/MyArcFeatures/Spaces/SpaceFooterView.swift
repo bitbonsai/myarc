@@ -78,7 +78,6 @@ struct SpaceFooterView: View {
                 Button("Settings…", systemImage: "gearshape") {
                     model.isSettingsPresented = true
                 }
-                .keyboardShortcut(",", modifiers: .command)
             } label: {
                 Image(systemName: "plus")
                     .frame(width: 32, height: 44)

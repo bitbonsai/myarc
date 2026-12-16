@@ -37,8 +37,7 @@ struct SidebarHeaderView: View {
 
             HStack(spacing: 0) {
                 Button {
-                    model.commandBarInitialQuery = url?.absoluteString ?? ""
-                    model.isCommandBarPresented = true
+                    model.openCommandBar(mode: .editCurrentURL)
                 } label: {
                     Text(url?.host ?? "Search or Enter URL")
                         .lineLimit(1)
@@ -46,7 +45,6 @@ struct SidebarHeaderView: View {
                         .padding(.leading, 12)
                         .contentShape(Rectangle())
                 }
-                .keyboardShortcut("l", modifiers: .command)
                 if !discoveredFeeds.isEmpty {
                     Button("Feeds on this Page", systemImage: "dot.radiowaves.up.forward") {
                         showFeedDiscovery = true
