@@ -680,11 +680,11 @@ class SidebarView final : public views::View,
                   FocusAction action,
                   uint64_t id = 0,
                   std::optional<ItemMenuState> item_menu = std::nullopt);
-  // A click on a row or Pin tile. Cmd-click and Shift-click change the
+  // A click on a row or Favorite tile. Cmd-click and Shift-click change the
   // selection; a plain click ends it and activates the row, or with `back`
   // sends a Pin away from its saved page back there from its icon.
   void ClickItem(uint64_t id, bool back, bool tile, const ui::Event& event);
-  // Marks the selected rows and tiles after the selection changed.
+  // Marks the selected rows after the selection changed.
   void UpdateRowSelection();
   // Arc's menu for several selected rows, acting on menu_targets_, and its
   // commands on `targets`.
@@ -738,6 +738,7 @@ class SidebarView final : public views::View,
       ui::mojom::DragOperation& output_drag_op,
       std::unique_ptr<ui::LayerTreeOwner> drag_image_layer_owner);
   void ShowDrop(const std::optional<Drop>& drop);
+  void ShowEmptyFavoriteTarget(bool visible);
   // Ends the drag and, with `commit`, drops the row where it shows. Can
   // delete this view.
   void EndRowDrag(bool commit);
@@ -897,7 +898,7 @@ class SidebarView final : public views::View,
   raw_ptr<views::MdTextButton> new_tab_ = nullptr;
   // The current Space's title and rows, which slide on a Space switch.
   raw_ptr<SpaceRows> space_rows_ = nullptr;
-  // Favorite and Pin tiles and whether each is selected.
+  // Favorite tiles and whether each is selected.
   std::vector<std::pair<raw_ptr<views::MdTextButton>, bool>> tiles_;
   bool new_tab_intent_ = false;
   bool private_window_ = false;

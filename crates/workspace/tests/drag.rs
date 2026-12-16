@@ -634,16 +634,16 @@ fn next_tab_skips_pins_in_closed_folders() {
     let tab = today(&mut workspace, "https://tab.example/");
 
     let order = |workspace: &Workspace| workspace.sidebar_snapshot(W1).unwrap().row_order();
-    assert_eq!(order(&workspace), [favorite, loose, in_open, late, tab]);
+    assert_eq!(order(&workspace), [favorite, in_open, late, loose, tab]);
     // A closed folder still shows its selected Pin, so the keyboard reaches it.
     workspace.select_item(W1, shown).unwrap();
     assert_eq!(
         order(&workspace),
-        [favorite, loose, in_open, late, shown, tab]
+        [favorite, in_open, late, shown, loose, tab]
     );
     workspace.set_folder_open(closed, true).unwrap();
     assert_eq!(
         order(&workspace),
-        [favorite, loose, in_open, late, hidden, shown, tab]
+        [favorite, in_open, late, hidden, shown, loose, tab]
     );
 }

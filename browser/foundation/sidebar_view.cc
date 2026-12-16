@@ -241,7 +241,7 @@ constexpr size_t kTileColumns = 3;
 
 using foundation::UnreadBadgeMode;
 
-// A Favorite or Pin tile. Arc and Zen fill the selected tile with a bright
+// A Favorite tile. Arc and Zen fill the selected tile with a bright
 // grey that glares on a dark sidebar; this one takes a quiet wash of the
 // sidebar's ink and a faint inner edge instead, and the hovered tile half that
 // wash. The favicon paints above both, untouched.
@@ -287,14 +287,7 @@ class ItemTile final : public views::MdTextButton {
     }
   }
 
-  void SetRing(std::optional<SkColor> ring) {
-    if (ring_ != ring) {
-      ring_ = ring;
-      SchedulePaint();
-    }
-  }
-
-  // A Pin or Favorite away from its saved page shows `back` in place of
+  // A Favorite away from its saved page shows `back` in place of
   // `icon` under the pointer (BC-003).
   void SetBackImage(ui::ImageModel icon, ui::ImageModel back) {
     icon_ = std::move(icon);
@@ -323,8 +316,6 @@ class ItemTile final : public views::MdTextButton {
     }
   }
 
-  // Arc's ring is ~1.5 DIP inside the tile's 10 DIP corners.
-  static constexpr float kRingWidth = 1.5f;
   static constexpr float kCornerRadius = 10;
   // The selected tile's wash and edge, and the hovered tile's wash.
   static constexpr SkAlpha kSelectedWash = 0x1F;  // 12%
@@ -379,9 +370,6 @@ class ItemTile final : public views::MdTextButton {
     if (selected_) {
       StrokeInside(canvas, 1, SkColorSetA(ink_, kSelectedEdge));
     }
-    if (ring_) {
-      StrokeInside(canvas, kRingWidth, *ring_);
-    }
     if (speaker_) {
       PaintSpeaker(canvas, *this, *speaker_, width() - 17);
     }
@@ -397,7 +385,6 @@ class ItemTile final : public views::MdTextButton {
   std::u16string badge_label_;
   bool selected_ = false;
   SkColor ink_ = SK_ColorWHITE;
-  std::optional<SkColor> ring_;
   std::optional<bool> speaker_;
   ui::ImageModel icon_;
   ui::ImageModel back_;
@@ -828,14 +815,26 @@ class ItemRow final : public views::View, public views::FocusChangeListener {
     views::View::WillClearFocusManager();
   }
 
+  void SetGmailPreview(GmailPreviewPopover& preview, uint64_t id) {
+    preview_ = preview.GetWeakPtr();
+    preview_id_ = id;
+  }
+
   void OnMouseEntered(const ui::MouseEvent& event) override {
     hovered_ = true;
     UpdateClose();
+    if (preview_ && !event.IsAnyButton()) {
+      preview_->Enter(*this, preview_id_,
+                      GetFills(GetColorProvider()).tile_ink == SK_ColorWHITE);
+    }
   }
 
   void OnMouseExited(const ui::MouseEvent& event) override {
     hovered_ = false;
     UpdateClose();
+    if (preview_) {
+      preview_->Exit(*this);
+    }
   }
 
   void OnDidChangeFocus(views::View*, views::View*) override { UpdateClose(); }
@@ -961,6 +960,8 @@ class ItemRow final : public views::View, public views::FocusChangeListener {
     }
   }
 
+  base::WeakPtr<GmailPreviewPopover> preview_;
+  uint64_t preview_id_ = 0;
   raw_ptr<views::MdTextButton> activate_ = nullptr;
   raw_ptr<myarc::LocalPageChip> port_chip_ = nullptr;
   raw_ptr<views::View> badge_ = nullptr;
@@ -3200,8 +3201,7 @@ void SidebarView::OnRowDragEvent(ui::Event& event) {
       if (!mouse.IsOnlyLeftMouseButton()) {
         return;
       }
-      // Rows with an item drag (Pin tiles, folders' Pins, Today tabs) or a
-      // folder row itself (reordering / nesting folders).
+      // Drag a Favorite, Pin, Today tab or folder.
       for (const DropZone& zone : drop_zones_) {
         if ((zone.item || zone.is_folder_row) && zone.view->Contains(target)) {
           row_drag_ = RowDrag{
@@ -3252,6 +3252,7 @@ void SidebarView::OnRowDragEvent(ui::Event& event) {
             row_drag_->today = false;
           }
         }
+        ShowEmptyFavoriteTarget(!row_drag_->is_folder && !row_drag_->split);
         CloseFolderPopover();
         // The press won't end in a click, so the button lets go of it.
         if (auto* button = views::Button::AsButton(target)) {
@@ -3366,14 +3367,11 @@ std::optional<SidebarView::Drop> SidebarView::DropAt(
     drop.index = zone.index;
     if (!zone.item) {
       drop.before = zone.next;
-      if (zone.kind == foundation::DropTargetKind::Folder) {
+      if (zone.favorite || zone.kind == foundation::DropTargetKind::Folder) {
         drop.mark = bounds;
         drop.outline = true;
       } else {
-        // Above the Space title, or below Today's divider and New Tab.
-        const int y = zone.kind == foundation::DropTargetKind::Pins
-                          ? bounds.y()
-                          : bounds.bottom();
+        const int y = bounds.bottom();
         drop.mark =
             gfx::Rect(bounds.x(), y - kDropLine / 2, bounds.width(), kDropLine);
       }
@@ -3548,11 +3546,19 @@ void SidebarView::ShowDrop(const std::optional<Drop>& drop) {
       ->Show(drop->mark, drop->outline);
 }
 
+void SidebarView::ShowEmptyFavoriteTarget(bool visible) {
+  if (!drop_zones_.empty() && drop_zones_.front().favorite &&
+      !drop_zones_.front().item) {
+    drop_zones_.front().view->SetVisible(visible);
+  }
+}
+
 void SidebarView::EndRowDrag(bool commit) {
   if (!row_drag_) {
     return;
   }
   const RowDrag drag = std::exchange(row_drag_, std::nullopt).value();
+  ShowEmptyFavoriteTarget(false);
   autoscroll_timer_.Stop();
   ShowDrop(std::nullopt);
   if (drag.page_side >= 0) {
@@ -3845,12 +3851,7 @@ std::unique_ptr<views::View> SidebarView::MakeItem(
       live_rows_[item.id] = {.tile = activate.get()};
     }
   }
-  // Pins, folder Pins and Today rows take part in multi-select; Favorites
-  // don't.
   const bool selectable = item.placement != foundation::PlacementKind::Favorite;
-  if (selectable && tile) {
-    selectable_rows_.emplace_back(item.id, activate.get());
-  }
   const std::u16string menu_url =
       !presentation.current_url.is_empty()
           ? base::UTF8ToUTF16(presentation.current_url.spec())
@@ -3880,12 +3881,16 @@ std::unique_ptr<views::View> SidebarView::MakeItem(
   activate->SetMinSize(gfx::Size(0, kRowHeight));
   AlignRowContents(*activate, presentation.icon.Size().width());
 
-  // Today tabs close even while dormant. A folder's Pin only closes its live
-  // page.
-  const auto add_row = [this, &item, selectable, in_split, folder, speaker,
-                        muted = presentation.muted](std::unique_ptr<ItemRow> row) {
+  // Today tabs close even while dormant. Pins only close their live page.
+  const auto add_row = [this, &item, &presentation, selectable, in_split,
+                        folder, speaker](std::unique_ptr<ItemRow> row) {
+    if (item.placement == foundation::PlacementKind::Pin &&
+        presentation.current_url.SchemeIs("https") &&
+        presentation.current_url.host() == "mail.google.com") {
+      row->SetGmailPreview(*gmail_preview_, item.id);
+    }
     if (speaker) {
-      row->SetSpeaker(muted);
+      row->SetSpeaker(presentation.muted);
     }
     if (!in_split) {
       live_rows_[item.id] = {.row = row.get(),
@@ -4475,16 +4480,9 @@ bool SidebarView::TryUpdateInPlace(const RowsInputs& prev,
         if (np.title.ends_with(kLoadingSuffix)) {
           np.title.resize(np.title.size() - kLoadingSuffix.size());
         }
-        const bool is_bookmarklet =
-            item.placement == foundation::PlacementKind::Pin && item.has_url &&
-            std::string_view(item.canonical_url.data(),
-                             item.canonical_url.size())
-                .starts_with("javascript:");
         if (np.icon.IsEmpty()) {
           np.icon = ui::ImageModel::FromVectorIcon(
-              is_bookmarklet ? vector_icons::kCodeIcon
-                             : vector_icons::kGlobeIcon,
-              ui::kColorSysOnSurface, 20);
+              vector_icons::kGlobeIcon, ui::kColorSysOnSurface, 20);
         } else {
           np.icon = EnsureFaviconContrast(np.icon, space_theme_);
         }
@@ -4788,9 +4786,7 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
     AddStatus(*body, status);
   }
 
-  // The Profile's Favorites, then the current Space's Pins, share one grid
-  // of favicon tiles, as Arc draws both.
-  // Pins in folders show as rows under their folder instead.
+  // Only Profile Favorites appear above the Space title.
   std::set<uint64_t> foldered;
   folders_.clear();
   for (const auto& folder : model.folders) {
@@ -4809,18 +4805,21 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
   const auto pin_shown = [&model](uint64_t id) {
     return !model.pins_collapsed || id == model.selected_item_id;
   };
-  size_t pin_count = 0;
-  size_t pin_index = 0;
+  std::vector<const foundation::ItemRecord*> loose_pins;
   for (const auto& item : model.pins) {
     if (!private_window_ && !foldered.contains(item.id)) {
-      if (pin_shown(item.id)) {
-        if (model.pins_collapsed) {
-          pin_index = pin_count;
-        }
-        tile_items.push_back(&item);
-      }
-      ++pin_count;
+      loose_pins.push_back(&item);
     }
+  }
+  if (!private_window_ && tile_items.empty()) {
+    auto* target = body->AddChildView(std::make_unique<views::Label>(
+        u"Add to Favorites"));
+    target->SetPreferredSize(gfx::Size(0, kTileHeight));
+    target->SetVisible(false);
+    drop_zones_.push_back({.view = target,
+                           .kind = foundation::DropTargetKind::Pins,
+                           .tile = true,
+                           .favorite = true});
   }
   views::View* tiles_row = nullptr;
   const size_t columns = std::min(tile_items.size(), kTileColumns);
@@ -4832,33 +4831,14 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
         *tile_items[i], true, tile_items[i]->id == model.selected_item_id));
     static_cast<views::BoxLayout*>(tiles_row->GetLayoutManager())
         ->SetFlexForView(tile, 1);
-    // Favorites drag among themselves, and a row dropped on them becomes one.
-    if (tile_items[i]->placement == foundation::PlacementKind::Favorite) {
-      const auto next = std::find_if(
-          tile_items.begin() + i + 1, tile_items.end(), [](const auto* item) {
-            return item->placement == foundation::PlacementKind::Favorite;
-          });
-      drop_zones_.push_back({.view = tile,
-                             .kind = foundation::DropTargetKind::Pins,
-                             .item = tile_items[i]->id,
-                             .next = next == tile_items.end() ? 0 : (*next)->id,
-                             .index = i,
-                             .tile = true,
-                             .favorite = true});
-    }
-    // Pin tiles drag and take drops.
-    if (tile_items[i]->placement == foundation::PlacementKind::Pin) {
-      const auto next = std::find_if(
-          tile_items.begin() + i + 1, tile_items.end(), [](const auto* item) {
-            return item->placement == foundation::PlacementKind::Pin;
-          });
-      drop_zones_.push_back({.view = tile,
-                             .kind = foundation::DropTargetKind::Pins,
-                             .item = tile_items[i]->id,
-                             .next = next == tile_items.end() ? 0 : (*next)->id,
-                             .index = pin_index++,
-                             .tile = true});
-    }
+    drop_zones_.push_back(
+        {.view = tile,
+         .kind = foundation::DropTargetKind::Pins,
+         .item = tile_items[i]->id,
+         .next = i + 1 < tile_items.size() ? tile_items[i + 1]->id : 0,
+         .index = i,
+         .tile = true,
+         .favorite = true});
   }
   // Empty layout cells keep a short final row on the grid; never controls.
   for (size_t i = tile_items.size(); tiles_row && i % columns != 0; ++i) {
@@ -4866,6 +4846,11 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
     cell->SetPreferredSize(gfx::Size(0, kTileHeight));
     static_cast<views::BoxLayout*>(tiles_row->GetLayoutManager())
         ->SetFlexForView(cell, 1);
+    drop_zones_.push_back({.view = cell,
+                           .kind = foundation::DropTargetKind::Pins,
+                           .index = tile_items.size(),
+                           .tile = true,
+                           .favorite = true});
   }
 
   auto* rows = body->AddChildView(std::make_unique<SpaceRows>());
@@ -4911,12 +4896,11 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
     heading->GetViewAccessibility().SetName(
         (agent ? u"Rename Agent Space: " : u"Rename Space: ") + name);
     TrackFocus(heading.get(), FocusAction::kRename, model.current_space.id);
-    // Dropping on the title adds the row to the end of the ungrouped Pins,
-    // which is how a Pin leaves a folder when no Pin tiles show.
+    // The title inserts before the first loose Pin, even when collapsed.
     drop_zones_.push_back(
         {.view = heading.get(),
          .kind = foundation::DropTargetKind::Pins,
-         .index = pin_count});
+         .next = loose_pins.empty() ? 0 : loose_pins.front()->id});
     // Its menu holds the Space's commands and makes a folder.
     heading->set_context_menu_controller(this);
     if (agent && !control_client_.empty()) {
@@ -5139,8 +5123,22 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
     }
   }
 
-  // Arc divides the Space title from Today only while Today has tabs, and
-  // puts Clear at the divider's right end.
+  // Keep hidden Pins in the drop order when Pinned Tabs are collapsed.
+  for (size_t i = 0; i < loose_pins.size(); ++i) {
+    const auto& item = *loose_pins[i];
+    if (!pin_shown(item.id)) {
+      continue;
+    }
+    drop_zones_.push_back(
+        {.view = rows->AddChildView(
+             MakeItem(item, false, item.id == model.selected_item_id)),
+         .kind = foundation::DropTargetKind::Pins,
+         .item = item.id,
+         .next = i + 1 < loose_pins.size() ? loose_pins[i + 1]->id : 0,
+         .index = i});
+  }
+
+  // Clear appears at the divider's right end only while Today has tabs.
   // A feed's article shows in its RSS folder, not in Today.
   std::vector<uint64_t> today;
   for (const auto& item : model.temporary) {
@@ -6449,17 +6447,8 @@ void SidebarView::UpdateFills() {
                              ui::NativeTheme::PreferredContrast::kMore;
   for (const auto& [tile, selected] : tiles_) {
     tile->SetBgColorOverride(fills.tile);
-    // A Pin tile selected with Cmd-click or Shift-click is outlined in the
-    // title's colour, as a selected row is.
-    const auto row = std::ranges::find(selectable_rows_, tile.get(),
-                                       [](const auto& row) {
-                                         return row.second.get();
-                                       });
-    const bool marked = row != selectable_rows_.end() &&
-                        std::ranges::contains(selected_rows_, row->first);
     if (auto* item_tile = views::AsViewClass<ItemTile>(tile.get())) {
       item_tile->SetLook(selected, fills.tile_ink);
-      item_tile->SetRing(marked ? std::optional(fills.title) : std::nullopt);
     }
     tile->SetStrokeColorOverride(
         selected && more_contrast

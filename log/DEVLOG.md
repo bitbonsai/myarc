@@ -3138,3 +3138,7 @@ Open: live Gmail hover and click routing, native menu clicks, Linux build and ca
 Gmail preview rows show Reply and Delete on hover or focus. Delete stays in the background and removes the row after clicking Gmail’s control.
 Checks: macOS release build, both GN targets, docs and eight synthetic Gmail tests covering stale rows, bounded Reply polling and exclusive toolbar selection.
 Open: live Gmail interaction, native keyboard and pointer checks, Linux build and gallery captures on both platforms.
+
+Favorites keep the top grid. Space Pins follow folders as rows above Clear, in keyboard order. Dragging can add the first Favorite. Pinned Gmail rows share the hover preview.
+Checks: macOS release build, GN sidebar and workspace targets, both Rust format checks, workspace tests, docs and a background capture with a Favorite, folder, loose Pins and Today.
+Open: live drag, keyboard and Gmail hover checks, Linux verification.

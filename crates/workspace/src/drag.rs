@@ -16,8 +16,8 @@
 //! move. Its name goes, since temporary items have none. A drop either applies
 //! in full or leaves the workspace unchanged.
 //!
-//! Next and previous tab follow the rows the sidebar shows: Favorites, the
-//! ungrouped Pins, each folder's Pins while it is open, then Today. A closed
+//! Next and previous tab follow the rows the sidebar shows: Favorites,
+//! each open folder's Pins, ungrouped Pins, then Today. A closed
 //! folder hides its Pins from the keyboard too, except its selected Pin, which
 //! still shows.
 
@@ -350,6 +350,15 @@ impl SidebarSnapshot {
             })
         };
         let mut order: Vec<ItemId> = self.favorites.iter().map(|item| item.id).collect();
+        for folder in &self.folders {
+            let chain_open = crate::folder::folder_chain_open(&self.folders, folder.id);
+            order.extend(folder.items.iter().copied().filter(|&id| {
+                (chain_open || self.selected_item_id == Some(id))
+                    && shown(id)
+                    && !is_bookmarklet(id)
+                    && self.pins.iter().any(|item| item.id == id)
+            }));
+        }
         order.extend(
             self.pins
                 .iter()
@@ -362,15 +371,6 @@ impl SidebarSnapshot {
                 .map(|item| item.id)
                 .filter(|&id| !foldered(id) && shown(id)),
         );
-        for folder in &self.folders {
-            let chain_open = crate::folder::folder_chain_open(&self.folders, folder.id);
-            order.extend(folder.items.iter().copied().filter(|&id| {
-                (chain_open || self.selected_item_id == Some(id))
-                    && shown(id)
-                    && !is_bookmarklet(id)
-                    && self.pins.iter().any(|item| item.id == id)
-            }));
-        }
         order.extend(self.temporary.iter().map(|item| item.id));
         order
     }
