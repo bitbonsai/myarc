@@ -169,10 +169,6 @@ struct SidebarPanel: View {
     }
 }
 
-private struct FavoritesGridView: View {
-    var body: some View { EmptyView() }
-}
-
 private struct SidebarListView: View {
     @EnvironmentObject private var model: BrowserViewModel
     @Environment(\.horizontalSizeClass) private var sizeClass

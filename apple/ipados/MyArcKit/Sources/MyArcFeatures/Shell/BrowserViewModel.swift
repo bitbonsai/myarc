@@ -69,20 +69,71 @@ public final class BrowserViewModel: ObservableObject {
         if let id { webPool.liveTab(for: id, in: activeSession) }
     }
 
-    func updateWorkspace(_ change: () throws -> Void) {
+    @discardableResult
+    func updateWorkspace(_ change: () throws -> Void) -> Bool {
         do {
             try change()
             try activeSession.refreshSnapshot()
             hydrateSelection()
             try activeSession.persistWorkspace()
+            return true
         } catch {
             showToast(error.localizedDescription, isError: true)
+            return false
         }
     }
 
     public func selectItem(_ itemId: UInt64) {
         updateWorkspace {
             try activeSession.workspace.selectItemInItsSpace(windowId: windowId, itemId: itemId)
+        }
+    }
+
+    public func resetItemToCanonical(_ itemId: UInt64) {
+        guard let item = item(itemId), let raw = item.canonicalUrl, let url = URL(string: raw)
+        else { return }
+        if let tab = webPool.liveTabs[ProfileTabKey(profileID: activeSession.id, itemId: itemId)] {
+            tab.resetToCanonicalURL(url)
+        } else {
+            selectItem(itemId)
+            webPool.liveTabs[ProfileTabKey(profileID: activeSession.id, itemId: itemId)]?
+                .resetToCanonicalURL(url)
+        }
+    }
+
+    public func setUnreadBadgeMode(_ itemId: UInt64, mode: UnreadBadgeModeDTO) {
+        guard updateWorkspace({ _ = try activeSession.workspace.setUnreadBadgeMode(itemId: itemId, mode: mode) })
+        else { return }
+        if let updated = item(itemId) {
+            webPool.updateItemProtection(for: updated, in: activeSession.id)
+        }
+    }
+
+    public func renameItem(_ itemId: UInt64, name: String) {
+        updateWorkspace { _ = try activeSession.workspace.renameItem(itemId: itemId, name: name) }
+    }
+
+    public func removeSavedItem(_ itemId: UInt64) {
+        guard updateWorkspace({ try activeSession.workspace.removeSavedItem(itemId: itemId) }) else { return }
+        webPool.closeLiveTab(itemId: itemId, profileID: activeSession.id)
+    }
+
+    public func moveItemBefore(_ itemId: UInt64, beforeItemId: UInt64?) {
+        updateWorkspace {
+            try activeSession.workspace.moveItemBefore(itemId: itemId, beforeItemId: beforeItemId)
+        }
+    }
+
+    public func setPlacement(_ itemId: UInt64, placement: PlacementDTO) {
+        guard
+            updateWorkspace({
+                try activeSession.workspace.setPlacement(itemId: itemId, placement: placement)
+            })
+        else { return }
+        if let updated = item(itemId) {
+            webPool.liveTabs[ProfileTabKey(profileID: activeSession.id, itemId: itemId)]?
+                .updateItemMetadata(canonicalURL: updated.canonicalUrl.flatMap(URL.init(string:)), placement: placement)
+            webPool.updateItemProtection(for: updated, in: activeSession.id)
         }
     }
 
