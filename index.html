@@ -132,6 +132,10 @@
     /* macOS and Linux download buttons: the visitor's platform is solid blue, the secondary one is ghost (border only). */
     .button.os-cta:not([data-primary]), .button.ghost { background: transparent; color: var(--btn-ghost-text); box-shadow: inset 0 0 0 var(--btn-ring) var(--btn-ghost-ring) }
     .button.os-cta:not([data-primary]):hover, .button.os-cta:not([data-primary]):focus-visible, .button.ghost:hover, .button.ghost:focus-visible { background: var(--btn-ghost-hover); color: var(--btn-ghost-text); box-shadow: inset 0 0 0 var(--btn-ring) var(--btn-ghost-text) }
+    .cta-soon { display: flex; align-items: center; flex-wrap: wrap; gap: .625rem .75rem; margin-top: .875rem }
+    .button.ghost-dashed { padding: .45rem .875rem; font-size: .875rem; font-weight: 500; background: transparent; color: var(--muted); border: 1px dashed var(--btn-ghost-ring); cursor: pointer }
+    .button.ghost-dashed:hover, .button.ghost-dashed:focus-visible { background: var(--btn-ghost-hover); color: var(--btn-ghost-text); border-color: var(--btn-ghost-text) }
+    .soon-status { display: inline-block; margin-bottom: 1rem }
     @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
       .button:hover { transform: scale(1.02) }
     }
@@ -538,6 +542,10 @@
   })()
 </script>
             <a class="changelog-link" href="https://github.com/bitbonsai/myarc/releases">v2026.12.16</a>
+          </div>
+          <div class="cta-soon rise">
+            <button type="button" class="button ghost-dashed soon-windows-link" aria-haspopup="dialog">Windows — soon</button>
+            <button type="button" class="button ghost-dashed soon-ipad-link" aria-haspopup="dialog">iPadOS — soon</button>
           </div>
         </div>
         <div class="hero-art">
@@ -1117,6 +1125,28 @@
     </div>
     <div class="works-actions"><a href="https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md">Full checklist on GitHub →</a></div>
   </dialog>
+  <dialog id="soon-windows" class="works changelog" aria-labelledby="soon-windows-title">
+    <form method="dialog"><button class="works-close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form>
+    <h2 id="soon-windows-title">myArc for Windows</h2>
+    <span class="version-pill soon-status">In progress</span>
+    <ul class="changelog-bullets">
+      <li>Native Chromium 159 build on Windows sharing the same Rust workspace core as macOS and Linux.</li>
+      <li>Full desktop feature set: vertical sidebar, Spaces, Profiles, Favorites, Split View, RSS reader, Chrome extensions, Boosts, and CLI/MCP.</li>
+      <li>Currently in active bring-up. A signed installer will be added to the download page once smoke checks pass.</li>
+    </ul>
+    <div class="works-actions"><a href="https://github.com/bitbonsai/myarc">Follow progress on GitHub →</a></div>
+  </dialog>
+  <dialog id="soon-ipad" class="works changelog" aria-labelledby="soon-ipad-title">
+    <form method="dialog"><button class="works-close" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form>
+    <h2 id="soon-ipad-title">myArc for iPadOS</h2>
+    <span class="version-pill soon-status">Planned alpha</span>
+    <ul class="changelog-bullets">
+      <li>Native SwiftUI and WebKit (WKWebView) app sharing myArc’s Rust workspace core: Spaces, Profiles, Favorites, Space pins, folders, Split View, RSS reader, CSS Boosts, and content-blocker ad blocking.</li>
+      <li>Syncs with macOS over iCloud Drive using the same local workspace JSON file — no myArc account or server required.</li>
+      <li>iPadOS and WebKit limits: no Chrome extensions (password managers work through iPadOS AutoFill) and no local CLI or MCP server.</li>
+    </ul>
+    <div class="works-actions"><a href="https://www.reddit.com/r/myArcBrowser/">Discuss on r/myArcBrowser →</a></div>
+  </dialog>
   <script>
     // The promo plays muted while mostly in view and pauses when it leaves. Reduced motion keeps it still.
     (() => {
@@ -1195,6 +1225,8 @@
       wire(document.querySelector('#changelog'), $('.changelog-link'))
       wire(document.querySelector('#what-works'), $('.works-link'))
       wire(document.querySelector('#alpha-checklist'), $('.alpha-link'))
+      wire(document.querySelector('#soon-windows'), $('.soon-windows-link'))
+      wire(document.querySelector('#soon-ipad'), $('.soon-ipad-link'))
     })()
   </script>
 </body>

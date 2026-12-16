@@ -7,6 +7,9 @@ An open-source browser bringing back Arc, with no account required and optional 
 [Download for macOS](https://myarc.dev/download/)[Download for Linux](https://myarc.dev/download/#linux)
 [v2026.12.16](https://github.com/bitbonsai/myarc/releases)
 
+Windows — soon
+iPadOS — soon
+
 ## How you browse is part of how you work. It should outlast the company behind your browser.
 
 [Arc is being sunsetted](https://arc.net/), and its code was never open, so nobody can keep it going. **myArc is open source**, so anyone can.
