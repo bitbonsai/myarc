@@ -357,7 +357,7 @@ class ItemTile final : public views::MdTextButton {
                                        gfx::Font::NORMAL,
                                        gfx::Font::Weight::SEMIBOLD);
     const int w = std::max(15, gfx::Canvas::GetStringWidth(badge_label_, font) + 8);
-    const gfx::Rect pill(width() - w - 5, 5, w, 15);
+    const gfx::Rect pill(width() - w - 5, height() - 15 - 5, w, 15);
     canvas->DrawRoundRect(gfx::RectF(pill), 7.5f, flags);
     canvas->DrawStringRectWithFlags(badge_label_, font,
                                     SK_ColorWHITE, pill,
