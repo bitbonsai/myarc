@@ -24,6 +24,8 @@ namespace myarc {
 // Each Profile's WorkspaceService rewrites only its own entry. Readers treat
 // the dictionary as untrusted: Local State is a file on disk.
 inline constexpr char kSpacesIndexPref[] = "myarc.spaces_index";
+inline constexpr char kLegacyPinTilesMigratedPref[] =
+    "myarc.workspace.legacy_pin_tiles_migrated";
 inline constexpr size_t kMaxIndexedProfiles = 32;
 // Match the workspace core's limits.
 inline constexpr size_t kMaxIndexedSpaces = 64;
@@ -85,6 +87,10 @@ void WriteIndexedSpaces(PrefService& local_state,
 // Drops the entries the filter rejects, as when a Profile is removed.
 void PruneSpacesIndex(PrefService& local_state);
 std::vector<IndexedSpace> ReadSpacesIndex(const PrefService& local_state);
+bool IsLegacyPinTilesMigrated(const PrefService& local_state,
+                              std::string_view profile_dir);
+void MarkLegacyPinTilesMigrated(PrefService& local_state,
+                                std::string_view profile_dir);
 
 }  // namespace myarc
 

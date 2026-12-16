@@ -58,6 +58,7 @@ IndexedProfileFilter g_profile_filter = nullptr;
 
 void RegisterSpacesIndexPref(PrefRegistrySimple& registry) {
   registry.RegisterDictionaryPref(kSpacesIndexPref);
+  registry.RegisterDictionaryPref(kLegacyPinTilesMigratedPref);
 }
 
 bool IsIndexableProfileDir(std::string_view dir) {
@@ -179,6 +180,27 @@ void PruneSpacesIndex(PrefService& local_state) {
 
 std::vector<IndexedSpace> ReadSpacesIndex(const PrefService& local_state) {
   return DecodeSpacesIndex(local_state.GetDict(kSpacesIndexPref));
+}
+
+bool IsLegacyPinTilesMigrated(const PrefService& local_state,
+                              std::string_view profile_dir) {
+  if (!local_state.FindPreference(kLegacyPinTilesMigratedPref)) {
+    return true;
+  }
+  return local_state.GetDict(kLegacyPinTilesMigratedPref)
+      .FindBool(profile_dir)
+      .value_or(false);
+}
+
+void MarkLegacyPinTilesMigrated(PrefService& local_state,
+                                std::string_view profile_dir) {
+  if (!local_state.FindPreference(kLegacyPinTilesMigratedPref)) {
+    return;
+  }
+  base::DictValue next =
+      local_state.GetDict(kLegacyPinTilesMigratedPref).Clone();
+  next.Set(profile_dir, true);
+  local_state.SetDict(kLegacyPinTilesMigratedPref, std::move(next));
 }
 
 }  // namespace myarc

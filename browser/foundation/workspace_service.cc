@@ -4,6 +4,7 @@
 #include <array>
 #include <limits>
 #include <memory>
+#include <unordered_set>
 #include <utility>
 
 #include "base/containers/span.h"
@@ -878,6 +879,45 @@ void WorkspaceService::OnLoaded(internal::MetadataResult result) {
       }
     } else if (foundation::release_agent_spaces(*workspace_).id) {
       dirty_ = true;
+    }
+    // Pre-v2026.12.16 builds rendered unfoldered Space Pins in the top tile
+    // grid alongside Favorites. On first load after separating Favorite tiles
+    // from Space Pin rows, promote unfoldered Pins to Favorites once for
+    // Profiles that have no Favorites yet so existing top tiles stay put.
+    if (!ephemeral_ && !IsAgentProfileDir(profile_dir_) &&
+        g_browser_process && g_browser_process->local_state()) {
+      PrefService& local_state = *g_browser_process->local_state();
+      if (!IsLegacyPinTilesMigrated(local_state, profile_dir_)) {
+        if (result.snapshot) {
+          const auto snapshot = foundation::export_snapshot(*workspace_);
+          const bool has_favorites = std::ranges::any_of(
+              snapshot.items, [](const auto& item) {
+                return item.placement == foundation::PlacementKind::Favorite;
+              });
+          if (!has_favorites && !snapshot.spaces.empty()) {
+            std::unordered_set<uint64_t> foldered;
+            for (const auto& folder : snapshot.folders) {
+              for (uint64_t id : folder.items) {
+                foldered.insert(id);
+              }
+            }
+            const uint64_t profile_id = snapshot.spaces.front().profile_id;
+            for (const auto& item : snapshot.items) {
+              if (item.placement == foundation::PlacementKind::Pin &&
+                  !foldered.contains(item.id) && item.has_url) {
+                if (foundation::set_placement(
+                        *workspace_, item.id,
+                        foundation::PlacementKind::Favorite, profile_id,
+                        /*has_url=*/true, std::string(item.canonical_url))
+                        .ok) {
+                  dirty_ = true;
+                }
+              }
+            }
+          }
+        }
+        MarkLegacyPinTilesMigrated(local_state, profile_dir_);
+      }
     }
     Save();
     // Brings the index up to date after edits by an older build or by hand.
