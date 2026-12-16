@@ -20,7 +20,12 @@ public struct BrowserRootView: View {
         } else {
             ProgressView().task {
                 do {
-                    viewModel = try BrowserViewModel(registry: ProfileRegistry())
+                    let registry = try ProfileRegistry()
+                    let coordinator = ICloudSyncCoordinator(registry: registry)
+                    let model = BrowserViewModel(
+                        registry: registry, syncCoordinator: coordinator)
+                    model.onTriggerSyncNow = { await coordinator.syncNow() }
+                    viewModel = model
                 } catch {
                     failure = error.localizedDescription
                 }
@@ -74,6 +79,12 @@ private struct BrowserShell: View {
         content
             .overlay { transientOverlays }
             .overlay(alignment: .bottom) { toastOverlay }
+            .sheet(isPresented: $model.isLibraryPresented) {
+                LibrarySheetView().environmentObject(model)
+            }
+            .sheet(isPresented: $model.isSettingsPresented) {
+                SettingsSheetView().environmentObject(model)
+            }
             .onAppear {
                 model.ensurePeekRouterRegistered()
                 Task { @MainActor in await model.refreshSubscribedFeedsInBackground() }

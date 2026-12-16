@@ -45,6 +45,54 @@ public struct PeekSession: Identifiable, Equatable, Sendable {
     }
 }
 
+public enum SearchEngine: String, CaseIterable, Identifiable, Sendable {
+    case duckDuckGo = "duckduckgo"
+    case google = "google"
+    case kagi = "kagi"
+    case brave = "brave"
+    case ecosia = "ecosia"
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .duckDuckGo: return "DuckDuckGo"
+        case .google: return "Google"
+        case .kagi: return "Kagi"
+        case .brave: return "Brave Search"
+        case .ecosia: return "Ecosia"
+        }
+    }
+
+    public var searchTemplate: String {
+        switch self {
+        case .duckDuckGo: return "https://duckduckgo.com/?q=%s"
+        case .google: return "https://www.google.com/search?q=%s"
+        case .kagi: return "https://kagi.com/search?q=%s"
+        case .brave: return "https://search.brave.com/search?q=%s"
+        case .ecosia: return "https://www.ecosia.org/search?q=%s"
+        }
+    }
+}
+
+public enum AutoArchiveInterval: UInt64, CaseIterable, Identifiable, Sendable {
+    case hours12 = 43_200
+    case hours24 = 86_400
+    case days7 = 604_800
+    case days30 = 2_592_000
+
+    public var id: UInt64 { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .hours12: return "12 Hours"
+        case .hours24: return "24 Hours"
+        case .days7: return "7 Days"
+        case .days30: return "30 Days"
+        }
+    }
+}
+
 @MainActor
 public final class BrowserViewModel: ObservableObject {
     public let registry: ProfileRegistry
@@ -53,7 +101,12 @@ public final class BrowserViewModel: ObservableObject {
     public let boostInjector: BoostInjector
     public let feedService: FeedService
     public let feedInterceptor: FeedNavigationInterceptor
+    public let syncCoordinator: ICloudSyncCoordinator?
     public var onTriggerSyncNow: (@MainActor () async -> Void)?
+
+    public static let searchEngineDefaultsKey = "myarc.searchEngine"
+    public static let peekEnabledDefaultsKey = "myarc.peekEnabled"
+    public static let peekShiftClickDefaultsKey = "myarc.peekShiftClickEnabled"
 
     @Published public var boostsKillSwitchEnabled: Bool {
         didSet {
@@ -78,7 +131,14 @@ public final class BrowserViewModel: ObservableObject {
     @Published public var activePeek: PeekSession?
     @Published public private(set) var lastClosedPeekURL: URL?
     @Published public private(set) var splitMetrics: [SplitDTO: SplitPaneMetrics] = [:]
-    public var peekSettings = PeekSettingsDTO()
+    @Published public var peekSettings: PeekSettingsDTO {
+        didSet {
+            UserDefaults.standard.set(
+                peekSettings.peekEnabled, forKey: Self.peekEnabledDefaultsKey)
+            UserDefaults.standard.set(
+                peekSettings.shiftClickEnabled, forKey: Self.peekShiftClickDefaultsKey)
+        }
+    }
 
     private var lastClosedPeekSourceItemId: UInt64?
     private var activePeekProfileID: UUID?
@@ -156,12 +216,22 @@ public final class BrowserViewModel: ObservableObject {
 
     private var changes = Set<AnyCancellable>()
 
-    public init(registry: ProfileRegistry, webPool explicitPool: WebViewPool? = nil) {
+    public init(
+        registry: ProfileRegistry,
+        webPool explicitPool: WebViewPool? = nil,
+        syncCoordinator: ICloudSyncCoordinator? = nil
+    ) {
         let webPool = explicitPool ?? WebViewPool()
         let service = FeedService()
         let interceptor = FeedNavigationInterceptor(feedService: service)
         self.registry = registry
         self.webPool = webPool
+        self.syncCoordinator = syncCoordinator
+        self.peekSettings = PeekSettingsDTO(
+            peekEnabled: UserDefaults.standard.object(forKey: Self.peekEnabledDefaultsKey) as? Bool
+                ?? true,
+            shiftClickEnabled: UserDefaults.standard.object(forKey: Self.peekShiftClickDefaultsKey)
+                as? Bool ?? true)
         self.feedService = service
         self.feedInterceptor = interceptor
         let blocker = ContentBlockerService()
@@ -243,6 +313,38 @@ public final class BrowserViewModel: ObservableObject {
         prepareContentBlocker(for: activeSession)
         feedService.activateProfile(activeSession.id)
         feedService.refreshUnreadCounts(in: activeSession)
+    }
+
+    public var searchEngine: SearchEngine {
+        get {
+            SearchEngine(rawValue: UserDefaults.standard.string(forKey: Self.searchEngineDefaultsKey) ?? "")
+                ?? .duckDuckGo
+        }
+        set {
+            UserDefaults.standard.set(newValue.rawValue, forKey: Self.searchEngineDefaultsKey)
+            objectWillChange.send()
+        }
+    }
+
+    public var searchTemplate: String { searchEngine.searchTemplate }
+
+    public func resolveInput(_ raw: String) -> URL? {
+        Self.resolveUserInput(raw, searchTemplate: searchTemplate)
+    }
+
+    public func setPeekSettings(peekEnabled: Bool? = nil, shiftClickEnabled: Bool? = nil) {
+        let current = peekSettings
+        peekSettings = PeekSettingsDTO(
+            peekEnabled: peekEnabled ?? current.peekEnabled,
+            shiftClickEnabled: shiftClickEnabled ?? current.shiftClickEnabled)
+    }
+
+    public func triggerSyncNow() async {
+        if let onTriggerSyncNow {
+            await onTriggerSyncNow()
+        } else if let syncCoordinator {
+            await syncCoordinator.syncNow()
+        }
     }
 
     private func prepareContentBlocker(for session: ProfileSession) {
@@ -1057,6 +1159,86 @@ public final class BrowserViewModel: ObservableObject {
     }
 
     @discardableResult
+    public func reopenArchivedTab(_ tab: ArchivedTabDTO) -> UInt64? {
+        let spaces = snapshot.spaces
+        let fallbackSpace = snapshot.currentSpace.id
+        var reopened: UInt64?
+        let ok = updateWorkspace {
+            let workspace = activeSession.workspace
+            let spaceId = spaces.contains(where: { $0.id == tab.spaceId }) ? tab.spaceId : fallbackSpace
+            let id = try workspace.addTemporaryItem(spaceId: spaceId)
+            do {
+                try workspace.selectSpace(windowId: windowId, spaceId: spaceId)
+                _ = try workspace.setTemporaryPage(itemId: id, url: tab.url, title: tab.title)
+                try workspace.selectItem(windowId: windowId, itemId: id)
+                _ = try workspace.removeArchivedTab(itemId: tab.id)
+            } catch {
+                try? workspace.liveTabClosed(itemId: id)
+                throw error
+            }
+            reopened = id
+        }
+        return ok ? reopened : nil
+    }
+
+    public func clearArchivedTabs() {
+        _ = updateWorkspace { _ = try activeSession.workspace.clearArchivedTabs() }
+    }
+
+    public func currentArchiveIntervalSeconds() -> UInt64 {
+        guard let json = try? activeSession.workspace.encodeJSON(),
+            let root = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any]
+        else { return AutoArchiveInterval.hours12.rawValue }
+        if let number = root["archive_interval_secs"] as? NSNumber {
+            return number.uint64Value
+        }
+        if let text = root["archive_interval_secs"] as? String, let value = UInt64(text) {
+            return value
+        }
+        return AutoArchiveInterval.hours12.rawValue
+    }
+
+    @discardableResult
+    public func setArchiveInterval(seconds: UInt64) -> Bool {
+        updateWorkspace { try activeSession.workspace.setArchiveInterval(seconds: seconds) }
+    }
+
+    @discardableResult
+    public func importArcSidebar(_ data: Data, intoNewProfile: Bool) async throws
+        -> ArcImportApplyResultDTO
+    {
+        do {
+            if !intoNewProfile {
+                let result = try ImportEngine.apply(
+                    data, to: activeSession.workspace, isNewProfile: false)
+                try activeSession.refreshSnapshot()
+                hydrateSelection()
+                try activeSession.persistWorkspace()
+                return result
+            }
+            let session = try registry.createProfile(name: "Arc Import")
+            do {
+                let result = try ImportEngine.apply(data, to: session.workspace, isNewProfile: true)
+                try session.refreshSnapshot()
+                try session.persistWorkspace()
+                _ = try registry.switchProfile(to: session.id)
+                hydrateSelection()
+                clearPeekStateForContextChange()
+                prepareContentBlocker(for: session)
+                feedService.activateProfile(session.id)
+                feedService.refreshUnreadCounts(in: session)
+                return result
+            } catch {
+                try? await registry.deleteProfile(session.id)
+                throw error
+            }
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+            throw error
+        }
+    }
+
+    @discardableResult
     public func createProfile(named name: String) -> ProfileRecord? {
         do {
             let session = try registry.createProfile(name: name)
@@ -1183,6 +1365,20 @@ public final class BrowserViewModel: ObservableObject {
         } catch {
             showToast(error.localizedDescription, isError: true)
         }
+    }
+
+    public func deleteBoost(boostId: UInt64) {
+        do {
+            try activeSession.boosts.delete(boostId: boostId)
+            try activeSession.persistBoosts()
+            boostsDidChange()
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    public func setBoostsKillSwitch(_ enabled: Bool) {
+        setBoostsGloballyEnabled(!enabled)
     }
 
     public func setBoostsGloballyEnabled(_ enabled: Bool) {
