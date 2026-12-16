@@ -417,6 +417,15 @@ inline constexpr gfx::VectorIcon kArrowLeftIcon(kArrowLeftRep,
                                                 std::size(kArrowLeftRep),
                                                 "myarc_arrow_left");
 
+inline constexpr gfx::PathElement kReplyPath[] = {
+    gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2, gfx::MOVE_TO, 20, 18,
+    gfx::R_V_LINE_TO, -2, gfx::R_ARC_TO, 4, 4, 0, 0, 0, -4, -4,
+    gfx::H_LINE_TO, 4, gfx::MOVE_TO, 9, 17, gfx::R_LINE_TO, -5, -5,
+    gfx::R_LINE_TO, 5, -5};
+inline constexpr gfx::VectorIconRep kReplyRep[] = {{kReplyPath}};
+inline constexpr gfx::VectorIcon kReplyIcon(kReplyRep, std::size(kReplyRep),
+                                            "myarc_reply");
+
 inline constexpr gfx::PathElement kSearchPath[] = {
     gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2, gfx::MOVE_TO, 21, 21,
     gfx::R_LINE_TO, -4.34f, -4.34f, gfx::NEW_PATH, gfx::STROKE, 2,

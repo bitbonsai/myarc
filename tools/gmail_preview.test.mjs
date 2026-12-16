@@ -36,7 +36,7 @@ test('preview reads at most five visible messages and refuses stale clicks', () 
   assert.deepEqual(clicks, [1])
 })
 
-const inbox = () => {
+const inbox = (dates = [{}, {}]) => {
   const clicks = []
   const events = []
   const replies = []
@@ -50,13 +50,15 @@ const inbox = () => {
     getAttribute: () => null,
     dataset: {}
   })
-  const rows = [0, 1].map(index => ({
+  const rows = dates.map(({ title, label, top, width = 100, height = 20 }, index) => ({
+    getBoundingClientRect: () => ({ top: top ?? index, width, height }),
     ...button(`open ${index}`),
     id: `row${index}`,
     matches: selector => selector === 'tr.zA',
     classList: { contains: () => false },
     dispatchEvent: event => events.push(event.type),
     querySelector(selector) {
+      if (selector.includes('.xW ')) return { getAttribute: name => name === 'title' ? title : label }
       if (selector === '.bog') return { textContent: 'Subject' }
       if (selector.includes('Delete') && events.includes('mouseover')) return this.trash
       if (selector === '[role="checkbox"]') return this.box
@@ -90,9 +92,32 @@ const inbox = () => {
       }
     }
   }
-  runInNewContext(script('kReadInbox'), context)
-  return { act: context.myarcOpenGmailRow, rows, clicks, events, replies, toolbar, timers, button, location: context.location }
+  const messages = runInNewContext(script('kReadInbox'), context)
+  return { messages, act: context.myarcOpenGmailRow, rows, clicks, events, replies, toolbar, timers, button, location: context.location }
 }
+
+test('newest five visible messages keep original Open, Reply and Delete targets', () => {
+  const { messages, act, clicks, rows, replies, timers, button } = inbox([
+    { title: '2026-01-01' }, { title: '2026-01-03' }, { title: '2026-01-02' },
+    { title: '2026-01-04', top: 50 }, { title: '2026-01-04', top: 10 },
+    { title: '2026-01-06', width: 0 }, { label: '2026-01-05' }, { title: '2026-01-07', height: 0 }
+  ])
+  const indices = Array.from(messages, message => message.index)
+  assert.deepEqual(indices, [6, 4, 3, 1, 2])
+  assert.equal(act(0), false)
+  act(indices[3], 'delete')
+  rows.splice(1, 1)
+  act(indices[0])
+  act(indices[1], 'reply')
+  replies.push(button('reply'))
+  timers.shift()()
+  assert.deepEqual(clicks, ['delete 1', 'open 6', 'open 4', 'reply'])
+})
+
+test('unparseable dates fall back to visual order then DOM order', () => {
+  const { messages } = inbox([{ top: 20 }, { title: 'unknown', top: 10 }, { top: 10 }])
+  assert.deepEqual(Array.from(messages, message => message.index), [1, 2, 0])
+})
 
 test('Reply opens only its row, then clicks a newly visible Reply once', () => {
   const { act, clicks, replies, timers, button } = inbox()

@@ -8,6 +8,9 @@
 #include "base/timer/timer.h"
 #include "content/public/browser/weak_document_ptr.h"
 #include "ui/events/event_observer.h"
+#include "ui/gfx/animation/animation_delegate.h"
+#include "ui/gfx/animation/slide_animation.h"
+#include "ui/gfx/geometry/rect.h"
 #include "ui/views/view_tracker.h"
 
 class GURL;
@@ -21,7 +24,8 @@ class Widget;
 
 namespace myarc {
 
-class SidebarPreviewPopover final : public ui::EventObserver {
+class SidebarPreviewPopover final : public ui::EventObserver,
+                                    public gfx::AnimationDelegate {
  public:
   SidebarPreviewPopover();
   ~SidebarPreviewPopover() override;
@@ -43,6 +47,11 @@ class SidebarPreviewPopover final : public ui::EventObserver {
   void RunAction(Action action, int index, GURL join);
   void OnDeleted(int index, base::Value result);
   void CheckPointer();
+  void Transition(bool show);
+  void AnimationProgressed(const gfx::Animation* animation) override;
+  void AnimationEnded(const gfx::Animation* animation) override;
+  void StopTracking();
+  void Reset();
   void OnEvent(const ui::Event& event) override;
 
   views::ViewTracker tile_;
@@ -54,6 +63,13 @@ class SidebarPreviewPopover final : public ui::EventObserver {
   base::RepeatingTimer pointer_;
   std::unique_ptr<views::EventMonitor> monitor_;
   std::unique_ptr<views::Widget> widget_;
+  gfx::Rect bounds_;
+  gfx::SlideAnimation slide_{this};
+  bool exiting_ = false;
+  float opacity_ = 0;
+  float start_opacity_ = 0;
+  int start_x_ = 0;
+  int resting_x_ = 0;
   base::WeakPtrFactory<SidebarPreviewPopover> lifetime_{this};
   base::WeakPtrFactory<SidebarPreviewPopover> weak_factory_{this};
 };

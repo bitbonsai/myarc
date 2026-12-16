@@ -48,24 +48,36 @@ constexpr char16_t kReadInbox[] =
   const clean = value => (value || '').slice(0, 160)
     .replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, ' ').trim()
   const rows = document.getElementsByClassName('zA')
-  const messages = []
+  const candidates = []
   const refs = new Map()
   const thread = row => row.querySelector('[data-legacy-thread-id]')?.getAttribute('data-legacy-thread-id') || row.id
   const shown = node => node.checkVisibility({visibilityProperty: true})
-  const visible = row => row.matches('tr.zA') && shown(row)
-  for (let index = 0; index < 50 && messages.length < 5; ++index) {
+  const visible = (row, rect = row.getBoundingClientRect?.()) =>
+    row.matches('tr.zA') && shown(row) && (!rect || (rect.height > 0 && rect.width > 0))
+  for (let index = 0; index < 50; ++index) {
     const row = rows[index]
     if (!row) break
-    if (!visible(row)) continue
+    const rect = row.getBoundingClientRect?.()
+    if (!visible(row, rect)) continue
     const senderNode = row.querySelector('.yW [name], .yW, .zF, .yP')
     const sender = clean(senderNode?.getAttribute('name') || senderNode?.textContent)
     const subject = clean(row.querySelector('.bog')?.textContent)
     if (!sender && !subject) continue
-    messages.push({index, sender, subject, unread: row.classList.contains('zE'),
-      time: clean(row.querySelector('.xW')?.textContent),
-      snippet: clean(row.querySelector('.y2')?.textContent).replace(/^[-–]\s*/, '')})
-    refs.set(index, {node: new WeakRef(row), id: thread(row)})
+    const date = row.querySelector('.xW [title], td.xW span[title]') ||
+      row.querySelector('.xW [aria-label], .xW[aria-label]')
+    const ts = Date.parse(clean(date?.getAttribute('title') || date?.getAttribute('aria-label')))
+    candidates.push({row, index, sender, subject, ts, top: rect?.top ?? index})
   }
+  candidates.sort((a, b) => {
+    if (Number.isFinite(a.ts) && Number.isFinite(b.ts) && a.ts !== b.ts) return b.ts - a.ts
+    return a.top - b.top || a.index - b.index
+  })
+  const messages = candidates.slice(0, 5).map(({row, index, sender, subject}) => {
+    refs.set(index, {node: new WeakRef(row), id: thread(row)})
+    return {index, sender, subject, unread: row.classList.contains('zE'),
+      time: clean(row.querySelector('.xW')?.textContent),
+      snippet: clean(row.querySelector('.y2')?.textContent).replace(/^[-–]\s*/, '')}
+  })
   const trash = (row, valid) => {
     for (const type of ['mouseenter', 'mouseover']) {
       row.dispatchEvent(new MouseEvent(type, {bubbles: type === 'mouseover'}))
@@ -195,7 +207,7 @@ class RowActionButton final : public views::Button {
     const auto color = hot && trash_ ? SkColorSetRGB(0xFF, 0x5A, 0x5F)
                                      : SkColorSetA(ink_, hot ? 255 : 180);
     canvas->DrawImageInt(
-        gfx::CreateVectorIcon(trash_ ? kTrashIcon : kArrowLeftIcon, 16, color),
+        gfx::CreateVectorIcon(trash_ ? kTrashIcon : kReplyIcon, 16, color),
         4, 4);
   }
 
@@ -359,11 +371,14 @@ bool SidebarPreviewPopover::Supports(const GURL& url) {
 }
 
 void SidebarPreviewPopover::Enter(views::View& tile, uint64_t item, bool dark) {
-  if (tile_.view() == &tile && widget_) {
+  if (tile_.view() == &tile && widget_ && item_ == item) {
     delay_.Stop();
+    if (exiting_) {
+      Transition(true);
+    }
     return;
   }
-  Close();
+  Reset();
   tile_.SetView(&tile);
   item_ = item;
   dark_ = dark;
@@ -486,9 +501,20 @@ void SidebarPreviewPopover::ShowPanel(std::unique_ptr<views::View> panel,
   params.name = calendar_ ? "MyarcCalendarPreview" : "MyarcGmailPreview";
   widget_ = std::make_unique<views::Widget>(std::move(params));
   widget_->SetContentsView(std::move(panel));
-  widget_->SetBounds(bounds);
+  // Move the native window so the glass and shadow travel with the content.
+  widget_->SetVisibilityChangedAnimationsEnabled(false);
+  bounds_ = bounds;
+  resting_x_ = bounds.x();
+  const bool instant = gfx::Animation::PrefersReducedMotion();
+  bounds_.Offset(instant ? 0 : -6, 0);
+  opacity_ = instant ? 1 : 0;
+  widget_->SetBounds(bounds_);
+  widget_->SetOpacity(opacity_);
   ApplyWidgetGlass(*widget_, GlassMaterial::kPopover, kRadius, dark_);
   widget_->ShowInactive();
+  if (!instant) {
+    Transition(true);
+  }
   pointer_.Start(FROM_HERE, base::Milliseconds(45), this,
                  &SidebarPreviewPopover::CheckPointer);
 }
@@ -506,9 +532,13 @@ void SidebarPreviewPopover::CheckPointer() {
       tile->GetBoundsInScreen().Contains(point) ||
       widget_->GetWindowBoundsInScreen().Contains(point)) {
     delay_.Stop();
-  } else if (!delay_.IsRunning()) {
-    delay_.Start(FROM_HERE, base::Milliseconds(180), this,
-                 &SidebarPreviewPopover::Close);
+    if (exiting_) {
+      Transition(true);
+    }
+  } else if (!exiting_ && !delay_.IsRunning()) {
+    delay_.Start(FROM_HERE, base::Milliseconds(180),
+                 base::BindOnce(&SidebarPreviewPopover::Transition,
+                                weak_factory_.GetWeakPtr(), false));
   }
 }
 
@@ -600,18 +630,61 @@ void SidebarPreviewPopover::OnDeleted(int index, base::Value result) {
       child->SetY(child->y() - kRowHeight);
     }
   }
-  auto bounds = widget_->GetWindowBoundsInScreen();
-  bounds.set_height(bounds.height() - kRowHeight);
-  widget_->SetBounds(bounds);
+  bounds_.set_height(bounds_.height() - kRowHeight);
+  widget_->SetBounds(bounds_);
+}
+
+void SidebarPreviewPopover::Transition(bool show) {
+  slide_.Reset();
+  exiting_ = !show;
+  start_opacity_ = opacity_;
+  start_x_ = bounds_.x();
+  slide_.SetTweenType(show ? gfx::Tween::FAST_OUT_SLOW_IN
+                           : gfx::Tween::FAST_OUT_LINEAR_IN);
+  slide_.SetSlideDuration(gfx::Animation::PrefersReducedMotion()
+                              ? base::TimeDelta()
+                              : base::Milliseconds(show ? 150 : 110));
+  slide_.Show();
+}
+
+void SidebarPreviewPopover::AnimationProgressed(const gfx::Animation* animation) {
+  const int x =
+      animation->CurrentValueBetween(start_x_, resting_x_ - (exiting_ ? 4 : 0));
+  if (bounds_.x() != x) {
+    bounds_.set_x(x);
+    widget_->SetBounds(bounds_);
+  }
+  opacity_ = static_cast<float>(
+      animation->CurrentValueBetween(start_opacity_, exiting_ ? 0.0 : 1.0));
+  widget_->SetOpacity(opacity_);
+}
+
+void SidebarPreviewPopover::AnimationEnded(const gfx::Animation* animation) {
+  if (exiting_) {
+    Reset();
+  }
 }
 
 void SidebarPreviewPopover::Close() {
+  StopTracking();
+  if (widget_ && !exiting_) {
+    Transition(false);
+  }
+}
+
+void SidebarPreviewPopover::StopTracking() {
   weak_factory_.InvalidateWeakPtrs();
   delay_.Stop();
   pointer_.Stop();
   monitor_.reset();
   tile_.SetView(nullptr);
   document_ = {};
+}
+
+void SidebarPreviewPopover::Reset() {
+  StopTracking();
+  slide_.Reset();
+  exiting_ = false;
   widget_.reset();
 }
 

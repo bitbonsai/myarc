@@ -3146,3 +3146,7 @@ Open: live Gmail interaction, native keyboard and pointer checks, Linux build an
 Favorites keep the top grid. Space Pins follow folders as rows above Clear, in keyboard order. Dragging can add the first Favorite. Pinned Gmail rows share the hover preview.
 Checks: macOS release build, GN sidebar and workspace targets, both Rust format checks, workspace tests, docs and a background capture with a Favorite, folder, loose Pins and Today.
 Open: live drag, keyboard and Gmail hover checks, Linux verification.
+
+Gmail shows the five newest visible messages with a Lucide Reply icon. Gmail and Calendar previews slide and fade unless Reduce Motion is on.
+Checks: 16 preview tests including sorted row actions, both GN targets, macOS release build and docs.
+Open: live hover reversal, glass rendering and Reduce Motion checks on macOS and Linux.
