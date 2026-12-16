@@ -5,10 +5,11 @@ HTML: https://myarc.dev/
 An open-source browser bringing back Arc, with no account required and optional AI.
 
 [Download for macOS](https://myarc.dev/download/)[Download for Linux](https://myarc.dev/download/#linux)
-[v2026.12.16](https://github.com/bitbonsai/myarc/releases)
 
-Windows (soon)
-iPadOS (soon)
+[v2026.12.16](https://github.com/bitbonsai/myarc/releases)
+Coming soon:
+Windows
+iPadOS
 
 ## How you browse is part of how you work. It should outlast the company behind your browser.
 
