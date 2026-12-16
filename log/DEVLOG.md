@@ -3126,3 +3126,7 @@ Open: native Cmd+Z checks need a frontmost keyboard-level run (page text field u
 Toolbar #4: View and Actions move the native navigation buttons, URL pill and pinned extensions above the page. Local State remembers myarc.show_toolbar (off by default); customize Cmd/Ctrl+Shift+D in Shortcuts.
 Checks: macOS release build, focus-manager shortcut and Actions round trip, relaunch and sidebar collapse; Linux release build and Wayland capture on bb8 against its older checkout. Both gallery shots are 2880x1800.
 Open: physical keyboard, fullscreen transitions, Little Arc and pinned extension popups were not exercised.
+
+Favorite tiles: parse live titles before saved names replace them. Update the count or dot and accessible name in place.
+Checks: macOS release build, GN, Rust formatting and workspace tests, docs and site build. Native capture showed 3, 99+ (125 accessible), then clear, plus a dot and a dormant tile without a badge.
+Gallery: macOS capture added. Linux capture and light appearance verification remain open.

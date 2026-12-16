@@ -97,6 +97,8 @@ class SidebarView final : public views::View,
     bool navigated_away = false;
     // Unread items of the feed a row in the RSS folder subscribes to.
     uint32_t unread_count = 0;
+    // Live Favorite title before applying a saved name or navigation prefix.
+    std::u16string favorite_title;
     bool operator==(const ItemPresentation&) const = default;
   };
 

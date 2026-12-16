@@ -249,6 +249,21 @@ class ItemTile final : public views::MdTextButton {
 
   void SetSpeaker(bool muted) { speaker_ = muted; }
 
+  void SetTitleAndBadge(const SidebarView::ItemPresentation& item) {
+    const auto badge =
+        foundation::parse_title_badge(base::UTF16ToUTF8(item.favorite_title));
+    dot_ = badge.dot;
+    badge_label_ = base::UTF8ToUTF16(std::string(badge.label));
+    std::u16string name = item.title;
+    if (badge.count) {
+      name += u", " + base::NumberToString16(badge.count) + u" unread";
+    } else if (dot_) {
+      name += u", unread";
+    }
+    GetViewAccessibility().SetName(name);
+    SchedulePaint();
+  }
+
   void SetLook(bool selected, SkColor ink) {
     if (selected_ != selected || ink_ != ink) {
       selected_ = selected;
@@ -307,6 +322,28 @@ class ItemTile final : public views::MdTextButton {
     canvas->DrawRoundRect(bounds, kCornerRadius - width / 2, flags);
   }
 
+  void PaintBadge(gfx::Canvas* canvas) {
+    const bool dark = ink_ == SK_ColorWHITE;
+    cc::PaintFlags flags;
+    flags.setAntiAlias(true);
+    flags.setColor(dark ? SkColorSetRGB(0x89, 0xC4, 0xFF)
+                        : SkColorSetRGB(0x06, 0x5E, 0xC5));
+    if (dot_) {
+      canvas->DrawCircle(gfx::Point(width() - 8, 8), 3, flags);
+      return;
+    }
+    const gfx::FontList base_font;
+    const auto font = base_font.Derive(10 - base_font.GetFontSize(),
+                                       gfx::Font::NORMAL,
+                                       gfx::Font::Weight::SEMIBOLD);
+    const int w = gfx::Canvas::GetStringWidth(badge_label_, font) + 6;
+    const gfx::Rect pill(width() - w - 4, 2, w, 12);
+    canvas->DrawRoundRect(gfx::RectF(pill), 6, flags);
+    canvas->DrawStringRectWithFlags(badge_label_, font,
+                                    dark ? SK_ColorBLACK : SK_ColorWHITE, pill,
+                                    gfx::Canvas::TEXT_ALIGN_CENTER);
+  }
+
   // Paints over the resting fill and under the favicon, which is a child view.
   void PaintButtonContents(gfx::Canvas* canvas) override {
     const bool hovered = GetState() == STATE_HOVERED ||
@@ -328,8 +365,13 @@ class ItemTile final : public views::MdTextButton {
     if (speaker_) {
       PaintSpeaker(canvas, *this, *speaker_, width() - 17);
     }
+    if (dot_ || !badge_label_.empty()) {
+      PaintBadge(canvas);
+    }
   }
 
+  bool dot_ = false;
+  std::u16string badge_label_;
   bool selected_ = false;
   SkColor ink_ = SK_ColorWHITE;
   std::optional<SkColor> ring_;
@@ -3627,6 +3669,10 @@ SidebarView::ItemPresentation SidebarView::Present(
     }
   }
   ItemPresentation presentation = delegate_->GetItemPresentation(item);
+  if (item.placement == foundation::PlacementKind::Favorite &&
+      presentation.is_live && !presentation.current_url.is_empty()) {
+    presentation.favorite_title = presentation.title;
+  }
   // A Pin that left its saved page reads "saved / current", as Arc's slash
   // shows (BC-003): its name or stored title, then the live page's title.
   if (presentation.navigated_away) {
@@ -3715,7 +3761,11 @@ std::unique_ptr<views::View> SidebarView::MakeItem(
                                         : u"\nClick the icon to go back to "
                                           u"the pinned page")
            : presentation.title);
-  activate->GetViewAccessibility().SetName(presentation.title);
+  if (tile) {
+    static_cast<ItemTile*>(activate.get())->SetTitleAndBadge(presentation);
+  } else {
+    activate->GetViewAccessibility().SetName(presentation.title);
+  }
   activate->GetViewAccessibility().SetDescription(
       is_bookmarklet ? u"Bookmarklet"
       : saved && presentation.navigated_away
@@ -4269,7 +4319,17 @@ bool SidebarView::TryUpdateInPlace(const RowsInputs& prev,
       pm.pins_collapsed != nm.pins_collapsed ||
       !std::ranges::equal(pm.splits, nm.splits) ||
       !std::ranges::equal(pm.folders, nm.folders) ||
-      !std::ranges::equal(pm.favorites, nm.favorites) ||
+      // Saved titles can change at load completion. Presentations handle
+      // those changes, including when a custom name hides the page title.
+      !std::ranges::equal(pm.favorites, nm.favorites,
+                          [](const auto& a, const auto& b) {
+                            return a.id == b.id && a.placement == b.placement &&
+                                   a.owner_id == b.owner_id &&
+                                   a.has_url == b.has_url &&
+                                   a.canonical_url == b.canonical_url &&
+                                   a.name == b.name &&
+                                   a.last_viewed_secs == b.last_viewed_secs;
+                          }) ||
       !std::ranges::equal(pm.pins, nm.pins) ||
       !std::ranges::equal(pm.temporary, nm.temporary)) {
     return false;
@@ -4376,7 +4436,7 @@ bool SidebarView::TryUpdateInPlace(const RowsInputs& prev,
         }
         slot.tile->SetImageModel(views::Button::STATE_NORMAL, np.icon);
         slot.tile->SetTooltipText(np.title);
-        slot.tile->GetViewAccessibility().SetName(np.title);
+        static_cast<ItemTile*>(slot.tile.get())->SetTitleAndBadge(np);
       }
     } else if (slot.row) {
       auto* row = static_cast<ItemRow*>(slot.row.get());

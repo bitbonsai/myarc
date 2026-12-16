@@ -78,6 +78,12 @@ pub struct ControlReply {
 // only exported records, never Workspace or native runtime IDs, cross to storage.
 #[cxx::bridge(namespace = "myarc::foundation")]
 mod ffi {
+    struct TitleBadgeResult {
+        dot: bool,
+        count: u32,
+        label: String,
+    }
+
     struct RenameResult {
         ok: bool,
         name: String,
@@ -1419,6 +1425,7 @@ mod ffi {
         // Row label for a saved URL whose page has no title yet: host plus
         // path, without scheme, `www.` or trailing slash.
         fn url_label(url: &str) -> String;
+        fn parse_title_badge(title: &str) -> TitleBadgeResult;
         // Whether a canonical URL host is a local development server:
         // localhost, *.localhost, *.local, 127.0.0.0/8, [::1] or 0.0.0.0.
         fn is_local_dev_host(host: &str) -> bool;
@@ -2417,6 +2424,21 @@ pub fn declared_site_icon(html: &[u8]) -> String {
 
 pub fn site_icon_scan_bytes() -> usize {
     workspace::site_icon::MAX_SCAN_BYTES
+}
+
+pub fn parse_title_badge(title: &str) -> ffi::TitleBadgeResult {
+    use workspace::title_badge::{self, TitleBadge};
+
+    let badge = title_badge::parse_title_badge(title);
+    let count = match badge {
+        TitleBadge::Count(n) => n,
+        _ => 0,
+    };
+    ffi::TitleBadgeResult {
+        dot: badge == TitleBadge::Dot,
+        count,
+        label: title_badge::format_badge_count(count),
+    }
 }
 
 pub fn url_label(url: &str) -> String {

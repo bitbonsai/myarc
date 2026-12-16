@@ -102,6 +102,10 @@ GROUPS = [
                     {'id': 'linux-command-bar', 'ver': 'v2026.12.12', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-command-bar.png'),
                      'caption': 'Ctrl+L or Ctrl+T opens the same centered Command Bar to switch tabs or open URLs.'},
             ]),
+            ('favorite-badges', 'Favorite unread badges', [
+                    {'id': 'macos-favorite-badges', 'ver': 'main', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-favorite-badges.png'),
+                     'caption': 'Inbox shows three unread messages. Team chat shows a dot because its page title gives no count.'},
+            ]),
             ('peek', 'Peek', [
                     {'id': 'macos-peek', 'ver': 'v2026.12.03', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-peek.png'),
                      'caption': 'Links from pinned tabs and Favorites open in a card over the current page. Keep it, split it or dismiss it.'},
