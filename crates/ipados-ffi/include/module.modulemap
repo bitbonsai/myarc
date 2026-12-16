@@ -1,0 +1,4 @@
+module MyArcCoreC {
+  header "myarc_ipados.h"
+  export *
+}

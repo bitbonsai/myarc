@@ -147,21 +147,24 @@ Wave 6 (Integration & Verification):
    ```sh
    ./tools/build_ipados_xcframework.sh
    ```
-3. **iPadOS Simulator build & unit tests (after every Swift task):**
+3. **iPadOS Simulator build & unit tests (after every Swift task — run on `macmini` so Simulator windows never pop over `m5`):**
    ```sh
-   xcodebuild test \
+   # Sync apple/ipados/ (with Frameworks/MyArcCore.xcframework) to macmini and run on iPad Pro 13-inch (M5) (Xcode 27.2 / iOS 27.2):
+   rsync -azL --delete --exclude '.build' --exclude 'DerivedData' --exclude 'xcuserdata' \
+     apple/ipados/ macmini:~/myarc-ipados-test/main/apple/ipados/
+   ssh macmini "cd ~/myarc-ipados-test/main && xcodebuild test \
      -project apple/ipados/MyArcIPad.xcodeproj \
      -scheme MyArcIPad \
-     -destination 'platform=iOS Simulator,name=iPad Pro 13-inch (M5)' \
-     -only-testing:MyArcIPadTests
+     -destination 'id=AFC5FC81-8DB1-4037-ACB2-583CD629B4DA' \
+     -only-testing:MyArcIPadTests"
    ```
-4. **UI smoke tests (`t020`):**
+4. **UI smoke tests (`t020`, on `macmini`):**
    ```sh
-   xcodebuild test \
+   ssh macmini "cd ~/myarc-ipados-test/main && xcodebuild test \
      -project apple/ipados/MyArcIPad.xcodeproj \
      -scheme MyArcIPad \
-     -destination 'platform=iOS Simulator,name=iPad Pro 13-inch (M5)' \
-     -only-testing:MyArcIPadUITests
+     -destination 'id=AFC5FC81-8DB1-4037-ACB2-583CD629B4DA' \
+     -only-testing:MyArcIPadUITests"
    ```
 5. **Doc link check (always):**
    ```sh

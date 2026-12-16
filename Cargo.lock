@@ -179,6 +179,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "myarc-ipados-ffi"
+version = "0.1.0"
+dependencies = [
+ "myarc-boosts",
+ "myarc-feeds",
+ "myarc-import",
+ "myarc-workspace",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "myarc-workspace"
 version = "0.1.0"
 dependencies = [

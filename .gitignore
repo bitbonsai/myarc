@@ -40,6 +40,8 @@ site/product-window-*.webp
 site/llms.txt
 site/llms-full.txt
 site/appcast.xml
+# Built by tools/build_ipados_xcframework.sh; binaries are never committed.
+apple/ipados/Frameworks/MyArcCore.xcframework/
 *.pyc
 .DS_Store
 
