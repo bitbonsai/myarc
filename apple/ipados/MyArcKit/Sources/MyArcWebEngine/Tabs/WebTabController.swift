@@ -21,6 +21,12 @@ public protocol WebTabNavigationIntercepting: AnyObject, Sendable {
     ) -> WKNavigationResponsePolicy?
 
     @MainActor
+    func webTab(
+        _ controller: WebTabController,
+        handleNewWindow navigationAction: WKNavigationAction
+    ) -> Bool
+
+    @MainActor
     func webTab(_ controller: WebTabController, didCommit url: URL?)
 
     @MainActor
@@ -42,6 +48,14 @@ public extension WebTabNavigationIntercepting {
         decidePolicyFor navigationResponse: WKNavigationResponse
     ) -> WKNavigationResponsePolicy? {
         nil
+    }
+
+    @MainActor
+    func webTab(
+        _ controller: WebTabController,
+        handleNewWindow navigationAction: WKNavigationAction
+    ) -> Bool {
+        false
     }
 
     @MainActor
@@ -85,7 +99,7 @@ private final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
 /// WebKit state via KVO and synchronizing titles, badges, media playback, favicons,
 /// and URLs with Rust.
 @MainActor
-public final class WebTabController: NSObject, ObservableObject, WKNavigationDelegate {
+public final class WebTabController: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
     private static let previewWorld = WKContentWorld.world(name: "myarc.preview")
     private static let mediaWorld = WKContentWorld.world(name: "myarc.media")
     private static let mediaMessageName = "myarcMediaState"
@@ -245,6 +259,7 @@ public final class WebTabController: NSObject, ObservableObject, WKNavigationDel
         self.hasInstalledMediaHandler = true
 
         self.webView.navigationDelegate = self
+        self.webView.uiDelegate = self
         installKVOObservations()
     }
 
@@ -467,6 +482,20 @@ public final class WebTabController: NSObject, ObservableObject, WKNavigationDel
             }
         }
         decisionHandler(.allow)
+    }
+
+    public func webView(
+        _ webView: WKWebView,
+        createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction,
+        windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        for interceptor in navigationInterceptors {
+            if interceptor.webTab(self, handleNewWindow: navigationAction) {
+                return nil
+            }
+        }
+        return nil
     }
 
     public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {

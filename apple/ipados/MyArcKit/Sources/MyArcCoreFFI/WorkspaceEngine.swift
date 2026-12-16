@@ -39,6 +39,19 @@ public final class WorkspaceEngine: @unchecked Sendable {
         try decode(myarc_parse_title_badge(checked(title)))
     }
 
+    public static func routePeekNavigation(
+        source: SourceDTO, fromScheme: String, fromSite: String, toScheme: String, toSite: String,
+        modifier: ModifierDTO = .none, settings: PeekSettingsDTO = .init()
+    ) throws -> PeekRouteDTO {
+        try peekRoute(
+            source: source,
+            from: SiteDTO(scheme: fromScheme, site: fromSite),
+            to: SiteDTO(scheme: toScheme, site: toSite),
+            modifier: modifier,
+            settings: settings
+        )
+    }
+
     public static func peekRoute(
         source: SourceDTO, from: SiteDTO, to: SiteDTO, modifier: ModifierDTO = .none,
         settings: PeekSettingsDTO = .init()

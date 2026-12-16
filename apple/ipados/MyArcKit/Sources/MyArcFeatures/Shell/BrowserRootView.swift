@@ -115,6 +115,15 @@ private struct BrowserShell: View {
             do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
             if pointerOutside { model.isSidebarPeeking = false }
         }
+        .overlay {
+            if let peek = model.activePeek {
+                PeekSheetView(
+                    peek: peek,
+                    websiteDataStore: model.activeSession.websiteDataStore
+                )
+                .id(peek.id)
+            }
+        }
         .overlay(alignment: .bottom) {
             if let toast = model.activeToast {
                 Label(toast.text, systemImage: toast.isError ? "exclamationmark.triangle" : "checkmark")
@@ -124,6 +133,12 @@ private struct BrowserShell: View {
                         if model.activeToast?.id == toast.id { model.activeToast = nil }
                     }
             }
+        }
+        .onAppear {
+            model.ensurePeekRouterRegistered()
+        }
+        .onChange(of: model.activeSession.id) { _, _ in
+            model.ensurePeekRouterRegistered()
         }
     }
 

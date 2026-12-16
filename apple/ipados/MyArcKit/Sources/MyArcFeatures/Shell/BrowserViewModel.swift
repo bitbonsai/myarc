@@ -15,6 +15,18 @@ public struct ToastMessage: Identifiable, Equatable, Sendable {
     }
 }
 
+public struct PeekSession: Identifiable, Equatable, Sendable {
+    public let id: UUID
+    public var url: URL
+    public var sourceItemId: UInt64
+
+    public init(id: UUID = UUID(), url: URL, sourceItemId: UInt64) {
+        self.id = id
+        self.url = url
+        self.sourceItemId = sourceItemId
+    }
+}
+
 @MainActor
 public final class BrowserViewModel: ObservableObject {
     public let registry: ProfileRegistry
@@ -28,6 +40,14 @@ public final class BrowserViewModel: ObservableObject {
     @Published public var isLibraryPresented = false
     @Published public var isSettingsPresented = false
     @Published public var activeToast: ToastMessage?
+    @Published public var activePeek: PeekSession?
+    @Published public private(set) var lastClosedPeekURL: URL?
+    public var peekSettings = PeekSettingsDTO()
+
+    private var lastClosedPeekSourceItemId: UInt64?
+    private var activePeekProfileID: UUID?
+    private var lastClosedPeekProfileID: UUID?
+    private var peekRouter: PeekNavigationRouter?
 
     public var activeSession: ProfileSession { registry.activeSession }
     public var windowId: UInt64 { activeSession.windowId }
@@ -52,7 +72,33 @@ public final class BrowserViewModel: ObservableObject {
             .switchToLatest()
             .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &changes)
+        registry.$activeProfileID
+            .dropFirst()
+            .sink { [weak self] _ in self?.clearPeekStateForContextChange() }
+            .store(in: &changes)
+        ensurePeekRouterRegistered()
         hydrateSelection()
+    }
+
+    func ensurePeekRouterRegistered() {
+        let update: (PeekNavigationRouter) -> Void = { [weak self] router in
+            guard let self else { return }
+            router.settingsProvider = { [weak self] in self?.peekSettings ?? .init() }
+            router.activeProfileIDProvider = { [weak self] in self?.activeSession.id }
+            router.onOpenInNewTab = { [weak self] url in self?.openURLInNewTab(url) }
+            router.onOpenInPeek = { [weak self] url, sourceItemId in
+                self?.openPeek(url: url, fromItemId: sourceItemId)
+            }
+        }
+        if let existing = webPool.navigationInterceptors.compactMap({ $0 as? PeekNavigationRouter }).first {
+            update(existing)
+            peekRouter = existing
+            return
+        }
+        let router = PeekNavigationRouter(settingsProvider: { [weak self] in self?.peekSettings ?? .init() })
+        update(router)
+        peekRouter = router
+        webPool.navigationInterceptors.append(router)
     }
 
     func item(_ id: UInt64) -> ItemDTO? {
@@ -163,16 +209,154 @@ public final class BrowserViewModel: ObservableObject {
 
     public func closeItem(_ itemId: UInt64) {
         guard let item = item(itemId) else { return }
-        updateWorkspace {
+        let closed = updateWorkspace {
             try webPool.closeTabAndRecordUndo(item: item, in: activeSession)
+        }
+        if closed {
+            lastClosedPeekURL = nil
+            lastClosedPeekSourceItemId = nil
         }
     }
 
     public func undoCloseTab() {
+        if activePeek == nil, lastClosedPeekURL != nil {
+            reopenLastClosedPeek()
+            return
+        }
         guard !webPool.undoStack(for: activeSession.id).isEmpty else { return }
         updateWorkspace {
             _ = try webPool.undoClose(in: activeSession, windowId: windowId)
         }
+    }
+
+    public func openPeek(url: URL, fromItemId: UInt64) {
+        guard Self.isWebURL(url) else { return }
+        lastClosedPeekURL = nil
+        lastClosedPeekSourceItemId = nil
+        lastClosedPeekProfileID = nil
+        activePeekProfileID = activeSession.id
+        activePeek = PeekSession(url: url, sourceItemId: fromItemId)
+    }
+
+    public func updatePeekURL(_ url: URL?) {
+        guard let url, Self.isWebURL(url) else { return }
+        activePeek?.url = url
+    }
+
+    public func dismissPeek() {
+        guard let peek = activePeek else { return }
+        lastClosedPeekURL = peek.url
+        lastClosedPeekSourceItemId = peek.sourceItemId
+        lastClosedPeekProfileID = activePeekProfileID ?? activeSession.id
+        activePeekProfileID = nil
+        activePeek = nil
+        if snapshot.selectedItemId != peek.sourceItemId, item(peek.sourceItemId) != nil {
+            selectItem(peek.sourceItemId)
+        }
+    }
+
+    @discardableResult
+    public func reopenLastClosedPeek() -> Bool {
+        guard let url = lastClosedPeekURL else { return false }
+        guard lastClosedPeekProfileID == nil || lastClosedPeekProfileID == activeSession.id else {
+            lastClosedPeekURL = nil
+            lastClosedPeekSourceItemId = nil
+            lastClosedPeekProfileID = nil
+            return false
+        }
+        let sourceItemId = lastClosedPeekSourceItemId ?? 0
+        lastClosedPeekURL = nil
+        lastClosedPeekSourceItemId = nil
+        lastClosedPeekProfileID = nil
+        activePeekProfileID = activeSession.id
+        activePeek = PeekSession(url: url, sourceItemId: sourceItemId)
+        return true
+    }
+
+    @discardableResult
+    public func expandPeekToTab() -> Bool {
+        guard let peek = activePeek else { return false }
+        let expanded = updateWorkspace {
+            let workspace = activeSession.workspace
+            let id = try workspace.addTemporaryItem(spaceId: snapshot.currentSpace.id)
+            do {
+                _ = try workspace.setTemporaryPage(
+                    itemId: id, url: peek.url.absoluteString, title: "")
+                try workspace.selectItem(windowId: windowId, itemId: id)
+            } catch {
+                try? workspace.liveTabClosed(itemId: id)
+                throw error
+            }
+        }
+        if expanded {
+            clearPeekStateForContextChange()
+        }
+        return expanded
+    }
+
+    @discardableResult
+    public func expandPeekToSplit() -> Bool {
+        guard let peek = activePeek else { return false }
+        let expanded = updateWorkspace {
+            let workspace = activeSession.workspace
+            let spaceId = snapshot.currentSpace.id
+            var createdIds: [UInt64] = []
+
+            func addTemporary(url: URL, title: String) throws -> UInt64 {
+                let id = try workspace.addTemporaryItem(spaceId: spaceId)
+                createdIds.append(id)
+                _ = try workspace.setTemporaryPage(
+                    itemId: id, url: url.absoluteString, title: title)
+                return id
+            }
+
+            let source = item(peek.sourceItemId)
+            let sourcePresentation = source.flatMap {
+                webPool.liveTabs[ProfileTabKey(profileID: activeSession.id, itemId: $0.id)]?.presentation
+            }
+            let sourceURL = sourcePresentation?.currentURL
+                ?? source?.canonicalUrl.flatMap(URL.init(string:))
+            let sourceTitle = sourcePresentation?.title.isEmpty == false
+                ? sourcePresentation?.title ?? ""
+                : (source?.title.isEmpty == false ? source?.title ?? "" : source?.name ?? "")
+
+            do {
+                let sourceTempId: UInt64
+                if let source, case .temporary(let sourceSpace) = source.placement,
+                    sourceSpace == spaceId,
+                    !snapshot.splits.contains(where: { $0.left == source.id || $0.right == source.id })
+                {
+                    sourceTempId = source.id
+                } else if let sourceURL {
+                    sourceTempId = try addTemporary(url: sourceURL, title: sourceTitle)
+                } else if let selected = selectedItem, case .temporary = selected.placement,
+                    !snapshot.splits.contains(where: { $0.left == selected.id || $0.right == selected.id })
+                {
+                    sourceTempId = selected.id
+                } else {
+                    throw NSError(
+                        domain: "myarc.peek", code: 1,
+                        userInfo: [NSLocalizedDescriptionKey: "No Today tab available to split beside."])
+                }
+
+                let peekId = try addTemporary(url: peek.url, title: "")
+                guard try workspace.createSplit(leftItemId: sourceTempId, rightItemId: peekId) else {
+                    throw NSError(
+                        domain: "myarc.peek", code: 2,
+                        userInfo: [NSLocalizedDescriptionKey: "Cannot open this Peek in Split View."])
+                }
+                try workspace.selectItem(windowId: windowId, itemId: peekId)
+            } catch {
+                for id in createdIds.reversed() {
+                    try? workspace.liveTabClosed(itemId: id)
+                }
+                throw error
+            }
+        }
+        if expanded {
+            clearPeekStateForContextChange()
+        }
+        return expanded
     }
 
     public func toggleSidebar() {
@@ -181,12 +365,15 @@ public final class BrowserViewModel: ObservableObject {
     }
 
     public func switchSpace(to spaceId: UInt64, in profileID: UUID? = nil) {
-        updateWorkspace {
+        let switched = updateWorkspace {
             let target = try registry.session(for: profileID ?? activeSession.id)
             try target.workspace.selectSpace(windowId: target.windowId, spaceId: spaceId)
             if target.id != activeSession.id {
                 _ = try registry.switchProfile(to: target.id)
             }
+        }
+        if switched {
+            clearPeekStateForContextChange()
         }
     }
 
@@ -349,12 +536,15 @@ public final class BrowserViewModel: ObservableObject {
         do {
             _ = try registry.switchProfile(to: id)
             hydrateSelection()
+            clearPeekStateForContextChange()
         } catch {
             showToast(error.localizedDescription, isError: true)
         }
     }
 
     public func deleteProfile(_ id: UUID) async {
+        let affectsPeek =
+            id == activeSession.id || activePeekProfileID == id || lastClosedPeekProfileID == id
         let canDelete =
             registry.profiles.count > 1 && registry.profiles.contains(where: { $0.id == id })
         if canDelete {
@@ -364,10 +554,19 @@ public final class BrowserViewModel: ObservableObject {
         do {
             try await registry.deleteProfile(id)
             hydrateSelection()
+            if affectsPeek { clearPeekStateForContextChange() }
         } catch {
             hydrateSelection()
             showToast(error.localizedDescription, isError: true)
         }
+    }
+
+    private func clearPeekStateForContextChange() {
+        activePeek = nil
+        lastClosedPeekURL = nil
+        lastClosedPeekSourceItemId = nil
+        activePeekProfileID = nil
+        lastClosedPeekProfileID = nil
     }
 
     public func goBack() { activeTabController?.goBack() }
