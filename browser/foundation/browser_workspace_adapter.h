@@ -110,6 +110,13 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   // Whether the user is looking at this window right now: it is the active
   // window and on screen. Control uses it to type at human speed when the
   // user is watching and to fill in one step when nobody is.
+  // Returns true when `url`'s origin fired a Web Notification while no active
+  // tab in this Profile was viewing it, and the user has not visited it since.
+  bool HasUnreadNotification(const GURL& url) const;
+  uint32_t DomUnreadCount(uint64_t item_id) const;
+  bool IsViewingUrlOrigin(const GURL& url) const;
+  void RefreshNotificationBadges();
+  void OnWarmedFavoriteLoaded();
   bool WindowActive() const;
   // The window or browser is shutting down, so its sidebar shows nothing.
   bool closing() const;
@@ -549,6 +556,8 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   bool icons_found_ = false;
   base::CancelableTaskTracker icon_tracker_;
   base::CancelableTaskTracker visit_tracker_;
+  void ScheduleWarmFavorites();
+  void WarmNextFavorite();
   void CommitRecentTabCycle(uint64_t target);
   std::vector<TabSwitcherItem> BuildTabSwitcherItems(
       const foundation::SidebarResult& sidebar,
@@ -561,6 +570,8 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   bool closing_in_progress_ = false;
   // While cycling on macOS, checks whether Ctrl is still down.
   base::RepeatingTimer ctrl_release_timer_;
+  // Staggered background wake-up for dormant Favorites after launch.
+  base::OneShotTimer warm_favorites_timer_;
   // Floating frosted-glass Ctrl+Tab switcher overlay.
   std::unique_ptr<TabSwitcherOverlay> tab_switcher_;
   // The "Tab closed" toast and its Cmd+Z, after a tab of this window closes.

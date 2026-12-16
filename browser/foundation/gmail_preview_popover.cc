@@ -19,6 +19,7 @@
 #include "myarc/icons.h"
 #include "ui/base/metadata/metadata_header_macros.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
+#include "ui/compositor/layer.h"
 #include "ui/display/screen.h"
 #include "ui/events/event.h"
 #include "ui/events/keycodes/keyboard_codes.h"
@@ -28,18 +29,24 @@
 #include "ui/gfx/paint_vector_icon.h"
 #include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/controls/button/button.h"
+#include "ui/views/controls/scroll_view.h"
 #include "ui/views/event_monitor.h"
 #include "ui/views/focus/focus_manager.h"
+#include "ui/views/view_utils.h"
 #include "ui/views/widget/widget.h"
 #include "url/gurl.h"
 
 namespace myarc {
 namespace {
 
-constexpr int kWidth = 300;
-constexpr int kRowHeight = 82;
+constexpr int kWidth = 280;
+constexpr int kRowHeight = 76;
+constexpr int kMaxInboxHeight = 296;
+constexpr int kMaxMessages = 20;
 constexpr int kRadius = 15;
 constexpr int kCompose = -1;
+constexpr int kScrollId = 1000;
+constexpr int kComposeId = 1001;
 
 // Keep weak row identities in the isolated world. A refresh can reuse an
 // index or recycle a DOM node between hovering and pressing the button.
@@ -72,7 +79,7 @@ constexpr char16_t kReadInbox[] =
     if (Number.isFinite(a.ts) && Number.isFinite(b.ts) && a.ts !== b.ts) return b.ts - a.ts
     return a.top - b.top || a.index - b.index
   })
-  const messages = candidates.slice(0, 5).map(({row, index, sender, subject}) => {
+  const messages = candidates.slice(0, 20).map(({row, index, sender, subject}) => {
     refs.set(index, {node: new WeakRef(row), id: thread(row)})
     return {index, sender, subject, unread: row.classList.contains('zE'),
       time: clean(row.querySelector('.xW')?.textContent),
@@ -152,6 +159,76 @@ constexpr char16_t kComposeScript[] =
   else location.hash = 'inbox?compose=new'
 })())JS";
 
+constexpr char16_t kReadHey[] =
+    uR"JS((() => {
+  const clean = value => (value || '').slice(0, 160)
+    .replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, ' ')
+    .replace(/\s*•\s*and\s+/g, ' • ')
+    .replace(/\s+/g, ' ').trim()
+  const shown = node => node.checkVisibility({visibilityProperty: true})
+  const visible = (row, rect = row.getBoundingClientRect?.()) =>
+    shown(row) && (!rect || (rect.height > 0 && rect.width > 0))
+  const bodies = [...document.querySelectorAll('.posting__body')]
+  const found = bodies.length
+    ? bodies
+    : [...document.querySelectorAll('article.posting, [data-posting-id]')]
+  const rows = found.length ? found
+    : [...document.querySelectorAll('a[href*="/topics/"]')]
+        .map(link => link.closest('.posting__body, article, li, tr, div') || link)
+  const seen = new Set()
+  const seenIds = new Set()
+  const refs = new Map()
+  const messages = []
+  for (let index = 0; index < rows.length && messages.length < 20 && index < 60; ++index) {
+    const row = rows[index]
+    if (!row || seen.has(row) || !visible(row)) continue
+    seen.add(row)
+    const link = row.matches('a[href]')
+      ? row
+      : row.querySelector('a.posting__link, a.permalink, a[href*="/topics/"], a[href]')
+    const avatar = row.querySelector('.posting__avatar img[alt]')
+    const sender = clean(
+      row.querySelector('.posting__sender, .posting__author, .posting__from, [data-sender], .avatar__name')?.textContent ||
+      avatar?.getAttribute('alt'))
+    const subject = clean(
+      row.querySelector('.posting__title, .posting__headline, .posting__subject, h2, h3')?.textContent ||
+      link?.textContent)
+    if (!sender && !subject) continue
+    const snippet = clean(
+      row.querySelector('.posting__summary, .posting__excerpt, .posting__snippet, p')?.textContent)
+    const time = clean(row.querySelector('time, .posting__time, .posting__date')?.textContent)
+    const unread = !!row.querySelector('.posting__status--unseen, .posting--unseen, [data-unseen="true"]') ||
+      row.classList.contains('posting--unseen') ||
+      row.matches('[data-unseen="true"], .unseen') ||
+      !!row.closest?.('.posting--unseen, [data-unseen="true"]')
+    const id = row.getAttribute('data-posting-id') || link?.getAttribute('href') || row.id || subject
+    if (seenIds.has(id)) continue
+    seenIds.add(id)
+    refs.set(index, {node: new WeakRef(row), link: link ? new WeakRef(link) : null, id})
+    messages.push({index, sender: sender || 'HEY', subject, snippet, time, unread})
+  }
+  globalThis.myarcOpenHeyRow = index => {
+    const ref = refs.get(index)
+    const row = ref?.node.deref()
+    if (!row?.isConnected || !visible(row)) return false
+    const link = ref.link?.deref()
+    const target = link?.isConnected ? link : row
+    const id = row.getAttribute('data-posting-id') || link?.getAttribute('href') || row.id ||
+      clean(row.querySelector('.posting__title, .posting__headline, .posting__subject, h2, h3')?.textContent || link?.textContent)
+    if (!ref.id || id !== ref.id) return false
+    target.click()
+    return true
+  }
+  return messages
+})())JS";
+
+constexpr char16_t kHeyCompose[] =
+    uR"JS((() => {
+  const compose = document.querySelector('a[href="/messages/new"], a[href*="/messages/new"], [data-hotkey="c"]')
+  if (compose) compose.click()
+  else location.assign('/messages/new')
+})())JS";
+
 content::RenderFrameHost* PreviewFrame(BrowserWorkspaceAdapter* adapter,
                                        uint64_t item) {
   if (!adapter || !adapter->ready()) {
@@ -226,8 +303,10 @@ class MessageButton final : public views::Button,
                 PressedCallback reply,
                 PressedCallback trash,
                 const base::DictValue& row,
-                bool dark)
+                bool dark,
+                bool has_actions)
       : Button(std::move(callback)),
+        has_actions_(has_actions),
         sender_(Field(row, "sender")),
         time_(Field(row, "time")),
         subject_(Field(row, "subject")),
@@ -245,6 +324,60 @@ class MessageButton final : public views::Button,
     GetViewAccessibility().SetName((unread_ ? u"Unread, " : u"") + sender_ +
                                    u", " + time_ + u", " + subject_ + u", " +
                                    snippet_);
+  }
+
+  void StartDelete(base::RepeatingClosure on_step, base::OnceClosure on_done) {
+    if (deleting_) {
+      return;
+    }
+    deleting_ = true;
+    SetEnabled(false);
+    reply_->SetVisible(false);
+    trash_->SetVisible(false);
+    if (gfx::Animation::PrefersReducedMotion()) {
+      std::move(on_done).Run();
+      return;
+    }
+    on_delete_step_ = std::move(on_step);
+    on_delete_done_ = std::move(on_done);
+    delete_anim_.SetTweenType(gfx::Tween::LINEAR);
+    delete_anim_.SetSlideDuration(base::Milliseconds(290));
+    delete_anim_.Show();
+  }
+
+  void AnimationProgressed(const gfx::Animation* animation) override {
+    if (animation != &delete_anim_) {
+      Button::AnimationProgressed(animation);
+      return;
+    }
+    delete_t_ = static_cast<float>(animation->GetCurrentValue());
+    int h = kRowHeight;
+    if (delete_t_ < 0.45f) {
+      const float p = static_cast<float>(gfx::Tween::CalculateValue(
+          gfx::Tween::FAST_OUT_SLOW_IN, delete_t_ / 0.45f));
+      h = std::max(8, static_cast<int>(kRowHeight - (kRowHeight - 8) * p));
+    } else if (delete_t_ < 0.80f) {
+      h = 8;
+    } else {
+      const float p = static_cast<float>(gfx::Tween::CalculateValue(
+          gfx::Tween::FAST_OUT_LINEAR_IN, (delete_t_ - 0.80f) / 0.20f));
+      h = std::max(0, static_cast<int>(8 * (1.0f - p)));
+    }
+    SetSize(gfx::Size(width(), h));
+    SchedulePaint();
+    if (on_delete_step_) {
+      on_delete_step_.Run();
+    }
+  }
+
+  void AnimationEnded(const gfx::Animation* animation) override {
+    if (animation != &delete_anim_) {
+      Button::AnimationEnded(animation);
+      return;
+    }
+    if (on_delete_done_) {
+      std::move(on_delete_done_).Run();
+    }
   }
 
   void AddedToWidget() override {
@@ -268,41 +401,111 @@ class MessageButton final : public views::Button,
   }
 
   void PaintButtonContents(gfx::Canvas* canvas) override {
+    if (deleting_) {
+      PaintDeleteFrame(canvas);
+      return;
+    }
+    PaintMessage(canvas, 255);
+  }
+
+ private:
+  void PaintMessage(gfx::Canvas* canvas, uint8_t alpha) {
     cc::PaintFlags flags;
     flags.setAntiAlias(true);
-    if (reply_->GetVisible()) {
+    if (!deleting_ && (reply_->GetVisible() ||
+                       (!has_actions_ && (GetState() == STATE_HOVERED ||
+                                          GetState() == STATE_PRESSED)))) {
       flags.setColor(SkColorSetA(ink_, 22));
       canvas->DrawRoundRect(gfx::RectF(GetLocalBounds()), 10, flags);
     }
     if (unread_) {
-      flags.setColor(SkColorSetRGB(0xE5, 0x48, 0x4D));
-      canvas->DrawCircle(gfx::Point(8, 16), 3, flags);
+      flags.setColor(SkColorSetA(SkColorSetRGB(0xE5, 0x48, 0x4D), alpha));
+      canvas->DrawCircle(gfx::Point(8, 15), 3, flags);
     }
     constexpr int left = 16;
-    const int w = width() - left - 10;
-    const auto muted = SkColorSetA(ink_, 160);
+    const int w = width() - left - 12;
+    const auto primary = SkColorSetA(ink_, alpha);
+    const auto muted = SkColorSetA(ink_, static_cast<uint8_t>(alpha * 160 / 255));
     canvas->DrawStringRectWithFlags(sender_, Font(13, gfx::Font::Weight::BOLD),
-                                    ink_, gfx::Rect(left, 7, w - 80, 18),
+                                    primary, gfx::Rect(left, 6, w - 72, 17),
                                     gfx::Canvas::TEXT_ALIGN_LEFT);
-    if (!reply_->GetVisible()) {
+    if (deleting_ || !reply_->GetVisible()) {
       canvas->DrawStringRectWithFlags(
           time_, Font(12, gfx::Font::Weight::NORMAL), muted,
-          gfx::Rect(left + w - 76, 7, 76, 18), gfx::Canvas::TEXT_ALIGN_RIGHT);
+          gfx::Rect(left + w - 70, 6, 70, 17), gfx::Canvas::TEXT_ALIGN_RIGHT);
     }
     canvas->DrawStringRectWithFlags(
-        subject_, Font(13, gfx::Font::Weight::MEDIUM), ink_,
-        gfx::Rect(left, 25, w, 18), gfx::Canvas::TEXT_ALIGN_LEFT);
+        subject_, Font(13, gfx::Font::Weight::MEDIUM), primary,
+        gfx::Rect(left, 23, w, 17), gfx::Canvas::TEXT_ALIGN_LEFT);
     canvas->DrawStringRectWithFlags(
         snippet_, Font(12, gfx::Font::Weight::NORMAL), muted,
-        gfx::Rect(left, 43, w, 32),
+        gfx::Rect(left, 40, w, 30),
         gfx::Canvas::TEXT_ALIGN_LEFT | gfx::Canvas::MULTI_LINE);
   }
 
- private:
+  void PaintDeleteFrame(gfx::Canvas* canvas) {
+    const float cy = height() * 0.5f;
+    const float cx = width() * 0.5f;
+    const float max_w = std::max(4.0f, static_cast<float>(width() - 20));
+    cc::PaintFlags flags;
+    flags.setAntiAlias(true);
+
+    if (delete_t_ < 0.45f) {
+      // Phase 1: vertical squash into a glowing horizontal scanline.
+      const float p = static_cast<float>(gfx::Tween::CalculateValue(
+          gfx::Tween::FAST_OUT_SLOW_IN, delete_t_ / 0.45f));
+      const float scale_y = std::max(0.03f, 1.0f - p);
+      const auto content_alpha =
+          static_cast<uint8_t>(std::clamp(1.0f - p * 1.15f, 0.0f, 1.0f) * 255);
+      if (content_alpha > 0) {
+        canvas->Save();
+        canvas->Translate(gfx::Vector2d(0, height() / 2));
+        canvas->Scale(1.0f, scale_y);
+        canvas->Translate(gfx::Vector2d(0, -kRowHeight / 2));
+        PaintMessage(canvas, content_alpha);
+        canvas->Restore();
+      }
+      const auto line_alpha = static_cast<uint8_t>(std::clamp(p * 1.2f, 0.0f, 1.0f) * 235);
+      flags.setColor(SkColorSetA(ink_, static_cast<uint8_t>(line_alpha * 0.25f)));
+      canvas->DrawRoundRect(gfx::RectF(cx - max_w * 0.5f, cy - 3.0f, max_w, 6.0f),
+                            3.0f, flags);
+      flags.setColor(SkColorSetA(ink_, line_alpha));
+      canvas->DrawRoundRect(gfx::RectF(cx - max_w * 0.5f, cy - 1.0f, max_w, 2.0f),
+                            1.0f, flags);
+    } else if (delete_t_ < 0.80f) {
+      // Phase 2: horizontal scanline collapses symmetrically to a center dot.
+      const float p = static_cast<float>(gfx::Tween::CalculateValue(
+          gfx::Tween::FAST_OUT_SLOW_IN, (delete_t_ - 0.45f) / 0.35f));
+      const float w = 4.0f + (max_w - 4.0f) * (1.0f - p);
+      const float h = 2.0f + 2.0f * p;
+      flags.setColor(SkColorSetA(ink_, 70));
+      canvas->DrawRoundRect(
+          gfx::RectF(cx - w * 0.5f - 2.0f, cy - h * 0.5f - 2.0f, w + 4.0f, h + 4.0f),
+          (h + 4.0f) * 0.5f, flags);
+      flags.setColor(SkColorSetA(ink_, 250));
+      canvas->DrawRoundRect(gfx::RectF(cx - w * 0.5f, cy - h * 0.5f, w, h),
+                            h * 0.5f, flags);
+    } else {
+      // Phase 3: center dot blinks out as the final gap closes.
+      const float p = static_cast<float>(gfx::Tween::CalculateValue(
+          gfx::Tween::FAST_OUT_LINEAR_IN, (delete_t_ - 0.80f) / 0.20f));
+      const float r = 2.5f * (1.0f - p);
+      const auto a = static_cast<uint8_t>((1.0f - p) * 250);
+      if (r > 0.2f && a > 0) {
+        flags.setColor(SkColorSetA(ink_, a));
+        canvas->DrawCircle(gfx::PointF(cx, cy), r, flags);
+      }
+    }
+  }
+
   void UpdateActions() {
+    if (deleting_) {
+      return;
+    }
     const bool show =
-        GetState() == STATE_HOVERED || GetState() == STATE_PRESSED ||
-        (GetFocusManager() && Contains(GetFocusManager()->GetFocusedView()));
+        has_actions_ &&
+        (GetState() == STATE_HOVERED || GetState() == STATE_PRESSED ||
+         (GetFocusManager() && Contains(GetFocusManager()->GetFocusedView())));
     reply_->SetVisible(show);
     trash_->SetVisible(show);
     SchedulePaint();
@@ -312,6 +515,12 @@ class MessageButton final : public views::Button,
   raw_ptr<RowActionButton> trash_;
   base::ScopedObservation<views::FocusManager, views::FocusChangeListener>
       focus_observation_{this};
+  gfx::SlideAnimation delete_anim_{this};
+  bool deleting_ = false;
+  float delete_t_ = 0.0f;
+  base::RepeatingClosure on_delete_step_;
+  base::OnceClosure on_delete_done_;
+  const bool has_actions_;
   const std::u16string sender_, time_, subject_, snippet_;
   const bool unread_;
   const SkColor ink_;
@@ -341,6 +550,28 @@ class ComposeButton final : public views::Button {
 BEGIN_METADATA(ComposeButton)
 END_METADATA
 
+class InboxList final : public views::View {
+  METADATA_HEADER(InboxList, views::View)
+ public:
+  explicit InboxList(bool dark) : dark_(dark) {}
+  void OnPaint(gfx::Canvas* canvas) override {
+    const auto line = SkColorSetA(dark_ ? SK_ColorWHITE : SK_ColorBLACK, 26);
+    const auto& items = children();
+    for (size_t i = 0; i + 1 < items.size(); ++i) {
+      if (items[i]->height() > 0) {
+        canvas->FillRect(gfx::Rect(18, items[i]->bounds().bottom(),
+                                   width() - 36, 1),
+                         line);
+      }
+    }
+  }
+
+ private:
+  const bool dark_;
+};
+BEGIN_METADATA(InboxList)
+END_METADATA
+
 class InboxPanel final : public views::View {
   METADATA_HEADER(InboxPanel, views::View)
  public:
@@ -348,10 +579,6 @@ class InboxPanel final : public views::View {
   void OnPaint(gfx::Canvas* canvas) override {
     PaintGlassSurface(canvas, gfx::RectF(GetLocalBounds()), kRadius,
                       {.dark = dark_, .ambient_glow = false, .rim = true});
-    for (int y = 5 + kRowHeight; y < height() - 44; y += kRowHeight) {
-      canvas->FillRect(gfx::Rect(18, y, width() - 36, 1),
-                       SkColorSetA(dark_ ? SK_ColorWHITE : SK_ColorBLACK, 26));
-    }
   }
 
  private:
@@ -367,7 +594,8 @@ SidebarPreviewPopover::~SidebarPreviewPopover() = default;
 
 bool SidebarPreviewPopover::Supports(const GURL& url) {
   return url.SchemeIs("https") && (url.host() == "mail.google.com" ||
-                                   url.host() == "calendar.google.com");
+                                   url.host() == "calendar.google.com" ||
+                                   url.host() == "app.hey.com");
 }
 
 void SidebarPreviewPopover::Enter(views::View& tile, uint64_t item, bool dark) {
@@ -414,12 +642,18 @@ void SidebarPreviewPopover::Read() {
   if (!frame) {
     return Close();
   }
-  calendar_ = frame->GetLastCommittedURL().host() == "calendar.google.com";
+  const auto host = frame->GetLastCommittedURL().host();
+  kind_ = host == "calendar.google.com"
+              ? Kind::kCalendar
+              : (host == "app.hey.com" ? Kind::kHey : Kind::kGmail);
   document_ = frame->GetWeakDocumentPtr();
   delay_.Start(FROM_HERE, base::Seconds(2), this,
                &SidebarPreviewPopover::Close);
+  const char16_t* script = kind_ == Kind::kCalendar
+                               ? kReadCalendar
+                               : (kind_ == Kind::kHey ? kReadHey : kReadInbox);
   frame->ExecuteJavaScriptInIsolatedWorld(
-      calendar_ ? kReadCalendar : kReadInbox,
+      script,
       base::BindOnce(&SidebarPreviewPopover::Show, weak_factory_.GetWeakPtr()),
       ISOLATED_WORLD_ID_CHROME_INTERNAL);
 }
@@ -432,7 +666,7 @@ void SidebarPreviewPopover::Show(base::Value result) {
       !tile->IsMouseHovered() || !frame || !frame->IsActive()) {
     return Close();
   }
-  if (calendar_) {
+  if (kind_ == Kind::kCalendar) {
     auto panel = CalendarPanel(
         result, dark_,
         base::BindRepeating(&SidebarPreviewPopover::RunAction,
@@ -441,18 +675,19 @@ void SidebarPreviewPopover::Show(base::Value result) {
       return Close();
     }
     const int height = panel->height();
-    return ShowPanel(std::move(panel), height);
+    return ShowPanel(std::move(panel), height + 44, height + 2);
   }
   const auto* rows = result.GetIfList();
-  if (!rows || rows->empty() || rows->size() > 5) {
+  if (!rows || rows->empty() || rows->size() > kMaxMessages) {
     return Close();
   }
   auto panel = std::make_unique<InboxPanel>(dark_);
-  int y = 5;
+  auto list = std::make_unique<InboxList>(dark_);
+  int y = 0;
   for (const auto& value : *rows) {
     const auto* row = value.GetIfDict();
     const int index = row ? row->FindInt("index").value_or(-1) : -1;
-    if (index < 0 || index >= 50) {
+    if (index < 0 || index >= 60) {
       return Close();
     }
     const auto bind = [this, index](Action action) {
@@ -460,35 +695,53 @@ void SidebarPreviewPopover::Show(base::Value result) {
                                  weak_factory_.GetWeakPtr(), action, index,
                                  GURL());
     };
-    auto* message = panel->AddChildView(std::make_unique<MessageButton>(
+    auto* message = list->AddChildView(std::make_unique<MessageButton>(
         bind(Action::kOpen), bind(Action::kReply), bind(Action::kDelete), *row,
-        dark_));
+        dark_, kind_ == Kind::kGmail));
     message->SetID(index + 1);
     message->SetBounds(5, y, kWidth - 10, kRowHeight);
     y += kRowHeight;
   }
-  ShowPanel(std::move(panel), y);
+  const int list_height = y + 12;
+  list->SetSize(gfx::Size(kWidth, list_height));
+  const int viewport_height = std::min(list_height, kMaxInboxHeight);
+  auto* scroll = panel->AddChildView(std::make_unique<views::ScrollView>());
+  scroll->SetID(kScrollId);
+  scroll->SetBackgroundColor(std::nullopt);
+  scroll->SetDrawOverflowIndicator(false);
+  scroll->SetHorizontalScrollBarMode(
+      views::ScrollView::ScrollBarMode::kDisabled);
+  scroll->SetVerticalScrollBarMode(views::ScrollView::ScrollBarMode::kEnabled);
+  scroll->SetContents(std::move(list));
+  scroll->SetBounds(0, 5, kWidth, viewport_height);
+  const int total_height = std::max(viewport_height + 10, 96);
+  panel->SetSize(gfx::Size(kWidth, total_height));
+  ShowPanel(std::move(panel), total_height, total_height - 42);
 }
 
 void SidebarPreviewPopover::ShowPanel(std::unique_ptr<views::View> panel,
-                                      int y) {
+                                      int total_height,
+                                      int compose_y) {
   auto* tile = tile_.view();
-  panel
-      ->AddChildView(std::make_unique<ComposeButton>(
-          base::BindRepeating(&SidebarPreviewPopover::RunAction,
-                              weak_factory_.GetWeakPtr(), Action::kOpen,
-                              kCompose, GURL()),
-          calendar_))
-      ->SetBounds(kWidth - 42, y + 2, 32, 32);
+  const int width = panel->width() > 0 ? panel->width() : kWidth;
+  auto* compose = panel->AddChildView(std::make_unique<ComposeButton>(
+      base::BindRepeating(&SidebarPreviewPopover::RunAction,
+                          weak_factory_.GetWeakPtr(), Action::kOpen, kCompose,
+                          GURL()),
+      kind_ == Kind::kCalendar));
+  compose->SetID(kComposeId);
+  compose->SetBounds(width - 42, compose_y, 32, 32);
+  compose->SetPaintToLayer();
+  compose->layer()->SetFillsBoundsOpaquely(false);
   auto* parent = tile->GetWidget();
   const gfx::Rect anchor = tile->GetBoundsInScreen();
   const gfx::Rect work =
       display::Screen::Get()
           ->GetDisplayNearestWindow(parent->GetNativeWindow())
           .work_area();
-  gfx::Rect bounds(anchor.right() + 5, anchor.y(), kWidth, y + 44);
+  gfx::Rect bounds(anchor.right() + 5, anchor.y(), width, total_height);
   bounds.AdjustToFit(work);
-  if (bounds.x() <= anchor.right() || bounds.height() < y + 44) {
+  if (bounds.x() <= anchor.right() || bounds.height() < total_height) {
     return Close();
   }
   views::Widget::InitParams params(
@@ -498,7 +751,10 @@ void SidebarPreviewPopover::ShowPanel(std::unique_ptr<views::View> panel,
   params.opacity = views::Widget::InitParams::WindowOpacity::kTranslucent;
   params.activatable = views::Widget::InitParams::Activatable::kYes;
   params.shadow_type = views::Widget::InitParams::ShadowType::kDrop;
-  params.name = calendar_ ? "MyarcCalendarPreview" : "MyarcGmailPreview";
+  params.name = kind_ == Kind::kCalendar
+                    ? "MyarcCalendarPreview"
+                    : (kind_ == Kind::kHey ? "MyarcHeyPreview"
+                                           : "MyarcGmailPreview");
   widget_ = std::make_unique<views::Widget>(std::move(params));
   widget_->SetContentsView(std::move(panel));
   // Move the native window so the glass and shadow travel with the content.
@@ -551,17 +807,28 @@ void SidebarPreviewPopover::OnEvent(const ui::Event& event) {
         !event.AsKeyEvent()->IsAltDown() &&
         !event.AsKeyEvent()->IsCommandDown()) {
       widget_->Activate();
-      widget_->GetContentsView()->children().front()->RequestFocus();
+      auto* contents = widget_->GetContentsView();
+      if (auto* scroll = views::AsViewClass<views::ScrollView>(
+              contents->GetViewByID(kScrollId));
+          scroll && scroll->contents() && !scroll->contents()->children().empty()) {
+        scroll->contents()->children().front()->RequestFocus();
+      } else if (!contents->children().empty()) {
+        contents->children().front()->RequestFocus();
+      }
     }
     return;
   }
-  if (widget_ && event.type() == ui::EventType::kMousePressed &&
-      event.AsMouseEvent()->IsOnlyLeftMouseButton()) {
+  if (widget_) {
     const auto point = display::Screen::Get()->GetCursorScreenPoint();
-    for (views::View* button : widget_->GetContentsView()->children()) {
-      if (button->GetBoundsInScreen().Contains(point)) {
-        return;
-      }
+    if ((event.type() == ui::EventType::kMousewheel ||
+         event.type() == ui::EventType::kScroll) &&
+        widget_->GetWindowBoundsInScreen().Contains(point)) {
+      return;
+    }
+    if (event.type() == ui::EventType::kMousePressed &&
+        event.AsMouseEvent()->IsOnlyLeftMouseButton() &&
+        widget_->GetWindowBoundsInScreen().Contains(point)) {
+      return;
     }
   }
   Close();
@@ -584,11 +851,14 @@ void SidebarPreviewPopover::RunAction(Action action, int index, GURL join) {
     adapter->OpenInCurrentSpace(join);
     return;
   }
-  const bool calendar = calendar_;
-  const auto call = (calendar ? u"globalThis.myarcOpenCalendarEvent?.("
-                              : u"globalThis.myarcOpenGmailRow?.(") +
-                    base::NumberToString16(index);
-  if (action == Action::kDelete) {
+  const Kind kind = kind_;
+  const std::u16string call =
+      (kind == Kind::kCalendar
+           ? u"globalThis.myarcOpenCalendarEvent?.("
+           : (kind == Kind::kHey ? u"globalThis.myarcOpenHeyRow?.("
+                                 : u"globalThis.myarcOpenGmailRow?.(")) +
+      base::NumberToString16(index);
+  if (action == Action::kDelete && kind == Kind::kGmail) {
     frame->ExecuteJavaScriptInIsolatedWorld(
         call + u", 'delete')",
         base::BindOnce(&SidebarPreviewPopover::OnDeleted,
@@ -604,15 +874,66 @@ void SidebarPreviewPopover::RunAction(Action action, int index, GURL join) {
   if (!frame || !frame->IsActive()) {
     return;
   }
-  frame->ExecuteJavaScriptInIsolatedWorld(
+  const std::u16string script =
       index == kCompose
-          ? (calendar ? kCreateEvent : kComposeScript)
-          : call + (action == Action::kReply ? u", 'reply')" : u")"),
-      base::NullCallback(), ISOLATED_WORLD_ID_CHROME_INTERNAL);
+          ? (kind == Kind::kCalendar
+                 ? kCreateEvent
+                 : (kind == Kind::kHey ? kHeyCompose : kComposeScript))
+          : call + (action == Action::kReply && kind == Kind::kGmail
+                        ? u", 'reply')"
+                        : u")");
+  frame->ExecuteJavaScriptInIsolatedWorld(
+      script, base::NullCallback(), ISOLATED_WORLD_ID_CHROME_INTERNAL);
 }
 
 void SidebarPreviewPopover::OnDeleted(int index, base::Value result) {
-  if (!result.is_bool() || !result.GetBool()) {
+  if (!result.is_bool() || !result.GetBool() || !widget_) {
+    return;
+  }
+  auto* panel = widget_->GetContentsView();
+  auto* row = views::AsViewClass<MessageButton>(panel->GetViewByID(index + 1));
+  if (!row) {
+    return;
+  }
+  row->StartDelete(base::BindRepeating(&SidebarPreviewPopover::RelayoutInbox,
+                                       weak_factory_.GetWeakPtr()),
+                   base::BindOnce(&SidebarPreviewPopover::FinishDelete,
+                                  weak_factory_.GetWeakPtr(), index));
+}
+
+void SidebarPreviewPopover::RelayoutInbox() {
+  if (!widget_) {
+    return;
+  }
+  auto* panel = widget_->GetContentsView();
+  auto* scroll = views::AsViewClass<views::ScrollView>(
+      panel->GetViewByID(kScrollId));
+  if (!scroll || !scroll->contents()) {
+    return;
+  }
+  auto* list = scroll->contents();
+  int y = 0;
+  for (views::View* child : list->children()) {
+    child->SetY(y);
+    y += child->height();
+  }
+  const int list_height = y + 12;
+  list->SetSize(gfx::Size(kWidth, list_height));
+  const int viewport_height = std::min(list_height, kMaxInboxHeight);
+  const int total_height = std::max(viewport_height + 10, 96);
+  scroll->SetBounds(0, 5, kWidth, viewport_height);
+  if (auto* compose = panel->GetViewByID(kComposeId)) {
+    compose->SetPosition(gfx::Point(kWidth - 42, total_height - 42));
+  }
+  if (total_height != bounds_.height()) {
+    bounds_.set_height(total_height);
+    widget_->SetBounds(bounds_);
+  }
+  list->SchedulePaint();
+}
+
+void SidebarPreviewPopover::FinishDelete(int index) {
+  if (!widget_) {
     return;
   }
   auto* panel = widget_->GetContentsView();
@@ -620,18 +941,12 @@ void SidebarPreviewPopover::OnDeleted(int index, base::Value result) {
   if (!row) {
     return;
   }
-  const int y = row->y();
-  panel->RemoveChildViewT(row);
-  if (panel->children().size() == 1) {  // Only Compose remains.
+  auto* list = row->parent();
+  list->RemoveChildViewT(row);
+  if (list->children().empty()) {
     return Close();
   }
-  for (views::View* child : panel->children()) {
-    if (child->y() > y) {
-      child->SetY(child->y() - kRowHeight);
-    }
-  }
-  bounds_.set_height(bounds_.height() - kRowHeight);
-  widget_->SetBounds(bounds_);
+  RelayoutInbox();
 }
 
 void SidebarPreviewPopover::Transition(bool show) {

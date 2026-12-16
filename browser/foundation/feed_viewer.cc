@@ -759,6 +759,15 @@ void FeedTabHelper::RunViewerCommand(
     SetUnreadOnly(command == "only-unread:1");
     return;
   }
+  // The viewer's More menu item: "mark-all-read".
+  if (command == "mark-all-read") {
+    if (Profile* profile = Profile::FromBrowserContext(
+            web_contents()->GetBrowserContext())) {
+      FeedsService::ForProfile(*profile).MarkAllRead(
+          {active_feed_url_->spec()});
+    }
+    return;
+  }
   // The viewer's More menu item: "refuse-cookies:1" or "refuse-cookies:0".
   if (command == "refuse-cookies:1" || command == "refuse-cookies:0") {
     if (Profile* profile = Profile::FromBrowserContext(

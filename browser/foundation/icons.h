@@ -426,6 +426,15 @@ inline constexpr gfx::VectorIconRep kReplyRep[] = {{kReplyPath}};
 inline constexpr gfx::VectorIcon kReplyIcon(kReplyRep, std::size(kReplyRep),
                                             "myarc_reply");
 
+inline constexpr gfx::PathElement kCheckCheckPath[] = {
+    gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2, gfx::MOVE_TO, 18, 6,
+    gfx::LINE_TO, 7, 17, gfx::LINE_TO, 2, 12, gfx::MOVE_TO, 22, 10,
+    gfx::LINE_TO, 14.5f, 17.5f, gfx::LINE_TO, 13, 16};
+inline constexpr gfx::VectorIconRep kCheckCheckRep[] = {{kCheckCheckPath}};
+inline constexpr gfx::VectorIcon kCheckCheckIcon(kCheckCheckRep,
+                                                 std::size(kCheckCheckRep),
+                                                 "myarc_check_check");
+
 inline constexpr gfx::PathElement kSearchPath[] = {
     gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2, gfx::MOVE_TO, 21, 21,
     gfx::R_LINE_TO, -4.34f, -4.34f, gfx::NEW_PATH, gfx::STROKE, 2,

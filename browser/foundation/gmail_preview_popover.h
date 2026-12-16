@@ -42,10 +42,14 @@ class SidebarPreviewPopover final : public ui::EventObserver,
  private:
   void Read();
   void Show(base::Value result);
-  void ShowPanel(std::unique_ptr<views::View> panel, int y);
+  void ShowPanel(std::unique_ptr<views::View> panel,
+                 int total_height,
+                 int compose_y);
   enum class Action { kOpen, kReply, kDelete };
   void RunAction(Action action, int index, GURL join);
   void OnDeleted(int index, base::Value result);
+  void RelayoutInbox();
+  void FinishDelete(int index);
   void CheckPointer();
   void Transition(bool show);
   void AnimationProgressed(const gfx::Animation* animation) override;
@@ -56,7 +60,7 @@ class SidebarPreviewPopover final : public ui::EventObserver,
 
   views::ViewTracker tile_;
   uint64_t item_ = 0;
-  bool calendar_ = false;
+  enum class Kind { kGmail, kCalendar, kHey } kind_ = Kind::kGmail;
   bool dark_ = false;
   content::WeakDocumentPtr document_;
   base::OneShotTimer delay_;

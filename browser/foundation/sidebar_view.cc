@@ -261,16 +261,26 @@ class ItemTile final : public views::MdTextButton {
   void SetTitleAndBadge(const SidebarView::ItemPresentation& item,
                         UnreadBadgeMode mode) {
     previewable_ = SidebarPreviewPopover::Supports(item.current_url);
+    if (previewable_) {
+      SetTooltipText(std::u16string());
+    }
     const auto badge =
         foundation::parse_title_badge(base::UTF16ToUTF8(item.favorite_title));
+    const uint32_t count = badge.count ? badge.count : item.dom_unread_count;
     dot_ = mode != UnreadBadgeMode::Off &&
-           (badge.dot || (mode == UnreadBadgeMode::Dot && badge.count));
-    badge_label_ = mode == UnreadBadgeMode::Count
-                       ? base::UTF8ToUTF16(std::string(badge.label))
-                       : std::u16string();
+           (badge.dot || item.has_notification ||
+            (mode == UnreadBadgeMode::Dot && count));
+    if (mode == UnreadBadgeMode::Count && count) {
+      badge_label_ = badge.count
+                         ? base::UTF8ToUTF16(std::string(badge.label))
+                         : (count > 99 ? u"99+"
+                                       : base::NumberToString16(count));
+    } else {
+      badge_label_.clear();
+    }
     std::u16string name = item.title;
-    if (badge.count && mode != UnreadBadgeMode::Off) {
-      name += u", " + base::NumberToString16(badge.count) + u" unread";
+    if (count && mode != UnreadBadgeMode::Off) {
+      name += u", " + base::NumberToString16(count) + u" unread";
     } else if (dot_) {
       name += u", unread";
     }
@@ -1685,7 +1695,10 @@ void SidebarView::ShowContextMenuForViewImpl(
     menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
     menu_model_->AddItem(kManageSpaces, u"Manage Spaces\u2026");
     menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
-    menu_model_->AddItem(kDeleteSpace, u"Delete Space");
+    menu_model_->AddItemWithIcon(
+        kDeleteSpace, u"Delete Space",
+        ui::ImageModel::FromImageSkia(gfx::CreateVectorIcon(
+            kTrashIcon, 16, SkColorSetRGB(0xFF, 0x5A, 0x5F))));
     RunMenu(point, source_type);
     return;
   }
@@ -1732,7 +1745,14 @@ void SidebarView::ShowContextMenuForViewImpl(
       const uint64_t self_parent =
           self_it != folders_.end() ? self_it->parent_id : 0;
       if (IsRssFolderId(menu_folder_id_)) {
-        menu_model_->AddItem(kMarkFolderRead, u"Mark All as Read");
+        const SkColor icon_color =
+            GetColorProvider()
+                ? GetColorProvider()->GetColor(ui::kColorMenuItemForeground)
+                : gfx::kPlaceholderColor;
+        menu_model_->AddItemWithIcon(
+            kMarkFolderRead, u"Mark All as Read",
+            ui::ImageModel::FromImageSkia(
+                gfx::CreateVectorIcon(kCheckCheckIcon, 16, icon_color)));
         menu_model_->SetEnabledAt(
             menu_model_->GetItemCount() - 1,
             unread_feed_folders_.contains(menu_folder_id_));
@@ -1768,7 +1788,10 @@ void SidebarView::ShowContextMenuForViewImpl(
         folder_menu_model_.reset();
       }
       menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
-      menu_model_->AddItem(kDeleteFolder, u"Delete Folder\u2026");
+      menu_model_->AddItemWithIcon(
+          kDeleteFolder, u"Delete Folder\u2026",
+          ui::ImageModel::FromImageSkia(gfx::CreateVectorIcon(
+              kTrashIcon, 16, SkColorSetRGB(0xFF, 0x5A, 0x5F))));
     } else {
       AddSpaceCommands(/*folder=*/true);
     }
@@ -1811,10 +1834,20 @@ void SidebarView::ShowContextMenuForViewImpl(
   // A feed row leads with its feed actions, the ones used most on it.
   const bool is_feed = !is_today && IsRssFolderId(menu_state_.folder);
   if (is_feed) {
-    menu_model_->AddItem(kMarkFeedRead, u"Mark as Read");
+    const SkColor icon_color =
+        GetColorProvider()
+            ? GetColorProvider()->GetColor(ui::kColorMenuItemForeground)
+            : gfx::kPlaceholderColor;
+    menu_model_->AddItemWithIcon(
+        kMarkFeedRead, u"Mark as Read",
+        ui::ImageModel::FromImageSkia(
+            gfx::CreateVectorIcon(kCheckCheckIcon, 16, icon_color)));
     menu_model_->SetEnabledAt(menu_model_->GetItemCount() - 1,
                               unread_feed_items_.contains(menu_item_id_));
-    menu_model_->AddItem(kUnsubscribeFeed, u"Unsubscribe");
+    menu_model_->AddItemWithIcon(
+        kUnsubscribeFeed, u"Unsubscribe",
+        ui::ImageModel::FromImageSkia(gfx::CreateVectorIcon(
+            kTrashIcon, 16, SkColorSetRGB(0xFF, 0x5A, 0x5F))));
     menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
   }
   if (!menu_state_.url.empty()) {
@@ -2144,7 +2177,10 @@ void SidebarView::AddSpaceCommands(bool folder) {
   menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
   menu_model_->AddItem(kManageSpaces, u"Manage Spaces\u2026");
   menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
-  menu_model_->AddItem(kDeleteSpace, u"Delete Space");
+  menu_model_->AddItemWithIcon(
+        kDeleteSpace, u"Delete Space",
+        ui::ImageModel::FromImageSkia(gfx::CreateVectorIcon(
+            kTrashIcon, 16, SkColorSetRGB(0xFF, 0x5A, 0x5F))));
   menu_model_->SetEnabledAt(
       menu_model_->GetItemCount() - 1,
       spaces_.size() > 1 || OtherProfilesHaveSpaces());
@@ -3726,7 +3762,30 @@ SidebarView::ItemPresentation SidebarView::Present(
   if ((item.placement == foundation::PlacementKind::Favorite ||
        item.placement == foundation::PlacementKind::Pin) &&
       !presentation.current_url.is_empty()) {
-    presentation.favorite_title = presentation.title;
+    const auto live =
+        foundation::parse_title_badge(base::UTF16ToUTF8(presentation.title));
+    if (live.count || live.dot) {
+      cached_badge_titles_[item.id] = presentation.title;
+      presentation.favorite_title = presentation.title;
+    } else if (presentation.navigated_away) {
+      if (const auto it = cached_badge_titles_.find(item.id);
+          it != cached_badge_titles_.end()) {
+        presentation.favorite_title = it->second;
+      }
+    } else {
+      cached_badge_titles_.erase(item.id);
+      presentation.favorite_title = presentation.title;
+    }
+  }
+  if (item.placement == foundation::PlacementKind::Favorite && GetWidget()) {
+    if (auto* adapter = BrowserWorkspaceAdapter::ForWindow(
+            GetWidget()->GetNativeWindow())) {
+      presentation.has_notification =
+          adapter->HasUnreadNotification(presentation.current_url) ||
+          adapter->HasUnreadNotification(
+              GURL(std::string(item.canonical_url)));
+      presentation.dom_unread_count = adapter->DomUnreadCount(item.id);
+    }
   }
   // A Pin that left its saved page reads "saved / current", as Arc's slash
   // shows (BC-003): its name or stored title, then the live page's title.

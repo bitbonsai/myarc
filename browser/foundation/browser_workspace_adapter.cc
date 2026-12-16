@@ -33,6 +33,8 @@
 #include "chrome/browser/favicon/favicon_service_factory.h"
 #include "chrome/browser/history/history_service_factory.h"
 #include "chrome/browser/lifetime/browser_shutdown.h"
+#include "chrome/browser/notifications/notification_display_service.h"
+#include "chrome/browser/notifications/notification_display_service_factory.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/sessions/session_restore.h"
 #include "chrome/browser/sessions/session_service.h"
@@ -45,6 +47,7 @@
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
 #include "chrome/browser/ui/tabs/split_tab_metrics.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
+#include "chrome/common/chrome_isolated_world_ids.h"
 #include "components/split_tabs/split_tab_visual_data.h"
 #include "components/tabs/public/split_tab_data.h"
 #include "components/favicon/core/favicon_service.h"
@@ -63,6 +66,7 @@
 #include "content/public/browser/favicon_status.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_entry.h"
+#include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/reload_type.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_observer.h"
@@ -88,6 +92,8 @@
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "ui/base/base_window.h"
+#include "ui/message_center/public/cpp/notification.h"
+#include "url/origin.h"
 #include "ui/gfx/codec/png_codec.h"
 #include "ui/gfx/geometry/size.h"
 #include "ui/gfx/image/image_skia.h"
@@ -246,6 +252,7 @@ bool IsInternalActionError(std::string_view error) {
 
 // Tells each of `profile`'s windows its history lost entries.
 void NotifyAdaptersHistoryDeleted(Profile& profile);
+void NotifyAdaptersNotification(Profile& profile, const GURL& origin_url);
 
 // Drops Archived Tabs the user deletes from history: all of them when all
 // history goes, entries in a deleted time range, and entries for deleted URLs.
@@ -288,12 +295,46 @@ class HistoryWatcher final : public history::HistoryServiceObserver {
       observation_{this};
 };
 
+class NotificationWatcher final : public NotificationDisplayService::Observer {
+ public:
+  explicit NotificationWatcher(Profile& profile) : profile_(&profile) {
+    if (auto* service =
+            NotificationDisplayServiceFactory::GetForProfile(&profile)) {
+      observation_.Observe(service);
+    }
+  }
+  void OnNotificationDisplayed(
+      const message_center::Notification& notification,
+      const NotificationCommon::Metadata*) override {
+    if (notification.origin_url().SchemeIsHTTPOrHTTPS()) {
+      NotifyAdaptersNotification(*profile_, notification.origin_url());
+    }
+  }
+  void OnNotificationClosed(const std::string&) override {}
+  void OnNotificationDisplayServiceDestroyed(
+      NotificationDisplayService*) override {
+    observation_.Reset();
+  }
+
+ private:
+  const raw_ptr<Profile> profile_;
+  base::ScopedObservation<NotificationDisplayService,
+                          NotificationDisplayService::Observer>
+      observation_{this};
+};
+
 // Runtime pointers locate live projections only, never persisted identities.
 struct Runtime : base::SupportsUserData::Data {
   std::unique_ptr<WorkspaceLifecycleBridge> lifecycle;
   std::unique_ptr<HistoryWatcher> history;
+  std::unique_ptr<NotificationWatcher> notifications;
   std::vector<raw_ptr<BrowserWorkspaceAdapter>> adapters;
   std::map<content::WebContents*, uint64_t> pages;
+  std::set<url::Origin> notified_origins;
+  std::map<uint64_t, uint32_t> dom_unread_counts;
+  std::set<uint64_t> warmed_favorites;
+  uint64_t warming_favorite_id = 0;
+  bool favorites_warm_scheduled = false;
   bool complete = false;
   bool shutting_down = false;
 };
@@ -314,6 +355,25 @@ void NotifyAdaptersHistoryDeleted(Profile& profile) {
   const auto adapters = ForProfile(profile).adapters;
   for (const auto& adapter : adapters) {
     adapter->NotifyHistoryDeleted();
+  }
+}
+
+void NotifyAdaptersNotification(Profile& profile, const GURL& origin_url) {
+  auto& runtime = ForProfile(profile);
+  const auto adapters = runtime.adapters;
+  for (const auto& adapter : adapters) {
+    if (adapter->WindowActive() && adapter->IsViewingUrlOrigin(origin_url)) {
+      return;
+    }
+  }
+  if (runtime.notified_origins.size() >= 64) {
+    return;
+  }
+  if (!runtime.notified_origins.insert(url::Origin::Create(origin_url)).second) {
+    return;
+  }
+  for (const auto& adapter : adapters) {
+    adapter->RefreshNotificationBadges();
   }
 }
 
@@ -517,9 +577,60 @@ void SaveTitle(Profile& profile, content::WebContents& page, uint64_t item) {
     service.SetTitle(item, title);
 }
 
+void MaybePollDomUnread(Profile& profile,
+                        content::WebContents& contents,
+                        uint64_t item) {
+  auto* frame = contents.GetPrimaryMainFrame();
+  if (!frame || !frame->IsRenderFrameLive() || !frame->IsActive()) {
+    return;
+  }
+  const GURL& url = frame->GetLastCommittedURL();
+  if (!url.SchemeIs("https") || url.host() != "app.hey.com") {
+    return;
+  }
+  base::WeakPtr<Profile> weak_profile = profile.GetWeakPtr();
+  frame->ExecuteJavaScriptInIsolatedWorld(
+      u"document.querySelectorAll('.posting__body .posting__status--unseen').length",
+      base::BindOnce(
+          [](base::WeakPtr<Profile> prof, uint64_t id, base::Value result) {
+            if (!prof || !result.is_int()) {
+              return;
+            }
+            const uint32_t count = static_cast<uint32_t>(
+                std::clamp(result.GetInt(), 0, 999));
+            auto& runtime = ForProfile(*prof);
+            auto it = runtime.dom_unread_counts.find(id);
+            const uint32_t prev =
+                it != runtime.dom_unread_counts.end() ? it->second : 0;
+            if (count == prev) {
+              return;
+            }
+            if (count == 0) {
+              runtime.dom_unread_counts.erase(id);
+            } else {
+              runtime.dom_unread_counts[id] = count;
+            }
+            const auto adapters = runtime.adapters;
+            for (const auto& adapter : adapters) {
+              adapter->RefreshNotificationBadges();
+            }
+          },
+          weak_profile, item),
+      ISOLATED_WORLD_ID_CHROME_INTERNAL);
+}
+
 void Binding::DidStopLoading() {
-  if (item_)
+  if (item_) {
     SaveTitle(*profile_, *web_contents(), item_);
+    MaybePollDomUnread(*profile_, *web_contents(), item_);
+    auto& runtime = ForProfile(*profile_);
+    if (runtime.warming_favorite_id == item_) {
+      runtime.warming_favorite_id = 0;
+      if (!runtime.adapters.empty()) {
+        runtime.adapters.front()->OnWarmedFavoriteLoaded();
+      }
+    }
+  }
 }
 
 }  // namespace
@@ -694,6 +805,8 @@ BrowserWorkspaceAdapter::BrowserWorkspaceAdapter(
   // Off-the-record Profiles archive nothing, so they watch no history.
   if (!runtime.history && !profile_->IsOffTheRecord())
     runtime.history = std::make_unique<HistoryWatcher>(*profile_);
+  if (!runtime.notifications)
+    runtime.notifications = std::make_unique<NotificationWatcher>(*profile_);
   if (browser_shutdown::IsTryingToQuit()) {
     BeginShutdown(*profile_);
   }
@@ -1852,6 +1965,7 @@ void BrowserWorkspaceAdapter::Refresh() {
     const auto sidebar = Sidebar();
     if (sidebar.ok)
       RequestSavedIcons(sidebar);
+    ScheduleWarmFavorites();
   }
 #if BUILDFLAG(MYARC_TEST_HOOKS)
   const auto* command_line = base::CommandLine::ForCurrentProcess();
@@ -4335,6 +4449,112 @@ void BrowserWorkspaceAdapter::CancelRecentTabCycle() {
     tab_switcher_->Dismiss();
 }
 
+bool BrowserWorkspaceAdapter::HasUnreadNotification(const GURL& url) const {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!url.SchemeIsHTTPOrHTTPS()) {
+    return false;
+  }
+  return ForProfile(*profile_).notified_origins.contains(
+      url::Origin::Create(url));
+}
+
+uint32_t BrowserWorkspaceAdapter::DomUnreadCount(uint64_t item_id) const {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  const auto& counts = ForProfile(*profile_).dom_unread_counts;
+  const auto it = counts.find(item_id);
+  return it != counts.end() ? it->second : 0;
+}
+
+bool BrowserWorkspaceAdapter::IsViewingUrlOrigin(const GURL& url) const {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!tabs_ || !url.SchemeIsHTTPOrHTTPS()) {
+    return false;
+  }
+  auto* contents = tabs_->GetActiveWebContents();
+  if (!contents) {
+    return false;
+  }
+  const GURL& active = contents->GetLastCommittedURL();
+  return active.SchemeIsHTTPOrHTTPS() &&
+         url::Origin::Create(active) == url::Origin::Create(url);
+}
+
+void BrowserWorkspaceAdapter::ScheduleWarmFavorites() {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  auto& runtime = ForProfile(*profile_);
+  if (runtime.favorites_warm_scheduled || !runtime.complete || closing() ||
+      runtime.shutting_down || browser_shutdown::IsTryingToQuit() ||
+      profile_->IsOffTheRecord() ||
+      IsAgentProfileDir(profile_->GetBaseName().AsUTF8Unsafe())) {
+    return;
+  }
+  runtime.favorites_warm_scheduled = true;
+  warm_favorites_timer_.Start(
+      FROM_HERE, base::Seconds(1),
+      base::BindOnce(&BrowserWorkspaceAdapter::WarmNextFavorite,
+                     weak_factory_.GetWeakPtr()));
+}
+
+void BrowserWorkspaceAdapter::OnWarmedFavoriteLoaded() {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  warm_favorites_timer_.Start(
+      FROM_HERE, base::Milliseconds(150),
+      base::BindOnce(&BrowserWorkspaceAdapter::WarmNextFavorite,
+                     weak_factory_.GetWeakPtr()));
+}
+
+void BrowserWorkspaceAdapter::WarmNextFavorite() {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  auto& runtime = ForProfile(*profile_);
+  if (!ready() || closing() || runtime.shutting_down ||
+      browser_shutdown::IsTryingToQuit() || changing_) {
+    return;
+  }
+  runtime.warming_favorite_id = 0;
+  const auto sidebar = Sidebar();
+  if (!sidebar.ok) {
+    return;
+  }
+  for (const auto& fav : sidebar.favorites) {
+    if (runtime.warmed_favorites.contains(fav.id)) {
+      continue;
+    }
+    runtime.warmed_favorites.insert(fav.id);
+    if (!fav.has_url || AnyPage(*profile_, fav.id)) {
+      continue;
+    }
+    const GURL url(std::string(fav.canonical_url));
+    if (!url.is_valid() || !url.SchemeIsHTTPOrHTTPS()) {
+      continue;
+    }
+    content::WebContents* page = nullptr;
+    {
+      base::AutoReset<bool> changing(&changing_, true);
+      OpenDormantPage(fav, &page);
+    }
+    if (page) {
+      runtime.warming_favorite_id = fav.id;
+      OnServiceChanged();
+      // Move on if this Favorite never finishes loading within 8s.
+      warm_favorites_timer_.Start(
+          FROM_HERE, base::Seconds(8),
+          base::BindOnce(&BrowserWorkspaceAdapter::WarmNextFavorite,
+                         weak_factory_.GetWeakPtr()));
+    } else {
+      warm_favorites_timer_.Start(
+          FROM_HERE, base::Milliseconds(150),
+          base::BindOnce(&BrowserWorkspaceAdapter::WarmNextFavorite,
+                         weak_factory_.GetWeakPtr()));
+    }
+    return;
+  }
+}
+
+void BrowserWorkspaceAdapter::RefreshNotificationBadges() {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  OnServiceChanged();
+}
+
 void BrowserWorkspaceAdapter::OnTabStripModelChanged(
     TabStripModel*,
     const TabStripModelChange& change,
@@ -4412,6 +4632,18 @@ void BrowserWorkspaceAdapter::OnTabStripModelChanged(
     } else if (ForProfile(*profile_).complete &&
                !SessionRestore::IsRestoring(profile_)) {
       reveal_active_ = true;
+    }
+  }
+  if (selection.active_tab_changed() && selection.old_contents) {
+    if (auto* binding = Binding::Get(*selection.old_contents);
+        binding && binding->item()) {
+      MaybePollDomUnread(*profile_, *selection.old_contents, binding->item());
+    }
+  }
+  if (selection.active_tab_changed() && selection.new_contents) {
+    const GURL& url = selection.new_contents->GetLastCommittedURL();
+    if (url.SchemeIsHTTPOrHTTPS()) {
+      ForProfile(*profile_).notified_origins.erase(url::Origin::Create(url));
     }
   }
   base::AutoReset<bool> closing(&closing_in_progress_, deleting_tab);

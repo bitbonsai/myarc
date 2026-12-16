@@ -6,9 +6,9 @@ import { runInNewContext } from 'node:vm'
 const source = readFileSync(new URL('../browser/foundation/gmail_preview_popover.cc', import.meta.url), 'utf8')
 const script = name => source.split(`constexpr char16_t ${name}[]`)[1].split('R"JS(')[1].split(')JS"')[0]
 
-test('preview reads at most five visible messages and refuses stale clicks', () => {
+test('preview reads at most twenty visible messages and refuses stale clicks', () => {
   const clicks = []
-  const rows = Array.from({ length: 10 }, (_, i) => ({
+  const rows = Array.from({ length: 25 }, (_, i) => ({
     id: `row${i}`,
     matches: selector => selector === 'tr.zA',
     checkVisibility: () => i > 0,
@@ -21,7 +21,7 @@ test('preview reads at most five visible messages and refuses stale clicks', () 
   }))
   const context = { document: { getElementsByClassName: () => rows } }
   const messages = runInNewContext(script('kReadInbox'), context)
-  assert.equal(messages.length, 5)
+  assert.equal(messages.length, 20)
   assert.equal(messages[0].index, 1)
   assert.equal(messages[0].sender, 'Sender')
   assert.equal(messages[0].subject.length, 160)
@@ -96,15 +96,15 @@ const inbox = (dates = [{}, {}]) => {
   return { messages, act: context.myarcOpenGmailRow, rows, clicks, events, replies, toolbar, timers, button, location: context.location }
 }
 
-test('newest five visible messages keep original Open, Reply and Delete targets', () => {
+test('newest visible messages keep original Open, Reply and Delete targets', () => {
   const { messages, act, clicks, rows, replies, timers, button } = inbox([
     { title: '2026-01-01' }, { title: '2026-01-03' }, { title: '2026-01-02' },
     { title: '2026-01-04', top: 50 }, { title: '2026-01-04', top: 10 },
     { title: '2026-01-06', width: 0 }, { label: '2026-01-05' }, { title: '2026-01-07', height: 0 }
   ])
   const indices = Array.from(messages, message => message.index)
-  assert.deepEqual(indices, [6, 4, 3, 1, 2])
-  assert.equal(act(0), false)
+  assert.deepEqual(indices, [6, 4, 3, 1, 2, 0])
+  assert.equal(act(5), false)
   act(indices[3], 'delete')
   rows.splice(1, 1)
   act(indices[0])
@@ -201,4 +201,63 @@ test('compose prefers the Gmail button and falls back to the inbox hash', () => 
   document.querySelector = () => null
   runInNewContext(script('kComposeScript'), { document, location })
   assert.equal(location.hash, 'inbox?compose=new')
+})
+
+test('HEY preview reads visible postings, opens live links and refuses stale clicks', () => {
+  const clicks = []
+  const makeRow = (id, unseen) => {
+    const link = {
+      isConnected: true,
+      getAttribute: name => name === 'href' ? `/topics/${id}` : null,
+      textContent: `Subject ${id}`,
+      click: () => clicks.push(`open ${id}`)
+    }
+    return {
+      id: `posting_${id}`,
+      isConnected: true,
+      matches: sel => sel.includes('unseen') ? unseen : false,
+      checkVisibility: () => true,
+      getBoundingClientRect: () => ({ width: 200, height: 48 }),
+      classList: { contains: name => name === 'posting--unseen' && unseen },
+      getAttribute: name => name === 'data-posting-id' ? String(id) : null,
+      querySelector(sel) {
+        if (sel.includes('topics')) return link
+        if (sel.includes('sender')) return { textContent: `Sender ${id}` }
+        if (sel.includes('title')) return { textContent: `Subject ${id}` }
+        if (sel.includes('summary')) return { textContent: `Snippet ${id}` }
+        if (sel.includes('time')) return { textContent: '10:15' }
+        return null
+      },
+      click: () => clicks.push(`row ${id}`)
+    }
+  }
+  const rows = [makeRow(1, true), makeRow(2, false)]
+  const context = {
+    document: { querySelectorAll: sel => sel.includes('posting') ? rows : [] }
+  }
+  const messages = runInNewContext(script('kReadHey'), context)
+  assert.equal(messages.length, 2)
+  assert.equal(messages[0].sender, 'Sender 1')
+  assert.equal(messages[0].unread, true)
+  assert.equal(messages[1].unread, false)
+  assert.equal(context.myarcOpenHeyRow(0), true)
+  rows[1].isConnected = false
+  assert.equal(context.myarcOpenHeyRow(1), false)
+  assert.deepEqual(clicks, ['open 1'])
+})
+
+test('HEY compose prefers the compose link and falls back to /messages/new', () => {
+  let clicked = false
+  let assigned = ''
+  runInNewContext(script('kHeyCompose'), {
+    document: { querySelector: () => ({ click: () => { clicked = true } }) },
+    location: { assign: url => { assigned = url } }
+  })
+  assert.equal(clicked, true)
+  assert.equal(assigned, '')
+  runInNewContext(script('kHeyCompose'), {
+    document: { querySelector: () => null },
+    location: { assign: url => { assigned = url } }
+  })
+  assert.equal(assigned, '/messages/new')
 })

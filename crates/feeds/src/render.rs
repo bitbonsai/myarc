@@ -112,6 +112,9 @@ pub fn render_viewer_html(feed: &Feed, raw_source: &str, options: &RenderOptions
     out.push_str("<svg width=\"16\" height=\"16\" viewBox=\"0 0 16 16\" fill=\"currentColor\" aria-hidden=\"true\"><circle cx=\"8\" cy=\"3.2\" r=\"1.35\"/><circle cx=\"8\" cy=\"8\" r=\"1.35\"/><circle cx=\"8\" cy=\"12.8\" r=\"1.35\"/></svg>");
     out.push_str("</button>\n");
     out.push_str("<div id=\"more-menu\" class=\"menu-popover\" role=\"menu\" hidden>\n");
+    out.push_str("<button id=\"mark-all-read\" class=\"menu-item\" type=\"button\" role=\"menuitem\"><span class=\"menu-item-icon\" aria-hidden=\"true\">");
+    out.push_str(CHECK_CHECK_ICON_SVG);
+    out.push_str("</span><span class=\"menu-item-label\">Mark all as read</span></button>\n");
     if let Some(feed_url) = &feed.feed_url {
         out.push_str("<button id=\"copy-url\" class=\"menu-item\" type=\"button\" role=\"menuitem\" data-url=\"");
         out.push_str(&escape_html(feed_url));
@@ -336,6 +339,7 @@ const EYE_ICON_SVG: &str = r##"<svg viewBox="0 0 16 16" width="16" height="16" f
 
 const SPLIT_ICON_SVG: &str = r##"<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><line x1="10" y1="3.5" x2="10" y2="16.5"/></svg>"##;
 
+const CHECK_CHECK_ICON_SVG: &str = r##"<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></svg>"##;
 const LINK_ICON_SVG: &str = r##"<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.8 9.2a3.1 3.1 0 0 0 4.4 0l1.6-1.6a3.1 3.1 0 0 0-4.4-4.4l-.9.9"/><path d="M9.2 6.8a3.1 3.1 0 0 0-4.4 0L3.2 8.4a3.1 3.1 0 0 0 4.4 4.4l.9-.9"/></svg>"##;
 
 const CODE_ICON_SVG: &str = r##"<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 4.5L2 8l3.5 3.5"/><path d="M10.5 4.5L14 8l-3.5 3.5"/></svg>"##;
@@ -646,6 +650,8 @@ h1 {
   max-width: 220px;
 }
 .unread-toggle { display: none; }
+#mark-all-read { display: none; }
+.shell[data-subscribed="true"] #mark-all-read { display: flex; }
 .shell[data-subscribed="true"] .unread-toggle {
   display: inline-flex;
   align-items: center;
@@ -1168,6 +1174,7 @@ const feedView = document.getElementById('feed-view')
 const rawView = document.getElementById('raw-view')
 const toggleRaw = document.getElementById('toggle-raw')
 const toggleCookies = document.getElementById('toggle-cookies')
+const markAllRead = document.getElementById('mark-all-read')
 const copyUrl = document.getElementById('copy-url')
 const subscribeBtn = document.getElementById('subscribe-btn')
 const shell = document.querySelector('.shell')
@@ -1483,6 +1490,18 @@ if (toggleRaw && feedView && rawView) {
     rawView.hidden = showingRaw
     feedView.hidden = !showingRaw
     toggleRaw.setAttribute('aria-pressed', String(!showingRaw))
+    closeMoreMenu()
+  })
+}
+
+if (markAllRead) {
+  markAllRead.addEventListener('click', () => {
+    for (const card of document.querySelectorAll('.item')) {
+      if (card.dataset.read !== 'true') showRead(card, true)
+    }
+    tellBrowser('mark-all-read')
+    if (readStatus) readStatus.textContent = 'Marked all as read'
+    applyFilters()
     closeMoreMenu()
   })
 }
@@ -1983,8 +2002,9 @@ mod tests {
         assert_eq!(
             html.matches("<span class=\"menu-item-icon\" aria-hidden=\"true\">")
                 .count(),
-            3
+            4
         );
+        assert!(html.contains("<span class=\"menu-item-label\">Mark all as read</span>"));
         assert!(html.contains("<span class=\"menu-item-label\">Copy feed URL</span>"));
         assert!(html.contains("<span class=\"menu-item-label\">Raw source</span>"));
         assert!(html.contains("<span class=\"menu-item-label\">Refuse cookie banners</span>"));

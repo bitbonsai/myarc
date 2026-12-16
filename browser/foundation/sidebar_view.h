@@ -102,6 +102,10 @@ class SidebarView final : public views::View,
     uint32_t unread_count = 0;
     // Live Favorite title before applying a saved name or navigation prefix.
     std::u16string favorite_title;
+    // Unread Web Notification from this Favorite's origin while in background.
+    bool has_notification = false;
+    // Unread count read from the live DOM for sites without title counts (e.g. HEY).
+    uint32_t dom_unread_count = 0;
     bool operator==(const ItemPresentation&) const = default;
   };
 
@@ -961,6 +965,9 @@ class SidebarView final : public views::View,
   // calling Present() more than once per item.
   mutable raw_ptr<const std::unordered_map<uint64_t, const ItemPresentation*>>
       active_presentations_ = nullptr;
+  // Last live title with an unread badge per Favorite/Pin, retained while the
+  // tab is navigated away from its saved URL and refreshed upon returning.
+  mutable std::unordered_map<uint64_t, std::u16string> cached_badge_titles_;
   raw_ptr<LibraryView> library_ = nullptr;
   raw_ptr<CreateSpacePanel> create_panel_ = nullptr;
   ItemMenuState menu_state_ = {};
