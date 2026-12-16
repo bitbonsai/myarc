@@ -3669,8 +3669,9 @@ SidebarView::ItemPresentation SidebarView::Present(
     }
   }
   ItemPresentation presentation = delegate_->GetItemPresentation(item);
-  if (item.placement == foundation::PlacementKind::Favorite &&
-      presentation.is_live && !presentation.current_url.is_empty()) {
+  if ((item.placement == foundation::PlacementKind::Favorite ||
+       item.placement == foundation::PlacementKind::Pin) &&
+      !presentation.current_url.is_empty()) {
     presentation.favorite_title = presentation.title;
   }
   // A Pin that left its saved page reads "saved / current", as Arc's slash
