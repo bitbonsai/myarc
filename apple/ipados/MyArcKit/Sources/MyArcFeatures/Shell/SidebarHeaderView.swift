@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 struct SidebarHeaderView: View {
     @EnvironmentObject private var model: BrowserViewModel
+    @State private var showSiteControls = false
 
     var body: some View {
         let page = model.activeTabController?.presentation
@@ -21,8 +22,13 @@ struct SidebarHeaderView: View {
                 Button(loading ? "Stop" : "Reload",
                     systemImage: loading ? "xmark" : "arrow.clockwise", action: model.reloadOrStop)
                     .disabled(page == nil)
-                Button("Site Controls", systemImage: "slider.horizontal.3") {}
-                    .disabled(true)
+                Button("Site Controls", systemImage: "slider.horizontal.3") {
+                    showSiteControls.toggle()
+                }
+                .popover(isPresented: $showSiteControls, arrowEdge: .leading) {
+                    SiteControlsPopover()
+                        .environmentObject(model)
+                }
             }
             .labelStyle(.iconOnly)
             .buttonStyle(HeaderButtonStyle())

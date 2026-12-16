@@ -3,6 +3,7 @@ import Foundation
 import MyArcCoreFFI
 import MyArcStorage
 import MyArcWebEngine
+import WebKit
 
 public struct ToastMessage: Identifiable, Equatable, Sendable {
     public let id = UUID()
@@ -32,8 +33,17 @@ public final class BrowserViewModel: ObservableObject {
     public let registry: ProfileRegistry
     public let webPool: WebViewPool
     public let contentBlocker: ContentBlockerService
+    public let boostInjector: BoostInjector
     public var onTriggerSyncNow: (@MainActor () async -> Void)?
 
+    @Published public var boostsKillSwitchEnabled: Bool {
+        didSet {
+            guard oldValue != boostsKillSwitchEnabled else { return }
+            UserDefaults.standard.set(
+                boostsKillSwitchEnabled, forKey: BoostInjector.killSwitchDefaultsKey)
+            applyBoostsToLiveTabs()
+        }
+    }
     @Published public var isSidebarVisible = true
     @Published public var isSidebarPeeking = false
     @Published public var isCommandBarPresented = false
@@ -103,8 +113,21 @@ public final class BrowserViewModel: ObservableObject {
         blocker.webPool = webPool
         blocker.sessionProvider = { [weak registry] id in try? registry?.session(for: id) }
         self.contentBlocker = blocker
+        self.boostInjector = BoostInjector(registry: registry)
+        self.boostsKillSwitchEnabled = UserDefaults.standard.bool(
+            forKey: BoostInjector.killSwitchDefaultsKey)
         if !webPool.configurationCustomizers.contains(where: { $0 === blocker }) {
             webPool.configurationCustomizers.append(blocker)
+        }
+        if !webPool.configurationCustomizers.contains(where: {
+            ($0 as AnyObject) === (boostInjector as AnyObject)
+        }) {
+            webPool.configurationCustomizers.append(boostInjector)
+        }
+        if !webPool.navigationInterceptors.contains(where: {
+            ($0 as AnyObject) === (boostInjector as AnyObject)
+        }) {
+            webPool.navigationInterceptors.append(boostInjector)
         }
         webPool.objectWillChange.merge(with: registry.objectWillChange)
             .merge(with: contentBlocker.objectWillChange).sink { [weak self] in
@@ -861,6 +884,178 @@ public final class BrowserViewModel: ObservableObject {
         lastClosedPeekSourceItemId = nil
         activePeekProfileID = nil
         lastClosedPeekProfileID = nil
+    }
+
+    // MARK: - Boosts & Site Controls
+
+    public var currentSiteURL: URL? {
+        if let url = activeTabController?.presentation.currentURL { return url }
+        return selectedItem?.canonicalUrl.flatMap(URL.init(string:))
+    }
+
+    public var currentBoostOrigin: String? {
+        BoostInjector.canonicalOrigin(for: currentSiteURL)
+    }
+
+    public var currentSiteHost: String? {
+        guard let url = currentSiteURL, let host = url.host, !host.isEmpty else { return nil }
+        return host
+    }
+
+    public var boostsGloballyEnabled: Bool {
+        let rustEnabled = (try? activeSession.boosts.list())?.globalEnabled ?? false
+        return !boostsKillSwitchEnabled && rustEnabled
+    }
+
+    public func boostsForCurrentOrigin() -> (globalEnabled: Bool, boosts: [BoostDTO]) {
+        guard let list = try? activeSession.boosts.list() else { return (false, []) }
+        guard let origin = currentBoostOrigin else { return (list.globalEnabled, []) }
+        let matching = list.boosts.filter { boost in
+            boost.origins.contains { allowed in
+                BoostInjector.origin(
+                    allowed, matchesPage: origin, includeSubdomains: boost.includeSubdomains)
+            }
+        }
+        return (list.globalEnabled, matching)
+    }
+
+    public func boost(id: UInt64) -> BoostDTO? {
+        (try? activeSession.boosts.list())?.boosts.first(where: { $0.id == id })
+    }
+
+    @discardableResult
+    public func createBoostForCurrentOrigin() -> UInt64? {
+        guard let origin = currentBoostOrigin else {
+            showToast("Open an HTTP(S) page to create a Boost.", isError: true)
+            return nil
+        }
+        let host = currentSiteHost ?? origin
+        let base = host.count > 100 ? "Site" : host
+        do {
+            let id = try activeSession.boosts.create(name: "\(base) Boost", origins: [origin])
+            try activeSession.persistBoosts()
+            objectWillChange.send()
+            applyBoostsToLiveTabs()
+            return id
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+            return nil
+        }
+    }
+
+    public func setBoostEnabled(boostId: UInt64, enabled: Bool) {
+        do {
+            _ = try activeSession.boosts.setEnabled(boostId: boostId, enabled: enabled)
+            try activeSession.persistBoosts()
+            objectWillChange.send()
+            applyBoostsToLiveTabs()
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    public func setBoostsGloballyEnabled(_ enabled: Bool) {
+        boostsKillSwitchEnabled = !enabled
+        do {
+            _ = try activeSession.boosts.setGlobalEnabled(enabled: enabled)
+            try activeSession.persistBoosts()
+            boostsDidChange()
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    public func boostsDidChange() {
+        objectWillChange.send()
+        applyBoostsToLiveTabs()
+    }
+
+    public func applyBoostsToLiveTabs() {
+        let injector = boostInjector
+        let registry = self.registry
+        let tabs = Array(webPool.liveTabs.values)
+        for tab in tabs {
+            guard let session = try? registry.session(for: tab.profileID) else { continue }
+            Task { @MainActor in
+                await injector.applyCurrentBoosts(to: tab, in: session)
+            }
+        }
+    }
+
+    // MARK: - Per-site blocker hook (wired to ContentBlockerService)
+
+    public func isBlockerEnabled(forHost host: String) -> Bool {
+        contentBlocker.isBlockingEnabled(forHost: host, in: activeSession)
+    }
+
+    public func setBlockerEnabled(_ enabled: Bool, forHost host: String) {
+        let session = activeSession
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                try await self.contentBlocker.setBlockingEnabled(enabled, forHost: host, in: session)
+            } catch {
+                self.showToast(error.localizedDescription, isError: true)
+            }
+        }
+    }
+
+    // MARK: - Site data clearing (Profile-scoped, host-scoped)
+
+    private func normalizedDomain(_ value: String) -> String {
+        var domain = value.lowercased()
+        while domain.hasPrefix(".") { domain.removeFirst() }
+        return domain
+    }
+
+    private func domainMatchesSite(_ domain: String, site: String) -> Bool {
+        domain == site || domain.hasSuffix("." + site)
+    }
+
+    public func clearCookiesForSite(_ url: URL) async {
+        var host = url.host?.lowercased() ?? ""
+        while host.hasSuffix(".") { host.removeLast() }
+        guard !host.isEmpty else { return }
+        let site = RegistrableDomain.siteKey(for: url)
+        let store = activeSession.websiteDataStore
+        let types: Set<String> = [WKWebsiteDataTypeCookies]
+        let records = await store.dataRecords(ofTypes: types)
+        let matching = records.filter { record in
+            let domain = normalizedDomain(record.displayName)
+            return domain == host || domainMatchesSite(domain, site: site.isEmpty ? host : site)
+        }
+        if !matching.isEmpty {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                store.removeData(ofTypes: types, for: matching) {
+                    continuation.resume()
+                }
+            }
+        }
+        showToast("Cleared cookies for \(host)")
+    }
+
+    public func clearCacheForSite(_ url: URL) async {
+        var host = url.host?.lowercased() ?? ""
+        while host.hasSuffix(".") { host.removeLast() }
+        guard !host.isEmpty else { return }
+        let site = RegistrableDomain.siteKey(for: url)
+        let store = activeSession.websiteDataStore
+        let types: Set<String> = [
+            WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache, WKWebsiteDataTypeFetchCache,
+        ]
+        let records = await store.dataRecords(ofTypes: types)
+        let matching = records.filter { record in
+            let domain = normalizedDomain(record.displayName)
+            return domain == host || (!site.isEmpty && domainMatchesSite(domain, site: site))
+        }
+        if !matching.isEmpty {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                store.removeData(ofTypes: types, for: matching) {
+                    continuation.resume()
+                }
+            }
+        }
+        showToast("Cleared cache for \(host)")
     }
 
     public func goBack() { activeTabController?.goBack() }
