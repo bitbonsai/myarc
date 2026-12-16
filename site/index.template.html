@@ -135,6 +135,7 @@
     .cta-soon { display: flex; align-items: center; flex-wrap: wrap; gap: 1.25rem 1.75rem; margin-top: 1rem }
     .button.ghost-dashed { background: transparent; color: var(--btn-ghost-text); border: var(--btn-ring) dashed var(--btn-ghost-ring); opacity: .78; cursor: pointer }
     .button.ghost-dashed:hover, .button.ghost-dashed:focus-visible { background: var(--btn-ghost-hover); color: var(--btn-ghost-text); border-color: var(--btn-ghost-text); opacity: 1 }
+    .soon-icon { width: 1rem; height: 1rem; flex: none }
     .soon-status { align-self: flex-start; width: fit-content; margin: .5rem 0 1.25rem }
     @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
       .button:hover { transform: scale(1.02) }
@@ -529,8 +530,8 @@
             <!--works-label--><a class="works-link" href="https://github.com/bitbonsai/myarc#try-it">See what works</a><!--/works-label-->
           </div>
           <div class="cta-soon rise">
-            <button type="button" class="button ghost-dashed soon-windows-link" aria-haspopup="dialog">Windows (soon)</button>
-            <button type="button" class="button ghost-dashed soon-ipad-link" aria-haspopup="dialog">iPadOS (soon)</button>
+            <button type="button" class="button ghost-dashed soon-windows-link" aria-haspopup="dialog"><svg class="soon-icon" viewBox="0 0 88 88" fill="currentColor" aria-hidden="true" focusable="false"><path d="m0 12.402 35.687-4.86.016 34.423-35.67.203zm35.67 33.529.028 34.453L.028 75.48.026 45.7zm4.326-39.025L87.314 0v41.527l-47.318.376zm47.329 39.349-.011 41.34-47.318-6.678-.066-34.739z"/></svg>Windows (soon)</button>
+            <button type="button" class="button ghost-dashed soon-ipad-link" aria-haspopup="dialog"><svg class="soon-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="16" height="20" x="4" y="2" rx="2" ry="2"/><line x1="12" x2="12.01" y1="18" y2="18"/></svg>iPadOS (soon)</button>
           </div>
         </div>
         @@RIBBON@@
