@@ -8,7 +8,7 @@ Real captures from macOS and Linux, grouped by feature so the two platforms sit 
 
 - [Workspace & Themes](#workspace): [Dark mode](#dark-mode), [Show Toolbar](#toolbar), [Light mode](#light-mode), [Space themes](#space-themes)
 - [Spaces & Profiles](#spaces-profiles): [Profiles](#profiles), [Space menu](#space-menu), [Space icons & emoji](#space-icons), [Library](#library)
-- [Navigation & Multitasking](#navigation): [Command Bar](#command-bar), [Peek](#peek), [Split View](#split-view), [Little Arc](#little-arc), [Mini Player](#mini-player), [Picture-in-Picture](#picture-in-picture), [Folders](#folders), [Multi-select](#multi-select)
+- [Navigation & Multitasking](#navigation): [Command Bar](#command-bar), [Favorite unread badges](#favorite-badges), [Peek](#peek), [Split View](#split-view), [Little Arc](#little-arc), [Mini Player](#mini-player), [Picture-in-Picture](#picture-in-picture), [Folders](#folders), [Multi-select](#multi-select)
 - [Boosts, RSS & Agents](#extras): [Boosts](#boosts), [RSS reader](#rss), [Local development](#local-development), [Browser control approval](#browser-control-approval), [Agent Space](#agent-space), [Import from Arc](#arc-import)
 - [Settings & Shortcuts](#settings): [Shortcuts](#shortcuts), [Air Traffic Control](#air-traffic-control), [Site Search](#site-search)
 
@@ -69,6 +69,10 @@ Keyboard-first Command Bar, Peek cards, Split View, Little Arc and folders.
 
 - macOS: Press ⌘L or ⌘T to jump to open tabs, search, switch Spaces or run browser actions.
 - Linux: Ctrl+L or Ctrl+T opens the same centered Command Bar to switch tabs or open URLs.
+
+### Favorite unread badges
+
+- macOS: Inbox shows six unread messages. Team chat shows a dot instead of its count.
 
 ### Peek
 

@@ -35,14 +35,16 @@ Switching to a Space in another Profile brings in that Profile's window at the s
 
 ## Pinned tabs and Favorites
 
-Pinned tabs and Favorites both appear as favicon tiles at the top of the sidebar, the Favorites first.
+Favorites appear as square favicon tiles at the top of the sidebar; Space pinned tabs appear as rows below your folders, above the Clear divider.
 
-- A pinned tab belongs to one Space and shows only there.
 - A Favorite belongs to the Profile and shows in every Space of that Profile.
+- A pinned tab belongs to one Space and shows only there (`Cmd+D` pins the active tab to the current Space).
+- Live Favorite tiles show unread counts or dots from page titles, Web Notifications, or HEY Imbox; right-click a tile to choose Show Unread Count, Show Unread Dot, or off.
+- Hovering a live Gmail, Google Calendar, or HEY Favorite shows a local frosted-glass preview without OAuth.
 
-Right-click a tab in the sidebar to copy its link, mute or unmute audio, open it in Split View, duplicate it, archive it (or archive tabs below it), or open Move to to pin it, add it to Profile Favorites, file it into a folder or move it to another Space. On a Favorite, Move to Space Pins turns it into a Space pin, and Unpin from Space or Remove Favorite takes a tile away.
+Right-click a tab in the sidebar to copy its link, mute or unmute audio, open it in Split View, duplicate it, archive it (or archive tabs below it), or open Move to to pin it, add it to Profile Favorites, file it into a folder or move it to another Space. On a Favorite, Move to Space Pins turns it into a Space pin, and Unpin from Space or Remove Favorite takes it away.
 
-You can also drag a temporary tab up onto the pinned tiles, the Space name or a folder to pin it, or onto a Favorite tile to make it a Favorite. Drag a pinned tab down into the temporary tabs to unpin it.
+You can also drag a temporary tab up onto the Favorite tiles to make it a Favorite, or onto the Space name, a folder, or the pinned rows to pin it. Drag a pinned tab down into the temporary tabs to unpin it.
 
 Closing a pinned tab or a Favorite keeps its tile. The page closes, and clicking the tile opens it again. When one has moved away from its saved page, its row shows both names. Click the back arrow on its icon to return to the saved page, or right-click it and choose Edit Pinned Page \> Replace Pinned URL with Current to save the new one. Drag Favorite tiles to reorder them.
 
