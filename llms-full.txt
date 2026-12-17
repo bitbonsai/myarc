@@ -1996,7 +1996,7 @@ On Saturday morning I was pricing Windows servers to rent. The cheapest one big 
 
 Meanwhile, I already had a Linux computer sitting in my room with 700 GB of free space.
 
-So I wondered... couldI build the Windows version of **myArc** right there on Linux.
+So I wondered... could I build the Windows version of **myArc** right there on Linux?
 
 Less than six hours later, I had a working Windows build, and I still got through the fixes I had planned for **myArc** 1.0.
 
