@@ -88,8 +88,15 @@ struct WelcomeOnboardingView: View {
 
     var body: some View {
         ZStack {
-            AuroraBackdrop(palette: palette, dark: scheme == .dark, animated: !reduceMotion)
-                .ignoresSafeArea()
+            ZStack {
+                Rectangle()
+                    .fill(.ultraThinMaterial)
+                    .opacity(0.62)
+                AuroraBackdrop(palette: palette, dark: scheme == .dark, animated: !reduceMotion)
+                    .opacity(scheme == .dark ? 0.34 : 0.26)
+                Color.black.opacity(scheme == .dark ? 0.28 : 0.10)
+            }
+            .ignoresSafeArea()
 
             VStack(spacing: 20) {
                 ZStack {
@@ -99,12 +106,21 @@ struct WelcomeOnboardingView: View {
                 }
                 .frame(maxWidth: 460)
                 .padding(28)
-                .background(.ultraThinMaterial, in: glassShape)
+                .background {
+                    ZStack {
+                        glassShape.fill(.ultraThinMaterial)
+                        glassShape.fill(
+                            scheme == .dark
+                                ? Color(red: 0.08, green: 0.09, blue: 0.14).opacity(0.76)
+                                : Color(UIColor.systemBackground).opacity(0.68)
+                        )
+                    }
+                }
                 .overlay {
                     glassShape.strokeBorder(
-                        .white.opacity(scheme == .dark ? 0.16 : 0.55), lineWidth: 0.75)
+                        .white.opacity(scheme == .dark ? 0.18 : 0.55), lineWidth: 1)
                 }
-                .shadow(color: .black.opacity(0.18), radius: 30, y: 14)
+                .shadow(color: .black.opacity(scheme == .dark ? 0.42 : 0.18), radius: 34, y: 16)
                 .clipShape(glassShape)
 
                 StepDots(count: Step.allCases.count, index: step.rawValue)
@@ -157,7 +173,7 @@ struct WelcomeOnboardingView: View {
     private var welcomeStep: some View {
         VStack(spacing: 18) {
             MyArcMark(palette: palette, animated: !reduceMotion)
-                .frame(width: 84, height: 84)
+                .frame(width: 96, height: 96)
                 .accessibilityHidden(true)
             VStack(spacing: 8) {
                 Text("Welcome to myArc")
@@ -402,33 +418,38 @@ private struct AuroraCanvas: View {
 
 // MARK: - Mark & dots
 
-/// myArc mark: a bright arc on a gradient glass tile, gently rotating.
+/// Official myArc knot mark with a gentle floating glow entrance.
 private struct MyArcMark: View {
     let palette: [UInt32]
     let animated: Bool
-    @State private var spin = false
+    @State private var entered = false
+    @State private var floating = false
 
     var body: some View {
-        let colors = palette.map { Color(rgb24: $0) }
-        let tile = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        let glowColor = palette.first.map { Color(rgb24: $0) } ?? MyArcColors.primary
         ZStack {
-            tile.fill(LinearGradient(
-                colors: colors.isEmpty ? [.purple, .blue] : colors,
-                startPoint: .topLeading, endPoint: .bottomTrailing))
-            tile.fill(.white.opacity(0.12))
             Circle()
-                .trim(from: 0.08, to: 0.62)
-                .stroke(.white, style: StrokeStyle(lineWidth: 9, lineCap: .round))
-                .rotationEffect(.degrees(spin ? 160 : 140))
-                .padding(20)
-                .shadow(color: .white.opacity(0.5), radius: 6)
+                .fill(glowColor.opacity(floating ? 0.42 : 0.24))
+                .blur(radius: 22)
+                .scaleEffect(floating ? 1.15 : 0.92)
+            Image("MyArcWelcomeMark", bundle: .main)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .shadow(color: .black.opacity(0.32), radius: 14, y: 8)
+                .offset(y: floating ? -3 : 3)
         }
-        .overlay { tile.strokeBorder(.white.opacity(0.35), lineWidth: 1) }
-        .shadow(color: (colors.first ?? .purple).opacity(0.45), radius: 16, y: 8)
+        .scaleEffect(entered || !animated ? 1 : 0.72)
+        .opacity(entered || !animated ? 1 : 0)
         .onAppear {
-            guard animated else { return }
-            withAnimation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true)) {
-                spin = true
+            guard animated else {
+                entered = true
+                return
+            }
+            withAnimation(.spring(duration: 0.7, bounce: 0.32)) {
+                entered = true
+            }
+            withAnimation(.easeInOut(duration: 2.6).repeatForever(autoreverses: true)) {
+                floating = true
             }
         }
     }
