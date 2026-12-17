@@ -13,8 +13,8 @@ from blog import page_shell
 
 URL = 'https://myarc.dev/screenshots/'
 TITLE = 'Screenshots'
-SUMMARY = 'Real screenshots of myArc on macOS and Linux: Spaces, Profiles, Command Bar, Peek, Split View, Boosts, RSS, Agent Space, and verified Linux distros.'
-LEDE = 'Real captures from macOS and Linux, grouped by feature so the two platforms sit side by side.'
+SUMMARY = 'Real screenshots of myArc on macOS, Linux, and iPadOS: Spaces, Profiles, Command Bar, Peek, Split View, Boosts, RSS, Agent Space, and verified Linux distros.'
+LEDE = 'Real captures from macOS, Linux, and iPadOS, grouped by feature so the platforms sit side by side.'
 
 # Each group is (slug, title, subtitle, features); each feature is (slug, title, shots).
 # Group and feature slugs become anchor ids, so keep them unique and stable.
@@ -37,6 +37,8 @@ GROUPS = [
                      'caption': 'Dusk indigo-to-plum gradient behind a translucent Liquid Glass sidebar and a rounded page card.'},
                     {'id': 'linux-dark', 'ver': 'v2026.12.12', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-dark-wayland.png'),
                      'caption': 'Native Wayland with the same Dusk gradient and window controls built into the sidebar.'},
+                    {'id': 'ipados-dark', 'ver': 'alpha', 'os': 'ipados', 'crop': False, 'src': ('ipados', 'ipados-dark.png'),
+                     'caption': 'Native SwiftUI sidebar, Favorites, pinned folders and Dusk gradient around a rounded WebKit page card.'},
             ]),
             ('toolbar', 'Show Toolbar', [
                     {'id': 'macos-toolbar', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-toolbar.png'),
@@ -49,12 +51,16 @@ GROUPS = [
                      'caption': 'Pinned folders, Favorites and Spaces in light appearance.'},
                     {'id': 'linux-light', 'ver': 'v2026.12.13', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-light-wayland.png'),
                      'caption': 'A pale lavender Space gradient runs from the sidebar around the page card.'},
+                    {'id': 'ipados-light', 'ver': 'alpha', 'os': 'ipados', 'crop': False, 'src': ('ipados', 'ipados-light.png'),
+                     'caption': 'The same lavender-to-blue Space gradient frames the sidebar and page card in light appearance.'},
             ]),
             ('space-themes', 'Space themes', [
                     {'id': 'macos-two-themes', 'ver': 'v2026.12.12', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-two-themes.png'),
                      'caption': 'A red Work Space. Each Space keeps its own tint and opacity, so you can tell at a glance which one you are in.'},
                     {'id': 'linux-space-theme', 'ver': 'v2026.12.13', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-space-theme.png'),
                      'caption': 'The same red runs through the sidebar and around the page card.'},
+                    {'id': 'ipados-space-theme', 'ver': 'alpha', 'os': 'ipados', 'crop': False, 'src': ('ipados', 'ipados-space-theme.png'),
+                     'caption': 'A crimson-to-plum Work Space using the same Rust workspace theme fields and grain as desktop.'},
                     {'id': 'macos-theme-picker', 'ver': 'v2026.12.12', 'os': 'macos', 'crop': True, 'src': ('macos', 'macos-theme-picker-crop.png'),
                      'caption': 'Drag dots on the spatial color pad to blend a two-stop gradient, set opacity, tilt the angle dial and add grain.'},
                     {'id': 'linux-theme-picker', 'ver': 'v2026.12.12', 'os': 'linux', 'crop': True, 'src': ('linux', 'linux-theme-picker-crop.png'),
@@ -101,6 +107,8 @@ GROUPS = [
                      'caption': 'Press ⌘L or ⌘T to jump to open tabs, search, switch Spaces or run browser actions.'},
                     {'id': 'linux-command-bar', 'ver': 'v2026.12.12', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-command-bar.png'),
                      'caption': 'Ctrl+L or Ctrl+T opens the same centered Command Bar to switch tabs or open URLs.'},
+                    {'id': 'ipados-command-bar', 'ver': 'alpha', 'os': 'ipados', 'crop': False, 'src': ('ipados', 'ipados-command-bar.png'),
+                     'caption': 'Tap the address pill or press ⌘L to jump across open tabs, pinned items, Favorites and slash commands.'},
             ]),
             ('favorite-badges', 'Favorite unread badges', [
                     {'id': 'macos-favorite-badges', 'ver': 'main', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-favorite-badges.png'),
@@ -253,7 +261,7 @@ def _emit_media(root, media_dir, cache_dir, shot):
     Returns (relative_href, width, height).
     """
     kind, ref = shot['src']
-    if kind in ('linux', 'macos'):
+    if kind in ('linux', 'macos', 'ipados'):
         src_path = Path(root) / 'screenshots-src' / kind / ref
         if not src_path.is_file():
             raise ValueError(f'screenshots: missing {kind} source {src_path}')
@@ -404,7 +412,7 @@ SCRIPT = """<script>
       }, () => {})
     }))
     const param = new URLSearchParams(location.search).get('os')
-    if (param === 'macos' || param === 'linux') applyFilter(param)
+    if (param === 'macos' || param === 'linux' || param === 'ipados') applyFilter(param)
 
     const dialog = document.getElementById('sc-lightbox')
     if (!dialog || typeof dialog.showModal !== 'function') return
@@ -423,7 +431,8 @@ SCRIPT = """<script>
       const thumb = link.querySelector('img')
       img.src = link.href
       img.alt = thumb.alt
-      title.textContent = card.dataset.title + ' · ' + (card.dataset.os === 'macos' ? 'macOS' : 'Linux')
+      const osLabels = { macos: 'macOS', linux: 'Linux', ipados: 'iPadOS' }
+      title.textContent = card.dataset.title + ' · ' + (osLabels[card.dataset.os] || card.dataset.os)
       cap.textContent = card.dataset.caption
       pos.textContent = (index + 1) + ' / ' + visible.length
     }
@@ -488,7 +497,8 @@ def build_screenshots(root, template, embed):
             '</summary>'
         )
 
-    counts = {'all': 0, 'macos': 0, 'linux': 0}
+    counts = {'all': 0, 'macos': 0, 'linux': 0, 'ipados': 0}
+    os_labels = {'macos': 'macOS', 'linux': 'Linux', 'ipados': 'iPadOS'}
     sections_html = []
     md_lines = [f'HTML: {URL}', '', f'# {TITLE}', '', LEDE, '', '## Contents', '']
     for slug, group_title, _, features in GROUPS:
@@ -510,7 +520,7 @@ def build_screenshots(root, template, embed):
                 href, w, h = media_map[shot['id']]
                 counts['all'] += 1
                 counts[shot['os']] += 1
-                os_label = 'macOS' if shot['os'] == 'macos' else 'Linux'
+                os_label = os_labels[shot['os']]
                 detail_badge = '<span class="sc-badge sc-badge-detail">Detail</span>' if shot['crop'] else ''
                 ver_tag = f'<span class="sc-ver">{escape(shot["ver"])}</span>' if shot.get('ver') else ''
                 alt = f'{feature_title} ({os_label}): {shot["caption"]}'
@@ -554,6 +564,7 @@ def build_screenshots(root, template, embed):
         f'<button type="button" class="sc-filter" data-filter="all" aria-pressed="true">All <span class="sc-count">{counts["all"]}</span></button>'
         f'<button type="button" class="sc-filter" data-filter="macos" aria-pressed="false">macOS <span class="sc-count">{counts["macos"]}</span></button>'
         f'<button type="button" class="sc-filter" data-filter="linux" aria-pressed="false">Linux <span class="sc-count">{counts["linux"]}</span></button>'
+        f'<button type="button" class="sc-filter" data-filter="ipados" aria-pressed="false">iPadOS <span class="sc-count">{counts["ipados"]}</span></button>'
         '</div>'
         '<span class="sc-hint">Click a screenshot to see it full size</span>'
         '</div>'
@@ -594,5 +605,5 @@ def build_screenshots(root, template, embed):
     page = page.replace('</body>', SCRIPT + '</body>', 1)
     (folder / 'index.html').write_text(embed(page, '../blog/'))
     (folder / 'index.md').write_text('\n'.join(md_lines) + '\n')
-    print(f'Built screenshots gallery: {counts["all"]} shots ({counts["macos"]} macOS, {counts["linux"]} Linux)')
+    print(f'Built screenshots gallery: {counts["all"]} shots ({counts["macos"]} macOS, {counts["linux"]} Linux, {counts["ipados"]} iPadOS)')
     return counts
