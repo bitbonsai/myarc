@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Lucide 1.61.0 glyphs matching myArc's desktop `browser/foundation/icons.h`.
-public enum LucideGlyph: Sendable {
+public enum LucideGlyph: Sendable, Hashable, CaseIterable {
     case panelLeft
     case chevronLeft
     case chevronRight
@@ -17,6 +17,17 @@ public enum LucideGlyph: Sendable {
     case rss
     case trash
     case pin
+    case globe
+    case star
+    case command
+    case columns2
+    case layoutGrid
+    case settings
+    case undo2
+    case sparkles
+    case paintbrush
+    case rocket
+    case appWindow
 }
 
 public struct LucideIcon: View {
@@ -269,6 +280,186 @@ private struct LucideGlyphShape: Shape {
             path.arc(center: CGPoint(x: 8, y: 7), radius: 1, startDegrees: -90, endDegrees: 0)
             path.line(9, 10.76)
             path.close()
+        case .globe:
+            path.addEllipse(in: CGRect(x: 2, y: 2, width: 20, height: 20))
+            path.move(12, 2)
+            path.svgArc(12, 22, radius: 14.5, largeArc: false, sweep: false)
+            path.svgArc(12, 2, radius: 14.5, largeArc: false, sweep: false)
+            path.move(2, 12)
+            path.line(22, 12)
+        case .star:
+            path.move(11.525, 2.295)
+            path.svgArc(12.475, 2.295, radius: 0.53, largeArc: false, sweep: true)
+            path.line(14.785, 6.974)
+            path.svgArc(16.38, 8.134, radius: 2.123, largeArc: false, sweep: false)
+            path.line(21.546, 8.89)
+            path.svgArc(21.84, 9.794, radius: 0.53, largeArc: false, sweep: true)
+            path.line(18.104, 13.432)
+            path.svgArc(17.493, 15.31, radius: 2.123, largeArc: false, sweep: false)
+            path.line(18.375, 20.45)
+            path.svgArc(17.604, 21.01, radius: 0.53, largeArc: false, sweep: true)
+            path.line(12.986, 18.582)
+            path.svgArc(11.013, 18.582, radius: 2.122, largeArc: false, sweep: false)
+            path.line(6.396, 21.01)
+            path.svgArc(5.626, 20.45, radius: 0.53, largeArc: false, sweep: true)
+            path.line(6.507, 15.311)
+            path.svgArc(5.896, 13.432, radius: 2.122, largeArc: false, sweep: false)
+            path.line(2.16, 9.795)
+            path.svgArc(2.454, 8.889, radius: 0.53, largeArc: false, sweep: true)
+            path.line(7.619, 8.134)
+            path.svgArc(9.216, 6.974, radius: 2.122, largeArc: false, sweep: false)
+            path.close()
+        case .command:
+            path.move(15, 6)
+            path.line(15, 18)
+            path.svgArc(18, 15, radius: 3, largeArc: true, sweep: false)
+            path.line(6, 15)
+            path.svgArc(9, 18, radius: 3, largeArc: true, sweep: false)
+            path.line(9, 6)
+            path.svgArc(6, 9, radius: 3, largeArc: true, sweep: false)
+            path.line(18, 9)
+            path.svgArc(15, 6, radius: 3, largeArc: true, sweep: false)
+        case .columns2:
+            path = roundedRect(x: 3, y: 3, width: 18, height: 18, radius: 2)
+            path.move(12, 3)
+            path.line(12, 21)
+        case .layoutGrid:
+            path.addPath(roundedRect(x: 3, y: 3, width: 7, height: 7, radius: 1))
+            path.addPath(roundedRect(x: 14, y: 3, width: 7, height: 7, radius: 1))
+            path.addPath(roundedRect(x: 14, y: 14, width: 7, height: 7, radius: 1))
+            path.addPath(roundedRect(x: 3, y: 14, width: 7, height: 7, radius: 1))
+        case .settings:
+            let points: [(CGFloat, CGFloat)] = [
+                (14.33, 4.136), (17.649, 6.051), (19.979, 10.084), (19.979, 13.915),
+                (17.649, 17.948), (14.33, 19.863), (9.671, 19.863), (6.351, 17.948),
+                (4.021, 13.915), (4.021, 10.084), (6.35, 6.051), (9.669, 4.136),
+            ]
+            path.move(9.671, 4.136)
+            for (index, point) in points.enumerated() {
+                path.svgArc(
+                    point.0, point.1, radius: 2.34, largeArc: false, sweep: index % 2 == 0)
+            }
+            path.close()
+            path.addEllipse(in: CGRect(x: 9, y: 9, width: 6, height: 6))
+        case .undo2:
+            path.move(9, 14)
+            path.line(4, 9)
+            path.line(9, 4)
+            path.move(4, 9)
+            path.line(14.5, 9)
+            path.svgArc(20, 14.5, radius: 5.5, largeArc: false, sweep: true)
+            path.svgArc(14.5, 20, radius: 5.5, largeArc: false, sweep: true)
+            path.line(11, 20)
+        case .sparkles:
+            path.move(9.937, 15.5)
+            path.svgArc(8.5, 14.063, radius: 2, largeArc: false, sweep: false)
+            path.line(2.365, 12.481)
+            path.svgArc(2.365, 11.519, radius: 0.5, largeArc: false, sweep: true)
+            path.line(8.5, 9.937)
+            path.svgArc(9.937, 8.5, radius: 2, largeArc: false, sweep: false)
+            path.line(11.519, 2.365)
+            path.svgArc(12.481, 2.365, radius: 0.5, largeArc: false, sweep: true)
+            path.line(14.063, 8.5)
+            path.svgArc(15.5, 9.937, radius: 2, largeArc: false, sweep: false)
+            path.line(21.635, 11.519)
+            path.svgArc(21.635, 12.481, radius: 0.5, largeArc: false, sweep: true)
+            path.line(15.5, 14.063)
+            path.svgArc(14.063, 15.5, radius: 2, largeArc: false, sweep: false)
+            path.line(12.481, 21.635)
+            path.svgArc(11.519, 21.635, radius: 0.5, largeArc: false, sweep: true)
+            path.close()
+            path.move(20, 3)
+            path.line(20, 7)
+            path.move(22, 5)
+            path.line(18, 5)
+            path.move(4, 17)
+            path.line(4, 19)
+            path.move(5, 18)
+            path.line(3, 18)
+        case .paintbrush:
+            path.move(14.622, 17.897)
+            path.line(3.942, 14.984)
+            path.move(18.376, 2.622)
+            path.svgArc(21.378, 5.624, radius: 1, largeArc: true, sweep: true)
+            path.line(17.36, 9.643)
+            path.svgArc(17.36, 10.35, radius: 0.5, largeArc: false, sweep: false)
+            path.line(18.304, 11.294)
+            path.svgArc(18.304, 14.702, radius: 2.41, largeArc: false, sweep: true)
+            path.line(17.36, 15.646)
+            path.svgArc(16.653, 15.646, radius: 0.5, largeArc: false, sweep: true)
+            path.line(8.354, 7.348)
+            path.svgArc(8.354, 6.641, radius: 0.5, largeArc: false, sweep: true)
+            path.line(9.298, 5.697)
+            path.svgArc(12.706, 5.697, radius: 2.41, largeArc: false, sweep: true)
+            path.line(13.65, 6.641)
+            path.svgArc(14.357, 6.641, radius: 0.5, largeArc: false, sweep: false)
+            path.close()
+            path.move(9, 8)
+            path.cubic(
+                to: CGPoint(x: 2.417, y: 11.948),
+                control1: CGPoint(x: 7.196, y: 10.71),
+                control2: CGPoint(x: 5.03, y: 11.46))
+            path.svgArc(2.115, 12.767, radius: 0.507, largeArc: false, sweep: false)
+            path.line(9.435, 21.65)
+            path.svgArc(10.62, 21.854, radius: 1, largeArc: false, sweep: false)
+            path.cubic(
+                to: CGPoint(x: 16, y: 15),
+                control1: CGPoint(x: 12.735, y: 20.405),
+                control2: CGPoint(x: 16, y: 16.792))
+        case .rocket:
+            path.move(4.5, 16.5)
+            path.cubic(
+                to: CGPoint(x: 2.5, y: 21.5),
+                control1: CGPoint(x: 3, y: 17.76),
+                control2: CGPoint(x: 2.5, y: 21.5))
+            path.cubic(
+                to: CGPoint(x: 7.5, y: 19.5),
+                control1: CGPoint(x: 2.5, y: 21.5),
+                control2: CGPoint(x: 6.24, y: 21))
+            path.cubic(
+                to: CGPoint(x: 7.41, y: 16.59),
+                control1: CGPoint(x: 8.21, y: 18.66),
+                control2: CGPoint(x: 8.2, y: 17.37))
+            path.svgArc(4.5, 16.5, radius: 2.18, largeArc: false, sweep: false)
+            path.close()
+            path.move(12, 15)
+            path.line(9, 12)
+            path.svgArc(11, 8.05, radius: 22, largeArc: false, sweep: true)
+            path.svgArc(22, 2, radius: 12.88, largeArc: false, sweep: true)
+            path.cubic(
+                to: CGPoint(x: 16, y: 13),
+                control1: CGPoint(x: 22, y: 4.72),
+                control2: CGPoint(x: 21.22, y: 9.5))
+            path.svgArc(12, 15, radius: 22.35, largeArc: false, sweep: true)
+            path.close()
+            path.move(9, 12)
+            path.line(4, 12)
+            path.cubic(
+                to: CGPoint(x: 6, y: 8),
+                control1: CGPoint(x: 4, y: 12),
+                control2: CGPoint(x: 4.55, y: 8.97))
+            path.cubic(
+                to: CGPoint(x: 11, y: 8),
+                control1: CGPoint(x: 7.62, y: 6.92),
+                control2: CGPoint(x: 11, y: 8))
+            path.move(12, 15)
+            path.line(12, 20)
+            path.cubic(
+                to: CGPoint(x: 16, y: 18),
+                control1: CGPoint(x: 12, y: 20),
+                control2: CGPoint(x: 15.03, y: 19.45))
+            path.cubic(
+                to: CGPoint(x: 16, y: 13),
+                control1: CGPoint(x: 17.08, y: 16.38),
+                control2: CGPoint(x: 16, y: 13))
+        case .appWindow:
+            path = roundedRect(x: 2, y: 4, width: 20, height: 16, radius: 2)
+            path.move(10, 4)
+            path.line(10, 8)
+            path.move(2, 8)
+            path.line(22, 8)
+            path.move(6, 4)
+            path.line(6, 8)
         }
         return path
     }
@@ -297,6 +488,37 @@ private extension Path {
 
     mutating func close() {
         closeSubpath()
+    }
+
+    /// Adds an SVG-style circular arc (`A r r 0 largeArc sweep x y`) from the current point.
+    mutating func svgArc(
+        _ x: CGFloat, _ y: CGFloat, radius: CGFloat, largeArc: Bool, sweep: Bool
+    ) {
+        guard let start = currentPoint else { return }
+        let end = CGPoint(x: x, y: y)
+        let dx = end.x - start.x
+        let dy = end.y - start.y
+        let distance = hypot(dx, dy)
+        guard distance > 0.0001 else { return }
+        let r = max(radius, distance / 2)
+        let offset = sqrt(max(0, r * r - distance * distance / 4))
+        let mid = CGPoint(x: (start.x + end.x) / 2, y: (start.y + end.y) / 2)
+        let normal = CGPoint(x: -dy / distance, y: dx / distance)
+        for sign in [CGFloat(1), CGFloat(-1)] {
+            let center = CGPoint(x: mid.x + normal.x * offset * sign, y: mid.y + normal.y * offset * sign)
+            let a0 = atan2(start.y - center.y, start.x - center.x) * 180 / .pi
+            let a1 = atan2(end.y - center.y, end.x - center.x) * 180 / .pi
+            var delta = a1 - a0
+            if sweep {
+                while delta <= 0 { delta += 360 }
+            } else {
+                while delta >= 0 { delta -= 360 }
+            }
+            if (abs(delta) > 180) == largeArc || offset < 0.0001 {
+                arc(center: center, radius: r, startDegrees: a0, endDegrees: a0 + delta)
+                return
+            }
+        }
     }
 
     /// Adds circular arc segments in y-down coordinates, where positive angles run clockwise.

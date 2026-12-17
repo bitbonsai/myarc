@@ -153,6 +153,41 @@ public enum CommandBarResultItem: Identifiable, Equatable, Sendable {
         }
     }
 
+    /// Lucide glyph for the result row, matching the sidebar and desktop command bar.
+    public var lucideGlyph: LucideGlyph {
+        switch self {
+        case .navigateURL: return .globe
+        case .searchWeb: return .search
+        case .switchToTab(let item, _, _):
+            switch item.placement {
+            case .favorite: return .star
+            case .pin: return .pin
+            case .temporary: return .appWindow
+            }
+        case .action(let action):
+            switch action.action {
+            case "pinTab", "unpinTab": return .pin
+            case "archiveTab": return .archive
+            case "copyUrl": return .copy
+            case "splitView", "splitTop", "splitLeft", "splitRight", "splitBottom", "expandSplit":
+                return .columns2
+            case "switchSpace": return .layoutGrid
+            case "run":
+                switch action.command {
+                case "toggleSidebar": return .panelLeft
+                case "reload": return .rotateCw
+                case "back": return .chevronLeft
+                case "forward": return .chevronRight
+                case "settings": return .settings
+                case "openLibrary": return .folderOpen
+                case "reopenTab": return .undo2
+                default: return .command
+                }
+            default: return .command
+            }
+        }
+    }
+
     static func displayTitle(for item: ItemDTO) -> String {
         if !item.name.isEmpty { return item.name }
         if !item.title.isEmpty { return item.title }

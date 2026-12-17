@@ -142,8 +142,7 @@ public struct CommandBarView: View {
             state.execute(item)
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: item.symbolName)
-                    .font(.system(size: 14, weight: .medium))
+                LucideIcon(item.lucideGlyph, size: 16)
                     .foregroundStyle(highlighted ? MyArcColors.primary : mutedForeground)
                     .frame(width: 22)
                 VStack(alignment: .leading, spacing: 1) {

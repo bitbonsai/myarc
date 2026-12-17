@@ -9,11 +9,11 @@ private enum LibrarySection: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    var systemImage: String {
+    var glyph: LucideGlyph {
         switch self {
-        case .archivedTabs: return "archivebox"
-        case .spaces: return "square.grid.2x2"
-        case .boosts: return "paintbrush"
+        case .archivedTabs: return .archive
+        case .spaces: return .layoutGrid
+        case .boosts: return .paintbrush
         }
     }
 }
@@ -26,7 +26,11 @@ struct LibrarySheetView: View {
     var body: some View {
         NavigationSplitView {
             List(LibrarySection.allCases, selection: $selection) { section in
-                Label(section.rawValue, systemImage: section.systemImage)
+                Label {
+                    Text(section.rawValue)
+                } icon: {
+                    LucideIcon(section.glyph, size: 18)
+                }
                     .tag(section)
             }
             .navigationTitle("Library")

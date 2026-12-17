@@ -27,7 +27,7 @@ public enum SpaceIconCatalog {
         "car": "car.fill",
         "globe": "globe",
         "map-pin": "mappin",
-        "rocket": "rocket.fill",
+        "rocket": "paperplane.fill",  // No rocket SF Symbol; SpaceIconView draws Lucide `rocket`.
         "lightbulb": "lightbulb.fill",
         "flame": "flame.fill",
         "zap": "bolt.fill",
@@ -55,6 +55,14 @@ public enum SpaceIconCatalog {
 
     public static func sfSymbol(for name: String) -> String {
         symbols[name] ?? defaultSymbol
+    }
+
+    /// Named icons drawn with Lucide glyphs instead of SF Symbols (no SF equivalent exists).
+    public static func lucideGlyph(for name: String) -> LucideGlyph? {
+        switch name {
+        case "rocket": return .rocket
+        default: return nil
+        }
     }
 
     public static let pickerNamedIcons: [String] = [
@@ -92,9 +100,13 @@ public struct SpaceIconView: View {
                 case .emoji(let value):
                     Text(value).font(.system(size: size * 0.9))
                 case .named(let name):
-                    Image(systemName: SpaceIconCatalog.sfSymbol(for: name))
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
+                    if let glyph = SpaceIconCatalog.lucideGlyph(for: name) {
+                        LucideIcon(glyph, size: size)
+                    } else {
+                        Image(systemName: SpaceIconCatalog.sfSymbol(for: name))
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                    }
                 }
             } else {
                 Image(systemName: SpaceIconCatalog.defaultSymbol)

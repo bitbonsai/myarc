@@ -99,41 +99,7 @@ public struct SpaceThemePickerView: View {
                 }
             }
 
-            ColorPicker(
-                "Color 1",
-                selection: Binding(
-                    get: { Color(rgb24: draft.color) },
-                    set: { newColor in update { $0.color = newColor.rgb24 } }
-                ),
-                supportsOpacity: false)
-
-            Toggle(
-                "Gradient",
-                isOn: Binding(
-                    get: { draft.useGradient },
-                    set: { value in update { $0.useGradient = value } }
-                ))
-
-            if draft.useGradient {
-                ColorPicker(
-                    "Color 2",
-                    selection: Binding(
-                        get: { Color(rgb24: draft.color2) },
-                        set: { newColor in update { $0.color2 = newColor.rgb24 } }
-                    ),
-                    supportsOpacity: false)
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Angle: \(draft.angle)°").font(.caption)
-                Slider(
-                    value: Binding(
-                        get: { Double(draft.angle) },
-                        set: { value in update { $0.angle = Int(value.rounded()) % 360 } }
-                    ), in: 0...359, step: 1)
-            }
-            .disabled(!draft.useGradient)
-            .opacity(draft.useGradient ? 1 : 0.5)
+            SpaceThemeColorPadView(draft: draft, update: update)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text("Opacity: \(draft.opacity)%").font(.caption)
@@ -165,22 +131,6 @@ public struct SpaceThemePickerView: View {
             .buttonStyle(.borderless)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-    }
-}
-
-private extension Color {
-    var rgb24: UInt32 {
-        var red: CGFloat = 0
-        var green: CGFloat = 0
-        var blue: CGFloat = 0
-        var alpha: CGFloat = 0
-        guard UIColor(self).getRed(&red, green: &green, blue: &blue, alpha: &alpha) else {
-            return 0
-        }
-        func channel(_ value: CGFloat) -> UInt32 {
-            UInt32(max(0, min(255, (value * 255).rounded())))
-        }
-        return (channel(red) << 16) | (channel(green) << 8) | channel(blue)
     }
 }
 
