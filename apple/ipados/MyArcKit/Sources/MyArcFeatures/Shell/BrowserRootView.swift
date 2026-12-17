@@ -143,9 +143,10 @@ private struct BrowserShell: View {
                         WebContentCardView()
                     }
                 }
-                .padding(.horizontal, 8)
-                .padding(.bottom, 8)
-                .padding(.top, docked ? 8 : 4)
+                .padding(.leading, docked ? 2 : 10)
+                .padding(.trailing, 10)
+                .padding(.bottom, 10)
+                .padding(.top, docked ? 10 : 4)
             }
             .padding(.leading, docked ? width : 0)
             .accessibilityHidden(compact && shown)

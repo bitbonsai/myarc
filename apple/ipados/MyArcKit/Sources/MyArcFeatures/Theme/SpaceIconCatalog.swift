@@ -2,7 +2,7 @@ import MyArcCoreFFI
 import SwiftUI
 
 public enum SpaceIconCatalog {
-    public static let defaultSymbol = "circle.grid.2x2.fill"
+    public static let defaultSymbol = "house.fill"
 
     private static let symbols: [String: String] = [
         "star": "star.fill",
