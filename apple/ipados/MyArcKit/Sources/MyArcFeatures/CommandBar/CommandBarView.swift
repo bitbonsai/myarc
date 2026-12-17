@@ -4,6 +4,7 @@ import UIKit
 
 public struct CommandBarView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     private let browser: BrowserViewModel
     @StateObject private var state: CommandBarModel
     @State private var isFocused = false
@@ -18,7 +19,7 @@ public struct CommandBarView: View {
         GeometryReader { geometry in
             let width = min(620, max(280, geometry.size.width - 48))
             ZStack(alignment: .top) {
-                Color.black.opacity(0.32)
+                Color.black.opacity(colorScheme == .dark ? 0.48 : 0.34)
                     .ignoresSafeArea()
                     .contentShape(Rectangle())
                     .onTapGesture { close() }
@@ -26,36 +27,46 @@ public struct CommandBarView: View {
                 VStack(spacing: 0) {
                     searchField
                     if !state.results.isEmpty {
-                        Divider().opacity(0.5)
+                        Divider().opacity(0.4)
                         resultsList
                     }
                     if let hint = state.hintedText, !state.results.isEmpty {
-                        Divider().opacity(0.5)
+                        Divider().opacity(0.4)
                         Text(hint)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(mutedForeground)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 14)
                             .frame(height: 34)
                     } else if state.results.isEmpty {
                         Text(state.hintedText ?? "No results")
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(mutedForeground)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 14)
                             .frame(height: 44)
                     }
                 }
                 .frame(width: width)
-                .background(
-                    .ultraThinMaterial,
-                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                )
+                .background {
+                    let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    ZStack {
+                        shape.fill(colorScheme == .dark ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(.regularMaterial))
+                        shape.fill(
+                            colorScheme == .dark
+                                ? Color(red: 0.08, green: 0.09, blue: 0.13).opacity(0.84)
+                                : Color(UIColor.systemBackground).opacity(0.72)
+                        )
+                    }
+                }
                 .overlay(
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                        .strokeBorder(
+                            colorScheme == .dark ? Color.white.opacity(0.14) : Color.black.opacity(0.10),
+                            lineWidth: 1
+                        )
                 )
-                .shadow(color: .black.opacity(0.28), radius: 28, x: 0, y: 14)
+                .shadow(color: .black.opacity(colorScheme == .dark ? 0.50 : 0.24), radius: 32, x: 0, y: 16)
                 .padding(.top, max(20, geometry.size.height * 0.12))
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -65,10 +76,14 @@ public struct CommandBarView: View {
         }
     }
 
+    private var mutedForeground: Color {
+        colorScheme == .dark ? Color.white.opacity(0.58) : Color.black.opacity(0.55)
+    }
+
     private var searchField: some View {
         HStack(spacing: 10) {
             LucideIcon(.search)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(mutedForeground)
                 .frame(width: 20)
             CommandBarTextField(
                 text: $state.query,
@@ -129,17 +144,18 @@ public struct CommandBarView: View {
             HStack(spacing: 10) {
                 Image(systemName: item.symbolName)
                     .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(highlighted ? MyArcColors.primary : .secondary)
+                    .foregroundStyle(highlighted ? MyArcColors.primary : mutedForeground)
                     .frame(width: 22)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(item.title)
                         .font(.callout)
+                        .foregroundStyle(.primary)
                         .lineLimit(1)
                         .truncationMode(.tail)
                     if !item.subtitle.isEmpty {
                         Text(item.subtitle)
                             .font(.caption)
-                            .foregroundStyle(highlighted ? Color.primary.opacity(0.75) : Color.secondary)
+                            .foregroundStyle(highlighted ? Color.primary.opacity(0.80) : mutedForeground)
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
@@ -148,10 +164,10 @@ public struct CommandBarView: View {
                 if let shortcut = item.shortcut {
                     Text(shortcut)
                         .font(.caption2.monospaced())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(mutedForeground)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 3)
-                        .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
+                        .background(.primary.opacity(0.10), in: RoundedRectangle(cornerRadius: 6))
                 }
             }
             .padding(.horizontal, 10)
