@@ -38,6 +38,7 @@ pub mod blocker;
 pub mod command_bar;
 pub mod drag;
 pub mod folder;
+pub mod icloud_mirror;
 pub mod json_codec;
 pub mod merge;
 pub mod site_search;
