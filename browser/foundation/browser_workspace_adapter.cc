@@ -30,6 +30,7 @@
 #include "base/task/single_thread_task_runner.h"
 #include "base/time/time.h"
 #include "base/timer/timer.h"
+#include "chrome/browser/browser_process.h"
 #include "chrome/browser/favicon/favicon_service_factory.h"
 #include "chrome/browser/history/history_service_factory.h"
 #include "chrome/browser/lifetime/browser_shutdown.h"
@@ -333,6 +334,9 @@ struct Runtime : base::SupportsUserData::Data {
   std::set<url::Origin> notified_origins;
   std::map<uint64_t, uint32_t> dom_unread_counts;
   std::set<uint64_t> warmed_favorites;
+  // Session-only item IDs in this Profile explicitly shared with external
+  // agents by the user. Never persisted and never grantable by CLI/MCP.
+  std::set<uint64_t> shared_agent_tabs;
   uint64_t warming_favorite_id = 0;
   bool favorites_warm_scheduled = false;
   bool complete = false;
@@ -355,6 +359,34 @@ void NotifyAdaptersHistoryDeleted(Profile& profile) {
   const auto adapters = ForProfile(profile).adapters;
   for (const auto& adapter : adapters) {
     adapter->NotifyHistoryDeleted();
+  }
+}
+
+void NotifyAdaptersControlChanged(Profile& profile) {
+  const auto adapters = ForProfile(profile).adapters;
+  for (const auto& adapter : adapters) {
+    adapter->NotifyControlChanged();
+  }
+}
+
+void PruneSharedAgentTabs(Profile& profile) {
+  auto& shared = ForProfile(profile).shared_agent_tabs;
+  if (shared.empty()) {
+    return;
+  }
+  auto state = WorkspaceService::ForProfile(profile).ExportSnapshot();
+  if (!state) {
+    return;
+  }
+  std::set<uint64_t> live_ids;
+  for (const auto& item : state->items) {
+    live_ids.insert(item.id);
+  }
+  const size_t before = shared.size();
+  std::erase_if(shared,
+                [&live_ids](uint64_t id) { return !live_ids.contains(id); });
+  if (shared.size() != before) {
+    NotifyAdaptersControlChanged(profile);
   }
 }
 
@@ -451,6 +483,7 @@ class Binding final : public base::SupportsUserData::Data,
           showing.push_back(adapter.get());
       }
       if (Count(*profile_, item_) == 0) {
+        runtime.shared_agent_tabs.erase(item_);
         // Unknown IDs can occur only before rejected restore binding finishes.
         // Rust archives the item only when it is temporary. A Profile that
         // saves no history archives nothing either.
@@ -1255,6 +1288,7 @@ void BrowserWorkspaceAdapter::AutoArchive(Profile& profile) {
   if (due.empty())
     return;
   for (uint64_t item : due) {
+    runtime.shared_agent_tabs.erase(item);
     const auto* row = dormant.contains(item) ? FindItem(*state, item) : nullptr;
     if (row) {
       service.ArchiveClosedTab(item, std::string(row->canonical_url),
@@ -2845,6 +2879,7 @@ foundation::MutationResult BrowserWorkspaceAdapter::CloseItem(uint64_t item) {
     }
     const bool was_selected = IsShowingItem(item);
     RemoveRecent(item);
+    ForProfile(*profile_).shared_agent_tabs.erase(item);
     foundation::MutationResult result;
     if (!row->has_url || profile_->GetPrefs()->GetBoolean(
                              prefs::kSavingBrowserHistoryDisabled)) {
@@ -2938,6 +2973,9 @@ foundation::MutationResult BrowserWorkspaceAdapter::DeleteSpace(
   // Rust archived the pages it remembers, so the pages close without
   // archiving again or adding to the recently closed list.
   auto& runtime = ForProfile(*profile_);
+  for (uint64_t id : owned) {
+    runtime.shared_agent_tabs.erase(id);
+  }
   std::vector<base::WeakPtr<content::WebContents>> pages;
   std::set<content::WebContents*> doomed;
   for (const auto& [page, item] : runtime.pages) {
@@ -2999,7 +3037,8 @@ void BrowserWorkspaceAdapter::AnswerControlRequest(
     return;
   }
   const auto before = Sidebar();
-  const auto plan = service_->AnswerControlRequest(window_id_, *reply);
+  const auto plan = service_->AnswerControlRequest(window_id_, *reply,
+                                                   CollectSharedAgentTabs());
   const auto after = Sidebar();
   if (before.ok && after.ok &&
       before.current_space.id != after.current_space.id)
@@ -3008,6 +3047,187 @@ void BrowserWorkspaceAdapter::AnswerControlRequest(
     show_agent_request_ = true;
   if (plan.action != foundation::TabActionKind::Answered)
     RunTabAction(*this, std::move(reply), plan);
+}
+
+bool BrowserWorkspaceAdapter::CanShareTabsWithAgent() const {
+  if (profile_->IsOffTheRecord() ||
+      IsAgentProfileDir(profile_->GetBaseName().AsUTF8Unsafe())) {
+    return false;
+  }
+  PrefService* local_state =
+      g_browser_process ? g_browser_process->local_state() : nullptr;
+  return IsControlEnabled(local_state);
+}
+
+bool BrowserWorkspaceAdapter::IsTabSharedWithAgent(uint64_t item) const {
+  if (!item || !CanShareTabsWithAgent()) {
+    return false;
+  }
+  return ForProfile(*profile_).shared_agent_tabs.contains(item);
+}
+
+void BrowserWorkspaceAdapter::SetTabSharedWithAgent(uint64_t item,
+                                                    bool shared) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!item) {
+    return;
+  }
+  auto& set = ForProfile(*profile_).shared_agent_tabs;
+  if (!shared) {
+    if (set.erase(item) > 0) {
+      NotifyAdaptersControlChanged(*profile_);
+    }
+    return;
+  }
+  if (!ready() || !CanShareTabsWithAgent()) {
+    return;
+  }
+  auto state = service_->ExportSnapshot();
+  const auto* row = state ? FindItem(*state, item) : nullptr;
+  if (!row) {
+    return;
+  }
+  if (row->placement != foundation::PlacementKind::Favorite) {
+    for (const auto& space : state->spaces) {
+      if (space.id == row->owner_id && space.agent) {
+        return;
+      }
+    }
+  }
+  // Wake a dormant Pin or Favorite in the background so agents can observe it
+  // right away after the user shares it.
+  BrowserWorkspaceAdapter* owner = nullptr;
+  content::WebContents* page = FindPage(item, &owner);
+  if (!page && row->has_url) {
+    OpenDormantPage(*row, &page);
+  }
+  if (set.insert(item).second) {
+    NotifyAdaptersControlChanged(*profile_);
+  }
+}
+
+void BrowserWorkspaceAdapter::ToggleTabSharedWithAgent(uint64_t item) {
+  SetTabSharedWithAgent(item, !IsTabSharedWithAgent(item));
+}
+
+void BrowserWorkspaceAdapter::RevokeAllSharedAgentTabs() {
+  DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
+  std::set<Profile*> profiles;
+  GlobalBrowserCollection::GetInstance()->ForEach(
+      [&](BrowserWindowInterface* browser) {
+        Profile* profile = browser->GetProfile();
+        if (!profile || profile->IsOffTheRecord()) {
+          return true;
+        }
+        profiles.insert(profile);
+        return true;
+      });
+  for (Profile* profile : profiles) {
+    auto& shared = ForProfile(*profile).shared_agent_tabs;
+    if (!shared.empty()) {
+      shared.clear();
+      NotifyAdaptersControlChanged(*profile);
+    }
+  }
+}
+
+std::vector<foundation::SharedTabRecord>
+BrowserWorkspaceAdapter::CollectSharedAgentTabs() {
+  DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
+  std::vector<foundation::SharedTabRecord> out;
+  std::set<Profile*> seen;
+  GlobalBrowserCollection::GetInstance()->ForEach(
+      [&](BrowserWindowInterface* browser) {
+        Profile* profile = browser->GetProfile();
+        if (!profile || profile->IsOffTheRecord() || !seen.insert(profile).second) {
+          return true;
+        }
+        const std::string profile_dir =
+            profile->GetBaseName().AsUTF8Unsafe();
+        if (IsAgentProfileDir(profile_dir)) {
+          return true;
+        }
+        auto& shared = ForProfile(*profile).shared_agent_tabs;
+        if (shared.empty()) {
+          return true;
+        }
+        auto state = WorkspaceService::ForProfile(*profile).ExportSnapshot();
+        if (!state) {
+          return true;
+        }
+        std::vector<uint64_t> stale;
+        for (uint64_t item_id : shared) {
+          const auto* row = FindItem(*state, item_id);
+          if (!row) {
+            stale.push_back(item_id);
+            continue;
+          }
+          std::string space_name;
+          if (row->placement == foundation::PlacementKind::Favorite) {
+            space_name = "Favorites";
+          } else {
+            bool is_agent = false;
+            for (const auto& space : state->spaces) {
+              if (space.id == row->owner_id) {
+                is_agent = space.agent;
+                space_name = std::string(space.name);
+                break;
+              }
+            }
+            if (is_agent) {
+              stale.push_back(item_id);
+              continue;
+            }
+          }
+          foundation::SharedTabRecord record;
+          record.item = item_id;
+          record.profile_dir = profile_dir;
+          record.space = std::move(space_name);
+          out.push_back(std::move(record));
+        }
+        if (!stale.empty()) {
+          for (uint64_t id : stale) {
+            shared.erase(id);
+          }
+          NotifyAdaptersControlChanged(*profile);
+        }
+        return true;
+      });
+  return out;
+}
+
+content::WebContents* BrowserWorkspaceAdapter::FindSharedPage(
+    std::string_view profile_dir,
+    uint64_t item,
+    BrowserWorkspaceAdapter** owner) {
+  DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
+  *owner = nullptr;
+  if (!item || profile_dir.empty() || IsAgentProfileDir(profile_dir)) {
+    return nullptr;
+  }
+  PrefService* local_state =
+      g_browser_process ? g_browser_process->local_state() : nullptr;
+  if (!IsControlEnabled(local_state)) {
+    return nullptr;
+  }
+  content::WebContents* found = nullptr;
+  GlobalBrowserCollection::GetInstance()->ForEach(
+      [&](BrowserWindowInterface* browser) {
+        Profile* profile = browser->GetProfile();
+        if (!profile || profile->IsOffTheRecord() ||
+            profile->GetBaseName().AsUTF8Unsafe() != profile_dir) {
+          return true;
+        }
+        if (!ForProfile(*profile).shared_agent_tabs.contains(item)) {
+          return false;
+        }
+        if (auto* adapter = BrowserWorkspaceAdapter::ForBrowser(*browser)) {
+          found = adapter->FindPage(item, owner);
+          return false;
+        }
+        return true;
+      });
+  return found;
 }
 foundation::MutationResult BrowserWorkspaceAdapter::Save(
     uint64_t item,
@@ -3064,6 +3284,7 @@ foundation::MutationResult BrowserWorkspaceAdapter::Unsave(uint64_t item) {
     }
   };
   if (!Count(*profile_, item)) {
+    ForProfile(*profile_).shared_agent_tabs.erase(item);
     auto res = Remember(service_->UnsaveItem(item, 0));
     maybe_unsubscribe(res);
     return res;
@@ -3402,6 +3623,7 @@ foundation::MutationResult BrowserWorkspaceAdapter::MoveItemsToOtherSpace(
         target.storage_error());
   }
   for (const Copy& copy : copies) {
+    ForProfile(*profile_).shared_agent_tabs.erase(copy.item);
     auto result = copy.placement == foundation::PlacementKind::Temporary
                       ? service_->LiveTabClosed(copy.item)
                       : service_->RemoveSavedItem(copy.item);
@@ -3900,6 +4122,9 @@ foundation::MutationResult BrowserWorkspaceAdapter::DeleteFolder(
   const bool archive =
       !profile_->GetPrefs()->GetBoolean(prefs::kSavingBrowserHistoryDisabled);
   auto res = Remember(service_->DeleteFolder(folder, archive));
+  if (res.ok) {
+    PruneSharedAgentTabs(*profile_);
+  }
   if (res.ok && !removed_urls.empty()) {
     FeedsService& feeds = FeedsService::ForProfile(*profile_);
     if (!feeds.IsEphemeral()) {

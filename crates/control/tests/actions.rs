@@ -611,7 +611,9 @@ fn routed(workspace: &mut Workspace, command: &str, params: Value) -> Routed {
 fn refusal(workspace: &mut Workspace, command: &str, params: Value) -> Outcome {
     match routed(workspace, command, params) {
         Routed::Answered(response) => response.outcome,
-        Routed::Tab(action) => panic!("{command} should be refused, got {action:?}"),
+        Routed::Tab(action) | Routed::SharedTab { action, .. } => {
+            panic!("{command} should be refused, got {action:?}")
+        }
     }
 }
 

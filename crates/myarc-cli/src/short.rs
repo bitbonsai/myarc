@@ -797,6 +797,13 @@ pub fn render_tabs(data: &Value, current: Option<&str>) -> String {
                 quoted(&tab["title"]),
                 tab["url"].as_str().unwrap_or_default()
             );
+            if tab["shared"] == true {
+                if let Some(space) = tab["space"].as_str().filter(|s| !s.is_empty()) {
+                    line.push_str(&format!(" · shared ({space})"));
+                } else {
+                    line.push_str(" · shared");
+                }
+            }
             if tab["loading"] == true {
                 line.push_str(" · loading");
             }

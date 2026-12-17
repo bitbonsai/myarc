@@ -638,9 +638,19 @@ mod ffi {
         Eval,
     }
 
-    // Every item is a tab in the agent Space. `url` is set for Open and
-    // Navigate, `space` for Open, `timeout_ms` for Wait, `items` for List,
-    // `quiet` for Batch and `script` for Eval.
+    // A tab outside the agent Space explicitly shared by the user for this
+    // browser session only.
+    struct SharedTabRecord {
+        item: u64,
+        profile_dir: String,
+        space: String,
+    }
+
+    // Every item is a tab in the agent Space, or a user-shared tab when
+    // `shared` is true (with `profile_dir` naming its Profile directory).
+    // `url` is set for Open and Navigate, `space` for Open, `timeout_ms` for
+    // Wait, `items` and `shared_items` for List, `quiet` for Batch and
+    // `script` for Eval.
     struct ControlPlan {
         // The workspace changed, so the caller saves and notifies.
         changed: bool,
@@ -657,6 +667,12 @@ mod ffi {
         quiet: bool,
         // JavaScript source for page.eval.
         script: String,
+        // True when this action targets a user-shared tab outside the agent Space.
+        shared: bool,
+        // Owning Profile directory name for a shared tab target.
+        profile_dir: String,
+        // User-shared tabs to include in tabs.list alongside `items`.
+        shared_items: Vec<SharedTabRecord>,
     }
 
     enum TabStatus {
@@ -677,6 +693,9 @@ mod ffi {
         loading: bool,
         can_go_back: bool,
         can_go_forward: bool,
+        shared: bool,
+        space: String,
+        profile_dir: String,
     }
 
     struct ScreenshotRecord {
@@ -1358,6 +1377,7 @@ mod ffi {
             workspace: &mut Workspace,
             window_id: u64,
             profile: &str,
+            shared: &[SharedTabRecord],
         ) -> ControlPlan;
         // Sends the answer answer_control_request kept, if any.
         fn send_control_answer(reply: &mut ControlReply);
@@ -4433,6 +4453,7 @@ pub fn answer_control_request(
     workspace: &mut Workspace,
     window_id: u64,
     profile: &str,
+    shared: &[ffi::SharedTabRecord],
 ) -> ffi::ControlPlan {
     use control::TabAction;
     use ffi::TabActionKind as Kind;
@@ -4447,6 +4468,9 @@ pub fn answer_control_request(
         items: Vec::new(),
         quiet: false,
         script: String::new(),
+        shared: false,
+        profile_dir: String::new(),
+        shared_items: Vec::new(),
     };
     let Some(pending) = reply.pending.take() else {
         return plan;
@@ -4454,12 +4478,20 @@ pub fn answer_control_request(
     // Showing the agent Space is a UI effect the workspace alone can't do.
     let show_agent = pending.request().command == "space.show_agent";
     reply.profile = control::profile_tag(profile);
+    let shared_tabs: Vec<control::SharedTab> = shared
+        .iter()
+        .map(|entry| control::SharedTab {
+            item: entry.item,
+            profile_tag: control::profile_tag(&entry.profile_dir),
+            space: entry.space.clone(),
+        })
+        .collect();
     let before = workspace.0.snapshot();
     let routed = control::in_profile(&reply.profile, || {
-        control::route(&mut workspace.0, window_id, pending.request())
+        control::route_with_shared(&mut workspace.0, window_id, pending.request(), &shared_tabs)
     });
     plan.changed = workspace.0.snapshot() != before;
-    let action = match routed {
+    let (shared_tag, action) = match routed {
         control::Routed::Answered(response) => {
             plan.show_agent =
                 show_agent && matches!(&response.outcome, control::Outcome::Success { .. });
@@ -4470,12 +4502,47 @@ pub fn answer_control_request(
             }
             return plan;
         }
-        control::Routed::Tab(action) => action,
+        control::Routed::Tab(action) => (None, action),
+        control::Routed::SharedTab {
+            profile_tag,
+            action,
+        } => (Some(profile_tag), action),
     };
+    if let Some(tag) = shared_tag {
+        let dir = shared
+            .iter()
+            .find(|entry| control::profile_tag(&entry.profile_dir) == tag)
+            .map(|entry| entry.profile_dir.clone())
+            .unwrap_or_else(|| profile.to_owned());
+        plan.shared = true;
+        plan.profile_dir = dir;
+        reply.profile = tag;
+    }
     reply.pending = Some(pending);
     (plan.action, plan.item) = match action {
-        TabAction::List { items } => {
+        TabAction::List {
+            items,
+            shared: listed_shared,
+        } => {
             plan.items = items;
+            plan.shared_items = listed_shared
+                .into_iter()
+                .map(|entry| {
+                    let profile_dir = shared
+                        .iter()
+                        .find(|raw| {
+                            raw.item == entry.item
+                                && control::profile_tag(&raw.profile_dir) == entry.profile_tag
+                        })
+                        .map(|raw| raw.profile_dir.clone())
+                        .unwrap_or_else(|| profile.to_owned());
+                    ffi::SharedTabRecord {
+                        item: entry.item,
+                        profile_dir,
+                        space: entry.space,
+                    }
+                })
+                .collect();
             (Kind::List, 0)
         }
         TabAction::Open { space_id, url } => {
@@ -4555,6 +4622,11 @@ pub fn answer_tab_request(
 }
 
 fn tab_state(tab: ffi::TabStateRecord) -> control::TabState {
+    let profile_tag = if tab.shared {
+        Some(control::profile_tag(&tab.profile_dir))
+    } else {
+        None
+    };
     control::TabState {
         item: tab.item,
         url: tab.url,
@@ -4562,6 +4634,9 @@ fn tab_state(tab: ffi::TabStateRecord) -> control::TabState {
         loading: tab.loading,
         can_go_back: tab.can_go_back,
         can_go_forward: tab.can_go_forward,
+        shared: tab.shared,
+        space: tab.space,
+        profile_tag,
     }
 }
 

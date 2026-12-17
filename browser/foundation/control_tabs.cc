@@ -78,7 +78,7 @@ using foundation::TabActionKind;
 using foundation::TabStatus;
 
 foundation::TabStateRecord StateOf(uint64_t item, content::WebContents& page) {
-  foundation::TabStateRecord state;
+  foundation::TabStateRecord state{};
   state.item = item;
   GURL url = page.GetLastCommittedURL();
   if (url.is_empty()) {
@@ -2001,6 +2001,22 @@ void RunTabAction(BrowserWorkspaceAdapter& target,
                   rust::Box<foundation::ControlReply> reply,
                   const foundation::ControlPlan& plan) {
   DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
+  if (plan.shared) {
+    switch (plan.action) {
+      case TabActionKind::Snapshot:
+      case TabActionKind::Text:
+      case TabActionKind::Screenshot:
+      case TabActionKind::Wait:
+      case TabActionKind::Act:
+      case TabActionKind::Batch:
+      case TabActionKind::Eval:
+        break;
+      default:
+        foundation::refuse_control_request(
+            *reply, "Shared tabs cannot be closed or modified by agents");
+        return;
+    }
+  }
   if (plan.action == TabActionKind::Eval) {
     PrefService* local_state =
         g_browser_process ? g_browser_process->local_state() : nullptr;
@@ -2018,6 +2034,25 @@ void RunTabAction(BrowserWorkspaceAdapter& target,
       BrowserWorkspaceAdapter* owner = nullptr;
       if (auto* page = target.FindPage(item, &owner)) {
         tabs.push_back(StateOf(item, *page));
+      }
+    }
+    for (const auto& shared : plan.shared_items) {
+      BrowserWorkspaceAdapter* owner = nullptr;
+      const std::string dir(shared.profile_dir);
+      if (auto* page = BrowserWorkspaceAdapter::FindSharedPage(
+              dir, shared.item, &owner)) {
+        GURL url = page->GetLastCommittedURL();
+        if (url.is_empty()) {
+          url = page->GetVisibleURL();
+        }
+        if (!Refusal(url).empty()) {
+          continue;
+        }
+        auto record = StateOf(shared.item, *page);
+        record.shared = true;
+        record.space = shared.space;
+        record.profile_dir = shared.profile_dir;
+        tabs.push_back(std::move(record));
       }
     }
     Answer(*reply, TabStatus::Done, {}, std::move(tabs));
@@ -2044,10 +2079,16 @@ void RunTabAction(BrowserWorkspaceAdapter& target,
   }
 
   BrowserWorkspaceAdapter* owner = nullptr;
-  auto* page = target.FindPage(plan.item, &owner);
+  auto* page =
+      plan.shared ? BrowserWorkspaceAdapter::FindSharedPage(
+                        std::string(plan.profile_dir), plan.item, &owner)
+                  : target.FindPage(plan.item, &owner);
   if (!page) {
     Answer(*reply, TabStatus::Stale,
-           "The tab has no open page; open it again with tab.open");
+           plan.shared
+               ? "The shared tab is closed or no longer shared; run tabs.list "
+                 "for current handles"
+               : "The tab has no open page; open it again with tab.open");
     return;
   }
   auto& controller = page->GetController();
@@ -2077,7 +2118,7 @@ void RunTabAction(BrowserWorkspaceAdapter& target,
   // unattended one fills and settles at once.
   TouchStayAwake(*page);
   const bool watched =
-      target.WindowActive() &&
+      (plan.shared ? (owner && owner->WindowActive()) : target.WindowActive()) &&
       page->GetVisibility() == content::Visibility::VISIBLE;
   switch (plan.action) {
     case TabActionKind::Activate:

@@ -480,13 +480,16 @@ void OnControlPrefChanged() {
     if (!browser_shutdown::IsTryingToQuit()) {
       MaybeStartControlHost();
     }
+    NotifyWindows();
     return;
   }
   StopControlHost();
-  // Turning control off forgets this session's approvals and session-only
-  // auto-approve consent.
+  // Turning control off forgets this session's approvals, session-only
+  // auto-approve consent and every shared-tab grant.
   Approved().clear();
   SetControlAutoApproveForSession(false);
+  BrowserWorkspaceAdapter::RevokeAllSharedAgentTabs();
+  NotifyWindows();
 }
 
 #if BUILDFLAG(MYARC_TEST_HOOKS)

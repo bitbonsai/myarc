@@ -51,6 +51,8 @@
 #include "ui/display/screen.h"
 #include "ui/base/clipboard/clipboard_url_info.h"
 #include "ui/base/clipboard/scoped_clipboard_writer.h"
+#include "ui/base/cursor/cursor.h"
+#include "ui/base/cursor/mojom/cursor_type.mojom-shared.h"
 #include "ui/base/dragdrop/drag_drop_types.h"
 #include "ui/base/dragdrop/drop_target_event.h"
 #include "ui/base/dragdrop/mojom/drag_drop_types.mojom.h"
@@ -245,6 +247,114 @@ using foundation::UnreadBadgeMode;
 // grey that glares on a dark sidebar; this one takes a quiet wash of the
 // sidebar's ink and a faint inner edge instead, and the hovered tile half that
 // wash. The favicon paints above both, untouched.
+// Compact clickable pill on a tab row that is explicitly shared with external
+// agents for this session. Clicking revokes the share immediately.
+class SharedAgentBadge final : public views::LabelButton {
+  METADATA_HEADER(SharedAgentBadge, views::LabelButton)
+
+ public:
+  explicit SharedAgentBadge(PressedCallback callback)
+      : views::LabelButton(std::move(callback), u"Agent") {
+    label()->SetFontList(label()->font_list().DeriveWithSizeDelta(-3).DeriveWithWeight(
+        gfx::Font::Weight::SEMIBOLD));
+    label()->SetSubpixelRenderingEnabled(false);
+    SetTextSubpixelRenderingEnabled(false);
+    SetImageLabelSpacing(3);
+    SetMinSize(gfx::Size(0, 18));
+    SetTooltipText(u"Shared with Agent \u2014 click to stop sharing");
+    GetViewAccessibility().SetName(u"Shared with Agent, click to stop sharing");
+    views::InkDrop::Get(this)->SetMode(views::InkDropHost::InkDropMode::OFF);
+  }
+
+  ui::Cursor GetCursor(const ui::MouseEvent& event) override {
+    return ui::mojom::CursorType::kHand;
+  }
+
+  void OnThemeChanged() override {
+    views::LabelButton::OnThemeChanged();
+    UpdateColors();
+  }
+
+  void StateChanged(ButtonState old_state) override {
+    views::LabelButton::StateChanged(old_state);
+    UpdateColors();
+  }
+
+ private:
+  void UpdateColors() {
+    const Fills fills = GetFills(GetColorProvider());
+    const bool dark = fills.tile_ink == SK_ColorWHITE;
+    const bool hovered =
+        GetState() == STATE_HOVERED || GetState() == STATE_PRESSED;
+    const SkColor bg = dark
+                           ? SkColorSetARGB(hovered ? 0x5A : 0x3D, 0x7A, 0x86,
+                                            0xFF)
+                           : SkColorSetARGB(hovered ? 0x3D : 0x26, 0x5B, 0x62,
+                                            0xF5);
+    const SkColor border_color =
+        dark ? SkColorSetARGB(0x66, 0x99, 0xA4, 0xFF)
+             : SkColorSetARGB(0x4D, 0x5B, 0x62, 0xF5);
+    const SkColor ink = dark ? SkColorSetRGB(0xE0, 0xE6, 0xFF)
+                             : SkColorSetRGB(0x43, 0x48, 0xD6);
+    SetEnabledTextColors(ink);
+    SetImageModel(views::Button::STATE_NORMAL,
+                  ui::ImageModel::FromVectorIcon(kBotIcon, ink, 11));
+    SetBackground(views::CreateRoundedRectBackground(bg, 999));
+    SetBorder(views::CreatePaddedBorder(
+        views::CreateRoundedRectBorder(1, 999, border_color),
+        gfx::Insets::VH(1, 5)));
+  }
+};
+
+BEGIN_METADATA(SharedAgentBadge)
+END_METADATA
+
+// Compact clickable bot badge at the top-left corner of a shared Favorite tile.
+class SharedAgentTileBadge final : public views::LabelButton {
+  METADATA_HEADER(SharedAgentTileBadge, views::LabelButton)
+
+ public:
+  explicit SharedAgentTileBadge(PressedCallback callback)
+      : views::LabelButton(std::move(callback), std::u16string()) {
+    SetHorizontalAlignment(gfx::ALIGN_CENTER);
+    SetImageCentered(true);
+    SetMinSize(gfx::Size(16, 16));
+    SetPreferredSize(gfx::Size(16, 16));
+    SetTooltipText(u"Shared with Agent \u2014 click to stop sharing");
+    GetViewAccessibility().SetName(u"Shared with Agent, click to stop sharing");
+    views::InkDrop::Get(this)->SetMode(views::InkDropHost::InkDropMode::OFF);
+  }
+
+  ui::Cursor GetCursor(const ui::MouseEvent& event) override {
+    return ui::mojom::CursorType::kHand;
+  }
+
+  void OnThemeChanged() override {
+    views::LabelButton::OnThemeChanged();
+    UpdateColors();
+  }
+
+  void StateChanged(ButtonState old_state) override {
+    views::LabelButton::StateChanged(old_state);
+    UpdateColors();
+  }
+
+ private:
+  void UpdateColors() {
+    const bool hovered =
+        GetState() == STATE_HOVERED || GetState() == STATE_PRESSED;
+    const SkColor bg = hovered ? SkColorSetRGB(0x4F, 0x46, 0xE5)
+                               : SkColorSetRGB(0x63, 0x66, 0xF1);
+    SetImageModel(views::Button::STATE_NORMAL,
+                  ui::ImageModel::FromVectorIcon(kBotIcon, SK_ColorWHITE, 10));
+    SetBackground(views::CreateRoundedRectBackground(bg, 999));
+    SetBorder(views::CreateEmptyBorder(gfx::Insets()));
+  }
+};
+
+BEGIN_METADATA(SharedAgentTileBadge)
+END_METADATA
+
 class ItemTile final : public views::MdTextButton {
   METADATA_HEADER(ItemTile, views::MdTextButton)
 
@@ -252,6 +362,23 @@ class ItemTile final : public views::MdTextButton {
   using views::MdTextButton::MdTextButton;
 
   void SetSpeaker(bool muted) { speaker_ = muted; }
+
+  void SetSharedWithAgent(views::Button::PressedCallback revoke) {
+    if (shared_badge_) {
+      RemoveChildViewT(shared_badge_.ExtractAsDangling());
+    }
+    if (revoke) {
+      shared_badge_ = AddChildView(
+          std::make_unique<SharedAgentTileBadge>(std::move(revoke)));
+    }
+  }
+
+  void Layout(PassKey) override {
+    LayoutSuperclass<views::MdTextButton>(this);
+    if (shared_badge_) {
+      shared_badge_->SetBounds(4, 4, 16, 16);
+    }
+  }
 
   void SetPreview(SidebarPreviewPopover* preview, uint64_t id) {
     preview_ = preview->GetWeakPtr();
@@ -395,6 +522,7 @@ class ItemTile final : public views::MdTextButton {
   bool selected_ = false;
   SkColor ink_ = SK_ColorWHITE;
   std::optional<bool> speaker_;
+  raw_ptr<views::View> shared_badge_ = nullptr;
   ui::ImageModel icon_;
   ui::ImageModel back_;
 };
@@ -617,6 +745,7 @@ enum ItemCommand {
   kRenameItem,
   kToggleMute,
   kBoostItem,
+  kToggleShareWithAgent,
   kDuplicate,
   kArchiveBelow,
   kOpenInSplitView,
@@ -776,7 +905,8 @@ class ItemRow final : public views::View, public views::FocusChangeListener {
           bool selected,
           ui::ImageModel back = ui::ImageModel(),
           std::unique_ptr<myarc::LocalPageChip> port_chip = nullptr,
-          std::unique_ptr<views::View> badge = nullptr)
+          std::unique_ptr<views::View> badge = nullptr,
+          std::unique_ptr<views::View> shared_badge = nullptr)
       : selected_(selected), back_(std::move(back)) {
     if (!back_.IsEmpty()) {
       icon_ = activate->GetImageModel(views::Button::STATE_NORMAL)
@@ -791,6 +921,12 @@ class ItemRow final : public views::View, public views::FocusChangeListener {
         views::BoxLayout::CrossAxisAlignment::kCenter);
     activate_ = AddChildView(std::move(activate));
     layout->SetFlexForView(activate_, 1);
+    if (shared_badge) {
+      shared_badge_ = AddChildView(std::move(shared_badge));
+      shared_badge_->SetProperty(
+          views::kMarginsKey,
+          gfx::Insets::TLBR(0, 4, 0, close ? 4 : 8));
+    }
     if (port_chip) {
       port_chip_ = AddChildView(std::move(port_chip));
       port_chip_->SetProperty(views::kMarginsKey,
@@ -972,6 +1108,7 @@ class ItemRow final : public views::View, public views::FocusChangeListener {
   base::WeakPtr<SidebarPreviewPopover> preview_;
   uint64_t preview_id_ = 0;
   raw_ptr<views::MdTextButton> activate_ = nullptr;
+  raw_ptr<views::View> shared_badge_ = nullptr;
   raw_ptr<myarc::LocalPageChip> port_chip_ = nullptr;
   raw_ptr<views::View> badge_ = nullptr;
   raw_ptr<views::MdTextButton> close_ = nullptr;
@@ -1890,6 +2027,26 @@ void SidebarView::ShowContextMenuForViewImpl(
     menu_model_->AddItem(kBoostItem, u"Boost (Customize)");
     added_page_group = true;
   }
+  if (!private_window_ && !current_space_agent_ && !is_bookmarklet &&
+      GetWidget()) {
+    if (auto* adapter = BrowserWorkspaceAdapter::ForWindow(
+            GetWidget()->GetNativeWindow());
+        adapter && adapter->CanShareTabsWithAgent()) {
+      const bool shared = adapter->IsTabSharedWithAgent(menu_item_id_);
+      const SkColor icon_color =
+          shared ? SkColorSetRGB(0x63, 0x66, 0xF1)
+                 : (GetColorProvider()
+                        ? GetColorProvider()->GetColor(
+                              ui::kColorMenuItemForeground)
+                        : gfx::kPlaceholderColor);
+      menu_model_->AddItemWithIcon(
+          kToggleShareWithAgent,
+          shared ? u"Stop Sharing with Agent" : u"Share with Agent",
+          ui::ImageModel::FromImageSkia(
+              gfx::CreateVectorIcon(kBotIcon, 16, icon_color)));
+      added_page_group = true;
+    }
+  }
   if (added_page_group) {
     menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
   }
@@ -2655,6 +2812,23 @@ void SidebarView::StopControl() {
   }
 }
 
+void SidebarView::RevokeSharedTab(uint64_t item_id) {
+  // Revoking rebuilds the rows; run it after the badge press unwinds.
+  base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE,
+      base::BindOnce(
+          [](base::WeakPtr<SidebarView> sidebar, uint64_t id) {
+            if (!sidebar || !sidebar->GetWidget()) {
+              return;
+            }
+            if (auto* adapter = BrowserWorkspaceAdapter::ForWindow(
+                    sidebar->GetWidget()->GetNativeWindow())) {
+              adapter->SetTabSharedWithAgent(id, false);
+            }
+          },
+          weak_factory_.GetWeakPtr(), item_id));
+}
+
 void SidebarView::ExecuteCommand(int command_id, int event_flags) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   if (command_id == kStopControl) {
@@ -2868,6 +3042,16 @@ void SidebarView::ExecuteCommand(int command_id, int event_flags) {
     case kBoostItem:
       delegate_->BoostItem(id);
       return;
+    case kToggleShareWithAgent: {
+      if (!GetWidget()) {
+        return;
+      }
+      if (auto* adapter = BrowserWorkspaceAdapter::ForWindow(
+              GetWidget()->GetNativeWindow())) {
+        adapter->ToggleTabSharedWithAgent(id);
+      }
+      return;
+    }
     case kDuplicate:
       delegate_->DuplicateItem(id);
       return;
@@ -3787,6 +3971,12 @@ SidebarView::ItemPresentation SidebarView::Present(
       presentation.dom_unread_count = adapter->DomUnreadCount(item.id);
     }
   }
+  if (!private_window_ && GetWidget()) {
+    if (auto* adapter = BrowserWorkspaceAdapter::ForWindow(
+            GetWidget()->GetNativeWindow())) {
+      presentation.shared_with_agent = adapter->IsTabSharedWithAgent(item.id);
+    }
+  }
   // A Pin that left its saved page reads "saved / current", as Arc's slash
   // shows (BC-003): its name or stored title, then the live page's title.
   if (presentation.navigated_away) {
@@ -3875,10 +4065,22 @@ std::unique_ptr<views::View> SidebarView::MakeItem(
                                         : u"\nClick the icon to go back to "
                                           u"the pinned page")
            : presentation.title);
+  const bool show_shared_badge =
+      presentation.shared_with_agent && !current_space_agent_;
+  auto revoke_shared_callback = base::BindRepeating(
+      [](base::WeakPtr<SidebarView> sidebar, uint64_t id) {
+        if (sidebar) {
+          sidebar->RevokeSharedTab(id);
+        }
+      },
+      weak_factory_.GetWeakPtr(), item.id);
   if (tile) {
     auto* button = static_cast<ItemTile*>(activate.get());
     button->SetPreview(hover_preview_.get(), item.id);
     button->SetTitleAndBadge(presentation, item.unread_badge_mode);
+    if (show_shared_badge) {
+      button->SetSharedWithAgent(std::move(revoke_shared_callback));
+    }
   } else {
     activate->GetViewAccessibility().SetName(presentation.title);
   }
@@ -3978,6 +4180,10 @@ std::unique_ptr<views::View> SidebarView::MakeItem(
     throbber->Start();
     return throbber;
   };
+  std::unique_ptr<views::View> shared_badge =
+      show_shared_badge
+          ? std::make_unique<SharedAgentBadge>(std::move(revoke_shared_callback))
+          : nullptr;
   if (IsRssFolderId(folder)) {
     std::unique_ptr<views::View> badge;
     if (is_loading) {
@@ -4001,13 +4207,13 @@ std::unique_ptr<views::View> SidebarView::MakeItem(
     TrackFocus(unsub.get(), FocusAction::kClose, item.id, menu_state);
     return add_row(std::make_unique<ItemRow>(
         std::move(activate), std::move(unsub), selected, back_icon,
-        std::move(port_chip), std::move(badge)));
+        std::move(port_chip), std::move(badge), std::move(shared_badge)));
   }
   if (item.placement != foundation::PlacementKind::Temporary &&
       !presentation.is_live) {
-    return add_row(std::make_unique<ItemRow>(std::move(activate), nullptr,
-                                             selected, back_icon,
-                                             std::move(port_chip)));
+    return add_row(std::make_unique<ItemRow>(
+        std::move(activate), nullptr, selected, back_icon, std::move(port_chip),
+        nullptr, std::move(shared_badge)));
   }
   auto close = IconButton(
       base::BindRepeating(&Delegate::CloseLiveItem,
@@ -4022,7 +4228,8 @@ std::unique_ptr<views::View> SidebarView::MakeItem(
   TrackFocus(close.get(), FocusAction::kClose, item.id, menu_state);
   return add_row(std::make_unique<ItemRow>(
       std::move(activate), std::move(close), selected, back_icon,
-      std::move(port_chip), is_loading ? make_loading_throbber() : nullptr));
+      std::move(port_chip), is_loading ? make_loading_throbber() : nullptr,
+      std::move(shared_badge)));
 }
 
 std::unique_ptr<views::View> SidebarView::MakeSplit(
@@ -4494,7 +4701,8 @@ bool SidebarView::TryUpdateInPlace(const RowsInputs& prev,
     const auto& np = next.presentations[i];
     if (pp.is_live != np.is_live || pp.navigated_away != np.navigated_away ||
         pp.current_url != np.current_url || pp.audible != np.audible ||
-        pp.muted != np.muted) {
+        pp.muted != np.muted ||
+        pp.shared_with_agent != np.shared_with_agent) {
       return false;
     }
     // Changing RSS unread zero/non-zero state may flip the parent folder dot.

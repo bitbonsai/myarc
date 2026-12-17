@@ -1,8 +1,8 @@
 use myarc_control::{
     Area, ControlService, EvalData, EvalResult, MAX_EVAL_RESULT_BYTES, MAX_EVAL_SCRIPT_BYTES,
-    MAX_URL_LENGTH, Outcome, Request, Routed, TabAction, TabResult, TabState, check_url,
-    eval_response, in_profile, parse_tab_handle, profile_tag, registry, route, tab_handle,
-    tab_response,
+    MAX_URL_LENGTH, Outcome, Request, Routed, SharedTab, TabAction, TabResult, TabState, check_url,
+    eval_response, format_tab_handle, in_profile, parse_tab_handle, profile_tag, registry, route,
+    route_with_shared, tab_handle, tab_response,
 };
 use myarc_workspace::{DEFAULT_PROFILE_ID, DEFAULT_SPACE_ID, DEFAULT_WINDOW_ID, Workspace};
 use serde_json::{Value, json};
@@ -21,7 +21,7 @@ fn routed(workspace: &mut Workspace, command: &str, params: Value) -> Routed {
 
 fn action(workspace: &mut Workspace, command: &str, params: Value) -> TabAction {
     match routed(workspace, command, params) {
-        Routed::Tab(action) => action,
+        Routed::Tab(action) | Routed::SharedTab { action, .. } => action,
         Routed::Answered(response) => panic!("{command} answered {response:?}"),
     }
 }
@@ -29,7 +29,9 @@ fn action(workspace: &mut Workspace, command: &str, params: Value) -> TabAction 
 fn refused(workspace: &mut Workspace, command: &str, params: Value) -> Outcome {
     match routed(workspace, command, params) {
         Routed::Answered(response) => response.outcome,
-        Routed::Tab(action) => panic!("{command} should be refused, got {action:?}"),
+        Routed::Tab(action) | Routed::SharedTab { action, .. } => {
+            panic!("{command} should be refused, got {action:?}")
+        }
     }
 }
 
@@ -304,7 +306,10 @@ fn list_names_only_agent_space_items() {
     empty.add_temporary_item(DEFAULT_SPACE_ID).unwrap();
     assert_eq!(
         action(&mut empty, "tabs.list", Value::Null),
-        TabAction::List { items: vec![] }
+        TabAction::List {
+            items: vec![],
+            shared: vec![],
+        }
     );
     assert_eq!(empty.agent_space_of(DEFAULT_PROFILE_ID), None);
 
@@ -314,7 +319,8 @@ fn list_names_only_agent_space_items() {
     assert_eq!(
         action(&mut workspace, "tabs.list", Value::Null),
         TabAction::List {
-            items: vec![agent_tab, second]
+            items: vec![agent_tab, second],
+            shared: vec![],
         }
     );
     assert!(matches!(
@@ -330,7 +336,9 @@ fn space_commands_still_run_through_route() {
         Routed::Answered(response) => {
             assert!(matches!(response.outcome, Outcome::Success { .. }))
         }
-        Routed::Tab(action) => panic!("space.create became {action:?}"),
+        Routed::Tab(action) | Routed::SharedTab { action, .. } => {
+            panic!("space.create became {action:?}")
+        }
     }
     assert_eq!(workspace.snapshot().spaces.len(), 2);
 }
@@ -344,6 +352,7 @@ fn tab_responses_carry_the_tab_state() {
         loading: false,
         can_go_back: true,
         can_go_forward: false,
+        ..TabState::default()
     };
     let state = json!({
         "handle": "t7",
@@ -804,4 +813,301 @@ fn eval_is_scoped_bounded_and_answers_cleanly() {
         disabled.outcome,
         Outcome::Denied { reason } if reason.contains("--myarc-allow-control-eval")
     ));
+}
+
+#[test]
+fn shared_tab_appears_in_tabs_list_while_unshared_sibling_stays_hidden() {
+    let (mut workspace, agent_tab, shared_tab) = seeded();
+    let unshared_sibling = workspace.add_temporary_item(DEFAULT_SPACE_ID).unwrap();
+    let shared = vec![SharedTab {
+        item: shared_tab,
+        profile_tag: String::new(),
+        space: String::new(),
+    }];
+
+    match route_with_shared(
+        &mut workspace,
+        DEFAULT_WINDOW_ID,
+        &request("tabs.list", Value::Null),
+        &shared,
+    ) {
+        Routed::Tab(TabAction::List {
+            items,
+            shared: listed,
+        }) => {
+            assert_eq!(items, vec![agent_tab]);
+            assert_eq!(listed.len(), 1);
+            assert_eq!(listed[0].item, shared_tab);
+            assert_eq!(listed[0].space, "Everyday");
+            assert!(!listed.iter().any(|entry| entry.item == unshared_sibling));
+        }
+        other => panic!("expected TabAction::List, got {other:?}"),
+    }
+
+    // Response JSON includes "shared": true and "space" on shared tabs, and
+    // omits them on normal agent Space tabs.
+    let agent_tag = profile_tag("Agent Profile");
+    let response = in_profile(&agent_tag, || {
+        tab_response(
+            &request("tabs.list", Value::Null),
+            TabResult::Done(vec![
+                TabState {
+                    item: agent_tab,
+                    url: String::from("https://agent.example/"),
+                    title: String::from("Agent Tab"),
+                    ..TabState::default()
+                },
+                TabState {
+                    item: shared_tab,
+                    url: String::from("https://personal.example/"),
+                    title: String::from("Shared Tab"),
+                    shared: true,
+                    space: String::from("Personal"),
+                    profile_tag: Some(String::new()),
+                    ..TabState::default()
+                },
+            ]),
+        )
+    });
+    match response.outcome {
+        Outcome::Success { data } => {
+            let tabs = data["tabs"].as_array().unwrap();
+            assert_eq!(tabs.len(), 2);
+            assert_eq!(tabs[0]["handle"], format_tab_handle(agent_tab, &agent_tag));
+            assert!(tabs[0].get("shared").is_none());
+            assert_eq!(tabs[1]["handle"], format_tab_handle(shared_tab, ""));
+            assert_eq!(tabs[1]["shared"], true);
+            assert_eq!(tabs[1]["space"], "Personal");
+        }
+        other => panic!("expected success: {other:?}"),
+    }
+}
+
+#[test]
+fn shared_tab_allows_page_commands_and_denies_unshared_sibling() {
+    let (mut workspace, _agent_tab, shared_tab) = seeded();
+    let unshared_sibling = workspace.add_temporary_item(DEFAULT_SPACE_ID).unwrap();
+    let shared_handle = tab_handle(shared_tab);
+    let unshared_handle = tab_handle(unshared_sibling);
+    let shared = vec![SharedTab {
+        item: shared_tab,
+        profile_tag: String::new(),
+        space: String::from("Everyday"),
+    }];
+
+    // Allowed observation and interaction commands succeed on the shared tab.
+    let allowed_cases = [
+        ("page.snapshot", json!({ "tab": shared_handle })),
+        ("page.text", json!({ "tab": shared_handle })),
+        ("page.screenshot", json!({ "tab": shared_handle })),
+        (
+            "page.wait",
+            json!({ "tab": shared_handle, "timeout_ms": 1000 }),
+        ),
+        (
+            "page.click",
+            json!({ "tab": shared_handle, "revision": "1.1", "ref": "e1" }),
+        ),
+        (
+            "page.fill",
+            json!({ "tab": shared_handle, "revision": "1.1", "ref": "e2", "text": "hello" }),
+        ),
+        (
+            "page.batch",
+            json!({
+                "tab": shared_handle,
+                "revision": "1.1",
+                "actions": [{ "action": "click", "ref": "e1" }],
+            }),
+        ),
+        (
+            "page.eval",
+            json!({ "tab": shared_handle, "script": "document.title" }),
+        ),
+    ];
+    for (command, params) in allowed_cases {
+        match route_with_shared(
+            &mut workspace,
+            DEFAULT_WINDOW_ID,
+            &request(command, params),
+            &shared,
+        ) {
+            Routed::SharedTab {
+                profile_tag: tag,
+                action,
+            } => {
+                assert_eq!(tag, "");
+                let target_item = match action {
+                    TabAction::Snapshot { item }
+                    | TabAction::Screenshot { item }
+                    | TabAction::Wait { item, .. }
+                    | TabAction::Batch { item, .. }
+                    | TabAction::Eval { item, .. } => item,
+                    TabAction::Text(query) => query.item,
+                    TabAction::Act(act) => act.item,
+                    other => panic!("unexpected action for {command}: {other:?}"),
+                };
+                assert_eq!(target_item, shared_tab);
+            }
+            other => panic!("{command} should route to shared tab, got {other:?}"),
+        }
+    }
+
+    // The exact same commands fail on an unshared tab in the same Space.
+    for (command, params) in [
+        ("page.snapshot", json!({ "tab": unshared_handle })),
+        ("page.text", json!({ "tab": unshared_handle })),
+        (
+            "page.click",
+            json!({ "tab": unshared_handle, "revision": "1.1", "ref": "e1" }),
+        ),
+        (
+            "page.eval",
+            json!({ "tab": unshared_handle, "script": "1 + 1" }),
+        ),
+    ] {
+        match route_with_shared(
+            &mut workspace,
+            DEFAULT_WINDOW_ID,
+            &request(command, params),
+            &shared,
+        ) {
+            Routed::Answered(resp) => match resp.outcome {
+                Outcome::Denied { reason } => {
+                    assert!(reason.contains("outside the agent Space"), "{reason}");
+                }
+                other => panic!("{command} on unshared tab should be denied, got {other:?}"),
+            },
+            other => panic!("{command} on unshared tab should be refused, got {other:?}"),
+        }
+    }
+
+    // Cross-profile case: Agent Profile routing accepts a shared Default tab
+    // handle ("t5") and denies an unshared Default tab handle ("t6").
+    let agent_tag = profile_tag("Agent Profile");
+    let cross_shared = vec![SharedTab {
+        item: 5,
+        profile_tag: String::new(),
+        space: String::from("Personal"),
+    }];
+    in_profile(&agent_tag, || {
+        match route_with_shared(
+            &mut workspace,
+            DEFAULT_WINDOW_ID,
+            &request("page.snapshot", json!({ "tab": "t5" })),
+            &cross_shared,
+        ) {
+            Routed::SharedTab {
+                profile_tag: tag,
+                action: TabAction::Snapshot { item: 5 },
+            } => assert_eq!(tag, ""),
+            other => panic!("expected cross-profile shared snapshot, got {other:?}"),
+        }
+        match route_with_shared(
+            &mut workspace,
+            DEFAULT_WINDOW_ID,
+            &request("page.snapshot", json!({ "tab": "t6" })),
+            &cross_shared,
+        ) {
+            Routed::Answered(resp) => assert!(matches!(resp.outcome, Outcome::Denied { .. })),
+            other => panic!("unshared cross-profile tab must be denied, got {other:?}"),
+        }
+    });
+}
+
+#[test]
+fn shared_tab_refuses_close_pin_archive_and_reorganize_commands() {
+    let (mut workspace, _agent_tab, shared_tab) = seeded();
+    let handle = tab_handle(shared_tab);
+    let shared = vec![SharedTab {
+        item: shared_tab,
+        profile_tag: String::new(),
+        space: String::from("Everyday"),
+    }];
+
+    for (command, params) in [
+        ("tab.close", json!({ "tab": handle })),
+        ("tab.archive", json!({ "tab": handle })),
+        ("tab.pin", json!({ "tab": handle })),
+        ("tab.unpin", json!({ "tab": handle })),
+        ("tab.move", json!({ "tab": handle })),
+        ("tab.rename", json!({ "tab": handle })),
+        ("tab.favorite", json!({ "tab": handle })),
+        ("tab.activate", json!({ "tab": handle })),
+        (
+            "tab.navigate",
+            json!({ "tab": handle, "url": "https://example.test/" }),
+        ),
+        ("tab.back", json!({ "tab": handle })),
+        ("tab.forward", json!({ "tab": handle })),
+        ("tab.reload", json!({ "tab": handle })),
+    ] {
+        match route_with_shared(
+            &mut workspace,
+            DEFAULT_WINDOW_ID,
+            &request(command, params),
+            &shared,
+        ) {
+            Routed::Answered(resp) => match resp.outcome {
+                Outcome::Denied { reason } => {
+                    assert!(
+                        reason.contains("Shared tabs cannot be closed or modified by agents"),
+                        "{command}: {reason}"
+                    );
+                }
+                other => panic!("{command} on shared tab should be denied, got {other:?}"),
+            },
+            other => panic!("{command} on shared tab should be refused, got {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn revoking_shared_tab_immediately_denies_subsequent_commands() {
+    let (mut workspace, _agent_tab, shared_tab) = seeded();
+    let handle = tab_handle(shared_tab);
+    let shared = vec![SharedTab {
+        item: shared_tab,
+        profile_tag: String::new(),
+        space: String::from("Everyday"),
+    }];
+
+    // While shared, page.snapshot succeeds.
+    assert!(matches!(
+        route_with_shared(
+            &mut workspace,
+            DEFAULT_WINDOW_ID,
+            &request("page.snapshot", json!({ "tab": handle })),
+            &shared,
+        ),
+        Routed::SharedTab {
+            action: TabAction::Snapshot { item },
+            ..
+        } if item == shared_tab
+    ));
+
+    // After revoking (empty shared list), subsequent page commands are denied immediately.
+    for (command, params) in [
+        ("page.snapshot", json!({ "tab": handle })),
+        ("page.text", json!({ "tab": handle })),
+        (
+            "page.click",
+            json!({ "tab": handle, "revision": "1.1", "ref": "e1" }),
+        ),
+        ("page.eval", json!({ "tab": handle, "script": "1 + 1" })),
+    ] {
+        match route_with_shared(
+            &mut workspace,
+            DEFAULT_WINDOW_ID,
+            &request(command, params),
+            &[],
+        ) {
+            Routed::Answered(resp) => assert!(
+                matches!(resp.outcome, Outcome::Denied { .. }),
+                "{command} should be denied after revoke, got {:?}",
+                resp.outcome
+            ),
+            other => panic!("{command} should be refused after revoke, got {other:?}"),
+        }
+    }
 }

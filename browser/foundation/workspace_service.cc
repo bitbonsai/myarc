@@ -1399,15 +1399,18 @@ foundation::MutationResult WorkspaceService::CreateFirstSpace(
 
 foundation::ControlPlan WorkspaceService::AnswerControlRequest(
     uint64_t window,
-    foundation::ControlReply& reply) {
+    foundation::ControlReply& reply,
+    const std::vector<foundation::SharedTabRecord>& shared) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   if (!CanMutate()) {
     foundation::refuse_control_request(
         reply, "Workspace is not loaded yet; retry shortly");
     return {};
   }
-  auto plan = foundation::answer_control_request(reply, *workspace_, window,
-                                                 profile_dir_);
+  auto plan = foundation::answer_control_request(
+      reply, *workspace_, window, profile_dir_,
+      rust::Slice<const foundation::SharedTabRecord>(shared.data(),
+                                                     shared.size()));
   if (plan.changed) {
     const auto saved = SpacesChanged(foundation::MutationResult{true, 0, {}});
     // A nested UI loop may dispatch control while another task holds a batch.

@@ -127,6 +127,15 @@ Each tab has a handle such as `t12` that stays valid while the tab lives. A hand
 
 A tab command answers with `{"tab": {...}}`, or `{"tabs": [...]}` for `tabs.list`, where each tab has `handle`, `url`, `title`, `loading`, `can_go_back` and `can_go_forward`. `tab.close` adds `"closed": true` and reports the tab as it was before closing. `tab.open`, `tab.navigate`, `tab.back`, `tab.forward` and `tab.reload` answer once the navigation commits, without waiting for the page to finish loading. When it hasn't committed after 9 seconds, or ends without committing, the answer is `outcome_unknown` with the latest state under `data`. The 9 seconds stay under the host's 10 second reply timeout. The UI thread never blocks on the wait: the browser keeps the request and answers it from a navigation observer.
 
+### Sharing a single user tab with Agent
+
+While browser control is enabled, the user may right-click any single tab outside the Agent Space (Today, Pinned or Favorite) and choose **Share with Agent** to grant temporary, session-only agent access to that one tab without moving it into the Agent Profile. Sharing consent lives only in browser memory per Profile, is never persisted to disk and is never grantable through CLI or MCP commands.
+
+- `tabs.list` includes open `http(s)` shared tabs alongside Agent Space tabs, adding `"shared": true` and `"space"` (the owning Space name, or `"Favorites"`). Every other unshared tab in the same Space or Profile remains hidden and denied.
+- Allowed on shared tabs: `page.snapshot`, `page.text`, `page.screenshot`, `page.wait`, `page.click`, `page.dblclick`, `page.hover`, `page.focus`, `page.scroll_into_view`, `page.fill`, `page.select`, `page.press`, `page.scroll`, `page.batch`, and `page.eval` (when `myarc.control.eval_enabled` is on). The `http(s)`-only URL rules still apply on every call.
+- Denied on shared tabs: `tab.close`, `tab.archive`, `tab.pin`, `tab.unpin`, `tab.move`, `tab.rename`, `tab.favorite`, `tab.activate`, `tab.navigate`, `tab.back`, `tab.forward`, and `tab.reload` answer `denied` (`"Shared tabs cannot be closed or modified by agents"`).
+- Revocation is immediate: clicking the live **Agent** badge on the shared tab row, choosing **Stop Sharing with Agent** in the tab's context menu, closing or archiving the tab, turning off **Allow agents to control myArc** (`myarc.control.enabled`), or restarting myArc immediately revokes access so subsequent commands fail.
+
 ### Page snapshot
 
 `page.snapshot {tab}` answers with `{tab, url, title, revision, loading, truncated, text}` for a tab in the agent Space, under the same `denied` and `stale` rules as the tab commands. `text` is an indented outline of the page's accessibility tree, one node per line:

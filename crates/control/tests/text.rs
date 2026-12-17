@@ -380,8 +380,14 @@ fn routed(workspace: &mut Workspace, params: Value) -> Routed {
 
 fn text_action(workspace: &mut Workspace, params: Value) -> TextQuery {
     match routed(workspace, params) {
-        Routed::Tab(TabAction::Text(query)) => query,
-        Routed::Tab(action) => panic!("expected page.text, got {action:?}"),
+        Routed::Tab(TabAction::Text(query))
+        | Routed::SharedTab {
+            action: TabAction::Text(query),
+            ..
+        } => query,
+        Routed::Tab(action) | Routed::SharedTab { action, .. } => {
+            panic!("expected page.text, got {action:?}")
+        }
         Routed::Answered(response) => panic!("page.text answered {response:?}"),
     }
 }
@@ -389,7 +395,9 @@ fn text_action(workspace: &mut Workspace, params: Value) -> TextQuery {
 fn refused(workspace: &mut Workspace, params: Value) -> Outcome {
     match routed(workspace, params) {
         Routed::Answered(response) => response.outcome,
-        Routed::Tab(action) => panic!("page.text should be refused, got {action:?}"),
+        Routed::Tab(action) | Routed::SharedTab { action, .. } => {
+            panic!("page.text should be refused, got {action:?}")
+        }
     }
 }
 

@@ -106,6 +106,8 @@ class SidebarView final : public views::View,
     bool has_notification = false;
     // Unread count read from the live DOM for sites without title counts (e.g. HEY).
     uint32_t dom_unread_count = 0;
+    // Explicitly shared with external agents for this browser session.
+    bool shared_with_agent = false;
     bool operator==(const ItemPresentation&) const = default;
   };
 
@@ -778,6 +780,9 @@ class SidebarView final : public views::View,
   bool IsCommandIdChecked(int command_id) const override;
   // Runs the Stop of the active control client after the caller unwinds.
   void StopControl();
+  // Revokes session-only agent sharing for `item_id` after the badge click
+  // unwinds so the sidebar rows can rebuild safely.
+  void RevokeSharedTab(uint64_t item_id);
   // --myarc-capture-item-menu: opens the first tile's context menu, then
   // reopens it whenever it closed, `tries` more times.
   void OpenCaptureItemMenu(int tries);

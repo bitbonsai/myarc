@@ -389,7 +389,8 @@ class WorkspaceService final : public base::SupportsUserData::Data {
   // checks stays in `reply`, and the plan names what to run.
   foundation::ControlPlan AnswerControlRequest(
       uint64_t window,
-      foundation::ControlReply& reply);
+      foundation::ControlReply& reply,
+      const std::vector<foundation::SharedTabRecord>& shared = {});
 
  private:
   explicit WorkspaceService(Profile& profile);

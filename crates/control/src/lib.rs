@@ -179,10 +179,10 @@ impl ControlService {
 /// UI after a change.
 /// The tab commands answer `unsupported` here, since there are no pages.
 pub fn dispatch(workspace: &mut Workspace, window_id: WindowId, req: Request) -> Response {
-    match run(workspace, window_id, &req, false) {
+    match run(workspace, window_id, &req, false, &[]) {
         Routed::Answered(response) => response,
         // Not reached: without pages, tab commands are answered above.
-        Routed::Tab(_) => answer(
+        Routed::Tab(_) | Routed::SharedTab { .. } => answer(
             &req,
             Outcome::Unsupported {
                 reason: no_pages(&req.command),
@@ -191,24 +191,46 @@ pub fn dispatch(workspace: &mut Workspace, window_id: WindowId, req: Request) ->
     }
 }
 
-/// A request [`route`] has handled.
+/// A tab outside the agent Space explicitly shared by the user for this
+/// browser session only. Never persisted and never grantable by CLI/MCP.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SharedTab {
+    pub item: ItemId,
+    /// Short Profile tag from [`profile_tag`]: empty for `Default`, `p1` for
+    /// `Profile 1`, etc.
+    pub profile_tag: String,
+    /// Human-readable owning Space name (or `"Favorites"`), reported by
+    /// `tabs.list`.
+    pub space: String,
+}
+
+/// A request [`route`] or [`route_with_shared`] has handled.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Routed {
     /// Ran in the core, or failed its checks; send this answer.
     Answered(Response),
-    /// A tab command that passed its checks. The browser runs it and answers
-    /// with [`tab_response`].
+    /// A tab command in the agent Space (or `tabs.list`) that passed its
+    /// checks. The browser runs it and answers with [`tab_response`].
     Tab(TabAction),
+    /// An observation or interaction command targeting an explicitly shared
+    /// user tab. `profile_tag` identifies the tab's owning Profile.
+    SharedTab {
+        profile_tag: String,
+        action: TabAction,
+    },
 }
 
 /// What the browser does for a tab command after the core checked its
 /// parameters and scope. Every `item` is a tab in the agent Space of the
-/// workspace's Profile.
+/// workspace's Profile, or a user-shared tab when returned via
+/// [`Routed::SharedTab`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TabAction {
-    /// Report the tabs among `items` that have a live page, in this order.
+    /// Report the tabs among `items` (agent Space) and `shared` (user-shared
+    /// tabs) that have a live page, in this order.
     List {
         items: Vec<ItemId>,
+        shared: Vec<SharedTab>,
     },
     /// Open `url` as a temporary tab of `space_id`, the agent Space, without
     /// switching the window's Space or selecting the tab.
@@ -278,10 +300,71 @@ pub enum TabAction {
 /// handed back as a [`TabAction`]; `tab.open` creates the agent Space first
 /// when the Profile has none.
 pub fn route(workspace: &mut Workspace, window_id: WindowId, req: &Request) -> Routed {
-    run(workspace, window_id, req, true)
+    run(workspace, window_id, req, true, &[])
 }
 
-fn run(workspace: &mut Workspace, window_id: WindowId, req: &Request, live: bool) -> Routed {
+/// Like [`route`], also accepting user-shared tabs from outside the agent
+/// Space. Shared tabs appear in `tabs.list` and allow observation/interaction
+/// (`page.*`) commands, while refusing close, navigation and workspace
+/// reorganization commands.
+pub fn route_with_shared(
+    workspace: &mut Workspace,
+    window_id: WindowId,
+    req: &Request,
+    shared: &[SharedTab],
+) -> Routed {
+    run(workspace, window_id, req, true, shared)
+}
+
+const SHARED_TAB_MODIFY_DENIED: &str = "Shared tabs cannot be closed or modified by agents";
+
+fn is_shared_tab_mutation_command(command: &str) -> bool {
+    matches!(
+        command,
+        "tab.close"
+            | "tab.archive"
+            | "tab.pin"
+            | "tab.unpin"
+            | "tab.move"
+            | "tab.rename"
+            | "tab.favorite"
+    )
+}
+
+/// Whether `params.tab` names one of `shared` (not an agent Space tab).
+fn params_target_shared_tab(workspace: &Workspace, params: &Value, shared: &[SharedTab]) -> bool {
+    let Some(handle) = params
+        .as_object()
+        .and_then(|map| map.get("tab"))
+        .and_then(Value::as_str)
+    else {
+        return false;
+    };
+    let Some((item, tag)) = split_tab_handle(handle) else {
+        return false;
+    };
+    let same_profile = PROFILE.with(|current| *current.borrow() == tag);
+    if same_profile {
+        let Some(found) = workspace.items().iter().find(|found| found.id == item) else {
+            return false;
+        };
+        let agent = workspace.agent_space_of(DEFAULT_PROFILE_ID);
+        if agent.is_some() && space_of(found.placement) == agent {
+            return false;
+        }
+    }
+    shared
+        .iter()
+        .any(|entry| entry.item == item && entry.profile_tag == tag)
+}
+
+fn run(
+    workspace: &mut Workspace,
+    window_id: WindowId,
+    req: &Request,
+    live: bool,
+    shared: &[SharedTab],
+) -> Routed {
     let Request {
         id,
         command,
@@ -305,6 +388,19 @@ fn run(workspace: &mut Workspace, window_id: WindowId, req: &Request, live: bool
             )),
         });
     }
+    if live
+        && !shared.is_empty()
+        && is_shared_tab_mutation_command(command)
+        && params_target_shared_tab(workspace, params, shared)
+    {
+        return Routed::Answered(Response {
+            id: id.clone(),
+            command: command.clone(),
+            outcome: Outcome::Denied {
+                reason: String::from(SHARED_TAB_MODIFY_DENIED),
+            },
+        });
+    }
     let outcome = match registry().iter().find(|spec| spec.id == command) {
         None => invalid(format!(
             "Unknown command {:?}; use an ID from the registry, such as space.list",
@@ -318,8 +414,14 @@ fn run(workspace: &mut Workspace, window_id: WindowId, req: &Request, live: bool
         Some(spec) if on_pages(spec.area) && !live => Outcome::Unsupported {
             reason: no_pages(command),
         },
-        Some(spec) if on_pages(spec.area) => match tab_action(workspace, command, params) {
-            Ok(action) => return Routed::Tab(action),
+        Some(spec) if on_pages(spec.area) => match tab_action(workspace, command, params, shared) {
+            Ok((Some(profile_tag), action)) => {
+                return Routed::SharedTab {
+                    profile_tag,
+                    action,
+                };
+            }
+            Ok((None, action)) => return Routed::Tab(action),
             Err(outcome) => outcome,
         },
         Some(_) => {
@@ -395,17 +497,19 @@ pub fn in_profile<R>(tag: &str, f: impl FnOnce() -> R) -> R {
     f()
 }
 
+/// Formats a tab handle for `item` in the Profile whose [`profile_tag`] is `tag`.
+pub fn format_tab_handle(item: ItemId, tag: &str) -> String {
+    if tag.is_empty() {
+        format!("t{item}")
+    } else {
+        format!("t{item}-{tag}")
+    }
+}
+
 /// Stable handle of a tab, valid while its item lives: `t12` in the
 /// `Default` Profile and `t12-p1` in `Profile 1`; see [`in_profile`].
 pub fn tab_handle(item: ItemId) -> String {
-    PROFILE.with(|tag| {
-        let tag = tag.borrow();
-        if tag.is_empty() {
-            format!("t{item}")
-        } else {
-            format!("t{item}-{tag}")
-        }
-    })
+    PROFILE.with(|tag| format_tab_handle(item, &tag.borrow()))
 }
 
 /// The item a handle from [`tab_handle`] names, in any Profile, or `None`
@@ -497,7 +601,8 @@ fn tab_action(
     workspace: &mut Workspace,
     command: &str,
     params: &Value,
-) -> Result<TabAction, Outcome> {
+    shared: &[SharedTab],
+) -> Result<(Option<String>, TabAction), Outcome> {
     match command {
         "tabs.list" => {
             Params::parse(params, &[]).map_err(invalid)?;
@@ -508,7 +613,51 @@ fn tab_action(
                 .filter(|item| agent.is_some() && space_of(item.placement) == agent)
                 .map(|item| item.id)
                 .collect();
-            Ok(TabAction::List { items })
+            let mut shared_out = Vec::new();
+            for entry in shared {
+                if shared_out.iter().any(|seen: &SharedTab| {
+                    seen.item == entry.item && seen.profile_tag == entry.profile_tag
+                }) {
+                    continue;
+                }
+                let same_profile = PROFILE.with(|current| *current.borrow() == entry.profile_tag);
+                if same_profile {
+                    let Some(found) = workspace.items().iter().find(|item| item.id == entry.item)
+                    else {
+                        continue;
+                    };
+                    if agent.is_some() && space_of(found.placement) == agent {
+                        continue;
+                    }
+                    let space = if !entry.space.is_empty() {
+                        entry.space.clone()
+                    } else {
+                        match found.placement {
+                            Placement::Favorite { .. } => String::from("Favorites"),
+                            Placement::Temporary { space_id } | Placement::Pin { space_id } => {
+                                workspace
+                                    .space_name_of(space_id)
+                                    .unwrap_or_default()
+                                    .to_owned()
+                            }
+                        }
+                    };
+                    shared_out.push(SharedTab {
+                        item: entry.item,
+                        profile_tag: entry.profile_tag.clone(),
+                        space,
+                    });
+                } else {
+                    shared_out.push(entry.clone());
+                }
+            }
+            Ok((
+                None,
+                TabAction::List {
+                    items,
+                    shared: shared_out,
+                },
+            ))
         }
         "tab.open" => {
             let params = Params::parse(params, &["url"]).map_err(invalid)?;
@@ -516,7 +665,7 @@ fn tab_action(
             let space_id = workspace
                 .ensure_agent_space(DEFAULT_PROFILE_ID)
                 .map_err(|error| invalid(workspace_error(error)))?;
-            Ok(TabAction::Open { space_id, url })
+            Ok((None, TabAction::Open { space_id, url }))
         }
         "page.click"
         | "page.dblclick"
@@ -526,11 +675,12 @@ fn tab_action(
         | "page.fill"
         | "page.select"
         | "page.press"
-        | "page.scroll" => page_action(workspace, command, params).map(TabAction::Act),
-        "page.batch" => page_batch(workspace, params),
+        | "page.scroll" => page_action(workspace, command, params, shared)
+            .map(|(shared_tag, action)| (shared_tag, TabAction::Act(action))),
+        "page.batch" => page_batch(workspace, params, shared),
         "page.eval" => {
             let params = Params::parse(params, &["tab", "script"]).map_err(invalid)?;
-            let item = agent_tab(workspace, &params)?;
+            let (shared_tag, item) = resolve_tab(workspace, &params, shared, true)?;
             let script = params
                 .text("script", MAX_EVAL_SCRIPT_BYTES)
                 .map_err(invalid)?;
@@ -542,14 +692,17 @@ fn tab_action(
                     "Parameter script must not contain NUL bytes",
                 )));
             }
-            Ok(TabAction::Eval {
-                item,
-                script: script.to_owned(),
-            })
+            Ok((
+                shared_tag,
+                TabAction::Eval {
+                    item,
+                    script: script.to_owned(),
+                },
+            ))
         }
         "page.wait" => {
             let params = Params::parse(params, &["tab", "timeout_ms"]).map_err(invalid)?;
-            let item = agent_tab(workspace, &params)?;
+            let (shared_tag, item) = resolve_tab(workspace, &params, shared, true)?;
             let timeout_ms = if params.get("timeout_ms").is_ok() {
                 params
                     .non_negative_u64("timeout_ms", 30_000)
@@ -557,40 +710,49 @@ fn tab_action(
             } else {
                 10_000
             };
-            Ok(TabAction::Wait { item, timeout_ms })
+            Ok((shared_tag, TabAction::Wait { item, timeout_ms }))
         }
-        "page.text" => page_text(workspace, params).map(TabAction::Text),
+        "page.text" => page_text(workspace, params, shared)
+            .map(|(shared_tag, query)| (shared_tag, TabAction::Text(query))),
         "tab.navigate" => {
             let params = Params::parse(params, &["tab", "url"]).map_err(invalid)?;
-            let item = agent_tab(workspace, &params)?;
+            let (shared_tag, item) = resolve_tab(workspace, &params, shared, false)?;
             let url = params.url()?;
-            Ok(TabAction::Navigate { item, url })
+            Ok((shared_tag, TabAction::Navigate { item, url }))
         }
         _ => {
             let params = Params::parse(params, &["tab"]).map_err(invalid)?;
-            let item = agent_tab(workspace, &params)?;
-            match command {
-                "tab.activate" => Ok(TabAction::Activate { item }),
-                "tab.close" => Ok(TabAction::Close { item }),
-                "tab.back" => Ok(TabAction::Back { item }),
-                "tab.forward" => Ok(TabAction::Forward { item }),
-                "tab.reload" => Ok(TabAction::Reload { item }),
-                "page.snapshot" => Ok(TabAction::Snapshot { item }),
-                "page.screenshot" => Ok(TabAction::Screenshot { item }),
-                other => Err(invalid(format!(
-                    "{other} is registered as implemented but has no handler"
-                ))),
-            }
+            let allow_shared = matches!(command, "page.snapshot" | "page.screenshot");
+            let (shared_tag, item) = resolve_tab(workspace, &params, shared, allow_shared)?;
+            let action = match command {
+                "tab.activate" => TabAction::Activate { item },
+                "tab.close" => TabAction::Close { item },
+                "tab.back" => TabAction::Back { item },
+                "tab.forward" => TabAction::Forward { item },
+                "tab.reload" => TabAction::Reload { item },
+                "page.snapshot" => TabAction::Snapshot { item },
+                "page.screenshot" => TabAction::Screenshot { item },
+                other => {
+                    return Err(invalid(format!(
+                        "{other} is registered as implemented but has no handler"
+                    )));
+                }
+            };
+            Ok((shared_tag, action))
         }
     }
 }
 
 /// Checks the parameters of `page.text`. It reads the whole page, or one
 /// node of the latest snapshot, in a window of bytes.
-fn page_text(workspace: &Workspace, params: &Value) -> Result<text::TextQuery, Outcome> {
+fn page_text(
+    workspace: &Workspace,
+    params: &Value,
+    shared: &[SharedTab],
+) -> Result<(Option<String>, text::TextQuery), Outcome> {
     let params =
         Params::parse(params, &["tab", "revision", "ref", "offset", "limit"]).map_err(invalid)?;
-    let item = agent_tab(workspace, &params)?;
+    let (shared_tag, item) = resolve_tab(workspace, &params, shared, true)?;
     let target = match (params.get("revision"), params.get("ref")) {
         (Ok(_), Ok(_)) => {
             let revision = params.text("revision", MAX_QUOTED_BYTES).map_err(invalid)?;
@@ -622,12 +784,15 @@ fn page_text(workspace: &Workspace, params: &Value) -> Result<text::TextQuery, O
             "limit must be at least 1 byte; omit it to read up to 512 KiB",
         )));
     }
-    Ok(text::TextQuery {
-        item,
-        target,
-        offset: offset as usize,
-        limit: limit as usize,
-    })
+    Ok((
+        shared_tag,
+        text::TextQuery {
+            item,
+            target,
+            offset: offset as usize,
+            limit: limit as usize,
+        },
+    ))
 }
 
 /// Checks the parameters of an interaction command.
@@ -635,7 +800,8 @@ fn page_action(
     workspace: &Workspace,
     command: &str,
     params: &Value,
-) -> Result<actions::PageAction, Outcome> {
+    shared: &[SharedTab],
+) -> Result<(Option<String>, actions::PageAction), Outcome> {
     use actions::ActKind;
     let extra: &[&str] = match command {
         "page.fill" => &["tab", "revision", "ref", "text", "quiet"],
@@ -645,7 +811,7 @@ fn page_action(
         _ => &["tab", "revision", "ref", "quiet"],
     };
     let params = Params::parse(params, extra).map_err(invalid)?;
-    let item = agent_tab(workspace, &params)?;
+    let (shared_tag, item) = resolve_tab(workspace, &params, shared, true)?;
     let quiet = params
         .optional_bool("quiet")
         .map_err(invalid)?
@@ -690,20 +856,27 @@ fn page_action(
         },
         _ => ActKind::Click,
     };
-    Ok(actions::PageAction {
-        item,
-        revision: revision.to_owned(),
-        element,
-        kind,
-        quiet,
-    })
+    Ok((
+        shared_tag,
+        actions::PageAction {
+            item,
+            revision: revision.to_owned(),
+            element,
+            kind,
+            quiet,
+        },
+    ))
 }
 
 /// Checks the parameters of `page.batch`: `tab`, one `revision` and up to
 /// [`actions::MAX_BATCH_ACTIONS`] actions on that snapshot, run in order.
 /// Every step is quiet, so each one resolves its ref against the same stored
 /// snapshot and the revision stays usable until the batch's own answer.
-fn page_batch(workspace: &Workspace, params: &Value) -> Result<TabAction, Outcome> {
+fn page_batch(
+    workspace: &Workspace,
+    params: &Value,
+    shared: &[SharedTab],
+) -> Result<(Option<String>, TabAction), Outcome> {
     let params =
         Params::parse(params, &["tab", "revision", "actions", "quiet"]).map_err(invalid)?;
     let handle = params.string("tab").map_err(invalid)?;
@@ -734,6 +907,7 @@ fn page_batch(workspace: &Workspace, params: &Value) -> Result<TabAction, Outcom
         )));
     }
     let mut steps = Vec::with_capacity(list.len());
+    let mut batch_shared_tag: Option<String> = None;
     for (index, step) in list.iter().enumerate() {
         let number = index + 1;
         let object = step.as_object().ok_or_else(|| {
@@ -772,16 +946,23 @@ fn page_batch(workspace: &Workspace, params: &Value) -> Result<TabAction, Outcom
         step_params.insert(String::from("tab"), json!(handle));
         step_params.insert(String::from("revision"), json!(revision));
         step_params.insert(String::from("quiet"), json!(true));
-        let action = page_action(workspace, command, &Value::Object(step_params))
-            .map_err(|outcome| at_step(number, outcome))?;
+        let (shared_tag, action) =
+            page_action(workspace, command, &Value::Object(step_params), shared)
+                .map_err(|outcome| at_step(number, outcome))?;
+        if index == 0 {
+            batch_shared_tag = shared_tag;
+        }
         steps.push(action);
     }
     let item = steps[0].item;
-    Ok(TabAction::Batch {
-        item,
-        actions: steps,
-        quiet,
-    })
+    Ok((
+        batch_shared_tag,
+        TabAction::Batch {
+            item,
+            actions: steps,
+            quiet,
+        },
+    ))
 }
 
 /// Names the batch step that refused `outcome`.
@@ -799,9 +980,17 @@ fn space_of(placement: Placement) -> Option<SpaceId> {
     }
 }
 
-/// The item behind the `tab` parameter: `stale` when no such item lives,
-/// `denied` when it is not in the agent Space.
-fn agent_tab(workspace: &Workspace, params: &Params) -> Result<ItemId, Outcome> {
+/// The item behind the `tab` parameter: returns `(None, item)` for an agent
+/// Space tab, `(Some(profile_tag), item)` for an explicitly shared tab when
+/// `allow_shared` is true, `denied` when a shared tab is targeted by a
+/// disallowed command or an unshared tab outside the agent Space / another
+/// Profile is requested, or `stale` when no such item lives.
+fn resolve_tab(
+    workspace: &Workspace,
+    params: &Params,
+    shared: &[SharedTab],
+    allow_shared: bool,
+) -> Result<(Option<String>, ItemId), Outcome> {
     let handle = params.string("tab").map_err(invalid)?;
     let Some((item, tag)) = split_tab_handle(handle) else {
         return Err(invalid(format!(
@@ -809,7 +998,19 @@ fn agent_tab(workspace: &Workspace, params: &Params) -> Result<ItemId, Outcome> 
             bounded(handle)
         )));
     };
-    if !PROFILE.with(|current| *current.borrow() == tag) {
+    let same_profile = PROFILE.with(|current| *current.borrow() == tag);
+    let is_shared = shared
+        .iter()
+        .any(|entry| entry.item == item && entry.profile_tag == tag);
+    if !same_profile {
+        if is_shared {
+            if !allow_shared {
+                return Err(Outcome::Denied {
+                    reason: String::from(SHARED_TAB_MODIFY_DENIED),
+                });
+            }
+            return Ok((Some(tag.to_owned()), item));
+        }
         return Err(Outcome::Denied {
             reason: format!(
                 "Tab {handle} belongs to another Profile than the one browser control uses; run tabs.list for this Profile's handles"
@@ -822,12 +1023,20 @@ fn agent_tab(workspace: &Workspace, params: &Params) -> Result<ItemId, Outcome> 
         });
     };
     let agent = workspace.agent_space_of(DEFAULT_PROFILE_ID);
-    if agent.is_none() || space_of(found.placement) != agent {
-        return Err(Outcome::Denied {
-            reason: format!("Tab {handle} is outside the agent Space"),
-        });
+    if agent.is_some() && space_of(found.placement) == agent {
+        return Ok((None, item));
     }
-    Ok(item)
+    if is_shared {
+        if !allow_shared {
+            return Err(Outcome::Denied {
+                reason: String::from(SHARED_TAB_MODIFY_DENIED),
+            });
+        }
+        return Ok((Some(tag.to_owned()), item));
+    }
+    Err(Outcome::Denied {
+        reason: format!("Tab {handle} is outside the agent Space"),
+    })
 }
 
 /// State of one tab as the browser reports it after a tab command.
@@ -839,6 +1048,9 @@ pub struct TabState {
     pub loading: bool,
     pub can_go_back: bool,
     pub can_go_forward: bool,
+    pub shared: bool,
+    pub space: String,
+    pub profile_tag: Option<String>,
 }
 
 /// How the browser finished a [`TabAction`].
@@ -1009,14 +1221,34 @@ pub fn eval_response(req: &Request, result: EvalResult) -> Response {
 }
 
 fn tab_json(tab: &TabState) -> Value {
-    json!({
-        "handle": tab_handle(tab.item),
-        "url": truncate(&tab.url, MAX_URL_LENGTH),
-        "title": truncate(&tab.title, MAX_TITLE_BYTES),
-        "loading": tab.loading,
-        "can_go_back": tab.can_go_back,
-        "can_go_forward": tab.can_go_forward,
-    })
+    let handle = match &tab.profile_tag {
+        Some(tag) => format_tab_handle(tab.item, tag),
+        None => tab_handle(tab.item),
+    };
+    let mut map = Map::new();
+    map.insert(String::from("handle"), Value::String(handle));
+    map.insert(
+        String::from("url"),
+        Value::String(truncate(&tab.url, MAX_URL_LENGTH).to_owned()),
+    );
+    map.insert(
+        String::from("title"),
+        Value::String(truncate(&tab.title, MAX_TITLE_BYTES).to_owned()),
+    );
+    map.insert(String::from("loading"), Value::Bool(tab.loading));
+    map.insert(String::from("can_go_back"), Value::Bool(tab.can_go_back));
+    map.insert(
+        String::from("can_go_forward"),
+        Value::Bool(tab.can_go_forward),
+    );
+    if tab.shared {
+        map.insert(String::from("shared"), Value::Bool(true));
+        map.insert(
+            String::from("space"),
+            Value::String(truncate(&tab.space, myarc_workspace::MAX_SPACE_NAME_BYTES).to_owned()),
+        );
+    }
+    Value::Object(map)
 }
 
 fn answer(req: &Request, outcome: Outcome) -> Response {
@@ -1617,7 +1849,7 @@ fn build_registry() -> Vec<CommandSpec> {
         spec(
             "tabs.list",
             Tabs,
-            "List the open tabs in the agent Space with handles, URL, title and navigation state",
+            "List the open tabs in the agent Space and any user-shared tabs, with handles, URL, title and navigation state",
             no_params(),
             true,
         ),

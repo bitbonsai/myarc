@@ -248,6 +248,23 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   // True once after a space.show_agent request: the caller then brings this
   // window forward with its sidebar showing, so the user can sign in there.
   bool TakeShowAgentRequest() { return std::exchange(show_agent_request_, false); }
+  // Session-only "Share this tab with Agent" consent (in-memory per Profile,
+  // never persisted, never grantable by CLI/MCP).
+  bool CanShareTabsWithAgent() const;
+  bool IsTabSharedWithAgent(uint64_t item) const;
+  void SetTabSharedWithAgent(uint64_t item, bool shared);
+  void ToggleTabSharedWithAgent(uint64_t item);
+  // Revokes every shared tab across all Profiles and refreshes their sidebars.
+  static void RevokeAllSharedAgentTabs();
+  // Collects all currently shared tabs across open user Profiles for control
+  // routing, pruning any item that no longer exists in its workspace.
+  static std::vector<foundation::SharedTabRecord> CollectSharedAgentTabs();
+  // Finds the live page for a shared tab in `profile_dir`, verifying that
+  // session-only sharing consent is still active for it.
+  static content::WebContents* FindSharedPage(
+      std::string_view profile_dir,
+      uint64_t item,
+      BrowserWorkspaceAdapter** owner);
   foundation::MutationResult Pin(uint64_t item);
   foundation::MutationResult Favorite(uint64_t item);
   foundation::MutationResult Unsave(uint64_t item);
