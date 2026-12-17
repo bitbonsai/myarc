@@ -535,6 +535,7 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   bool launched_blank_ = false;
   bool show_agent_request_ = false;
   bool bindings_dirty_ = true;
+  uint64_t seen_reload_generation_ = 0;
   bool legacy_pending_ = false;
   bool reveal_active_ = false;
   std::map<std::string, std::string> restored_extra_data_;

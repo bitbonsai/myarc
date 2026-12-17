@@ -31,6 +31,11 @@
 #include "url/gurl.h"
 #include "url/url_constants.h"
 
+#if BUILDFLAG(IS_MAC)
+#include "components/prefs/pref_service.h"
+#include "myarc/icloud_sync_prefs.h"
+#endif
+
 namespace myarc {
 namespace {
 
@@ -43,6 +48,9 @@ constexpr size_t kMaxMetadataBytes = 20 * 1024 * 1024;
 constexpr size_t kMaxJsonDepth = 8;
 // Auto Archive's default "Archive tabs after", which files leave unwritten.
 constexpr uint64_t kDefaultArchiveIntervalSecs = 12 * 60 * 60;
+#if BUILDFLAG(IS_MAC)
+constexpr base::TimeDelta kICloudSyncDebounce = base::Seconds(5);
+#endif
 
 scoped_refptr<base::SequencedTaskRunner> WorkspaceIoRunner() {
   DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
@@ -764,6 +772,9 @@ WorkspaceService& WorkspaceService::ForProfile(Profile& profile) {
 WorkspaceService::WorkspaceService(Profile& profile)
     : ephemeral_(profile.IsOffTheRecord() || profile.IsGuestSession() ||
                  profile.IsSystemProfile()),
+#if BUILDFLAG(IS_MAC)
+      profile_(ephemeral_ ? nullptr : &profile),
+#endif
       profile_dir_(profile.GetBaseName().AsUTF8Unsafe()),
       metadata_path_(ephemeral_ ? base::FilePath()
                                 : profile.GetPath().AppendASCII(
@@ -777,8 +788,17 @@ WorkspaceService::WorkspaceService(Profile& profile)
 
 WorkspaceService::~WorkspaceService() {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+#if BUILDFLAG(IS_MAC)
+  shutting_down_ = true;
+  icloud_sync_timer_.Stop();
+#endif
   // Managed Profiles die in StartTearDown, before ThreadPool::Shutdown.
   FlushForShutdown();
+}
+
+uint64_t WorkspaceService::reload_generation() const {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  return reload_generation_;
 }
 
 void WorkspaceService::FlushForShutdown() {
@@ -854,9 +874,14 @@ void WorkspaceService::OnLoaded(internal::MetadataResult result) {
     if (!restored.ok) {
       result.error = std::string(restored.error) +
                      ". Metadata preserved. Recover file and retry loading.";
-    } else if (foundation::prune_archived_tabs(*workspace_, NowSecs()).id) {
-      // Entries that expired while the browser was closed leave the file too.
-      dirty_ = true;
+    } else {
+#if BUILDFLAG(IS_MAC)
+      file_exists_ = true;
+#endif
+      if (foundation::prune_archived_tabs(*workspace_, NowSecs()).id) {
+        // Entries that expired while the browser was closed leave the file too.
+        dirty_ = true;
+      }
     }
     // The backup stood in for a damaged or missing file; write it back now.
     if (restored.ok && result.from_backup) {
@@ -935,6 +960,11 @@ void WorkspaceService::OnLoaded(internal::MetadataResult result) {
     }
     std::move(done).Run();
   }
+#if BUILDFLAG(IS_MAC)
+  if (weak && CanMutate() && IsICloudSyncEnabled()) {
+    SyncWithICloudNow();
+  }
+#endif
 }
 
 foundation::MutationResult WorkspaceService::Changed(
@@ -1067,6 +1097,11 @@ bool WorkspaceService::Save() {
   storage_state_ = StorageState::kWritten;
   storage_error_.clear();
   Sync();
+#if BUILDFLAG(IS_MAC)
+  file_exists_ = true;
+  ++save_generation_;
+  ScheduleDebouncedICloudSync();
+#endif
   return true;
 }
 
@@ -1093,6 +1128,224 @@ void WorkspaceService::OnSynced() {
     Sync();
   }
 }
+
+#if BUILDFLAG(IS_MAC)
+struct WorkspaceService::ICloudSyncTaskOutput {
+  WorkspaceService::ICloudSyncResult result;
+  std::optional<internal::MetadataResult> reloaded;
+};
+
+// static
+WorkspaceService::ICloudSyncTaskOutput WorkspaceService::RunICloudSyncTask(
+    const base::FilePath& profile_path,
+    const base::FilePath& metadata_path) {
+  ICloudSyncTaskOutput out;
+  const std::string dir_utf8 = profile_path.AsUTF8Unsafe();
+  const foundation::ICloudSyncOutcome outcome =
+      foundation::sync_icloud_mirror(PathStr(dir_utf8));
+  out.result.ok = outcome.ok;
+  out.result.changed = outcome.changed;
+  out.result.summary = std::string(outcome.summary);
+  out.result.error = std::string(outcome.error);
+  if (outcome.ok && outcome.changed) {
+    out.reloaded = internal::ReadWorkspaceMetadata(metadata_path);
+  }
+  return out;
+}
+
+bool WorkspaceService::IsICloudSyncEnabled() const {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (ephemeral_ || shutting_down_ || !profile_) {
+    return false;
+  }
+  const PrefService* prefs = profile_->GetPrefs();
+  return prefs && prefs->FindPreference(kICloudSyncEnabled) &&
+         prefs->GetBoolean(kICloudSyncEnabled);
+}
+
+bool WorkspaceService::IsICloudSyncInFlight() const {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  return icloud_sync_in_flight_;
+}
+
+const std::optional<WorkspaceService::ICloudSyncResult>&
+WorkspaceService::last_icloud_sync_result() const {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  return last_icloud_sync_result_;
+}
+
+void WorkspaceService::CancelScheduledICloudSync() {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  icloud_sync_timer_.Stop();
+  icloud_sync_again_ = false;
+}
+
+void WorkspaceService::ScheduleDebouncedICloudSync() {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (ephemeral_ || shutting_down_ || !IsICloudSyncEnabled()) {
+    return;
+  }
+  icloud_sync_timer_.Start(
+      FROM_HERE, kICloudSyncDebounce,
+      base::BindOnce(&WorkspaceService::SyncWithICloudNow,
+                     weak_factory_.GetWeakPtr(), base::NullCallback()));
+}
+
+void WorkspaceService::SyncWithICloudNow(ICloudSyncCallback callback) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (ephemeral_ || shutting_down_) {
+    if (callback) {
+      std::move(callback).Run(
+          {.ok = false,
+           .changed = false,
+           .summary = {},
+           .error = "iCloud Drive sync is unavailable for this Profile."});
+    }
+    return;
+  }
+  if (storage_state_ == StorageState::kLoading) {
+    WhenLoaded(base::BindOnce(&WorkspaceService::SyncWithICloudNow,
+                              weak_factory_.GetWeakPtr(),
+                              std::move(callback)));
+    return;
+  }
+  if (!CanMutate()) {
+    if (callback) {
+      std::move(callback).Run(
+          {.ok = false,
+           .changed = false,
+           .summary = {},
+           .error = storage_error_.empty() ? "Workspace is not loaded."
+                                           : storage_error_});
+    }
+    return;
+  }
+  if (icloud_sync_in_flight_) {
+    if (callback) {
+      icloud_sync_pending_callbacks_.push_back(std::move(callback));
+    }
+    icloud_sync_again_ = true;
+    return;
+  }
+  if (callback) {
+    icloud_sync_callbacks_.push_back(std::move(callback));
+  }
+  StartICloudSyncTask();
+}
+
+void WorkspaceService::StartICloudSyncTask() {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (dirty_ || !file_exists_) {
+    dirty_ = true;
+    if (!Save()) {
+      CompleteICloudSyncCallbacks(
+          {.ok = false,
+           .changed = false,
+           .summary = {},
+           .error = storage_error_.empty()
+                        ? "Workspace metadata write failed."
+                        : storage_error_});
+      return;
+    }
+  }
+  icloud_sync_timer_.Stop();
+  icloud_sync_in_flight_ = true;
+  const uint64_t started_gen = save_generation_;
+  const base::FilePath profile_path = metadata_path_.DirName();
+  if (!io_runner_->PostTaskAndReplyWithResult(
+          FROM_HERE,
+          base::BindOnce(&WorkspaceService::RunICloudSyncTask, profile_path,
+                         metadata_path_),
+          base::BindOnce(&WorkspaceService::OnICloudSynced,
+                         weak_factory_.GetWeakPtr(), started_gen))) {
+    icloud_sync_in_flight_ = false;
+    CompleteICloudSyncCallbacks(
+        {.ok = false,
+         .changed = false,
+         .summary = {},
+         .error = "iCloud Drive sync could not be scheduled."});
+  }
+}
+
+void WorkspaceService::OnICloudSynced(uint64_t started_gen,
+                                      ICloudSyncTaskOutput output) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  icloud_sync_in_flight_ = false;
+  ICloudSyncResult result = std::move(output.result);
+
+  if (result.ok && result.changed) {
+    if (dirty_ || save_generation_ != started_gen) {
+      // A local edit occurred while sync was running. Re-save the newer
+      // in-memory workspace; Save() schedules a debounced follow-up merge.
+      dirty_ = true;
+      Save();
+      result.changed = false;
+      result.summary = "Local changes pending; syncing again shortly";
+    } else if (output.reloaded && output.reloaded->snapshot) {
+      auto restored = foundation::restore_snapshot(
+          *workspace_, std::move(*output.reloaded->snapshot));
+      if (restored.ok) {
+        ++reload_generation_;
+        file_exists_ = true;
+        if (foundation::prune_archived_tabs(*workspace_, NowSecs()).id) {
+          dirty_ = true;
+          Save();
+        }
+        UpdateSpacesIndex();
+        changed_.Notify();
+      } else {
+        result.ok = false;
+        result.changed = false;
+        result.summary.clear();
+        result.error = "Synced workspace could not be loaded: " +
+                       std::string(restored.error);
+      }
+    } else {
+      result.ok = false;
+      result.changed = false;
+      result.summary.clear();
+      result.error = output.reloaded && !output.reloaded->error.empty()
+                         ? output.reloaded->error
+                         : "Synced workspace file could not be read.";
+    }
+  }
+
+  if (!result.ok) {
+    LOG(WARNING) << "iCloud Drive workspace sync failed: " << result.error;
+  } else {
+    VLOG(1) << "iCloud Drive workspace sync: " << result.summary;
+  }
+  last_icloud_sync_result_ = result;
+
+  auto weak = weak_factory_.GetWeakPtr();
+  CompleteICloudSyncCallbacks(result);
+  if (!weak) {
+    return;
+  }
+
+  if (std::exchange(icloud_sync_again_, false)) {
+    auto pending = std::exchange(icloud_sync_pending_callbacks_, {});
+    if (!shutting_down_ && (IsICloudSyncEnabled() || !pending.empty())) {
+      icloud_sync_callbacks_ = std::move(pending);
+      StartICloudSyncTask();
+    }
+  }
+}
+
+void WorkspaceService::CompleteICloudSyncCallbacks(
+    const ICloudSyncResult& result) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  auto weak = weak_factory_.GetWeakPtr();
+  for (auto& cb : std::exchange(icloud_sync_callbacks_, {})) {
+    if (!weak) {
+      return;
+    }
+    if (cb) {
+      std::move(cb).Run(result);
+    }
+  }
+}
+#endif
 
 void WorkspaceService::RetrySave() {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);

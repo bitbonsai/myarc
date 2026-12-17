@@ -49,6 +49,12 @@
 #include "myarc/widevine_prefs.h"
 #include "third_party/widevine/cdm/buildflags.h"
 
+#if BUILDFLAG(IS_MAC)
+#include "chrome/browser/profiles/profile.h"
+#include "myarc/icloud_sync_prefs.h"
+#include "myarc/workspace_service.h"
+#endif
+
 #if BUILDFLAG(IS_LINUX) && BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)
 #include "base/files/file_util.h"
 #include "base/path_service.h"
@@ -891,6 +897,133 @@ class GeneralRowGroup : public Panel {
 BEGIN_METADATA(GeneralRowGroup)
 END_METADATA
 
+#if BUILDFLAG(IS_MAC)
+// Grouped card for General > iCloud Drive Sync: top row holds the switch,
+// title and description; bottom row holds the quiet status label and Sync Now
+// button, separated by a hairline.
+class ICloudSyncCard : public Panel {
+  METADATA_HEADER(ICloudSyncCard, Panel)
+
+ public:
+  ICloudSyncCard(base::RepeatingClosure on_toggle,
+                 base::RepeatingClosure on_sync_now)
+      : Panel(kCardFill,
+              kCardStroke,
+              kCardRadius,
+              kCardGlassFill,
+              kCardGlassStroke) {
+    title_ = AddLabel(this, u"Sync with iCloud Drive", 13,
+                      gfx::Font::Weight::NORMAL, kCardText);
+    title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+
+    subtitle_ = AddLabel(
+        this,
+        u"Mirrors Spaces, Favorites, and pinned tabs to your private iCloud "
+        u"Drive for myArc on iPadOS. Cookies and logins stay on this device.",
+        11, gfx::Font::Weight::NORMAL, kAdvancedRowSubtitle);
+    subtitle_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    subtitle_->SetMultiLine(true);
+
+    toggle_ = AddChildView(std::make_unique<Switch>(
+        std::move(on_toggle), u"Sync with iCloud Drive", /*dark=*/true));
+
+    status_ = AddLabel(this, u"Off", 11, gfx::Font::Weight::NORMAL,
+                       kBrandQuiet);
+    status_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    status_->SetMultiLine(true);
+    status_->SetMaxLines(2);
+    status_->GetViewAccessibility().SetRole(ax::mojom::Role::kStatus);
+
+    sync_now_ = AddChildView(std::make_unique<PillButton>(
+        std::move(on_sync_now), u"Sync Now", controls::Kind::kSecondary));
+  }
+
+  Switch* toggle() const { return toggle_; }
+  PillButton* sync_now() const { return sync_now_; }
+
+  void SetStatus(const std::u16string& text, bool is_error) {
+    status_->SetEnabledColor(is_error ? kErrorText : kBrandQuiet);
+    status_->SetText(text);
+    status_->SetTooltipText(text);
+    InvalidateLayout();
+  }
+
+  int CardHeightForWidth(int card_width) const {
+    const int text_w = TopTextWidth(card_width);
+    const int title_h = title_->GetPreferredSize().height();
+    const int sub_h = subtitle_->GetHeightForWidth(text_w);
+    const int top_h = std::max(56, 10 + title_h + 3 + sub_h + 10);
+
+    const int status_w = BottomTextWidth(card_width);
+    const int status_h = status_->GetHeightForWidth(status_w);
+    const int btn_h = sync_now_->GetPreferredSize().height();
+    const int bottom_h = std::max(btn_h + 14, status_h + 14);
+    return top_h + 1 + bottom_h;
+  }
+
+  void Layout(PassKey) override {
+    const int text_w = TopTextWidth(width());
+    const int title_h = title_->GetPreferredSize().height();
+    const int sub_h = subtitle_->GetHeightForWidth(text_w);
+    const int top_h = std::max(56, 10 + title_h + 3 + sub_h + 10);
+
+    const int top_text_y = (top_h - title_h - 3 - sub_h) / 2;
+    title_->SetBounds(kGeneralRowPad, top_text_y, text_w, title_h);
+    subtitle_->SetBounds(kGeneralRowPad, top_text_y + title_h + 3, text_w,
+                         sub_h);
+
+    const gfx::Size toggle_size = toggle_->GetPreferredSize();
+    toggle_->SetBounds(width() - kGeneralRowPad - toggle_size.width(),
+                       (top_h - toggle_size.height()) / 2, toggle_size.width(),
+                       toggle_size.height());
+
+    divider_y_ = top_h;
+    const int bottom_y = top_h + 1;
+    const int bottom_h = std::max(0, height() - bottom_y);
+
+    const gfx::Size btn_size = sync_now_->GetPreferredSize();
+    sync_now_->SetBounds(width() - kGeneralRowPad - btn_size.width(),
+                         bottom_y + (bottom_h - btn_size.height()) / 2,
+                         btn_size.width(), btn_size.height());
+
+    const int status_w = BottomTextWidth(width());
+    const int status_h =
+        std::max(0, std::min(bottom_h - 8, status_->GetHeightForWidth(status_w)));
+    status_->SetBounds(kGeneralRowPad, bottom_y + (bottom_h - status_h) / 2,
+                       status_w, status_h);
+  }
+
+  void OnPaintBackground(gfx::Canvas* canvas) override {
+    Panel::OnPaintBackground(canvas);
+    if (divider_y_ > 0 && divider_y_ < height()) {
+      const SkColor divider = UseGlass() ? kCardGlassStroke : kCardStroke;
+      canvas->FillRect(gfx::Rect(1, divider_y_, width() - 2, 1), divider);
+    }
+  }
+
+ private:
+  int TopTextWidth(int card_width) const {
+    const int toggle_w = toggle_->GetPreferredSize().width();
+    return std::max(80, card_width - 2 * kGeneralRowPad - toggle_w - 14);
+  }
+
+  int BottomTextWidth(int card_width) const {
+    const int btn_w = sync_now_->GetPreferredSize().width();
+    return std::max(80, card_width - 2 * kGeneralRowPad - btn_w - 12);
+  }
+
+  raw_ptr<views::Label> title_ = nullptr;
+  raw_ptr<views::Label> subtitle_ = nullptr;
+  raw_ptr<Switch> toggle_ = nullptr;
+  raw_ptr<views::Label> status_ = nullptr;
+  raw_ptr<PillButton> sync_now_ = nullptr;
+  int divider_y_ = 0;
+};
+
+BEGIN_METADATA(ICloudSyncCard)
+END_METADATA
+#endif
+
 // General: Arc's default-browser banner, backed by Chromium's worker, its
 // auto-update and quit warning switches, Profile Settings row, and a card
 // about myArc.
@@ -898,10 +1031,18 @@ class GeneralPage : public views::View {
   METADATA_HEADER(GeneralPage, views::View)
 
  public:
-  GeneralPage(PrefService* local_state,
+  GeneralPage(Profile* profile,
+              PrefService* local_state,
               base::RepeatingClosure show_profiles,
               base::RepeatingClosure open_site)
-      : local_state_(local_state) {
+      :
+#if BUILDFLAG(IS_MAC)
+        profile_(profile),
+#endif
+        local_state_(local_state) {
+#if !BUILDFLAG(IS_MAC)
+    (void)profile;
+#endif
     banner_ = AddChildView(std::make_unique<Panel>(
         kBannerFill, std::nullopt, kBannerRadius, kBannerGlassFill,
         kBannerGlassStroke));
@@ -997,6 +1138,26 @@ class GeneralPage : public views::View {
             std::move(show_profiles), u"Profile Settings…",
             controls::Kind::kSecondary));
 
+#if BUILDFLAG(IS_MAC)
+    icloud_title_ = AddLabel(this, u"iCloud Drive Sync", 12,
+                             gfx::Font::Weight::SEMIBOLD, kAdvancedSectionText);
+    icloud_title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    icloud_card_ = AddChildView(std::make_unique<ICloudSyncCard>(
+        base::BindRepeating(&GeneralPage::ToggleICloudSync,
+                            base::Unretained(this)),
+        base::BindRepeating(&GeneralPage::SyncICloudNow,
+                            base::Unretained(this))));
+    if (profile_ && profile_->GetPrefs() &&
+        profile_->GetPrefs()->FindPreference(kICloudSyncEnabled)) {
+      profile_registrar_.Init(profile_->GetPrefs());
+      profile_registrar_.Add(
+          kICloudSyncEnabled,
+          base::BindRepeating(&GeneralPage::UpdateICloudSync,
+                              base::Unretained(this)));
+    }
+    UpdateICloudSync();
+#endif
+
     brand_ = AddChildView(std::make_unique<GlassCard>());
     auto* brand_layout =
         brand_->SetLayoutManager(std::make_unique<views::BoxLayout>(
@@ -1032,6 +1193,9 @@ class GeneralPage : public views::View {
     UpdateAutoUpdate();
     UpdateAutoPip();
     UpdateQuitWarning();
+#if BUILDFLAG(IS_MAC)
+    UpdateICloudSync();
+#endif
 #if BUILDFLAG(IS_LINUX) && BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)
     UpdateWidevine();
 #endif
@@ -1054,6 +1218,20 @@ class GeneralPage : public views::View {
 #endif
     profile_panel_->SetBounds(kGeneralMargin, next_y, panel_width,
                               kProfileRowHeight);
+#if BUILDFLAG(IS_MAC)
+    const int icloud_title_y = profile_panel_->bounds().bottom() + 16;
+    const int icloud_title_h = icloud_title_->GetPreferredSize().height();
+    icloud_title_->SetBounds(kGeneralMargin + 4, icloud_title_y,
+                             panel_width - 8, icloud_title_h);
+    const int icloud_card_y = icloud_title_y + icloud_title_h + 6;
+    const int max_card_h =
+        std::max(0, (height() - kBrandBottom - kBrandHeight - 12) -
+                        icloud_card_y);
+    const int icloud_card_h =
+        std::min(icloud_card_->CardHeightForWidth(panel_width), max_card_h);
+    icloud_card_->SetBounds(kGeneralMargin, icloud_card_y, panel_width,
+                            icloud_card_h);
+#endif
     brand_->SetBounds(kGeneralMargin, height() - kBrandBottom - kBrandHeight,
                       panel_width, kBrandHeight);
   }
@@ -1112,6 +1290,97 @@ class GeneralPage : public views::View {
     local_state_->SetBoolean(pref->name(), !pref->GetValue()->GetBool());
     UpdateQuitWarning();
   }
+
+#if BUILDFLAG(IS_MAC)
+  const PrefService::Preference* ICloudPref() const {
+    if (!profile_ || profile_->IsOffTheRecord() || profile_->IsGuestSession() ||
+        profile_->IsSystemProfile()) {
+      return nullptr;
+    }
+    PrefService* prefs = profile_->GetPrefs();
+    return prefs ? prefs->FindPreference(kICloudSyncEnabled) : nullptr;
+  }
+
+  void UpdateICloudSync() {
+    const PrefService::Preference* pref = ICloudPref();
+    const bool available = pref && pref->GetValue()->is_bool();
+    const bool enabled = available && pref->GetValue()->GetBool();
+    WorkspaceService* service =
+        available ? &WorkspaceService::ForProfile(*profile_) : nullptr;
+    const bool in_flight =
+        icloud_syncing_ || (service && service->IsICloudSyncInFlight());
+
+    icloud_card_->toggle()->SetOn(enabled);
+    icloud_card_->toggle()->SetEnabled(available && pref->IsUserModifiable());
+    icloud_card_->sync_now()->SetEnabled(enabled && !in_flight);
+
+    if (!available) {
+      icloud_card_->SetStatus(u"Unavailable in this Profile.",
+                              /*is_error=*/false);
+    } else if (in_flight) {
+      icloud_card_->SetStatus(u"Syncing\u2026", /*is_error=*/false);
+    } else if (!icloud_status_text_.empty()) {
+      icloud_card_->SetStatus(icloud_status_text_, icloud_status_error_);
+    } else if (enabled && service && service->last_icloud_sync_result()) {
+      const auto& last = *service->last_icloud_sync_result();
+      icloud_card_->SetStatus(
+          base::UTF8ToUTF16(last.ok ? last.summary : last.error),
+          /*is_error=*/!last.ok);
+    } else if (enabled) {
+      icloud_card_->SetStatus(u"Enabled for this Profile.", /*is_error=*/false);
+    } else {
+      icloud_card_->SetStatus(u"Off", /*is_error=*/false);
+    }
+    InvalidateLayout();
+  }
+
+  void ToggleICloudSync() {
+    const PrefService::Preference* pref = ICloudPref();
+    if (!pref || !pref->IsUserModifiable() || !pref->GetValue()->is_bool()) {
+      return;
+    }
+    const bool enable = !pref->GetValue()->GetBool();
+    profile_->GetPrefs()->SetBoolean(kICloudSyncEnabled, enable);
+    if (enable) {
+      StartICloudSync();
+    } else {
+      icloud_syncing_ = false;
+      icloud_status_text_.clear();
+      icloud_status_error_ = false;
+      WorkspaceService::ForProfile(*profile_).CancelScheduledICloudSync();
+      UpdateICloudSync();
+    }
+  }
+
+  void SyncICloudNow() {
+    const PrefService::Preference* pref = ICloudPref();
+    if (!pref || !pref->GetValue()->is_bool() || !pref->GetValue()->GetBool()) {
+      return;
+    }
+    StartICloudSync();
+  }
+
+  void StartICloudSync() {
+    if (!profile_ || icloud_syncing_) {
+      return;
+    }
+    icloud_syncing_ = true;
+    icloud_status_error_ = false;
+    icloud_status_text_ = u"Syncing\u2026";
+    UpdateICloudSync();
+    WorkspaceService::ForProfile(*profile_).SyncWithICloudNow(
+        base::BindOnce(&GeneralPage::OnICloudSyncFinished,
+                       weak_factory_.GetWeakPtr()));
+  }
+
+  void OnICloudSyncFinished(const WorkspaceService::ICloudSyncResult& result) {
+    icloud_syncing_ = false;
+    icloud_status_error_ = !result.ok;
+    icloud_status_text_ =
+        base::UTF8ToUTF16(result.ok ? result.summary : result.error);
+    UpdateICloudSync();
+  }
+#endif
 
 #if BUILDFLAG(IS_LINUX) && BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)
   void UpdateWidevine() {
@@ -1210,6 +1479,15 @@ class GeneralPage : public views::View {
     InvalidateLayout();
   }
 
+#if BUILDFLAG(IS_MAC)
+  const raw_ptr<Profile> profile_;
+  PrefChangeRegistrar profile_registrar_;
+  raw_ptr<views::Label> icloud_title_ = nullptr;
+  raw_ptr<ICloudSyncCard> icloud_card_ = nullptr;
+  bool icloud_syncing_ = false;
+  bool icloud_status_error_ = false;
+  std::u16string icloud_status_text_;
+#endif
   const raw_ptr<PrefService> local_state_;
   PrefChangeRegistrar registrar_;
   raw_ptr<Panel> banner_ = nullptr;
@@ -5376,7 +5654,7 @@ class SettingsView : public views::View {
       tabs_.push_back(tab);
     }
     general_ = AddChildView(std::make_unique<GeneralPage>(
-        local_state,
+        profile, local_state,
         base::BindRepeating(&SettingsView::Select, base::Unretained(this),
                             SettingsWindow::Section::kProfiles),
         open_site));

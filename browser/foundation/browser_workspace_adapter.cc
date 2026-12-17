@@ -794,7 +794,8 @@ BrowserWorkspaceAdapter::BrowserWorkspaceAdapter(
     : browser_(&browser),
       profile_(browser.GetProfile()),
       service_(&WorkspaceService::ForProfile(*profile_)),
-      tabs_(browser.GetTabStripModel()) {
+      tabs_(browser.GetTabStripModel()),
+      seen_reload_generation_(service_->reload_generation()) {
   DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
   DCHECK_EQ(browser.GetType(), BrowserWindowInterface::TYPE_NORMAL);
   auto& runtime = ForProfile(*profile_);
@@ -1926,6 +1927,19 @@ void BrowserWorkspaceAdapter::Refresh() {
   ForProfile(*profile_).lifecycle->Retry();
   base::AutoReset<bool> refreshing(&refreshing_, true);
   auto& runtime = ForProfile(*profile_);
+  if (service_->reload_generation() != seen_reload_generation_) {
+    seen_reload_generation_ = service_->reload_generation();
+    if (window_id_) {
+      auto state = service_->ExportSnapshot();
+      if (state &&
+          std::ranges::none_of(state->windows, [this](const auto& w) {
+            return w.id == window_id_;
+          })) {
+        window_id_ = 0;
+      }
+    }
+    bindings_dirty_ = true;
+  }
   const bool dirty = bindings_dirty_;
   bindings_dirty_ = false;
   if ((dirty || !bound_ || legacy_pending_) && runtime.complete && tabs_ &&

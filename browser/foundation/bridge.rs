@@ -96,6 +96,14 @@ mod ffi {
         error: String,
     }
 
+    // Result of mirroring the Profile's workspace file with iCloud Drive.
+    struct ICloudSyncOutcome {
+        ok: bool,
+        changed: bool,
+        summary: String,
+        error: String,
+    }
+
     struct FeedRenderResult {
         ok: bool,
         title: String,
@@ -946,6 +954,10 @@ mod ffi {
         // Moves a file that failed to decode out of the way and returns where
         // it went, or an empty string when it could not.
         fn set_aside_workspace_file(path: &str) -> String;
+        // Mirrors `profile_dir/myarc-workspace-v1.json` with the macOS iCloud
+        // Drive container (crates/workspace/src/icloud_mirror.rs). Blocking:
+        // run off the UI thread.
+        fn sync_icloud_mirror(profile_dir: &str) -> ICloudSyncOutcome;
         fn create_space(workspace: &mut Workspace, name: &str) -> MutationResult;
         // Create a Space panel: like create_space, with an icon unless
         // `icon_kind` is Unset, in which case `icon` must be empty, and a
@@ -2808,6 +2820,48 @@ pub fn set_aside_workspace_file(path: &str) -> String {
     workspace::store::set_aside(std::path::Path::new(path))
         .map(|aside| aside.to_string_lossy().into_owned())
         .unwrap_or_default()
+}
+
+pub fn sync_icloud_mirror(profile_dir: &str) -> ffi::ICloudSyncOutcome {
+    let Some(mirror_dir) = workspace::icloud_mirror::default_icloud_documents_dir() else {
+        return ffi::ICloudSyncOutcome {
+            ok: false,
+            changed: false,
+            summary: String::new(),
+            error: String::from("iCloud Drive container not available on this platform."),
+        };
+    };
+    match workspace::icloud_mirror::sync_workspace_mirror(
+        std::path::Path::new(profile_dir),
+        &mirror_dir,
+    ) {
+        Ok(result) => {
+            let (changed, summary) = match result.direction {
+                workspace::icloud_mirror::MirrorSyncDirection::NoOp => (false, "Up to date"),
+                workspace::icloud_mirror::MirrorSyncDirection::PushedLocal => {
+                    (false, "Pushed local workspace to iCloud Drive")
+                }
+                workspace::icloud_mirror::MirrorSyncDirection::PulledRemote => {
+                    (true, "Pulled updates from iCloud Drive")
+                }
+                workspace::icloud_mirror::MirrorSyncDirection::Merged => {
+                    (true, "Merged local and iCloud Drive changes")
+                }
+            };
+            ffi::ICloudSyncOutcome {
+                ok: true,
+                changed,
+                summary: String::from(summary),
+                error: String::new(),
+            }
+        }
+        Err(error) => ffi::ICloudSyncOutcome {
+            ok: false,
+            changed: false,
+            summary: String::new(),
+            error: error.to_string(),
+        },
+    }
 }
 
 pub fn bridge_limits() -> ffi::BridgeLimits {

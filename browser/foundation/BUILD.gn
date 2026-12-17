@@ -16,10 +16,12 @@ rust_static_library("workspace") {
     "workspace/src/command_bar.rs",
     "workspace/src/drag.rs",
     "workspace/src/folder.rs",
+    "workspace/src/icloud_mirror.rs",
     "workspace/src/json_codec.rs",
     "workspace/src/lib.rs",
     "workspace/src/little_arc.rs",
     "workspace/src/local_dev.rs",
+    "workspace/src/merge.rs",
     "workspace/src/onboarding.rs",
     "workspace/src/peek.rs",
     "workspace/src/selection.rs",
@@ -101,6 +103,7 @@ rust_static_library("feeds") {
     "feeds/src/discover.rs",
     "feeds/src/json_feed.rs",
     "feeds/src/lib.rs",
+    "feeds/src/merge.rs",
     "feeds/src/opml.rs",
     "feeds/src/render.rs",
     "feeds/src/rss_atom.rs",
@@ -183,6 +186,18 @@ source_set("feed_prefs") {
   sources = [
     "feed_prefs.cc",
     "feed_prefs.h",
+  ]
+  deps = [
+    "//components/pref_registry",
+    "//components/prefs",
+  ]
+}
+
+# Per-Profile opt-in pref for macOS iCloud Drive workspace sync.
+source_set("icloud_sync_prefs") {
+  sources = [
+    "icloud_sync_prefs.cc",
+    "icloud_sync_prefs.h",
   ]
   deps = [
     "//components/pref_registry",
@@ -284,6 +299,9 @@ source_set("workspace_service") {
     "//content/public/browser",
     "//url",
   ]
+  if (is_mac) {
+    deps += [ ":icloud_sync_prefs" ]
+  }
 }
 
 source_set("boosts_service") {
@@ -1467,7 +1485,9 @@ source_set("settings_window") {
       "settings_window_mac.mm",
     ]
     deps += [
+      ":icloud_sync_prefs",
       ":updater",
+      ":workspace_service",
       "//components/remote_cocoa/common:mojo",
     ]
     frameworks = [ "Cocoa.framework" ]

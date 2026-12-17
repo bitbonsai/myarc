@@ -16,7 +16,15 @@
 #include "base/sequence_checker.h"
 #include "base/supports_user_data.h"
 #include "base/time/time.h"
+#include "build/build_config.h"
 #include "myarc/bridge.rs.h"
+
+#if BUILDFLAG(IS_MAC)
+#include "base/functional/callback.h"
+#include "base/functional/callback_helpers.h"
+#include "base/memory/raw_ptr.h"
+#include "base/timer/timer.h"
+#endif
 
 class Profile;
 namespace base {
@@ -83,6 +91,30 @@ class WorkspaceService final : public base::SupportsUserData::Data {
   bool Save();
   // Saves a change not saved yet, such as one a write error held back.
   void FlushForShutdown();
+  // Monotonic counter incremented whenever the workspace is reloaded from disk
+  // after an external merge (such as macOS iCloud Drive sync).
+  uint64_t reload_generation() const;
+
+#if BUILDFLAG(IS_MAC)
+  struct ICloudSyncResult {
+    bool ok = false;
+    bool changed = false;
+    std::string summary;
+    std::string error;
+  };
+  using ICloudSyncCallback =
+      base::OnceCallback<void(const ICloudSyncResult&)>;
+
+  // Whether this Profile opted into macOS iCloud Drive workspace sync.
+  bool IsICloudSyncEnabled() const;
+  bool IsICloudSyncInFlight() const;
+  const std::optional<ICloudSyncResult>& last_icloud_sync_result() const;
+  // Runs one iCloud Drive mirror sync pass off the UI thread. When remote
+  // changes were pulled or merged, reloads the workspace and notifies
+  // observers so live browser windows refresh.
+  void SyncWithICloudNow(ICloudSyncCallback callback = base::NullCallback());
+  void CancelScheduledICloudSync();
+#endif
 
   // Holds back saves and change notifications while it lives, then saves
   // once and notifies once, so a task making many changes writes the file
@@ -375,9 +407,24 @@ class WorkspaceService final : public base::SupportsUserData::Data {
   void EndBatch();
   void Sync();
   void OnSynced();
+#if BUILDFLAG(IS_MAC)
+  struct ICloudSyncTaskOutput;
+  static ICloudSyncTaskOutput RunICloudSyncTask(
+      const base::FilePath& profile_path,
+      const base::FilePath& metadata_path);
+  void ScheduleDebouncedICloudSync();
+  void StartICloudSyncTask();
+  void OnICloudSynced(uint64_t started_gen, ICloudSyncTaskOutput output);
+  void CompleteICloudSyncCallbacks(const ICloudSyncResult& result);
+#endif
 
   // Copies only, destructor/background work never dereference the dead Profile.
   const bool ephemeral_;
+#if BUILDFLAG(IS_MAC)
+  // Only read while `!ephemeral_ && !shutting_down_` on the UI sequence.
+  const raw_ptr<Profile> profile_;
+  bool shutting_down_ = false;
+#endif
   // The Profile's directory name, its key in the Spaces index.
   const std::string profile_dir_;
   const base::FilePath metadata_path_;
@@ -386,6 +433,7 @@ class WorkspaceService final : public base::SupportsUserData::Data {
   StorageState storage_state_;
   std::string storage_error_;
   bool dirty_ = false;
+  uint64_t reload_generation_ = 0;
   // Whether the Spaces index last saw this Profile unused.
   bool indexed_unused_ = false;
   // Open ScopedBatches, and whether one held back a save or a notification.
@@ -395,6 +443,16 @@ class WorkspaceService final : public base::SupportsUserData::Data {
   // A flush to the disk runs; another follows it when a save came meanwhile.
   bool sync_in_flight_ = false;
   bool sync_again_ = false;
+#if BUILDFLAG(IS_MAC)
+  bool file_exists_ = false;
+  uint64_t save_generation_ = 0;
+  bool icloud_sync_in_flight_ = false;
+  bool icloud_sync_again_ = false;
+  base::OneShotTimer icloud_sync_timer_;
+  std::optional<ICloudSyncResult> last_icloud_sync_result_;
+  std::vector<ICloudSyncCallback> icloud_sync_callbacks_;
+  std::vector<ICloudSyncCallback> icloud_sync_pending_callbacks_;
+#endif
   // When the last Auto Archive pass advanced the clock; null before the first.
   base::TimeTicks last_pass_;
   base::RepeatingClosureList changed_;
