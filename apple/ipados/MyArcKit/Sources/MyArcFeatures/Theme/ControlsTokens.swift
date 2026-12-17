@@ -1,8 +1,19 @@
 import SwiftUI
+import UIKit
 
 public enum MyArcColors {
-    public static let primary = Color(rgb24: 0x034BF4)
-    public static let primaryHover = Color(rgb24: 0x033DD0)
+    public static let primary = Color(
+        UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(red: 0x5E / 255.0, green: 0x94 / 255.0, blue: 1.0, alpha: 1.0)
+                : UIColor(red: 0x03 / 255.0, green: 0x4B / 255.0, blue: 0xF4 / 255.0, alpha: 1.0)
+        })
+    public static let primaryHover = Color(
+        UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(red: 0x78 / 255.0, green: 0xA7 / 255.0, blue: 1.0, alpha: 1.0)
+                : UIColor(red: 0x03 / 255.0, green: 0x3D / 255.0, blue: 0xD0 / 255.0, alpha: 1.0)
+        })
     public static let danger = Color(rgb24: 0xD73A31)
     public static let secondaryFillLight = Color(argb32: 0x0F182432)
     public static let secondaryHoverLight = Color(argb32: 0x1A182432)

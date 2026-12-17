@@ -46,6 +46,7 @@ public struct PeekSession: Identifiable, Equatable, Sendable {
 }
 
 public enum SearchEngine: String, CaseIterable, Identifiable, Sendable {
+    case startpage = "startpage"
     case duckDuckGo = "duckduckgo"
     case google = "google"
     case kagi = "kagi"
@@ -56,6 +57,7 @@ public enum SearchEngine: String, CaseIterable, Identifiable, Sendable {
 
     public var displayName: String {
         switch self {
+        case .startpage: return "Startpage"
         case .duckDuckGo: return "DuckDuckGo"
         case .google: return "Google"
         case .kagi: return "Kagi"
@@ -66,6 +68,7 @@ public enum SearchEngine: String, CaseIterable, Identifiable, Sendable {
 
     public var searchTemplate: String {
         switch self {
+        case .startpage: return "https://www.startpage.com/sp/search?query=%s"
         case .duckDuckGo: return "https://duckduckgo.com/?q=%s"
         case .google: return "https://www.google.com/search?q=%s"
         case .kagi: return "https://kagi.com/search?q=%s"
@@ -318,7 +321,7 @@ public final class BrowserViewModel: ObservableObject {
     public var searchEngine: SearchEngine {
         get {
             SearchEngine(rawValue: UserDefaults.standard.string(forKey: Self.searchEngineDefaultsKey) ?? "")
-                ?? .duckDuckGo
+                ?? .startpage
         }
         set {
             UserDefaults.standard.set(newValue.rawValue, forKey: Self.searchEngineDefaultsKey)

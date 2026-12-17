@@ -12,6 +12,7 @@ public enum CommandBarMode: Equatable, Sendable {
 }
 
 public enum MyArcSearchEngine: String, CaseIterable, Identifiable, Sendable {
+    case startpage = "startpage"
     case duckDuckGo = "duckduckgo"
     case google
     case kagi
@@ -24,6 +25,7 @@ public enum MyArcSearchEngine: String, CaseIterable, Identifiable, Sendable {
 
     public var displayName: String {
         switch self {
+        case .startpage: return "Startpage"
         case .duckDuckGo: return "DuckDuckGo"
         case .google: return "Google"
         case .kagi: return "Kagi"
@@ -34,6 +36,7 @@ public enum MyArcSearchEngine: String, CaseIterable, Identifiable, Sendable {
 
     public var searchTemplate: String {
         switch self {
+        case .startpage: return "https://www.startpage.com/sp/search?query=%s"
         case .duckDuckGo: return "https://duckduckgo.com/?q=%s"
         case .google: return "https://www.google.com/search?q=%s"
         case .kagi: return "https://kagi.com/search?q=%s"
@@ -49,12 +52,13 @@ public enum MyArcSearchEngine: String, CaseIterable, Identifiable, Sendable {
             .lowercased()
             .filter { $0.isLetter || $0.isNumber }
         switch normalized {
+        case "startpage": return .startpage
         case "google": return .google
         case "kagi": return .kagi
         case "brave", "bravesearch": return .brave
         case "ecosia": return .ecosia
         case "duckduckgo", "ddg": return .duckDuckGo
-        default: return .duckDuckGo
+        default: return .startpage
         }
     }
 
