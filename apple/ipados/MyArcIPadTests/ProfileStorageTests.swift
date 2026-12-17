@@ -474,59 +474,65 @@ final class ProfileStorageTests: XCTestCase {
         let root = makeRoot()
         defer { cleanup(root) }
 
-        let registry = try ProfileRegistry(rootURL: root)
-        let personalID = registry.activeProfileID
-        let work = try registry.createProfile(name: "Work")
-        let workID = work.id
-        let workDirectory = work.directoryURL
-        _ = try registry.switchProfile(to: workID)
-        try work.persistWorkspace()
-        registry.profileStoreRemover = { _ in
-            throw TestWriteError.fail
-        }
-
+        let personalID: UUID
+        let workID: UUID
+        let workDirectory: URL
         do {
-            try await registry.deleteProfile(workID)
-            XCTFail("Store removal should fail.")
-        } catch {}
+            let registry = try ProfileRegistry(rootURL: root)
+            personalID = registry.activeProfileID
+            let work = try registry.createProfile(name: "Work")
+            workID = work.id
+            workDirectory = work.directoryURL
+            _ = try registry.switchProfile(to: workID)
+            try work.persistWorkspace()
+            registry.profileStoreRemover = { _ in
+                throw TestWriteError.fail
+            }
 
-        XCTAssertEqual(registry.activeProfileID, personalID)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: workDirectory.path))
-        XCTAssertThrowsError(try registry.session(for: workID)) { error in
-            XCTAssertEqual(error as? ProfileStoreError, .profilePendingDeletion(workID))
-        }
-        XCTAssertThrowsError(try registry.renameProfile(workID, to: "Nope")) { error in
-            XCTAssertEqual(error as? ProfileStoreError, .profilePendingDeletion(workID))
-        }
-        XCTAssertThrowsError(try registry.switchProfile(to: workID)) { error in
-            XCTAssertEqual(error as? ProfileStoreError, .profilePendingDeletion(workID))
-        }
-        XCTAssertThrowsError(try work.persistWorkspace()) { error in
-            XCTAssertEqual(error as? ProfileStoreError, .sessionRetired)
-        }
-        do {
-            try await registry.deleteProfile(workID)
-            XCTFail("A pending Profile cannot be deleted again.")
-        } catch let error as ProfileStoreError {
-            XCTAssertEqual(error, .profilePendingDeletion(workID))
-        }
-        do {
-            try await registry.deleteProfile(personalID)
-            XCTFail("The last usable Profile cannot be deleted.")
-        } catch let error as ProfileStoreError {
-            XCTAssertEqual(error, .cannotDeleteLastProfile)
-        }
-        XCTAssertEqual(registry.activeSession.id, personalID)
+            do {
+                try await registry.deleteProfile(workID)
+                XCTFail("Store removal should fail.")
+            } catch {}
 
-        let pendingDisk = try JSONDecoder().decode(
-            ProfilesManifest.self, from: Data(contentsOf: registry.manifestURL))
-        XCTAssertEqual(
-            pendingDisk.pendingDeletions,
-            [PendingProfileDeletion(id: workID, isDefault: false)])
-        XCTAssertTrue(pendingDisk.profiles.contains(where: { $0.id == workID }))
-        XCTAssertEqual(pendingDisk.activeProfileID, personalID)
+            XCTAssertEqual(registry.activeProfileID, personalID)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: workDirectory.path))
+            XCTAssertThrowsError(try registry.session(for: workID)) { error in
+                XCTAssertEqual(error as? ProfileStoreError, .profilePendingDeletion(workID))
+            }
+            XCTAssertThrowsError(try registry.renameProfile(workID, to: "Nope")) { error in
+                XCTAssertEqual(error as? ProfileStoreError, .profilePendingDeletion(workID))
+            }
+            XCTAssertThrowsError(try registry.switchProfile(to: workID)) { error in
+                XCTAssertEqual(error as? ProfileStoreError, .profilePendingDeletion(workID))
+            }
+            XCTAssertThrowsError(try work.persistWorkspace()) { error in
+                XCTAssertEqual(error as? ProfileStoreError, .sessionRetired)
+            }
+            do {
+                try await registry.deleteProfile(workID)
+                XCTFail("A pending Profile cannot be deleted again.")
+            } catch let error as ProfileStoreError {
+                XCTAssertEqual(error, .profilePendingDeletion(workID))
+            }
+            do {
+                try await registry.deleteProfile(personalID)
+                XCTFail("The last usable Profile cannot be deleted.")
+            } catch let error as ProfileStoreError {
+                XCTAssertEqual(error, .cannotDeleteLastProfile)
+            }
+            XCTAssertEqual(registry.activeSession.id, personalID)
+
+            let pendingDisk = try JSONDecoder().decode(
+                ProfilesManifest.self, from: Data(contentsOf: registry.manifestURL))
+            XCTAssertEqual(
+                pendingDisk.pendingDeletions,
+                [PendingProfileDeletion(id: workID, isDefault: false)])
+            XCTAssertTrue(pendingDisk.profiles.contains(where: { $0.id == workID }))
+            XCTAssertEqual(pendingDisk.activeProfileID, personalID)
+        }
 
         let recovered = try ProfileRegistry(rootURL: root)
+        let defaultRemover = recovered.profileStoreRemover
         recovered.profileStoreRemover = { _ in
             throw TestWriteError.fail
         }
@@ -549,9 +555,7 @@ final class ProfileStorageTests: XCTestCase {
             XCTAssertEqual(error, .cannotDeleteLastProfile)
         }
 
-        recovered.profileStoreRemover = { identifier in
-            try await WKWebsiteDataStore.remove(forIdentifier: identifier)
-        }
+        recovered.profileStoreRemover = defaultRemover
         await recovered.resumePendingDeletions()
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: workDirectory.path))

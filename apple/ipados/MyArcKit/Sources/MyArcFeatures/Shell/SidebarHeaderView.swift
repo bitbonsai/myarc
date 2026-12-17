@@ -95,6 +95,7 @@ struct SidebarHeaderView: View {
                 .disabled(url == nil)
             }
             .font(.subheadline)
+            .frame(height: 44)
             .background(.primary.opacity(0.07))
             .overlay(alignment: .bottom) {
                 if loading {
@@ -106,6 +107,7 @@ struct SidebarHeaderView: View {
             .clipShape(RoundedRectangle(cornerRadius: MyArcRadii.sidebarRow))
         }
         .buttonStyle(.plain)
+        .accessibilityElement(children: .contain)
     }
 }
 

@@ -126,11 +126,12 @@ final class SidebarShellTests: XCTestCase {
             XCTAssertFalse(host.view.hasAmbiguousLayout)
         }
         await layout()
-        let expandedWidth = host.view.bounds.width - 16
+        let dockedWidth = host.view.bounds.width - 256 - 12
+        let expandedWidth = host.view.bounds.width - 20
         model.openURLInNewTab(try XCTUnwrap(URL(string: "https://myarc.dev")))
         let page = try XCTUnwrap(model.activeTabController?.webView)
         await layout()
-        XCTAssertEqual(page.bounds.width, expandedWidth - 256)
+        XCTAssertEqual(page.bounds.width, dockedWidth)
         model.toggleSidebar()
         await layout()
         XCTAssertEqual(page.bounds.width, expandedWidth)

@@ -363,7 +363,7 @@ final class MyArcIPadSmokeUITests: XCTestCase {
             )
             XCTAssertFalse(
                 addressPill.frame.intersects(newTab.frame),
-                "\(label): address pill and new tab row must not overlap"
+                "\(label): address pill \(addressPill.frame) and new tab row \(newTab.frame) must not overlap"
             )
             XCTAssertFalse(
                 library.frame.intersects(add.frame),
@@ -371,9 +371,23 @@ final class MyArcIPadSmokeUITests: XCTestCase {
             )
         }
 
+        func waitForOrientation(landscape: Bool, label: String) {
+            let window = app.windows.firstMatch
+            XCTAssertTrue(window.waitForExistence(timeout: timeout), "\(label): window should exist")
+            let deadline = Date().addingTimeInterval(timeout)
+            while Date() < deadline {
+                let frame = window.frame
+                let matches = landscape ? (frame.width > frame.height) : (frame.height > frame.width)
+                if matches { break }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        }
+
         verifyLayout("Landscape initial")
 
         XCUIDevice.shared.orientation = .portrait
+        waitForOrientation(landscape: false, label: "Portrait")
         verifyLayout("Portrait")
 
         // Verify sidebar collapse/restore also works cleanly in portrait.
@@ -386,6 +400,7 @@ final class MyArcIPadSmokeUITests: XCTestCase {
         XCTAssertTrue(newTab.waitForExistence(timeout: timeout))
 
         XCUIDevice.shared.orientation = .landscapeLeft
+        waitForOrientation(landscape: true, label: "Landscape restored")
         verifyLayout("Landscape restored")
     }
 }
