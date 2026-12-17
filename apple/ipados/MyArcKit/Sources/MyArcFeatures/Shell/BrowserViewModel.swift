@@ -130,6 +130,7 @@ public final class BrowserViewModel: ObservableObject {
     @Published public private(set) var recentTabsSwitcherItems: [RecentTabSwitcherItem] = []
     @Published public var isLibraryPresented = false
     @Published public var isSettingsPresented = false
+    @Published public var miniPlayer = MiniPlayerState()
     @Published public var activeToast: ToastMessage?
     @Published public var activePeek: PeekSession?
     @Published public private(set) var lastClosedPeekURL: URL?

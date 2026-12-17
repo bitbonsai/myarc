@@ -257,7 +257,7 @@ struct SidebarItemRowView: View {
     }
 }
 
-private struct SidebarFaviconView: View {
+struct SidebarFaviconView: View {
     let url: URL?
     let faviconURL: URL?
     let profileID: UUID

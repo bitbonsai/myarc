@@ -28,6 +28,9 @@ public enum LucideGlyph: Sendable, Hashable, CaseIterable {
     case paintbrush
     case rocket
     case appWindow
+    case play
+    case pause
+    case volume2
 }
 
 public struct LucideIcon: View {
@@ -460,6 +463,35 @@ private struct LucideGlyphShape: Shape {
             path.line(22, 8)
             path.move(6, 4)
             path.line(6, 8)
+        case .play:
+            path.move(5, 5)
+            path.svgArc(8.008, 3.272, radius: 2, largeArc: false, sweep: true)
+            path.line(20.005, 10.27)
+            path.svgArc(20.008, 13.728, radius: 2, largeArc: false, sweep: true)
+            path.line(8.008, 20.728)
+            path.svgArc(5, 19, radius: 2, largeArc: false, sweep: true)
+            path.close()
+        case .pause:
+            path = roundedRect(x: 14, y: 3, width: 5, height: 18, radius: 1)
+            path.addPath(roundedRect(x: 5, y: 3, width: 5, height: 18, radius: 1))
+        case .volume2:
+            path.move(11, 4.702)
+            path.svgArc(9.797, 4.204, radius: 0.705, largeArc: false, sweep: false)
+            path.line(6.413, 7.587)
+            path.svgArc(5.416, 8, radius: 1.4, largeArc: false, sweep: true)
+            path.line(3, 8)
+            path.svgArc(2, 9, radius: 1, largeArc: false, sweep: false)
+            path.line(2, 15)
+            path.svgArc(3, 16, radius: 1, largeArc: false, sweep: false)
+            path.line(5.416, 16)
+            path.svgArc(6.413, 16.413, radius: 1.4, largeArc: false, sweep: true)
+            path.line(9.796, 19.797)
+            path.svgArc(11, 19.298, radius: 0.705, largeArc: false, sweep: false)
+            path.close()
+            path.move(16, 9)
+            path.svgArc(16, 15, radius: 5, largeArc: false, sweep: true)
+            path.move(19.364, 18.364)
+            path.svgArc(19.364, 5.636, radius: 9, largeArc: false, sweep: false)
         }
         return path
     }

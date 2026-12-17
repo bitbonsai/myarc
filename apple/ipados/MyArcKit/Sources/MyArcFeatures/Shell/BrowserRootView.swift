@@ -67,6 +67,8 @@ private struct BrowserShell: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var pointerOutside = false
     @State private var archiveScheduler: AutoArchiveScheduler?
+    @State private var showWelcome = WelcomeOnboarding.shouldPresent()
+    @State private var debugThemeEditorSpace: SpaceDTO?
 
     private let width = SidebarPanel.width
     private var compact: Bool { sizeClass == .compact }
@@ -92,6 +94,17 @@ private struct BrowserShell: View {
         content
             .overlay { transientOverlays }
             .overlay(alignment: .bottom) { toastOverlay }
+            .overlay { welcomeOverlay }
+            .sheet(item: $debugThemeEditorSpace) { space in
+                SpaceThemeEditorSheet(space: space, profileID: model.activeSession.id)
+                    .environmentObject(model)
+            }
+            .task {
+                // DEBUG-only visual verification hook (`--myarc-show-theme-editor`).
+                guard WelcomeOnboarding.shouldShowThemeEditor() else { return }
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                debugThemeEditorSpace = model.snapshot.currentSpace
+            }
             .sheet(isPresented: $model.isLibraryPresented) {
                 LibrarySheetView().environmentObject(model)
             }
@@ -229,6 +242,18 @@ private struct BrowserShell: View {
         }
     }
 
+    @ViewBuilder private var welcomeOverlay: some View {
+        if showWelcome {
+            WelcomeOnboardingView {
+                withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .spring(duration: 0.55)) {
+                    showWelcome = false
+                }
+            }
+            .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 1.04)))
+            .zIndex(100)
+        }
+    }
+
     @ViewBuilder private var toastOverlay: some View {
         if let toast = model.activeToast {
             Label(toast.text, systemImage: toast.isError ? "exclamationmark.triangle" : "checkmark")
@@ -293,7 +318,10 @@ struct SidebarPanel: View {
                     }
                 }
             )
-            SpaceFooterView()
+            VStack(spacing: 0) {
+                MiniPlayerCardView()
+                SpaceFooterView()
+            }
         }
         .padding(8)
         .frame(width: Self.width)
