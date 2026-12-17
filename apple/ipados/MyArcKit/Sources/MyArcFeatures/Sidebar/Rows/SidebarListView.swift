@@ -60,8 +60,7 @@ struct SidebarListView: View {
             Button {
                 model.setPinsCollapsed(!snapshot.pinsCollapsed)
             } label: {
-                Image(systemName: snapshot.pinsCollapsed ? "pin.slash" : "pin")
-                    .font(.system(size: 12, weight: .semibold))
+                LucideIcon(.pin, size: 14)
                     .frame(width: 28, height: 28)
                     .contentShape(Rectangle())
             }
@@ -76,8 +75,7 @@ struct SidebarListView: View {
                 }
                 Button("New Tab") { openNewTab() }
             } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 12, weight: .semibold))
+                LucideIcon(.plus, size: 14)
                     .frame(width: 28, height: 28)
                     .contentShape(Rectangle())
             }
@@ -106,8 +104,7 @@ struct SidebarListView: View {
                 openNewTab()
             } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: "plus")
-                        .font(.system(size: 11, weight: .semibold))
+                    LucideIcon(.plus, size: 14)
                         .frame(width: 16)
                     Text("New Tab")
                         .font(.subheadline)

@@ -46,6 +46,37 @@ final class CommandBarAndShortcutsTests: XCTestCase {
         }
     }
 
+    func testEmptyNewTabQueryShowsQuickActions() throws {
+        let model = try makeModel()
+        let bar = CommandBarModel(mode: .newTab, query: "", browser: model)
+        XCTAssertFalse(bar.results.isEmpty)
+        XCTAssertTrue(bar.results.contains {
+            if case .action = $0 { return true }
+            return false
+        })
+        XCTAssertLessThanOrEqual(bar.results.count, 7)
+        XCTAssertNil(bar.highlightedIndex)
+        XCTAssertNil(bar.highlightedResult)
+    }
+
+    func testEmptyNewTabReturnDoesNotExecuteFirstActionUntilSelected() throws {
+        let model = try makeModel()
+        model.openURLInNewTab(try XCTUnwrap(URL(string: "https://pinned.example/")))
+        let tab = try XCTUnwrap(model.selectedItem)
+        model.pinTodayToSpace(tab)
+        let pinId = tab.id
+
+        let bar = CommandBarModel(mode: .newTab, query: "", browser: model)
+        XCTAssertNil(bar.highlightedIndex)
+        bar.executeHighlighted()
+        XCTAssertTrue(model.snapshot.spacePins.contains { $0.id == pinId })
+        XCTAssertFalse(model.snapshot.pinsCollapsed)
+
+        bar.moveHighlight(by: 1)
+        XCTAssertEqual(bar.highlightedIndex, 0)
+        XCTAssertNotNil(bar.highlightedResult)
+    }
+
     func testURLAndSearchResults() throws {
         let model = try makeModel()
         let urlBar = CommandBarModel(mode: .newTab, query: "myarc.dev", browser: model)

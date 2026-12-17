@@ -18,8 +18,9 @@ public struct CommandBarView: View {
         GeometryReader { geometry in
             let width = min(620, max(280, geometry.size.width - 48))
             ZStack(alignment: .top) {
-                Color.black.opacity(0.12)
+                Color.black.opacity(0.32)
                     .ignoresSafeArea()
+                    .contentShape(Rectangle())
                     .onTapGesture { close() }
 
                 VStack(spacing: 0) {
@@ -47,14 +48,14 @@ public struct CommandBarView: View {
                 }
                 .frame(width: width)
                 .background(
-                    .regularMaterial,
-                    in: RoundedRectangle(cornerRadius: MyArcRadii.sheet, style: .continuous)
+                    .ultraThinMaterial,
+                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: MyArcRadii.sheet, style: .continuous)
-                        .strokeBorder(.primary.opacity(0.12), lineWidth: 0.5)
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
                 )
-                .shadow(color: .black.opacity(0.22), radius: 24, x: 0, y: 12)
+                .shadow(color: .black.opacity(0.28), radius: 28, x: 0, y: 14)
                 .padding(.top, max(20, geometry.size.height * 0.12))
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -66,8 +67,7 @@ public struct CommandBarView: View {
 
     private var searchField: some View {
         HStack(spacing: 10) {
-            Image(systemName: state.mode == .editCurrentURL ? "globe" : "magnifyingglass")
-                .font(.system(size: 16, weight: .medium))
+            LucideIcon(.search)
                 .foregroundStyle(.secondary)
                 .frame(width: 20)
             CommandBarTextField(
@@ -86,8 +86,11 @@ public struct CommandBarView: View {
                     state.query = ""
                     isFocused = true
                 } label: {
-                    Image(systemName: "xmark.circle.fill")
+                    LucideIcon(.x, size: 12)
                         .foregroundStyle(.secondary)
+                        .frame(width: 24, height: 24)
+                        .background(.primary.opacity(0.08), in: Circle())
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Clear")
@@ -108,9 +111,9 @@ public struct CommandBarView: View {
                 }
                 .padding(6)
             }
-            .frame(maxHeight: 7 * 44 + 12)
+            .frame(height: min(CGFloat(state.results.count) * 44 + 12, 7 * 44 + 12))
             .onChange(of: state.highlightedIndex) { _, index in
-                guard state.results.indices.contains(index) else { return }
+                guard let index, state.results.indices.contains(index) else { return }
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) {
                     proxy.scrollTo(state.results[index].id, anchor: .center)
                 }
@@ -136,7 +139,7 @@ public struct CommandBarView: View {
                     if !item.subtitle.isEmpty {
                         Text(item.subtitle)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(highlighted ? Color.primary.opacity(0.75) : Color.secondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }

@@ -15,8 +15,14 @@ struct WebContentCardView: View {
             if let tab = tab ?? model.activeTabController {
                 WebPage(webView: tab.webView, onTap: onTap)
             } else {
-                Button("New Tab", systemImage: "plus") {
+                Button {
                     model.openCommandBar(mode: .newTab)
+                } label: {
+                    Label {
+                        Text("New Tab")
+                    } icon: {
+                        LucideIcon(.plus, size: 14)
+                    }
                 }
                 .buttonStyle(.bordered)
             }

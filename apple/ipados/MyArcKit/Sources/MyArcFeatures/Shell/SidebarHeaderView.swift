@@ -16,20 +16,34 @@ struct SidebarHeaderView: View {
         let sidebarShown = model.isSidebarVisible || model.isSidebarPeeking
         VStack(spacing: 4) {
             HStack(spacing: 0) {
-                Button("Toggle Sidebar", systemImage: "sidebar.left", action: model.toggleSidebar)
-                    .accessibilityIdentifier(sidebarShown ? "myarc.sidebar.toggle" : "myarc.sidebar.toggle.hidden")
-                    .accessibilityHidden(!sidebarShown)
-                Spacer()
-                Button("Back", systemImage: "chevron.left", action: model.goBack)
-                    .disabled(page?.canGoBack != true)
-                Button("Forward", systemImage: "chevron.right", action: model.goForward)
-                    .disabled(page?.canGoForward != true)
-                Button(loading ? "Stop" : "Reload",
-                    systemImage: loading ? "xmark" : "arrow.clockwise", action: model.reloadOrStop)
-                    .disabled(page == nil)
-                Button("Site Controls", systemImage: "slider.horizontal.3") {
-                    showSiteControls.toggle()
+                Button(action: model.toggleSidebar) {
+                    LucideIcon(.panelLeft)
                 }
+                .accessibilityLabel("Toggle Sidebar")
+                .accessibilityIdentifier(sidebarShown ? "myarc.sidebar.toggle" : "myarc.sidebar.toggle.hidden")
+                .accessibilityHidden(!sidebarShown)
+                Spacer()
+                Button(action: model.goBack) {
+                    LucideIcon(.chevronLeft)
+                }
+                .accessibilityLabel("Back")
+                .disabled(page?.canGoBack != true)
+                Button(action: model.goForward) {
+                    LucideIcon(.chevronRight)
+                }
+                .accessibilityLabel("Forward")
+                .disabled(page?.canGoForward != true)
+                Button(action: model.reloadOrStop) {
+                    LucideIcon(loading ? .x : .rotateCw)
+                }
+                .accessibilityLabel(loading ? "Stop" : "Reload")
+                .disabled(page == nil)
+                Button {
+                    showSiteControls.toggle()
+                } label: {
+                    LucideIcon(.slidersHorizontal)
+                }
+                .accessibilityLabel("Site Controls")
                 .accessibilityIdentifier("myarc.header.siteControls")
                 .popover(isPresented: $showSiteControls, arrowEdge: .leading) {
                     SiteControlsPopover()
@@ -51,10 +65,12 @@ struct SidebarHeaderView: View {
                 }
                 .accessibilityIdentifier("myarc.header.addressPill")
                 if !discoveredFeeds.isEmpty {
-                    Button("Feeds on this Page", systemImage: "dot.radiowaves.up.forward") {
+                    Button {
                         showFeedDiscovery = true
+                    } label: {
+                        LucideIcon(.rss)
                     }
-                    .labelStyle(.iconOnly)
+                    .accessibilityLabel("Feeds on this Page")
                     .buttonStyle(HeaderButtonStyle())
                     .foregroundStyle(
                         discoveredFeeds.contains { model.feedService.unreadCount(for: $0.url) > 0 }
@@ -64,15 +80,17 @@ struct SidebarHeaderView: View {
                             .environmentObject(model)
                     }
                 }
-                Button("Copy URL", systemImage: "doc.on.doc") {
+                Button {
                     guard let url else { return }
                     UIPasteboard.general.setItems([[
                         UTType.url.identifier: url,
                         UTType.plainText.identifier: url.absoluteString,
                     ]])
                     model.showToast("URL copied")
+                } label: {
+                    LucideIcon(.copy)
                 }
-                .labelStyle(.iconOnly)
+                .accessibilityLabel("Copy URL")
                 .buttonStyle(HeaderButtonStyle())
                 .disabled(url == nil)
             }

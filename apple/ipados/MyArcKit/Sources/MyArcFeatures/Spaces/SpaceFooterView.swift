@@ -33,7 +33,7 @@ struct SpaceFooterView: View {
             Button {
                 model.isLibraryPresented = true
             } label: {
-                Image(systemName: "books.vertical")
+                LucideIcon(.archive)
                     .frame(width: 32, height: 44)
                     .contentShape(Rectangle())
             }
@@ -80,7 +80,7 @@ struct SpaceFooterView: View {
                     model.isSettingsPresented = true
                 }
             } label: {
-                Image(systemName: "plus")
+                LucideIcon(.plus)
                     .frame(width: 32, height: 44)
                     .contentShape(Rectangle())
             }

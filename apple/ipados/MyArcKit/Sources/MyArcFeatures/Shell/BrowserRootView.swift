@@ -221,6 +221,7 @@ private struct BrowserShell: View {
                 initialQuery: model.commandBarInitialQuery
             )
             .id(model.commandBarRevision)
+            .zIndex(10)
         }
         if model.isRecentTabsSwitcherPresented {
             RecentTabsSwitcherView()
@@ -240,14 +241,16 @@ private struct BrowserShell: View {
 
     private func collapsedTopBar(active: Bool) -> some View {
         HStack(spacing: 8) {
-            Button("Show Sidebar", systemImage: "sidebar.left", action: model.toggleSidebar)
-                .labelStyle(.iconOnly)
-                .frame(width: 44, height: 36)
-                .contentShape(Rectangle())
-                .buttonStyle(.plain)
-                .accessibilityIdentifier(active ? "myarc.sidebar.toggle" : "myarc.sidebar.toggle.hidden")
-                .accessibilityHidden(!active)
-                .allowsHitTesting(active)
+            Button(action: model.toggleSidebar) {
+                LucideIcon(.panelLeft)
+                    .frame(width: 44, height: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Show Sidebar")
+            .accessibilityIdentifier(active ? "myarc.sidebar.toggle" : "myarc.sidebar.toggle.hidden")
+            .accessibilityHidden(!active)
+            .allowsHitTesting(active)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 8)

@@ -170,7 +170,7 @@ public final class CommandBarModel: ObservableObject {
         }
     }
     @Published public private(set) var results: [CommandBarResultItem] = []
-    @Published public var highlightedIndex: Int = 0
+    @Published public var highlightedIndex: Int?
 
     public init(mode: CommandBarMode, query: String = "", browser: BrowserViewModel) {
         self.mode = mode
@@ -185,22 +185,32 @@ public final class CommandBarModel: ObservableObject {
     }
 
     public var highlightedResult: CommandBarResultItem? {
-        guard results.indices.contains(highlightedIndex) else { return nil }
-        return results[highlightedIndex]
+        guard let index = highlightedIndex, results.indices.contains(index) else { return nil }
+        return results[index]
     }
 
     public func refresh() {
         results = Self.results(query: query, mode: mode, browser: browser)
-        highlightedIndex = 0
+        let isEmptyNewTab = mode == .newTab
+            && query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if isEmptyNewTab || results.isEmpty {
+            highlightedIndex = nil
+        } else {
+            highlightedIndex = 0
+        }
     }
 
     public func moveHighlight(by delta: Int) {
         guard !results.isEmpty else {
-            highlightedIndex = 0
+            highlightedIndex = nil
             return
         }
         let count = results.count
-        let next = (highlightedIndex + delta) % count
+        guard let current = highlightedIndex else {
+            highlightedIndex = delta >= 0 ? 0 : count - 1
+            return
+        }
+        let next = (current + delta) % count
         highlightedIndex = next < 0 ? next + count : next
     }
 
@@ -337,6 +347,13 @@ public extension CommandBarModel {
     ) -> [CommandBarResultItem] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
+            if mode == .newTab {
+                let quick = quickActionResults(browser: browser)
+                let recents = emptyQueryResults(browser: browser)
+                if !quick.isEmpty {
+                    return Array(quick.prefix(5)) + Array(recents.prefix(2))
+                }
+            }
             return emptyQueryResults(browser: browser)
         }
         if trimmed.hasPrefix("/") {
@@ -355,6 +372,27 @@ public extension CommandBarModel {
             results.append(.searchWeb(query: trimmed, engineName: engine.displayName))
         }
         return results
+    }
+
+    private static func quickActionResults(browser: BrowserViewModel) -> [CommandBarResultItem] {
+        let all = actionResults(query: "/", browser: browser)
+        let preferredActions: Set<String> = [
+            "pinTab", "unpinTab", "archiveTab", "copyUrl", "favoriteTab", "splitView",
+            "expandSplit", "resetTab", "replacePinnedUrl", "togglePinsCollapsed", "switchSpace",
+        ]
+        let preferredCommands: Set<String> = [
+            "toggleSidebar", "openLibrary", "nextSpace", "previousSpace", "reopenTab",
+            "reload", "back", "forward", "settings", "siteSearchSettings",
+        ]
+        let preferred = all.filter { item in
+            guard case .action(let action) = item else { return false }
+            if action.action == "run" {
+                return preferredCommands.contains(action.command ?? "")
+            }
+            return preferredActions.contains(action.action)
+        }
+        let remaining = all.filter { !preferred.contains($0) }
+        return Array((preferred + remaining).prefix(5))
     }
 
     private static func emptyQueryResults(browser: BrowserViewModel) -> [CommandBarResultItem] {
