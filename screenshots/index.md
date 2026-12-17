@@ -2,7 +2,7 @@ HTML: https://myarc.dev/screenshots/
 
 # Screenshots
 
-Real captures from macOS and Linux, grouped by feature so the two platforms sit side by side.
+Real captures from macOS, Linux, and iPadOS, grouped by feature so the platforms sit side by side.
 
 ## Contents
 
@@ -20,6 +20,7 @@ Sidebar-first browsing in light and dark mode, with a color gradient per Space.
 
 - macOS: Dusk indigo-to-plum gradient behind a translucent Liquid Glass sidebar and a rounded page card.
 - Linux: Native Wayland with the same Dusk gradient and window controls built into the sidebar.
+- iPadOS: Native SwiftUI sidebar, Favorites, pinned folders and Dusk gradient around a rounded WebKit page card.
 
 ### Show Toolbar
 
@@ -30,11 +31,13 @@ Sidebar-first browsing in light and dark mode, with a color gradient per Space.
 
 - macOS: Pinned folders, Favorites and Spaces in light appearance.
 - Linux: A pale lavender Space gradient runs from the sidebar around the page card.
+- iPadOS: The same lavender-to-blue Space gradient frames the sidebar and page card in light appearance.
 
 ### Space themes
 
 - macOS: A red Work Space. Each Space keeps its own tint and opacity, so you can tell at a glance which one you are in.
 - Linux: The same red runs through the sidebar and around the page card.
+- iPadOS: A crimson-to-plum Work Space using the same Rust workspace theme fields and grain as desktop.
 - macOS (detail crop): Drag dots on the spatial color pad to blend a two-stop gradient, set opacity, tilt the angle dial and add grain.
 - Linux (detail crop): Double-click the pad to add a second stop, flip the gradient, adjust opacity and grain, and watch the sidebar update live.
 
@@ -69,6 +72,7 @@ Keyboard-first Command Bar, Peek cards, Split View, Little Arc and folders.
 
 - macOS: Press ⌘L or ⌘T to jump to open tabs, search, switch Spaces or run browser actions.
 - Linux: Ctrl+L or Ctrl+T opens the same centered Command Bar to switch tabs or open URLs.
+- iPadOS: Tap the address pill or press ⌘L to jump across open tabs, pinned items, Favorites and slash commands.
 
 ### Favorite unread badges
 
