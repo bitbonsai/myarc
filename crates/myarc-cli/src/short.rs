@@ -87,6 +87,10 @@ pub enum Short {
     Batch {
         steps: Value,
     },
+    /// `page.eval`: evaluate JavaScript in the current Agent Space tab.
+    Eval {
+        script: String,
+    },
 }
 
 /// `--tab`, `--rev`, `--state-file`, `-i`, `-q`, `--no-wait`, `--offset`,
@@ -196,6 +200,12 @@ pub fn parse(positional: &[&str]) -> Option<Result<Short, String>> {
         ("batch", [steps]) => parse_steps(steps).map(|steps| Short::Batch { steps }),
         ("batch", _) => Err(String::from(
             "batch takes one JSON array of actions, such as '[{\"action\":\"click\",\"ref\":\"@e4\"}]'",
+        )),
+        ("eval", [script]) => Ok(Short::Eval {
+            script: text(script),
+        }),
+        ("eval", _) => Err(String::from(
+            "eval takes one JavaScript expression or script; quote it",
         )),
         _ => return None,
     };
@@ -929,6 +939,13 @@ pub fn request(
                 }),
             ))
         }
+        Short::Eval { script } => Ok((
+            String::from("page.eval"),
+            json!({
+                "tab": tab()?,
+                "script": script,
+            }),
+        )),
     }
 }
 
@@ -960,6 +977,7 @@ fn label(short: &Short) -> String {
         Short::Reload => String::from("reload"),
         Short::Show => String::from("show"),
         Short::Batch { .. } => String::from("batch"),
+        Short::Eval { .. } => String::from("eval"),
         _ => String::new(),
     }
 }
@@ -1141,6 +1159,23 @@ pub fn run(short: Short, overrides: Overrides, json_output: bool) -> ExitCode {
                     data["tab"]["handle"].as_str().unwrap_or_default()
                 ));
                 true
+            }
+            Short::Eval { .. } => {
+                if data["ok"] == false {
+                    if !json_output {
+                        let error = data["error"].as_str().unwrap_or("evaluation failed");
+                        out.diagnostic(&format!("myarc: eval error: {error}"));
+                    }
+                    false
+                } else {
+                    let rendered = match &data["value"] {
+                        Value::String(s) => s.clone(),
+                        other => serde_json::to_string_pretty(other)
+                            .unwrap_or_else(|_| other.to_string()),
+                    };
+                    out.text(&rendered);
+                    true
+                }
             }
             _ => {
                 out.text(&render_action_with(
@@ -1494,6 +1529,37 @@ footer
         );
         assert!(parse(&["text", "4"]).unwrap().is_err());
         assert!(parse(&["text", "e1", "e2"]).unwrap().is_err());
+    }
+
+    #[test]
+    fn parse_and_request_eval_commands() {
+        assert_eq!(
+            parse(&["eval", "document.title"]),
+            Some(Ok(Short::Eval {
+                script: String::from("document.title"),
+            }))
+        );
+        assert!(parse(&["eval"]).unwrap().is_err());
+        assert!(parse(&["eval", "1", "+ 1"]).unwrap().is_err());
+
+        let state = State {
+            tab: Some(String::from("t7")),
+            ..State::default()
+        };
+        let short = Short::Eval {
+            script: String::from("1 + 2"),
+        };
+        let (cmd, params) = request(&short, &state, &Overrides::default()).unwrap();
+        assert_eq!(cmd, "page.eval");
+        assert_eq!(params, json!({ "tab": "t7", "script": "1 + 2" }));
+
+        let overrides = Overrides {
+            tab: Some(String::from("t12")),
+            ..Overrides::default()
+        };
+        let (cmd, params) = request(&short, &State::default(), &overrides).unwrap();
+        assert_eq!(cmd, "page.eval");
+        assert_eq!(params, json!({ "tab": "t12", "script": "1 + 2" }));
     }
 
     #[test]

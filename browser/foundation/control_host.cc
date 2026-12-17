@@ -404,6 +404,13 @@ void AnswerHello(rust::Box<foundation::ControlReply> reply) {
     foundation::decide_control_hello(*reply, true);
     return;
   }
+  if (IsControlAutoApproveEnabled()) {
+    LOG(INFO) << "Auto-approving browser control client: "
+              << base::UTF16ToUTF8(ClientLabel(name));
+    Approved().insert(name);
+    foundation::decide_control_hello(*reply, true);
+    return;
+  }
   auto& prompts = Prompts();
   for (auto& prompt : prompts) {
     if (prompt->name == name) {
@@ -476,8 +483,10 @@ void OnControlPrefChanged() {
     return;
   }
   StopControlHost();
-  // Turning control off forgets this session's approvals.
+  // Turning control off forgets this session's approvals and session-only
+  // auto-approve consent.
   Approved().clear();
+  SetControlAutoApproveForSession(false);
 }
 
 #if BUILDFLAG(MYARC_TEST_HOOKS)

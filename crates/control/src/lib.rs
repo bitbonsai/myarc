@@ -59,6 +59,12 @@ pub const MAX_URL_LENGTH: usize = myarc_workspace::MAX_URL_BYTES;
 /// answers `outcome_unknown` with the latest state. Shorter than the host's
 /// 10 second reply timeout, so the client gets that state, not `timeout`.
 pub const NAVIGATION_WAIT_MS: u64 = 9_000;
+/// Longest JavaScript source `page.eval` accepts, 64 KiB.
+pub const MAX_EVAL_SCRIPT_BYTES: usize = 64 * 1024;
+/// Longest JSON-serialized value `page.eval` returns, 256 KiB.
+pub const MAX_EVAL_RESULT_BYTES: usize = 256 * 1024;
+/// Longest time the browser waits for `page.eval` before answering timeout.
+pub const EVAL_TIMEOUT_MS: u64 = 10_000;
 const MAX_PATH_LENGTH: usize = 4096;
 
 /// Group a command belongs to, matching the areas in docs/CONTROL-PROTOCOL.md.
@@ -258,6 +264,12 @@ pub enum TabAction {
         item: ItemId,
         actions: Vec<actions::PageAction>,
         quiet: bool,
+    },
+    /// Evaluate JavaScript in the tab's isolated world (when browser-side
+    /// opt-in is enabled) and answer with [`eval_response`].
+    Eval {
+        item: ItemId,
+        script: String,
     },
 }
 
@@ -516,6 +528,25 @@ fn tab_action(
         | "page.press"
         | "page.scroll" => page_action(workspace, command, params).map(TabAction::Act),
         "page.batch" => page_batch(workspace, params),
+        "page.eval" => {
+            let params = Params::parse(params, &["tab", "script"]).map_err(invalid)?;
+            let item = agent_tab(workspace, &params)?;
+            let script = params
+                .text("script", MAX_EVAL_SCRIPT_BYTES)
+                .map_err(invalid)?;
+            if script.trim().is_empty() {
+                return Err(invalid(String::from("Parameter script must not be empty")));
+            }
+            if script.contains('\0') {
+                return Err(invalid(String::from(
+                    "Parameter script must not contain NUL bytes",
+                )));
+            }
+            Ok(TabAction::Eval {
+                item,
+                script: script.to_owned(),
+            })
+        }
         "page.wait" => {
             let params = Params::parse(params, &["tab", "timeout_ms"]).map_err(invalid)?;
             let item = agent_tab(workspace, &params)?;
@@ -907,6 +938,72 @@ pub fn screenshot_response(req: &Request, result: ScreenshotResult) -> Response 
             }
         }
         ScreenshotResult::Failed(outcome) => outcome,
+    };
+    answer(req, outcome)
+}
+
+/// Result of evaluating JavaScript in an agent Space tab.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EvalData {
+    pub item: ItemId,
+    pub url: String,
+    pub title: String,
+    pub ok: bool,
+    pub value_json: String,
+    pub error: String,
+}
+
+/// How the browser finished [`TabAction::Eval`].
+#[derive(Clone, Debug, PartialEq)]
+pub enum EvalResult {
+    Done(EvalData),
+    Failed(Outcome),
+}
+
+/// The answer to `page.eval`.
+pub fn eval_response(req: &Request, result: EvalResult) -> Response {
+    let outcome = match result {
+        EvalResult::Done(eval) => {
+            if !eval.ok {
+                Outcome::Success {
+                    data: json!({
+                        "tab": tab_handle(eval.item),
+                        "url": truncate(&eval.url, MAX_URL_LENGTH),
+                        "title": truncate(&eval.title, MAX_TITLE_BYTES),
+                        "ok": false,
+                        "error": truncate(&eval.error, 4096),
+                    }),
+                }
+            } else if eval.value_json.len() > MAX_EVAL_RESULT_BYTES {
+                Outcome::Invalid {
+                    reason: format!(
+                        "Evaluation result exceeds the {MAX_EVAL_RESULT_BYTES}-byte limit"
+                    ),
+                }
+            } else {
+                let parsed = if eval.value_json.is_empty() {
+                    Ok(Value::Null)
+                } else {
+                    serde_json::from_str::<Value>(&eval.value_json)
+                };
+                match parsed {
+                    Ok(value) => Outcome::Success {
+                        data: json!({
+                            "tab": tab_handle(eval.item),
+                            "url": truncate(&eval.url, MAX_URL_LENGTH),
+                            "title": truncate(&eval.title, MAX_TITLE_BYTES),
+                            "ok": true,
+                            "value": value,
+                        }),
+                    },
+                    Err(_) => Outcome::OutcomeUnknown {
+                        reason: String::from("Evaluation returned non-JSON data"),
+                        data: None,
+                    },
+                }
+            }
+        }
+        EvalResult::Failed(outcome) => outcome,
     };
     answer(req, outcome)
 }
@@ -1768,6 +1865,22 @@ fn build_registry() -> Vec<CommandSpec> {
                     "quiet": quiet_param(),
                 }),
                 &["tab", "revision", "actions"],
+            ),
+            true,
+        ),
+        spec(
+            "page.eval",
+            Interaction,
+            "Evaluate JavaScript in an agent Space tab's isolated world and return its JSON-serialized result (opt-in; disabled by default in Settings > Advanced > Agent Control)",
+            schema(
+                json!({
+                    "tab": tab_param(),
+                    "script": text(
+                        "JavaScript expression or script to evaluate, at most 65536 UTF-8 bytes",
+                        MAX_EVAL_SCRIPT_BYTES,
+                    ),
+                }),
+                &["tab", "script"],
             ),
             true,
         ),

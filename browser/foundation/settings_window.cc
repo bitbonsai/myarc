@@ -20,6 +20,7 @@
 #include "base/scoped_observation.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_split.h"
+#include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/task/thread_pool.h"
@@ -598,6 +599,16 @@ class PillButton : public views::Button {
   }
 
   SkColor color() const { return color_; }
+
+  void StateChanged(ButtonState old_state) override {
+    views::Button::StateChanged(old_state);
+    if (label_) {
+      label_->SetEnabledColor(
+          GetState() == STATE_DISABLED
+              ? SkColorSetA(color_, controls::kDisabledAlpha)
+              : color_);
+    }
+  }
 
   gfx::Size CalculatePreferredSize(
       const views::SizeBounds& available_size) const override {
@@ -1576,8 +1587,25 @@ class ActionGroup : public Panel {
         std::move(title), std::move(subtitle), std::move(control))));
   }
 
+  void SetStatusText(const std::u16string& text) {
+    if (!status_label_) {
+      status_label_ = AddLabel(this, u"", 11, gfx::Font::Weight::MEDIUM,
+                               SkColorSetARGB(0xE0, 0xF5, 0xB9, 0x42));
+      status_label_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+      status_label_->SetMultiLine(true);
+    }
+    status_label_->SetText(text);
+    status_label_->SetVisible(!text.empty());
+    InvalidateLayout();
+    SchedulePaint();
+  }
+
   int GroupHeight() const {
-    return static_cast<int>(rows_.size()) * kAdvancedRowHeight;
+    int h = static_cast<int>(rows_.size()) * kAdvancedRowHeight;
+    if (status_label_ && status_label_->GetVisible()) {
+      h += kStatusRowHeight;
+    }
+    return h;
   }
 
   void Layout(PassKey) override {
@@ -1585,6 +1613,13 @@ class ActionGroup : public Panel {
     for (ActionRow* row : rows_) {
       row->SetBounds(0, y, width(), kAdvancedRowHeight);
       y += kAdvancedRowHeight;
+    }
+    if (status_label_ && status_label_->GetVisible()) {
+      const int text_w = std::max(0, width() - 2 * kAdvancedRowPad);
+      const int label_h = status_label_->GetHeightForWidth(text_w);
+      status_label_->SetBounds(kAdvancedRowPad,
+                               y + (kStatusRowHeight - label_h) / 2, text_w,
+                               label_h);
     }
   }
 
@@ -1595,10 +1630,17 @@ class ActionGroup : public Panel {
           gfx::Rect(1, rows_[i]->bounds().bottom(), width() - 2, 1),
           kAdvancedDivider);
     }
+    if (status_label_ && status_label_->GetVisible() && !rows_.empty()) {
+      canvas->FillRect(
+          gfx::Rect(1, rows_.back()->bounds().bottom(), width() - 2, 1),
+          kAdvancedDivider);
+    }
   }
 
  private:
+  static constexpr int kStatusRowHeight = 32;
   std::vector<raw_ptr<ActionRow>> rows_;
+  raw_ptr<views::Label> status_label_ = nullptr;
 };
 
 BEGIN_METADATA(ActionGroup)
@@ -1656,12 +1698,201 @@ class ScrollFadeOverlay : public views::View {
 BEGIN_METADATA(ScrollFadeOverlay)
 END_METADATA
 
-// (Boosts toggle), Browser control for tools such as Claude Code, and More
+// Modal confirmation sheet requiring the user to type an exact phrase before
+// enabling a power-user Agent Control capability.
+class TypedConfirmOverlay : public views::View,
+                            public views::TextfieldController {
+  METADATA_HEADER(TypedConfirmOverlay, views::View)
+
+ public:
+  TypedConfirmOverlay() {
+    SetPaintToLayer();
+    layer()->SetFillsBoundsOpaquely(false);
+    SetVisible(false);
+
+    card_ = AddChildView(std::make_unique<Panel>(
+        SkColorSetRGB(0x16, 0x1B, 0x2E), kAdvancedCardStroke, 14.f,
+        SkColorSetARGB(0xF4, 0x16, 0x1B, 0x2E), kAdvancedCardGlassStroke));
+    title_ = AddLabel(card_, u"", 15, gfx::Font::Weight::SEMIBOLD, kBrandName);
+    title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    title_->SetMultiLine(true);
+
+    body_ = AddLabel(card_, u"", 12, gfx::Font::Weight::NORMAL,
+                     kAdvancedRowSubtitle);
+    body_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    body_->SetMultiLine(true);
+
+    prompt_ =
+        AddLabel(card_, u"", 12, gfx::Font::Weight::MEDIUM, kAdvancedRowTitle);
+    prompt_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+
+    input_frame_ = card_->AddChildView(std::make_unique<Panel>(
+        SkColorSetA(SK_ColorBLACK, 0x48), kAdvancedCardStroke, 8.f,
+        SkColorSetA(SK_ColorBLACK, 0x58), kAdvancedCardGlassStroke));
+    input_ = input_frame_->AddChildView(std::make_unique<views::Textfield>());
+    input_->set_controller(this);
+    input_->SetBackgroundColor(SK_ColorTRANSPARENT);
+    input_->SetColor(kButtonText);
+    input_->SetFontList(Font(13, gfx::Font::Weight::NORMAL));
+    input_->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 10)));
+
+    cancel_btn_ = card_->AddChildView(std::make_unique<PillButton>(
+        base::BindRepeating(&TypedConfirmOverlay::Close,
+                            base::Unretained(this)),
+        u"Cancel", controls::Kind::kSecondary));
+    confirm_btn_ = card_->AddChildView(std::make_unique<PillButton>(
+        base::BindRepeating(&TypedConfirmOverlay::Confirm,
+                            base::Unretained(this)),
+        u"Confirm", controls::Kind::kDanger));
+    confirm_btn_->SetEnabled(false);
+  }
+
+  void Open(std::u16string title,
+            std::u16string body,
+            std::u16string expected_phrase,
+            base::OnceClosure on_confirm) {
+    expected_phrase_ = std::move(expected_phrase);
+    on_confirm_ = std::move(on_confirm);
+    title_->SetText(title);
+    body_->SetText(body);
+    prompt_->SetText(u"Type " + expected_phrase_ + u" to confirm:");
+    input_->SetText(u"");
+    input_->SetPlaceholderText(expected_phrase_);
+    input_->GetViewAccessibility().SetName(u"Confirmation phrase");
+    confirm_btn_->SetEnabled(false);
+    if (parent()) {
+      parent()->ReorderChildView(this, parent()->children().size());
+    }
+    SetVisible(true);
+    InvalidateLayout();
+    SchedulePaint();
+    input_->RequestFocus();
+  }
+
+  void Close() {
+    on_confirm_.Reset();
+    expected_phrase_.clear();
+    input_->SetText(u"");
+    confirm_btn_->SetEnabled(false);
+    SetVisible(false);
+  }
+
+  bool OnMousePressed(const ui::MouseEvent& event) override {
+    if (!card_->bounds().Contains(event.location())) {
+      Close();
+    }
+    return true;
+  }
+
+  void OnPaint(gfx::Canvas* canvas) override {
+    canvas->DrawColor(SkColorSetARGB(0x99, 0x08, 0x09, 0x0E));
+  }
+
+  void Layout(PassKey) override {
+    constexpr int kCardW = 440;
+    constexpr int kPad = 24;
+    constexpr int kInputH = 34;
+    const int inner_w = kCardW - 2 * kPad;
+
+    const int title_h = title_->GetHeightForWidth(inner_w);
+    const int body_h = body_->GetHeightForWidth(inner_w);
+    const int prompt_h = prompt_->GetPreferredSize().height();
+    const int card_h = kPad + title_h + 10 + body_h + 16 + prompt_h + 8 +
+                       kInputH + 20 + kButtonHeight + kPad;
+
+    const int cx = (width() - kCardW) / 2;
+    const int cy = (height() - card_h) / 2;
+    card_->SetBounds(cx, cy, kCardW, card_h);
+
+    int y = kPad;
+    title_->SetBounds(kPad, y, inner_w, title_h);
+    y += title_h + 10;
+    body_->SetBounds(kPad, y, inner_w, body_h);
+    y += body_h + 16;
+    prompt_->SetBounds(kPad, y, inner_w, prompt_h);
+    y += prompt_h + 8;
+    input_frame_->SetBounds(kPad, y, inner_w, kInputH);
+    input_->SetBounds(0, 0, inner_w, kInputH);
+    y += kInputH + 20;
+
+    const int confirm_w = confirm_btn_->GetPreferredSize().width();
+    const int cancel_w = cancel_btn_->GetPreferredSize().width();
+    confirm_btn_->SetBounds(kCardW - kPad - confirm_w, y, confirm_w,
+                            kButtonHeight);
+    cancel_btn_->SetBounds(confirm_btn_->x() - 10 - cancel_w, y, cancel_w,
+                           kButtonHeight);
+  }
+
+  // views::TextfieldController:
+  void ContentsChanged(views::Textfield* sender,
+                       const std::u16string& new_contents) override {
+    if (sender != input_) {
+      return;
+    }
+    const std::u16string trimmed(
+        base::TrimWhitespace(new_contents, base::TRIM_ALL));
+    const bool matches =
+        !expected_phrase_.empty() &&
+        base::EqualsCaseInsensitiveASCII(trimmed, expected_phrase_);
+    confirm_btn_->SetEnabled(matches);
+  }
+
+  bool HandleKeyEvent(views::Textfield* sender,
+                      const ui::KeyEvent& key_event) override {
+    if (sender != input_ || key_event.type() != ui::EventType::kKeyPressed) {
+      return false;
+    }
+    if (key_event.key_code() == ui::VKEY_RETURN) {
+      if (confirm_btn_->GetEnabled()) {
+        Confirm();
+      }
+      return true;
+    }
+    if (key_event.key_code() == ui::VKEY_ESCAPE) {
+      Close();
+      return true;
+    }
+    return false;
+  }
+
+ private:
+  void Confirm() {
+    if (!confirm_btn_->GetEnabled()) {
+      return;
+    }
+    base::OnceClosure callback = std::move(on_confirm_);
+    Close();
+    if (callback) {
+      std::move(callback).Run();
+    }
+  }
+
+  raw_ptr<Panel> card_ = nullptr;
+  raw_ptr<views::Label> title_ = nullptr;
+  raw_ptr<views::Label> body_ = nullptr;
+  raw_ptr<views::Label> prompt_ = nullptr;
+  raw_ptr<Panel> input_frame_ = nullptr;
+  raw_ptr<views::Textfield> input_ = nullptr;
+  raw_ptr<PillButton> cancel_btn_ = nullptr;
+  raw_ptr<PillButton> confirm_btn_ = nullptr;
+  std::u16string expected_phrase_;
+  base::OnceClosure on_confirm_;
+};
+
+BEGIN_METADATA(TypedConfirmOverlay)
+END_METADATA
+
+// (Boosts toggle), Agent Control for tools such as Claude Code, and More
 // (Chromium Settings and Welcome tour).
 class AdvancedPage : public views::View, public BoostsService::Observer {
   METADATA_HEADER(AdvancedPage, views::View)
 
  public:
+  using ConfirmCallback = base::RepeatingCallback<void(std::u16string title,
+                                                       std::u16string body,
+                                                       std::u16string phrase,
+                                                       base::OnceClosure)>;
+
   AdvancedPage(Profile* profile,
                PrefService* local_state,
                base::RepeatingClosure more_settings,
@@ -1669,8 +1900,10 @@ class AdvancedPage : public views::View, public BoostsService::Observer {
                base::RepeatingClosure import_dia,
                base::RepeatingClosure import_other,
                base::RepeatingClosure export_pins,
-               base::RepeatingClosure replay_tour)
-      : local_state_(local_state) {
+               base::RepeatingClosure replay_tour,
+               ConfirmCallback request_confirm)
+      : local_state_(local_state),
+        request_confirm_(std::move(request_confirm)) {
     scroll_ = AddChildView(std::make_unique<views::ScrollView>());
     scroll_->SetHorizontalScrollBarMode(
         views::ScrollView::ScrollBarMode::kDisabled);
@@ -1710,7 +1943,7 @@ class AdvancedPage : public views::View, public BoostsService::Observer {
         u"Apply your custom CSS Boosts across sites in this Profile",
         std::move(boosts_switch));
 
-    control_title_ = AddSectionHeader(content_, u"Browser control");
+    control_title_ = AddSectionHeader(content_, u"Agent Control");
     control_group_ = content_->AddChildView(std::make_unique<ActionGroup>());
     auto control_switch = std::make_unique<Switch>(
         base::BindRepeating(&AdvancedPage::ToggleControl,
@@ -1721,6 +1954,27 @@ class AdvancedPage : public views::View, public BoostsService::Observer {
         u"Allow agents to control myArc",
         u"Let tools like Claude Code open and use tabs in your Agent Space",
         std::move(control_switch));
+
+    auto eval_switch = std::make_unique<Switch>(
+        base::BindRepeating(&AdvancedPage::ToggleEval, base::Unretained(this)),
+        u"Allow JavaScript evaluation in Agent Space", /*dark=*/true);
+    eval_switch_ = eval_switch.get();
+    control_group_->AddRow(
+        u"Allow JavaScript evaluation in Agent Space",
+        u"Let approved agents run JavaScript inside Agent Space tabs",
+        std::move(eval_switch));
+
+    auto auto_approve_switch = std::make_unique<Switch>(
+        base::BindRepeating(&AdvancedPage::ToggleAutoApprove,
+                            base::Unretained(this)),
+        u"Auto-approve CLI & MCP clients (this session)", /*dark=*/true);
+    auto_approve_switch_ = auto_approve_switch.get();
+    control_group_->AddRow(
+        u"Auto-approve CLI & MCP clients (this session)",
+        u"Approve incoming local control clients without prompting until "
+        u"restart",
+        std::move(auto_approve_switch));
+
     control_help_ = AddLabel(
         content_, u"You approve each tool the first time it connects.", 11,
         gfx::Font::Weight::NORMAL, kAdvancedFootnote);
@@ -1750,7 +2004,15 @@ class AdvancedPage : public views::View, public BoostsService::Observer {
       registrar_.Add(kControlEnabledPref,
                      base::BindRepeating(&AdvancedPage::UpdateControl,
                                          base::Unretained(this)));
+      registrar_.Add(kControlEvalEnabledPref,
+                     base::BindRepeating(&AdvancedPage::UpdateControl,
+                                         base::Unretained(this)));
     }
+    UpdateBoosts();
+    UpdateControl();
+  }
+
+  void Refresh() {
     UpdateBoosts();
     UpdateControl();
   }
@@ -1835,9 +2097,35 @@ class AdvancedPage : public views::View, public BoostsService::Observer {
   }
 
   void UpdateControl() {
-    control_switch_->SetOn(IsControlEnabled(local_state_));
+    const bool control_on = IsControlEnabled(local_state_);
+    const bool eval_on = IsControlEvalEnabled(local_state_);
+    const bool eval_forced = IsControlEvalForcedOn();
+    const bool auto_on = IsControlAutoApproveEnabled();
+    const bool auto_forced = IsControlAutoApproveForcedOn();
+
+    control_switch_->SetOn(control_on);
     // --myarc-enable-control keeps it on for this run.
     control_switch_->SetEnabled(local_state_ && !IsControlForcedOn());
+
+    eval_switch_->SetOn(eval_on);
+    eval_switch_->SetEnabled(local_state_ && control_on && !eval_forced);
+
+    auto_approve_switch_->SetOn(auto_on);
+    auto_approve_switch_->SetEnabled(control_on && !auto_forced);
+
+    std::vector<std::u16string> status_parts;
+    if (eval_on) {
+      status_parts.push_back(eval_forced
+                                 ? u"JavaScript eval: Enabled via launch flag"
+                                 : u"JavaScript eval: Enabled");
+    }
+    if (auto_on) {
+      status_parts.push_back(
+          auto_forced ? u"Auto-approve: Enabled via launch flag"
+                      : u"Auto-approve: Active for this session");
+    }
+    control_group_->SetStatusText(base::JoinString(status_parts, u" · "));
+    InvalidateLayout();
   }
 
   void ToggleControl() {
@@ -1849,7 +2137,60 @@ class AdvancedPage : public views::View, public BoostsService::Observer {
     UpdateControl();
   }
 
+  void ToggleEval() {
+    if (!local_state_ || !IsControlEnabled(local_state_) ||
+        IsControlEvalForcedOn()) {
+      return;
+    }
+    if (local_state_->GetBoolean(kControlEvalEnabledPref)) {
+      local_state_->SetBoolean(kControlEvalEnabledPref, false);
+      UpdateControl();
+      return;
+    }
+    request_confirm_.Run(
+        u"Allow JavaScript evaluation in Agent Space?",
+        u"Any approved agent will be able to run arbitrary JavaScript inside "
+        u"Agent Space tabs. Your personal and work Profiles remain isolated.",
+        u"ALLOW EVAL",
+        base::BindOnce(&AdvancedPage::ConfirmEnableEval,
+                       weak_factory_.GetWeakPtr()));
+  }
+
+  void ConfirmEnableEval() {
+    if (local_state_ && IsControlEnabled(local_state_) &&
+        !IsControlEvalForcedOn()) {
+      local_state_->SetBoolean(kControlEvalEnabledPref, true);
+    }
+    UpdateControl();
+  }
+
+  void ToggleAutoApprove() {
+    if (!IsControlEnabled(local_state_) || IsControlAutoApproveForcedOn()) {
+      return;
+    }
+    if (IsControlAutoApproveEnabled()) {
+      SetControlAutoApproveForSession(false);
+      UpdateControl();
+      return;
+    }
+    request_confirm_.Run(
+        u"Auto-approve CLI & MCP clients?",
+        u"Any local process connecting to myArc's control socket will be "
+        u"approved without prompting until myArc restarts.",
+        u"AUTO APPROVE",
+        base::BindOnce(&AdvancedPage::ConfirmEnableAutoApprove,
+                       weak_factory_.GetWeakPtr()));
+  }
+
+  void ConfirmEnableAutoApprove() {
+    if (IsControlEnabled(local_state_) && !IsControlAutoApproveForcedOn()) {
+      SetControlAutoApproveForSession(true);
+    }
+    UpdateControl();
+  }
+
   const raw_ptr<PrefService> local_state_;
+  ConfirmCallback request_confirm_;
   raw_ptr<BoostsService> boosts_service_ = nullptr;
   base::ScopedObservation<BoostsService, BoostsService::Observer>
       boosts_observation_{this};
@@ -1866,9 +2207,12 @@ class AdvancedPage : public views::View, public BoostsService::Observer {
   raw_ptr<views::Label> control_title_ = nullptr;
   raw_ptr<ActionGroup> control_group_ = nullptr;
   raw_ptr<Switch> control_switch_ = nullptr;
+  raw_ptr<Switch> eval_switch_ = nullptr;
+  raw_ptr<Switch> auto_approve_switch_ = nullptr;
   raw_ptr<views::Label> control_help_ = nullptr;
   raw_ptr<views::Label> more_title_ = nullptr;
   raw_ptr<ActionGroup> more_group_ = nullptr;
+  base::WeakPtrFactory<AdvancedPage> weak_factory_{this};
 };
 
 BEGIN_METADATA(AdvancedPage)
@@ -5671,7 +6015,9 @@ class SettingsView : public views::View {
     advanced_ = AddChildView(std::make_unique<AdvancedPage>(
         profile, local_state, more_settings, std::move(import_arc),
         std::move(import_dia), std::move(import_other), std::move(export_pins),
-        std::move(replay_tour)));
+        std::move(replay_tour),
+        base::BindRepeating(&SettingsView::OpenTypedConfirm,
+                            base::Unretained(this))));
     // The pages fill the whole view, so the tabs go above them or the shown
     // page takes their clicks.
     for (SectionTab* tab : tabs_) {
@@ -5679,6 +6025,7 @@ class SettingsView : public views::View {
     }
     atc_overlay_ = AddChildView(std::make_unique<AirTrafficControlOverlay>(
         local_state, base::BindRepeating([] {})));
+    confirm_overlay_ = AddChildView(std::make_unique<TypedConfirmOverlay>());
     AddAccelerator(ui::Accelerator(ui::VKEY_ESCAPE, ui::EF_NONE));
     AddAccelerator(ui::Accelerator(ui::VKEY_W, ui::EF_PLATFORM_ACCELERATOR));
     GetViewAccessibility().SetRole(ax::mojom::Role::kTabList);
@@ -5687,6 +6034,16 @@ class SettingsView : public views::View {
   void OpenAirTrafficControl() {
     if (atc_overlay_) {
       atc_overlay_->Open();
+    }
+  }
+
+  void OpenTypedConfirm(std::u16string title,
+                        std::u16string body,
+                        std::u16string phrase,
+                        base::OnceClosure on_confirm) {
+    if (confirm_overlay_) {
+      confirm_overlay_->Open(std::move(title), std::move(body),
+                             std::move(phrase), std::move(on_confirm));
     }
   }
 
@@ -5708,6 +6065,8 @@ class SettingsView : public views::View {
       search_->Refresh();
     } else if (section == SettingsWindow::Section::kShortcuts) {
       shortcuts_->Refresh();
+    } else if (section == SettingsWindow::Section::kAdvanced) {
+      advanced_->Refresh();
     }
     std::u16string title;
     for (size_t i = 0; i < kSections.size(); ++i) {
@@ -5726,6 +6085,11 @@ class SettingsView : public views::View {
   void RefreshProfiles() { profiles_->Refresh(); }
 
   bool AcceleratorPressed(const ui::Accelerator& accelerator) override {
+    if (accelerator.key_code() == ui::VKEY_ESCAPE && confirm_overlay_ &&
+        confirm_overlay_->GetVisible()) {
+      confirm_overlay_->Close();
+      return true;
+    }
     if (accelerator.key_code() == ui::VKEY_ESCAPE && atc_overlay_ &&
         atc_overlay_->GetVisible()) {
       atc_overlay_->Close();
@@ -5798,6 +6162,9 @@ class SettingsView : public views::View {
     if (atc_overlay_) {
       atc_overlay_->SetBoundsRect(GetLocalBounds());
     }
+    if (confirm_overlay_) {
+      confirm_overlay_->SetBoundsRect(GetLocalBounds());
+    }
   }
 
  private:
@@ -5811,6 +6178,7 @@ class SettingsView : public views::View {
   raw_ptr<ShortcutsPage> shortcuts_ = nullptr;
   raw_ptr<AdvancedPage> advanced_ = nullptr;
   raw_ptr<AirTrafficControlOverlay> atc_overlay_ = nullptr;
+  raw_ptr<TypedConfirmOverlay> confirm_overlay_ = nullptr;
 };
 
 BEGIN_METADATA(SettingsView)

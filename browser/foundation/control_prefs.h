@@ -15,6 +15,20 @@ inline constexpr char kControlEnabledPref[] = "myarc.control.enabled";
 // pref says. The Settings switch shows on and can't be changed then.
 inline constexpr char kEnableControlSwitch[] = "myarc-enable-control";
 
+// Local State pref behind Settings > Advanced > Agent Control >
+// "Allow JavaScript evaluation in Agent Space". Off by default; never
+// bypassable from a client CLI flag.
+inline constexpr char kControlEvalEnabledPref[] = "myarc.control.eval_enabled";
+
+// Browser launch override: turns Agent Space JS eval on for this run whatever
+// the pref says.
+inline constexpr char kAllowControlEvalSwitch[] = "myarc-allow-control-eval";
+
+// Browser launch override: automatically approves incoming control client
+// handshakes for this run without prompting interactively.
+inline constexpr char kAutoApproveControlSwitch[] =
+    "myarc-auto-approve-control";
+
 void RegisterControlPrefs(PrefRegistrySimple& registry);
 
 // True when --myarc-enable-control was passed.
@@ -23,6 +37,25 @@ bool IsControlForcedOn();
 // True when the pref is on or the switch was passed. `local_state` may be
 // null.
 bool IsControlEnabled(const PrefService* local_state);
+
+// True when --myarc-allow-control-eval was passed.
+bool IsControlEvalForcedOn();
+
+// True when the eval pref is on or --myarc-allow-control-eval was passed.
+// `local_state` may be null.
+bool IsControlEvalEnabled(const PrefService* local_state);
+
+// True when --myarc-auto-approve-control was passed.
+bool IsControlAutoApproveForcedOn();
+
+// Session-only (in-memory, never persisted to Local State): true when
+// --myarc-auto-approve-control was passed or enabled for the current session
+// in Settings > Advanced > Agent Control.
+bool IsControlAutoApproveEnabled();
+
+// Sets the in-memory session-only auto-approve flag. Resets to false on
+// restart unless --myarc-auto-approve-control is passed.
+void SetControlAutoApproveForSession(bool enabled);
 
 }  // namespace myarc
 

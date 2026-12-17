@@ -1,6 +1,7 @@
 use myarc_control::{
-    Area, ControlService, MAX_URL_LENGTH, Outcome, Request, Routed, TabAction, TabResult, TabState,
-    check_url, in_profile, parse_tab_handle, profile_tag, registry, route, tab_handle,
+    Area, ControlService, EvalData, EvalResult, MAX_EVAL_RESULT_BYTES, MAX_EVAL_SCRIPT_BYTES,
+    MAX_URL_LENGTH, Outcome, Request, Routed, TabAction, TabResult, TabState, check_url,
+    eval_response, in_profile, parse_tab_handle, profile_tag, registry, route, tab_handle,
     tab_response,
 };
 use myarc_workspace::{DEFAULT_PROFILE_ID, DEFAULT_SPACE_ID, DEFAULT_WINDOW_ID, Workspace};
@@ -629,5 +630,178 @@ fn scroll_and_wait_are_scoped_and_validated() {
             json!({ "tab": tab_handle(agent_tab), "timeout_ms": 99999 })
         ),
         Outcome::Invalid { .. }
+    ));
+}
+
+#[test]
+fn eval_is_scoped_bounded_and_answers_cleanly() {
+    let (mut workspace, agent_tab, user_tab) = seeded();
+    let handle = tab_handle(agent_tab);
+
+    // Valid eval on an Agent Space tab routes to TabAction::Eval.
+    assert_eq!(
+        action(
+            &mut workspace,
+            "page.eval",
+            json!({ "tab": handle, "script": "document.title" })
+        ),
+        TabAction::Eval {
+            item: agent_tab,
+            script: String::from("document.title"),
+        }
+    );
+
+    // Exact 64 KiB boundary is accepted.
+    let exact = "a".repeat(MAX_EVAL_SCRIPT_BYTES);
+    assert_eq!(
+        action(
+            &mut workspace,
+            "page.eval",
+            json!({ "tab": handle, "script": exact })
+        ),
+        TabAction::Eval {
+            item: agent_tab,
+            script: exact,
+        }
+    );
+
+    // Non-Agent Space tab is denied.
+    match refused(
+        &mut workspace,
+        "page.eval",
+        json!({ "tab": tab_handle(user_tab), "script": "1 + 1" }),
+    ) {
+        Outcome::Denied { reason } => {
+            assert!(reason.contains("outside the agent Space"), "{reason}");
+        }
+        other => panic!("user tab eval should be denied: {other:?}"),
+    }
+
+    // Tab handle from another Profile is denied.
+    let other_profile = in_profile("p1", || tab_handle(agent_tab));
+    assert!(matches!(
+        refused(
+            &mut workspace,
+            "page.eval",
+            json!({ "tab": other_profile, "script": "1 + 1" })
+        ),
+        Outcome::Denied { .. }
+    ));
+
+    // Closed/unknown tab is stale.
+    assert!(matches!(
+        refused(
+            &mut workspace,
+            "page.eval",
+            json!({ "tab": "t9999", "script": "1 + 1" })
+        ),
+        Outcome::Stale { .. }
+    ));
+
+    // Oversized, empty, NUL-containing, missing, or unknown params are invalid.
+    for bad in [
+        json!({ "tab": handle }),
+        json!({ "tab": handle, "script": 42 }),
+        json!({ "tab": handle, "script": "   " }),
+        json!({ "tab": handle, "script": "a\0b" }),
+        json!({ "tab": handle, "script": "1+1", "extra": true }),
+        json!({ "tab": handle, "script": "a".repeat(MAX_EVAL_SCRIPT_BYTES + 1) }),
+    ] {
+        assert!(
+            matches!(
+                refused(&mut workspace, "page.eval", bad.clone()),
+                Outcome::Invalid { .. }
+            ),
+            "expected invalid for {bad}"
+        );
+    }
+
+    // Without a running browser (--local), page.eval is unsupported.
+    let mut service = ControlService::new();
+    let local = service.handle(request(
+        "page.eval",
+        json!({ "tab": "t1", "script": "1 + 1" }),
+    ));
+    assert!(matches!(local.outcome, Outcome::Unsupported { .. }));
+
+    // Response formatting: ok JSON value, undefined/empty -> null, JS error, oversized value, disabled error.
+    let req = request("page.eval", json!({ "tab": handle, "script": "1 + 1" }));
+    let ok_resp = eval_response(
+        &req,
+        EvalResult::Done(EvalData {
+            item: agent_tab,
+            url: String::from("https://example.test/"),
+            title: String::from("Example"),
+            ok: true,
+            value_json: String::from(r#"{"sum":2}"#),
+            error: String::new(),
+        }),
+    );
+    match ok_resp.outcome {
+        Outcome::Success { data } => {
+            assert_eq!(data["tab"], handle);
+            assert_eq!(data["ok"], true);
+            assert_eq!(data["value"], json!({ "sum": 2 }));
+        }
+        other => panic!("expected success: {other:?}"),
+    }
+
+    let null_resp = eval_response(
+        &req,
+        EvalResult::Done(EvalData {
+            item: agent_tab,
+            url: String::from("https://example.test/"),
+            title: String::from("Example"),
+            ok: true,
+            value_json: String::new(),
+            error: String::new(),
+        }),
+    );
+    assert!(matches!(
+        null_resp.outcome,
+        Outcome::Success { data } if data["ok"] == true && data["value"].is_null()
+    ));
+
+    let js_err_resp = eval_response(
+        &req,
+        EvalResult::Done(EvalData {
+            item: agent_tab,
+            url: String::from("https://example.test/"),
+            title: String::from("Example"),
+            ok: false,
+            value_json: String::new(),
+            error: String::from("ReferenceError: x is not defined"),
+        }),
+    );
+    assert!(matches!(
+        js_err_resp.outcome,
+        Outcome::Success { data }
+            if data["ok"] == false && data["error"] == "ReferenceError: x is not defined"
+    ));
+
+    let too_big = eval_response(
+        &req,
+        EvalResult::Done(EvalData {
+            item: agent_tab,
+            url: String::from("https://example.test/"),
+            title: String::from("Example"),
+            ok: true,
+            value_json: format!("\"{}\"", "x".repeat(MAX_EVAL_RESULT_BYTES)),
+            error: String::new(),
+        }),
+    );
+    assert!(matches!(too_big.outcome, Outcome::Invalid { .. }));
+
+    let disabled = eval_response(
+        &req,
+        EvalResult::Failed(Outcome::Denied {
+            reason: String::from(
+                "JavaScript evaluation is disabled. Enable it in Settings > Advanced > Agent Control, or launch myArc with --myarc-allow-control-eval.",
+            ),
+        }),
+    );
+    assert!(matches!(
+        disabled.outcome,
+        Outcome::Denied { reason } if reason.contains("--myarc-allow-control-eval")
     ));
 }

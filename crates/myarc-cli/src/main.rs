@@ -69,6 +69,8 @@ Short commands act on the current tab with the last outline's refs:
                               \"ref\":\"@e4\"}]'
   myarc wait [<ms>]           Wait for the current tab to finish loading
   myarc screenshot [<path>]   Save a PNG/JPEG screenshot to a file
+  myarc eval <script>         Evaluate JavaScript in the current Agent Space
+                              tab (opt-in in Settings > Advanced > Agent Control)
   myarc back | forward | reload
                               Navigate, wait for load, print the new outline
   myarc close                 Close the current tab
@@ -715,4 +717,46 @@ fn usage_error(message: &str) -> ExitCode {
 /// Writes one line without panicking when the reader has gone away.
 fn write_line(out: &mut impl Write, text: &str) -> bool {
     writeln!(out, "{text}").and_then(|()| out.flush()).is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn strings(items: &[&str]) -> Vec<String> {
+        items.iter().map(|item| (*item).to_owned()).collect()
+    }
+
+    #[test]
+    fn parse_eval_with_optional_tab_flag() {
+        match parse(&strings(&["eval", "--tab", "t12", "document.title"])) {
+            Ok(Cli::Short {
+                command: short::Short::Eval { script },
+                overrides,
+                json: false,
+            }) => {
+                assert_eq!(script, "document.title");
+                assert_eq!(overrides.tab.as_deref(), Some("t12"));
+            }
+            Ok(_) => panic!("expected Short::Eval"),
+            Err(error) => panic!("unexpected parse error: {error}"),
+        }
+
+        match parse(&strings(&["eval", "--json", "1 + 1"])) {
+            Ok(Cli::Short {
+                command: short::Short::Eval { script },
+                overrides,
+                json: true,
+            }) => {
+                assert_eq!(script, "1 + 1");
+                assert_eq!(overrides.tab, None);
+            }
+            Ok(_) => panic!("expected Short::Eval"),
+            Err(error) => panic!("unexpected parse error: {error}"),
+        }
+
+        assert!(parse(&strings(&["eval"])).is_err());
+        assert!(parse(&strings(&["eval", "--tab", "bad", "1+1"])).is_err());
+        assert!(parse(&strings(&["eval", "--offset", "10", "1+1"])).is_err());
+    }
 }

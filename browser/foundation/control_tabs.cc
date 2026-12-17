@@ -26,11 +26,15 @@
 #include "base/task/thread_pool.h"
 #include "base/time/time.h"
 #include "base/timer/timer.h"
+#include "base/values.h"
+#include "chrome/browser/browser_process.h"
 #include "chrome/common/actor.mojom.h"
+#include "chrome/common/chrome_isolated_world_ids.h"
 #include "chrome/common/chrome_render_frame.mojom.h"
 #include "components/actor/core/task_id.h"
 #include "components/actor/public/mojom/actor_types.mojom.h"
 #include "components/input/native_web_keyboard_event.h"
+#include "components/prefs/pref_service.h"
 #include "components/viz/common/frame_sinks/copy_output_result.h"
 #include "content/public/browser/browser_thread.h"
 #include "content/public/browser/document_user_data.h"
@@ -46,6 +50,7 @@
 #include "mojo/public/cpp/bindings/associated_remote.h"
 #include "mojo/public/cpp/bindings/remote.h"
 #include "myarc/browser_workspace_adapter.h"
+#include "myarc/control_prefs.h"
 #include "myarc/screenshot.h"
 #include "services/service_manager/public/cpp/interface_provider.h"
 #include "third_party/blink/public/common/associated_interfaces/associated_interface_provider.h"
@@ -1767,12 +1772,246 @@ class LoadWait final : public content::WebContentsObserver {
   bool finished_ = false;
 };
 
+constexpr char kEvalDisabledReason[] =
+    "JavaScript evaluation is disabled. Enable it in Settings > Advanced > "
+    "Agent Control, or launch myArc with --myarc-allow-control-eval.";
+
+// Wraps an expression or statement body in an IIFE that catches exceptions and
+// returns a bounded JSON-safe {ok, value_json} or {ok: false, error} object.
+// Compiles directly inside ExecuteJavaScriptInIsolatedWorld without runtime
+// eval(), so strict page CSP (no 'unsafe-eval') does not block it.
+std::string WrapEvalScript(std::string_view script,
+                           size_t max_bytes,
+                           bool as_statements) {
+  const std::string limit = base::NumberToString(max_bytes);
+  const std::string body =
+      as_statements ? base::StrCat({"(() => {\n", script, "\n})()"})
+                    : base::StrCat({"(\n", script, "\n)"});
+  return base::StrCat({
+      "(() => {\n"
+      "  try {\n"
+      "    const __v = ",
+      body,
+      ";\n"
+      "    let __j;\n"
+      "    if (__v === undefined) {\n"
+      "      __j = 'null';\n"
+      "    } else {\n"
+      "      __j = JSON.stringify(__v);\n"
+      "      if (__j === undefined) {\n"
+      "        __j = 'null';\n"
+      "      }\n"
+      "    }\n"
+      "    if (__j.length > ",
+      limit,
+      ") {\n"
+      "      return {ok: false, too_large: true};\n"
+      "    }\n"
+      "    return {ok: true, value_json: __j};\n"
+      "  } catch (__e) {\n"
+      "    let __m = 'Script threw an error';\n"
+      "    try {\n"
+      "      __m = __e && typeof __e === 'object' && 'message' in __e\n"
+      "        ? String(__e.name || 'Error') + ': ' + String(__e.message)\n"
+      "        : String(__e);\n"
+      "    } catch (_) {}\n"
+      "    return {ok: false, error: __m.slice(0, 4096)};\n"
+      "  }\n"
+      "})()",
+  });
+}
+
+// Evaluates JavaScript in the primary main frame's isolated world, bounded by
+// timeout and return payload size. Owns itself and deletes itself after
+// answering.
+class EvalRunner final : public content::WebContentsObserver {
+ public:
+  EvalRunner(content::WebContents& page,
+             uint64_t item,
+             std::string script,
+             rust::Box<foundation::ControlReply> reply)
+      : content::WebContentsObserver(&page),
+        item_(item),
+        script_(std::move(script)),
+        max_result_bytes_(foundation::control_eval_max_result_bytes()),
+        reply_(std::move(reply)) {}
+
+  void Start(base::TimeDelta timeout) {
+    awake_ = web_contents()->IncrementCapturerCount(
+        gfx::Size(), /*stay_hidden=*/false, /*stay_awake=*/true,
+        /*is_activity=*/true);
+    timer_.Start(FROM_HERE, timeout,
+                 base::BindOnce(&EvalRunner::FinishError,
+                                base::Unretained(this), TabStatus::TimedOut,
+                                "JavaScript evaluation timed out"));
+    RunAttempt(/*as_statements=*/false);
+  }
+
+  void PrimaryMainFrameRenderProcessGone(
+      base::TerminationStatus status) override {
+    (void)status;
+    FinishError(TabStatus::Invalid, "The page crashed during evaluation");
+  }
+
+  void WebContentsDestroyed() override {
+    FinishError(TabStatus::Stale, "The tab closed during evaluation");
+  }
+
+ private:
+  void RunAttempt(bool as_statements) {
+    if (finished_) {
+      return;
+    }
+    content::WebContents* page = web_contents();
+    if (!page) {
+      FinishError(TabStatus::Stale, "The tab closed during evaluation");
+      return;
+    }
+    if (std::string refusal = PageRefusal(*page); !refusal.empty()) {
+      FinishError(TabStatus::Denied, std::move(refusal));
+      return;
+    }
+    content::RenderFrameHost* frame = page->GetPrimaryMainFrame();
+    if (!frame || !frame->IsRenderFrameLive() || !frame->IsActive()) {
+      FinishError(TabStatus::Invalid,
+                  "The tab's main frame is not ready; retry once it loads");
+      return;
+    }
+    if (std::string refusal = Refusal(frame->GetLastCommittedURL());
+        !refusal.empty()) {
+      FinishError(TabStatus::Denied, std::move(refusal));
+      return;
+    }
+    const std::string wrapped =
+        WrapEvalScript(script_, max_result_bytes_, as_statements);
+    frame->ExecuteJavaScriptInIsolatedWorld(
+        base::UTF8ToUTF16(wrapped),
+        base::BindOnce(&EvalRunner::OnResult, weak_factory_.GetWeakPtr(),
+                       as_statements),
+        ISOLATED_WORLD_ID_CHROME_INTERNAL);
+  }
+
+  void OnResult(bool as_statements, base::Value result) {
+    if (finished_) {
+      return;
+    }
+    content::WebContents* page = web_contents();
+    if (!page) {
+      FinishError(TabStatus::Stale, "The tab closed during evaluation");
+      return;
+    }
+    if (std::string refusal = PageRefusal(*page); !refusal.empty()) {
+      FinishError(TabStatus::Denied, std::move(refusal));
+      return;
+    }
+    if (!result.is_dict()) {
+      if (!as_statements) {
+        RunAttempt(/*as_statements=*/true);
+        return;
+      }
+      FinishDone(/*ok=*/false, {}, "SyntaxError: script could not be parsed");
+      return;
+    }
+    const base::DictValue& dict = result.GetDict();
+    const bool ok = dict.FindBool("ok").value_or(false);
+    if (!ok) {
+      if (dict.FindBool("too_large").value_or(false)) {
+        FinishError(TabStatus::Invalid,
+                    base::StrCat({"Evaluation result exceeds ",
+                                  base::NumberToString(max_result_bytes_),
+                                  " bytes"}));
+        return;
+      }
+      const std::string* err = dict.FindString("error");
+      FinishDone(/*ok=*/false, {}, err ? *err : "Script threw an error");
+      return;
+    }
+    const std::string* value_json = dict.FindString("value_json");
+    std::string encoded = value_json ? *value_json : "null";
+    if (encoded.size() > max_result_bytes_) {
+      FinishError(TabStatus::Invalid,
+                  base::StrCat({"Evaluation result exceeds ",
+                                base::NumberToString(max_result_bytes_),
+                                " bytes"}));
+      return;
+    }
+    FinishDone(/*ok=*/true, std::move(encoded), {});
+  }
+
+  void FinishDone(bool ok, std::string value_json, std::string error) {
+    if (finished_) {
+      return;
+    }
+    finished_ = true;
+    timer_.Stop();
+    content::WebContents* page = web_contents();
+    std::string url;
+    std::string title;
+    if (page) {
+      GURL committed = page->GetLastCommittedURL();
+      if (committed.is_empty()) {
+        committed = page->GetVisibleURL();
+      }
+      url = committed.possibly_invalid_spec();
+      title = base::UTF16ToUTF8(page->GetTitle());
+    }
+    Observe(nullptr);
+    awake_.RunAndReset();
+    foundation::EvalRecord record;
+    record.item = item_;
+    record.url = std::move(url);
+    record.title = std::move(title);
+    record.ok = ok;
+    record.value_json = std::move(value_json);
+    record.error = std::move(error);
+    foundation::answer_eval_request(*reply_, TabStatus::Done, "",
+                                    std::move(record));
+    base::SingleThreadTaskRunner::GetCurrentDefault()->DeleteSoon(FROM_HERE,
+                                                                  this);
+  }
+
+  void FinishError(TabStatus status, std::string reason) {
+    if (finished_) {
+      return;
+    }
+    finished_ = true;
+    timer_.Stop();
+    Observe(nullptr);
+    awake_.RunAndReset();
+    foundation::EvalRecord empty;
+    empty.item = item_;
+    foundation::answer_eval_request(*reply_, status, reason, std::move(empty));
+    base::SingleThreadTaskRunner::GetCurrentDefault()->DeleteSoon(FROM_HERE,
+                                                                  this);
+  }
+
+  const uint64_t item_;
+  const std::string script_;
+  const size_t max_result_bytes_;
+  rust::Box<foundation::ControlReply> reply_;
+  base::ScopedClosureRunner awake_;
+  base::OneShotTimer timer_;
+  bool finished_ = false;
+  base::WeakPtrFactory<EvalRunner> weak_factory_{this};
+};
+
 }  // namespace
 
 void RunTabAction(BrowserWorkspaceAdapter& target,
                   rust::Box<foundation::ControlReply> reply,
                   const foundation::ControlPlan& plan) {
   DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
+  if (plan.action == TabActionKind::Eval) {
+    PrefService* local_state =
+        g_browser_process ? g_browser_process->local_state() : nullptr;
+    if (!IsControlEvalEnabled(local_state)) {
+      foundation::EvalRecord empty;
+      empty.item = plan.item;
+      foundation::answer_eval_request(*reply, TabStatus::Denied,
+                                      kEvalDisabledReason, std::move(empty));
+      return;
+    }
+  }
   if (plan.action == TabActionKind::List) {
     rust::Vec<foundation::TabStateRecord> tabs;
     for (const uint64_t item : plan.items) {
@@ -1822,6 +2061,7 @@ void RunTabAction(BrowserWorkspaceAdapter& target,
     case TabActionKind::Wait:
     case TabActionKind::Act:
     case TabActionKind::Batch:
+    case TabActionKind::Eval:
       if (const std::string refusal = PageRefusal(*page); !refusal.empty()) {
         foundation::refuse_control_request(
             *reply, rust::Str(refusal.data(), refusal.size()));
@@ -1961,6 +2201,22 @@ void RunTabAction(BrowserWorkspaceAdapter& target,
     case TabActionKind::Batch: {
       (new BatchRun(*page, plan.item, std::move(reply), plan.quiet, watched))
           ->Start();
+      return;
+    }
+    case TabActionKind::Eval: {
+      if (page->IsCrashed()) {
+        foundation::EvalRecord empty;
+        empty.item = plan.item;
+        foundation::answer_eval_request(
+            *reply, TabStatus::Invalid,
+            base::StrCat({"The page crashed (", CrashDetail(*page),
+                          "); reload it with tab.reload first"}),
+            std::move(empty));
+        return;
+      }
+      (new EvalRunner(*page, plan.item, std::string(plan.script),
+                      std::move(reply)))
+          ->Start(base::Milliseconds(foundation::control_eval_timeout_ms()));
       return;
     }
     case TabActionKind::Navigate: {

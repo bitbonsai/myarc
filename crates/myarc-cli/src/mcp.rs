@@ -275,7 +275,12 @@ impl Server {
                 return Ok(tool_error(message));
             }
         };
-        let is_error = !matches!(response.outcome, Outcome::Success { .. });
+        let is_error = !matches!(response.outcome, Outcome::Success { .. })
+            || (spec.id == "page.eval"
+                && matches!(
+                    &response.outcome,
+                    Outcome::Success { data } if data["ok"] == false
+                ));
         let mut structured = serde_json::to_value(&response).map_err(|error| {
             (
                 INTERNAL_ERROR,

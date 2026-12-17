@@ -63,7 +63,7 @@ fn registry_ids_are_unique_and_match_the_spec_table() {
     let unique: BTreeSet<String> = ids.iter().map(|id| (*id).to_owned()).collect();
     assert_eq!(unique.len(), ids.len(), "duplicate IDs in {ids:?}");
     let spec = spec_command_ids();
-    assert_eq!(spec.len(), 45);
+    assert_eq!(spec.len(), 46);
     assert_eq!(unique, spec);
 }
 
@@ -105,6 +105,7 @@ fn registry_schemas_are_objects_and_only_tab_page_and_space_commands_are_impleme
             "page.scroll",
             "page.wait",
             "page.batch",
+            "page.eval",
             "space.list",
             "space.create",
             "space.select",
@@ -131,6 +132,17 @@ fn registry_schemas_are_objects_and_only_tab_page_and_space_commands_are_impleme
     assert_eq!(area("page.click"), Some(Area::Interaction));
     assert_eq!(area("tab.pin"), Some(Area::Workspace));
     assert_eq!(area("workspace.export"), Some(Area::Preservation));
+    let eval_spec = registry()
+        .iter()
+        .find(|spec| spec.id == "page.eval")
+        .expect("page.eval in registry");
+    assert_eq!(eval_spec.area, Area::Interaction);
+    assert!(eval_spec.implemented);
+    assert_eq!(eval_spec.params["required"], json!(["tab", "script"]));
+    assert_eq!(
+        eval_spec.params["properties"]["script"]["maxLength"],
+        json!(myarc_control::MAX_EVAL_SCRIPT_BYTES)
+    );
 }
 
 #[test]

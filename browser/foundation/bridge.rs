@@ -633,11 +633,14 @@ mod ffi {
         // once, with answer_action_request for the last snapshot or
         // answer_quiet_action when the batch is quiet.
         Batch,
+        // page.eval: evaluate JavaScript in the tab's isolated world and
+        // answer with answer_eval_request.
+        Eval,
     }
 
     // Every item is a tab in the agent Space. `url` is set for Open and
-    // Navigate, `space` for Open, `timeout_ms` for Wait, `items` for List and
-    // `quiet` for Batch.
+    // Navigate, `space` for Open, `timeout_ms` for Wait, `items` for List,
+    // `quiet` for Batch and `script` for Eval.
     struct ControlPlan {
         // The workspace changed, so the caller saves and notifies.
         changed: bool,
@@ -652,6 +655,8 @@ mod ffi {
         items: Vec<u64>,
         // Answer a page.batch with the state alone, without a snapshot.
         quiet: bool,
+        // JavaScript source for page.eval.
+        script: String,
     }
 
     enum TabStatus {
@@ -682,6 +687,15 @@ mod ffi {
         width: u32,
         height: u32,
         data_base64: String,
+    }
+
+    struct EvalRecord {
+        item: u64,
+        url: String,
+        title: String,
+        ok: bool,
+        value_json: String,
+        error: String,
     }
 
     // One accessibility node for page.snapshot. `role` is Chromium's role
@@ -1379,6 +1393,17 @@ mod ffi {
             reason: &str,
             shot: ScreenshotRecord,
         );
+        // Answers page.eval with a JSON-serialized return value or error.
+        fn answer_eval_request(
+            reply: &mut ControlReply,
+            status: TabStatus,
+            reason: &str,
+            result: EvalRecord,
+        );
+        // Milliseconds to wait for page.eval before answering timeout.
+        fn control_eval_timeout_ms() -> u64;
+        // Maximum JSON-serialized return payload length for page.eval.
+        fn control_eval_max_result_bytes() -> usize;
         // Answers page.text with the tree page.snapshot formats, as the text
         // the request's offset and limit window, of the page or of one node.
         fn answer_text_request(
@@ -4421,6 +4446,7 @@ pub fn answer_control_request(
         url: String::new(),
         items: Vec::new(),
         quiet: false,
+        script: String::new(),
     };
     let Some(pending) = reply.pending.take() else {
         return plan;
@@ -4490,6 +4516,10 @@ pub fn answer_control_request(
             reply.batch = Some(actions.into());
             plan.quiet = quiet;
             (Kind::Batch, item)
+        }
+        TabAction::Eval { item, script } => {
+            plan.script = script;
+            (Kind::Eval, item)
         }
     };
     plan
@@ -4617,6 +4647,42 @@ pub fn answer_screenshot_request(
         control::screenshot_response(pending.request(), result)
     });
     pending.reply(response);
+}
+
+pub fn answer_eval_request(
+    reply: &mut ControlReply,
+    status: ffi::TabStatus,
+    reason: &str,
+    result: ffi::EvalRecord,
+) {
+    use control::{EvalData, EvalResult};
+    let Some(pending) = reply.pending.take() else {
+        return;
+    };
+    let outcome = if status == ffi::TabStatus::Done {
+        EvalResult::Done(EvalData {
+            item: result.item,
+            url: result.url,
+            title: result.title,
+            ok: result.ok,
+            value_json: result.value_json,
+            error: result.error,
+        })
+    } else {
+        EvalResult::Failed(failure(status, reason.to_owned()))
+    };
+    let response = control::in_profile(&reply.profile, || {
+        control::eval_response(pending.request(), outcome)
+    });
+    pending.reply(response);
+}
+
+pub fn control_eval_timeout_ms() -> u64 {
+    control::EVAL_TIMEOUT_MS
+}
+
+pub fn control_eval_max_result_bytes() -> usize {
+    control::MAX_EVAL_RESULT_BYTES
 }
 
 #[allow(clippy::too_many_arguments)]
