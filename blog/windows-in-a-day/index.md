@@ -20,7 +20,7 @@ Less than six hours later, I had a working Windows build, and I still got throug
 
 A Linux machine building a Windows browser.
 
-I still can't get over how wild that is. A year ago, building my own browser on top of Chromium (the open-source base behind Google Chrome) for Mac and Linux alone would have sounded crazy. Adding Windows on a Saturday would have sounded like a joke. One developer with today's AI models can now try things that used to take a whole engineering team.
+I still can't get over how wild that is. A few months ago, building my own browser on top of Chromium (the open-source base behind Google Chrome) would sound crazy. Multiplatform, for Mac and Linux, would be insanity. Adding Windows on a Saturday would have sounded like a joke. One developer with today's AI models can now try things that used to take a whole engineering team.
 
 ## Building Windows on Linux
 
