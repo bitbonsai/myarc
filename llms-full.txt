@@ -2012,7 +2012,7 @@ Windows had been sitting in my "maybe after 1.0" pile for weeks because I didn't
 
 Turns out Chromium already includes tools that let a Linux computer build a Windows app directly. The only thing I needed from Microsoft was its Windows development files. I started a small Windows 11 virtual machine on the same Linux box, packed those files into a 2.2 GB zip, and copied them over. Now I only open that virtual machine to run and test the finished app.
 
-I expected days of broken code. The first build started just before 11 AM, and by 4:50 PM the Windows version of **myArc** was done, fixes and retries included.
+I expected days of broken code. The first build started just before 11 AM, and by 4:50 PM the Windows version of **myArc** was done, fixes and retries included. 😮
 
 **myArc** needed very few changes, mostly small adjustments for how Windows handles file paths. One feature has to wait for later. Letting AI assistants control **myArc** works differently on Windows, so I'll build that part separately.
 
@@ -2032,7 +2032,7 @@ I make every product call, review the changes, and test the browser myself. Goin
 
 The good news is the slow part is over. Now that the first full build is done, testing a small Windows change takes anywhere from a few seconds to a couple of minutes on the same Linux computer I already have, **for $0 a month**.
 
-Building a real Chromium browser alone for three operating systems still feels a little odd, and it's going to be four soon. A friend asked if an iPadOS version was possible. After some thinking and brainstorming with Neon, I realized I can reuse the same Rust core (Profiles, Spaces) and sync it through a single iCloud `.json` file. It won't have AI assistant control, and of course it has to use WebKit. Still, having Profiles, the sidebar, and pins on iPad could be cool. Something other than Safari.
+Building a real Chromium browser alone for three operating systems still feels a little odd, and it's going to be four soon. A friend asked if an iPadOS version was possible. After some thinking and brainstorming with Neon, I realized I can reuse the same Rust core (Profiles, Spaces) and sync it through a single iCloud `.json` file. It won't have AI assistant control, and of course it has to use WebKit. Still, having synced Profiles, the sidebar, and pins on iPad could be cool. Something other than Safari.
 
 It's going to be built on my Linux development machine and tested in the simulator on the Mac mini in my cupboard, plus my oldie but goodie iPad M1. Man... those are the days for builders.
 
