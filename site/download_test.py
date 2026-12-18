@@ -28,7 +28,7 @@ class DownloadTests(unittest.TestCase):
         self.assertIsNone(load(None))
         self.assertIsNone(load({**SAMPLE, 'published': False, 'sha256': '', 'size_bytes': 0}))
         html = content(None)
-        self.assertIn('First beta build coming soon', html)
+        self.assertIn('First 1.0 release coming soon', html)
         self.assertNotIn('.dmg', html)
         self.assertNotIn('brew install --cask', html)
         self.assertNotIn('Download for macOS', html)
@@ -79,7 +79,7 @@ class DownloadTests(unittest.TestCase):
         self.assertIn('/releases?q=linux', html)
         self.assertIn('yay -S myarc-bin', html)
         self.assertIn('After myarc-bin is published', html)
-        self.assertIn('Linux Beta', html)
+        self.assertIn('<h2 id="linux-title">Linux</h2>', html)
         self.assertNotIn('preview', html.lower())
         self.assertIn('notifies you in-app', html)
         self.assertNotIn('sudo pacman -U', html)
@@ -191,7 +191,7 @@ class DownloadTests(unittest.TestCase):
         self.assertIn('See what works', off)
         self.assertNotIn('<!--', off.split('<body>')[1])
         self.assertEqual(on.count('href="/download/"'), 4)
-        self.assertIn(f"Download myArc Beta {SAMPLE['version']}", on)
+        self.assertIn(f"Download myArc 1.0 ({SAMPLE['version']})", on)
         self.assertIn('>Download</a>', on)
         self.assertIn('>Download for macOS</a>', on)
         self.assertIn('>Download for Linux</a>', on)
@@ -206,7 +206,7 @@ class DownloadTests(unittest.TestCase):
         self.assertIn('"@type": "WebPage"', page)
         self.assertIn('class="button download-link" aria-current="page"', page)
         self.assertNotIn('class="blog-link" aria-current', page)
-        self.assertIn('>myArc Beta</h1>', page)
+        self.assertIn('>myArc 1.0</h1>', page)
 
     def test_linux_arch_toggle_renders_when_arm64_assets_exist(self):
         sample = {

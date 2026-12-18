@@ -270,7 +270,7 @@ def build_docs(root, template, embed, docs):
         rows = ''.join(f'<li><a href="{doc.slug}/">{escape(doc.title)}</a><p>{escape(doc.summary)}</p></li>' for doc in docs if doc.area == area)
         if rows:
             listing += f'<h2>{area}</h2><ul>{rows}</ul>'
-    listing += f'<h2>Contributing</h2><p>Plans, the alpha checklist and contributor docs live in the <a href="{REPO}">myArc repository</a> on GitHub.</p>'
+    listing += f'<h2>Contributing</h2><p>Plans, the release checklist and contributor docs live in the <a href="{REPO}">myArc repository</a> on GitHub.</p>'
     content = f'<header class="post-header"><h1>{TITLE}</h1><p class="docs-lede">{escape(SUMMARY)}</p></header><div class="post-body docs-index">{listing}</div>'
     # Shared hashed scripts: On this page highlight and offline client-side search.
     script = Path(__file__).with_name('docs-toc.js').read_bytes()

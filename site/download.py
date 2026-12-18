@@ -1,4 +1,4 @@
-"""Build the beta downloads page and release notes from site/release.json."""
+"""Build the downloads page and release notes from site/release.json."""
 from datetime import date, datetime, timezone
 from email.utils import format_datetime
 from html import escape
@@ -28,10 +28,10 @@ LINUX_OPTIONAL = {
     'arm64_deb_url', 'arm64_deb_sha256',
     'arm64_rpm_url', 'arm64_rpm_sha256',
 }
-TITLE = 'myArc Beta'
-STATUS = 'Beta build on Chromium 158 dev. Expect rough edges, and Chromium security fixes arrive with the next release.'
+TITLE = 'myArc 1.0'
+STATUS = 'myArc 1.0 on Chromium 159. Chromium security fixes arrive with the next release.'
 LEDE = "Arc's workflow on Chromium with ungoogled-chromium privacy patches and Chrome extensions intact."
-SUMMARY = 'Download myArc Beta: Arc-style browsing on Chromium with ungoogled-chromium privacy patches. macOS and Linux beta downloads. Windows coming soon.'
+SUMMARY = 'Download myArc 1.0: Arc-style browsing on Chromium with ungoogled-chromium privacy patches. macOS and Linux downloads. Windows and iPadOS coming soon.'
 APP = '/Applications/myArc.app'
 
 PROMISES = [
@@ -189,8 +189,8 @@ def codecs(release):
 
 
 def limitations(release):
-    return ['Built from a Chromium 158 development revision, not a stable release.',
-            'myArc checks for a new beta build once a day and asks before installing it, and Check for Updates… in the myArc menu checks right away. Beta builds get no separate security updates.' if 'ed_signature' in (release or {}) else 'No automatic updates and no security updates. Install each new build by hand.',
+    return ['Built on Chromium 159 (159.0.8154.58).',
+            'myArc checks for a new release once a day and asks before installing it, and Check for Updates… in the myArc menu checks right away. myArc gets no separate security updates between releases.' if 'ed_signature' in (release or {}) else 'No automatic updates and no security updates. Install each new release by hand.',
             'Builds are signed with an Apple Developer ID that later builds keep. macOS may ask once for your login password so it can read the saved-data key; choose Always Allow, and newer builds stop asking.',
             'Recent tabs and navigation can be lost after a crash or force quit.',
             'Saved-password and credential guarantees are not verified yet.',
@@ -210,7 +210,7 @@ def first_launch(release):
 def release_notes(release):
     name = release['dmg_url'].rsplit('/', 1)[1]
     shown = facts(release)
-    out = [f'# myArc Beta {release["version"]}', '', STATUS, '', '## Download', '',
+    out = [f'# myArc 1.0 ({release["version"]})', '', STATUS, '', '## Download', '',
            f'- File: `{name}` ({shown["Size"]})',
            f'- Released: {shown["Date"]}',
            f'- SHA-256: `{release["sha256"]}`', '']
@@ -231,17 +231,17 @@ def _keys(text):
 
 def _caveats(release):
     updates = (
-        'Checks for new beta builds daily on macOS, and notifies you in-app on Linux.'
+        'Checks for updates daily on macOS, and notifies you in-app on Linux.'
         if release and release.get('ed_signature')
-        else 'Install each new beta build from GitHub releases.'
+        else 'Install each new release from GitHub releases.'
     )
     return [
-        ('Chromium 158 dev', updates),
+        ('Chromium 159', updates),
         ('Media playback', f'No Widevine, so Netflix, Spotify and Disney+ will not play. {codecs(release)}'),
     ]
 
 
-LINUX_HELP = 'Pick your distro package below (x86_64 & ARM64). myArc notifies you in-app when a new beta is available.'
+LINUX_HELP = 'Pick your distro package below (x86_64 & ARM64). myArc notifies you in-app when a new release is available.'
 
 
 # macOS first, so a visitor without JavaScript gets the working download. OS_SCRIPT moves a
@@ -314,7 +314,7 @@ def _linux_panel(body, subtitle='Arch · Debian / Ubuntu · Fedora / openSUSE ·
         '<details class="dl-linux-details">'
         '<summary>'
         '<div class="dl-linux-title-wrap">'
-        f'<h2 id="linux-title">Linux Beta</h2>{arch_pill}'
+        f'<h2 id="linux-title">Linux</h2>{arch_pill}'
         f'<p class="dl-linux-sub">{escape(subtitle)}</p>'
         '</div>'
         f'<span class="dl-linux-toggle"><span class="dl-toggle-closed">Choose package</span><span class="dl-toggle-open">Hide packages</span>{CHEVRON_ICON}</span>'
@@ -406,7 +406,7 @@ def content(release):
     promises = ''.join(f'<li>{CHECK_ICON}<span>{escape(item)}</span></li>' for item in PROMISES)
     hero_copy = (
         '<div class="dl-hero-copy">'
-        '<p class="dl-eyebrow rise">Open-source · Chromium 158</p>'
+        '<p class="dl-eyebrow rise">Open-source · Chromium 159</p>'
         f'<h1 class="rise">{TITLE}</h1>'
         f'<p class="dl-lede rise">{escape(LEDE)}</p>'
         f'<ul class="dl-promises rise">{promises}</ul>'
@@ -416,8 +416,9 @@ def content(release):
     upcoming = (
         # With a published release Linux already has its own blue button, so only Windows waits here.
         '<div class="dl-upcoming" aria-label="Other platforms">'
-        + ('' if release else '<a class="dl-os-btn dl-linux-link" href="#linux"><span>Linux</span><span class="dl-soon">Beta</span></a>')
+        + ('' if release else '<a class="dl-os-btn dl-linux-link" href="#linux"><span>Linux</span><span class="dl-soon">1.0</span></a>')
         + '<button type="button" class="dl-os-btn" disabled><span>Windows</span><span class="dl-soon">Soon</span></button>'
+        + '<button type="button" class="dl-os-btn" disabled><span>iPadOS</span><span class="dl-soon">Soon</span></button>'
         '</div>'
     )
     if release:
@@ -428,7 +429,7 @@ def content(release):
         card = (
             '<div class="download-box rise">'
             '<div class="dl-card-head">'
-            f'<div class="dl-ver-wrap"><span class="dl-version">v{escape(shown["Version"])}</span><span class="dl-pill">Beta</span></div>'
+            f'<div class="dl-ver-wrap"><span class="dl-version">v{escape(shown["Version"])}</span><span class="dl-pill">1.0</span></div>'
             f'<span class="dl-date">{escape(shown["Date"])}</span>'
             '</div>'
             f'<div class="dl-ctas">{os_ctas(release["dmg_url"], "#linux", DOWNLOAD_ICON)}</div>'
@@ -452,7 +453,7 @@ def content(release):
     else:
         card = (
             '<div class="download-box dl-coming rise">'
-            '<h2>First beta build coming soon</h2>'
+            '<h2>First 1.0 release coming soon</h2>'
             f'<p>There is no download yet. The <a href="{escape(DEFAULTS["release_url"], quote=True)}">releases page</a> will list each build when it exists.</p>'
             f'{upcoming}'
             '</div>'
@@ -748,11 +749,11 @@ def apply_release(template, release, changelog=''):
     template = template.replace('<!--download-nav-->', link)
     big = '<a class="button" href="/download/">Download</a>' if release else ''
     template = template.replace('<!--works-download-->', big)
-    latest = f'<a href="/download/">Download myArc Beta {release["version"]} &rarr;</a> ' if release else ''
+    latest = f'<a href="/download/">Download myArc 1.0 ({release["version"]}) &rarr;</a> ' if release else ''
     template = template.replace('<!--latest-release-->', latest)
     if release:
         template = re.sub(r'<!--cta-->.*?<!--/cta-->', lambda _: os_ctas('/download/', '/download/#linux') + OS_SCRIPT, template, count=1, flags=re.S)
-        version = f'<a class="changelog-link" href="{REPO}/releases">v{escape(release["version"])}</a>'
+        version = f'<span>1.0</span> <span class="cta-dot" aria-hidden="true">·</span> <a class="changelog-link" href="{REPO}/releases">v{escape(release["version"])}</a>'
         template = re.sub(r'<!--works-label-->.*?<!--/works-label-->', lambda _: version, template, count=1, flags=re.S)
     return re.sub(r'<!--/?(?:cta|works-label)-->', '', template)
 

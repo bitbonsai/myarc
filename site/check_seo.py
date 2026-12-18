@@ -103,7 +103,7 @@ def check():
         assert release['sha256'] in page.get_text() and page.select_one('a.download-link[href="/download/"]') and '>Download for macOS</a>' in (ROOT / 'index.html').read_text() and f'v{release["version"]}' in (ROOT / 'index.html').read_text()
         assert [button['data-os'] for button in page.select('.download-box a.button')] == ['macos', 'linux'], 'macOS leads without JavaScript'
     else:
-        assert not links and not page.select('.download-box a.button') and 'First beta build coming soon' in page.get_text(), 'Unpublished release must not link a download'
+        assert not links and not page.select('.download-box a.button') and 'First 1.0 release coming soon' in page.get_text(), 'Unpublished release must not link a download'
         assert not (ROOT / 'index.html').read_text().count('href="/download/"'), 'Unpublished release must not be linked from the homepage'
     sitemap = ET.parse(ROOT / 'sitemap.xml')
     listed = {node.text for node in sitemap.findall('.//{http://www.sitemaps.org/schemas/sitemap/0.9}loc')}

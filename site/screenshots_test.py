@@ -13,7 +13,7 @@ class ScreenshotsTests(unittest.TestCase):
         self.assertTrue(page.is_file(), 'Build site/screenshots/index.html before running tests')
         soup = BeautifulSoup(page.read_text(), 'html.parser')
         self.assertEqual(soup.select_one('link[rel="canonical"]')['href'], 'https://myarc.dev/screenshots/')
-        self.assertEqual([b['data-filter'] for b in soup.select('.sc-filter')], ['all', 'macos', 'linux'])
+        self.assertEqual([b['data-filter'] for b in soup.select('.sc-filter')], ['all', 'macos', 'linux', 'ipados'])
         cards = soup.select('.sc-card')
         macos = [c for c in cards if c.get('data-os') == 'macos']
         linux = [c for c in cards if c.get('data-os') == 'linux']

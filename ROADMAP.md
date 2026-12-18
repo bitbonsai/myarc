@@ -1,10 +1,10 @@
 # Roadmap
 
-Updated: 2026-12-13. **myArc** beta ships on macOS (Apple silicon, macOS 15+) and Linux (x86_64 and ARM64). Both platforms have two-tab Split View, custom keyboard shortcuts and the sidebar Mini Player.
+Updated: 2026-12-18. **myArc 1.0** (`v2026.12.18`) ships on macOS (Apple silicon, macOS 15+) and Linux (x86_64 and ARM64). Both platforms have two-tab Split View, custom keyboard shortcuts, the sidebar Mini Player, and opt-in CLI/MCP control (including single-tab Share with Agent and opt-in JS `eval`); macOS adds opt-in iCloud Drive Sync per Profile.
 
 ## Delivery strategy
 
-Next: Windows support and optional built-in AI. The [release scorecard](docs/SCORECARD.md) tracks the evidence required for 1.0 separately from new features. See [ranked gaps](docs/GAPS.md) and the [release plan](.plans/1.0-RELEASE.md) for open checks.
+Next: iPadOS companion app (in progress, TestFlight soon), Windows support, and optional built-in AI. The [release scorecard](docs/SCORECARD.md) tracks verification evidence separately from new features. See [ranked gaps](docs/GAPS.md) and the [release plan](.plans/1.0-RELEASE.md) for open checks.
 
 Run two coordinated tracks: **preserve people's setups** and **build a dependable browser**. An export/conversion tool can be useful before the browser is ready; it must never be marketed as a browser replacement. Animated onboarding is in the launch scope, with its design explored immediately and its final quality validated in the real browser.
 
@@ -29,7 +29,7 @@ Dates assume work starts October 24, access to a suitable Mac/build runner, and 
 
 Foundation proof → workspace/profile integration → import transaction and durable storage → core browsing → secure updates and daily-use evaluation → release. Onboarding design starts during M0; its integration depends on workspace/import contracts. It is a separate release gate, not spare-time polish.
 
-The CLI/MCP control path is a release gate alongside the browsing and onboarding journeys. Built-in AI providers and cloud sync do not block browser launch; connecting an external agent is independently optional for each user. Easels are excluded. Full JavaScript Boost sharing, Live Folders, mobile, and multi-device sync follow measured demand.
+The CLI/MCP control path is a release gate alongside the browsing and onboarding journeys. Built-in AI providers and cloud sync do not block browser launch; connecting an external agent is independently optional for each user. Easels are excluded. Opt-in macOS iCloud Drive Sync shipped in 1.0, and the iPadOS companion app is in progress (TestFlight soon). Full JavaScript Boost sharing and Live Folders follow measured demand.
 
 ## Scope fallback
 

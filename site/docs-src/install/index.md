@@ -5,7 +5,7 @@ area: Getting started
 order: 1
 ---
 
-myArc ships as a beta build, made from the latest code. Each build is a disk image (DMG) on the [download page](https://myarc.dev/download/).
+myArc 1.0 ships for macOS (Apple silicon DMG or Homebrew) and Linux (`x86_64` and `arm64`) on the [download page](https://myarc.dev/download/).
 
 ## What you need
 
@@ -32,6 +32,17 @@ Homebrew puts `myArc.app` in Applications and links the `myarc` CLI onto your `P
    ```
 
 3. Open the DMG and drag myArc to Applications.
+
+## Install on Linux
+
+Linux builds ship for `x86_64` and `arm64` on the [download page](https://myarc.dev/download/#linux) in four formats:
+
+- **Arch / Omarchy:** `.pkg.tar.zst` (`sudo pacman -U <url>`)
+- **Debian / Ubuntu:** `.deb` (`sudo apt install ./myArc-*.deb`)
+- **Fedora / openSUSE:** `.rpm` (`sudo dnf install ./myArc-*.rpm`)
+- **Other distros:** `.tar.xz` tarball (extract and run `./myArc-*/myarc`)
+
+Each package puts both `myarc` (the browser) and the `myarc` CLI on your `PATH`, and myArc notifies you in-app when a new release is available.
 
 ## First launch
 

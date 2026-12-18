@@ -34,6 +34,8 @@ myArc won't delete your last Profile, a Profile that Spaces still use, or a Prof
 
 Switching to a Space in another Profile brings in that Profile's window at the same position and size, so it still feels like one window.
 
+On macOS, each Profile can optionally turn on **Sync with iCloud Drive** in Settings > General > iCloud Drive Sync to mirror its Spaces, Favorites and pinned tabs via your private iCloud Drive (3-way merge, no myArc account). Cookies, logins, history and extensions stay local.
+
 ## Pinned tabs and Favorites
 
 Favorites appear as square favicon tiles at the top of the sidebar; Space pinned tabs appear as rows below your folders, above the Clear divider.

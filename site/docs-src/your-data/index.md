@@ -5,7 +5,7 @@ area: Your workspace
 order: 3
 ---
 
-myArc has no account and nothing to sign in to. Everything it saves stays on your Mac.
+myArc has no account and nothing to sign in to. By default, everything it saves stays on your device. On macOS, you can optionally mirror Spaces, Favorites and pinned tabs to your private iCloud Drive.
 
 ## Where it lives
 
@@ -27,9 +27,13 @@ To back up everything, quit myArc and copy the whole `myArc` folder somewhere sa
 
 To take your Favorites and pinned tabs to another browser, open Settings > Advanced and click Export Pins and Favorites…, or type Export in the command bar. myArc saves a bookmarks file that any browser can import, with Favorites in a Favorites folder and one folder per Space that keeps your sidebar folders. With more than one Profile, each Profile gets its own folder, even when you export from a private window.
 
+## iCloud Drive Sync (macOS, opt-in)
+
+Off by default. On macOS, you can turn on **Sync with iCloud Drive** per Profile in Settings > General > iCloud Drive Sync. There is no myArc account or server: macOS mirrors `myarc-workspace-v1.json` into your private iCloud container (`~/Library/Mobile Documents/iCloud~dev~myarc~browser/Documents/`) and reconciles edits with a deterministic 3-way merge so you can sync Spaces, Favorites and pinned tabs with the upcoming iPadOS app. Cookies, saved passwords, history and extensions never sync.
+
 ## What goes over the network
 
-myArc adds no analytics and no usage tracking. It makes two kinds of request of its own.
+myArc adds no analytics and no usage tracking. Aside from macOS iCloud Drive when you opt into syncing, it makes two kinds of request of its own.
 
 myArc asks myarc.dev once a day whether a newer build is out. When you install one, it downloads from GitHub.
 
@@ -45,4 +49,4 @@ Crash report uploads are off too. Crash reports stay on your Mac. After a crash,
 
 ## Agent control
 
-Agents and scripts can't touch myArc until you turn on Allow agents to control myArc in Settings > Advanced. Until then myArc writes nothing to its control folder. [CLI and MCP](../cli-and-mcp/) covers how it works.
+Agents and scripts can't touch myArc until you turn on Allow agents to control myArc in Settings > Advanced > Agent Control. Until then myArc writes nothing to its control folder. [CLI and MCP](../cli-and-mcp/) covers how it works.

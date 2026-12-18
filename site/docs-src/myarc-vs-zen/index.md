@@ -17,7 +17,7 @@ Zen runs Gecko and uses Firefox Add-ons (AMO). If you already rely on Firefox-on
 
 Both browsers separate tabs into workspaces, but they wire identity differently. In myArc, Spaces and Profiles stay distinct: several Spaces can share one Profile's cookies, logins, and extensions, or a Space can have a Profile of its own. See [Spaces and Profiles](../spaces-and-profiles/). Zen pairs Workspaces with Firefox Containers.
 
-The bigger split is where your data lives. Zen offers optional Mozilla account sync across devices. myArc has no account and no cloud sync. Your workspace sits in local JSON files next to your Chromium profile, with a `.bak` backup written before each change, and exports to Netscape HTML whenever you want. See [Your data](../your-data/).
+The bigger split is where your data lives. Zen offers optional Mozilla account sync across devices. myArc has no account or server: by default your workspace sits in local JSON files next to your Chromium profile (with a `.bak` backup written before each change), and on macOS you can optionally turn on private iCloud Drive Sync per Profile to sync Spaces, Favorites, and pinned tabs with the upcoming iPadOS app. See [Your data](../your-data/).
 
 ## Moving from Arc and automating pages
 
@@ -38,7 +38,7 @@ myArc also ships a `myarc` CLI and a local MCP server (`myarc mcp`). Browser con
 | Preview and split | Peek, Little Arc, 2-tab Split View | Glance, Split View |
 | Site styling | Built-in CSS Boosts | Zen Mods and `userContent.css` |
 | Ad blocking | Built in (uBlock Origin Lite) | Via extensions (such as uBlock Origin) |
-| Sync | None (local JSON files) | Optional Mozilla Sync |
+| Sync | Local JSON files; optional macOS iCloud Drive Sync (no myArc account) | Optional Mozilla Sync |
 | CLI and MCP | Built in, opt-in, isolated Agent Space | None |
 
 ## Trade-offs

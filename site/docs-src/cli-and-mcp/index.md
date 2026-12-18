@@ -7,11 +7,11 @@ order: 1
 
 myArc comes with a command-line tool, `myarc`, that drives tabs in the browser. The same tool runs an MCP server, so AI agents such as Claude Code can use the browser too. MCP, the Model Context Protocol, is the standard way AI tools discover and call outside tools.
 
-Agents work in the Agent Space, a Space myArc keeps for them in a dedicated Agent Profile with its own cookies, logins, storage and cache. They can't see or touch tabs in your other Spaces.
+Agents work in the Agent Space, a Space myArc keeps for them in a dedicated Agent Profile with its own cookies, logins, storage and cache. Unless you explicitly share a single tab with **Share with Agent**, they can't see or touch tabs in your other Spaces.
 
 ## Turn it on
 
-Browser control is off by default. Press Cmd+, to open Settings, go to Advanced and turn on Allow agents to control myArc. The switch covers every Profile. Turning it off disconnects every tool at once.
+Browser control is off by default. Press Cmd+, to open Settings, go to **Advanced > Agent Control** and turn on **Allow agents to control myArc**. The switch covers every Profile. Turning it off disconnects every tool at once.
 
 ## Install the command
 
@@ -29,6 +29,27 @@ The link points into the app, so it keeps working after you replace the app with
 The first time a tool connects, a card at the top right of your myArc window names the tool and asks whether it may control your Agent Space. Choose Allow or Don't allow. The command waits up to 60 seconds for your answer. Allow lasts until you quit myArc.
 
 While a tool is working, the bot icon at the bottom of the sidebar shows a small blue dot. To take back control, right-click the bot and stop the tool from its menu, or click Stop next to the Agent Space's name. Stop disconnects the tool, and its next command asks you again.
+
+For automated workflows, you can turn on **Auto-approve CLI & MCP clients (this session)** in Settings > Advanced > Agent Control (requires typing `I understand` to confirm) or pass `--myarc-auto-approve-control` when launching myArc. Session auto-approve always resets when myArc restarts.
+
+## Share a tab with Agent
+
+When you want an agent to read or interact with a page you are already signed into outside the Agent Space, right-click that single tab in the sidebar and choose **Share with Agent**.
+
+- **Single-tab, session-only scope:** Only that tab is exposed, kept only in memory for the current Profile, and never saved to disk or grantable from the CLI or MCP. Other tabs in the same Space or Profile stay hidden and denied.
+- **1-click revoke:** Shared tabs show a small bot icon in the sidebar. Click it (it turns red on hover), right-click and choose **Stop Sharing with Agent**, close or archive the tab, turn off browser control, or quit myArc to revoke access immediately.
+- **Allowed vs. denied:** Agents can read and interact with the shared tab (`page.snapshot`, `page.text`, `page.screenshot`, `page.click`, `page.fill`, `page.press`, `page.scroll`, `page.batch`, and `page.eval` if enabled), and `myarc tabs` marks it with `shared`. Tab management commands (`tab.close`, `tab.navigate`, `tab.back`, `tab.forward`, `tab.reload`, `tab.pin`, `tab.archive`, `tab.move`, `tab.rename`, `tab.favorite`) are denied.
+
+## Evaluate JavaScript (opt-in)
+
+JavaScript evaluation is off by default. To allow scripts and agents to run JS inside Agent Space tabs (or a shared tab), turn on **Allow JavaScript evaluation in Agent Space** in Settings > Advanced > Agent Control (requires typing `I understand` to confirm) or launch myArc with `--myarc-allow-control-eval`.
+
+```sh
+myarc eval "document.title"
+myarc eval --tab t12 "document.querySelectorAll('a').length"
+```
+
+Scripts run in an isolated world (64 KiB script limit, 256 KiB JSON result limit, 10 s timeout). Over MCP, call `page_eval`.
 
 ## Drive a page
 
@@ -168,6 +189,7 @@ myarc press [-i] Enter [@e1]        # send Enter, Tab, Escape, an arrow or one c
 myarc scroll [-i] down [@e4]        # up, down, left or right
 myarc wait [<ms>]                   # wait for loading to finish (default 10000 ms)
 myarc screenshot [<path>]           # save a PNG or JPEG screenshot to disk
+myarc eval <script>                 # run JS in an isolated world (opt-in)
 myarc back | forward | reload [-i]
 myarc close                         # close the current tab
 myarc tabs                          # list Agent Space tabs; * marks the current one
@@ -201,7 +223,7 @@ These commands work today:
 
 - Spaces: `space.list`, `space.create`, `space.select`, `space.rename`, `space.ensure_agent`, which creates the Agent Space if it's missing, and `space.show_agent`, which brings its window forward for a manual sign-in.
 - Tabs in the Agent Space: `tabs.list`, `tab.open`, `tab.activate`, `tab.close`, `tab.navigate`, `tab.back`, `tab.forward` and `tab.reload`.
-- Pages: `page.snapshot`, `page.text`, `page.screenshot`, `page.click`, `page.dblclick`, `page.hover`, `page.focus`, `page.scroll_into_view`, `page.fill`, `page.select`, `page.press`, `page.scroll` and `page.wait`.
+- Pages: `page.snapshot`, `page.text`, `page.screenshot`, `page.eval` (opt-in), `page.click`, `page.dblclick`, `page.hover`, `page.focus`, `page.scroll_into_view`, `page.fill`, `page.select`, `page.press`, `page.scroll` and `page.wait`.
 
 The Space commands reach all your Spaces in that Profile, so `space.rename` can rename one of yours. The first command runs in the window you used last. Later commands stay in that window's Profile until you turn control off or quit myArc.
 
@@ -236,6 +258,6 @@ Errors go to stderr. On `stale`, run `myarc snapshot` and use the new references
 
 ## How tools connect
 
-While control is on, myArc publishes its connection details in `~/Library/Application Support/myarc/control/`. Only your user account can read that folder. Tools connect over a local socket with a token that changes each time myArc starts. Nothing listens on the network.
+While control is on, myArc publishes its connection details in `~/Library/Application Support/myarc/control/` on macOS (or `${XDG_CONFIG_HOME:-~/.config}/myarc/control/` on Linux). Only your user account can read that folder. Tools connect over a local socket with a token that changes each time myArc starts. Nothing listens on the network.
 
 The short commands keep the current tab and the revision they last printed in `cli-state.json` (mode 600) inside that folder. `--state-file <path>` or a non-empty `MYARC_CLI_STATE_PATH` puts the file elsewhere, for example when a sandbox mounts the control directory read-only. The override must name a file in a private directory of yours, with the same symlink checks as the default; an unusable path is an error and never falls back to the control directory.

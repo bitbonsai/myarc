@@ -2,6 +2,13 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.18 (2026-12-18)
+
+- myArc 1.0 on macOS (Apple silicon) and Linux (x86_64 and ARM64).
+- Share a single tab with an agent from the sidebar menu (Share with Agent), with a 1-click bot icon badge to revoke access immediately.
+- Opt-in JavaScript evaluation (`myarc eval` and MCP `page_eval`) and session-only auto-approve (`--myarc-auto-approve-control`) under Settings > Advanced > Agent Control, gated by a typed `I understand` confirmation.
+- Opt-in macOS iCloud Drive Sync per Profile (Settings > General > iCloud Drive Sync) with 3-way merge for the upcoming iPadOS companion app, with no myArc account or server.
+
 ## v2026.12.16 (2026-12-16)
 
 - Collapsed sidebar peeks open on left-edge hover and stays open through menus and drags.

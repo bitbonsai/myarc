@@ -1,11 +1,11 @@
 ---
 title: Known limitations
-summary: "What myArc Beta can't do yet, and what to do after a crash or when something breaks."
+summary: "What myArc 1.0 can't do yet, and what to do after a crash or when something breaks."
 area: Help
 order: 1
 ---
 
-myArc is a beta build on Chromium 159. Expect rough edges, and Chromium security fixes arrive with the next release.
+myArc 1.0 is built on Chromium 159. Chromium security fixes arrive with the next release.
 
 ## Safety and updates
 
@@ -28,11 +28,11 @@ myArc is a beta build on Chromium 159. Expect rough edges, and Chromium security
 - Peek's split button splits a copy of the pinned page, because a split can't hold a pinned tab yet. Cmd+Z doesn't bring back a closed Peek, so use Cmd+Shift+T.
 - Little Arc windows don't come back after a relaunch. Option-Cmd-N works from any app while Links from other apps open in Little Arc is on in Settings > Links, unless another app such as Raycast already uses that key.
 - Boosts support custom CSS only.
-- Only the dark appearance has been compared with Arc. Light mode, Reduce Transparency and full-screen layouts haven't been checked.
+- Only the dark appearance has been compared with Arc. Light mode, Reduce Transparency, full-screen layouts and macOS 15 Sequoia fallback material haven't been fully checked on hardware yet.
 
 ## After a crash
 
-After a crash, myArc reopens your last session on its own. If the next launch crashes too, it asks before restoring, so a session that keeps crashing can't trap you. Recent tabs and navigation can still be lost after a crash or a force quit. Pinned tabs, Favorites, folders and Spaces are saved to your workspace file, which [Your data](../your-data/) describes, before the sidebar shows the change, so a force quit right after keeps it. If that file is ever damaged, myArc opens the copy it kept before the last change and leaves the damaged one beside it as `.corrupt`. A power cut or a full disk hasn't been tested yet.
+After a crash, myArc reopens your last session on its own. If the next launch crashes too, it asks before restoring, so a session that keeps crashing can't trap you. Recent tabs and navigation can still be lost after a crash or a force quit. Pinned tabs, Favorites, folders and Spaces are saved to your workspace file, which [Your data](../your-data/) describes, before the sidebar shows the change, so a force quit right after keeps it. If that file is ever damaged, myArc opens the copy it kept before the last change and leaves the damaged one beside it as `.corrupt`. Disk-full (`ENOSPC`) and schema-upgrade durability are tested; a sudden power cut hasn't been tested yet.
 
 If a single page crashes, reload it with Cmd+R. The rest of the browser keeps running.
 
@@ -52,7 +52,7 @@ myArc needs it to read the key that protects its saved data. Choose Always Allow
 
 ### An agent says myArc can't be reached
 
-The `myarc` command exits with code 3 when myArc isn't running or browser control is off. Start myArc and turn on Allow agents to control myArc in Settings > Advanced. [CLI and MCP](../cli-and-mcp/) has the details.
+The `myarc` command exits with code 3 when myArc isn't running or browser control is off. Start myArc and turn on Allow agents to control myArc in Settings > Advanced > Agent Control. [CLI and MCP](../cli-and-mcp/) has the details.
 
 ## Report a problem
 
