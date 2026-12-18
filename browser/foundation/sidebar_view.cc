@@ -247,22 +247,20 @@ using foundation::UnreadBadgeMode;
 // grey that glares on a dark sidebar; this one takes a quiet wash of the
 // sidebar's ink and a faint inner edge instead, and the hovered tile half that
 // wash. The favicon paints above both, untouched.
-// Compact clickable pill on a tab row that is explicitly shared with external
-// agents for this session. Clicking revokes the share immediately.
+// Compact icon-only bot button on a tab row that is explicitly shared with
+// external agents for this session. Turns red on hover; clicking revokes the
+// share immediately.
 class SharedAgentBadge final : public views::LabelButton {
   METADATA_HEADER(SharedAgentBadge, views::LabelButton)
 
  public:
   explicit SharedAgentBadge(PressedCallback callback)
-      : views::LabelButton(std::move(callback), u"Agent") {
-    label()->SetFontList(label()->font_list().DeriveWithSizeDelta(-3).DeriveWithWeight(
-        gfx::Font::Weight::SEMIBOLD));
-    label()->SetSubpixelRenderingEnabled(false);
-    SetTextSubpixelRenderingEnabled(false);
-    SetImageLabelSpacing(3);
-    SetMinSize(gfx::Size(0, 18));
-    SetTooltipText(u"Shared with Agent \u2014 click to stop sharing");
-    GetViewAccessibility().SetName(u"Shared with Agent, click to stop sharing");
+      : views::LabelButton(std::move(callback), std::u16string()) {
+    SetImageCentered(true);
+    SetHorizontalAlignment(gfx::ALIGN_CENTER);
+    SetPreferredSize(gfx::Size(22, 22));
+    SetTooltipText(u"Stop sharing with Agent");
+    GetViewAccessibility().SetName(u"Stop sharing with Agent");
     views::InkDrop::Get(this)->SetMode(views::InkDropHost::InkDropMode::OFF);
   }
 
@@ -286,23 +284,16 @@ class SharedAgentBadge final : public views::LabelButton {
     const bool dark = fills.tile_ink == SK_ColorWHITE;
     const bool hovered =
         GetState() == STATE_HOVERED || GetState() == STATE_PRESSED;
-    const SkColor bg = dark
-                           ? SkColorSetARGB(hovered ? 0x5A : 0x3D, 0x7A, 0x86,
-                                            0xFF)
-                           : SkColorSetARGB(hovered ? 0x3D : 0x26, 0x5B, 0x62,
-                                            0xF5);
-    const SkColor border_color =
-        dark ? SkColorSetARGB(0x66, 0x99, 0xA4, 0xFF)
-             : SkColorSetARGB(0x4D, 0x5B, 0x62, 0xF5);
-    const SkColor ink = dark ? SkColorSetRGB(0xE0, 0xE6, 0xFF)
-                             : SkColorSetRGB(0x43, 0x48, 0xD6);
-    SetEnabledTextColors(ink);
+    const SkColor hover_red = SkColorSetRGB(0xFF, 0x5A, 0x5F);
+    const SkColor idle_ink = dark ? SkColorSetRGB(0xA6, 0xB4, 0xFF)
+                                  : SkColorSetRGB(0x43, 0x48, 0xD6);
+    const SkColor ink = hovered ? hover_red : idle_ink;
     SetImageModel(views::Button::STATE_NORMAL,
-                  ui::ImageModel::FromVectorIcon(kBotIcon, ink, 11));
-    SetBackground(views::CreateRoundedRectBackground(bg, 999));
-    SetBorder(views::CreatePaddedBorder(
-        views::CreateRoundedRectBorder(1, 999, border_color),
-        gfx::Insets::VH(1, 5)));
+                  ui::ImageModel::FromVectorIcon(kBotIcon, ink, 14));
+    SetBackground(
+        hovered ? views::CreateRoundedRectBackground(
+                      SkColorSetARGB(0x22, 0xFF, 0x5A, 0x5F), 6)
+                : nullptr);
   }
 };
 
