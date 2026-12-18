@@ -298,129 +298,129 @@ Pick your distro package below (x86\_64 \& ARM64). myArc notifies you in-app whe
 
 .pkg.tar.zst
 
-x86\_64[Download myarc-bin-2026.12.16-1-x86\_64.pkg.tar.zst](https://github.com/bitbonsai/myarc/releases/download/v2026.12.16/myarc-bin-2026.12.16-1-x86_64.pkg.tar.zst)
+x86\_64[Download myarc-bin-2026.12.18-1-x86\_64.pkg.tar.zst](https://github.com/bitbonsai/myarc/releases/download/v2026.12.18/myarc-bin-2026.12.18-1-x86_64.pkg.tar.zst)
 
 Install directly with pacman:
 
 ```
-sudo pacman -U https://github.com/bitbonsai/myarc/releases/download/v2026.12.16/myarc-bin-2026.12.16-1-x86_64.pkg.tar.zst
+sudo pacman -U https://github.com/bitbonsai/myarc/releases/download/v2026.12.18/myarc-bin-2026.12.18-1-x86_64.pkg.tar.zst
 ```
 
 Copy
 
 SHA-256 checksum
 
-SHA-256 `6d9153bbcd5c8f6fc03fc3a77b3ee60afdd5d19787c38a8edb2dcd86b84b1f99`
+SHA-256 `432b9efc7433c5c74bf205cc0fbfe3885a618e09ca5f927abb49e3d1a442b46b`
 
-ARM64[Download myarc-bin-2026.12.16-1-aarch64.pkg.tar.zst](https://github.com/bitbonsai/myarc/releases/download/v2026.12.16/myarc-bin-2026.12.16-1-aarch64.pkg.tar.zst)
+ARM64[Download myarc-bin-2026.12.18-1-aarch64.pkg.tar.zst](https://github.com/bitbonsai/myarc/releases/download/v2026.12.18/myarc-bin-2026.12.18-1-aarch64.pkg.tar.zst)
 
 Install directly with pacman:
 
 ```
-sudo pacman -U https://github.com/bitbonsai/myarc/releases/download/v2026.12.16/myarc-bin-2026.12.16-1-aarch64.pkg.tar.zst
+sudo pacman -U https://github.com/bitbonsai/myarc/releases/download/v2026.12.18/myarc-bin-2026.12.18-1-aarch64.pkg.tar.zst
 ```
 
 Copy
 
 SHA-256 checksum
 
-SHA-256 `e1bfc6ae920578584af5ccf171dcf4944a433b3d3deece53c5162a5889c34967`
+SHA-256 `4f31f98f8c48a690c998aed85b213d8a8d44671650a361b06fd40c944ac7859d`
 
 ### Debian / Ubuntu
 
 .deb
 
-x86\_64[Download myArc-2026.12.16-linux-amd64.deb](https://github.com/bitbonsai/myarc/releases/download/v2026.12.16/myArc-2026.12.16-linux-amd64.deb)
+x86\_64[Download myArc-2026.12.18-linux-amd64.deb](https://github.com/bitbonsai/myarc/releases/download/v2026.12.18/myArc-2026.12.18-linux-amd64.deb)
 
 Install from the folder you saved it in:
 
 ```
-sudo apt install ./myArc-2026.12.16-linux-amd64.deb
+sudo apt install ./myArc-2026.12.18-linux-amd64.deb
 ```
 
 Copy
 
 SHA-256 checksum
 
-SHA-256 `e6a7c31b89b18e1acfff46894f164b6d7c9bab66bf985cdc27c100a8838c424d`
+SHA-256 `3b53fe85f2c41c480fb14d92d6f0a16362999978ab6c3a7b878b3a05098ecb00`
 
-ARM64[Download myArc-2026.12.16-linux-arm64.deb](https://github.com/bitbonsai/myarc/releases/download/v2026.12.16/myArc-2026.12.16-linux-arm64.deb)
+ARM64[Download myArc-2026.12.18-linux-arm64.deb](https://github.com/bitbonsai/myarc/releases/download/v2026.12.18/myArc-2026.12.18-linux-arm64.deb)
 
 Install from the folder you saved it in:
 
 ```
-sudo apt install ./myArc-2026.12.16-linux-arm64.deb
+sudo apt install ./myArc-2026.12.18-linux-arm64.deb
 ```
 
 Copy
 
 SHA-256 checksum
 
-SHA-256 `475768f9c7c2c70b42dab36e716677f6232a25110c87d2e58326f8a49a40a10c`
+SHA-256 `82d68c26ff69b47e4c7d481dda246031930df504a43afe7a94303b019b407bf2`
 
 ### Fedora / openSUSE
 
 .rpm
 
-x86\_64[Download myArc-2026.12.16-linux-x86\_64.rpm](https://github.com/bitbonsai/myarc/releases/download/v2026.12.16/myArc-2026.12.16-linux-x86_64.rpm)
+x86\_64[Download myArc-2026.12.18-linux-x86\_64.rpm](https://github.com/bitbonsai/myarc/releases/download/v2026.12.18/myArc-2026.12.18-linux-x86_64.rpm)
 
 Install with dnf or zypper:
 
 ```
-sudo dnf install ./myArc-2026.12.16-linux-x86_64.rpm
+sudo dnf install ./myArc-2026.12.18-linux-x86_64.rpm
 ```
 
 Copy
 
 SHA-256 checksum
 
-SHA-256 `6a05ce8ec5b6f67898155527b0512237abef316df65d12fbc4e429f6d28d6e17`
+SHA-256 `899c4d7c1cd93379efc322e185c6f03e77b68d9c1d59b49caec87cb504bd5ddf`
 
-ARM64[Download myArc-2026.12.16-linux-aarch64.rpm](https://github.com/bitbonsai/myarc/releases/download/v2026.12.16/myArc-2026.12.16-linux-aarch64.rpm)
+ARM64[Download myArc-2026.12.18-linux-aarch64.rpm](https://github.com/bitbonsai/myarc/releases/download/v2026.12.18/myArc-2026.12.18-linux-aarch64.rpm)
 
 Install with dnf or zypper:
 
 ```
-sudo dnf install ./myArc-2026.12.16-linux-aarch64.rpm
+sudo dnf install ./myArc-2026.12.18-linux-aarch64.rpm
 ```
 
 Copy
 
 SHA-256 checksum
 
-SHA-256 `5af93c56cb8c324d32b68910ed60a12137be360de9fb639c0553c9a9a42344b9`
+SHA-256 `b70badfa63b9d5e82207a6bbd15a2bf648fb76dfd5c943e0f48f385e24b97df4`
 
 ### Other Linux distros
 
 .tar.xz
 
-x86\_64[Download myArc-2026.12.16-linux-x86\_64.tar.xz](https://github.com/bitbonsai/myarc/releases/download/v2026.12.16/myArc-2026.12.16-linux-x86_64.tar.xz)
+x86\_64[Download myArc-2026.12.18-linux-x86\_64.tar.xz](https://github.com/bitbonsai/myarc/releases/download/v2026.12.18/myArc-2026.12.18-linux-x86_64.tar.xz)
 
 Extract and run:
 
 ```
-tar -xf myArc-2026.12.16-linux-x86_64.tar.xz && ./myArc-2026.12.16-linux-x86_64/myarc
+tar -xf myArc-2026.12.18-linux-x86_64.tar.xz && ./myArc-2026.12.18-linux-x86_64/myarc
 ```
 
 Copy
 
 SHA-256 checksum
 
-SHA-256 `eb47b7490be1b2b2e29efac75b0a6cd6f82668d92be6fc3724285584eeedd5a1`
+SHA-256 `784ca9723d41a9547c59cdc1768affd62702c5ccaa6b46decefdbc1a1c51bbe0`
 
-ARM64[Download myArc-2026.12.16-linux-arm64.tar.xz](https://github.com/bitbonsai/myarc/releases/download/v2026.12.16/myArc-2026.12.16-linux-arm64.tar.xz)
+ARM64[Download myArc-2026.12.18-linux-arm64.tar.xz](https://github.com/bitbonsai/myarc/releases/download/v2026.12.18/myArc-2026.12.18-linux-arm64.tar.xz)
 
 Extract and run:
 
 ```
-tar -xf myArc-2026.12.16-linux-arm64.tar.xz && ./myArc-2026.12.16-linux-arm64/myarc
+tar -xf myArc-2026.12.18-linux-arm64.tar.xz && ./myArc-2026.12.18-linux-arm64/myarc
 ```
 
 Copy
 
 SHA-256 checksum
 
-SHA-256 `5b914cbe82f40c15adb59ff68beaccbd3211783ef216e886be44193d5e45bd45`
+SHA-256 `a734936d33c86649ab62a1dd0a68434509a0ad23ba3e478c04f37a06ff1ea3b1`
 
 - [Feedback and chat](https://app.slirc.org/#myarc-general)
 
