@@ -6,7 +6,7 @@ An open-source browser bringing back Arc, with no account required and optional 
 
 [Download for macOS](https://myarc.dev/download/)[Download for Linux](https://myarc.dev/download/#linux)
 
-[v2026.12.16](https://github.com/bitbonsai/myarc/releases)
+1.0 [v2026.12.18](https://github.com/bitbonsai/myarc/releases)
 Coming soon:
 Windows
 iPadOS
@@ -41,12 +41,12 @@ Your browser cannot play this video. [Download the MP4](https://myarc.dev/myarc-
 
 - ### Works now
 
-  On macOS and Linux, you can import your Arc setup and customize keyboard shortcuts. Open two pages side by side or stack them in Split View. The Mini Player keeps playback controls in the sidebar as you switch tabs.
+  On macOS and Linux, import your Arc setup, customize shortcuts, open Split View, and keep playback in the sidebar Mini Player. Share a single tab with an agent via CLI or MCP, or opt into macOS iCloud Drive Sync.
 - ### Next
 
-  Windows support and optional built-in AI. You’ll be able to run a model locally, use your own API key or choose a hosted service.
+  Windows support, the iPadOS companion app (TestFlight soon), and optional built-in AI. You’ll be able to run a model locally, use your own API key or choose a hosted service.
 
-[Download myArc Beta 2026.12.16 →](https://myarc.dev/download/) [Feature list →](https://github.com/bitbonsai/myarc#try-it) [Full alpha checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
+[Download myArc 1.0 (2026.12.18) →](https://myarc.dev/download/) [Feature list →](https://github.com/bitbonsai/myarc#try-it) [Release checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
 
 ## Read along
 

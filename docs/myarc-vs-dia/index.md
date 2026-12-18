@@ -16,7 +16,7 @@ Dia moves away from Arc's sidebar hierarchy toward a simpler tab bar built aroun
 
 ## Accounts, license, and platforms
 
-Dia is closed source and requires an account tied to its hosted service. myArc is GPL-3.0, needs no account, and keeps your workspace in local JSON files on disk. Nothing syncs to a server. See [Your data](https://myarc.dev/docs/your-data/).
+Dia is closed source and requires an account tied to its hosted service. myArc is GPL-3.0, needs no account, and keeps your workspace in local JSON files on disk (with optional macOS iCloud Drive Sync per Profile for the upcoming iPadOS app). Nothing syncs to a myArc server. See [Your data](https://myarc.dev/docs/your-data/).
 
 myArc also ships on Linux (`x86_64` and `arm64`, with `.deb`, `.rpm`, Arch `.pkg.tar.zst`, and `.tar.xz` packages) alongside signed, notarized Apple silicon macOS builds.
 

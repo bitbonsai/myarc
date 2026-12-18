@@ -53,7 +53,7 @@ How to move from Arc to myArc: install myArc, import your Spaces, learn the shor
 
 - [Known limitations](https://myarc.dev/docs/known-limitations/)
 
-  What myArc Beta can't do yet, and what to do after a crash or when something breaks.
+  What myArc 1.0 can't do yet, and what to do after a crash or when something breaks.
 
 ## Brand and design
 
@@ -63,4 +63,4 @@ How to move from Arc to myArc: install myArc, import your Spaces, learn the shor
 
 ## Contributing
 
-Plans, the alpha checklist and contributor docs live in the [myArc repository](https://github.com/bitbonsai/myarc) on GitHub.
+Plans, the release checklist and contributor docs live in the [myArc repository](https://github.com/bitbonsai/myarc) on GitHub.

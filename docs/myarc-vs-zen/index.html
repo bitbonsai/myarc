@@ -667,7 +667,7 @@
 <p>Zen runs Gecko and uses Firefox Add-ons (AMO). If you already rely on Firefox-only extensions, Multi-Account Containers, or want a non-Chromium engine on the web, Zen gives you that without giving up a vertical sidebar.</p>
 <h2 id="workspace-model-and-sync">Workspace model and sync</h2>
 <p>Both browsers separate tabs into workspaces, but they wire identity differently. In myArc, Spaces and Profiles stay distinct: several Spaces can share one Profile's cookies, logins, and extensions, or a Space can have a Profile of its own. See <a href="../spaces-and-profiles/">Spaces and Profiles</a>. Zen pairs Workspaces with Firefox Containers.</p>
-<p>The bigger split is where your data lives. Zen offers optional Mozilla account sync across devices. myArc has no account and no cloud sync. Your workspace sits in local JSON files next to your Chromium profile, with a <code>.bak</code> backup written before each change, and exports to Netscape HTML whenever you want. See <a href="../your-data/">Your data</a>.</p>
+<p>The bigger split is where your data lives. Zen offers optional Mozilla account sync across devices. myArc has no account or server: by default your workspace sits in local JSON files next to your Chromium profile (with a <code>.bak</code> backup written before each change), and on macOS you can optionally turn on private iCloud Drive Sync per Profile to sync Spaces, Favorites, and pinned tabs with the upcoming iPadOS app. See <a href="../your-data/">Your data</a>.</p>
 <h2 id="moving-from-arc-and-automating-pages">Moving from Arc and automating pages</h2>
 <p>myArc reads Arc's <code>StorableSidebar.json</code> directly on disk (or Arc's Markdown export) and previews every Profile, Space, Favorite, folder, and pinned tab before writing. Re-running an import adds only new links. See <a href="../import-from-arc/">Import from Arc</a>.</p>
 <p>myArc also ships a <code>myarc</code> CLI and a local MCP server (<code>myarc mcp</code>). Browser control stays off until you enable it in Settings, runs inside a separate Agent Space and Profile with its own cookies, and asks for Allow or Stop approval before a tool connects. See <a href="../cli-and-mcp/">CLI and MCP</a>.</p>
@@ -728,7 +728,7 @@
 </tr>
 <tr>
 <td>Sync</td>
-<td>None (local JSON files)</td>
+<td>Local JSON files; optional macOS iCloud Drive Sync (no myArc account)</td>
 <td>Optional Mozilla Sync</td>
 </tr>
 <tr>
@@ -760,4 +760,4 @@
 </svg>
  by <a href="https://github.com/bitbonsai">@bitbonsai</a> for Arc enthusiasts.</p>
       </div>
-    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.97285890df78.js"></script><script defer src="../_assets/docs-search.3c39c507653e.js"></script></body></html>
+    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.97285890df78.js"></script><script defer src="../_assets/docs-search.4995e75c917a.js"></script></body></html>

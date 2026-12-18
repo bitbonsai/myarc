@@ -1,8 +1,8 @@
 HTML: https://myarc.dev/download/
 
-Open-source · Chromium 158
+Open-source · Chromium 159
 
-# myArc Beta
+# myArc 1.0
 
 Arc's workflow on Chromium with ungoogled-chromium privacy patches and Chrome extensions intact.
 
@@ -13,13 +13,13 @@ Arc's workflow on Chromium with ungoogled-chromium privacy patches and Chrome ex
 
 [See macOS \& Linux screenshots →](https://myarc.dev/screenshots/)
 
-v2026.12.16Beta
+v2026.12.181.0
 
-December 16, 2026
+December 18, 2026
 
-[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v2026.12.16/myArc-2026.12.16-arm64.dmg)[Download for Linux](https://myarc.dev/download/#linux)
+[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v2026.12.18/myArc-2026.12.18-arm64.dmg)[Download for Linux](https://myarc.dev/download/#linux)
 
-185.2 MB · Apple silicon · macOS 15\+ · Notarized
+185.3 MB · Apple silicon · macOS 15\+ · Notarized
 
 Or install with Homebrew
 
@@ -31,16 +31,16 @@ Copy
 
 Want plain `brew install --cask myarc`? Official Homebrew Cask requires 75 [GitHub stars](https://github.com/bitbonsai/myarc).
 
-WindowsSoon
+WindowsSooniPadOSSoon
 
 Verify download (SHA-256)
 
 SHA-256
 
-`a2dc5ebba4241486f4ecb9a423a75519e8d5da86c44a0e2c0335bde100f350ae`
+`86aac2638ef3b2e73ce8d488ba6ad483ca112b7157d7e9af3ec0cc749dd351c1`
 
 ```
-shasum -a 256 ~/Downloads/myArc-2026.12.16-arm64.dmg
+shasum -a 256 ~/Downloads/myArc-2026.12.18-arm64.dmg
 ```
 
 Copy
@@ -59,7 +59,7 @@ Copy
 
    Apple has notarized each build, so macOS asks once. Click Open, then Always Allow if it asks for your login keychain.
 
-## Linux Beta
+## Linux
 
 x86\_64 \& ARM64
 
@@ -71,7 +71,7 @@ Jump to[Arch / Omarchy](https://myarc.dev/download/#linux-arch)[Debian / Ubuntu]
 
 x86\_64ARM64
 
-Pick your distro package below (x86\_64 \& ARM64). myArc notifies you in-app when a new beta is available.
+Pick your distro package below (x86\_64 \& ARM64). myArc notifies you in-app when a new release is available.
 
 ### Arch Linux / Omarchy
 
@@ -207,7 +207,7 @@ SHA-256 `5b914cbe82f40c15adb59ff68beaccbd3211783ef216e886be44193d5e45bd45`
 - [Report a problem](https://github.com/bitbonsai/myarc/issues)
 
   Include your myArc and OS versions, and leave out private pages.
-- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v2026.12.16)
+- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v2026.12.18)
 
   Every published build.
 - [Build from source](https://github.com/bitbonsai/myarc/blob/main/browser/README.md)

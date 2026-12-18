@@ -8,7 +8,7 @@ An open-source browser bringing back Arc, with no account required and optional 
 
 [Download for macOS](https://myarc.dev/download/)[Download for Linux](https://myarc.dev/download/#linux)
 
-[v2026.12.16](https://github.com/bitbonsai/myarc/releases)
+1.0 [v2026.12.18](https://github.com/bitbonsai/myarc/releases)
 Coming soon:
 Windows
 iPadOS
@@ -43,12 +43,12 @@ Your browser cannot play this video. [Download the MP4](https://myarc.dev/myarc-
 
 - ### Works now
 
-  On macOS and Linux, you can import your Arc setup and customize keyboard shortcuts. Open two pages side by side or stack them in Split View. The Mini Player keeps playback controls in the sidebar as you switch tabs.
+  On macOS and Linux, import your Arc setup, customize shortcuts, open Split View, and keep playback in the sidebar Mini Player. Share a single tab with an agent via CLI or MCP, or opt into macOS iCloud Drive Sync.
 - ### Next
 
-  Windows support and optional built-in AI. You’ll be able to run a model locally, use your own API key or choose a hosted service.
+  Windows support, the iPadOS companion app (TestFlight soon), and optional built-in AI. You’ll be able to run a model locally, use your own API key or choose a hosted service.
 
-[Download myArc Beta 2026.12.16 →](https://myarc.dev/download/) [Feature list →](https://github.com/bitbonsai/myarc#try-it) [Full alpha checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
+[Download myArc 1.0 (2026.12.18) →](https://myarc.dev/download/) [Feature list →](https://github.com/bitbonsai/myarc#try-it) [Release checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
 
 ## Read along
 
@@ -221,9 +221,9 @@ Why I'm building myArc after Arc's sunset announcement, with account-free browsi
 
 HTML: https://myarc.dev/download/
 
-Open-source · Chromium 158
+Open-source · Chromium 159
 
-# myArc Beta
+# myArc 1.0
 
 Arc's workflow on Chromium with ungoogled-chromium privacy patches and Chrome extensions intact.
 
@@ -234,13 +234,13 @@ Arc's workflow on Chromium with ungoogled-chromium privacy patches and Chrome ex
 
 [See macOS \& Linux screenshots →](https://myarc.dev/screenshots/)
 
-v2026.12.16Beta
+v2026.12.181.0
 
-December 16, 2026
+December 18, 2026
 
-[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v2026.12.16/myArc-2026.12.16-arm64.dmg)[Download for Linux](https://myarc.dev/download/#linux)
+[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v2026.12.18/myArc-2026.12.18-arm64.dmg)[Download for Linux](https://myarc.dev/download/#linux)
 
-185.2 MB · Apple silicon · macOS 15\+ · Notarized
+185.3 MB · Apple silicon · macOS 15\+ · Notarized
 
 Or install with Homebrew
 
@@ -252,16 +252,16 @@ Copy
 
 Want plain `brew install --cask myarc`? Official Homebrew Cask requires 75 [GitHub stars](https://github.com/bitbonsai/myarc).
 
-WindowsSoon
+WindowsSooniPadOSSoon
 
 Verify download (SHA-256)
 
 SHA-256
 
-`a2dc5ebba4241486f4ecb9a423a75519e8d5da86c44a0e2c0335bde100f350ae`
+`86aac2638ef3b2e73ce8d488ba6ad483ca112b7157d7e9af3ec0cc749dd351c1`
 
 ```
-shasum -a 256 ~/Downloads/myArc-2026.12.16-arm64.dmg
+shasum -a 256 ~/Downloads/myArc-2026.12.18-arm64.dmg
 ```
 
 Copy
@@ -280,7 +280,7 @@ Copy
 
    Apple has notarized each build, so macOS asks once. Click Open, then Always Allow if it asks for your login keychain.
 
-## Linux Beta
+## Linux
 
 x86\_64 \& ARM64
 
@@ -292,7 +292,7 @@ Jump to[Arch / Omarchy](https://myarc.dev/download/#linux-arch)[Debian / Ubuntu]
 
 x86\_64ARM64
 
-Pick your distro package below (x86\_64 \& ARM64). myArc notifies you in-app when a new beta is available.
+Pick your distro package below (x86\_64 \& ARM64). myArc notifies you in-app when a new release is available.
 
 ### Arch Linux / Omarchy
 
@@ -428,7 +428,7 @@ SHA-256 `5b914cbe82f40c15adb59ff68beaccbd3211783ef216e886be44193d5e45bd45`
 - [Report a problem](https://github.com/bitbonsai/myarc/issues)
 
   Include your myArc and OS versions, and leave out private pages.
-- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v2026.12.16)
+- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v2026.12.18)
 
   Every published build.
 - [Build from source](https://github.com/bitbonsai/myarc/blob/main/browser/README.md)
@@ -495,7 +495,7 @@ How to move from Arc to myArc: install myArc, import your Spaces, learn the shor
 
 - [Known limitations](https://myarc.dev/docs/known-limitations/)
 
-  What myArc Beta can't do yet, and what to do after a crash or when something breaks.
+  What myArc 1.0 can't do yet, and what to do after a crash or when something breaks.
 
 ## Brand and design
 
@@ -505,7 +505,7 @@ How to move from Arc to myArc: install myArc, import your Spaces, learn the shor
 
 ## Contributing
 
-Plans, the alpha checklist and contributor docs live in the [myArc repository](https://github.com/bitbonsai/myarc) on GitHub.
+Plans, the release checklist and contributor docs live in the [myArc repository](https://github.com/bitbonsai/myarc) on GitHub.
 
 
 ---
@@ -516,7 +516,7 @@ HTML: https://myarc.dev/docs/install/
 
 What your Mac needs, what macOS asks on first launch, the welcome, and how myArc updates.
 
-myArc ships as a beta build, made from the latest code. Each build is a disk image (DMG) on the [download page](https://myarc.dev/download/).
+myArc 1.0 ships for macOS (Apple silicon DMG or Homebrew) and Linux (`x86_64` and `arm64`) on the [download page](https://myarc.dev/download/).
 
 ## What you need
 
@@ -542,6 +542,17 @@ Homebrew puts `myArc.app` in Applications and links the `myarc` CLI onto your `P
    shasum -a 256 ~/Downloads/myArc-*.dmg
    ```
 3. Open the DMG and drag myArc to Applications.
+
+## Install on Linux
+
+Linux builds ship for `x86_64` and `arm64` on the [download page](https://myarc.dev/download/#linux) in four formats:
+
+- **Arch / Omarchy:** `.pkg.tar.zst` (`sudo pacman -U <url>`)
+- **Debian / Ubuntu:** `.deb` (`sudo apt install ./myArc-*.deb`)
+- **Fedora / openSUSE:** `.rpm` (`sudo dnf install ./myArc-*.rpm`)
+- **Other distros:** `.tar.xz` tarball (extract and run `./myArc-*/myarc`)
+
+Each package puts both `myarc` (the browser) and the `myarc` CLI on your `PATH`, and myArc notifies you in-app when a new release is available.
 
 ## First launch
 
@@ -731,10 +742,10 @@ Because myArc compiles Chromium directly, Chrome Web Store extensions (Manifest 
 
 Arc required an account before you could open a tab, kept its source closed, and never shipped on Linux. myArc takes a different path:
 
-- There is no account and no cloud sync. Your workspace lives in a local JSON file next to your Chromium profile, written atomically with a `.bak` backup before each change. Nothing uploads in the background. [Your data](https://myarc.dev/docs/your-data/) lists the paths on disk.
+- There is no myArc account or server. By default, your workspace lives in a local JSON file next to your Chromium profile, written atomically with a `.bak` backup before each change. On macOS, you can optionally turn on **Sync with iCloud Drive** in Settings \> General to sync Spaces, Favorites, and pinned tabs with the upcoming iPadOS app via your private iCloud Drive. [Your data](https://myarc.dev/docs/your-data/) lists the paths on disk.
 - Ad and tracker blocking is built in and enabled by default, with a per-site switch in the URL pill. See [Ad blocking](https://myarc.dev/docs/ad-blocking/).
 - Every release ships a signed, notarized Apple silicon DMG (and a Homebrew cask) alongside Linux `.tar.xz`, `.deb`, `.rpm`, and Arch `.pkg.tar.zst` packages for `x86_64` and `arm64`.
-- A bundled `myarc` CLI and local MCP server let scripts or AI agents drive the browser inside an isolated Agent Space. Browser control is off by default and needs explicit approval in Settings. See [CLI and MCP](https://myarc.dev/docs/cli-and-mcp/).
+- A bundled `myarc` CLI and local MCP server let scripts or AI agents drive the browser inside an isolated Agent Space, or interact with a single tab you explicitly share via **Share with Agent**. Browser control is off by default and needs explicit approval in Settings. See [CLI and MCP](https://myarc.dev/docs/cli-and-mcp/).
 
 ## Arc and myArc compared
 
@@ -749,6 +760,7 @@ Arc required an account before you could open a tab, kept its source closed, and
 | Peek, Split View, Little Arc | Yes | Yes (Split View holds up to 2 tabs) |
 | Boosts | CSS and JavaScript | CSS only |
 | Easels | Yes | No (out of scope) |
+| Sync | Arc cloud account | Optional macOS iCloud Drive Sync (no myArc account) |
 | AI features | Built-in cloud AI | Off by default; local CLI and MCP opt-in |
 | Built-in ad blocking | No | Yes, with per-site toggle |
 
@@ -760,9 +772,9 @@ If you are moving from a Mac to Linux, copy `StorableSidebar.json` or Arc's Mark
 
 ## What is missing or different
 
-myArc is still in beta, and several Arc features are absent or limited:
+Several Arc features are absent or intentionally limited in myArc 1.0:
 
-- Windows is not released yet, and Intel Macs are not supported.
+- Windows and iPadOS are in progress (not released yet), and Intel Macs are not supported.
 - Widevine DRM is not available on macOS yet because it requires commercial VMP signing. When Netflix, Spotify Web Player, or Disney\+ requests Widevine on macOS, myArc offers a one-click Open in Safari prompt. On Linux `x86_64`, Widevine is available as an opt-in in Settings \> General.
 - Boosts support CSS only. Easels are out of scope.
 - Split View holds two tabs at most and cannot be pinned or placed in a folder, except for an RSS feed paired with an open post.
@@ -844,7 +856,7 @@ Zen runs Gecko and uses Firefox Add-ons (AMO). If you already rely on Firefox-on
 
 Both browsers separate tabs into workspaces, but they wire identity differently. In myArc, Spaces and Profiles stay distinct: several Spaces can share one Profile's cookies, logins, and extensions, or a Space can have a Profile of its own. See [Spaces and Profiles](https://myarc.dev/docs/spaces-and-profiles/). Zen pairs Workspaces with Firefox Containers.
 
-The bigger split is where your data lives. Zen offers optional Mozilla account sync across devices. myArc has no account and no cloud sync. Your workspace sits in local JSON files next to your Chromium profile, with a `.bak` backup written before each change, and exports to Netscape HTML whenever you want. See [Your data](https://myarc.dev/docs/your-data/).
+The bigger split is where your data lives. Zen offers optional Mozilla account sync across devices. myArc has no account or server: by default your workspace sits in local JSON files next to your Chromium profile (with a `.bak` backup written before each change), and on macOS you can optionally turn on private iCloud Drive Sync per Profile to sync Spaces, Favorites, and pinned tabs with the upcoming iPadOS app. See [Your data](https://myarc.dev/docs/your-data/).
 
 ## Moving from Arc and automating pages
 
@@ -865,7 +877,7 @@ myArc also ships a `myarc` CLI and a local MCP server (`myarc mcp`). Browser con
 | Preview and split | Peek, Little Arc, 2-tab Split View | Glance, Split View |
 | Site styling | Built-in CSS Boosts | Zen Mods and `userContent.css` |
 | Ad blocking | Built in (uBlock Origin Lite) | Via extensions (such as uBlock Origin) |
-| Sync | None (local JSON files) | Optional Mozilla Sync |
+| Sync | Local JSON files; optional macOS iCloud Drive Sync (no myArc account) | Optional Mozilla Sync |
 | CLI and MCP | Built in, opt-in, isolated Agent Space | None |
 
 ## Trade-offs
@@ -899,7 +911,7 @@ Dia moves away from Arc's sidebar hierarchy toward a simpler tab bar built aroun
 
 ## Accounts, license, and platforms
 
-Dia is closed source and requires an account tied to its hosted service. myArc is GPL-3.0, needs no account, and keeps your workspace in local JSON files on disk. Nothing syncs to a server. See [Your data](https://myarc.dev/docs/your-data/).
+Dia is closed source and requires an account tied to its hosted service. myArc is GPL-3.0, needs no account, and keeps your workspace in local JSON files on disk (with optional macOS iCloud Drive Sync per Profile for the upcoming iPadOS app). Nothing syncs to a myArc server. See [Your data](https://myarc.dev/docs/your-data/).
 
 myArc also ships on Linux (`x86_64` and `arm64`, with `.deb`, `.rpm`, Arch `.pkg.tar.zst`, and `.tar.xz` packages) alongside signed, notarized Apple silicon macOS builds.
 
@@ -966,6 +978,8 @@ Settings \> Profiles lists your Profiles and the Spaces that use each one. To cr
 myArc won't delete your last Profile, a Profile that Spaces still use, or a Profile with a window open. Delete the Spaces that use it and close its windows first, then open Settings from another Profile's window.
 
 Switching to a Space in another Profile brings in that Profile's window at the same position and size, so it still feels like one window.
+
+On macOS, each Profile can optionally turn on **Sync with iCloud Drive** in Settings \> General \> iCloud Drive Sync to mirror its Spaces, Favorites and pinned tabs via your private iCloud Drive (3-way merge, no myArc account). Cookies, logins, history and extensions stay local.
 
 ## Pinned tabs and Favorites
 
@@ -1109,7 +1123,7 @@ HTML: https://myarc.dev/docs/your-data/
 
 Where myArc keeps your workspace on disk, how to back it up, and what it sends over the network. There is no account.
 
-myArc has no account and nothing to sign in to. Everything it saves stays on your Mac.
+myArc has no account and nothing to sign in to. By default, everything it saves stays on your device. On macOS, you can optionally mirror Spaces, Favorites and pinned tabs to your private iCloud Drive.
 
 ## Where it lives
 
@@ -1131,9 +1145,13 @@ To back up everything, quit myArc and copy the whole `myArc` folder somewhere sa
 
 To take your Favorites and pinned tabs to another browser, open Settings \> Advanced and click Export Pins and Favorites…, or type Export in the command bar. myArc saves a bookmarks file that any browser can import, with Favorites in a Favorites folder and one folder per Space that keeps your sidebar folders. With more than one Profile, each Profile gets its own folder, even when you export from a private window.
 
+## iCloud Drive Sync (macOS, opt-in)
+
+Off by default. On macOS, you can turn on **Sync with iCloud Drive** per Profile in Settings \> General \> iCloud Drive Sync. There is no myArc account or server: macOS mirrors `myarc-workspace-v1.json` into your private iCloud container (`~/Library/Mobile Documents/iCloud~dev~myarc~browser/Documents/`) and reconciles edits with a deterministic 3-way merge so you can sync Spaces, Favorites and pinned tabs with the upcoming iPadOS app. Cookies, saved passwords, history and extensions never sync.
+
 ## What goes over the network
 
-myArc adds no analytics and no usage tracking. It makes two kinds of request of its own.
+myArc adds no analytics and no usage tracking. Aside from macOS iCloud Drive when you opt into syncing, it makes two kinds of request of its own.
 
 myArc asks myarc.dev once a day whether a newer build is out. When you install one, it downloads from GitHub.
 
@@ -1149,7 +1167,7 @@ Crash report uploads are off too. Crash reports stay on your Mac. After a crash,
 
 ## Agent control
 
-Agents and scripts can't touch myArc until you turn on Allow agents to control myArc in Settings \> Advanced. Until then myArc writes nothing to its control folder. [CLI and MCP](https://myarc.dev/docs/cli-and-mcp/) covers how it works.
+Agents and scripts can't touch myArc until you turn on Allow agents to control myArc in Settings \> Advanced \> Agent Control. Until then myArc writes nothing to its control folder. [CLI and MCP](https://myarc.dev/docs/cli-and-mcp/) covers how it works.
 
 [Next: Ad blocking →](https://myarc.dev/docs/ad-blocking/)
 
@@ -1189,11 +1207,11 @@ Drive myArc from a script or an AI agent with the bundled myarc command and its 
 
 myArc comes with a command-line tool, `myarc`, that drives tabs in the browser. The same tool runs an MCP server, so AI agents such as Claude Code can use the browser too. MCP, the Model Context Protocol, is the standard way AI tools discover and call outside tools.
 
-Agents work in the Agent Space, a Space myArc keeps for them in a dedicated Agent Profile with its own cookies, logins, storage and cache. They can't see or touch tabs in your other Spaces.
+Agents work in the Agent Space, a Space myArc keeps for them in a dedicated Agent Profile with its own cookies, logins, storage and cache. Unless you explicitly share a single tab with **Share with Agent**, they can't see or touch tabs in your other Spaces.
 
 ## Turn it on
 
-Browser control is off by default. Press Cmd\+, to open Settings, go to Advanced and turn on Allow agents to control myArc. The switch covers every Profile. Turning it off disconnects every tool at once.
+Browser control is off by default. Press Cmd\+, to open Settings, go to **Advanced \> Agent Control** and turn on **Allow agents to control myArc**. The switch covers every Profile. Turning it off disconnects every tool at once.
 
 ## Install the command
 
@@ -1211,6 +1229,27 @@ The link points into the app, so it keeps working after you replace the app with
 The first time a tool connects, a card at the top right of your myArc window names the tool and asks whether it may control your Agent Space. Choose Allow or Don't allow. The command waits up to 60 seconds for your answer. Allow lasts until you quit myArc.
 
 While a tool is working, the bot icon at the bottom of the sidebar shows a small blue dot. To take back control, right-click the bot and stop the tool from its menu, or click Stop next to the Agent Space's name. Stop disconnects the tool, and its next command asks you again.
+
+For automated workflows, you can turn on **Auto-approve CLI \& MCP clients (this session)** in Settings \> Advanced \> Agent Control (requires typing `I understand` to confirm) or pass `--myarc-auto-approve-control` when launching myArc. Session auto-approve always resets when myArc restarts.
+
+## Share a tab with Agent
+
+When you want an agent to read or interact with a page you are already signed into outside the Agent Space, right-click that single tab in the sidebar and choose **Share with Agent**.
+
+- **Single-tab, session-only scope:** Only that tab is exposed, kept only in memory for the current Profile, and never saved to disk or grantable from the CLI or MCP. Other tabs in the same Space or Profile stay hidden and denied.
+- **1-click revoke:** Shared tabs show a small bot icon in the sidebar. Click it (it turns red on hover), right-click and choose **Stop Sharing with Agent**, close or archive the tab, turn off browser control, or quit myArc to revoke access immediately.
+- **Allowed vs. denied:** Agents can read and interact with the shared tab (`page.snapshot`, `page.text`, `page.screenshot`, `page.click`, `page.fill`, `page.press`, `page.scroll`, `page.batch`, and `page.eval` if enabled), and `myarc tabs` marks it with `shared`. Tab management commands (`tab.close`, `tab.navigate`, `tab.back`, `tab.forward`, `tab.reload`, `tab.pin`, `tab.archive`, `tab.move`, `tab.rename`, `tab.favorite`) are denied.
+
+## Evaluate JavaScript (opt-in)
+
+JavaScript evaluation is off by default. To allow scripts and agents to run JS inside Agent Space tabs (or a shared tab), turn on **Allow JavaScript evaluation in Agent Space** in Settings \> Advanced \> Agent Control (requires typing `I understand` to confirm) or launch myArc with `--myarc-allow-control-eval`.
+
+```
+myarc eval "document.title"
+myarc eval --tab t12 "document.querySelectorAll('a').length"
+```
+
+Scripts run in an isolated world (64 KiB script limit, 256 KiB JSON result limit, 10 s timeout). Over MCP, call `page_eval`.
 
 ## Drive a page
 
@@ -1350,6 +1389,7 @@ myarc press [-i] Enter [@e1]        # send Enter, Tab, Escape, an arrow or one c
 myarc scroll [-i] down [@e4]        # up, down, left or right
 myarc wait [<ms>]                   # wait for loading to finish (default 10000 ms)
 myarc screenshot [<path>]           # save a PNG or JPEG screenshot to disk
+myarc eval <script>                 # run JS in an isolated world (opt-in)
 myarc back | forward | reload [-i]
 myarc close                         # close the current tab
 myarc tabs                          # list Agent Space tabs; * marks the current one
@@ -1383,7 +1423,7 @@ These commands work today:
 
 - Spaces: `space.list`, `space.create`, `space.select`, `space.rename`, `space.ensure_agent`, which creates the Agent Space if it's missing, and `space.show_agent`, which brings its window forward for a manual sign-in.
 - Tabs in the Agent Space: `tabs.list`, `tab.open`, `tab.activate`, `tab.close`, `tab.navigate`, `tab.back`, `tab.forward` and `tab.reload`.
-- Pages: `page.snapshot`, `page.text`, `page.screenshot`, `page.click`, `page.dblclick`, `page.hover`, `page.focus`, `page.scroll_into_view`, `page.fill`, `page.select`, `page.press`, `page.scroll` and `page.wait`.
+- Pages: `page.snapshot`, `page.text`, `page.screenshot`, `page.eval` (opt-in), `page.click`, `page.dblclick`, `page.hover`, `page.focus`, `page.scroll_into_view`, `page.fill`, `page.select`, `page.press`, `page.scroll` and `page.wait`.
 
 The Space commands reach all your Spaces in that Profile, so `space.rename` can rename one of yours. The first command runs in the window you used last. Later commands stay in that window's Profile until you turn control off or quit myArc.
 
@@ -1418,7 +1458,7 @@ Errors go to stderr. On `stale`, run `myarc snapshot` and use the new references
 
 ## How tools connect
 
-While control is on, myArc publishes its connection details in `~/Library/Application Support/myarc/control/`. Only your user account can read that folder. Tools connect over a local socket with a token that changes each time myArc starts. Nothing listens on the network.
+While control is on, myArc publishes its connection details in `~/Library/Application Support/myarc/control/` on macOS (or `${XDG_CONFIG_HOME:-~/.config}/myarc/control/` on Linux). Only your user account can read that folder. Tools connect over a local socket with a token that changes each time myArc starts. Nothing listens on the network.
 
 The short commands keep the current tab and the revision they last printed in `cli-state.json` (mode 600\) inside that folder. `--state-file <path>` or a non-empty `MYARC_CLI_STATE_PATH` puts the file elsewhere, for example when a sandbox mounts the control directory read-only. The override must name a file in a private directory of yours, with the same symlink checks as the default; an unusable path is an error and never falls back to the control directory.
 
@@ -1431,9 +1471,9 @@ HTML: https://myarc.dev/docs/known-limitations/
 
 # Known limitations
 
-What myArc Beta can't do yet, and what to do after a crash or when something breaks.
+What myArc 1.0 can't do yet, and what to do after a crash or when something breaks.
 
-myArc is a beta build on Chromium 159\. Expect rough edges, and Chromium security fixes arrive with the next release.
+myArc 1.0 is built on Chromium 159\. Chromium security fixes arrive with the next release.
 
 ## Safety and updates
 
@@ -1456,11 +1496,11 @@ myArc is a beta build on Chromium 159\. Expect rough edges, and Chromium securit
 - Peek's split button splits a copy of the pinned page, because a split can't hold a pinned tab yet. Cmd\+Z doesn't bring back a closed Peek, so use Cmd\+Shift\+T.
 - Little Arc windows don't come back after a relaunch. Option-Cmd-N works from any app while Links from other apps open in Little Arc is on in Settings \> Links, unless another app such as Raycast already uses that key.
 - Boosts support custom CSS only.
-- Only the dark appearance has been compared with Arc. Light mode, Reduce Transparency and full-screen layouts haven't been checked.
+- Only the dark appearance has been compared with Arc. Light mode, Reduce Transparency, full-screen layouts and macOS 15 Sequoia fallback material haven't been fully checked on hardware yet.
 
 ## After a crash
 
-After a crash, myArc reopens your last session on its own. If the next launch crashes too, it asks before restoring, so a session that keeps crashing can't trap you. Recent tabs and navigation can still be lost after a crash or a force quit. Pinned tabs, Favorites, folders and Spaces are saved to your workspace file, which [Your data](https://myarc.dev/docs/your-data/) describes, before the sidebar shows the change, so a force quit right after keeps it. If that file is ever damaged, myArc opens the copy it kept before the last change and leaves the damaged one beside it as `.corrupt`. A power cut or a full disk hasn't been tested yet.
+After a crash, myArc reopens your last session on its own. If the next launch crashes too, it asks before restoring, so a session that keeps crashing can't trap you. Recent tabs and navigation can still be lost after a crash or a force quit. Pinned tabs, Favorites, folders and Spaces are saved to your workspace file, which [Your data](https://myarc.dev/docs/your-data/) describes, before the sidebar shows the change, so a force quit right after keeps it. If that file is ever damaged, myArc opens the copy it kept before the last change and leaves the damaged one beside it as `.corrupt`. Disk-full (`ENOSPC`) and schema-upgrade durability are tested; a sudden power cut hasn't been tested yet.
 
 If a single page crashes, reload it with Cmd\+R. The rest of the browser keeps running.
 
@@ -1480,7 +1520,7 @@ myArc needs it to read the key that protects its saved data. Choose Always Allow
 
 ### An agent says myArc can't be reached
 
-The `myarc` command exits with code 3 when myArc isn't running or browser control is off. Start myArc and turn on Allow agents to control myArc in Settings \> Advanced. [CLI and MCP](https://myarc.dev/docs/cli-and-mcp/) has the details.
+The `myarc` command exits with code 3 when myArc isn't running or browser control is off. Start myArc and turn on Allow agents to control myArc in Settings \> Advanced \> Agent Control. [CLI and MCP](https://myarc.dev/docs/cli-and-mcp/) has the details.
 
 ## Report a problem
 

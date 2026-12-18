@@ -2,13 +2,13 @@
 
 > An open-source browser bringing back Arc, built on Chromium with a Rust-owned workspace core.
 
-Beta builds are available now for macOS (Apple silicon, macOS 15+, signed and notarized) and Linux (x86_64 and ARM64, as Arch, deb, rpm and tarball packages). One-click Arc import brings over Favorites, Spaces, nested folders, pinned tabs and multiple Profiles. Built-in ad blocking (uBlock Origin Lite), Chromium extensions, two-pane Split View, Peek, Little Arc, custom shortcuts, the Mini Player, CSS Boosts, an RSS reader, workspace export, an animated welcome and opt-in CLI/MCP agent control in a dedicated Agent Profile ship in the beta. Next: Windows support and optional built-in AI.
+myArc 1.0 is available now for macOS (Apple silicon, macOS 15+, signed and notarized) and Linux (x86_64 and ARM64, as Arch, deb, rpm and tarball packages). One-click Arc import brings over Favorites, Spaces, nested folders, pinned tabs and multiple Profiles. Built-in ad blocking (uBlock Origin Lite), Chromium extensions, two-pane Split View, Peek, Little Arc, custom shortcuts, the Mini Player, CSS Boosts, an RSS reader, workspace export, opt-in macOS iCloud Drive Sync, an animated welcome, and opt-in CLI/MCP agent control (with single-tab Share with Agent and opt-in JS eval) ship in 1.0. Next: Windows support, the iPadOS companion app (TestFlight soon), and optional built-in AI.
 
 ## Project
 
 - [Overview](https://myarc.dev/index.md): Markdown equivalent of the homepage.
 - [Progress journal](https://myarc.dev/blog/index.md): Published development updates.
-- [Download](https://myarc.dev/download/index.md): Beta build status, requirements and known limitations.
+- [Download](https://myarc.dev/download/index.md): myArc 1.0 downloads, requirements and known limitations.
 - [Community (Reddit)](https://www.reddit.com/r/myArcBrowser/): Discussions, tips and feedback on r/myArcBrowser.
 - [Repository](https://github.com/bitbonsai/myarc): Public source and plans.
 
@@ -27,7 +27,7 @@ Beta builds are available now for macOS (Apple silicon, macOS 15+, signed and no
 - [Your data](https://myarc.dev/docs/your-data/index.md): Where myArc keeps your workspace on disk, how to back it up, and what it sends over the network. There is no account.
 - [Ad blocking](https://myarc.dev/docs/ad-blocking/index.md): How myArc blocks ads and trackers, and how to turn blocking off or on for one site.
 - [CLI and MCP](https://myarc.dev/docs/cli-and-mcp/index.md): Drive myArc from a script or an AI agent with the bundled myarc command and its MCP server. Read whole pages, save output to private files, and keep page text out of your context.
-- [Known limitations](https://myarc.dev/docs/known-limitations/index.md): What myArc Beta can't do yet, and what to do after a crash or when something breaks.
+- [Known limitations](https://myarc.dev/docs/known-limitations/index.md): What myArc 1.0 can't do yet, and what to do after a crash or when something breaks.
 - [Design system](https://myarc.dev/docs/design-system/index.md): Brand identity, color tokens, typography, layout, components, native glass surfaces and the product decisions behind them.
 
 ## Posts
