@@ -119,7 +119,11 @@ public final class BrowserViewModel: ObservableObject {
             applyBoostsToLiveTabs()
         }
     }
+    #if DEBUG
+    @Published public var isSidebarVisible = !ProcessInfo.processInfo.arguments.contains("--myarc-collapse-sidebar")
+    #else
     @Published public var isSidebarVisible = true
+    #endif
     @Published public var isSidebarPeeking = false
     @Published public var isCommandBarPresented = false
     @Published public var commandBarInitialQuery = ""

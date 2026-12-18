@@ -146,9 +146,6 @@ private struct BrowserShell: View {
         let motion: Animation? = reduceMotion ? nil : .spring(duration: 0.26)
         return ZStack(alignment: .leading) {
             VStack(spacing: 0) {
-                if !docked {
-                    collapsedTopBar(active: !shown)
-                }
                 Group {
                     if let split = model.activeSplit {
                         SplitWebContainerView(split: split)
@@ -159,7 +156,7 @@ private struct BrowserShell: View {
                 .padding(.leading, docked ? 2 : 10)
                 .padding(.trailing, 10)
                 .padding(.bottom, 10)
-                .padding(.top, docked ? 10 : 4)
+                .padding(.top, 10)
             }
             .padding(.leading, docked ? width : 0)
             .accessibilityHidden(compact && shown)
@@ -170,18 +167,35 @@ private struct BrowserShell: View {
                     .onTapGesture { dismissDrawer() }
             }
             if !model.isSidebarVisible {
-                EdgeHoverPeekView(hover: {
-                    pointerOutside = false
-                    model.isSidebarPeeking = true
-                }, swipe: {
-                    if compact { model.isSidebarVisible = true }
-                    else { model.isSidebarPeeking = true }
-                })
-                    .frame(width: 12)
-                    .accessibilityElement()
-                    .accessibilityLabel("Peek Sidebar")
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityAction { model.toggleSidebar() }
+                ZStack(alignment: .leading) {
+                    EdgeHoverPeekView(hover: {
+                        pointerOutside = false
+                        model.isSidebarPeeking = true
+                    }, swipe: {
+                        model.isSidebarVisible = true
+                        model.isSidebarPeeking = false
+                    }, tap: {
+                        model.toggleSidebar()
+                    })
+                    .frame(width: 22)
+
+                    if !shown {
+                        Capsule(style: .continuous)
+                            .fill(Color.primary.opacity(0.28))
+                            .frame(width: 3.5, height: 46)
+                            .padding(.leading, 3.5)
+                            .shadow(color: .black.opacity(0.18), radius: 2, x: 0, y: 1)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .frame(width: 22, height: 120)
+                .contentShape(Rectangle())
+                .accessibilityElement()
+                .accessibilityLabel("Show Sidebar")
+                .accessibilityIdentifier(!shown ? "myarc.sidebar.toggle" : "myarc.sidebar.toggle.hidden")
+                .accessibilityHidden(shown)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { model.toggleSidebar() }
             }
 
             SidebarPanel()
@@ -194,6 +208,16 @@ private struct BrowserShell: View {
                     }
                 }
                 .contentShape(Rectangle())
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 24)
+                        .onEnded { value in
+                            guard shown,
+                                  value.translation.width < -52,
+                                  abs(value.translation.width) > abs(value.translation.height) * 1.4
+                            else { return }
+                            dismissDrawer()
+                        }
+                )
                 .offset(x: shown ? 0 : -width)
                 .allowsHitTesting(shown)
                 .accessibilityHidden(!shown)
@@ -263,25 +287,6 @@ private struct BrowserShell: View {
                     if model.activeToast?.id == toast.id { model.activeToast = nil }
                 }
         }
-    }
-
-    private func collapsedTopBar(active: Bool) -> some View {
-        HStack(spacing: 8) {
-            Button(action: model.toggleSidebar) {
-                LucideIcon(.panelLeft)
-                    .frame(width: 44, height: 36)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Show Sidebar")
-            .accessibilityIdentifier(active ? "myarc.sidebar.toggle" : "myarc.sidebar.toggle.hidden")
-            .accessibilityHidden(!active)
-            .allowsHitTesting(active)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 8)
-        .frame(height: 40)
-        .accessibilityHidden(!active)
     }
 
     private func dismissDrawer() {

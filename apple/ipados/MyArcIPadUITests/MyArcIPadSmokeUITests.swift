@@ -246,8 +246,8 @@ final class MyArcIPadSmokeUITests: XCTestCase {
             "Collapsed sidebar restore button must not overlap Split View left pane header"
         )
         XCTAssertLessThanOrEqual(
-            toggle.frame.maxY, leftBack.frame.minY + 1,
-            "Collapsed sidebar top bar should sit cleanly above Split View controls"
+            toggle.frame.minX, windowFrame.minX + 2,
+            "Collapsed sidebar reveal handle should sit cleanly on the left edge"
         )
 
         // Restore sidebar cleanly before separating the split.

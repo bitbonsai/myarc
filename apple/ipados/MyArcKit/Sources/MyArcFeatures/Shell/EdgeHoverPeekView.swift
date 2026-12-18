@@ -4,6 +4,7 @@ import UIKit
 struct EdgeHoverPeekView: UIViewRepresentable {
     let hover: () -> Void
     let swipe: () -> Void
+    var tap: (() -> Void)? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -14,6 +15,9 @@ struct EdgeHoverPeekView: UIViewRepresentable {
         let pan = UIPanGestureRecognizer(
             target: context.coordinator, action: #selector(Coordinator.panned))
         view.addGestureRecognizer(pan)
+        let tapGesture = UITapGestureRecognizer(
+            target: context.coordinator, action: #selector(Coordinator.tapped))
+        view.addGestureRecognizer(tapGesture)
         return view
     }
 
@@ -33,9 +37,13 @@ struct EdgeHoverPeekView: UIViewRepresentable {
 
         @objc func panned(_ gesture: UIPanGestureRecognizer) {
             let delta = gesture.translation(in: gesture.view)
-            if gesture.state == .ended, delta.x > 24, delta.x > abs(delta.y) {
+            if gesture.state == .ended, delta.x > 20, delta.x > abs(delta.y) {
                 edge.swipe()
             }
+        }
+
+        @objc func tapped(_ gesture: UITapGestureRecognizer) {
+            if gesture.state == .ended { edge.tap?() }
         }
     }
 }

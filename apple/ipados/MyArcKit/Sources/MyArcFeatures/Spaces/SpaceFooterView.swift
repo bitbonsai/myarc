@@ -88,6 +88,18 @@ struct SpaceFooterView: View {
             .accessibilityIdentifier("myarc.spaceFooter.add")
         }
         .frame(height: 44)
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 24)
+                .onEnded { value in
+                    guard abs(value.translation.width) > 36,
+                          abs(value.translation.width) > abs(value.translation.height) * 1.4
+                    else { return }
+                    let forward = value.translation.width < 0
+                    if model.cycleSpace(forward: forward) {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    }
+                }
+        )
         .sheet(isPresented: $showCreateSpace) {
             CreateSpaceSheet().environmentObject(model)
         }

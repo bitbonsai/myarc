@@ -50,6 +50,7 @@ private struct WebPage: UIViewRepresentable {
 
     func updateUIView(_ container: UIView, context: Context) {
         context.coordinator.onTap = onTap
+        context.coordinator.attachRefreshControl(to: webView)
         guard webView.superview !== container else { return }
         container.subviews.first?.removeFromSuperview()
         webView.frame = container.bounds
@@ -65,9 +66,29 @@ private struct WebPage: UIViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var onTap: (() -> Void)?
+        private weak var observedWebView: WKWebView?
 
         init(onTap: (() -> Void)?) {
             self.onTap = onTap
+        }
+
+        func attachRefreshControl(to webView: WKWebView) {
+            observedWebView = webView
+            if webView.scrollView.refreshControl == nil {
+                let refresh = UIRefreshControl()
+                refresh.addTarget(self, action: #selector(handlePullToRefresh(_:)), for: .valueChanged)
+                webView.scrollView.refreshControl = refresh
+            } else if !webView.isLoading, webView.scrollView.refreshControl?.isRefreshing == true {
+                webView.scrollView.refreshControl?.endRefreshing()
+            }
+        }
+
+        @objc func handlePullToRefresh(_ sender: UIRefreshControl) {
+            observedWebView?.reload()
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(600))
+                sender.endRefreshing()
+            }
         }
 
         @objc func handleTap() {
