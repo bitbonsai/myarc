@@ -2150,8 +2150,9 @@ class AdvancedPage : public views::View, public BoostsService::Observer {
     request_confirm_.Run(
         u"Allow JavaScript evaluation in Agent Space?",
         u"Any approved agent will be able to run arbitrary JavaScript inside "
-        u"Agent Space tabs. Your personal and work Profiles remain isolated.",
-        u"ALLOW EVAL",
+        u"Agent Space and shared tabs. Your personal and work Profiles remain "
+        u"isolated. Tip: launch with --myarc-allow-control-eval for scripts.",
+        u"I understand",
         base::BindOnce(&AdvancedPage::ConfirmEnableEval,
                        weak_factory_.GetWeakPtr()));
   }
@@ -2176,8 +2177,9 @@ class AdvancedPage : public views::View, public BoostsService::Observer {
     request_confirm_.Run(
         u"Auto-approve CLI & MCP clients?",
         u"Any local process connecting to myArc's control socket will be "
-        u"approved without prompting until myArc restarts.",
-        u"AUTO APPROVE",
+        u"approved without prompting until myArc restarts. Tip: launch with "
+        u"--myarc-auto-approve-control to skip this prompt.",
+        u"I understand",
         base::BindOnce(&AdvancedPage::ConfirmEnableAutoApprove,
                        weak_factory_.GetWeakPtr()));
   }
