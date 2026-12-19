@@ -597,6 +597,11 @@ void MaybeStartControlHost() {
   }
   ActivityTimer().Start(FROM_HERE, base::Seconds(1),
                         base::BindRepeating(&PollActivity));
+  base::ThreadPool::PostTask(
+      FROM_HERE,
+      {base::MayBlock(), base::TaskPriority::BEST_EFFORT,
+       base::TaskShutdownBehavior::CONTINUE_ON_SHUTDOWN},
+      base::BindOnce(&RefreshAgentSkillIfInstalled));
   base::ThreadPool::CreateSingleThreadTaskRunner(
       {base::MayBlock(), base::TaskShutdownBehavior::CONTINUE_ON_SHUTDOWN},
       base::SingleThreadTaskRunnerThreadMode::DEDICATED)

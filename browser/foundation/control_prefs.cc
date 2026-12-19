@@ -1,10 +1,22 @@
 #include "myarc/control_prefs.h"
 
 #include <atomic>
+#include <cstdlib>
+#include <string>
 
 #include "base/command_line.h"
+#include "base/files/file_path.h"
+#include "base/files/file_util.h"
+#include "base/path_service.h"
+#include "base/process/launch.h"
+#include "base/strings/string_util.h"
+#include "build/build_config.h"
 #include "components/prefs/pref_registry_simple.h"
 #include "components/prefs/pref_service.h"
+
+#if BUILDFLAG(IS_MAC)
+#include "base/apple/bundle_locations.h"
+#endif
 
 namespace myarc {
 namespace {
@@ -54,6 +66,95 @@ bool IsControlAutoApproveEnabled() {
 
 void SetControlAutoApproveForSession(bool enabled) {
   g_control_auto_approve_session.store(enabled, std::memory_order_relaxed);
+}
+
+namespace {
+
+base::FilePath HomeDirPath() {
+  if (const char* home = std::getenv("HOME"); home && *home) {
+    return base::FilePath(home);
+  }
+  return base::FilePath();
+}
+
+base::FilePath BundledMyarcCliPath() {
+#if BUILDFLAG(IS_MAC)
+  const base::FilePath helper =
+      base::apple::OuterBundlePath().Append("Contents/Helpers/myarc");
+  if (base::PathExists(helper)) {
+    return helper;
+  }
+  const base::FilePath app_helper(
+      "/Applications/myArc.app/Contents/Helpers/myarc");
+  if (base::PathExists(app_helper)) {
+    return app_helper;
+  }
+  return base::FilePath();
+#else
+  base::FilePath exe;
+  if (base::PathService::Get(base::FILE_EXE, &exe)) {
+    const base::FilePath sibling = exe.DirName().Append("myarc");
+    if (base::PathExists(sibling)) {
+      return sibling;
+    }
+  }
+  const base::FilePath sys("/usr/bin/myarc");
+  if (base::PathExists(sys)) {
+    return sys;
+  }
+  return base::FilePath();
+#endif
+}
+
+}  // namespace
+
+bool IsAgentSkillInstalled() {
+  const base::FilePath home = HomeDirPath();
+  if (home.empty()) {
+    return false;
+  }
+  return base::PathExists(
+      home.Append(".agents/skills/myarc-browser/SKILL.md"));
+}
+
+std::string InstallCliAndAgentSkill() {
+  const base::FilePath cli = BundledMyarcCliPath();
+  if (cli.empty()) {
+    return "Bundled myarc CLI not found in this app build";
+  }
+
+#if BUILDFLAG(IS_MAC)
+  const base::FilePath home = HomeDirPath();
+  if (!home.empty()) {
+    const base::FilePath bin_dir = home.Append(".local/bin");
+    if (base::CreateDirectory(bin_dir)) {
+      const base::FilePath link = bin_dir.Append("myarc");
+      if (base::IsLink(link)) {
+        base::DeleteFile(link);
+      }
+      if (!base::PathExists(link)) {
+        base::CreateSymbolicLink(cli, link);
+      }
+    }
+  }
+#endif
+
+  base::CommandLine cmd(cli);
+  cmd.AppendArg("skill");
+  cmd.AppendArg("install");
+  std::string output;
+  if (!base::GetAppOutputAndError(cmd, &output)) {
+    std::string trimmed(base::TrimWhitespaceASCII(output, base::TRIM_ALL));
+    return trimmed.empty() ? "myarc skill install failed" : trimmed;
+  }
+  return std::string();
+}
+
+void RefreshAgentSkillIfInstalled() {
+  if (!IsAgentSkillInstalled()) {
+    return;
+  }
+  InstallCliAndAgentSkill();
 }
 
 }  // namespace myarc

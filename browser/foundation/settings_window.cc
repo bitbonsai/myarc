@@ -1975,6 +1975,17 @@ class AdvancedPage : public views::View, public BoostsService::Observer {
         u"restart",
         std::move(auto_approve_switch));
 
+    auto skill_button = MakeActionButton(
+        base::BindRepeating(&AdvancedPage::InstallSkill,
+                            base::Unretained(this)),
+        u"Install");
+    skill_button_ = skill_button.get();
+    control_group_->AddRow(
+        u"CLI & Agent Skill",
+        u"Link myarc and install the myarc-browser skill for Claude Code, "
+        u"Codex, Antigravity and Pi",
+        std::move(skill_button));
+
     control_help_ = AddLabel(
         content_, u"You approve each tool the first time it connects.", 11,
         gfx::Font::Weight::NORMAL, kAdvancedFootnote);
@@ -2010,11 +2021,13 @@ class AdvancedPage : public views::View, public BoostsService::Observer {
     }
     UpdateBoosts();
     UpdateControl();
+    RefreshSkillStatus();
   }
 
   void Refresh() {
     UpdateBoosts();
     UpdateControl();
+    RefreshSkillStatus();
   }
 
   // BoostsService::Observer:
@@ -2124,8 +2137,55 @@ class AdvancedPage : public views::View, public BoostsService::Observer {
           auto_forced ? u"Auto-approve: Enabled via launch flag"
                       : u"Auto-approve: Active for this session");
     }
+    if (!skill_status_.empty()) {
+      status_parts.push_back(skill_status_);
+    }
     control_group_->SetStatusText(base::JoinString(status_parts, u" · "));
     InvalidateLayout();
+  }
+
+  void RefreshSkillStatus() {
+    base::ThreadPool::PostTaskAndReplyWithResult(
+        FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
+        base::BindOnce(&IsAgentSkillInstalled),
+        base::BindOnce(&AdvancedPage::OnSkillStatusChecked,
+                       weak_factory_.GetWeakPtr()));
+  }
+
+  void OnSkillStatusChecked(bool installed) {
+    if (skill_button_) {
+      skill_button_->SetText(installed ? u"Reinstall" : u"Install");
+    }
+    if (installed && skill_status_.empty()) {
+      skill_status_ = u"Agent skill: Installed";
+      UpdateControl();
+    }
+  }
+
+  void InstallSkill() {
+    if (skill_button_) {
+      skill_button_->SetEnabled(false);
+    }
+    skill_status_ = u"Installing CLI & agent skill…";
+    UpdateControl();
+    base::ThreadPool::PostTaskAndReplyWithResult(
+        FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
+        base::BindOnce(&InstallCliAndAgentSkill),
+        base::BindOnce(&AdvancedPage::OnSkillInstalled,
+                       weak_factory_.GetWeakPtr()));
+  }
+
+  void OnSkillInstalled(std::string error) {
+    if (skill_button_) {
+      skill_button_->SetEnabled(true);
+      if (error.empty()) {
+        skill_button_->SetText(u"Reinstall");
+      }
+    }
+    skill_status_ = error.empty()
+                        ? u"Agent skill: Installed to ~/.agents/skills"
+                        : base::UTF8ToUTF16("Skill install failed: " + error);
+    UpdateControl();
   }
 
   void ToggleControl() {
@@ -2211,6 +2271,8 @@ class AdvancedPage : public views::View, public BoostsService::Observer {
   raw_ptr<Switch> control_switch_ = nullptr;
   raw_ptr<Switch> eval_switch_ = nullptr;
   raw_ptr<Switch> auto_approve_switch_ = nullptr;
+  raw_ptr<PillButton> skill_button_ = nullptr;
+  std::u16string skill_status_;
   raw_ptr<views::Label> control_help_ = nullptr;
   raw_ptr<views::Label> more_title_ = nullptr;
   raw_ptr<ActionGroup> more_group_ = nullptr;

@@ -1,6 +1,8 @@
 #ifndef MYARC_CONTROL_PREFS_H_
 #define MYARC_CONTROL_PREFS_H_
 
+#include <string>
+
 class PrefRegistrySimple;
 class PrefService;
 
@@ -56,6 +58,18 @@ bool IsControlAutoApproveEnabled();
 // Sets the in-memory session-only auto-approve flag. Resets to false on
 // restart unless --myarc-auto-approve-control is passed.
 void SetControlAutoApproveForSession(bool enabled);
+
+// True when ~/.agents/skills/myarc-browser/SKILL.md is present. May block.
+bool IsAgentSkillInstalled();
+
+// Links ~/.local/bin/myarc (macOS) and runs `<bundled myarc> skill install`.
+// Returns an empty string on success or a human-readable error. May block.
+std::string InstallCliAndAgentSkill();
+
+// If the user has already installed ~/.agents/skills/myarc-browser/SKILL.md,
+// refreshes it with this build's embedded skill so updates stay in sync.
+// May block.
+void RefreshAgentSkillIfInstalled();
 
 }  // namespace myarc
 
