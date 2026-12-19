@@ -13,9 +13,11 @@ Run this command to inspect the guide:
 myarc skill
 ```
 
-## Install it in one command
+## Install it in one click or one command
 
-Run `myarc skill install` to write the embedded `myarc-browser` skill directly to `~/.agents/skills/myarc-browser/SKILL.md` (and link `~/.claude/skills/myarc-browser` if `~/.claude/skills/` exists):
+Open `Settings > Advanced > Agent Control` in myArc and click **Install** on **CLI & Agent Skill** to link `~/.local/bin/myarc` and install the `myarc-browser` skill automatically. Once installed, myArc keeps the skill file up to date in the background after updates whenever Agent Control is enabled.
+
+Or run `myarc skill install` from a terminal to write the embedded `myarc-browser` skill directly to `~/.agents/skills/myarc-browser/SKILL.md` (and link `~/.claude/skills/myarc-browser` if `~/.claude/skills/` exists):
 
 ```sh
 myarc skill install

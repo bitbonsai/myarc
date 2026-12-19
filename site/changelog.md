@@ -2,6 +2,11 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.19.2 (2026-12-19)
+
+- Added a 1-click CLI & Agent Skill Install button under `Settings > Advanced > Agent Control` that links `~/.local/bin/myarc` and installs the `myarc-browser` skill for Claude Code, Codex, Antigravity, and Pi.
+- Installed agent skills now refresh automatically in the background after myArc updates when Agent Control is enabled.
+
 ## v2026.12.19.1 (2026-12-19)
 
 - Added `myarc skill install` (and `--dir <path>`) to write the embedded `myarc-browser` skill to `~/.agents/skills/myarc-browser/SKILL.md` and link `~/.claude/skills/myarc-browser` automatically.
