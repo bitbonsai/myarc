@@ -32,8 +32,9 @@ def is_redirect(path):
 def check():
     titles = set()
     articles = sorted((ROOT / 'blog').glob('*/index.html'))
-    redirects = [path for path in articles if is_redirect(path)]
-    docs = [ROOT / 'docs/index.html', *sorted((ROOT / 'docs').glob('*/index.html'))]
+    doc_pages = sorted((ROOT / 'docs').glob('*/index.html'))
+    redirects = [path for path in (*articles, *doc_pages) if is_redirect(path)]
+    docs = [ROOT / 'docs/index.html', *(path for path in doc_pages if path not in redirects)]
     pages = [ROOT / 'index.html', ROOT / 'blog/index.html', ROOT / 'download/index.html', ROOT / 'screenshots/index.html', *docs, *(path for path in articles if path not in redirects)]
     for path in pages:
         soup = BeautifulSoup(path.read_text(), 'html.parser')

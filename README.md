@@ -22,7 +22,7 @@
   <img src="https://img.shields.io/badge/Linux-x64%20%2F%20arm64-FCC624?logo=linux&logoColor=black" alt="Linux x64 and arm64">
   <a href="https://myarc.dev/screenshots/?os=ipados"><img src="https://img.shields.io/badge/iPadOS-TestFlight%20soon-5E94FF?style=flat&logo=apple&logoColor=white" alt="iPadOS TestFlight soon"></a>
   <a href="https://github.com/bitbonsai/homebrew-tap"><img src="https://img.shields.io/badge/Homebrew-bitbonsai%2Ftap%2Fmyarc-FBB040?style=flat&logo=homebrew&logoColor=black" alt="Homebrew"></a>
-  <a href="https://myarc.dev/docs/cli-and-mcp/"><img src="https://img.shields.io/badge/MCP-CLI%20%26%20Agent%20Control-6E56CF?style=flat" alt="CLI and MCP"></a>
+  <a href="https://myarc.dev/docs/agents/"><img src="https://img.shields.io/badge/MCP-CLI%20%26%20Agent%20Control-6E56CF?style=flat" alt="CLI and MCP"></a>
 </p>
 
 <p align="center">
@@ -88,7 +88,7 @@ myarc eval "document.title"
 claude mcp add --scope user myarc -- "/Applications/myArc.app/Contents/Helpers/myarc" mcp
 ```
 
-See [CLI and MCP docs](https://myarc.dev/docs/cli-and-mcp/), the bundled [Claude Code skill](skills/myarc-browser/SKILL.md), and the [Glama MCP directory listing](https://glama.ai/mcp/servers/bitbonsai/myarc).
+See [myArc and Agents](https://myarc.dev/docs/agents/) ([CLI reference](https://myarc.dev/docs/cli/), [MCP server](https://myarc.dev/docs/mcp/), [Agent skill](https://myarc.dev/docs/agent-skill/) via `myarc skill`), and the [Glama MCP directory listing](https://glama.ai/mcp/servers/bitbonsai/myarc).
 
 ## Where it's going
 

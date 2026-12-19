@@ -30,7 +30,7 @@ Arc required an account before you could open a tab, kept its source closed, and
 - There is no myArc account or server. By default, your workspace lives in a local JSON file next to your Chromium profile, written atomically with a `.bak` backup before each change. On macOS, you can optionally turn on **Sync with iCloud Drive** in Settings > General to sync Spaces, Favorites, and pinned tabs with the upcoming iPadOS app via your private iCloud Drive. [Your data](../your-data/) lists the paths on disk.
 - Ad and tracker blocking is built in and enabled by default, with a per-site switch in the URL pill. See [Ad blocking](../ad-blocking/).
 - Every release ships a signed, notarized Apple silicon DMG (and a Homebrew cask) alongside Linux `.tar.xz`, `.deb`, `.rpm`, and Arch `.pkg.tar.zst` packages for `x86_64` and `arm64`.
-- A bundled `myarc` CLI and local MCP server let scripts or AI agents drive the browser inside an isolated Agent Space, or interact with a single tab you explicitly share via **Share with Agent**. Browser control is off by default and needs explicit approval in Settings. See [CLI and MCP](../cli-and-mcp/).
+- A bundled `myarc` CLI and local MCP server let scripts or AI agents drive the browser inside an isolated Agent Space, or interact with a single tab you explicitly share via **Share with Agent**. Browser control is off by default and needs explicit approval in Settings. See [myArc and Agents](../agents/).
 
 ## Arc and myArc compared
 

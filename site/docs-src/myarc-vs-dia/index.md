@@ -23,7 +23,7 @@ myArc also ships on Linux (`x86_64` and `arm64`, with `.deb`, `.rpm`, Arch `.pkg
 
 ## How AI fits in
 
-In Dia, cloud AI is always part of the browser. In myArc, AI is off by default. Rather than bundling a mandatory assistant, myArc includes a `myarc` CLI and a local MCP server (`myarc mcp`) so you can connect your own coding agent, such as Claude Code, when you choose to. Connected tools only see a dedicated Agent Space with its own Profile and cookies, and every tool asks for Allow or Stop approval in the window. See [CLI and MCP](../cli-and-mcp/).
+In Dia, cloud AI is always part of the browser. In myArc, AI is off by default. Rather than bundling a mandatory assistant, myArc includes a `myarc` CLI and a local MCP server (`myarc mcp`) so you can connect your own coding agent, such as Claude Code, when you choose to. Connected tools only see a dedicated Agent Space with its own Profile and cookies, and every tool asks for Allow or Stop approval in the window. See [myArc and Agents](../agents/).
 
 ## Comparison
 

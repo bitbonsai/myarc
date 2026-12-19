@@ -1,0 +1,78 @@
+---
+title: MCP server
+summary: "Connect myArc's built-in local MCP server (myarc mcp) to Claude Code, Cursor, or any Model Context Protocol client."
+area: Agents and automation
+order: 3
+---
+
+`myarc mcp` runs a local stdio Model Context Protocol (MCP) server inside the same `myarc` binary. Before connecting a client, turn on **Allow agents to control myArc** in `Settings > Advanced > Agent Control`.
+
+## Add myArc to Claude Code
+
+On **macOS** (DMG or Homebrew install):
+
+```sh
+claude mcp add --scope user myarc -- "/Applications/myArc.app/Contents/Helpers/myarc" mcp
+```
+
+On **Linux** (packages put `myarc` on `PATH`):
+
+```sh
+claude mcp add --scope user myarc -- myarc mcp
+```
+
+## Add myArc to other MCP clients
+
+Point any MCP client (Cursor, Codex, Windsurf, or custom stdio harnesses) at `myarc` with one argument, `mcp`:
+
+```json
+{
+  "mcpServers": {
+    "myarc": {
+      "command": "/Applications/myArc.app/Contents/Helpers/myarc",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+On Linux, set `"command": "myarc"`.
+
+## Tool naming
+
+Every control command is exposed as an MCP tool with underscores in place of dots:
+
+- `space.list` → `space_list`
+- `tab.open` → `tab_open`
+- `page.snapshot` → `page_snapshot`
+- `page.text` → `page_text`
+- `page.click` → `page_click`
+- `page.eval` → `page_eval` (requires **Allow JavaScript evaluation in Agent Space** in `Settings > Advanced > Agent Control`)
+
+`myarc import` is intentionally CLI-only and is not exposed as an MCP tool.
+
+## Approval and revocation
+
+The first time an MCP client calls a tool, a card at the **bottom left** of your myArc window asks you to **Allow** or **Don't allow** that client. Approval lasts until you quit myArc.
+
+While the client is connected, the bot icon at the bottom of the sidebar shows a blue dot. Right-click it or click **Stop** next to the Agent Space name to disconnect the client immediately.
+
+## Keep large pages out of agent context
+
+Set `MYARC_MAX_INLINE_BYTES` in the MCP server's environment so `page_text` and `page_snapshot` automatically spool large responses to a private mode-`0600` file instead of flooding the model's context window:
+
+```json
+{
+  "mcpServers": {
+    "myarc": {
+      "command": "/Applications/myArc.app/Contents/Helpers/myarc",
+      "args": ["mcp"],
+      "env": {
+        "MYARC_MAX_INLINE_BYTES": "32768"
+      }
+    }
+  }
+}
+```
+
+See [CLI reference](../cli/#keep-page-text-out-of-your-context) for how spooled files are structured and inspected.

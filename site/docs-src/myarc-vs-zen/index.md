@@ -23,7 +23,7 @@ The bigger split is where your data lives. Zen offers optional Mozilla account s
 
 myArc reads Arc's `StorableSidebar.json` directly on disk (or Arc's Markdown export) and previews every Profile, Space, Favorite, folder, and pinned tab before writing. Re-running an import adds only new links. See [Import from Arc](../import-from-arc/).
 
-myArc also ships a `myarc` CLI and a local MCP server (`myarc mcp`). Browser control stays off until you enable it in Settings, runs inside a separate Agent Space and Profile with its own cookies, and asks for Allow or Stop approval before a tool connects. See [CLI and MCP](../cli-and-mcp/).
+myArc also ships a `myarc` CLI and a local MCP server (`myarc mcp`). Browser control stays off until you enable it in Settings, runs inside a separate Agent Space and Profile with its own cookies, and asks for Allow or Stop approval before a tool connects. See [myArc and Agents](../agents/).
 
 ## Comparison
 

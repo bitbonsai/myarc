@@ -62,7 +62,7 @@ class DocsTests(unittest.TestCase):
 
     def test_side_nav_groups_by_area_then_order_and_marks_the_current_page(self):
         write(self.root, 'troubles', 'title: Troubles\nsummary: S\narea: Help\norder: 1')
-        write(self.root, 'control', 'title: Control page\nsummary: S\narea: Control\norder: 1')
+        write(self.root, 'control', 'title: Control page\nsummary: S\narea: Agents and automation\norder: 1')
         write(self.root, 'second', 'title: Second\nsummary: S\narea: Getting started\norder: 2')
         write(self.root, 'first', 'title: First\nsummary: S\narea: Getting started\norder: 1')
         write(self.root, 'space', 'title: Space\nsummary: S\narea: Your workspace\norder: 5')
@@ -70,7 +70,7 @@ class DocsTests(unittest.TestCase):
         page = BeautifulSoup((self.root / 'docs/second/index.html').read_text(), 'html.parser')
         for selector in ('.docs-nav-list', '.docs-nav-menu'):
             nav = page.select_one(selector)
-            self.assertEqual(['Getting started', 'Your workspace', 'Control', 'Help'], [label.get_text() for label in nav.select('.docs-label')])
+            self.assertEqual(['Getting started', 'Your workspace', 'Agents and automation', 'Help'], [label.get_text() for label in nav.select('.docs-label')])
             self.assertEqual(['../first/', '../second/', '../space/', '../control/', '../troubles/'], [a['href'] for a in nav.select('a')])
             self.assertEqual(['../second/'], [a['href'] for a in nav.select('a[aria-current="page"]')])
         self.assertEqual('All docs', page.select_one('.docs-nav-menu > summary').get_text())

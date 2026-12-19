@@ -19,7 +19,8 @@ MD = MarkdownIt('commonmark', {'html': False, 'maxNesting': 20, 'highlight': hig
 
 URL = 'https://myarc.dev/docs/'
 REPO = 'https://github.com/bitbonsai/myarc'
-AREAS = ('Getting started', 'Your workspace', 'Control', 'Help', 'Brand and design')
+AREAS = ('Getting started', 'Your workspace', 'Agents and automation', 'Help', 'Brand and design')
+REDIRECTS = {'cli-and-mcp': ('agents', 'myArc and Agents')}
 TITLE = 'Docs'
 SUMMARY = 'How to move from Arc to myArc: install myArc, import your Spaces, learn the shortcuts, find your data, script the browser, explore the design system and work around known limitations.'
 MAX_PAGES = 50
@@ -292,4 +293,21 @@ def build_docs(root, template, embed, docs):
         script_tag = (f'<script defer src="../_assets/{script_name}"></script>' if doc.toc else '') + f'<script defer src="../_assets/{search_name}"></script>'
         page = shell(template, doc.title, doc.summary, doc.url, content, [(TITLE, URL), (doc.title, doc.url)], side_nav(docs, doc, '../'), contents(doc), script_tag, doc.extra_css, '../')
         (folder / 'index.html').write_text(embed(page, '../../blog/'))
+    slugs = {doc.slug for doc in docs}
+    for old_slug, (new_slug, title) in REDIRECTS.items():
+        if new_slug not in slugs or old_slug in slugs:
+            continue
+        folder = output / old_slug
+        folder.mkdir()
+        target = f'/docs/{new_slug}/'
+        canonical = escape(f'{URL}{new_slug}/', quote=True)
+        stub = (
+            '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
+            f'<title>{escape(title)}</title>\n'
+            f'<link rel="canonical" href="{canonical}">\n'
+            '<meta name="robots" content="noindex">\n'
+            f'<meta http-equiv="refresh" content="0; url={target}">\n</head>\n'
+            f'<body><p>This page moved to <a href="{target}">{escape(title)}</a>.</p></body>\n</html>\n'
+        )
+        (folder / 'index.html').write_text(stub)
     print(f'Built docs index and {len(docs)} pages')
