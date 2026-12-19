@@ -13,26 +13,31 @@ Run this command to inspect the guide:
 myarc skill
 ```
 
+## Install it in one command
+
+Run `myarc skill install` to write the embedded `myarc-browser` skill directly to `~/.agents/skills/myarc-browser/SKILL.md` (and link `~/.claude/skills/myarc-browser` if `~/.claude/skills/` exists):
+
+```sh
+myarc skill install
+```
+
+Pass `--dir <path>` to install into a different skills directory. Re-run `myarc skill install` after updating myArc to keep your local copy in sync.
+
+You can also install the same skill via [skills.sh](https://skills.sh/) without linking the CLI first:
+
+```sh
+npx skills add bitbonsai/myarc
+```
+
 ## Tell an agent to load it on demand
 
-Add one short instruction to your project's `AGENTS.md` or `CLAUDE.md`:
+If you prefer not to install a local skill file, add one short instruction to your project's `AGENTS.md` or `CLAUDE.md`:
 
 ```markdown
 Before driving the browser with `myarc`, run `myarc skill` once and follow its workflow.
 ```
 
 Any coding agent with shell access will read the exact guide matching the version of `myarc` installed on your machine.
-
-## Install it as a local skill file
-
-If your agent harness loads skills from `~/.agents/skills/` (or `~/.claude/skills/`), write the embedded guide directly from the CLI:
-
-```sh
-mkdir -p ~/.agents/skills/myarc-browser
-myarc skill > ~/.agents/skills/myarc-browser/SKILL.md
-```
-
-Re-run that command after updating myArc to keep the local copy in sync.
 
 ## What the skill covers
 

@@ -2,6 +2,11 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.19.1 (2026-12-19)
+
+- Added `myarc skill install` (and `--dir <path>`) to write the embedded `myarc-browser` skill to `~/.agents/skills/myarc-browser/SKILL.md` and link `~/.claude/skills/myarc-browser` automatically.
+- Updated the embedded `myarc-browser` skill to cover single-tab Share with Agent (`myarc tabs` and `myarc use <id>`), opt-in `myarc eval`, and no-`sudo` `~/.local/bin/myarc` setup.
+
 ## v2026.12.19 (2026-12-19)
 
 - Super Copy strips tracking query parameters (`utm_*`, `fbclid`, `gclid`, `si`, and similar click IDs) whenever you copy a link via `Cmd+Shift+C`, the URL pill, multi-select Copy Links, or Little Arc.

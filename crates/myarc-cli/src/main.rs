@@ -16,7 +16,7 @@ mod output;
 mod short;
 
 use std::io::{self, ErrorKind, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::AtomicBool;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -160,10 +160,13 @@ Usage:
       Secrets are never imported: no passwords, cookies or history.
       --apply and --undo refuse with exit code 3 while myArc is running
       (its user-data-dir SingletonLock exists); quit it first.
-  myarc skill
+  myarc skill [install [--dir <dir>]]
       Print the agent usage guide (workflow, outline format, error handling
       and safety rules) matching this build of myarc.
-      Docs: https://myarc.dev/docs/cli-and-mcp/
+      With `install`, write it to ~/.agents/skills/myarc-browser/SKILL.md
+      (or <dir>/myarc-browser/SKILL.md) and link ~/.claude/skills/myarc-browser
+      when ~/.claude/skills exists.
+      Docs: https://myarc.dev/docs/agent-skill/
   myarc --version
   myarc --help
 
@@ -194,6 +197,9 @@ enum Cli {
     Import(import::Invocation),
     Version,
     Skill,
+    SkillInstall {
+        dir: Option<PathBuf>,
+    },
     Commands {
         json: bool,
         all: bool,
@@ -233,6 +239,7 @@ fn main() -> ExitCode {
             "myarc {VERSION} (control protocol {PROTOCOL_VERSION})"
         )),
         Ok(Cli::Skill) => print(SKILL_GUIDE.trim_end()),
+        Ok(Cli::SkillInstall { dir }) => install_skill(dir),
         Ok(Cli::Import(invocation)) => import::run(invocation),
         Ok(Cli::Commands { json, all }) => print(&commands(json, all)),
         Ok(Cli::Run {
@@ -368,8 +375,10 @@ fn parse(args: &[String]) -> Result<Cli, String> {
     if local && !matches!(subcommand, Some("run" | "mcp")) {
         return Err(String::from("--local only applies to run and mcp"));
     }
-    if dir.is_some() && subcommand != Some("serve-local") {
-        return Err(String::from("--dir only applies to serve-local"));
+    if dir.is_some() && !matches!(subcommand, Some("serve-local" | "skill")) {
+        return Err(String::from(
+            "--dir only applies to serve-local and skill install",
+        ));
     }
     if let Some(command) = short::parse(&positional) {
         return command.and_then(|command| {
@@ -429,8 +438,11 @@ fn parse(args: &[String]) -> Result<Cli, String> {
         )),
         ["mcp"] if !json => Ok(Cli::Mcp { local }),
         ["mcp", ..] => Err(String::from("mcp takes no arguments besides --local")),
-        ["skill"] if !json => Ok(Cli::Skill),
-        ["skill", ..] => Err(String::from("skill takes no arguments")),
+        ["skill"] if !json && dir.is_none() => Ok(Cli::Skill),
+        ["skill", "install"] if !json => Ok(Cli::SkillInstall { dir }),
+        ["skill", ..] => Err(String::from(
+            "skill takes no arguments, or `install [--dir <dir>]`",
+        )),
         ["serve-local"] if !json => Ok(Cli::ServeLocal { dir }),
         ["serve-local", ..] => Err(String::from("serve-local takes no arguments besides --dir")),
         [other, ..] => Err(format!("unknown subcommand {:?}", mcp::bounded(other))),
@@ -698,6 +710,78 @@ fn readable(response: &Response) -> String {
     }
 }
 
+fn install_skill(dir: Option<PathBuf>) -> ExitCode {
+    let custom_dir = dir.is_some();
+    let skills_root = match dir {
+        Some(path) => path,
+        None => match std::env::var_os("HOME") {
+            Some(home) if !home.is_empty() => PathBuf::from(home).join(".agents").join("skills"),
+            _ => {
+                write_line(
+                    &mut io::stderr(),
+                    "myarc: HOME is not set; pass --dir <path>",
+                );
+                return ExitCode::FAILURE;
+            }
+        },
+    };
+    match write_skill_file(&skills_root) {
+        Ok(skill_file) => {
+            let mut out = format!("Installed myarc-browser skill to {}", skill_file.display());
+            if !custom_dir && let Some(link_note) = link_claude_skill(&skills_root) {
+                out.push('\n');
+                out.push_str(&link_note);
+            }
+            print(&out)
+        }
+        Err(error) => {
+            write_line(&mut io::stderr(), &format!("myarc: {error}"));
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn write_skill_file(skills_root: &Path) -> Result<PathBuf, String> {
+    let skill_dir = skills_root.join("myarc-browser");
+    std::fs::create_dir_all(&skill_dir)
+        .map_err(|e| format!("could not create {}: {e}", skill_dir.display()))?;
+    let skill_file = skill_dir.join("SKILL.md");
+    std::fs::write(&skill_file, SKILL_GUIDE)
+        .map_err(|e| format!("could not write {}: {e}", skill_file.display()))?;
+    Ok(skill_file)
+}
+
+#[cfg(unix)]
+fn link_claude_skill(skills_root: &Path) -> Option<String> {
+    let home = PathBuf::from(std::env::var_os("HOME")?);
+    let claude_skills = home.join(".claude").join("skills");
+    if !claude_skills.is_dir() {
+        return None;
+    }
+    let link_path = claude_skills.join("myarc-browser");
+    if let Ok(meta) = std::fs::symlink_metadata(&link_path) {
+        if meta.file_type().is_symlink() {
+            let _ = std::fs::remove_file(&link_path);
+        } else {
+            return None;
+        }
+    }
+    let target = skills_root.join("myarc-browser");
+    match std::os::unix::fs::symlink(&target, &link_path) {
+        Ok(()) => Some(format!(
+            "Linked {} -> {}",
+            link_path.display(),
+            target.display()
+        )),
+        Err(_) => None,
+    }
+}
+
+#[cfg(not(unix))]
+fn link_claude_skill(_skills_root: &Path) -> Option<String> {
+    None
+}
+
 fn print(text: &str) -> ExitCode {
     if write_line(&mut io::stdout(), text) {
         ExitCode::SUCCESS
@@ -758,5 +842,32 @@ mod tests {
         assert!(parse(&strings(&["eval"])).is_err());
         assert!(parse(&strings(&["eval", "--tab", "bad", "1+1"])).is_err());
         assert!(parse(&strings(&["eval", "--offset", "10", "1+1"])).is_err());
+    }
+
+    #[test]
+    fn parse_skill_and_install() {
+        assert!(matches!(parse(&strings(&["skill"])), Ok(Cli::Skill)));
+        assert!(matches!(
+            parse(&strings(&["skill", "install"])),
+            Ok(Cli::SkillInstall { dir: None })
+        ));
+        match parse(&strings(&["skill", "install", "--dir", "/tmp/skills"])) {
+            Ok(Cli::SkillInstall { dir: Some(path) }) => {
+                assert_eq!(path, PathBuf::from("/tmp/skills"));
+            }
+            _ => panic!("expected SkillInstall with --dir"),
+        }
+        assert!(parse(&strings(&["skill", "extra"])).is_err());
+    }
+
+    #[test]
+    fn write_skill_file_creates_directory_and_matches_guide() {
+        let root = std::env::temp_dir().join(format!("myarc-skill-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let file = write_skill_file(&root).expect("write skill file");
+        assert_eq!(file, root.join("myarc-browser").join("SKILL.md"));
+        let contents = std::fs::read_to_string(&file).expect("read skill file");
+        assert_eq!(contents, SKILL_GUIDE);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
