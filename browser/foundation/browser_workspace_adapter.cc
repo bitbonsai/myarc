@@ -3712,6 +3712,13 @@ foundation::MutationResult BrowserWorkspaceAdapter::ExpandCurrentSplit() {
   return Ok();
 }
 
+void BrowserWorkspaceAdapter::ArmUndoPeek(base::OnceCallback<bool()> on_undo) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (undo_close_) {
+    undo_close_->ShowCustom(std::move(on_undo));
+  }
+}
+
 namespace {
 
 // Reports removal completion, optionally reloads the original site, then dies.

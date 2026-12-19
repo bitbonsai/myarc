@@ -308,6 +308,8 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   // Expand Current Split: the focused pane of the active split takes most of
   // the window, and a second run goes back to halves.
   foundation::MutationResult ExpandCurrentSplit();
+  // Arms Cmd+Z (Ctrl+Z on Linux) to reopen a recently closed Peek card.
+  void ArmUndoPeek(base::OnceCallback<bool()> on_undo);
   // Clear Cookies and Refresh, or Clear Cache and Refresh: clears the active
   // page's site, its registrable domain or its host for an IP address, then
   // reloads the page once the data is gone. Only http(s) pages have a site.

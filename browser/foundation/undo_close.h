@@ -3,6 +3,7 @@
 
 #include <optional>
 
+#include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/scoped_observation.h"
@@ -46,11 +47,15 @@ class UndoCloseToast final : public ui::AcceleratorTarget,
   // live tab in a Space), also shows the "Tab closed" toast.
   void Show(SessionID entry, bool show_toast = true);
 
-  // Reopens the closed tab. False when its entry is gone, for example after
-  // Cmd+Shift+T reopened it already.
+  // Arms Cmd+Z for a non-TabRestoreService close (such as closing a Peek card)
+  // for kToastDuration.
+  void ShowCustom(base::OnceCallback<bool()> on_undo);
+
+  // Reopens the closed tab or Peek. False when its entry is gone, for example
+  // after Cmd+Shift+T reopened it already.
   bool Undo();
 
-  bool armed() const { return entry_.has_value(); }
+  bool armed() const { return entry_.has_value() || !custom_undo_.is_null(); }
 
   // ui::AcceleratorTarget:
   bool AcceleratorPressed(const ui::Accelerator& accelerator) override;
@@ -78,6 +83,7 @@ class UndoCloseToast final : public ui::AcceleratorTarget,
 
   const raw_ptr<BrowserWindowInterface> browser_;
   std::optional<SessionID> entry_;
+  base::OnceCallback<bool()> custom_undo_;
   // Each Show bumps this, so a replaced toast's dismissal leaves the new one.
   int generation_ = 0;
   raw_ptr<views::Widget> widget_ = nullptr;

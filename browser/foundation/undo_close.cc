@@ -57,6 +57,7 @@ void UndoCloseToast::Show(SessionID entry, bool show_toast) {
     widget_observation_.Observe(parent);
   }
   entry_ = entry;
+  custom_undo_.Reset();
   if (!service_observation_.IsObserving()) {
     service_observation_.Observe(service);
   }
@@ -96,7 +97,44 @@ void UndoCloseToast::Show(SessionID entry, bool show_toast) {
   ShowToast(parent, std::move(spec));
 }
 
+void UndoCloseToast::ShowCustom(base::OnceCallback<bool()> on_undo) {
+  views::Widget* parent = Parent();
+  if (!parent || !parent->IsVisible() || parent->IsClosed() ||
+      on_undo.is_null()) {
+    return;
+  }
+  if (parent != widget_) {
+    Disarm(/*hide_toast=*/true);
+    widget_ = parent;
+    widget_observation_.Observe(parent);
+  }
+  entry_.reset();
+  service_observation_.Reset();
+  custom_undo_ = std::move(on_undo);
+  if (!focus_manager_) {
+    focus_manager_ = parent->GetFocusManager();
+    if (focus_manager_) {
+      focus_manager_->RegisterAccelerator(
+          UndoAccelerator(), ui::AcceleratorManager::kHighPriority, this);
+    }
+  }
+  silent_disarm_timer_.Stop();
+  const int generation = ++generation_;
+  if (IsToastShowing(parent, kToastId)) {
+    DismissToast(parent, kToastId);
+  }
+  silent_disarm_timer_.Start(
+      FROM_HERE, kToastDuration,
+      base::BindOnce(&UndoCloseToast::OnToastDismissed,
+                     weak_factory_.GetWeakPtr(), generation));
+}
+
 bool UndoCloseToast::Undo() {
+  if (!custom_undo_.is_null()) {
+    base::OnceCallback<bool()> callback = std::move(custom_undo_);
+    Disarm(/*hide_toast=*/true);
+    return std::move(callback).Run();
+  }
   if (!entry_ || !HasEntry()) {
     Disarm(/*hide_toast=*/true);
     return false;
@@ -115,14 +153,14 @@ bool UndoCloseToast::Undo() {
 }
 
 bool UndoCloseToast::AcceleratorPressed(const ui::Accelerator& accelerator) {
-  if (accelerator != UndoAccelerator() || !entry_ || FocusIsEditable()) {
+  if (accelerator != UndoAccelerator() || !armed() || FocusIsEditable()) {
     return false;
   }
   return Undo();
 }
 
 bool UndoCloseToast::CanHandleAccelerators() const {
-  return entry_.has_value();
+  return armed();
 }
 
 void UndoCloseToast::OnWidgetDestroying(views::Widget* widget) {
@@ -130,6 +168,7 @@ void UndoCloseToast::OnWidgetDestroying(views::Widget* widget) {
   silent_disarm_timer_.Stop();
   focus_manager_ = nullptr;
   entry_.reset();
+  custom_undo_.Reset();
   service_observation_.Reset();
   widget_observation_.Reset();
   widget_ = nullptr;
@@ -213,6 +252,7 @@ void UndoCloseToast::OnToastDismissed(int generation) {
 void UndoCloseToast::Disarm(bool hide_toast) {
   silent_disarm_timer_.Stop();
   entry_.reset();
+  custom_undo_.Reset();
   ++generation_;
   if (focus_manager_) {
     focus_manager_->UnregisterAccelerator(UndoAccelerator(), this);

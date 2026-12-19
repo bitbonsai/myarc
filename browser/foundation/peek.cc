@@ -892,6 +892,13 @@ void PeekController::Close(std::optional<foundation::PeekTrigger> trigger) {
   // the page itself goes with `contents`, never touching the tab strip or
   // the workspace.
   closed_ = foundation::can_reopen_peek(*reopen_) ? contents->Clone() : nullptr;
+  if (closed_) {
+    adapter_->ArmUndoPeek(base::BindOnce(
+        [](base::WeakPtr<PeekController> self) {
+          return self && self->Reopen();
+        },
+        weak_factory_.GetWeakPtr()));
+  }
   // The pinned page beneath gets its focus back. The link that opened the
   // Peek never saw the pointer leave, so its address would stay in the status
   // bubble.
