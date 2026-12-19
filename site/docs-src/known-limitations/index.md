@@ -1,59 +1,62 @@
 ---
 title: Known limitations
-summary: "What myArc 1.0 can't do yet, and what to do after a crash or when something breaks."
+summary: "What myArc 1.0 doesn't do yet, how crash recovery works, and where to report a problem."
 area: Help
 order: 1
 ---
 
-myArc 1.0 is built on Chromium 159. Chromium security fixes arrive with the next release.
+myArc 1.0 is built on Chromium 159 (`159.0.8154.58`). Chromium security fixes arrive with the next myArc release.
 
 ## Safety and updates
 
-- Each build is based on a Chromium 159 stable release (`159.0.8154.58`).
-- There are no separate security updates between builds. myArc updates itself from myarc.dev; older `myArc Nightly` builds need `myArc.app` installed by hand once. [Install myArc](../install/) covers both.
-- Saved-password and credential guarantees aren't verified yet.
-- Safe Browsing doesn't scan RAR downloads, because the UnRAR license conflicts with GPL-3.0, the license myArc uses.
-- myArc is an independent project with no ties to Arc or The Browser Company.
+- There are no separate security patches between releases. On macOS, myArc checks for signed updates daily via Sparkle (`myArc > Check for Updates…` checks right away). On Linux, myArc notifies you in-app when a new release is out. See [Install myArc](../install/).
+- Safe Browsing does not scan RAR downloads because the UnRAR license conflicts with GPL-3.0.
+- myArc is an independent project with no ties to Arc, Dia, or The Browser Company.
 
 ## Video and media
 
-- On macOS, Widevine DRM (needed by Netflix, Spotify Web Player and Disney+) is not available yet because it requires commercial VMP signing. When a page requests Widevine on macOS, myArc offers an Open in Safari dialog once per origin per session. On Linux (x86_64), Widevine is available as an opt-in in Settings > General (off by default; downloads Google's Widevine component on opt-in and activates after a restart).
-- H.264 and AAC are included, so most other web video plays.
-- The sidebar Mini Player controls playback in background tabs. To keep video in its tab when you switch away, turn off automatic Picture-in-Picture in **Settings > General**.
+- **Widevine DRM (Netflix, Spotify Web Player, Disney+):** Not available on macOS yet because it requires commercial VMP signing. When a page requests Widevine on macOS, myArc offers an **Open in Safari** prompt once per origin per session. On Linux (`x86_64`), Widevine is available as an opt-in in `Settings > General` (off by default; downloads Google's Widevine component and activates after a restart).
+- **Standard web video:** H.264 and AAC are included, so most other web video plays normally.
+- **Background playback:** The sidebar Mini Player controls audio and video in background tabs. To keep video inside its tab when you switch away, turn off automatic Picture-in-Picture in `Settings > General`.
 
 ## What doesn't work yet
 
-- Arc Favorites imported from Arc's Markdown export arrive as pinned tabs in their Space, because the export doesn't mark them. Import Arc's sidebar file instead, as [Import from Arc](../import-from-arc/) describes.
-- Split View holds two tabs at most, and a split can't be pinned or put in a folder. The one exception is a subscribed feed: the post you open from it splits with it, and the two show as one row in the RSS folder.
-- Peek's split button splits a copy of the pinned page, because a split can't hold a pinned tab yet. Cmd+Z doesn't bring back a closed Peek, so use Cmd+Shift+T.
-- Little Arc windows don't come back after a relaunch. Option-Cmd-N works from any app while Links from other apps open in Little Arc is on in Settings > Links, unless another app such as Raycast already uses that key.
-- Boosts support custom CSS only.
-- Only the dark appearance has been compared with Arc. Light mode, Reduce Transparency, full-screen layouts and macOS 15 Sequoia fallback material haven't been fully checked on hardware yet.
+- **Platforms in progress:** Windows and Intel Macs are not supported yet. The iPadOS companion app is in TestFlight review.
+- **Split View:** Holds two tabs at most, and a split cannot be pinned or placed in a folder. The one exception is a subscribed RSS feed paired with an open article, which shows as one row in the RSS folder.
+- **Peek:** Clicking Split View inside a Peek splits a copy of the pinned page. `Cmd+Z` does not reopen a closed Peek; use `Cmd+Shift+T`.
+- **Little Arc:** Little Arc windows do not reopen after a relaunch. Global `Option+Cmd+N` works from other apps while **Links from other apps open in Little Arc** is on in `Settings > Links`, unless another app such as Raycast already claims that shortcut.
+- **Arc Markdown export:** Importing from Arc's Markdown export turns Favorites into Space pinned tabs because that file does not distinguish them. Use direct `StorableSidebar.json` import instead. See [Import from Arc](../import-from-arc/).
+- **Boosts:** Custom CSS only (no JavaScript Boosts). Easels are out of scope.
+- **Hardware coverage:** macOS 15 Sequoia fallback material, Reduce Transparency, and some full-screen edge layouts have not been verified on hardware yet.
 
 ## After a crash
 
-After a crash, myArc reopens your last session on its own. If the next launch crashes too, it asks before restoring, so a session that keeps crashing can't trap you. Recent tabs and navigation can still be lost after a crash or a force quit. Pinned tabs, Favorites, folders and Spaces are saved to your workspace file, which [Your data](../your-data/) describes, before the sidebar shows the change, so a force quit right after keeps it. If that file is ever damaged, myArc opens the copy it kept before the last change and leaves the damaged one beside it as `.corrupt`. Disk-full (`ENOSPC`) and schema-upgrade durability are tested; a sudden power cut hasn't been tested yet.
+After a crash, myArc reopens your last session automatically. If the next launch crashes too, it asks before restoring so a broken session cannot trap you in a loop.
 
-If a single page crashes, reload it with Cmd+R. The rest of the browser keeps running.
+Pinned tabs, Favorites, folders, and Spaces are written atomically to `myarc-workspace-v1.json` before the sidebar shows the change, so a force quit right after keeps them. If the workspace file is ever damaged, myArc falls back to its `.bak` copy and leaves the damaged file beside it as `.corrupt`. Disk-full (`ENOSPC`) and schema-upgrade durability are tested; sudden power loss has not been tested yet. Recent temporary tabs and navigation history still follow Chromium's delayed session saves.
 
-A crash also brings up a card that asks "myArc quit unexpectedly. Report it?" Report… opens a new GitHub issue in a tab, filled in with the myArc and macOS versions and the top of the crash log macOS wrote, without the lines that identify your Mac. Nothing is sent until you read it and submit it, which needs a GitHub account. Not Now closes the card. It offers each crash log once.
+If a single tab crashes, reload it with `Cmd+R` (`Ctrl+R` on Linux). The rest of the browser keeps running.
 
-Crash report uploads are off. Chromium keeps crash reports on your Mac, in `~/Library/Application Support/myArc/Crashpad/`. They can hold pieces of the pages you had open, so don't attach them to a public issue.
+On macOS, the next launch after a crash shows a card asking **"myArc quit unexpectedly. Report it?"**. **Report…** opens a prefilled GitHub issue with your myArc and macOS versions plus the top of the crash log (with machine identifiers stripped). Nothing is sent until you review and submit it.
+
+Crash report uploads are off. Local crash dumps stay on your machine (`~/Library/Application Support/myArc/Crashpad/` on macOS, `${XDG_CONFIG_HOME:-~/.config}/myarc/Crash Reports/` on Linux). They can contain fragments of open pages, so do not attach raw dumps to public issues.
 
 ## Troubleshooting
 
 ### macOS won't open myArc
 
-Each new download is notarized, so macOS only asks once whether to open an app downloaded from the internet. Follow the first-launch steps in [Install myArc](../install/).
+Every macOS DMG is signed with an Apple Developer ID and notarized. Follow the first-launch steps in [Install myArc](../install/).
 
-### macOS keeps asking for your password
+### macOS asks for your login password
 
-myArc needs it to read the key that protects its saved data. Choose Always Allow. Nightlies before 2026.11.03 used a different signature, so moving from one of those asks once more.
+myArc reads the Chromium encryption key (`myArc Safe Storage`) from your macOS Keychain. Choose **Always Allow** so later updates stop prompting.
 
 ### An agent says myArc can't be reached
 
-The `myarc` command exits with code 3 when myArc isn't running or browser control is off. Start myArc and turn on Allow agents to control myArc in `Settings > Advanced > Agent Control`. [myArc and Agents](../agents/) has the details.
+The `myarc` CLI exits with code `3` when myArc is not running or browser control is off. Start myArc and turn on **Allow agents to control myArc** in `Settings > Advanced > Agent Control`. See [myArc and Agents](../agents/).
 
 ## Report a problem
 
-Open an issue on [GitHub](https://github.com/bitbonsai/myarc/issues) for bugs, or post on [r/myArcBrowser](https://www.reddit.com/r/myArcBrowser/) for questions and discussion. Include the myArc version, shown at the top of the app menu next to the Apple menu, your OS version and the steps that cause the problem. Leave out private pages.
+Report bugs and ask questions on **Slirc** in [#myarc-general](https://app.slirc.org/#myarc-general) (you can read without an account and sign in to post). You can also open a bug report on [GitHub](https://github.com/bitbonsai/myarc/issues) or join discussions on [r/myArcBrowser](https://www.reddit.com/r/myArcBrowser/).
+
+Include your myArc version (`myArc > About myArc`), your OS version, and the steps to reproduce the issue. Leave out private URLs and personal data.
