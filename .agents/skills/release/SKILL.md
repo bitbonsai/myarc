@@ -18,7 +18,7 @@ Check whether `~/.cache/myarc-m0/chromium/src` has unexported or unsynced commit
 
 ## 2. Docs, Site & Copy Freshness Audit (Mandatory)
 
-Before writing the changelog or cutting the release, inspect the commits since the last tag and audit every user-facing page so the site never claims an already-shipped feature is "coming next", "planned", or "not yet supported":
+2. **Docs, Site & Copy Freshness Audit (Mandatory)** — for a full multi-page docs sweep across all pages in `site/docs-src/` (including comparison pages, IA review, and `diataxis`/`clarity`/`unslop` pass), use the **`docs-sync`** skill (`.agents/skills/docs-sync/SKILL.md`) in a dedicated Rex worker tab. Before writing the changelog or cutting the release, inspect the commits since the last tag and audit every user-facing page so the site never claims an already-shipped feature is "coming next", "planned", or "not yet supported":
 
 1. **Homepage (`site/build.py`)**: check the **"Works now"** vs **"Next"** sections, hero copy, and feature highlights. Move newly shipped features from "Next" into "Works now".
 2. **Known limitations (`site/docs-src/known-limitations/index.md`)**: remove or narrow any limitation resolved in this release.
