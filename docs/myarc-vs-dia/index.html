@@ -573,8 +573,14 @@
     .docs-search-results mark { padding: 0 .125rem; border-radius: .25rem; background: rgb(var(--link-rgb) / .2); color: inherit }
     .docs-search-empty { margin: 1.5rem 0 .5rem; text-align: center; color: var(--quiet); font-size: 1rem }
     @media (prefers-reduced-motion: reduce) {
-      .docs-search-btn, .docs-search-results a { transition: none }
+      .docs-search-btn, .docs-search-results a, .docs-anchor { transition: none }
     }
+    .docs-main .post-body :is(h2, h3)[id] { scroll-margin-top: 2rem }
+    .docs-anchor { display: inline-flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem; margin-left: .4rem; border-radius: .375rem; color: var(--quiet); vertical-align: middle; opacity: 0; text-decoration: none; transition: opacity .15s ease, color .15s ease, background-color .15s ease }
+    .docs-main .post-body :is(h2, h3)[id]:hover .docs-anchor, .docs-anchor:focus-visible, .docs-anchor.is-copied { opacity: 1 }
+    .docs-anchor:hover, .docs-anchor:focus-visible { color: var(--link-solid); background: rgb(var(--link-rgb) / .12) }
+    .docs-anchor.is-copied { color: #2ea44f }
+    .docs-anchor svg { width: 1rem; height: 1rem }
     .docs-layout { display: grid; grid-template-columns: 13rem minmax(0, 1fr) 13rem; gap: 3rem; align-items: start; padding: 2.5rem 0 5rem }
     .docs-layout.no-toc { grid-template-columns: 13rem minmax(0, 1fr) }
     .journal.docs-main { max-width: 68ch; min-width: 0; margin: 0; padding: 0 }
@@ -684,10 +690,10 @@
 <p>myArc keeps the layout Arc users already know: Favorites pinned across the top for the active Profile, pinned tabs and nested folders per Space, and temporary Today tabs that archive on a schedule. Peek, Little Arc, two-tab Split View, the sidebar Mini Player, and CSS Boosts are built into that model. See <a href="../spaces-and-profiles/">Spaces and Profiles</a>.</p>
 <p>Dia moves away from Arc's sidebar hierarchy toward a simpler tab bar built around an AI chat experience. If you used Arc for its sidebar organization rather than its AI features, myArc keeps that workflow intact.</p>
 <h2 id="accounts-license-and-platforms">Accounts, license, and platforms</h2>
-<p>Dia is closed source and requires an account tied to its hosted service. myArc is GPL-3.0, needs no account, and keeps your workspace in local JSON files on disk (with optional macOS iCloud Drive Sync per Profile for the upcoming iPadOS app). Nothing syncs to a myArc server. See <a href="../your-data/">Your data</a>.</p>
-<p>myArc also ships on Linux (<code>x86_64</code> and <code>arm64</code>, with <code>.deb</code>, <code>.rpm</code>, Arch <code>.pkg.tar.zst</code>, and <code>.tar.xz</code> packages) alongside signed, notarized Apple silicon macOS builds.</p>
+<p>Dia is closed source and requires an account tied to its hosted service. myArc is GPL-3.0, needs no account, and keeps your workspace in local JSON files on disk (with optional macOS iCloud Drive Sync per Profile for the iPadOS companion app, now in TestFlight review). Nothing syncs to a myArc server. See <a href="../your-data/">Your data</a>.</p>
+<p>myArc also ships on Linux (<code>x86_64</code> and <code>arm64</code>, with <code>.deb</code>, <code>.rpm</code>, Arch <code>.pkg.tar.zst</code>, and <code>.tar.xz</code> packages) alongside signed, notarized Apple silicon macOS builds. Windows is in progress, and Dia is available on macOS.</p>
 <h2 id="how-ai-fits-in">How AI fits in</h2>
-<p>In Dia, cloud AI is always part of the browser. In myArc, AI is off by default. Rather than bundling a mandatory assistant, myArc includes a <code>myarc</code> CLI and a local MCP server (<code>myarc mcp</code>) so you can connect your own coding agent, such as Claude Code, when you choose to. Connected tools only see a dedicated Agent Space with its own Profile and cookies, and every tool asks for Allow or Stop approval in the window. See <a href="../agents/">myArc and Agents</a>.</p>
+<p>In Dia, cloud AI is always part of the browser. In myArc, AI is off by default. Rather than bundling a mandatory assistant, myArc includes a <code>myarc</code> CLI, a local MCP server (<code>myarc mcp</code>), and an embedded <code>myarc skill</code> guide so you can connect your own coding agent, such as Claude Code, when you choose to. Connected tools only see a dedicated Agent Space with its own Profile and cookies, and every tool asks for Allow or Stop approval in the window. You can also expose a single tab with Share with Agent, and leave JavaScript evaluation off until you turn it on with a typed confirmation in <code>Settings &gt; Advanced &gt; Agent Control</code> for <code>myarc eval</code> or MCP <code>page_eval</code>. See <a href="../agents/">myArc and Agents</a>.</p>
 <h2 id="comparison">Comparison</h2>
 <table>
 <thead>
@@ -710,7 +716,7 @@
 </tr>
 <tr>
 <td>Platforms</td>
-<td>macOS (Apple silicon), Linux (<code>x86_64</code>, <code>arm64</code>)</td>
+<td>macOS (Apple silicon), Linux (<code>x86_64</code>, <code>arm64</code>); Windows in progress; iPadOS companion app in TestFlight review</td>
 <td>macOS</td>
 </tr>
 <tr>
@@ -734,19 +740,25 @@
 <td>No</td>
 </tr>
 <tr>
-<td>AI</td>
-<td>Off by default; opt-in local CLI and MCP</td>
-<td>Built-in cloud AI</td>
+<td>Import</td>
+<td>Arc (<code>StorableSidebar.json</code> or Markdown), Dia (live profiles and pinned tabs on macOS, bookmarks on Linux), Chrome, Safari, and Firefox bookmarks</td>
+<td>Arc migration</td>
 </tr>
 <tr>
-<td>Import from Arc and Dia</td>
-<td>Direct <code>StorableSidebar.json</code> and Dia import</td>
-<td>Arc migration</td>
+<td>Sync</td>
+<td>Local JSON; optional macOS iCloud Drive Sync per Profile (no myArc account)</td>
+<td>Requires a Dia account</td>
+</tr>
+<tr>
+<td>AI and agents</td>
+<td>Off by default; Agent Space, Share with Agent, CLI, MCP, <code>myarc skill</code>, opt-in JS eval</td>
+<td>Built-in cloud AI</td>
 </tr>
 </tbody>
 </table>
 <h2 id="moving-over">Moving over</h2>
-<p>On macOS, myArc imports directly from Arc's <code>StorableSidebar.json</code> and from Dia's live profiles and pinned tabs (and from Dia bookmarks on Linux). The importer previews what it will add before writing and avoids duplicates on later runs. See <a href="../import-from-arc/">Import from Arc</a>.</p>
+<p>On macOS, myArc imports directly from Arc's <code>StorableSidebar.json</code> or Markdown export, from Dia's live profiles and pinned tabs (or its bookmarks when Dia is closed), and from Chrome, Safari, and Firefox. On Linux, it imports Arc exports, Dia bookmarks, and browser bookmark files. The importer previews what it will add before writing and avoids duplicates on later runs. See <a href="../import-from-arc/">Import from Arc</a>.</p>
+<p>Report bugs in <a href="https://app.slirc.org/#myarc-issues">#myarc-issues</a> on Slirc or ask questions in <a href="https://app.slirc.org/#myarc-general">#myarc-general</a>.</p>
 <p>To try myArc, grab the latest build on the <a href="https://myarc.dev/download/">download page</a> or check <a href="../known-limitations/">Known limitations</a>.</p>
 </article><p class="docs-next"><a href="../spaces-and-profiles/" rel="next">Next: Spaces and Profiles &rarr;</a></p></main><nav class="docs-side docs-toc" aria-labelledby="toc-title"><p class="docs-label" id="toc-title">On this page</p><ul><li class="toc-h2"><a href="#sidebar-and-workspace">Sidebar and workspace</a></li><li class="toc-h2"><a href="#accounts-license-and-platforms">Accounts, license, and platforms</a></li><li class="toc-h2"><a href="#how-ai-fits-in">How AI fits in</a></li><li class="toc-h2"><a href="#comparison">Comparison</a></li><li class="toc-h2"><a href="#moving-over">Moving over</a></li></ul></nav></div><footer class="end">
       <a class="mark plain" href="#main" aria-label="Back to top"><img class="ribbon" src="../../blog/_assets/logo-matte.adbb3c7ddc14.webp" alt="" width="1254" height="1254"><picture><source media="(prefers-color-scheme: dark)" srcset="../../blog/_assets/wordmark-ivory.3a99cf025832.svg"><img class="wordmark" src="../../blog/_assets/wordmark-ink.18b9e7ae3785.svg" alt="myArc" width="3056" height="1049"></picture></a>
@@ -766,4 +778,4 @@
 </svg>
  by <a href="https://github.com/bitbonsai">@bitbonsai</a> for Arc enthusiasts.</p>
       </div>
-    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.97285890df78.js"></script><script defer src="../_assets/docs-search.986a9aade963.js"></script></body></html>
+    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.f1cc9ac3d3ea.js"></script><script defer src="../_assets/docs-search.bb2847a0ae8a.js"></script></body></html>

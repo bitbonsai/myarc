@@ -8,7 +8,7 @@ myArc blocks ads and trackers on every site from the first page you open. It doe
 
 ## Turning blocking off for one site
 
-If a site breaks or asks you to allow ads, open its site info: click the "i" at the left of the address field, or choose Window \> Ad Blocking for This Site…. Turn off Block ads on this site. The page reloads with nothing blocked. Turn the switch back on to block ads there again.
+If a site breaks or asks you to allow ads, open its site info: click the "i" at the left of the address field, or choose `Window > Ad Blocking for This Site…`. Turn off Block ads on this site. The page reloads with nothing blocked. Turn the switch back on to block ads there again.
 
 The switch only changes the site you're on. Other sites keep blocking, and so do your other Profiles: each Profile keeps its own list of sites.
 

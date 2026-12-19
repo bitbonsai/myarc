@@ -573,8 +573,14 @@
     .docs-search-results mark { padding: 0 .125rem; border-radius: .25rem; background: rgb(var(--link-rgb) / .2); color: inherit }
     .docs-search-empty { margin: 1.5rem 0 .5rem; text-align: center; color: var(--quiet); font-size: 1rem }
     @media (prefers-reduced-motion: reduce) {
-      .docs-search-btn, .docs-search-results a { transition: none }
+      .docs-search-btn, .docs-search-results a, .docs-anchor { transition: none }
     }
+    .docs-main .post-body :is(h2, h3)[id] { scroll-margin-top: 2rem }
+    .docs-anchor { display: inline-flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem; margin-left: .4rem; border-radius: .375rem; color: var(--quiet); vertical-align: middle; opacity: 0; text-decoration: none; transition: opacity .15s ease, color .15s ease, background-color .15s ease }
+    .docs-main .post-body :is(h2, h3)[id]:hover .docs-anchor, .docs-anchor:focus-visible, .docs-anchor.is-copied { opacity: 1 }
+    .docs-anchor:hover, .docs-anchor:focus-visible { color: var(--link-solid); background: rgb(var(--link-rgb) / .12) }
+    .docs-anchor.is-copied { color: #2ea44f }
+    .docs-anchor svg { width: 1rem; height: 1rem }
     .docs-layout { display: grid; grid-template-columns: 13rem minmax(0, 1fr) 13rem; gap: 3rem; align-items: start; padding: 2.5rem 0 5rem }
     .docs-layout.no-toc { grid-template-columns: 13rem minmax(0, 1fr) }
     .journal.docs-main { max-width: 68ch; min-width: 0; margin: 0; padding: 0 }
@@ -682,18 +688,18 @@
 <p>myArc is an independent project with no ties to Arc or The Browser Company.</p>
 <h2 id="what-carries-over-from-arc">What carries over from Arc</h2>
 <p>Spaces and Profiles stay separate, as in Arc. Several Spaces can share one Profile with the same cookies, extensions, and logins, or a Space can use a Profile of its own. <a href="../spaces-and-profiles/">Spaces and Profiles</a> explains how they fit together.</p>
-<p>The sidebar uses the same hierarchy: Favorites sit across the top for the active Profile, pinned tabs and folders (nested up to 9 levels deep) stay inside each Space, and temporary tabs live under Today until they archive. Each Space keeps its own gradient theme, grain, and icon.</p>
-<p>You can change <a href="../shortcuts/">keyboard shortcuts</a> in Settings and choose whether a site or the browser gets priority. Clicking a link inside a pinned tab or Favorite opens a <a href="../peek/">Peek</a> overlay instead of replacing the page. Split View puts two tabs side by side or stacked vertically. Little Arc (<code>Option+Cmd+N</code> or links opened from other apps) gives you a quick window you can move into a Space or close. <code>Cmd+T</code> and <code>Cmd+L</code> open the floating Command Bar.</p>
-<p>The sidebar Mini Player controls background audio and video. Automatic Picture-in-Picture keeps a video visible when you switch tabs.</p>
-<p>Boosts let you restyle a site with colors, fonts, element zapping, and custom CSS. Subscribed RSS feeds live in the sidebar and open articles beside the feed list. Downloads, Media, Archived Tabs, and Boosts sit together in the Library drawer.</p>
+<p>The sidebar uses the same hierarchy: Favorites own the top tile grid for the active Profile, pinned tabs and folders (nested up to 9 levels deep) stay inside each Space as rows below folders, and temporary tabs live under Today until they archive. Favorite tiles show live unread counts or dots, and hovering a live Gmail, Google Calendar, or HEY Favorite opens a local hover preview without OAuth. Each Space keeps its own gradient theme, grain, and icon. Hide the sidebar with Cmd+S; hovering the left edge of the window peeks it open, and it stays open through menus and drags. Drag several selected sidebar tabs together across Favorites, pinned rows, folders, and Today.</p>
+<p>You can change <a href="../shortcuts/">keyboard shortcuts</a> in <code>Settings &gt; Shortcuts</code> and choose whether a site or the browser gets priority. Clicking a link inside a pinned tab or Favorite opens a <a href="../peek/">Peek</a> overlay instead of replacing the page. Split View puts two tabs side by side or stacked vertically. Option-click a link to open it in Split View, and Cmd+Option-click a link or sidebar row to open Little Arc. Little Arc (<code>Option+Cmd+N</code> or links opened from other apps) gives you a quick window you can move into a Space or close. <code>Cmd+T</code> and <code>Cmd+L</code> open the floating Command Bar. Hold Ctrl and press Tab to step through up to five recent tabs in a visual switcher, and toggle the optional top toolbar with Cmd+Shift+D.</p>
+<p>The sidebar Mini Player controls background audio and video. Automatic Picture-in-Picture keeps a video visible when you switch tabs; turn it off in <code>Settings &gt; General</code>.</p>
+<p>Boosts let you restyle a site with colors, fonts, element zapping, and custom CSS. Subscribed RSS feeds live in the sidebar and open articles beside the feed list. The RSS viewer menu has Mark all as read, and new posts show an in-page refresh pill. Downloads, Media, Archived Tabs, and Boosts sit together in the Library drawer.</p>
 <p>Because myArc compiles Chromium directly, Chrome Web Store extensions (Manifest V3) and native messaging work, including 1Password with Touch ID on macOS.</p>
 <h2 id="what-myarc-changes">What myArc changes</h2>
 <p>Arc required an account before you could open a tab, kept its source closed, and never shipped on Linux. myArc takes a different path:</p>
 <ul>
-<li>There is no myArc account or server. By default, your workspace lives in a local JSON file next to your Chromium profile, written atomically with a <code>.bak</code> backup before each change. On macOS, you can optionally turn on <strong>Sync with iCloud Drive</strong> in Settings &gt; General to sync Spaces, Favorites, and pinned tabs with the upcoming iPadOS app via your private iCloud Drive. <a href="../your-data/">Your data</a> lists the paths on disk.</li>
+<li>There is no myArc account or server. By default, your workspace lives in a local JSON file next to your Chromium profile, written atomically with a <code>.bak</code> backup before each change. On macOS, you can optionally turn on <strong>Sync with iCloud Drive</strong> in <code>Settings &gt; General &gt; iCloud Drive Sync</code> to sync Spaces, Favorites, and pinned tabs with the iPadOS companion app, now in TestFlight review, via your private iCloud Drive. <a href="../your-data/">Your data</a> lists the paths on disk.</li>
 <li>Ad and tracker blocking is built in and enabled by default, with a per-site switch in the URL pill. See <a href="../ad-blocking/">Ad blocking</a>.</li>
 <li>Every release ships a signed, notarized Apple silicon DMG (and a Homebrew cask) alongside Linux <code>.tar.xz</code>, <code>.deb</code>, <code>.rpm</code>, and Arch <code>.pkg.tar.zst</code> packages for <code>x86_64</code> and <code>arm64</code>.</li>
-<li>A bundled <code>myarc</code> CLI and local MCP server let scripts or AI agents drive the browser inside an isolated Agent Space, or interact with a single tab you explicitly share via <strong>Share with Agent</strong>. Browser control is off by default and needs explicit approval in Settings. See <a href="../agents/">myArc and Agents</a>.</li>
+<li>A bundled <code>myarc</code> CLI, local MCP server (<code>myarc mcp</code>), and embedded <code>myarc skill</code> guide let scripts or AI agents drive the browser inside an isolated Agent Space, or interact with a single tab you explicitly share via <strong>Share with Agent</strong>. Browser control is off by default in <code>Settings &gt; Advanced &gt; Agent Control</code>; JavaScript evaluation stays off until you confirm it, and every tool needs explicit approval. See <a href="../agents/">myArc and Agents</a>.</li>
 </ul>
 <h2 id="arc-and-myarc-compared">Arc and myArc compared</h2>
 <table>
@@ -718,7 +724,7 @@
 <tr>
 <td>Platforms</td>
 <td>macOS, Windows</td>
-<td>macOS (Apple silicon), Linux (<code>x86_64</code>, <code>arm64</code>)</td>
+<td>macOS (Apple silicon), Linux (<code>x86_64</code>, <code>arm64</code>); Windows in progress; iPadOS companion app in TestFlight review</td>
 </tr>
 <tr>
 <td>Account required</td>
@@ -726,9 +732,9 @@
 <td>No</td>
 </tr>
 <tr>
-<td>Arc sidebar import</td>
-<td>—</td>
-<td>Direct <code>StorableSidebar.json</code> or Markdown export</td>
+<td>Import</td>
+<td>Built in</td>
+<td>Arc (<code>StorableSidebar.json</code> or Markdown), Dia (live profiles and pinned tabs on macOS, bookmarks on Linux), Chrome, Safari, and Firefox bookmarks</td>
 </tr>
 <tr>
 <td>Spaces and Profiles</td>
@@ -753,12 +759,12 @@
 <tr>
 <td>Sync</td>
 <td>Arc cloud account</td>
-<td>Optional macOS iCloud Drive Sync (no myArc account)</td>
+<td>Optional macOS iCloud Drive Sync per Profile (no myArc account)</td>
 </tr>
 <tr>
-<td>AI features</td>
+<td>AI and agents</td>
 <td>Built-in cloud AI</td>
-<td>Off by default; local CLI and MCP opt-in</td>
+<td>Off by default; CLI, MCP, <code>myarc skill</code>, Share with Agent, opt-in JS eval</td>
 </tr>
 <tr>
 <td>Built-in ad blocking</td>
@@ -769,16 +775,17 @@
 </table>
 <h2 id="moving-your-arc-setup">Moving your Arc setup</h2>
 <p>On macOS, myArc reads Arc's <code>StorableSidebar.json</code> directly without modifying Arc. Before writing anything, it previews the exact count of Profiles, Favorites, Spaces, folders, and pinned tabs it will add. Running the import again later adds only new links without creating duplicates.</p>
+<p>myArc also imports from Dia: live profiles and pinned tabs on macOS when Dia is running, or Dia's bookmarks when Dia is closed, and bookmarks on Linux. Chrome, Safari, and Firefox bookmarks, history, and passwords import through Import from Another Browser in <code>Settings &gt; Advanced</code>; <code>myarc import --from bookmarks</code> imports an HTML bookmarks file.</p>
 <p>If you are moving from a Mac to Linux, copy <code>StorableSidebar.json</code> or Arc's Markdown export to the Linux machine and import it from Settings or the <code>myarc import</code> command. <a href="../import-from-arc/">Import from Arc</a> walks through the steps and CLI options.</p>
 <h2 id="what-is-missing-or-different">What is missing or different</h2>
 <p>Several Arc features are absent or intentionally limited in myArc 1.0:</p>
 <ul>
-<li>Windows and iPadOS are in progress (not released yet), and Intel Macs are not supported.</li>
-<li>Widevine DRM is not available on macOS yet because it requires commercial VMP signing. When Netflix, Spotify Web Player, or Disney+ requests Widevine on macOS, myArc offers a one-click Open in Safari prompt. On Linux <code>x86_64</code>, Widevine is available as an opt-in in Settings &gt; General.</li>
+<li>Windows is in progress and the iPadOS companion app is in TestFlight review. Intel Macs are not supported.</li>
+<li>Widevine DRM is not available on macOS yet because it requires commercial VMP signing. When Netflix, Spotify Web Player, or Disney+ requests Widevine on macOS, myArc offers a one-click Open in Safari prompt. On Linux <code>x86_64</code>, Widevine is available as an opt-in in <code>Settings &gt; General</code>: off by default, it downloads Google's Widevine component and activates after a restart.</li>
 <li>Boosts support CSS only. Easels are out of scope.</li>
 <li>Split View holds two tabs at most and cannot be pinned or placed in a folder, except for an RSS feed paired with an open post.</li>
 </ul>
-<p>See <a href="../known-limitations/">Known limitations</a> for the complete list and crash-recovery rules.</p>
+<p>See <a href="../known-limitations/">Known limitations</a> for the complete list and crash-recovery rules. Report bugs in <a href="https://app.slirc.org/#myarc-issues">#myarc-issues</a> on Slirc or ask questions in <a href="https://app.slirc.org/#myarc-general">#myarc-general</a>.</p>
 <p>To try it, grab the latest build on the <a href="https://myarc.dev/download/">download page</a> or read <a href="../install/">Install myArc</a>.</p>
 </article><p class="docs-next"><a href="../arc-alternative-linux/" rel="next">Next: Arc browser alternative for Linux &rarr;</a></p></main><nav class="docs-side docs-toc" aria-labelledby="toc-title"><p class="docs-label" id="toc-title">On this page</p><ul><li class="toc-h2"><a href="#what-carries-over-from-arc">What carries over from Arc</a></li><li class="toc-h2"><a href="#what-myarc-changes">What myArc changes</a></li><li class="toc-h2"><a href="#arc-and-myarc-compared">Arc and myArc compared</a></li><li class="toc-h2"><a href="#moving-your-arc-setup">Moving your Arc setup</a></li><li class="toc-h2"><a href="#what-is-missing-or-different">What is missing or different</a></li></ul></nav></div><footer class="end">
       <a class="mark plain" href="#main" aria-label="Back to top"><img class="ribbon" src="../../blog/_assets/logo-matte.adbb3c7ddc14.webp" alt="" width="1254" height="1254"><picture><source media="(prefers-color-scheme: dark)" srcset="../../blog/_assets/wordmark-ivory.3a99cf025832.svg"><img class="wordmark" src="../../blog/_assets/wordmark-ink.18b9e7ae3785.svg" alt="myArc" width="3056" height="1049"></picture></a>
@@ -798,4 +805,4 @@
 </svg>
  by <a href="https://github.com/bitbonsai">@bitbonsai</a> for Arc enthusiasts.</p>
       </div>
-    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.97285890df78.js"></script><script defer src="../_assets/docs-search.986a9aade963.js"></script></body></html>
+    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.f1cc9ac3d3ea.js"></script><script defer src="../_assets/docs-search.bb2847a0ae8a.js"></script></body></html>

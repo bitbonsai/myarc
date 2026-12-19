@@ -8,10 +8,10 @@ How to move from Arc to myArc: install myArc, import your Spaces, learn the shor
 
 - [Install myArc](https://myarc.dev/docs/install/)
 
-  What your Mac needs, what macOS asks on first launch, the welcome, and how myArc updates.
+  What macOS and Linux need, first launch and the welcome, and how myArc updates.
 - [Import from Arc](https://myarc.dev/docs/import-from-arc/)
 
-  Import your Spaces, folders, pinned tabs and Favorites from Arc or your bookmarks from Dia, preview what myArc will add, and import again without duplicates.
+  Import your Spaces, folders, pinned tabs and Favorites from Arc, or profiles, pinned tabs, and bookmarks from Dia, preview what myArc will add, and import again without duplicates.
 - [Arc browser alternative for macOS and Linux](https://myarc.dev/docs/arc-browser-alternative/)
 
   How myArc compares to Arc: Chromium 159 with Spaces, Profiles, Peek, Split View, Little Arc, CSS Boosts, direct Arc import, no account, and native macOS and Linux builds.
@@ -38,7 +38,7 @@ How to move from Arc to myArc: install myArc, import your Spaces, learn the shor
   How to change keyboard shortcuts, choose whether a website gets priority and find the defaults for macOS and Linux.
 - [Your data](https://myarc.dev/docs/your-data/)
 
-  Where myArc keeps your workspace on disk, how to back it up, and what it sends over the network. There is no account.
+  Where myArc keeps your workspace on disk on macOS and Linux, how to back it up, and what it sends over the network. There is no account.
 - [Ad blocking](https://myarc.dev/docs/ad-blocking/)
 
   How myArc blocks ads and trackers, and how to turn blocking off or on for one site.

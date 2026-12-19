@@ -573,8 +573,14 @@
     .docs-search-results mark { padding: 0 .125rem; border-radius: .25rem; background: rgb(var(--link-rgb) / .2); color: inherit }
     .docs-search-empty { margin: 1.5rem 0 .5rem; text-align: center; color: var(--quiet); font-size: 1rem }
     @media (prefers-reduced-motion: reduce) {
-      .docs-search-btn, .docs-search-results a { transition: none }
+      .docs-search-btn, .docs-search-results a, .docs-anchor { transition: none }
     }
+    .docs-main .post-body :is(h2, h3)[id] { scroll-margin-top: 2rem }
+    .docs-anchor { display: inline-flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem; margin-left: .4rem; border-radius: .375rem; color: var(--quiet); vertical-align: middle; opacity: 0; text-decoration: none; transition: opacity .15s ease, color .15s ease, background-color .15s ease }
+    .docs-main .post-body :is(h2, h3)[id]:hover .docs-anchor, .docs-anchor:focus-visible, .docs-anchor.is-copied { opacity: 1 }
+    .docs-anchor:hover, .docs-anchor:focus-visible { color: var(--link-solid); background: rgb(var(--link-rgb) / .12) }
+    .docs-anchor.is-copied { color: #2ea44f }
+    .docs-anchor svg { width: 1rem; height: 1rem }
     .docs-layout { display: grid; grid-template-columns: 13rem minmax(0, 1fr) 13rem; gap: 3rem; align-items: start; padding: 2.5rem 0 5rem }
     .docs-layout.no-toc { grid-template-columns: 13rem minmax(0, 1fr) }
     .journal.docs-main { max-width: 68ch; min-width: 0; margin: 0; padding: 0 }
@@ -684,10 +690,11 @@
 <p>Zen runs Gecko and uses Firefox Add-ons (AMO). If you already rely on Firefox-only extensions, Multi-Account Containers, or want a non-Chromium engine on the web, Zen gives you that without giving up a vertical sidebar.</p>
 <h2 id="workspace-model-and-sync">Workspace model and sync</h2>
 <p>Both browsers separate tabs into workspaces, but they wire identity differently. In myArc, Spaces and Profiles stay distinct: several Spaces can share one Profile's cookies, logins, and extensions, or a Space can have a Profile of its own. See <a href="../spaces-and-profiles/">Spaces and Profiles</a>. Zen pairs Workspaces with Firefox Containers.</p>
-<p>The bigger split is where your data lives. Zen offers optional Mozilla account sync across devices. myArc has no account or server: by default your workspace sits in local JSON files next to your Chromium profile (with a <code>.bak</code> backup written before each change), and on macOS you can optionally turn on private iCloud Drive Sync per Profile to sync Spaces, Favorites, and pinned tabs with the upcoming iPadOS app. See <a href="../your-data/">Your data</a>.</p>
-<h2 id="moving-from-arc-and-automating-pages">Moving from Arc and automating pages</h2>
-<p>myArc reads Arc's <code>StorableSidebar.json</code> directly on disk (or Arc's Markdown export) and previews every Profile, Space, Favorite, folder, and pinned tab before writing. Re-running an import adds only new links. See <a href="../import-from-arc/">Import from Arc</a>.</p>
-<p>myArc also ships a <code>myarc</code> CLI and a local MCP server (<code>myarc mcp</code>). Browser control stays off until you enable it in Settings, runs inside a separate Agent Space and Profile with its own cookies, and asks for Allow or Stop approval before a tool connects. See <a href="../agents/">myArc and Agents</a>.</p>
+<p>myArc's sidebar also keeps Favorites in a top tile grid with live unread counts or dots and local hover previews for Gmail, Google Calendar, and HEY. The collapsed sidebar peeks open on left-edge hover, a visual Ctrl+Tab switcher shows up to five recent tabs while Ctrl is held, and an optional top toolbar toggles with Cmd+Shift+D. The sidebar Mini Player controls background audio and video, automatic Picture-in-Picture keeps video visible when you switch tabs, and Linux can enable Widevine DRM as an opt-in in <code>Settings &gt; General</code>.</p>
+<p>The bigger split is where your data lives. Zen offers optional Mozilla account sync across devices. myArc has no account or server: by default your workspace sits in local JSON files next to your Chromium profile (with a <code>.bak</code> backup written before each change), and on macOS you can optionally turn on private iCloud Drive Sync per Profile to sync Spaces, Favorites, and pinned tabs with the iPadOS companion app, now in TestFlight review. See <a href="../your-data/">Your data</a>.</p>
+<h2 id="importing-moving-from-arc-and-automating-pages">Importing, moving from Arc, and automating pages</h2>
+<p>myArc imports from Arc's <code>StorableSidebar.json</code> or Markdown export, from Dia's live profiles and pinned tabs on macOS (bookmarks on Linux), and from Chrome, Safari, and Firefox bookmarks. Every import previews each Profile, Space, Favorite, folder, and pinned tab before writing, and re-running it adds only new links. See <a href="../import-from-arc/">Import from Arc</a>.</p>
+<p>myArc also ships a <code>myarc</code> CLI, a local MCP server (<code>myarc mcp</code>), and an embedded <code>myarc skill</code> guide. Browser control stays off until you enable it in <code>Settings &gt; Advanced &gt; Agent Control</code>, runs inside a separate Agent Space and Profile with its own cookies, and asks for Allow or Stop approval before a tool connects. You can expose one tab with Share with Agent, and turn on <code>myarc eval</code> JavaScript evaluation only with a typed confirmation. See <a href="../agents/">myArc and Agents</a>.</p>
 <h2 id="comparison">Comparison</h2>
 <table>
 <thead>
@@ -710,7 +717,7 @@
 </tr>
 <tr>
 <td>Platforms</td>
-<td>macOS (Apple silicon), Linux (<code>x86_64</code>, <code>arm64</code>)</td>
+<td>macOS (Apple silicon), Linux (<code>x86_64</code>, <code>arm64</code>); Windows in progress; iPadOS companion app in TestFlight review</td>
 <td>macOS, Linux, Windows</td>
 </tr>
 <tr>
@@ -719,8 +726,8 @@
 <td>Firefox Add-ons (AMO)</td>
 </tr>
 <tr>
-<td>Arc sidebar import</td>
-<td>Direct <code>StorableSidebar.json</code> or Markdown export</td>
+<td>Import</td>
+<td>Arc, Dia (live profiles and pinned tabs on macOS, bookmarks on Linux), Chrome, Safari, and Firefox bookmarks</td>
 <td>Bookmarks import</td>
 </tr>
 <tr>
@@ -734,6 +741,11 @@
 <td>Glance, Split View</td>
 </tr>
 <tr>
+<td>Favorites and previews</td>
+<td>Live unread counts or dots; local Gmail, Calendar, and HEY hover previews</td>
+<td>Not built in</td>
+</tr>
+<tr>
 <td>Site styling</td>
 <td>Built-in CSS Boosts</td>
 <td>Zen Mods and <code>userContent.css</code></td>
@@ -745,21 +757,21 @@
 </tr>
 <tr>
 <td>Sync</td>
-<td>Local JSON files; optional macOS iCloud Drive Sync (no myArc account)</td>
+<td>Local JSON files; optional macOS iCloud Drive Sync per Profile (no myArc account)</td>
 <td>Optional Mozilla Sync</td>
 </tr>
 <tr>
-<td>CLI and MCP</td>
-<td>Built in, opt-in, isolated Agent Space</td>
+<td>CLI, MCP, and agents</td>
+<td>Built in, opt-in, isolated Agent Space, Share with Agent, opt-in JS eval, <code>myarc skill</code></td>
 <td>None</td>
 </tr>
 </tbody>
 </table>
 <h2 id="trade-offs">Trade-offs</h2>
-<p>myArc is the better fit when you need Chromium compatibility, Chrome Web Store extensions, direct <code>StorableSidebar.json</code> import, local-only workspace files, or built-in CLI and MCP control.</p>
+<p>myArc is the better fit when you need Chromium compatibility, Chrome Web Store extensions, direct Arc or Dia import, local-only workspace files, or built-in CLI and MCP control.</p>
 <p>Zen Browser is the better fit when you prefer Gecko over Chromium, need Windows or Intel Mac support today, or want built-in account sync across machines.</p>
-<p>To test myArc, get the current build on the <a href="https://myarc.dev/download/">download page</a> and read <a href="../known-limitations/">Known limitations</a> for what is still in progress.</p>
-</article><p class="docs-next"><a href="../myarc-vs-dia/" rel="next">Next: myArc vs Dia &rarr;</a></p></main><nav class="docs-side docs-toc" aria-labelledby="toc-title"><p class="docs-label" id="toc-title">On this page</p><ul><li class="toc-h2"><a href="#engine-extensions-and-rendering">Engine, extensions, and rendering</a></li><li class="toc-h2"><a href="#workspace-model-and-sync">Workspace model and sync</a></li><li class="toc-h2"><a href="#moving-from-arc-and-automating-pages">Moving from Arc and automating pages</a></li><li class="toc-h2"><a href="#comparison">Comparison</a></li><li class="toc-h2"><a href="#trade-offs">Trade-offs</a></li></ul></nav></div><footer class="end">
+<p>To test myArc, get the current build on the <a href="https://myarc.dev/download/">download page</a> and read <a href="../known-limitations/">Known limitations</a> for what is still in progress. Report bugs in <a href="https://app.slirc.org/#myarc-issues">#myarc-issues</a> or ask questions in <a href="https://app.slirc.org/#myarc-general">#myarc-general</a>.</p>
+</article><p class="docs-next"><a href="../myarc-vs-dia/" rel="next">Next: myArc vs Dia &rarr;</a></p></main><nav class="docs-side docs-toc" aria-labelledby="toc-title"><p class="docs-label" id="toc-title">On this page</p><ul><li class="toc-h2"><a href="#engine-extensions-and-rendering">Engine, extensions, and rendering</a></li><li class="toc-h2"><a href="#workspace-model-and-sync">Workspace model and sync</a></li><li class="toc-h2"><a href="#importing-moving-from-arc-and-automating-pages">Importing, moving from Arc, and automating pages</a></li><li class="toc-h2"><a href="#comparison">Comparison</a></li><li class="toc-h2"><a href="#trade-offs">Trade-offs</a></li></ul></nav></div><footer class="end">
       <a class="mark plain" href="#main" aria-label="Back to top"><img class="ribbon" src="../../blog/_assets/logo-matte.adbb3c7ddc14.webp" alt="" width="1254" height="1254"><picture><source media="(prefers-color-scheme: dark)" srcset="../../blog/_assets/wordmark-ivory.3a99cf025832.svg"><img class="wordmark" src="../../blog/_assets/wordmark-ink.18b9e7ae3785.svg" alt="myArc" width="3056" height="1049"></picture></a>
       <div class="end-copy">
         <p>Made with <svg class="heart" role="img" aria-label="love" focusable="false"
@@ -777,4 +789,4 @@
 </svg>
  by <a href="https://github.com/bitbonsai">@bitbonsai</a> for Arc enthusiasts.</p>
       </div>
-    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.97285890df78.js"></script><script defer src="../_assets/docs-search.986a9aade963.js"></script></body></html>
+    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.f1cc9ac3d3ea.js"></script><script defer src="../_assets/docs-search.bb2847a0ae8a.js"></script></body></html>

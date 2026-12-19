@@ -22,6 +22,6 @@ If you close a Peek by mistake, press Cmd\+Shift\+T while the same tab is showin
 
 ## Turning Peek off
 
-Open Settings with Cmd\+, go to Links and turn off Open a Peek window when clicking on links to other sites, the same switch Arc has there. Links from pinned tabs and Favorites to other sites then open in a new tab, and the pinned page stays where it was.
+Open Settings with Cmd\+, open `Settings > Links`, and turn off Open a Peek window when clicking on links to other sites, the same switch Arc has there. Links from pinned tabs and Favorites to other sites then open in a new tab, and the pinned page stays where it was.
 
 [Next: Keyboard shortcuts →](https://myarc.dev/docs/shortcuts/)
