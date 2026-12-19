@@ -61,9 +61,9 @@ Your browser cannot play this video. [Download the MP4](https://myarc.dev/myarc-
 - [Architecture](https://github.com/bitbonsai/myarc/blob/main/docs/ARCHITECTURE.md)
 
   Why Chromium, and what Rust owns.
-- [CLI and MCP control](https://myarc.dev/docs/cli-and-mcp/)
+- [myArc and Agents](https://myarc.dev/docs/agents/)
 
-  How the terminal and AI agents drive the browser, and what you let them do.
+  CLI, MCP server, embedded agent skill, and single-tab sharing.
 - [Feedback and chat](https://app.slirc.org/#myarc-general)
 
   Read #general on Slirc without an account, and sign in when you want to post. Or join [r/myArcBrowser](https://www.reddit.com/r/myArcBrowser/) on Reddit.
@@ -485,11 +485,20 @@ How to move from Arc to myArc: install myArc, import your Spaces, learn the shor
 
   How myArc blocks ads and trackers, and how to turn blocking off or on for one site.
 
-## Control
+## Agents and automation
 
-- [CLI and MCP](https://myarc.dev/docs/cli-and-mcp/)
+- [myArc and Agents](https://myarc.dev/docs/agents/)
 
-  Drive myArc from a script or an AI agent with the bundled myarc command and its MCP server. Read whole pages, save output to private files, and keep page text out of your context.
+  How myArc lets scripts and AI agents drive the browser safely, what each Agent Control setting changes, and how single-tab sharing works.
+- [CLI reference](https://myarc.dev/docs/cli/)
+
+  Install the myarc command without sudo, drive pages, chain E2E scripts, run JavaScript evaluation, and keep untrusted page text out of agent context.
+- [MCP server](https://myarc.dev/docs/mcp/)
+
+  Connect myArc's built-in local MCP server (myarc mcp) to Claude Code, Cursor, or any Model Context Protocol client.
+- [Agent skill](https://myarc.dev/docs/agent-skill/)
+
+  Use the embedded myarc skill command so any coding agent learns how to drive myArc without cloning the repository.
 
 ## Help
 
@@ -745,7 +754,7 @@ Arc required an account before you could open a tab, kept its source closed, and
 - There is no myArc account or server. By default, your workspace lives in a local JSON file next to your Chromium profile, written atomically with a `.bak` backup before each change. On macOS, you can optionally turn on **Sync with iCloud Drive** in Settings \> General to sync Spaces, Favorites, and pinned tabs with the upcoming iPadOS app via your private iCloud Drive. [Your data](https://myarc.dev/docs/your-data/) lists the paths on disk.
 - Ad and tracker blocking is built in and enabled by default, with a per-site switch in the URL pill. See [Ad blocking](https://myarc.dev/docs/ad-blocking/).
 - Every release ships a signed, notarized Apple silicon DMG (and a Homebrew cask) alongside Linux `.tar.xz`, `.deb`, `.rpm`, and Arch `.pkg.tar.zst` packages for `x86_64` and `arm64`.
-- A bundled `myarc` CLI and local MCP server let scripts or AI agents drive the browser inside an isolated Agent Space, or interact with a single tab you explicitly share via **Share with Agent**. Browser control is off by default and needs explicit approval in Settings. See [CLI and MCP](https://myarc.dev/docs/cli-and-mcp/).
+- A bundled `myarc` CLI and local MCP server let scripts or AI agents drive the browser inside an isolated Agent Space, or interact with a single tab you explicitly share via **Share with Agent**. Browser control is off by default and needs explicit approval in Settings. See [myArc and Agents](https://myarc.dev/docs/agents/).
 
 ## Arc and myArc compared
 
@@ -862,7 +871,7 @@ The bigger split is where your data lives. Zen offers optional Mozilla account s
 
 myArc reads Arc's `StorableSidebar.json` directly on disk (or Arc's Markdown export) and previews every Profile, Space, Favorite, folder, and pinned tab before writing. Re-running an import adds only new links. See [Import from Arc](https://myarc.dev/docs/import-from-arc/).
 
-myArc also ships a `myarc` CLI and a local MCP server (`myarc mcp`). Browser control stays off until you enable it in Settings, runs inside a separate Agent Space and Profile with its own cookies, and asks for Allow or Stop approval before a tool connects. See [CLI and MCP](https://myarc.dev/docs/cli-and-mcp/).
+myArc also ships a `myarc` CLI and a local MCP server (`myarc mcp`). Browser control stays off until you enable it in Settings, runs inside a separate Agent Space and Profile with its own cookies, and asks for Allow or Stop approval before a tool connects. See [myArc and Agents](https://myarc.dev/docs/agents/).
 
 ## Comparison
 
@@ -917,7 +926,7 @@ myArc also ships on Linux (`x86_64` and `arm64`, with `.deb`, `.rpm`, Arch `.pkg
 
 ## How AI fits in
 
-In Dia, cloud AI is always part of the browser. In myArc, AI is off by default. Rather than bundling a mandatory assistant, myArc includes a `myarc` CLI and a local MCP server (`myarc mcp`) so you can connect your own coding agent, such as Claude Code, when you choose to. Connected tools only see a dedicated Agent Space with its own Profile and cookies, and every tool asks for Allow or Stop approval in the window. See [CLI and MCP](https://myarc.dev/docs/cli-and-mcp/).
+In Dia, cloud AI is always part of the browser. In myArc, AI is off by default. Rather than bundling a mandatory assistant, myArc includes a `myarc` CLI and a local MCP server (`myarc mcp`) so you can connect your own coding agent, such as Claude Code, when you choose to. Connected tools only see a dedicated Agent Space with its own Profile and cookies, and every tool asks for Allow or Stop approval in the window. See [myArc and Agents](https://myarc.dev/docs/agents/).
 
 ## Comparison
 
@@ -1167,7 +1176,7 @@ Crash report uploads are off too. Crash reports stay on your Mac. After a crash,
 
 ## Agent control
 
-Agents and scripts can't touch myArc until you turn on Allow agents to control myArc in Settings \> Advanced \> Agent Control. Until then myArc writes nothing to its control folder. [CLI and MCP](https://myarc.dev/docs/cli-and-mcp/) covers how it works.
+Agents and scripts can't touch myArc until you turn on Allow agents to control myArc in `Settings > Advanced > Agent Control`. Until then myArc writes nothing to its control folder. [myArc and Agents](https://myarc.dev/docs/agents/) covers how it works.
 
 [Next: Ad blocking →](https://myarc.dev/docs/ad-blocking/)
 
@@ -1194,66 +1203,105 @@ Under the switch, More blocker settings… opens uBlock Origin Lite's own panel.
 
 To remove the blocker from a Profile, go to the Extensions page and remove uBlock Origin Lite. myArc doesn't put it back.
 
-[Next: CLI and MCP →](https://myarc.dev/docs/cli-and-mcp/)
+[Next: myArc and Agents →](https://myarc.dev/docs/agents/)
 
 
 ---
 
-HTML: https://myarc.dev/docs/cli-and-mcp/
+HTML: https://myarc.dev/docs/agents/
 
-# CLI and MCP
+# myArc and Agents
 
-Drive myArc from a script or an AI agent with the bundled myarc command and its MCP server. Read whole pages, save output to private files, and keep page text out of your context.
+How myArc lets scripts and AI agents drive the browser safely, what each Agent Control setting changes, and how single-tab sharing works.
 
-myArc comes with a command-line tool, `myarc`, that drives tabs in the browser. The same tool runs an MCP server, so AI agents such as Claude Code can use the browser too. MCP, the Model Context Protocol, is the standard way AI tools discover and call outside tools.
+myArc ships a bundled command-line tool (`myarc`) and a local MCP server (`myarc mcp`) so coding agents and scripts can drive real browser tabs without a mandatory cloud AI service.
 
-Agents work in the Agent Space, a Space myArc keeps for them in a dedicated Agent Profile with its own cookies, logins, storage and cache. Unless you explicitly share a single tab with **Share with Agent**, they can't see or touch tabs in your other Spaces.
+Browser control is off by default. Until you turn it on in `Settings > Advanced > Agent Control`, myArc creates no control socket and refuses every external connection.
 
-## Turn it on
+## The Agent Space and Agent Profile
 
-Browser control is off by default. Press Cmd\+, to open Settings, go to **Advanced \> Agent Control** and turn on **Allow agents to control myArc**. The switch covers every Profile. Turning it off disconnects every tool at once.
+Connected tools work inside a dedicated **Agent Space** backed by its own **Agent Profile**. That Profile keeps its own cookies, logins, history, storage, and extensions, separate from your Personal or Work Profiles.
+
+Unless you explicitly share a tab with **Share with Agent**, an agent cannot read, click, or list tabs in your other Spaces.
+
+## Approval and control
+
+The first time a tool connects, a card at the **bottom left** of your myArc window names the tool and asks whether it may control your Agent Space. Choose **Allow** or **Don't allow**. The command waits up to 60 seconds for your answer, and approval lasts until you quit myArc.
+
+While a tool is connected, the bot icon at the bottom of the sidebar shows a small blue dot. To disconnect it immediately, right-click the bot icon and stop the tool from its menu, or click **Stop** next to the Agent Space name. The next command from that tool will ask for approval again.
+
+## Share a single tab with Agent
+
+Sometimes you want an agent to read or act on a page where you are already signed in, without logging into that site again inside the Agent Profile. Right-click that tab in the sidebar and choose **Share with Agent**.
+
+- **Single-tab, session-only scope:** Only that tab is exposed, kept only in memory for the current Profile. Sharing is never written to disk and can never be granted from the CLI or MCP. Other tabs in the same Space or Profile remain hidden and denied.
+- **One-click revoke:** Shared tabs display a small bot icon in the sidebar. Click it (it turns red on hover), right-click and choose **Stop Sharing with Agent**, close or archive the tab, turn off browser control, or quit myArc to revoke access immediately.
+- **Allowed vs. denied:** Agents can read and interact with a shared tab (`page.snapshot`, `page.text`, `page.screenshot`, `page.click`, `page.fill`, `page.press`, `page.scroll`, `page.batch`, and `page.eval` when enabled), and `myarc tabs` marks it with `shared`. Tab management commands (`tab.close`, `tab.navigate`, `tab.back`, `tab.forward`, `tab.reload`, `tab.pin`, `tab.archive`, `tab.move`, `tab.rename`, `tab.favorite`) are denied.
+
+## `Settings > Advanced > Agent Control`
+
+Every automation capability lives in `Settings > Advanced > Agent Control`, with stricter controls gated by a typed `I understand` confirmation.
+
+### Allow agents to control myArc
+
+Off by default. Turning it on publishes a per-launch connection token in a user-only folder (`0700`) and opens a local Unix socket. Nothing listens on the network. Turning it off disconnects every tool at once.
+
+### Allow JavaScript evaluation in Agent Space
+
+Off by default (or pass `--myarc-allow-control-eval` at launch).
+
+- **Why it is off by default:** Without `eval`, agents can only read the accessibility outline and visible text, and interact with controls on screen. They cannot read `localStorage`, inspect in-memory JavaScript state, or run arbitrary DOM scripts. Turning `eval` on widens what an agent can read and change inside Agent Space tabs and any tab you share.
+- **When to turn it on:** Enable it for E2E verification and debugging where the accessibility tree is not enough, such as checking client state (`myarc eval "localStorage.getItem('theme')"`), pulling structured table rows or JSON from a rendered page (`myarc eval "Array.from(document.querySelectorAll('tr'), r => r.innerText)"`), or verifying computed layout styles.
+- **Safety limits:** Scripts run in an isolated world with a 64 KiB script limit, a 256 KiB JSON result limit, and a 10-second timeout.
+
+### Auto-approve CLI \& MCP clients (this session)
+
+Off by default (or pass `--myarc-auto-approve-control` at launch).
+
+- **Benefit:** Skips the bottom-left Allow card for automated E2E runs and multi-step scripts so they do not block waiting for a click.
+- **Implication:** Any local process running under your user account can connect to the Agent Space until you quit myArc. This setting is session-only and always resets when myArc restarts.
+
+## Choose your interface
+
+- **[CLI reference](https://myarc.dev/docs/cli/):** Install `myarc` without `sudo`, drive pages from the terminal, chain E2E shell scripts, evaluate JavaScript, and keep untrusted page text out of agent context.
+- **[MCP server](https://myarc.dev/docs/mcp/):** Connect `myarc mcp` to Claude Code, Cursor, or any MCP client.
+- **[Agent skill](https://myarc.dev/docs/agent-skill/):** Use the built-in `myarc skill` guide so any coding agent teaches itself how to drive myArc cleanly.
+
+[Next: CLI reference →](https://myarc.dev/docs/cli/)
+
+
+---
+
+HTML: https://myarc.dev/docs/cli/
+
+# CLI reference
+
+Install the myarc command without sudo, drive pages, chain E2E scripts, run JavaScript evaluation, and keep untrusted page text out of agent context.
+
+The bundled `myarc` CLI drives tabs in myArc over a local Unix socket. Turn on **Allow agents to control myArc** in `Settings > Advanced > Agent Control` before running browser commands. See [myArc and Agents](https://myarc.dev/docs/agents/) for how isolation, approval, and single-tab sharing work.
 
 ## Install the command
 
-If you installed myArc with Homebrew, `myarc` is already linked onto your `PATH`. Otherwise, link it from inside the app:
+If you installed myArc with Homebrew on macOS or a Linux package (`.pkg.tar.zst`, `.deb`, `.rpm`), `myarc` is already on your `PATH`.
+
+If you installed macOS from the DMG, link the binary into `~/.local/bin` (no `sudo` required):
 
 ```
-sudo mkdir -p /usr/local/bin
-sudo ln -sf "/Applications/myArc.app/Contents/Helpers/myarc" /usr/local/bin/myarc
+mkdir -p ~/.local/bin
+ln -sf "/Applications/myArc.app/Contents/Helpers/myarc" ~/.local/bin/myarc
 ```
 
-The link points into the app, so it keeps working after you replace the app with a newer build.
-
-## Approve each tool
-
-The first time a tool connects, a card at the top right of your myArc window names the tool and asks whether it may control your Agent Space. Choose Allow or Don't allow. The command waits up to 60 seconds for your answer. Allow lasts until you quit myArc.
-
-While a tool is working, the bot icon at the bottom of the sidebar shows a small blue dot. To take back control, right-click the bot and stop the tool from its menu, or click Stop next to the Agent Space's name. Stop disconnects the tool, and its next command asks you again.
-
-For automated workflows, you can turn on **Auto-approve CLI \& MCP clients (this session)** in Settings \> Advanced \> Agent Control (requires typing `I understand` to confirm) or pass `--myarc-auto-approve-control` when launching myArc. Session auto-approve always resets when myArc restarts.
-
-## Share a tab with Agent
-
-When you want an agent to read or interact with a page you are already signed into outside the Agent Space, right-click that single tab in the sidebar and choose **Share with Agent**.
-
-- **Single-tab, session-only scope:** Only that tab is exposed, kept only in memory for the current Profile, and never saved to disk or grantable from the CLI or MCP. Other tabs in the same Space or Profile stay hidden and denied.
-- **1-click revoke:** Shared tabs show a small bot icon in the sidebar. Click it (it turns red on hover), right-click and choose **Stop Sharing with Agent**, close or archive the tab, turn off browser control, or quit myArc to revoke access immediately.
-- **Allowed vs. denied:** Agents can read and interact with the shared tab (`page.snapshot`, `page.text`, `page.screenshot`, `page.click`, `page.fill`, `page.press`, `page.scroll`, `page.batch`, and `page.eval` if enabled), and `myarc tabs` marks it with `shared`. Tab management commands (`tab.close`, `tab.navigate`, `tab.back`, `tab.forward`, `tab.reload`, `tab.pin`, `tab.archive`, `tab.move`, `tab.rename`, `tab.favorite`) are denied.
-
-## Evaluate JavaScript (opt-in)
-
-JavaScript evaluation is off by default. To allow scripts and agents to run JS inside Agent Space tabs (or a shared tab), turn on **Allow JavaScript evaluation in Agent Space** in Settings \> Advanced \> Agent Control (requires typing `I understand` to confirm) or launch myArc with `--myarc-allow-control-eval`.
+If `~/.local/bin` is not on your `PATH` yet, add this line to `~/.zshrc` and restart your shell:
 
 ```
-myarc eval "document.title"
-myarc eval --tab t12 "document.querySelectorAll('a').length"
+export PATH="$HOME/.local/bin:$PATH"
 ```
 
-Scripts run in an isolated world (64 KiB script limit, 256 KiB JSON result limit, 10 s timeout). Over MCP, call `page_eval`.
+Because the link points into `myArc.app`, it stays current after in-app updates.
 
 ## Drive a page
 
-An outline is a text version of the page, one element per line. Anything you can act on carries a reference such as `[ref=e4]`:
+An outline is a text version of the page, one element per line. Interactive controls carry a reference such as `[ref=e4]`:
 
 ```
 form
@@ -1262,7 +1310,7 @@ form
 link "Docs" [ref=e5] -> /docs.html
 ```
 
-Open a page, read the outline, then act on a reference from it:
+Open a page, inspect the outline, then act on a reference:
 
 ```
 myarc open -i https://example.com
@@ -1270,41 +1318,59 @@ myarc fill @e1 "me@example.com"
 myarc click -i @e4
 ```
 
-Every action prints a status line, what changed and the new outline, so you rarely need `snapshot` after a step. `-q` or `--quiet` leaves the outline out and keeps the current references usable, which is how a script chains several actions and prints one outline at the end. `myarc batch` sends up to 16 of them as one request:
+Every action prints a status line, what changed, and the new outline, so you rarely need `snapshot` after a step. `-q` or `--quiet` omits the outline and keeps current references usable so a script can chain several steps before printing one outline at the end.
+
+`myarc batch` sends up to 16 actions on the current references as one request:
 
 ```
 myarc batch '[{"action":"fill","ref":"@e1","text":"me@example.test"},{"action":"click","ref":"@e4"}]'
 ```
 
-`open`, `back`, `forward` and `reload` wait up to 10 seconds for the page to finish loading before printing the outline (`--no-wait` skips the wait). After a page navigates, references start again at `e1`, so always take them from the latest outline.
+`open`, `back`, `forward`, and `reload` wait up to 10 seconds for the page to finish loading (`--no-wait` skips the wait). After a navigation, references reset to `e1`. Only `http` and `https` pages open, and `click` scrolls its target into view first.
 
-Only http and https pages open. `click` scrolls its target into view first.
+## Script an E2E flow
+
+You can save a repeatable E2E flow as a plain shell script using `set -e` and `-q` between steps:
+
+```
+#!/usr/bin/env bash
+set -euo pipefail
+
+myarc open -q https://example.com/login
+myarc fill -q @e1 "me@example.test"
+myarc fill -q @e2 "password"
+myarc click -i @e4
+myarc screenshot /tmp/after-login.png
+```
+
+For unattended local runs, launch myArc with `--myarc-auto-approve-control` (session-only; resets on restart) so scripts do not wait on the bottom-left approval card.
+
+## Evaluate JavaScript (opt-in)
+
+When **Allow JavaScript evaluation in Agent Space** is enabled in `Settings > Advanced > Agent Control` (or via `--myarc-allow-control-eval`), `myarc eval` runs a script in an isolated world and prints its JSON result:
+
+```
+myarc eval "document.title"
+myarc eval "localStorage.getItem('theme')"
+myarc eval --tab t12 "Array.from(document.querySelectorAll('h2'), h => h.textContent.trim())"
+```
+
+Scripts are capped at 64 KiB, results at 256 KiB, and execution times out after 10 seconds. See [myArc and Agents](https://myarc.dev/docs/agents/) for why `eval` is off by default.
 
 ## Read a whole page
 
-An outline cuts long text at 200 characters and joins repeated text, which is enough to choose what to click and too little to read a long article or a JSON response. `myarc text` prints one line per text run in tree order, plus the value of each text field, with no cut.
+An outline cuts long text at 200 characters and collapses repeated text. `myarc text` prints one line per text run in tree order, plus text field values, without truncation:
 
 ```
 myarc text
 myarc text @e4
 ```
 
-The command reads the same read-only accessibility tree as the outline. It runs no page script.
-
-The answer starts with a header line such as `t12 · "Docs" · https://myarc.com/docs/ · 12480 bytes · offset 0`, then the text. With a reference, the header names it too, and the text is that element's subtree.
-
-A page can be large, so one answer carries at most 512 KiB of text. Read the rest with `--offset`:
-
-```
-myarc text --offset 524288
-myarc text --limit 65536
-```
-
-`--limit` takes a byte count from 1 to 524288 and defaults to 512 KiB. A window never splits a character, so it can hold up to 3 bytes more than `--limit`, and an offset inside a character moves back to its start; the header reports where the window really began. When more text follows, the answer ends with `truncated: --offset <n> reads the rest`. The browser stops collecting after 4 MiB and names that in a `cut` line, along with Chromium's 5000-node snapshot limit when that stopped it. An offset past the end is an error that reports the text's size.
+`myarc text` reads the read-only accessibility tree and runs no page script. One response carries up to 512 KiB (`--limit` takes 1 to 524288 bytes; `--offset` reads later windows; total collection stops at 4 MiB or Chromium's 5000-node snapshot limit).
 
 ## Keep page text out of your context
 
-Page text is untrusted: a page can be enormous, and it can be written to look like instructions to an agent. Save it to a file and inspect the file with shell tools instead of printing all of it.
+Page text is untrusted: a page can be huge, or contain text written to look like instructions to an agent. Save it to a file and inspect the file with shell tools instead of printing it inline:
 
 ```
 myarc text -o /tmp/page.json
@@ -1312,72 +1378,41 @@ wc -l /tmp/page.json
 head -c 2000 /tmp/page.json
 rg -n "price|in stock" /tmp/page.json
 jq '.items | length' /tmp/page.json
-xxd /tmp/page.json | head
 ```
 
-`-o <path>` and `--output <path>` write the command's full output to a file instead of the terminal, including the output of `--json`. The file is created with mode 0600\. An existing file is refused unless you also pass `--force`, a symlink at the path is replaced rather than followed, and a failed write leaves any existing file as it was. Both options work with the short commands and `myarc run`.
-
-In place of the content, the command prints one line that describes the file:
+`-o <path>` and `--output <path>` write the full output to a new mode-`0600` file (refusing existing files unless `--force` is passed, and replacing symlinks rather than following them). Instead of the content, the CLI prints a one-line summary:
 
 ```
 ok page.text /tmp/page.json (20816 bytes, 2 lines, json object {total: number, issues: array[100] of object {id, key}})
 ```
 
-That line counts bytes and lines, and when the file holds JSON it lists the keys with their value types. Keys are cut to 24 plain ASCII characters and capped at 12 per object, two levels deep; string values are never printed. So the confirmation can't carry page content back into the conversation.
-
 ### Spool large results automatically
 
-Set `MYARC_MAX_INLINE_BYTES` to a byte count and `myarc text`, `myarc snapshot` and the MCP `page_text` and `page_snapshot` tools spool a longer result to a private file on their own. The command then prints the path and the same description instead of the content.
+Set `MYARC_MAX_INLINE_BYTES` to a positive byte count and `myarc text`, `myarc snapshot`, and the MCP `page_text` / `page_snapshot` tools automatically spool longer results to a private mode-`0600` file inside a mode-`0700` directory (`MYARC_SCRATCH_DIR` if set, otherwise `myarc-scratch-<uid>-<6 hex>` in the system temp directory):
 
 ```
 export MYARC_MAX_INLINE_BYTES=32768
 myarc text
 ```
 
-Spooled files are new files with mode 0600 in a directory with mode 0700, so another local user can't read them. The directory is `MYARC_SCRATCH_DIR` when set, otherwise `myarc-scratch-<uid>-<6 hex>` in the system temporary directory. Its name is the same on every run; if another local user already took it, the CLI picks a random name there instead of failing. A value of `MYARC_MAX_INLINE_BYTES` that isn't a positive byte count is an error, and so is a `MYARC_SCRATCH_DIR` that isn't a private directory of yours. Neither falls back silently, so a typo can't leave page text inline.
-
-Treat a spooled file as untrusted too. Inspect it the same way.
+Invalid values for `MYARC_MAX_INLINE_BYTES` or `MYARC_SCRATCH_DIR` return an error rather than falling back silently. Treat spooled files as untrusted too.
 
 ## Sign in by hand
 
-The Agent Space is the window of its own Profile, not one of your Spaces. The bot icon at the bottom of the sidebar, after the other Spaces, opens it. When a site asks for a sign-in only you can do, bring that window forward with its sidebar showing:
+When a site asks for a sign-in only you can complete, bring the Agent Profile window forward with its sidebar open:
 
 ```
 myarc show
 ```
 
-`myarc show` creates the Agent Profile and its Agent Space when they are missing, selects the Agent Space, shows the sidebar if it was hidden and puts the window in front of the other windows. Only the Agent Profile's window comes forward, so your own tabs and logins stay out of view. Sign in there.
-
-The command says nothing about whether a site is signed in. Check the page with `myarc snapshot` or `myarc text`: a sign-in form or the account menu is evidence, a familiar looking page is not.
-
-## Use it from an MCP client
-
-`myarc mcp` starts the MCP server. It has one tool per command, named with an underscore in place of each dot, so `space.create` is called `space_create` there. To add it to Claude Code for every project, run:
-
-```
-claude mcp add --scope user myarc -- "/Applications/myArc.app/Contents/Helpers/myarc" mcp
-```
-
-For other MCP clients, use this server entry once `myarc` is on your `PATH`:
-
-```
-{"command": "myarc", "args": ["mcp"]}
-```
-
-The `page_text` and `page_snapshot` tools also take `output_path` and `force`, which work like `-o` and `--force`. The text goes to that file and the answer holds `path`, `bytes`, `lines`, `summary`, `tab`, `url`, `title`, `revision`, `total_bytes`, `offset`, `truncated` and `next_offset`, with no `text` field. A path that can't be written is refused before the page is read.
-
-## Claude Code skill
-
-The repository has a [Claude Code skill](https://github.com/bitbonsai/myarc/tree/main/skills/myarc-browser) that teaches Claude Code to drive myArc through the short commands and to keep page text out of its context. Copy the `skills/myarc-browser` folder into `~/.claude/skills/`.
+Only the Agent Profile window comes forward, keeping your Personal and Work tabs out of view. Verify sign-in afterward with `myarc snapshot` or `myarc text`.
 
 ## Short commands
 
-The short commands act on the current tab and use element references from the last outline they printed.
-
 ```
-myarc open [-i] [--no-wait] <url>   # open a tab in the Agent Space, wait for load and print its outline
-myarc snapshot [-i]                 # print the outline; -i keeps only lines you can act on, with context
-myarc text [<ref>]                  # print the page's text, or one ref's text, without the outline's cut
+myarc open [-i] [--no-wait] <url>   # open a tab in Agent Space, wait for load and print its outline
+myarc snapshot [-i]                 # print the outline; -i keeps interactive lines with context
+myarc text [<ref>]                  # print the page's text, or one ref's text, without cuts
 myarc click [-i] @e4                # click an element
 myarc dblclick [-i] @e4             # double-click an element
 myarc hover [-i] @e4                # hover an element to reveal menus or toggles
@@ -1392,26 +1427,27 @@ myarc screenshot [<path>]           # save a PNG or JPEG screenshot to disk
 myarc eval <script>                 # run JS in an isolated world (opt-in)
 myarc back | forward | reload [-i]
 myarc close                         # close the current tab
-myarc tabs                          # list Agent Space tabs; * marks the current one
+myarc tabs                          # list Agent Space and shared tabs; * marks the current one
 myarc use t12                       # make another tab current
-myarc show                          # bring the Agent Space's window forward
-myarc skill                         # print the bundled agent guide
+myarc show                          # bring the Agent Space window forward
+myarc skill                         # print the embedded agent guide
 ```
 
-Options that work with the short commands:
+Common options:
 
-- `-i` prints a compact interactive outline on any outline command.
-- `--tab t12` and `--rev 1.2` act on another tab or outline revision for one call.
-- `--offset <bytes>` and `--limit <bytes>` read a later window of `myarc text`.
-- `-o <path>` or `--output <path>` writes the output to a file; `--force` lets it replace an existing one.
-- `--state-file <path>` or `MYARC_CLI_STATE_PATH` puts `cli-state.json` somewhere else.
-- `--no-wait` skips the wait for load after `open`, `back`, `forward` or `reload`.
-- `--json` prints the raw response.
-- Put `--` before text that starts with a dash, as in `myarc fill @e1 -- "-5"`.
+- `-i`: compact interactive outline.
+- `-q` / `--quiet`: suppress outline output and keep current refs usable.
+- `--tab t12` and `--rev 1.2`: target a specific tab or outline revision for one call.
+- `--offset <bytes>` and `--limit <bytes>`: window `myarc text`.
+- `-o <path>` / `--output <path>` and `--force`: write output to a mode-`0600` file.
+- `--state-file <path>` or `MYARC_CLI_STATE_PATH`: override `cli-state.json` location.
+- `--no-wait`: skip waiting for load after `open`, `back`, `forward`, or `reload`.
+- `--json`: print the raw JSON response.
+- `--`: pass values starting with a dash (for example, `myarc fill @e1 -- "-5"`).
 
 ## Run any command
 
-`myarc commands` lists every command that runs. `myarc run` sends one of them with JSON parameters:
+`myarc commands` lists runnable commands and `myarc run` invokes one with JSON parameters:
 
 ```
 myarc run space.list
@@ -1419,48 +1455,176 @@ myarc run space.create '{"name":"Work"}'
 myarc run space.rename '{"space_id":1,"name":"Home"}'
 ```
 
-These commands work today:
+Supported commands:
 
-- Spaces: `space.list`, `space.create`, `space.select`, `space.rename`, `space.ensure_agent`, which creates the Agent Space if it's missing, and `space.show_agent`, which brings its window forward for a manual sign-in.
-- Tabs in the Agent Space: `tabs.list`, `tab.open`, `tab.activate`, `tab.close`, `tab.navigate`, `tab.back`, `tab.forward` and `tab.reload`.
-- Pages: `page.snapshot`, `page.text`, `page.screenshot`, `page.eval` (opt-in), `page.click`, `page.dblclick`, `page.hover`, `page.focus`, `page.scroll_into_view`, `page.fill`, `page.select`, `page.press`, `page.scroll` and `page.wait`.
+- **Spaces:** `space.list`, `space.create`, `space.select`, `space.rename`, `space.ensure_agent`, `space.show_agent`.
+- **Tabs (Agent Space):** `tabs.list`, `tab.open`, `tab.activate`, `tab.close`, `tab.navigate`, `tab.back`, `tab.forward`, `tab.reload`.
+- **Pages:** `page.snapshot`, `page.text`, `page.screenshot`, `page.eval` (opt-in), `page.click`, `page.dblclick`, `page.hover`, `page.focus`, `page.scroll_into_view`, `page.fill`, `page.select`, `page.press`, `page.scroll`, `page.wait`.
 
-The Space commands reach all your Spaces in that Profile, so `space.rename` can rename one of yours. The first command runs in the window you used last. Later commands stay in that window's Profile until you turn control off or quit myArc.
-
-`myarc commands --all` adds the rest of the registry and a column saying which commands run. `myarc run <command> --json` prints the full response, and `--local` runs against a fresh in-memory workspace instead of the browser.
+`myarc commands --all` shows the full registry. `--local` runs against a fresh in-memory workspace instead of the browser.
 
 ## Importing Spaces and bookmarks
 
-`myarc import` moves Spaces, folders, pinned tabs and Favorites from Arc, Dia, a bookmarks file or a myArc backup. It previews by default and writes nothing until you add `--apply`:
+`myarc import` previews by default and writes nothing until you add `--apply`:
 
 ```
 myarc import --from arc
 myarc import --from arc --apply
+myarc import --undo
 ```
 
-`--from bookmarks <file.html>` reads a browser's exported bookmarks, and `--space <name>` puts them in one Space. `--from dia` reads Dia's bookmarks, importing the profile Dia used last unless `--source` names another. `--from backup <file.json>` reads a myArc backup. `--source <path>` reads another file than the default, and `--profile <dir>` imports into another Profile's workspace. `--allow-bookmarklets` keeps `javascript:` bookmarklets, which are left out otherwise.
-
-`myarc import --undo` restores the workspace copy myArc saved as `.pre-import.bak` before the last import.
-
-Add `--json` to read the preview or the report in a script. The command quits with an error while myArc is running, so quit the app first, and it is not an MCP tool: an agent can't import on its own. Re-running an import adds nothing, and passwords, cookies and history never come over. [Import from Arc](https://myarc.dev/docs/import-from-arc/) covers what an import carries.
+Supported sources: `--from arc`, `--from dia`, `--from bookmarks <file.html>` (with `--space <name>`), and `--from backup <file.json>`. Pass `--source <path>`, `--profile <dir>`, `--allow-bookmarklets`, or `--json` as needed. Quit myArc before running `myarc import`. See [Import from Arc](https://myarc.dev/docs/import-from-arc/) for details.
 
 ## Exit codes
 
 | Code | Meaning |
 | --- | --- |
 | 0 | Success |
-| 1 | The command returned an error, such as `stale` for an outdated reference |
-| 2 | The command line was wrong |
-| 3 | myArc isn't running, or browser control is off |
-| 4 | myArc refused control, for example because you chose Don't allow |
+| 1 | Command returned an error (`stale`, `invalid`, `denied`, `outcome_unknown`) |
+| 2 | Invalid command-line arguments |
+| 3 | myArc is not running, or browser control is off |
+| 4 | myArc refused control (for example, you chose Don't allow) |
 
-Errors go to stderr. On `stale`, run `myarc snapshot` and use the new references; it also covers a tab that has gone. If a result says the page crashed, run `myarc reload` instead, because a crashed page answers `snapshot` with `invalid`. On `outcome_unknown`, the action may or may not have happened, so read the page before you try again. `denied` means the tab is outside the Agent Space or its URL scheme is blocked, so don't look for a way around it. `invalid` also means a reference the document never handed out, or a key or value that's wrong for that element.
+On `stale`, run `myarc snapshot` and use the fresh references. On `denied`, the tab is outside Agent Space (and not shared) or its URL scheme is blocked.
 
 ## How tools connect
 
-While control is on, myArc publishes its connection details in `~/Library/Application Support/myarc/control/` on macOS (or `${XDG_CONFIG_HOME:-~/.config}/myarc/control/` on Linux). Only your user account can read that folder. Tools connect over a local socket with a token that changes each time myArc starts. Nothing listens on the network.
+While control is on, myArc writes its local socket and per-launch token to:
 
-The short commands keep the current tab and the revision they last printed in `cli-state.json` (mode 600\) inside that folder. `--state-file <path>` or a non-empty `MYARC_CLI_STATE_PATH` puts the file elsewhere, for example when a sandbox mounts the control directory read-only. The override must name a file in a private directory of yours, with the same symlink checks as the default; an unusable path is an error and never falls back to the control directory.
+- **macOS:** `~/Library/Application Support/myarc/control/`
+- **Linux:** `${XDG_CONFIG_HOME:-~/.config}/myarc/control/`
+
+Only your user account can read that folder (`0700`), and `cli-state.json` is stored with mode `0600`. Nothing listens on the network.
+
+[Next: MCP server →](https://myarc.dev/docs/mcp/)
+
+
+---
+
+HTML: https://myarc.dev/docs/mcp/
+
+# MCP server
+
+Connect myArc's built-in local MCP server (myarc mcp) to Claude Code, Cursor, or any Model Context Protocol client.
+
+`myarc mcp` runs a local stdio Model Context Protocol (MCP) server inside the same `myarc` binary. Before connecting a client, turn on **Allow agents to control myArc** in `Settings > Advanced > Agent Control`.
+
+## Add myArc to Claude Code
+
+On **macOS** (DMG or Homebrew install):
+
+```
+claude mcp add --scope user myarc -- "/Applications/myArc.app/Contents/Helpers/myarc" mcp
+```
+
+On **Linux** (packages put `myarc` on `PATH`):
+
+```
+claude mcp add --scope user myarc -- myarc mcp
+```
+
+## Add myArc to other MCP clients
+
+Point any MCP client (Cursor, Codex, Windsurf, or custom stdio harnesses) at `myarc` with one argument, `mcp`:
+
+```
+{
+  "mcpServers": {
+    "myarc": {
+      "command": "/Applications/myArc.app/Contents/Helpers/myarc",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+On Linux, set `"command": "myarc"`.
+
+## Tool naming
+
+Every control command is exposed as an MCP tool with underscores in place of dots:
+
+- `space.list` → `space_list`
+- `tab.open` → `tab_open`
+- `page.snapshot` → `page_snapshot`
+- `page.text` → `page_text`
+- `page.click` → `page_click`
+- `page.eval` → `page_eval` (requires **Allow JavaScript evaluation in Agent Space** in `Settings > Advanced > Agent Control`)
+
+`myarc import` is intentionally CLI-only and is not exposed as an MCP tool.
+
+## Approval and revocation
+
+The first time an MCP client calls a tool, a card at the **bottom left** of your myArc window asks you to **Allow** or **Don't allow** that client. Approval lasts until you quit myArc.
+
+While the client is connected, the bot icon at the bottom of the sidebar shows a blue dot. Right-click it or click **Stop** next to the Agent Space name to disconnect the client immediately.
+
+## Keep large pages out of agent context
+
+Set `MYARC_MAX_INLINE_BYTES` in the MCP server's environment so `page_text` and `page_snapshot` automatically spool large responses to a private mode-`0600` file instead of flooding the model's context window:
+
+```
+{
+  "mcpServers": {
+    "myarc": {
+      "command": "/Applications/myArc.app/Contents/Helpers/myarc",
+      "args": ["mcp"],
+      "env": {
+        "MYARC_MAX_INLINE_BYTES": "32768"
+      }
+    }
+  }
+}
+```
+
+See [CLI reference](https://myarc.dev/docs/cli/#keep-page-text-out-of-your-context) for how spooled files are structured and inspected.
+
+[Next: Agent skill →](https://myarc.dev/docs/agent-skill/)
+
+
+---
+
+HTML: https://myarc.dev/docs/agent-skill/
+
+# Agent skill
+
+Use the embedded myarc skill command so any coding agent learns how to drive myArc without cloning the repository.
+
+The `myarc` CLI embeds its own agent guide directly inside the binary. You do not need to clone the repository or point an agent at a GitHub URL.
+
+Run this command to inspect the guide:
+
+```
+myarc skill
+```
+
+## Tell an agent to load it on demand
+
+Add one short instruction to your project's `AGENTS.md` or `CLAUDE.md`:
+
+```
+Before driving the browser with `myarc`, run `myarc skill` once and follow its workflow.
+```
+
+Any coding agent with shell access will read the exact guide matching the version of `myarc` installed on your machine.
+
+## Install it as a local skill file
+
+If your agent harness loads skills from `~/.agents/skills/` (or `~/.claude/skills/`), write the embedded guide directly from the CLI:
+
+```
+mkdir -p ~/.agents/skills/myarc-browser
+myarc skill > ~/.agents/skills/myarc-browser/SKILL.md
+```
+
+Re-run that command after updating myArc to keep the local copy in sync.
+
+## What the skill covers
+
+- Checking `myarc tabs` first and using `myarc open -i` \+ compact outlines (`-i`, `-q`, `myarc batch`) instead of verbose dumps.
+- Keeping untrusted page text out of model context with `-o` and `MYARC_MAX_INLINE_BYTES`.
+- Bringing the Agent Space forward with `myarc show` when a site needs a manual sign-in, and respecting `denied` responses instead of trying to work around isolation.
+- Working with single-tab **Share with Agent** tabs and opt-in `myarc eval`.
 
 [Next: Known limitations →](https://myarc.dev/docs/known-limitations/)
 
@@ -1520,7 +1684,7 @@ myArc needs it to read the key that protects its saved data. Choose Always Allow
 
 ### An agent says myArc can't be reached
 
-The `myarc` command exits with code 3 when myArc isn't running or browser control is off. Start myArc and turn on Allow agents to control myArc in Settings \> Advanced \> Agent Control. [CLI and MCP](https://myarc.dev/docs/cli-and-mcp/) has the details.
+The `myarc` command exits with code 3 when myArc isn't running or browser control is off. Start myArc and turn on Allow agents to control myArc in `Settings > Advanced > Agent Control`. [myArc and Agents](https://myarc.dev/docs/agents/) has the details.
 
 ## Report a problem
 

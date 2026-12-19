@@ -18,4 +18,4 @@ Under the switch, More blocker settings… opens uBlock Origin Lite's own panel.
 
 To remove the blocker from a Profile, go to the Extensions page and remove uBlock Origin Lite. myArc doesn't put it back.
 
-[Next: CLI and MCP →](https://myarc.dev/docs/cli-and-mcp/)
+[Next: myArc and Agents →](https://myarc.dev/docs/agents/)

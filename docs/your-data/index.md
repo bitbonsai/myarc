@@ -48,6 +48,6 @@ Crash report uploads are off too. Crash reports stay on your Mac. After a crash,
 
 ## Agent control
 
-Agents and scripts can't touch myArc until you turn on Allow agents to control myArc in Settings \> Advanced \> Agent Control. Until then myArc writes nothing to its control folder. [CLI and MCP](https://myarc.dev/docs/cli-and-mcp/) covers how it works.
+Agents and scripts can't touch myArc until you turn on Allow agents to control myArc in `Settings > Advanced > Agent Control`. Until then myArc writes nothing to its control folder. [myArc and Agents](https://myarc.dev/docs/agents/) covers how it works.
 
 [Next: Ad blocking →](https://myarc.dev/docs/ad-blocking/)

@@ -51,7 +51,7 @@ myArc needs it to read the key that protects its saved data. Choose Always Allow
 
 ### An agent says myArc can't be reached
 
-The `myarc` command exits with code 3 when myArc isn't running or browser control is off. Start myArc and turn on Allow agents to control myArc in Settings \> Advanced \> Agent Control. [CLI and MCP](https://myarc.dev/docs/cli-and-mcp/) has the details.
+The `myarc` command exits with code 3 when myArc isn't running or browser control is off. Start myArc and turn on Allow agents to control myArc in `Settings > Advanced > Agent Control`. [myArc and Agents](https://myarc.dev/docs/agents/) has the details.
 
 ## Report a problem
 

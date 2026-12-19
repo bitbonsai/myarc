@@ -43,11 +43,20 @@ How to move from Arc to myArc: install myArc, import your Spaces, learn the shor
 
   How myArc blocks ads and trackers, and how to turn blocking off or on for one site.
 
-## Control
+## Agents and automation
 
-- [CLI and MCP](https://myarc.dev/docs/cli-and-mcp/)
+- [myArc and Agents](https://myarc.dev/docs/agents/)
 
-  Drive myArc from a script or an AI agent with the bundled myarc command and its MCP server. Read whole pages, save output to private files, and keep page text out of your context.
+  How myArc lets scripts and AI agents drive the browser safely, what each Agent Control setting changes, and how single-tab sharing works.
+- [CLI reference](https://myarc.dev/docs/cli/)
+
+  Install the myarc command without sudo, drive pages, chain E2E scripts, run JavaScript evaluation, and keep untrusted page text out of agent context.
+- [MCP server](https://myarc.dev/docs/mcp/)
+
+  Connect myArc's built-in local MCP server (myarc mcp) to Claude Code, Cursor, or any Model Context Protocol client.
+- [Agent skill](https://myarc.dev/docs/agent-skill/)
+
+  Use the embedded myarc skill command so any coding agent learns how to drive myArc without cloning the repository.
 
 ## Help
 

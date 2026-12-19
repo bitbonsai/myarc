@@ -26,7 +26,10 @@ myArc 1.0 is available now for macOS (Apple silicon, macOS 15+, signed and notar
 - [Keyboard shortcuts](https://myarc.dev/docs/shortcuts/index.md): How to change keyboard shortcuts, choose whether a website gets priority and find the defaults for macOS and Linux.
 - [Your data](https://myarc.dev/docs/your-data/index.md): Where myArc keeps your workspace on disk, how to back it up, and what it sends over the network. There is no account.
 - [Ad blocking](https://myarc.dev/docs/ad-blocking/index.md): How myArc blocks ads and trackers, and how to turn blocking off or on for one site.
-- [CLI and MCP](https://myarc.dev/docs/cli-and-mcp/index.md): Drive myArc from a script or an AI agent with the bundled myarc command and its MCP server. Read whole pages, save output to private files, and keep page text out of your context.
+- [myArc and Agents](https://myarc.dev/docs/agents/index.md): How myArc lets scripts and AI agents drive the browser safely, what each Agent Control setting changes, and how single-tab sharing works.
+- [CLI reference](https://myarc.dev/docs/cli/index.md): Install the myarc command without sudo, drive pages, chain E2E scripts, run JavaScript evaluation, and keep untrusted page text out of agent context.
+- [MCP server](https://myarc.dev/docs/mcp/index.md): Connect myArc's built-in local MCP server (myarc mcp) to Claude Code, Cursor, or any Model Context Protocol client.
+- [Agent skill](https://myarc.dev/docs/agent-skill/index.md): Use the embedded myarc skill command so any coding agent learns how to drive myArc without cloning the repository.
 - [Known limitations](https://myarc.dev/docs/known-limitations/index.md): What myArc 1.0 can't do yet, and what to do after a crash or when something breaks.
 - [Design system](https://myarc.dev/docs/design-system/index.md): Brand identity, color tokens, typography, layout, components, native glass surfaces and the product decisions behind them.
 

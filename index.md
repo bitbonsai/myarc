@@ -59,9 +59,9 @@ Your browser cannot play this video. [Download the MP4](https://myarc.dev/myarc-
 - [Architecture](https://github.com/bitbonsai/myarc/blob/main/docs/ARCHITECTURE.md)
 
   Why Chromium, and what Rust owns.
-- [CLI and MCP control](https://myarc.dev/docs/cli-and-mcp/)
+- [myArc and Agents](https://myarc.dev/docs/agents/)
 
-  How the terminal and AI agents drive the browser, and what you let them do.
+  CLI, MCP server, embedded agent skill, and single-tab sharing.
 - [Feedback and chat](https://app.slirc.org/#myarc-general)
 
   Read #general on Slirc without an account, and sign in when you want to post. Or join [r/myArcBrowser](https://www.reddit.com/r/myArcBrowser/) on Reddit.
