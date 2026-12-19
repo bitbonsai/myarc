@@ -688,17 +688,19 @@
 <p>Run this command to inspect the guide:</p>
 <pre><code class="language-sh"><span class="tk-k">myarc</span> skill
 </code></pre>
+<h2 id="install-it-in-one-command">Install it in one command</h2>
+<p>Run <code>myarc skill install</code> to write the embedded <code>myarc-browser</code> skill directly to <code>~/.agents/skills/myarc-browser/SKILL.md</code> (and link <code>~/.claude/skills/myarc-browser</code> if <code>~/.claude/skills/</code> exists):</p>
+<pre><code class="language-sh"><span class="tk-k">myarc</span> skill install
+</code></pre>
+<p>Pass <code>--dir &lt;path&gt;</code> to install into a different skills directory. Re-run <code>myarc skill install</code> after updating myArc to keep your local copy in sync.</p>
+<p>You can also install the same skill via <a href="https://skills.sh/">skills.sh</a> without linking the CLI first:</p>
+<pre><code class="language-sh"><span class="tk-k">npx</span> skills add bitbonsai/myarc
+</code></pre>
 <h2 id="tell-an-agent-to-load-it-on-demand">Tell an agent to load it on demand</h2>
-<p>Add one short instruction to your project's <code>AGENTS.md</code> or <code>CLAUDE.md</code>:</p>
+<p>If you prefer not to install a local skill file, add one short instruction to your project's <code>AGENTS.md</code> or <code>CLAUDE.md</code>:</p>
 <pre><code class="language-markdown">Before driving the browser with `myarc`, run `myarc skill` once and follow its workflow.
 </code></pre>
 <p>Any coding agent with shell access will read the exact guide matching the version of <code>myarc</code> installed on your machine.</p>
-<h2 id="install-it-as-a-local-skill-file">Install it as a local skill file</h2>
-<p>If your agent harness loads skills from <code>~/.agents/skills/</code> (or <code>~/.claude/skills/</code>), write the embedded guide directly from the CLI:</p>
-<pre><code class="language-sh"><span class="tk-k">mkdir</span> <span class="tk-v">-p</span> ~/.agents/skills/myarc-browser
-<span class="tk-k">myarc</span> skill &gt; ~/.agents/skills/myarc-browser/SKILL.md
-</code></pre>
-<p>Re-run that command after updating myArc to keep the local copy in sync.</p>
 <h2 id="what-the-skill-covers">What the skill covers</h2>
 <ul>
 <li>Checking <code>myarc tabs</code> first and using <code>myarc open -i</code> + compact outlines (<code>-i</code>, <code>-q</code>, <code>myarc batch</code>) instead of verbose dumps.</li>
@@ -706,7 +708,7 @@
 <li>Bringing the Agent Space forward with <code>myarc show</code> when a site needs a manual sign-in, and respecting <code>denied</code> responses instead of trying to work around isolation.</li>
 <li>Working with single-tab <strong>Share with Agent</strong> tabs and opt-in <code>myarc eval</code>.</li>
 </ul>
-</article><p class="docs-next"><a href="../known-limitations/" rel="next">Next: Known limitations &rarr;</a></p></main><nav class="docs-side docs-toc" aria-labelledby="toc-title"><p class="docs-label" id="toc-title">On this page</p><ul><li class="toc-h2"><a href="#tell-an-agent-to-load-it-on-demand">Tell an agent to load it on demand</a></li><li class="toc-h2"><a href="#install-it-as-a-local-skill-file">Install it as a local skill file</a></li><li class="toc-h2"><a href="#what-the-skill-covers">What the skill covers</a></li></ul></nav></div><footer class="end">
+</article><p class="docs-next"><a href="../known-limitations/" rel="next">Next: Known limitations &rarr;</a></p></main><nav class="docs-side docs-toc" aria-labelledby="toc-title"><p class="docs-label" id="toc-title">On this page</p><ul><li class="toc-h2"><a href="#install-it-in-one-command">Install it in one command</a></li><li class="toc-h2"><a href="#tell-an-agent-to-load-it-on-demand">Tell an agent to load it on demand</a></li><li class="toc-h2"><a href="#what-the-skill-covers">What the skill covers</a></li></ul></nav></div><footer class="end">
       <a class="mark plain" href="#main" aria-label="Back to top"><img class="ribbon" src="../../blog/_assets/logo-matte.adbb3c7ddc14.webp" alt="" width="1254" height="1254"><picture><source media="(prefers-color-scheme: dark)" srcset="../../blog/_assets/wordmark-ivory.3a99cf025832.svg"><img class="wordmark" src="../../blog/_assets/wordmark-ink.18b9e7ae3785.svg" alt="myArc" width="3056" height="1049"></picture></a>
       <div class="end-copy">
         <p>Made with <svg class="heart" role="img" aria-label="love" focusable="false"
@@ -724,4 +726,4 @@
 </svg>
  by <a href="https://github.com/bitbonsai">@bitbonsai</a> for Arc enthusiasts.</p>
       </div>
-    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.f1cc9ac3d3ea.js"></script><script defer src="../_assets/docs-search.6f555a3a77a9.js"></script></body></html>
+    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.f1cc9ac3d3ea.js"></script><script defer src="../_assets/docs-search.d8d5984a9af9.js"></script></body></html>

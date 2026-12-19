@@ -8,7 +8,7 @@ An open-source browser bringing back Arc, with no account required and optional 
 
 [Download for macOS](https://myarc.dev/download/)[Download for Linux](https://myarc.dev/download/#linux)
 
-1.0 [v2026.12.19](https://github.com/bitbonsai/myarc/releases)
+1.0 [v2026.12.19.1](https://github.com/bitbonsai/myarc/releases)
 Coming soon:
 Windows
 iPadOS
@@ -48,7 +48,7 @@ Your browser cannot play this video. [Download the MP4](https://myarc.dev/myarc-
 
   Windows support, the iPadOS companion app (TestFlight soon), and optional built-in AI. You’ll be able to run a model locally, use your own API key or choose a hosted service.
 
-[Download myArc 1.0 (2026.12.19) →](https://myarc.dev/download/) [Feature list →](https://github.com/bitbonsai/myarc#try-it) [Release checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
+[Download myArc 1.0 (2026.12.19.1) →](https://myarc.dev/download/) [Feature list →](https://github.com/bitbonsai/myarc#try-it) [Release checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
 
 ## Read along
 
@@ -234,11 +234,11 @@ Arc's workflow on Chromium with ungoogled-chromium privacy patches and Chrome ex
 
 [See macOS \& Linux screenshots →](https://myarc.dev/screenshots/)
 
-v2026.12.191.0
+v2026.12.19.11.0
 
 December 19, 2026
 
-[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v2026.12.19/myArc-2026.12.19-arm64.dmg)[Download for Linux](https://myarc.dev/download/#linux)
+[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v2026.12.19.1/myArc-2026.12.19.1-arm64.dmg)[Download for Linux](https://myarc.dev/download/#linux)
 
 185.3 MB · Apple silicon · macOS 15\+ · Notarized
 
@@ -258,10 +258,10 @@ Verify download (SHA-256)
 
 SHA-256
 
-`b6483de1ca80f918b76c6326aa62c74becb06aa4ac76eaaaf27b2200cb7b1256`
+`a1b7a20ac4904a0fc4fa9f65724737ea22f172fa74da4abcbd77c396da97c5d4`
 
 ```
-shasum -a 256 ~/Downloads/myArc-2026.12.19-arm64.dmg
+shasum -a 256 ~/Downloads/myArc-2026.12.19.1-arm64.dmg
 ```
 
 Copy
@@ -428,7 +428,7 @@ SHA-256 `909d75ee73e939ed1a75c9d5b1ea5f053f1e867d73ba0e63dbd2b5a81e53ffb7`
 - [Report a problem](https://github.com/bitbonsai/myarc/issues)
 
   Include your myArc and OS versions, and leave out private pages.
-- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v2026.12.19)
+- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v2026.12.19.1)
 
   Every published build.
 - [Build from source](https://github.com/bitbonsai/myarc/blob/main/browser/README.md)
@@ -1665,26 +1665,31 @@ Run this command to inspect the guide:
 myarc skill
 ```
 
+## Install it in one command
+
+Run `myarc skill install` to write the embedded `myarc-browser` skill directly to `~/.agents/skills/myarc-browser/SKILL.md` (and link `~/.claude/skills/myarc-browser` if `~/.claude/skills/` exists):
+
+```
+myarc skill install
+```
+
+Pass `--dir <path>` to install into a different skills directory. Re-run `myarc skill install` after updating myArc to keep your local copy in sync.
+
+You can also install the same skill via [skills.sh](https://skills.sh/) without linking the CLI first:
+
+```
+npx skills add bitbonsai/myarc
+```
+
 ## Tell an agent to load it on demand
 
-Add one short instruction to your project's `AGENTS.md` or `CLAUDE.md`:
+If you prefer not to install a local skill file, add one short instruction to your project's `AGENTS.md` or `CLAUDE.md`:
 
 ```
 Before driving the browser with `myarc`, run `myarc skill` once and follow its workflow.
 ```
 
 Any coding agent with shell access will read the exact guide matching the version of `myarc` installed on your machine.
-
-## Install it as a local skill file
-
-If your agent harness loads skills from `~/.agents/skills/` (or `~/.claude/skills/`), write the embedded guide directly from the CLI:
-
-```
-mkdir -p ~/.agents/skills/myarc-browser
-myarc skill > ~/.agents/skills/myarc-browser/SKILL.md
-```
-
-Re-run that command after updating myArc to keep the local copy in sync.
 
 ## What the skill covers
 
