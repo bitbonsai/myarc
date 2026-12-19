@@ -8,7 +8,7 @@ myArc 1.0 runs on macOS (Apple silicon) and Linux (`x86_64` and `arm64`), built 
 
 ## What doesn't work yet
 
-- **Platforms in progress:** Windows and Intel Macs are not supported yet. The iPadOS companion app is in TestFlight review.
+- **Platforms:** Windows is in progress, and the iPadOS companion app is in TestFlight review. Intel Macs are not on the roadmap because there hasn't been demand for them yet. Let us know in [#myarc-general](https://app.slirc.org/#myarc-general) if you need another platform.
 - **Split View:** A split cannot be pinned or placed in a folder yet (except a subscribed RSS feed paired with an open article, which shows as one row in the RSS folder).
 - **Little Arc:** Little Arc windows do not reopen after a relaunch. Global `Option+Cmd+N` works from other apps while **Links from other apps open in Little Arc** is on in `Settings > Links`, unless another app such as Raycast already claims that shortcut.
 
