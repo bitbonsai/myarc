@@ -44,6 +44,8 @@ pub mod merge;
 pub mod site_search;
 pub mod split;
 pub mod store;
+pub mod tidy;
+pub mod url_clean;
 
 pub use drag::DropTarget;
 pub use folder::{

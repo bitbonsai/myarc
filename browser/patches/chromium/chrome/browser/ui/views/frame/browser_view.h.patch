@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
-index 39f1b1c4311eabf5253579509d7f6810a2c0e652..ca570cbc4299cd0e212c138ab0f6e735539050ad 100644
+index 39f1b1c4311eabf5253579509d7f6810a2c0e652..f8c423ccf75f1c5102fca6288ece6e9487ffba52 100644
 --- a/chrome/browser/ui/views/frame/browser_view.h
 +++ b/chrome/browser/ui/views/frame/browser_view.h
 @@ -8,11 +8,14 @@
@@ -147,7 +147,7 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..ca570cbc4299cd0e212c138ab0f6e735
    base::WeakPtr<BrowserView> GetAsWeakPtr() {
      return weak_ptr_factory_.GetWeakPtr();
    }
-@@ -1262,12 +1343,412 @@ class BrowserView : public BrowserWindow,
+@@ -1262,12 +1343,413 @@ class BrowserView : public BrowserWindow,
  
    // Anchor point for help bubbles and other dialogs that want to reliably
    // anchor outside the content area of the window.
@@ -197,6 +197,7 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..ca570cbc4299cd0e212c138ab0f6e735
 +                        const std::string& profile_dir,
 +                        uint64_t space) override;
 +  void NewFolderWithItems(const std::vector<uint64_t>& items) override;
++  void TidyTodayTabs() override;
 +  void ResetItem(uint64_t item) override;
 +  void ReplaceItemUrl(uint64_t item) override;
 +  void OpenInSplitView(uint64_t item) override;
@@ -560,7 +561,7 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..ca570cbc4299cd0e212c138ab0f6e735
  
    // A mapping between accelerators and command IDs.
    std::map<ui::Accelerator, int> accelerator_table_;
-@@ -1420,6 +1901,7 @@ class BrowserView : public BrowserWindow,
+@@ -1420,6 +1902,7 @@ class BrowserView : public BrowserWindow,
    base::EnumSet<TabStripAndWebAppViewsReparentedState>
        tab_strip_web_apps_reparented_state_;
  

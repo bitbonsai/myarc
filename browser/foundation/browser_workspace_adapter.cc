@@ -3834,6 +3834,49 @@ foundation::MutationResult BrowserWorkspaceAdapter::ClearTodayTabs() {
   return Ok();
 }
 
+foundation::MutationResult BrowserWorkspaceAdapter::TidyTodayTabs() {
+  if (!ready()) {
+    return Fail(error());
+  }
+  const auto sidebar = Sidebar();
+  std::vector<uint64_t> ids;
+  ids.reserve(sidebar.temporary.size());
+  for (const auto& item : sidebar.temporary) {
+    ids.push_back(item.id);
+  }
+  if (ids.size() < 2) {
+    return Ok();
+  }
+  const uint64_t space_id = sidebar.current_space.id;
+  auto tidy = service_->TidyTodayTabs(space_id, ids, FolderPageUrls(ids));
+  if (!tidy.ok) {
+    return Remember(
+        foundation::MutationResult{false, 0, tidy.error});
+  }
+  if (tidy.tabs_grouped > 0) {
+    SaveFiledTitles(ids);
+  }
+  if (ui::BaseWindow* window = browser_->GetWindow()) {
+    if (views::Widget* parent =
+            views::Widget::GetWidgetForNativeWindow(window->GetNativeWindow());
+        parent && parent->IsVisible() && !parent->IsClosed() && !closing()) {
+      ToastSpec spec;
+      spec.id = "tidy_tabs";
+      if (tidy.tabs_grouped > 0) {
+        const size_t folders = tidy.folders_created + tidy.folders_reused;
+        spec.title = base::UTF8ToUTF16(
+            "Tidied " + std::to_string(tidy.tabs_grouped) + " tabs into " +
+            std::to_string(folders) + (folders == 1 ? " folder" : " folders"));
+      } else {
+        spec.title = u"No matching Today tabs to tidy";
+      }
+      spec.duration = base::Seconds(3);
+      ShowToast(parent, std::move(spec));
+    }
+  }
+  return Ok();
+}
+
 foundation::MutationResult BrowserWorkspaceAdapter::ResetSpaceTabs() {
   if (!ready()) {
     return Fail(error());

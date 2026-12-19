@@ -5,7 +5,7 @@
 namespace myarc {
 
 void RegisterMediaProfilePrefs(user_prefs::PrefRegistrySyncable& registry) {
-  registry.RegisterBooleanPref(kMediaLibraryEnabledPref, false);
+  registry.RegisterBooleanPref(kMediaLibraryEnabledPref, true);
 }
 
 }  // namespace myarc

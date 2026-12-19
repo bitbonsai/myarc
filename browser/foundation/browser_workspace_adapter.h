@@ -317,6 +317,7 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
                                                      bool reload = true);
   // Arc's Tabs > Clear Today: closes all temporary tabs in the current Space.
   foundation::MutationResult ClearTodayTabs();
+  foundation::MutationResult TidyTodayTabs();
   // Arc's Tabs > Reset all tabs in this Space: returns every navigated-away
   // Pin in the current Space to its saved URL.
   foundation::MutationResult ResetSpaceTabs();

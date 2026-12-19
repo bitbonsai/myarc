@@ -309,6 +309,8 @@ class SidebarView final : public views::View,
                                   const std::string& profile_dir,
                                   uint64_t space_id) = 0;
     virtual void NewFolderWithItems(const std::vector<uint64_t>& item_ids) = 0;
+    // Groups Today tabs in the active Space into topic/site folders.
+    virtual void TidyTodayTabs() {}
     // BC-003. Arc's back control on a Pin or Favorite that left its saved
     // URL: its page goes back there. Replace Pinned URL with Current saves
     // the page it shows instead. The parent reports errors.
@@ -581,6 +583,7 @@ class SidebarView final : public views::View,
     // A folder row; the id is the folder.
     kFolder,
     kNewTab,
+    kTidyToday,
     kClearToday,
     // A Little Arc row; the id names the window.
     kLittleArc,

@@ -1678,8 +1678,12 @@ class TodayDivider final : public views::View {
   METADATA_HEADER(TodayDivider, views::View)
 
  public:
-  explicit TodayDivider(std::unique_ptr<views::View> clear) {
+  TodayDivider(std::unique_ptr<views::View> tidy,
+               std::unique_ptr<views::View> clear) {
     line_ = AddChildView(std::make_unique<Hairline>());
+    if (tidy) {
+      tidy_ = AddChildView(std::move(tidy));
+    }
     clear_ = AddChildView(std::move(clear));
   }
 
@@ -1693,7 +1697,16 @@ class TodayDivider final : public views::View {
     const int clear_height = std::min(clear.height(), height());
     clear_->SetBounds(width() - clear.width(), (height() - clear_height) / 2,
                       clear.width(), clear_height);
-    line_->SetBounds(0, kLineY, std::max(0, clear_->x() - kGap), 1);
+    int left_edge = clear_->x();
+    if (tidy_) {
+      const gfx::Size tidy = tidy_->GetPreferredSize();
+      const int tidy_height = std::min(tidy.height(), height());
+      const int tidy_x = std::max(0, clear_->x() - kGap - tidy.width());
+      tidy_->SetBounds(tidy_x, (height() - tidy_height) / 2, tidy.width(),
+                       tidy_height);
+      left_edge = tidy_->x();
+    }
+    line_->SetBounds(0, kLineY, std::max(0, left_edge - kGap), 1);
   }
 
  private:
@@ -1702,6 +1715,7 @@ class TodayDivider final : public views::View {
   static constexpr int kGap = 6;
 
   raw_ptr<Hairline> line_ = nullptr;
+  raw_ptr<views::View> tidy_ = nullptr;
   raw_ptr<views::View> clear_ = nullptr;
 };
 
@@ -2837,7 +2851,8 @@ void SidebarView::ExecuteCommand(int command_id, int event_flags) {
       delegate_->PromoteLittleArc(id, arc->target_profile_dir);
     } else if (command_id == kLittleArcCopyUrl) {
       ui::ScopedClipboardWriter(ui::ClipboardBuffer::kCopyPaste)
-          .WriteText(base::UTF8ToUTF16(arc->url.spec()));
+          .WriteText(base::UTF8ToUTF16(
+              std::string(foundation::clean_url_for_copy(arc->url.spec()))));
     } else {
       delegate_->CloseLittleArc(id);
     }
@@ -4510,6 +4525,38 @@ void SidebarView::RestoreFocus(uint64_t folder_id) {
 
 std::unique_ptr<views::View> SidebarView::MakeTodayDivider(
     std::vector<uint64_t> today) {
+  const bool can_tidy = today.size() >= 2;
+  std::unique_ptr<views::MdTextButton> tidy;
+  if (can_tidy) {
+    tidy = Button(base::BindRepeating(
+                      [](base::WeakPtr<SidebarView> sidebar) {
+                        base::SequencedTaskRunner::GetCurrentDefault()
+                            ->PostTask(
+                                FROM_HERE,
+                                base::BindOnce(
+                                    [](base::WeakPtr<SidebarView> sidebar) {
+                                      if (sidebar) {
+                                        sidebar->delegate_->TidyTodayTabs();
+                                      }
+                                    },
+                                    sidebar));
+                      },
+                      weak_factory_.GetWeakPtr()),
+                  u"Tidy");
+    for (views::View* child : tidy->children()) {
+      if (auto* label = views::AsViewClass<views::Label>(child)) {
+        label->SetFontList(
+            label->font_list().DeriveWithSizeDelta(-2).DeriveWithWeight(
+                gfx::Font::Weight::SEMIBOLD));
+      }
+    }
+    tidy->SetMinSize(gfx::Size());
+    tidy->SetCustomPadding(gfx::Insets::VH(0, 2));
+    tidy->SetCornerRadius(4);
+    tidy->SetTooltipText(u"Tidy Today tabs into folders");
+    tidy->GetViewAccessibility().SetName(u"Tidy Today tabs");
+    TrackFocus(tidy.get(), FocusAction::kTidyToday);
+  }
   auto clear =
       Button(base::BindRepeating(
                  [](base::WeakPtr<SidebarView> sidebar,
@@ -4548,7 +4595,8 @@ std::unique_ptr<views::View> SidebarView::MakeTodayDivider(
   clear->SetTooltipText(u"Clear Today tabs");
   clear->GetViewAccessibility().SetName(u"Clear Today tabs");
   TrackFocus(clear.get(), FocusAction::kClearToday);
-  auto divider = std::make_unique<TodayDivider>(std::move(clear));
+  auto divider =
+      std::make_unique<TodayDivider>(std::move(tidy), std::move(clear));
   // The hairline starts 10 DIP inside the rows and Clear's text ends 8 DIP
   // inside them.
   divider->SetProperty(views::kMarginsKey, gfx::Insets::TLBR(0, 10, 0, 6));
@@ -6643,7 +6691,8 @@ std::u16string SidebarView::RowUrls(const std::vector<uint64_t>& ids) const {
   for (const uint64_t id : ids) {
     if (const ItemMenuState* state = RowMenuState(id);
         state && !state->url.empty()) {
-      urls.push_back(state->url);
+      urls.push_back(base::UTF8ToUTF16(std::string(
+          foundation::clean_url_for_copy(base::UTF16ToUTF8(state->url)))));
     }
   }
   return base::JoinString(urls, u"\n");
@@ -6729,6 +6778,21 @@ void SidebarView::UpdateFills() {
       new_tab_->SetImageModel(
           state, ui::ImageModel::FromVectorIcon(vector_icons::kAdd2Icon, color,
                                                 16));
+    }
+  }
+  const auto tidy = std::ranges::find(focus_targets_, FocusAction::kTidyToday,
+                                      &FocusTarget::action);
+  if (tidy != focus_targets_.end()) {
+    auto* button = static_cast<views::MdTextButton*>(tidy->view.get());
+    const SkColor dim =
+        SkColorSetA(fills.title, SkColorGetA(fills.title) * 3 / 4);
+    for (const auto state : {views::Button::STATE_NORMAL,
+                             views::Button::STATE_HOVERED,
+                             views::Button::STATE_PRESSED}) {
+      const ui::ColorVariant color = state == views::Button::STATE_NORMAL
+                                         ? ui::ColorVariant(dim)
+                                         : ui::ColorVariant(fills.title);
+      button->SetTextColor(state, color);
     }
   }
   const auto clear = std::ranges::find(focus_targets_, FocusAction::kClearToday,

@@ -96,6 +96,14 @@ mod ffi {
         error: String,
     }
 
+    struct TidyTodayResult {
+        ok: bool,
+        error: String,
+        tabs_grouped: usize,
+        folders_created: usize,
+        folders_reused: usize,
+    }
+
     // Result of mirroring the Profile's workspace file with iCloud Drive.
     struct ICloudSyncOutcome {
         ok: bool,
@@ -1273,6 +1281,14 @@ mod ffi {
             item_ids: &[u64],
             page_urls: Vec<String>,
         ) -> MutationResult;
+        // Groups Today tabs in `space_id` sharing a topic or site (2+ per
+        // group) into top-level folders, reusing matching folder names.
+        fn tidy_today_tabs(
+            workspace: &mut Workspace,
+            space_id: u64,
+            item_ids: &[u64],
+            page_urls: Vec<String>,
+        ) -> TidyTodayResult;
         fn move_items_to_placement(
             workspace: &mut Workspace,
             kind: PlacementKind,
@@ -1494,6 +1510,7 @@ mod ffi {
         // Row label for a saved URL whose page has no title yet: host plus
         // path, without scheme, `www.` or trailing slash.
         fn url_label(url: &str) -> String;
+        fn clean_url_for_copy(url: &str) -> String;
         fn parse_title_badge(title: &str) -> TitleBadgeResult;
         // Whether a canonical URL host is a local development server:
         // localhost, *.localhost, *.local, 127.0.0.0/8, [::1] or 0.0.0.0.
@@ -2512,6 +2529,10 @@ pub fn parse_title_badge(title: &str) -> ffi::TitleBadgeResult {
 
 pub fn url_label(url: &str) -> String {
     workspace::url_label::url_label(url)
+}
+
+pub fn clean_url_for_copy(url: &str) -> String {
+    workspace::url_clean::clean_url_for_copy(url)
 }
 
 pub fn is_local_dev_host(host: &str) -> bool {
@@ -3911,6 +3932,39 @@ pub fn move_items_to_folder(
             .move_items_to_folder(folder_id, &items)
             .map(|()| 0),
     )
+}
+
+pub fn tidy_today_tabs(
+    workspace: &mut Workspace,
+    space_id: u64,
+    item_ids: &[u64],
+    page_urls: Vec<String>,
+) -> ffi::TidyTodayResult {
+    let Some(items) = item_pages(item_ids, &page_urls) else {
+        return ffi::TidyTodayResult {
+            ok: false,
+            error: String::from("Each item needs one page URL entry"),
+            tabs_grouped: 0,
+            folders_created: 0,
+            folders_reused: 0,
+        };
+    };
+    match workspace.0.tidy_today_tabs(space_id, &items) {
+        Ok(res) => ffi::TidyTodayResult {
+            ok: true,
+            error: String::new(),
+            tabs_grouped: res.tabs_grouped,
+            folders_created: res.folders_created,
+            folders_reused: res.folders_reused,
+        },
+        Err(error) => ffi::TidyTodayResult {
+            ok: false,
+            error: error.to_string(),
+            tabs_grouped: 0,
+            folders_created: 0,
+            folders_reused: 0,
+        },
+    }
 }
 
 pub fn move_items_to_placement(

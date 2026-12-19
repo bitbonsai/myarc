@@ -1986,6 +1986,34 @@ foundation::MutationResult WorkspaceService::MoveItemsToFolder(
       std::move(*urls)));
 }
 
+foundation::TidyTodayResult WorkspaceService::TidyTodayTabs(
+    uint64_t space,
+    const std::vector<uint64_t>& items,
+    const std::vector<std::string>& page_urls) {
+  if (!CanMutate()) {
+    return foundation::TidyTodayResult{
+        false, rust::String("Workspace is not loaded. Check storage state."),
+        0, 0, 0};
+  }
+  rust::Vec<rust::String> urls;
+  urls.reserve(page_urls.size());
+  for (const auto& url : page_urls) {
+    urls.push_back(rust::String(url));
+  }
+  auto result = foundation::tidy_today_tabs(
+      *workspace_, space,
+      rust::Slice<const uint64_t>(items.data(), items.size()),
+      std::move(urls));
+  if (result.ok && result.tabs_grouped > 0) {
+    auto saved = Changed(foundation::MutationResult{true, 0, rust::String()});
+    if (!saved.ok) {
+      result.ok = false;
+      result.error = saved.error;
+    }
+  }
+  return result;
+}
+
 foundation::MutationResult WorkspaceService::MoveItemsToPlacement(
     foundation::PlacementKind placement,
     uint64_t owner,

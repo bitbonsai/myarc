@@ -325,6 +325,10 @@ class WorkspaceService final : public base::SupportsUserData::Data {
       uint64_t folder,
       const std::vector<uint64_t>& items,
       const std::vector<std::string>& page_urls);
+  foundation::TidyTodayResult TidyTodayTabs(
+      uint64_t space,
+      const std::vector<uint64_t>& items,
+      const std::vector<std::string>& page_urls);
   foundation::MutationResult MoveItemsToPlacement(
       foundation::PlacementKind placement,
       uint64_t owner,
