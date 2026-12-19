@@ -12,8 +12,6 @@ myArc 1.0 runs on macOS (Apple silicon) and Linux (`x86_64` and `arm64`), built 
 - **Split View:** A split cannot be pinned or placed in a folder yet (except a subscribed RSS feed paired with an open article, which shows as one row in the RSS folder).
 - **Peek:** Clicking Split View inside a Peek splits a copy of the pinned page. `Cmd+Z` does not reopen a closed Peek; use `Cmd+Shift+T`.
 - **Little Arc:** Little Arc windows do not reopen after a relaunch. Global `Option+Cmd+N` works from other apps while **Links from other apps open in Little Arc** is on in `Settings > Links`, unless another app such as Raycast already claims that shortcut.
-- **Arc Markdown export:** Importing from Arc's Markdown export turns Favorites into Space pinned tabs because that file does not distinguish them. Use direct `StorableSidebar.json` import instead. See [Import from Arc](https://myarc.dev/docs/import-from-arc/).
-- **Boosts:** Custom CSS only (no JavaScript Boosts). Easels are out of scope.
 - **Hardware coverage:** macOS 15 Sequoia fallback material, Reduce Transparency, and some full-screen edge layouts have not been verified on hardware yet.
 
 ## Video and media
