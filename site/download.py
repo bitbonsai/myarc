@@ -753,7 +753,7 @@ def apply_release(template, release, changelog=''):
     template = template.replace('<!--latest-release-->', latest)
     if release:
         template = re.sub(r'<!--cta-->.*?<!--/cta-->', lambda _: os_ctas('/download/', '/download/#linux') + OS_SCRIPT, template, count=1, flags=re.S)
-        version = f'<span class="v1-tag">1.0</span> <a class="changelog-link" href="{REPO}/releases">v{escape(release["version"])}</a>'
+        version = f'<span class="v1-tag"><span>1.0</span></span> <a class="changelog-link" href="{REPO}/releases">v{escape(release["version"])}</a>'
         template = re.sub(r'<!--works-label-->.*?<!--/works-label-->', lambda _: version, template, count=1, flags=re.S)
     return re.sub(r'<!--/?(?:cta|works-label)-->', '', template)
 

@@ -168,9 +168,10 @@
     .cta-meta { display: flex; align-items: center; flex-wrap: wrap; gap: .375rem .625rem; font-size: .9375rem; color: var(--quiet) }
     .cta a:not(.button) { font-weight: 500 }
     .cta-dot { opacity: .45 }
-    @property --v1-angle { syntax: '<angle>'; initial-value: 0deg; inherits: false }
+    @property --v1-angle { syntax: '<angle>'; initial-value: 0deg; inherits: true }
     .v1-tag {
       --v1-angle: 0deg;
+      --v1-grad: conic-gradient(from var(--v1-angle), #1d6fe6, #5b3df0, #d93866, #d96b38, #1d6fe6);
       display: inline-flex;
       align-items: center;
       padding: .125rem .5625rem;
@@ -180,11 +181,19 @@
       font-weight: 600;
       letter-spacing: .01em;
       line-height: 1.35;
-      color: var(--text);
       background:
         linear-gradient(var(--page), var(--page)) padding-box,
-        conic-gradient(from var(--v1-angle), #4ba3ff, #7c5cff, #f25c84, #ffb48a, #4ba3ff) border-box;
+        var(--v1-grad) border-box;
       animation: v1-orbit 10s linear infinite;
+    }
+    .v1-tag > span {
+      background: var(--v1-grad);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    @media (prefers-color-scheme: dark) {
+      .v1-tag { --v1-grad: conic-gradient(from var(--v1-angle), #6cb8ff, #9a82ff, #ff7597, #ffc49e, #6cb8ff) }
     }
     @keyframes v1-orbit { to { --v1-angle: 360deg } }
     .soon-link { padding: 0; border: 0; background: none; font: inherit; font-weight: 500; color: rgb(var(--link-rgb) / .9); text-decoration-line: underline; text-decoration-thickness: .0625rem; text-underline-offset: .125rem; cursor: pointer; transition: color .2s ease-in-out, text-underline-offset .2s ease-in-out }
@@ -565,7 +574,7 @@
 </script>
             </div>
             <div class="cta-meta">
-              <span class="v1-tag">1.0</span> <a class="changelog-link" href="https://github.com/bitbonsai/myarc/releases">v2026.12.18</a>
+              <span class="v1-tag"><span>1.0</span></span> <a class="changelog-link" href="https://github.com/bitbonsai/myarc/releases">v2026.12.18</a>
               <span class="cta-dot" aria-hidden="true">·</span>
               <span>Coming soon:</span>
               <button type="button" class="soon-link soon-windows-link" aria-haspopup="dialog">Windows</button>
