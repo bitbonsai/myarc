@@ -30,7 +30,7 @@ myArc 1.0 is available now for macOS (Apple silicon, macOS 15+, signed and notar
 - [CLI reference](https://myarc.dev/docs/cli/index.md): Install the myarc command without sudo, drive pages, chain E2E scripts, run JavaScript evaluation, and keep untrusted page text out of agent context.
 - [MCP server](https://myarc.dev/docs/mcp/index.md): Connect myArc's built-in local MCP server (myarc mcp) to Claude Code, Cursor, or any Model Context Protocol client.
 - [Agent skill](https://myarc.dev/docs/agent-skill/index.md): Use the embedded myarc skill command so any coding agent learns how to drive myArc without cloning the repository.
-- [Known limitations](https://myarc.dev/docs/known-limitations/index.md): What myArc 1.0 can't do yet, and what to do after a crash or when something breaks.
+- [Known limitations](https://myarc.dev/docs/known-limitations/index.md): What myArc 1.0 doesn't do yet, how crash recovery works, and where to report a problem.
 - [Design system](https://myarc.dev/docs/design-system/index.md): Brand identity, color tokens, typography, layout, components, native glass surfaces and the product decisions behind them.
 
 ## Posts

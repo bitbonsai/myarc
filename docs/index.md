@@ -62,7 +62,7 @@ How to move from Arc to myArc: install myArc, import your Spaces, learn the shor
 
 - [Known limitations](https://myarc.dev/docs/known-limitations/)
 
-  What myArc 1.0 can't do yet, and what to do after a crash or when something breaks.
+  What myArc 1.0 doesn't do yet, how crash recovery works, and where to report a problem.
 
 ## Brand and design
 
