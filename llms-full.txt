@@ -1637,19 +1637,7 @@ HTML: https://myarc.dev/docs/known-limitations/
 
 What myArc 1.0 doesn't do yet, how crash recovery works, and where to report a problem.
 
-myArc 1.0 is built on Chromium 159 (`159.0.8154.58`). Chromium security fixes arrive with the next myArc release.
-
-## Safety and updates
-
-- There are no separate security patches between releases. On macOS, myArc checks for signed updates daily via Sparkle (`myArc > Check for Updates…` checks right away). On Linux, myArc notifies you in-app when a new release is out. See [Install myArc](https://myarc.dev/docs/install/).
-- Safe Browsing does not scan RAR downloads because the UnRAR license conflicts with GPL-3.0.
-- myArc is an independent project with no ties to Arc, Dia, or The Browser Company.
-
-## Video and media
-
-- **Widevine DRM (Netflix, Spotify Web Player, Disney\+):** Not available on macOS yet because it requires commercial VMP signing. When a page requests Widevine on macOS, myArc offers an **Open in Safari** prompt once per origin per session. On Linux (`x86_64`), Widevine is available as an opt-in in `Settings > General` (off by default; downloads Google's Widevine component and activates after a restart).
-- **Standard web video:** H.264 and AAC are included, so most other web video plays normally.
-- **Background playback:** The sidebar Mini Player controls audio and video in background tabs. To keep video inside its tab when you switch away, turn off automatic Picture-in-Picture in `Settings > General`.
+myArc 1.0 runs on macOS (Apple silicon) and Linux (`x86_64` and `arm64`), built on Chromium 159 (`159.0.8154.58`). Here is what is not supported yet and how recovery works.
 
 ## What doesn't work yet
 
@@ -1660,6 +1648,12 @@ myArc 1.0 is built on Chromium 159 (`159.0.8154.58`). Chromium security fixes ar
 - **Arc Markdown export:** Importing from Arc's Markdown export turns Favorites into Space pinned tabs because that file does not distinguish them. Use direct `StorableSidebar.json` import instead. See [Import from Arc](https://myarc.dev/docs/import-from-arc/).
 - **Boosts:** Custom CSS only (no JavaScript Boosts). Easels are out of scope.
 - **Hardware coverage:** macOS 15 Sequoia fallback material, Reduce Transparency, and some full-screen edge layouts have not been verified on hardware yet.
+
+## Video and media
+
+- **Widevine DRM (Netflix, Spotify Web Player, Disney\+):** Not available on macOS yet because it requires commercial VMP signing. When a page requests Widevine on macOS, myArc offers an **Open in Safari** prompt once per origin per session. On Linux (`x86_64`), Widevine is available as an opt-in in `Settings > General` (off by default; downloads Google's Widevine component and activates after a restart).
+- **Standard web video:** H.264 and AAC are included, so most other web video plays normally.
+- **Background playback:** The sidebar Mini Player controls audio and video in background tabs. To keep video inside its tab when you switch away, turn off automatic Picture-in-Picture in `Settings > General`.
 
 ## After a crash
 
@@ -1686,6 +1680,12 @@ myArc reads the Chromium encryption key (`myArc Safe Storage`) from your macOS K
 ### An agent says myArc can't be reached
 
 The `myarc` CLI exits with code `3` when myArc is not running or browser control is off. Start myArc and turn on **Allow agents to control myArc** in `Settings > Advanced > Agent Control`. See [myArc and Agents](https://myarc.dev/docs/agents/).
+
+## Updates and licensing notes
+
+- **Chromium updates:** Upstream Chromium security fixes ship with each new myArc release. On macOS, myArc checks for signed updates daily via Sparkle (`myArc > Check for Updates…`); on Linux, myArc notifies you in-app when a new release is out.
+- **RAR downloads:** Safe Browsing skips `.rar` archive scanning because UnRAR's license is incompatible with GPL-3.0.
+- **Affiliation:** myArc is an independent open-source project with no ties to Arc, Dia, or The Browser Company.
 
 ## Report a problem
 
