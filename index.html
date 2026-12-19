@@ -168,6 +168,25 @@
     .cta-meta { display: flex; align-items: center; flex-wrap: wrap; gap: .375rem .625rem; font-size: .9375rem; color: var(--quiet) }
     .cta a:not(.button) { font-weight: 500 }
     .cta-dot { opacity: .45 }
+    @property --v1-angle { syntax: '<angle>'; initial-value: 0deg; inherits: false }
+    .v1-tag {
+      --v1-angle: 0deg;
+      display: inline-flex;
+      align-items: center;
+      padding: .125rem .5625rem;
+      border-radius: 999px;
+      border: 1.5px solid transparent;
+      font-size: .875rem;
+      font-weight: 600;
+      letter-spacing: .01em;
+      line-height: 1.35;
+      color: var(--text);
+      background:
+        linear-gradient(var(--page), var(--page)) padding-box,
+        conic-gradient(from var(--v1-angle), #4ba3ff, #7c5cff, #f25c84, #ffb48a, #4ba3ff) border-box;
+      animation: v1-orbit 10s linear infinite;
+    }
+    @keyframes v1-orbit { to { --v1-angle: 360deg } }
     .soon-link { padding: 0; border: 0; background: none; font: inherit; font-weight: 500; color: rgb(var(--link-rgb) / .9); text-decoration-line: underline; text-decoration-thickness: .0625rem; text-underline-offset: .125rem; cursor: pointer; transition: color .2s ease-in-out, text-underline-offset .2s ease-in-out }
     .soon-link:hover, .soon-link:focus-visible { color: var(--link-solid); text-underline-offset: .3125rem }
     .hero-art { --shift: 6%; position: relative; justify-self: end; width: 100%; max-width: 34rem; aspect-ratio: 1; transform: translateX(var(--shift)); pointer-events: none }
@@ -241,7 +260,7 @@
       @view-transition { navigation: none }
       html { scroll-behavior: auto }
       a, .button { transition: none }
-      .rise, .hero-art, .hero-art img, .end:hover .heart, .end:focus-within .heart { animation: none }
+      .rise, .hero-art, .hero-art img, .end:hover .heart, .end:focus-within .heart, .v1-tag { animation: none }
     }
 
     @media (max-width: 64rem) {
@@ -546,7 +565,7 @@
 </script>
             </div>
             <div class="cta-meta">
-              <span>1.0</span> <span class="cta-dot" aria-hidden="true">·</span> <a class="changelog-link" href="https://github.com/bitbonsai/myarc/releases">v2026.12.18</a>
+              <span class="v1-tag">1.0</span> <a class="changelog-link" href="https://github.com/bitbonsai/myarc/releases">v2026.12.18</a>
               <span class="cta-dot" aria-hidden="true">·</span>
               <span>Coming soon:</span>
               <button type="button" class="soon-link soon-windows-link" aria-haspopup="dialog">Windows</button>
