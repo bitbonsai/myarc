@@ -2,6 +2,13 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v2026.12.19 (2026-12-19)
+
+- Super Copy strips tracking query parameters (`utm_*`, `fbclid`, `gclid`, `si`, and similar click IDs) whenever you copy a link via `Cmd+Shift+C`, the URL pill, multi-select Copy Links, or Little Arc.
+- Click Tidy beside Clear on the Today divider to group matching Today tabs into top-level folders locally without AI.
+- Library > Media is enabled by default so macOS screenshots and Desktop media appear immediately.
+- `Cmd+Z` (`Ctrl+Z` on Linux) reopens a recently closed Peek card.
+
 ## v2026.12.18 (2026-12-18)
 
 - myArc 1.0 on macOS (Apple silicon) and Linux (x86_64 and ARM64).

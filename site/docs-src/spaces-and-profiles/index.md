@@ -59,6 +59,6 @@ A folder groups pinned tabs inside a Space, and folders nest up to 9 levels deep
 
 ## Temporary tabs
 
-Every other tab is a temporary tab. Temporary tabs sit in a list below the Space name and the New Tab row. They come back after you quit and reopen myArc.
+Every other tab is a temporary tab. Temporary tabs sit in a list below the Space name and the New Tab row. They come back after you quit and reopen myArc. When two or more Today tabs are open, click Tidy beside Clear on the divider to group matching tabs into folders locally without AI.
 
 When you close a temporary tab, it moves to Archived Tabs in the Library. So does a temporary tab you haven't looked at for 12 hours. Only time with myArc open counts. To wait 24 hours, 7 days or 30 days instead, change Archive tabs after in `Settings > Profiles`. Open the Library with the archive icon at the bottom left of the sidebar. It also lists your Media, recent downloads, Spaces and Boosts.
