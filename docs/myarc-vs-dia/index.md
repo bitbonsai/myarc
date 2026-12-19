@@ -47,4 +47,4 @@ Report bugs in [#myarc-issues](https://app.slirc.org/#myarc-issues) on Slirc or 
 
 To try myArc, grab the latest build on the [download page](https://myarc.dev/download/) or check [Known limitations](https://myarc.dev/docs/known-limitations/).
 
-[Next: Spaces and Profiles →](https://myarc.dev/docs/spaces-and-profiles/)
+[Next: myArc vs other Arc alternatives →](https://myarc.dev/docs/myarc-vs-others/)

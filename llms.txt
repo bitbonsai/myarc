@@ -21,6 +21,7 @@ myArc 1.0 is available now for macOS (Apple silicon, macOS 15+, signed and notar
 - [Arc browser alternative for Linux](https://myarc.dev/docs/arc-alternative-linux/index.md): Native Chromium 159 browser for Linux (x86_64 and ARM64) with Arc's vertical sidebar, Spaces, Profiles, Peek, Split View, Little Arc, CSS Boosts, and .deb, .rpm, Arch, and tarball packages.
 - [myArc vs Zen Browser](https://myarc.dev/docs/myarc-vs-zen/index.md): How myArc and Zen Browser compare on engine, extensions, platforms, Arc import, sync, and CLI/MCP control.
 - [myArc vs Dia](https://myarc.dev/docs/myarc-vs-dia/index.md): How myArc and Dia compare on Arc's sidebar, accounts, open source, Linux support, and how AI connects to the browser.
+- [myArc vs other Arc alternatives](https://myarc.dev/docs/myarc-vs-others/index.md): How myArc compares to Cra, Ardia, Phi, Zen Browser, Dia, Vivaldi, and Orion after Arc's sunset.
 - [Spaces and Profiles](https://myarc.dev/docs/spaces-and-profiles/index.md): How Spaces, Profiles, pinned tabs, Favorites and temporary tabs fit together in the myArc sidebar.
 - [Peek](https://myarc.dev/docs/peek/index.md): How links from pinned tabs and Favorites open in a preview over the page, and how to keep, split, reopen or turn off that preview.
 - [Keyboard shortcuts](https://myarc.dev/docs/shortcuts/index.md): How to change keyboard shortcuts, choose whether a website gets priority and find the defaults for macOS and Linux.

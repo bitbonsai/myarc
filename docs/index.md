@@ -24,6 +24,9 @@ How to move from Arc to myArc: install myArc, import your Spaces, learn the shor
 - [myArc vs Dia](https://myarc.dev/docs/myarc-vs-dia/)
 
   How myArc and Dia compare on Arc's sidebar, accounts, open source, Linux support, and how AI connects to the browser.
+- [myArc vs other Arc alternatives](https://myarc.dev/docs/myarc-vs-others/)
+
+  How myArc compares to Cra, Ardia, Phi, Zen Browser, Dia, Vivaldi, and Orion after Arc's sunset.
 
 ## Your workspace
 
