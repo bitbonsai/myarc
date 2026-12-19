@@ -1689,7 +1689,7 @@ The `myarc` CLI exits with code `3` when myArc is not running or browser control
 
 ## Report a problem
 
-Report bugs and ask questions on **Slirc** in [#myarc-general](https://app.slirc.org/#myarc-general) (you can read without an account and sign in to post). You can also open a bug report on [GitHub](https://github.com/bitbonsai/myarc/issues) or join discussions on [r/myArcBrowser](https://www.reddit.com/r/myArcBrowser/).
+Report bugs on **Slirc** in [#myarc-issues](https://app.slirc.org/#myarc-issues) (you can read without an account and sign in to post), or ask questions in [#myarc-general](https://app.slirc.org/#myarc-general). You can also open a bug report on [GitHub](https://github.com/bitbonsai/myarc/issues) or join discussions on [r/myArcBrowser](https://www.reddit.com/r/myArcBrowser/).
 
 Include your myArc version (`myArc > About myArc`), your OS version, and the steps to reproduce the issue. Leave out private URLs and personal data.
 
