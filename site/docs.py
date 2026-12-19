@@ -53,8 +53,14 @@ CSS = '''
     .docs-search-results mark { padding: 0 .125rem; border-radius: .25rem; background: rgb(var(--link-rgb) / .2); color: inherit }
     .docs-search-empty { margin: 1.5rem 0 .5rem; text-align: center; color: var(--quiet); font-size: 1rem }
     @media (prefers-reduced-motion: reduce) {
-      .docs-search-btn, .docs-search-results a { transition: none }
+      .docs-search-btn, .docs-search-results a, .docs-anchor { transition: none }
     }
+    .docs-main .post-body :is(h2, h3)[id] { scroll-margin-top: 2rem }
+    .docs-anchor { display: inline-flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem; margin-left: .4rem; border-radius: .375rem; color: var(--quiet); vertical-align: middle; opacity: 0; text-decoration: none; transition: opacity .15s ease, color .15s ease, background-color .15s ease }
+    .docs-main .post-body :is(h2, h3)[id]:hover .docs-anchor, .docs-anchor:focus-visible, .docs-anchor.is-copied { opacity: 1 }
+    .docs-anchor:hover, .docs-anchor:focus-visible { color: var(--link-solid); background: rgb(var(--link-rgb) / .12) }
+    .docs-anchor.is-copied { color: #2ea44f }
+    .docs-anchor svg { width: 1rem; height: 1rem }
     .docs-layout { display: grid; grid-template-columns: 13rem minmax(0, 1fr) 13rem; gap: 3rem; align-items: start; padding: 2.5rem 0 5rem }
     .docs-layout.no-toc { grid-template-columns: 13rem minmax(0, 1fr) }
     .journal.docs-main { max-width: 68ch; min-width: 0; margin: 0; padding: 0 }

@@ -7,15 +7,15 @@ order: 2
 
 ## Change a shortcut
 
-1. Open **Settings > Shortcuts** and search for a command.
+1. Open `Settings > Shortcuts` and search for a command.
 2. Click the key combination beside the command. Three dashes mean it has no shortcut.
-3. Press the new keys. Press Esc to cancel, or Backspace or Delete to remove the shortcut.
+3. Press the new keys. Press Esc to cancel, or Backspace or Delete to remove the shortcut. Arrow keys move between commands, and Enter starts recording. On macOS, myArc warns when a shortcut is reserved by the system.
 
 If two commands use the same keys, **Clear conflict** removes the shortcut from the other command. **Reset to Default** restores the selected command. **Reset All Shortcuts** restores every command.
 
 ## Choose who gets the shortcut
 
-Select a command in **Settings > Shortcuts**. Choose **Prefer Websites** to let a site handle the keys first. Press the shortcut twice quickly to run the browser command anyway. Choose **Prefer myArc** to give the browser priority. The browser always handles Quit.
+Select a command in `Settings > Shortcuts`. Choose **Prefer Websites** to let a site handle the keys first. Press the shortcut twice quickly to run the browser command anyway. Choose **Prefer myArc** to give the browser priority. The browser always handles Quit.
 
 ## Default shortcuts
 
@@ -35,7 +35,7 @@ The table shows Mac keys on Apple devices and Linux keys elsewhere. Standard Chr
 | Cmd+Shift+N | Opens a private window | Same |
 | Ctrl+Cmd+N | Opens a blank window | Same |
 | Cmd+, | Opens Settings | Same |
-| Cmd+Q | Quits without asking. Settings > General has a switch to turn on a warning | Same key |
+| Cmd+Q | Quits without asking. `Settings > General` has a switch to turn on a warning | Same key |
 | Ctrl+Tab | Shows the floating recent-tab switcher while Ctrl is held. Press Tab to step through the five most recent tabs, Shift+Tab to go back, release Ctrl to switch, or Esc to cancel | Same |
 | Cmd+O | Turns a Peek card into a tab, or moves a Little Arc page into your current Space | Same |
 | Cmd+Option+N | Opens Little Arc, a small window for a quick page, from any app | Same |
@@ -67,4 +67,4 @@ Cmd+Shift+C opens the element inspector in Chrome. myArc follows Arc and copies 
 
 ## Replay the welcome
 
-Ctrl+Option+Cmd+A replays the opening animation with sound. Esc or a click closes it. To replay the whole welcome, open Settings, go to More and click Replay next to Welcome.
+Ctrl+Option+Cmd+A replays the opening animation with sound. Esc or a click closes it. To replay the whole welcome, open `Settings > Advanced` and click Replay under More next to Welcome.

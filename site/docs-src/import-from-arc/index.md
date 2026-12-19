@@ -1,6 +1,6 @@
 ---
 title: Import from Arc
-summary: "Import your Spaces, folders, pinned tabs and Favorites from Arc or your bookmarks from Dia, preview what myArc will add, and import again without duplicates."
+summary: "Import your Spaces, folders, pinned tabs and Favorites from Arc, or profiles, pinned tabs, and bookmarks from Dia, preview what myArc will add, and import again without duplicates."
 area: Getting started
 order: 2
 ---
@@ -12,7 +12,7 @@ myArc reads one of two Arc files and adds your Spaces and their links to the sid
 
 ## Import into myArc
 
-1. Press Cmd+, to open Settings and go to the Advanced tab, or click Import from Arc (or press `A`) on the welcome screen.
+1. On the welcome screen, click Import from Arc (or press `A`). If myArc is already set up, press Cmd+, to open Settings and go to `Settings > Advanced`.
 2. Click Import from Arc…. When Arc's sidebar file is on your Mac, myArc reads it automatically and opens the preview directly. Only when Arc isn't found does myArc show a file picker so you can choose an exported file or sidebar file manually.
 3. Read the preview, then click Import. Cancel closes the preview and writes nothing.
 
@@ -38,15 +38,20 @@ An import never removes anything. If it fails partway, nothing changes, because 
 
 ## Import from Dia
 
-1. On the welcome screen, click Import from Dia (or press `D`). If myArc is already set up, press Cmd+, (Ctrl+, on Linux), open Settings > Advanced, and click Import from Dia….
-2. If Dia is installed on your Mac, myArc reads the `Bookmarks` file from the profile Dia used last and opens the preview directly. If Dia isn't found, pick a Dia profile folder or `Bookmarks` file manually.
+1. On the welcome screen, click Import from Dia (or press `D`). If myArc is already set up, press Cmd+, (Ctrl+, on Linux), open `Settings > Advanced`, and click Import from Dia….
+2. On macOS, when Dia is running with a window open, myArc reads each Dia profile's pinned tabs through Dia. If Dia is closed, has no window open, or macOS Automation permission is denied, the dialog offers **Bookmarks Only** to read the `Bookmarks` files from `~/Library/Application Support/Dia/User Data` instead. On Linux, myArc reads the `Bookmarks` files directly.
 3. Read the preview, then click Import. Cancel closes the preview and writes nothing.
 
 What comes over from Dia:
 
-- All three Chromium bookmark roots (bookmarks bar, other bookmarks and synced bookmarks) and their folders become pinned tabs and folders in a `Dia Bookmarks` Space. A Dia profile other than `Default` gets its own Space name, such as `Dia Profile 1`.
+- On macOS, live import brings over each Dia profile's pinned tabs. Each Dia profile maps to a myArc Profile, and its pinned tabs go into a Space named after that Dia profile. Matching `Bookmarks` files on disk are included in a `Dia Bookmarks` Space.
+- Bookmarks-only import reads all three Chromium bookmark roots (bookmarks bar, other bookmarks, and synced bookmarks) and their folders into a `Dia Bookmarks` Space per Profile, keeping folders nested up to 9 levels deep. A profile other than `Default` gets its own Space name, such as `Dia Profile 1`.
 - Only http and https links come over.
-- Dia's Spaces, pinned tabs, archived tabs, history, passwords, cookies and extensions do not come over.
+- Archived tabs, history, passwords, cookies, and extensions do not come over. When the import is bookmarks only, Dia's pinned tabs stay in Dia.
+
+## Import from other browsers
+
+Open `Settings > Advanced` and click Import… next to Import from Another Browser to bring bookmarks, history, and passwords from Chrome, Safari, or Firefox. From the command line, `myarc import --from bookmarks <file.html>` imports a bookmarks HTML file into one Space.
 
 ## Automate migration from the CLI
 
@@ -72,7 +77,7 @@ myarc import --from backup ./myarc-backup.json         # a myArc backup
 
 `--from bookmarks` reads the HTML bookmarks file that Chrome, Safari, Firefox and Edge export, and puts every link in one Space. `--space <name>` names that Space and creates it when it doesn't exist. `--from backup` restores a backup made by myArc's export.
 
-`--from dia` reads Dia's `Bookmarks` file from `~/Library/Application Support/Dia/User Data` using the profile Dia used last. Pass `--source` to point at another profile directory or a single `Bookmarks` file, or `--space <name>` to override the default Space name. Bookmarklets are skipped and counted unless `--allow-bookmarklets` is set, and symbolic links are refused as source files.
+`--from dia` reads Dia's `Bookmarks` file from `~/Library/Application Support/Dia/User Data` using the profile Dia used last. Pass `--source` to point at another profile directory or a single `Bookmarks` file, or `--space <name>` to override the default Space name. Bookmarklets are skipped and counted unless `--allow-bookmarklets` is set, and symbolic links are refused as source files. The CLI is bookmarks-only for Dia; the live profile and pinned-tab import lives in Import from Dia on macOS.
 
 These options change where the command looks:
 

@@ -17,13 +17,13 @@ Dia moves away from Arc's sidebar hierarchy toward a simpler tab bar built aroun
 
 ## Accounts, license, and platforms
 
-Dia is closed source and requires an account tied to its hosted service. myArc is GPL-3.0, needs no account, and keeps your workspace in local JSON files on disk (with optional macOS iCloud Drive Sync per Profile for the upcoming iPadOS app). Nothing syncs to a myArc server. See [Your data](../your-data/).
+Dia is closed source and requires an account tied to its hosted service. myArc is GPL-3.0, needs no account, and keeps your workspace in local JSON files on disk (with optional macOS iCloud Drive Sync per Profile for the iPadOS companion app, now in TestFlight review). Nothing syncs to a myArc server. See [Your data](../your-data/).
 
-myArc also ships on Linux (`x86_64` and `arm64`, with `.deb`, `.rpm`, Arch `.pkg.tar.zst`, and `.tar.xz` packages) alongside signed, notarized Apple silicon macOS builds.
+myArc also ships on Linux (`x86_64` and `arm64`, with `.deb`, `.rpm`, Arch `.pkg.tar.zst`, and `.tar.xz` packages) alongside signed, notarized Apple silicon macOS builds. Windows is in progress, and Dia is available on macOS.
 
 ## How AI fits in
 
-In Dia, cloud AI is always part of the browser. In myArc, AI is off by default. Rather than bundling a mandatory assistant, myArc includes a `myarc` CLI and a local MCP server (`myarc mcp`) so you can connect your own coding agent, such as Claude Code, when you choose to. Connected tools only see a dedicated Agent Space with its own Profile and cookies, and every tool asks for Allow or Stop approval in the window. See [myArc and Agents](../agents/).
+In Dia, cloud AI is always part of the browser. In myArc, AI is off by default. Rather than bundling a mandatory assistant, myArc includes a `myarc` CLI, a local MCP server (`myarc mcp`), and an embedded `myarc skill` guide so you can connect your own coding agent, such as Claude Code, when you choose to. Connected tools only see a dedicated Agent Space with its own Profile and cookies, and every tool asks for Allow or Stop approval in the window. You can also expose a single tab with Share with Agent, and leave JavaScript evaluation off until you turn it on with a typed confirmation in `Settings > Advanced > Agent Control` for `myarc eval` or MCP `page_eval`. See [myArc and Agents](../agents/).
 
 ## Comparison
 
@@ -31,16 +31,19 @@ In Dia, cloud AI is always part of the browser. In myArc, AI is off by default. 
 |---|---|---|
 | Engine | ungoogled-chromium (Chromium 159) | Chromium |
 | License | GPL-3.0 open source | Proprietary |
-| Platforms | macOS (Apple silicon), Linux (`x86_64`, `arm64`) | macOS |
+| Platforms | macOS (Apple silicon), Linux (`x86_64`, `arm64`); Windows in progress; iPadOS companion app in TestFlight review | macOS |
 | Account required | No | Yes |
 | Arc sidebar, Spaces, Profiles | Yes | No (AI-centered tab layout) |
 | Peek, Split View, Little Arc, Boosts | Yes (CSS Boosts) | No |
 | Ad blocking | Built in (uBlock Origin Lite) | No |
-| AI | Off by default; opt-in local CLI and MCP | Built-in cloud AI |
-| Import from Arc and Dia | Direct `StorableSidebar.json` and Dia import | Arc migration |
+| Import | Arc (`StorableSidebar.json` or Markdown), Dia (live profiles and pinned tabs on macOS, bookmarks on Linux), Chrome, Safari, and Firefox bookmarks | Arc migration |
+| Sync | Local JSON; optional macOS iCloud Drive Sync per Profile (no myArc account) | Requires a Dia account |
+| AI and agents | Off by default; Agent Space, Share with Agent, CLI, MCP, `myarc skill`, opt-in JS eval | Built-in cloud AI |
 
 ## Moving over
 
-On macOS, myArc imports directly from Arc's `StorableSidebar.json` and from Dia's live profiles and pinned tabs (and from Dia bookmarks on Linux). The importer previews what it will add before writing and avoids duplicates on later runs. See [Import from Arc](../import-from-arc/).
+On macOS, myArc imports directly from Arc's `StorableSidebar.json` or Markdown export, from Dia's live profiles and pinned tabs (or its bookmarks when Dia is closed), and from Chrome, Safari, and Firefox. On Linux, it imports Arc exports, Dia bookmarks, and browser bookmark files. The importer previews what it will add before writing and avoids duplicates on later runs. See [Import from Arc](../import-from-arc/).
+
+Report bugs in [#myarc-issues](https://app.slirc.org/#myarc-issues) on Slirc or ask questions in [#myarc-general](https://app.slirc.org/#myarc-general).
 
 To try myArc, grab the latest build on the [download page](https://myarc.dev/download/) or check [Known limitations](../known-limitations/).

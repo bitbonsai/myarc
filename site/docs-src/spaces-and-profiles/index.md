@@ -17,24 +17,26 @@ A Space is a set of tabs for one part of your life, such as Work, Reading or Tra
 - To change a Space's color or icon, right-click its name and choose Edit Theme… or Change Icon….
 - To delete a Space, right-click its name and choose Delete Space…. Its tabs move to Archived Tabs in the Library for 30 days. You can't delete your last Space.
 
+Press Cmd+S to hide or show the sidebar. When it is hidden, hovering the left edge of the window peeks it open, and it stays open while you use menus or drag tabs.
+
 ## Profiles
 
 A Profile holds your cookies, logins, history and extensions. Spaces that share a Profile share all of that, plus the Profile's Favorites. A Work Profile and a Personal Profile let you stay signed in to two accounts on the same site.
 
-Each myArc Profile is a full Chromium Profile, so the separation is the same one Chrome gives you. To make a new Profile, open the Profile menu while you create a Space and choose New Profile, or use Settings > Profiles.
+Each myArc Profile is a full Chromium Profile, so the separation is the same one Chrome gives you. To make a new Profile, open the Profile menu while you create a Space and choose New Profile, or use `Settings > Profiles`.
 
-Settings > Profiles lists your Profiles and the Spaces that use each one. To create a Profile, click + below the list. Select a Profile to change it:
+`Settings > Profiles` lists your Profiles and the Spaces that use each one. To create a Profile, click + below the list. Select a Profile to change it:
 
 - To rename it, type in Name and press Return.
 - To change its icon, click Change… next to Icon.
 - To set how long its temporary tabs wait before they're archived, pick a time under Archive tabs after. This needs a window of that Profile open.
-- To delete it, click − below the list, then Delete Profile. This removes its history, logins, cookies and extensions from your Mac.
+- To delete it, click − below the list, then Delete Profile. This removes its history, logins, cookies and extensions from this computer.
 
 myArc won't delete your last Profile, a Profile that Spaces still use, or a Profile with a window open. Delete the Spaces that use it and close its windows first, then open Settings from another Profile's window.
 
 Switching to a Space in another Profile brings in that Profile's window at the same position and size, so it still feels like one window.
 
-On macOS, each Profile can optionally turn on **Sync with iCloud Drive** in Settings > General > iCloud Drive Sync to mirror its Spaces, Favorites and pinned tabs via your private iCloud Drive (3-way merge, no myArc account). Cookies, logins, history and extensions stay local.
+On macOS, each Profile can optionally turn on **Sync with iCloud Drive** in `Settings > General > iCloud Drive Sync` to mirror its Spaces, Favorites and pinned tabs via your private iCloud Drive (3-way merge, no myArc account) for the iPadOS companion app, now in TestFlight review. Cookies, logins, history and extensions stay local.
 
 ## Pinned tabs and Favorites
 
@@ -47,7 +49,7 @@ Favorites appear as square favicon tiles at the top of the sidebar; Space pinned
 
 Right-click a tab in the sidebar to copy its link, mute or unmute audio, open it in Split View, duplicate it, archive it (or archive tabs below it), or open Move to to pin it, add it to Profile Favorites, file it into a folder or move it to another Space. On a Favorite, Move to Space Pins turns it into a Space pin, and Unpin from Space or Remove Favorite takes it away.
 
-You can also drag a temporary tab up onto the Favorite tiles to make it a Favorite, or onto the Space name, a folder, or the pinned rows to pin it. Drag a pinned tab down into the temporary tabs to unpin it.
+You can also drag a temporary tab up onto the Favorite tiles to make it a Favorite, or onto the Space name, a folder, or the pinned rows to pin it. Drag a pinned tab down into the temporary tabs to unpin it. Select several sidebar tabs and drag them together across Favorites, pinned rows, folders, and Today.
 
 Closing a pinned tab or a Favorite keeps its tile. The page closes, and clicking the tile opens it again. When one has moved away from its saved page, its row shows both names. Click the back arrow on its icon to return to the saved page, or right-click it and choose Edit Pinned Page > Replace Pinned URL with Current to save the new one. Drag Favorite tiles to reorder them.
 
@@ -59,4 +61,4 @@ A folder groups pinned tabs inside a Space, and folders nest up to 9 levels deep
 
 Every other tab is a temporary tab. Temporary tabs sit in a list below the Space name and the New Tab row. They come back after you quit and reopen myArc.
 
-When you close a temporary tab, it moves to Archived Tabs in the Library. So does a temporary tab you haven't looked at for 12 hours. Only time with myArc open counts. To wait 24 hours, 7 days or 30 days instead, change Archive tabs after in Settings > Profiles. Open the Library with the archive icon at the bottom left of the sidebar. It also lists your Media, recent downloads, Spaces and Boosts.
+When you close a temporary tab, it moves to Archived Tabs in the Library. So does a temporary tab you haven't looked at for 12 hours. Only time with myArc open counts. To wait 24 hours, 7 days or 30 days instead, change Archive tabs after in `Settings > Profiles`. Open the Library with the archive icon at the bottom left of the sidebar. It also lists your Media, recent downloads, Spaces and Boosts.
