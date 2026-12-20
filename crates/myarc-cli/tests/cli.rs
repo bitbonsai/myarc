@@ -1,7 +1,7 @@
 use std::process::{Command, Output};
 
 use myarc_control::{PROTOCOL_VERSION, registry};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 /// What the binary reports: the build's `MYARC_VERSION`, else the crate
 /// version marked `-dev`, the same rule as `VERSION` in main.rs.
@@ -363,5 +363,126 @@ fn run_saves_the_full_payload_to_an_output_file() {
     assert_eq!(response["status"], "success");
     assert_eq!(response["data"]["spaces"][0]["name"], "Everyday");
 
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn workspace_preservation_commands_run_locally() {
+    use myarc_workspace::json_codec::decode_workspace_json;
+
+    let dir = output_dir("workspace-export");
+    let destination = dir.join("workspace.json");
+    let output = myarc(&[
+        "run",
+        "workspace.export",
+        json!({ "destination": destination.to_str().unwrap() })
+            .to_string()
+            .as_str(),
+        "--local",
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stdout(&output).starts_with("workspace.export: ok "),
+        "{}",
+        stdout(&output)
+    );
+    let exported = decode_workspace_json(&std::fs::read(&destination).unwrap()).unwrap();
+    assert_eq!(exported.spaces.len(), 1);
+    assert_eq!(exported.spaces[0].name, "Everyday");
+
+    let output = myarc(&[
+        "run",
+        "workspace.export",
+        json!({ "destination": destination.to_str().unwrap() })
+            .to_string()
+            .as_str(),
+        "--local",
+        "--json",
+    ]);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let response = json_stdout(&output);
+    assert_eq!(response["status"], "success");
+    assert_eq!(
+        response["data"]["destination"],
+        destination.to_str().unwrap()
+    );
+    assert!(response["data"]["bytes"].as_u64().unwrap() > 0);
+
+    for (params, expected) in [
+        (r#"{"destination":""}"#, "must not be empty"),
+        (
+            r#"{"destination":"/does/not/exist/out.json"}"#,
+            "does not exist",
+        ),
+        (
+            json!({ "destination": dir.to_str().unwrap() })
+                .to_string()
+                .as_str(),
+            "directory",
+        ),
+        (r#"{"destination":5}"#, "must be a string"),
+        (r#"{}"#, "Missing required parameter destination"),
+    ] {
+        let output = myarc(&["run", "workspace.export", params, "--local"]);
+        assert_eq!(
+            output.status.code(),
+            Some(1),
+            "{params}: {}",
+            stderr(&output)
+        );
+        assert!(
+            stderr(&output).contains("invalid:") && stderr(&output).contains(expected),
+            "{params}: {}",
+            stderr(&output)
+        );
+    }
+
+    for (command, params, expected) in [
+        ("node.move", r#"{"node_id":1}"#, "Item 1 does not exist"),
+        (
+            "tab.restore",
+            r#"{"archived_id":1}"#,
+            "Archived tab 1 does not exist",
+        ),
+        ("tab.pin", r#"{"tab":"t1"}"#, "stale:"),
+        ("tab.archive", r#"{"tab":"t1"}"#, "stale:"),
+    ] {
+        let output = myarc(&["run", command, params, "--local", "--json"]);
+        assert_eq!(output.status.code(), Some(1), "{command}");
+        let response = json_stdout(&output);
+        assert!(response["id"].as_str().unwrap().starts_with("cli-"));
+        assert_eq!(response["command"], command);
+        if expected == "stale:" {
+            assert_eq!(response["status"], "stale", "{response}");
+            assert!(
+                response["reason"]
+                    .as_str()
+                    .unwrap()
+                    .contains("closed or unknown")
+            );
+        } else {
+            assert_eq!(response["status"], "invalid", "{response}");
+            assert!(
+                response["reason"].as_str().unwrap().contains(expected),
+                "{response}"
+            );
+        }
+    }
+
+    let output = myarc(&["commands"]);
+    let text = stdout(&output);
+    for command in [
+        "node.move",
+        "tab.pin",
+        "tab.archive",
+        "tab.restore",
+        "workspace.export",
+    ] {
+        assert!(
+            text.lines()
+                .any(|line| line.starts_with(&format!("{command} "))),
+            "{command} missing from commands:\n{text}"
+        );
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -1111,3 +1111,194 @@ fn revoking_shared_tab_immediately_denies_subsequent_commands() {
         }
     }
 }
+
+fn answered(workspace: &mut Workspace, command: &str, params: Value) -> Value {
+    match routed(workspace, command, params) {
+        Routed::Answered(response) => match response.outcome {
+            Outcome::Success { data } => data,
+            other => panic!("{command} failed: {other:?}"),
+        },
+        Routed::Tab(action) | Routed::SharedTab { action, .. } => {
+            panic!("{command} should be answered directly, got {action:?}")
+        }
+    }
+}
+
+#[test]
+fn tab_pin_and_archive_only_touch_agent_space_tabs() {
+    let (mut workspace, agent_tab, user_tab) = seeded();
+    workspace
+        .set_temporary_page(agent_tab, "https://example.test/agent", "Agent")
+        .unwrap();
+    workspace
+        .set_temporary_page(user_tab, "https://example.test/user", "User")
+        .unwrap();
+
+    let pinned = answered(
+        &mut workspace,
+        "tab.pin",
+        json!({ "tab": tab_handle(agent_tab) }),
+    );
+    assert_eq!(pinned["item"]["id"], agent_tab);
+    assert_eq!(pinned["item"]["placement"], "pin");
+    assert_eq!(pinned["item"]["url"], "https://example.test/agent");
+    assert_eq!(pinned["item"]["title"], "Agent");
+    let agent = workspace.agent_space_of(DEFAULT_PROFILE_ID).unwrap();
+    assert_eq!(
+        workspace
+            .items()
+            .iter()
+            .find(|item| item.id == agent_tab)
+            .unwrap()
+            .placement,
+        myarc_workspace::Placement::Pin { space_id: agent }
+    );
+    // Pinning an already pinned tab is a no-op success.
+    assert_eq!(
+        answered(
+            &mut workspace,
+            "tab.pin",
+            json!({ "tab": tab_handle(agent_tab) })
+        ),
+        pinned
+    );
+
+    // A pinned tab is not a Today tab, so it cannot go to Archived Tabs.
+    assert!(matches!(
+        refused(
+            &mut workspace,
+            "tab.archive",
+            json!({ "tab": tab_handle(agent_tab) })
+        ),
+        Outcome::Invalid { .. }
+    ));
+    assert!(matches!(
+        refused(
+            &mut workspace,
+            "tab.pin",
+            json!({ "tab": tab_handle(user_tab) })
+        ),
+        Outcome::Denied { .. }
+    ));
+    assert!(matches!(
+        refused(
+            &mut workspace,
+            "tab.archive",
+            json!({ "tab": tab_handle(user_tab) })
+        ),
+        Outcome::Denied { .. }
+    ));
+    for command in ["tab.pin", "tab.archive"] {
+        assert!(matches!(
+            refused(&mut workspace, command, json!({ "tab": "t999" })),
+            Outcome::Stale { .. }
+        ));
+        assert!(matches!(
+            refused(&mut workspace, command, json!({ "tab": "bad" })),
+            Outcome::Invalid { .. }
+        ));
+        assert!(matches!(
+            refused(&mut workspace, command, json!({})),
+            Outcome::Invalid { .. }
+        ));
+
+        let other_profile = in_profile("p1", || tab_handle(agent_tab));
+        assert!(matches!(
+            refused(&mut workspace, command, json!({ "tab": other_profile })),
+            Outcome::Denied { .. }
+        ));
+        match in_profile("p1", || {
+            refused(&mut workspace, command, json!({ "tab": "t1" }))
+        }) {
+            Outcome::Denied { reason } => assert!(reason.contains("another Profile"), "{reason}"),
+            other => panic!("{command} cross-profile should be denied: {other:?}"),
+        }
+    }
+
+    let archive_tab = workspace.add_temporary_item(agent).unwrap();
+    workspace
+        .set_temporary_page(archive_tab, "https://example.test/archive", "Archive")
+        .unwrap();
+    let archived = answered(
+        &mut workspace,
+        "tab.archive",
+        json!({ "tab": tab_handle(archive_tab) }),
+    );
+    assert_eq!(archived["closed"], true);
+    assert_eq!(archived["archived"], true);
+    assert_eq!(archived["tab"]["id"], archive_tab);
+    assert_eq!(archived["archived_tab"]["id"], archive_tab);
+    assert_eq!(archived["archived_tab"]["space_id"], agent);
+    assert_eq!(
+        archived["archived_tab"]["url"],
+        "https://example.test/archive"
+    );
+    assert_eq!(archived["archived_tab"]["title"], "Archive");
+    assert!(
+        workspace.items().iter().all(|item| item.id != archive_tab),
+        "archived tab leaves the sidebar"
+    );
+    assert!(matches!(
+        refused(
+            &mut workspace,
+            "tab.archive",
+            json!({ "tab": tab_handle(archive_tab) })
+        ),
+        Outcome::Stale { .. }
+    ));
+
+    let unremembered = workspace.add_temporary_item(agent).unwrap();
+    match refused(
+        &mut workspace,
+        "tab.archive",
+        json!({ "tab": tab_handle(unremembered) }),
+    ) {
+        Outcome::Invalid { reason } => assert!(reason.contains("remembered page URL"), "{reason}"),
+        other => panic!("unremembered tab should not archive silently: {other:?}"),
+    }
+    assert!(
+        workspace.items().iter().any(|item| item.id == unremembered),
+        "refused archive keeps the tab"
+    );
+
+    let blank = workspace.add_temporary_item(agent).unwrap();
+    workspace
+        .set_temporary_page(blank, "about:blank", "Blank")
+        .unwrap();
+    let archived = answered(
+        &mut workspace,
+        "tab.archive",
+        json!({ "tab": tab_handle(blank) }),
+    );
+    assert_eq!(archived["closed"], true);
+    assert_eq!(archived["archived"], false);
+    assert_eq!(archived["archived_tab"], Value::Null);
+    assert!(
+        workspace.items().iter().all(|item| item.id != blank),
+        "blank tab still closes"
+    );
+}
+
+#[test]
+fn tab_pin_requires_a_remembered_url() {
+    let (mut workspace, agent_tab, _) = seeded();
+    match refused(
+        &mut workspace,
+        "tab.pin",
+        json!({ "tab": tab_handle(agent_tab) }),
+    ) {
+        Outcome::Invalid { reason } => assert!(reason.contains("canonical URL"), "{reason}"),
+        other => panic!("pin without a page should be invalid: {other:?}"),
+    }
+    assert_eq!(
+        workspace
+            .items()
+            .iter()
+            .find(|item| item.id == agent_tab)
+            .unwrap()
+            .placement,
+        myarc_workspace::Placement::Temporary {
+            space_id: workspace.agent_space_of(DEFAULT_PROFILE_ID).unwrap()
+        }
+    );
+}

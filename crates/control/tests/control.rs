@@ -118,6 +118,11 @@ fn registry_schemas_are_objects_and_only_tab_page_and_space_commands_are_impleme
             "folder.remove_items",
             "folder.rename",
             "folder.delete",
+            "node.move",
+            "tab.pin",
+            "tab.archive",
+            "tab.restore",
+            "workspace.export",
         ]
     );
     let area = |id: &str| {
@@ -672,4 +677,250 @@ fn folder_commands_reject_bad_params_and_unknown_ids() {
         invalid_reason(&mut service, "folder.remove_items", json!({ "items": [] })),
         "Parameter items must contain at least one item"
     );
+}
+
+fn item_ids(workspace: &Workspace) -> Vec<u64> {
+    workspace.items().iter().map(|item| item.id).collect()
+}
+
+#[test]
+fn node_move_reorders_within_a_section_and_rejects_other_items() {
+    let mut workspace = Workspace::default();
+    let a = workspace.add_temporary_item(1).unwrap();
+    let b = workspace.add_temporary_item(1).unwrap();
+    let c = workspace.add_temporary_item(1).unwrap();
+    let pin = workspace
+        .add_pin_url(
+            1,
+            myarc_workspace::DropTarget::Pins { before: None },
+            "https://example.test/pin",
+            "Pin",
+        )
+        .unwrap();
+    let moved = dispatch(
+        &mut workspace,
+        DEFAULT_WINDOW_ID,
+        request("node.move", json!({ "node_id": c, "before_id": a })),
+    );
+    let Outcome::Success { data } = moved.outcome else {
+        panic!("node.move failed: {moved:?}");
+    };
+    assert_eq!(data["item"]["id"], c);
+    assert_eq!(data["item"]["placement"], "temporary");
+    assert_eq!(data["before_id"], a);
+    assert_eq!(item_ids(&workspace), [c, a, b, pin]);
+
+    // Omitting before_id moves to the end of the same section.
+    let moved = dispatch(
+        &mut workspace,
+        DEFAULT_WINDOW_ID,
+        request("node.move", json!({ "node_id": a })),
+    );
+    assert!(
+        matches!(moved.outcome, Outcome::Success { .. }),
+        "{moved:?}"
+    );
+    assert_eq!(item_ids(&workspace), [c, b, a, pin]);
+
+    // Moving before oneself is a no-op success.
+    let same = dispatch(
+        &mut workspace,
+        DEFAULT_WINDOW_ID,
+        request("node.move", json!({ "node_id": b, "before_id": b })),
+    );
+    assert!(matches!(same.outcome, Outcome::Success { .. }), "{same:?}");
+    assert_eq!(item_ids(&workspace), [c, b, a, pin]);
+
+    let before = workspace.snapshot();
+    for (params, expected) in [
+        (
+            json!({ "node_id": pin, "before_id": c }),
+            "belongs to a different placement",
+        ),
+        (json!({ "node_id": 99 }), "Item 99 does not exist"),
+        (
+            json!({ "node_id": c, "before_id": 99 }),
+            "Item 99 does not exist",
+        ),
+        (json!({ "node_id": 0 }), "positive integer ID"),
+        (
+            json!({ "node_id": c, "before_id": 0 }),
+            "positive integer ID",
+        ),
+        (json!({ "node_id": c, "extra": true }), "Unknown parameter"),
+        (json!({}), "Missing required parameter node_id"),
+    ] {
+        let response = dispatch(
+            &mut workspace,
+            DEFAULT_WINDOW_ID,
+            request("node.move", params),
+        );
+        match response.outcome {
+            Outcome::Invalid { reason } => assert!(reason.contains(expected), "{reason}"),
+            other => panic!("node.move should be invalid: {other:?}"),
+        }
+    }
+    assert_eq!(
+        workspace.snapshot(),
+        before,
+        "errors leave the workspace alone"
+    );
+}
+
+#[test]
+fn tab_restore_reopens_an_archived_tab_in_its_space() {
+    let mut workspace = Workspace::default();
+    let agent = workspace.ensure_agent_space(DEFAULT_PROFILE_ID).unwrap();
+    let old = workspace.add_temporary_item(agent).unwrap();
+    workspace
+        .set_temporary_page(old, "https://example.test/archived", "Archived")
+        .unwrap();
+    workspace
+        .archive_closed_tab(old, "https://example.test/archived", "Archived", 100)
+        .unwrap();
+    assert_eq!(workspace.snapshot().archived.len(), 1);
+
+    let restored = dispatch(
+        &mut workspace,
+        DEFAULT_WINDOW_ID,
+        request("tab.restore", json!({ "archived_id": old })),
+    );
+    let Outcome::Success { data } = restored.outcome else {
+        panic!("tab.restore failed: {restored:?}");
+    };
+    let new_id = data["tab"]["id"].as_u64().unwrap();
+    assert_ne!(new_id, old, "IDs are never reused");
+    assert_eq!(data["tab"]["placement"], "temporary");
+    assert_eq!(data["tab"]["space_id"], agent);
+    assert_eq!(data["tab"]["url"], "https://example.test/archived");
+    assert_eq!(data["tab"]["title"], "Archived");
+    assert_eq!(data["archived_id"], old);
+    assert!(workspace.snapshot().archived.is_empty());
+    assert_eq!(
+        workspace
+            .sidebar_snapshot(DEFAULT_WINDOW_ID)
+            .unwrap()
+            .current_space
+            .id,
+        agent
+    );
+    assert_eq!(
+        workspace
+            .sidebar_snapshot(DEFAULT_WINDOW_ID)
+            .unwrap()
+            .selected_item_id,
+        Some(new_id)
+    );
+
+    // A deleted Space falls back to the window's current Space.
+    assert!(
+        workspace
+            .archive_standalone_url(999, "https://example.test/orphan", "Orphan", 100)
+            .unwrap()
+    );
+    let orphan = workspace.snapshot().archived.last().unwrap().id;
+    workspace.select_space(DEFAULT_WINDOW_ID, 1).unwrap();
+    let restored = dispatch(
+        &mut workspace,
+        DEFAULT_WINDOW_ID,
+        request("tab.restore", json!({ "archived_id": orphan })),
+    );
+    let Outcome::Success { data } = restored.outcome else {
+        panic!("orphan restore failed: {restored:?}");
+    };
+    assert_eq!(data["tab"]["space_id"], 1);
+    assert_eq!(data["tab"]["title"], "Orphan");
+
+    let before = workspace.snapshot();
+    for (params, expected) in [
+        (json!({ "archived_id": 9999 }), "does not exist"),
+        (json!({ "archived_id": 0 }), "positive integer ID"),
+        (json!({ "archived_id": "1" }), "positive integer ID"),
+        (json!({ "archived_id": 1, "x": 1 }), "Unknown parameter"),
+        (json!({}), "Missing required parameter archived_id"),
+    ] {
+        let response = dispatch(
+            &mut workspace,
+            DEFAULT_WINDOW_ID,
+            request("tab.restore", params),
+        );
+        match response.outcome {
+            Outcome::Invalid { reason } => assert!(reason.contains(expected), "{reason}"),
+            other => panic!("tab.restore should be invalid: {other:?}"),
+        }
+    }
+    assert_eq!(workspace.snapshot(), before);
+}
+
+#[test]
+fn workspace_export_writes_the_workspace_and_rejects_bad_paths() {
+    use myarc_workspace::json_codec::decode_workspace_json;
+
+    let dir = std::env::temp_dir().join(format!("myarc-control-export-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut workspace = Workspace::default();
+    dispatch(
+        &mut workspace,
+        DEFAULT_WINDOW_ID,
+        request("space.create", json!({ "name": "Exported" })),
+    );
+    let before = workspace.snapshot();
+    let destination = dir.join("out.json");
+    let exported = dispatch(
+        &mut workspace,
+        DEFAULT_WINDOW_ID,
+        request(
+            "workspace.export",
+            json!({ "destination": destination.to_str().unwrap() }),
+        ),
+    );
+    let Outcome::Success { data } = exported.outcome else {
+        panic!("workspace.export failed: {exported:?}");
+    };
+    assert_eq!(data["destination"], destination.to_str().unwrap());
+    assert_eq!(data["bytes"], std::fs::read(&destination).unwrap().len());
+    assert_eq!(
+        decode_workspace_json(&std::fs::read(&destination).unwrap()).unwrap(),
+        before
+    );
+    assert_eq!(workspace.snapshot(), before, "export is read-only");
+
+    let too_long = format!("{}/{}", dir.display(), "a".repeat(5000));
+    for (params, expected) in [
+        (json!({}), "Missing required parameter destination"),
+        (json!({ "destination": "" }), "must not be empty"),
+        (json!({ "destination": "a\u{0}b" }), "NUL"),
+        (json!({ "destination": too_long }), "exceeds"),
+        (
+            json!({ "destination": format!("{}/", dir.display()) }),
+            "directory",
+        ),
+        (
+            json!({ "destination": dir.display().to_string() }),
+            "directory",
+        ),
+        (
+            json!({
+                "destination": dir.join("missing").join("out.json").display().to_string()
+            }),
+            "does not exist",
+        ),
+        (json!({ "destination": 5 }), "must be a string"),
+        (
+            json!({ "destination": destination.to_str().unwrap(), "force": true }),
+            "Unknown parameter",
+        ),
+    ] {
+        let response = dispatch(
+            &mut workspace,
+            DEFAULT_WINDOW_ID,
+            request("workspace.export", params),
+        );
+        match response.outcome {
+            Outcome::Invalid { reason } => assert!(reason.contains(expected), "{reason}"),
+            other => panic!("workspace.export should be invalid: {other:?}"),
+        }
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }

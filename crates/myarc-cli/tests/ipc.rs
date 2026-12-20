@@ -208,3 +208,45 @@ fn mcp_without_a_browser_answers_tool_errors() {
     let text = reply["result"]["content"][0]["text"].as_str().unwrap();
     assert!(text.starts_with("myArc isn't running"), "{text}");
 }
+
+#[test]
+fn serve_local_workspace_export_and_commands_cross_the_socket() {
+    use myarc_workspace::json_codec::decode_workspace_json;
+
+    let stub = Stub::start();
+    let created = stub.run(&["space.create", r#"{"name":"Socket Export"}"#]);
+    assert_eq!(created.status.code(), Some(0));
+
+    let dir = std::env::temp_dir().join(format!("mct-export-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let destination = dir.join("workspace.json");
+    let params = json!({ "destination": destination.to_str().unwrap() }).to_string();
+    let exported = json_stdout(&stub.run(&["workspace.export", &params, "--json"]));
+    assert_eq!(exported["status"], "success");
+    assert_eq!(
+        exported["data"]["destination"],
+        destination.to_str().unwrap()
+    );
+    let snapshot = decode_workspace_json(&std::fs::read(&destination).unwrap()).unwrap();
+    assert_eq!(snapshot.spaces.len(), 2);
+    assert_eq!(snapshot.spaces[1].name, "Socket Export");
+
+    let invalid = stub.run(&["tab.restore", r#"{"archived_id":7}"#, "--json"]);
+    assert_eq!(invalid.status.code(), Some(1));
+    let response: Value = serde_json::from_slice(&invalid.stdout).unwrap();
+    assert_eq!(response["status"], "invalid");
+    assert!(
+        response["reason"]
+            .as_str()
+            .unwrap()
+            .contains("Archived tab 7")
+    );
+
+    let stale = stub.run(&["tab.pin", r#"{"tab":"t1"}"#, "--json"]);
+    assert_eq!(stale.status.code(), Some(1));
+    let response: Value = serde_json::from_slice(&stale.stdout).unwrap();
+    assert_eq!(response["status"], "stale");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

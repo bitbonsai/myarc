@@ -578,3 +578,54 @@ fn page_text_under_the_inline_limit_stays_inline() {
     );
     assert!(!dir.exists(), "nothing is spooled below the limit");
 }
+
+#[test]
+fn workspace_export_and_new_commands_over_local_mcp() {
+    let dir = std::env::temp_dir().join(format!("myarc-mcp-export-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let destination = dir.join("workspace.json");
+    let replies = replies(&session(lines(&[
+        initialize("2025-06-18"),
+        json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }),
+        call(
+            2,
+            "workspace_export",
+            json!({ "destination": destination.to_str().unwrap() }),
+        ),
+        call(3, "tab_restore", json!({ "archived_id": 1 })),
+        call(4, "tab_pin", json!({ "tab": "t1" })),
+        call(5, "node_move", json!({ "node_id": 1 })),
+    ])));
+    assert_eq!(replies.len(), 5);
+
+    let exported = &replies[1]["result"];
+    assert_eq!(exported["isError"], false, "{exported}");
+    assert_eq!(
+        exported["structuredContent"]["data"]["destination"],
+        destination.to_str().unwrap()
+    );
+    let snapshot =
+        myarc_workspace::json_codec::decode_workspace_json(&std::fs::read(&destination).unwrap())
+            .unwrap();
+    assert_eq!(snapshot.spaces[0].name, "Everyday");
+
+    let restored = &replies[2]["result"];
+    assert_eq!(restored["isError"], true, "{restored}");
+    assert_eq!(restored["structuredContent"]["status"], "invalid");
+    assert!(
+        restored["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Archived tab 1")
+    );
+
+    assert_eq!(replies[3]["result"]["isError"], true);
+    assert_eq!(replies[3]["result"]["structuredContent"]["status"], "stale");
+    assert_eq!(replies[4]["result"]["isError"], true);
+    assert_eq!(
+        replies[4]["result"]["structuredContent"]["status"],
+        "invalid"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

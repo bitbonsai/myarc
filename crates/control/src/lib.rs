@@ -27,7 +27,12 @@
 //! by a running browser over an authenticated same-user socket.
 
 use std::cell::RefCell;
+use std::fs;
+use std::io::Write as _;
+use std::path::Path;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 pub mod actions;
 #[cfg(unix)]
@@ -35,8 +40,9 @@ pub mod ipc;
 pub mod snapshot;
 pub mod text;
 
+use myarc_workspace::json_codec::{MAX_FILE_BYTES, encode_workspace_json};
 use myarc_workspace::{
-    DEFAULT_PROFILE_ID, DEFAULT_WINDOW_ID, Folder, FolderId, ItemId, ItemPage,
+    ArchivedTab, DEFAULT_PROFILE_ID, DEFAULT_WINDOW_ID, Folder, FolderId, Item, ItemId, ItemPage,
     MAX_FOLDER_NAME_BYTES, MAX_TITLE_BYTES, Placement, RenameError, SpaceId, WindowId, Workspace,
     WorkspaceError,
 };
@@ -424,16 +430,20 @@ fn run(
             Ok((None, action)) => return Routed::Tab(action),
             Err(outcome) => outcome,
         },
-        Some(_) => {
-            let mut context = Context {
-                workspace,
-                window_id,
-            };
-            match context.run(command, params) {
-                Ok(data) => Outcome::Success { data },
-                Err(reason) => invalid(reason),
+        Some(_) => match workspace_tab_command(workspace, command, params) {
+            Some(Ok(data)) => Outcome::Success { data },
+            Some(Err(outcome)) => outcome,
+            None => {
+                let mut context = Context {
+                    workspace,
+                    window_id,
+                };
+                match context.run(command, params) {
+                    Ok(data) => Outcome::Success { data },
+                    Err(reason) => invalid(reason),
+                }
             }
-        }
+        },
     };
     Routed::Answered(Response {
         id: id.clone(),
@@ -1039,6 +1049,318 @@ fn resolve_tab(
     })
 }
 
+/// Workspace tab commands that mutate the workspace directly, with the same
+/// Agent Space and Profile scoping as live tab commands.
+fn workspace_tab_command(
+    workspace: &mut Workspace,
+    command: &str,
+    params: &Value,
+) -> Option<Result<Value, Outcome>> {
+    match command {
+        "tab.pin" => Some(tab_pin(workspace, params)),
+        "tab.archive" => Some(tab_archive(workspace, params)),
+        _ => None,
+    }
+}
+
+fn tab_pin(workspace: &mut Workspace, params: &Value) -> Result<Value, Outcome> {
+    let params = Params::parse(params, &["tab"]).map_err(invalid)?;
+    let (_, item_id) = resolve_tab(workspace, &params, &[], false)?;
+    let item = workspace
+        .items()
+        .iter()
+        .find(|item| item.id == item_id)
+        .cloned()
+        .ok_or_else(|| Outcome::Stale {
+            reason: format!(
+                "Tab {} is closed or unknown; run tabs.list for current handles",
+                tab_handle(item_id)
+            ),
+        })?;
+    let space_id = match item.placement {
+        Placement::Temporary { space_id } => space_id,
+        Placement::Pin { .. } => return Ok(json!({ "item": item_json(&item) })),
+        Placement::Favorite { .. } => {
+            return Err(Outcome::Denied {
+                reason: format!("Tab {} is outside the agent Space", tab_handle(item_id)),
+            });
+        }
+    };
+    workspace
+        .set_placement(item_id, Placement::Pin { space_id }, None)
+        .map_err(|error| invalid(workspace_error(error)))?;
+    let pinned = workspace
+        .items()
+        .iter()
+        .find(|item| item.id == item_id)
+        .cloned()
+        .ok_or_else(|| invalid(workspace_error(WorkspaceError::UnknownItem(item_id))))?;
+    Ok(json!({ "item": item_json(&pinned) }))
+}
+
+fn tab_archive(workspace: &mut Workspace, params: &Value) -> Result<Value, Outcome> {
+    let params = Params::parse(params, &["tab"]).map_err(invalid)?;
+    let (_, item_id) = resolve_tab(workspace, &params, &[], false)?;
+    let item = workspace
+        .items()
+        .iter()
+        .find(|item| item.id == item_id)
+        .cloned()
+        .ok_or_else(|| Outcome::Stale {
+            reason: format!(
+                "Tab {} is closed or unknown; run tabs.list for current handles",
+                tab_handle(item_id)
+            ),
+        })?;
+    let Placement::Temporary { space_id } = item.placement else {
+        return Err(invalid(format!(
+            "Tab {} is pinned; only Today tabs can be archived",
+            tab_handle(item_id)
+        )));
+    };
+    let Some(url) = item.canonical_url.as_deref().filter(|url| !url.is_empty()) else {
+        return Err(invalid(format!(
+            "Tab {} has no remembered page URL to archive; open or load a page first",
+            tab_handle(item_id)
+        )));
+    };
+    let archived = workspace
+        .archive_closed_tab(item_id, url, &item.title, now_secs())
+        .map_err(|error| invalid(workspace_error(error)))?;
+    let entry = workspace
+        .snapshot()
+        .archived
+        .iter()
+        .rev()
+        .find(|tab| tab.id == item_id && tab.space_id == space_id)
+        .map(archived_tab_json);
+    Ok(json!({
+        "tab": item_json(&item),
+        "closed": true,
+        "archived": archived,
+        "archived_tab": entry,
+    }))
+}
+
+fn restore_archived_tab(
+    workspace: &mut Workspace,
+    window_id: WindowId,
+    archived_id: ItemId,
+) -> Result<Value, String> {
+    let archived = workspace
+        .snapshot()
+        .archived
+        .iter()
+        .find(|tab| tab.id == archived_id)
+        .cloned()
+        .ok_or_else(|| workspace_error(WorkspaceError::UnknownArchivedTab(archived_id)))?;
+    let space_id = if workspace.space_name_of(archived.space_id).is_some() {
+        archived.space_id
+    } else if let Ok(sidebar) = workspace.sidebar_snapshot(window_id) {
+        sidebar.current_space.id
+    } else {
+        workspace
+            .snapshot()
+            .spaces
+            .first()
+            .map(|space| space.id)
+            .ok_or_else(|| {
+                workspace_error(WorkspaceError::InvalidSnapshot(
+                    "a Profile needs at least one Space",
+                ))
+            })?
+    };
+    let item_id = workspace
+        .add_temporary_item(space_id)
+        .map_err(workspace_error)?;
+    if let Err(error) = workspace.set_temporary_page(item_id, &archived.url, &archived.title) {
+        let _ = workspace.live_tab_closed(item_id);
+        return Err(workspace_error(error));
+    }
+    workspace
+        .remove_archived_tab(archived_id)
+        .map_err(workspace_error)?;
+    if workspace
+        .snapshot()
+        .windows
+        .iter()
+        .any(|window| window.id == window_id)
+    {
+        workspace
+            .reveal_item(window_id, item_id)
+            .map_err(workspace_error)?;
+    }
+    let item = workspace
+        .items()
+        .iter()
+        .find(|item| item.id == item_id)
+        .cloned()
+        .ok_or_else(|| workspace_error(WorkspaceError::UnknownItem(item_id)))?;
+    Ok(json!({
+        "tab": item_json(&item),
+        "archived_id": archived_id,
+    }))
+}
+
+fn now_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or(0)
+}
+
+fn item_json(item: &Item) -> Value {
+    let mut map = Map::new();
+    map.insert(String::from("id"), json!(item.id));
+    map.insert(
+        String::from("placement"),
+        Value::String(match item.placement {
+            Placement::Temporary { .. } => String::from("temporary"),
+            Placement::Pin { .. } => String::from("pin"),
+            Placement::Favorite { .. } => String::from("favorite"),
+        }),
+    );
+    match item.placement {
+        Placement::Temporary { space_id } | Placement::Pin { space_id } => {
+            map.insert(String::from("space_id"), json!(space_id));
+        }
+        Placement::Favorite { profile_id } => {
+            map.insert(String::from("profile_id"), json!(profile_id));
+        }
+    }
+    map.insert(
+        String::from("url"),
+        item.canonical_url
+            .as_ref()
+            .map_or(Value::Null, |url| Value::String(url.clone())),
+    );
+    map.insert(String::from("title"), json!(item.title));
+    map.insert(String::from("name"), json!(item.name));
+    Value::Object(map)
+}
+
+fn archived_tab_json(tab: &ArchivedTab) -> Value {
+    json!({
+        "id": tab.id,
+        "space_id": tab.space_id,
+        "url": tab.url,
+        "title": tab.title,
+        "archived_secs": tab.archived_secs,
+    })
+}
+
+static EXPORT_TEMP: AtomicU64 = AtomicU64::new(0);
+
+fn export_workspace(workspace: &Workspace, destination: &str) -> Result<Value, String> {
+    if destination.is_empty() {
+        return Err(String::from("Parameter destination must not be empty"));
+    }
+    if destination.len() > MAX_PATH_LENGTH {
+        return Err(format!(
+            "Parameter destination exceeds {MAX_PATH_LENGTH} bytes"
+        ));
+    }
+    if destination.contains('\0') {
+        return Err(String::from(
+            "Parameter destination must not contain NUL bytes",
+        ));
+    }
+    if destination.ends_with('/') || destination.ends_with(std::path::MAIN_SEPARATOR) {
+        return Err(String::from(
+            "Parameter destination must name a file, not a directory",
+        ));
+    }
+    let path = Path::new(destination);
+    let encoded = encode_workspace_json(&workspace.snapshot());
+    if encoded.len() > MAX_FILE_BYTES {
+        return Err(format!(
+            "Workspace export is {} bytes; the limit is {MAX_FILE_BYTES} bytes",
+            encoded.len()
+        ));
+    }
+    let parent = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    match fs::metadata(parent) {
+        Ok(metadata) if metadata.is_dir() => {}
+        Ok(_) => {
+            return Err(format!(
+                "can't write {}: {} is not a directory",
+                path.display(),
+                parent.display()
+            ));
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Err(format!(
+                "can't write {}: the directory {} does not exist; create it first",
+                path.display(),
+                parent.display()
+            ));
+        }
+        Err(error) => {
+            return Err(format!("can't write {}: {error}", path.display()));
+        }
+    }
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.file_type().is_symlink() => {
+            return Err(format!(
+                "can't write {}: it is a symbolic link; choose a real file path",
+                path.display()
+            ));
+        }
+        Ok(metadata) if metadata.is_dir() => {
+            return Err(format!(
+                "can't write {}: it is a directory; choose a file path",
+                path.display()
+            ));
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(format!("can't write {}: {error}", path.display())),
+    }
+    let temp_path = loop {
+        let candidate = parent.join(format!(
+            ".myarc-export-{}-{}.tmp",
+            std::process::id(),
+            EXPORT_TEMP.fetch_add(1, Ordering::Relaxed)
+        ));
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            options.mode(0o600);
+        }
+        match options.open(&candidate) {
+            Ok(mut file) => {
+                let written = file
+                    .write_all(encoded.as_bytes())
+                    .and_then(|()| file.sync_all());
+                drop(file);
+                if let Err(error) = written {
+                    let _ = fs::remove_file(&candidate);
+                    return Err(format!("can't write {}: {error}", path.display()));
+                }
+                break candidate;
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => {
+                return Err(format!("can't write {}: {error}", path.display()));
+            }
+        }
+    };
+    if let Err(error) = fs::rename(&temp_path, path) {
+        let _ = fs::remove_file(&temp_path);
+        return Err(format!("can't write {}: {error}", path.display()));
+    }
+    Ok(json!({
+        "destination": destination,
+        "bytes": encoded.len(),
+        "version": myarc_workspace::SNAPSHOT_VERSION,
+    }))
+}
+
 /// State of one tab as the browser reports it after a tab command.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TabState {
@@ -1419,6 +1741,34 @@ impl Context<'_> {
                     "removed_items": deletion.removed_items,
                     "archived": deletion.archived,
                 }))
+            }
+            "node.move" => {
+                let params = Params::parse(params, &["node_id", "before_id"])?;
+                let node_id = params.id("node_id")?;
+                let before_id = params.optional_id("before_id")?;
+                self.workspace
+                    .move_item_before(node_id, before_id)
+                    .map_err(workspace_error)?;
+                let item = self
+                    .workspace
+                    .items()
+                    .iter()
+                    .find(|item| item.id == node_id)
+                    .ok_or_else(|| workspace_error(WorkspaceError::UnknownItem(node_id)))?;
+                Ok(json!({
+                    "item": item_json(item),
+                    "before_id": before_id,
+                }))
+            }
+            "tab.restore" => {
+                let params = Params::parse(params, &["archived_id"])?;
+                let archived_id = params.id("archived_id")?;
+                restore_archived_tab(self.workspace, self.window_id, archived_id)
+            }
+            "workspace.export" => {
+                let params = Params::parse(params, &["destination"])?;
+                let destination = params.text("destination", MAX_PATH_LENGTH)?;
+                export_workspace(self.workspace, destination)
             }
             other => Err(format!(
                 "{other} is registered as implemented but has no handler"
@@ -2287,21 +2637,21 @@ fn build_registry() -> Vec<CommandSpec> {
                 }),
                 &["node_id"],
             ),
-            false,
+            true,
         ),
         spec(
             "tab.pin",
             Workspace,
             "Pin a tab in its Space",
             tab_only(),
-            false,
+            true,
         ),
         spec(
             "tab.archive",
             Workspace,
             "Close a tab into Archived Tabs",
             tab_only(),
-            false,
+            true,
         ),
         spec(
             "tab.restore",
@@ -2311,7 +2661,7 @@ fn build_registry() -> Vec<CommandSpec> {
                 json!({ "archived_id": id("Archived tab ID") }),
                 &["archived_id"],
             ),
-            false,
+            true,
         ),
         spec(
             "import.preview",
@@ -2351,7 +2701,93 @@ fn build_registry() -> Vec<CommandSpec> {
                 json!({ "destination": text("Granted file to write", MAX_PATH_LENGTH) }),
                 &["destination"],
             ),
-            false,
+            true,
         ),
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use myarc_workspace::json_codec::decode_workspace_json;
+
+    fn temp_dir(name: &str) -> std::path::PathBuf {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "myarc-control-unit-{}-{name}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("temp dir");
+        dir
+    }
+
+    #[test]
+    fn export_workspace_writes_a_decodable_snapshot_without_leaving_temp_files() {
+        let dir = temp_dir("export");
+        let mut workspace = Workspace::default();
+        workspace
+            .create_space(DEFAULT_PROFILE_ID, "Work")
+            .expect("create space");
+        let destination = dir.join("workspace.json");
+        let data = export_workspace(&workspace, destination.to_str().unwrap()).expect("export");
+        assert_eq!(data["destination"], destination.to_str().unwrap());
+        assert_eq!(data["bytes"], fs::read(&destination).unwrap().len());
+        assert_eq!(data["version"], myarc_workspace::SNAPSHOT_VERSION);
+        let decoded = decode_workspace_json(&fs::read(&destination).unwrap()).expect("decode");
+        assert_eq!(decoded, workspace.snapshot());
+        let entries: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(entries, [std::ffi::OsString::from("workspace.json")]);
+
+        // An existing regular file is replaced atomically.
+        fs::write(&destination, b"old").unwrap();
+        export_workspace(&workspace, destination.to_str().unwrap()).expect("replace");
+        assert_eq!(
+            decode_workspace_json(&fs::read(&destination).unwrap()).unwrap(),
+            workspace.snapshot()
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn export_workspace_rejects_unusable_paths_before_writing() {
+        let dir = temp_dir("bad-paths");
+        let workspace = Workspace::default();
+        for (destination, expected) in [
+            (String::new(), "must not be empty"),
+            (format!("{}\0bad", dir.display()), "NUL"),
+            (format!("{}/", dir.display()), "directory"),
+            (
+                dir.join("missing")
+                    .join("workspace.json")
+                    .display()
+                    .to_string(),
+                "does not exist",
+            ),
+            (dir.display().to_string(), "directory"),
+        ] {
+            let error = export_workspace(&workspace, &destination).expect_err("reject");
+            assert!(error.contains(expected), "{destination:?}: {error}");
+        }
+        let too_long = format!("{}/{}", dir.display(), "a".repeat(MAX_PATH_LENGTH));
+        let error = export_workspace(&workspace, &too_long).expect_err("too long");
+        assert!(error.contains("exceeds 4096"), "{error}");
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let victim = dir.join("victim");
+            fs::write(&victim, b"keep").unwrap();
+            let link = dir.join("link.json");
+            symlink(&victim, &link).unwrap();
+            let error = export_workspace(&workspace, link.to_str().unwrap()).expect_err("symlink");
+            assert!(error.contains("symbolic link"), "{error}");
+            assert_eq!(fs::read(&victim).unwrap(), b"keep");
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
