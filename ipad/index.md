@@ -4,7 +4,7 @@ Official iPadOS companion for myArc
 
 # Bonsai Browser for iPadOS
 
-The official iPadOS companion for myArc, built as a native SwiftUI and WebKit app on the same Rust workspace core.
+The iPadOS companion for myArc, built in SwiftUI and WebKit on the same Rust workspace core.
 
 [Download myArc for macOS and Linux →](https://myarc.dev/download/)[How your data stays yours →](https://myarc.dev/docs/your-data/)
 
@@ -18,11 +18,11 @@ The public TestFlight beta is free and is in Apple Beta App Review now. The join
 
 **$2.99** one-time on the App Store after the beta.
 
-No subscription. No account. The purchase helps cover the $99/year Apple Developer Program fee; macOS and Linux stay 100% free under GPL-3.0.
+Pay once, with everything stored on your device or your own iCloud Drive. It helps cover the $99/year Apple Developer Program fee while macOS and Linux stay free under GPL-3.0.
 
 ## Why the different name and logo on iPad?
 
-Apple App Store Guideline 4.1(a) requires an iPadOS app name and icon distinct from Arc, so the iPad companion ships on the App Store as **Bonsai Browser** using the bitbonsai particle tree logo. Under the hood it is the exact same myArc workspace and Profile: turning on iCloud Drive Sync shares the same `myarc-workspace-v1.json` file in your private iCloud container with desktop myArc on macOS.
+Apple App Store Guideline 4.1(a) requires an iPadOS name and icon distinct from Arc, so the iPad companion ships on the App Store as **Bonsai Browser** with the bitbonsai particle tree icon. It shares the same workspace format and Profile container: turning on iCloud Drive Sync reads and writes the same `myarc-workspace-v1.json` file as desktop myArc on macOS.
 
 ## Four screens on iPad
 
@@ -58,7 +58,7 @@ A Space keeps its own tabs, pinned items, folders, Favorites and theme. A Profil
 
 ### iCloud Drive Sync with macOS
 
-Turn on Sync with iCloud Drive per Profile in Settings. macOS and iPad read and write the same `myarc-workspace-v1.json` in your private iCloud container and reconcile edits with a deterministic 3-way merge. Sync covers Spaces, Favorites and pinned tabs. There is no myArc account, server or hosted service, and cookies, saved passwords, history and extensions never sync.
+Turn on Sync with iCloud Drive per Profile in Settings. macOS and iPad read and write the same `myarc-workspace-v1.json` in your private iCloud container and reconcile edits with a deterministic 3-way merge. Sync covers Spaces, Favorites and pinned tabs, while cookies, saved passwords, history and extensions stay local to each device.
 
 ### Full-width collapsed mode
 
@@ -73,8 +73,8 @@ Also included: Split View, Peek, an RSS reader with OPML import and export, CSS 
 ## iPad limits
 
 - Requires iPadOS 17 or later.
-- No Chrome extensions. Password managers work through iPadOS AutoFill.
-- No local CLI or MCP control server.
-- Pages render in WebKit, the engine behind Safari, rather than Chromium.
+- Pages render in WebKit (Apple requires WebKit on iPadOS outside the EU).
+- Chrome extensions are unavailable; password managers work through iPadOS AutoFill.
+- The local CLI and MCP control server are desktop-only.
 
 [Download myArc for macOS and Linux](https://myarc.dev/download/)[iPadOS shots in the gallery](https://myarc.dev/screenshots/?os=ipados)[User docs](https://myarc.dev/docs/)[Feedback and chat](https://app.slirc.org/#myarc-general)
