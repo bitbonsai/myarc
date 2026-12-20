@@ -2,6 +2,14 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v1.0.3 (2026-12-20)
+
+- Capture now opens an interactive Region Selection overlay with a floating Visible Page, Full Page, and Cancel toolbar.
+- Switching Profiles while in macOS Full Screen now transitions directly to the target Profile's full-screen window (#20).
+- Drag Profile icons horizontally in the sidebar footer to reorder them across windows and restarts (#21).
+- Added `node.move`, `tab.pin`, `tab.archive`, `tab.restore`, and `workspace.export` to the CLI and MCP control protocol.
+- Switched releases to SemVer (`v1.0.3`) with monotonic Sparkle build numbers and Linux package epochs.
+
 ## v2026.12.19.2 (2026-12-19)
 
 - Added a 1-click CLI & Agent Skill Install button under `Settings > Advanced > Agent Control` that links `~/.local/bin/myarc` and installs the `myarc-browser` skill for Claude Code, Codex, Antigravity, and Pi.

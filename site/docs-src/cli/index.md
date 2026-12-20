@@ -9,9 +9,11 @@ The bundled `myarc` CLI drives tabs in myArc over a local Unix socket. Turn on *
 
 ## Install the command
 
+The fastest way on macOS is to open `Settings > Advanced > Agent Control` and click **Install** on **CLI & Agent Skill**, which links `~/.local/bin/myarc` and installs the `myarc-browser` skill in one click.
+
 If you installed myArc with Homebrew on macOS or a Linux package (`.pkg.tar.zst`, `.deb`, `.rpm`), `myarc` is already on your `PATH`.
 
-If you installed macOS from the DMG, link the binary into `~/.local/bin` (no `sudo` required):
+To link the DMG binary manually without `sudo`:
 
 ```sh
 mkdir -p ~/.local/bin
