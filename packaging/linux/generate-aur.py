@@ -14,8 +14,8 @@ ARCH_MAP = {
 
 
 def generate(archive, version, tag, output, arch='x86_64'):
-    if not re.fullmatch(r'\d{4}\.\d{2}\.\d{2}(?:\.\d+)?', version):
-        raise ValueError('version must be YYYY.MM.DD or YYYY.MM.DD.N')
+    if not re.fullmatch(r'(?:\d{4}\.\d{2}\.\d{2}(?:\.\d+)?|\d+\.\d+\.\d+)', version):
+        raise ValueError('version must be SemVer X.Y.Z or CalVer YYYY.MM.DD(.N)')
     if not re.fullmatch(r'[A-Za-z0-9._-]+', tag):
         raise ValueError('tag must contain only letters, numbers, dots, underscores or hyphens')
     if arch not in ARCH_MAP:
