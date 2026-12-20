@@ -13,24 +13,24 @@ URL = 'https://myarc.dev/ipad/'
 REPO = 'https://github.com/bitbonsai/myarc'
 TITLE = 'Bonsai Browser for iPadOS'
 SUMMARY = 'Bonsai Browser is the iPadOS companion for myArc: Spaces, Profiles, private iCloud Drive sync with macOS, collapsed full-width browsing, Command Bar and hardware shortcuts. Free during public TestFlight beta.'
-LEDE = 'The iPadOS companion for myArc, built in SwiftUI and WebKit on the same Rust workspace core.'
+LEDE = 'The iPadOS companion for myArc. Native SwiftUI and WebKit, synced with your Mac.'
 
 # Flip to True when the public TestFlight beta link goes live.
 TESTFLIGHT_LIVE = False
 TESTFLIGHT_URL = 'https://testflight.apple.com/join/Fv5JPBt7'
 
 SHOTS = [
-    ('ipados-light.png', 'Light', 'Light appearance with a lavender-to-blue Space gradient. Favorites, folders, pinned tabs and Today tabs live in one sidebar.'),
-    ('ipados-dark.png', 'Dark', 'Dark appearance with the Dusk indigo-to-plum gradient and a rounded page card.'),
-    ('ipados-space-theme.png', 'Work Space', 'A crimson-to-plum Work Space matching the desktop theme colors and grain.'),
-    ('ipados-command-bar.png', 'Command Bar', 'The Command Bar sits above the on-screen keyboard with open tabs, Favorites and pinned items; type / for actions.'),
+    ('ipados-light.png', 'Light', 'Spaces, Favorites, folders and Today tabs in one sidebar.'),
+    ('ipados-dark.png', 'Dark', 'Dusk theme with a rounded page card.'),
+    ('ipados-space-theme.png', 'Work Space', 'Per-Space colors and grain matching desktop myArc.'),
+    ('ipados-command-bar.png', 'Command Bar', 'Search, jump to open tabs, or type / for actions.'),
 ]
 
 FEATURES = [
-    ('Spaces and Profiles', 'Each Space has its own tabs, pinned items, folders, Favorites and theme. Each Profile isolates cookies, logins, history and site data, and multiple Spaces can share one Profile. Swipe sideways in the sidebar or tap a Space icon in the footer to switch.'),
-    ('iCloud Drive Sync with macOS', 'Turn on iCloud Drive Sync per Profile in Settings. Mac and iPad sync Spaces, Favorites, folders and pinned tabs through your private iCloud container using a deterministic 3-way merge. Cookies, passwords and history stay local to each device.'),
-    ('Full-width collapsed mode', 'Collapse the sidebar so the page fills the screen. Swipe in from the left edge, or hover there with a trackpad, to slide the sidebar over the page without resizing it. Press <kbd>⌘S</kbd> on a hardware keyboard to toggle.'),
-    ('Command Bar and hardware keys', 'Tap the address pill, or press <kbd>⌘L</kbd> for the current tab and <kbd>⌘T</kbd> for a new one. Search, jump to open tabs and Favorites, or start with <code>/</code> to pin, close, split or switch Space. External keyboards support shortcuts for tabs, Spaces, Split View, reload, Settings and recent tabs.'),
+    ('Spaces and Profiles', 'Separate tabs, Favorites and themes per Space. Cookies and logins stay isolated per Profile.'),
+    ('iCloud Drive Sync', 'Opt-in per Profile with a deterministic 3-way merge. Syncs Spaces, Favorites and pinned tabs with macOS.'),
+    ('Full-width mode', 'Collapse the sidebar so pages fill the screen. Swipe or hover the left edge, or press <kbd>⌘S</kbd>, to bring it back.'),
+    ('Command Bar and keyboard', 'Press <kbd>⌘L</kbd> or <kbd>⌘T</kbd> to search, jump to tabs, or run <code>/</code> actions. Full Magic Keyboard shortcuts.'),
 ]
 
 CSS = '''
@@ -121,7 +121,7 @@ def _beta_cta(testflight_live):
         )
     return (
         '<span class="ipad-status">In Apple Beta App Review</span>'
-        '<p>Free during the public beta. The TestFlight link appears here once Apple approves the build.</p>'
+        '<p>Free beta. The TestFlight link appears here once Apple approves the build.</p>'
     )
 
 
@@ -157,37 +157,34 @@ def content(media, testflight_live=TESTFLIGHT_LIVE, icon_href='media/bonsai-icon
         '<section class="ipad-identity" aria-labelledby="name-title">'
         f'<span class="ipad-icon-wrap"><img class="ipad-app-icon" src="{escape(icon_href, quote=True)}" alt="Bonsai Browser app icon" width="176" height="176" decoding="async"></span>'
         '<div>'
-        '<h2 id="name-title">Why the different name and logo on iPad?</h2>'
+        '<h2 id="name-title">Why "Bonsai Browser"?</h2>'
         '<p>'
-        'Apple App Store Guideline 4.1(a) requires an iPadOS name and icon distinct from Arc, so the iPad companion ships as <strong>Bonsai Browser</strong> with the bitbonsai particle tree icon. '
-        'It uses the same workspace format and iCloud container as desktop myArc on macOS.'
+        'App Store rules require a name and icon distinct from Arc. It is the same companion app and syncs with desktop myArc over iCloud Drive.'
         '</p>'
         '</div>'
         '</section>'
     )
     shots = (
         '<section class="ipad-section" id="screenshots">'
-        '<h2>Four screens on iPad</h2>'
-        '<p>Captured on iPad Pro 13-inch. The sidebar, page card and Space gradient match the macOS and Linux apps.</p>'
+        '<h2>On iPad</h2>'
         f'<div class="ipad-gallery">{"".join(gallery)}</div>'
         '</section>'
     )
     features_section = (
         '<section class="ipad-section" id="features">'
-        '<h2>What it does</h2>'
-        '<p>Same workspace across iPad and Mac. Native on iPadOS, Chromium on macOS and Linux.</p>'
+        '<h2>Highlights</h2>'
         f'<div class="ipad-features">{features}</div>'
-        '<p class="ipad-more">Also included: Split View, Peek, an RSS reader with OPML import and export, CSS Boosts, built-in ad and tracker blocking, unread badges on Favorites, and Arc import.</p>'
+        '<p class="ipad-more">Also included: Split View, Peek, RSS reader, CSS Boosts, ad blocking, and Arc import. <a href="/docs/ipad/">Read the iPadOS guide &rarr;</a></p>'
         '</section>'
     )
     limits = (
         '<section class="ipad-limits" aria-labelledby="limits-title">'
         '<h2 id="limits-title">iPad limits</h2>'
         '<ul>'
-        '<li>Requires iPadOS 17 or later.</li>'
-        '<li>Pages render in WebKit (Apple requires WebKit on iPadOS outside the EU).</li>'
-        '<li>Chrome extensions are unavailable; password managers work through iPadOS AutoFill.</li>'
-        '<li>The local CLI and MCP control server are desktop-only.</li>'
+        '<li>iPadOS 17 or later.</li>'
+        '<li>WebKit engine (required by Apple on iPadOS outside the EU).</li>'
+        '<li>No Chrome extensions; passwords use iPadOS AutoFill.</li>'
+        '<li>CLI and MCP control are desktop-only.</li>'
         '</ul>'
         '</section>'
     )
