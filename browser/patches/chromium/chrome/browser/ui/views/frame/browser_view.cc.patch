@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 0dabb7764594611945a317120e64a8cfa50f2751..1bd182121e8ce77c14b84acf0c67a75cd4d425d1 100644
+index 0dabb7764594611945a317120e64a8cfa50f2751..bc564456961b78cdf4ed3f029c04c6e71dc9c5e6 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -10,8 +10,28 @@
@@ -268,7 +268,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..1bd182121e8ce77c14b84acf0c67a75c
  
  #if BUILDFLAG(IS_CHROMEOS)
  #include "ash/constants/ash_switches.h"
-@@ -661,4693 +784,12286 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
+@@ -661,4693 +784,12287 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
    return dst->HitTestPoint(*point);
  }
  
@@ -10432,7 +10432,8 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..1bd182121e8ce77c14b84acf0c67a75c
 -  if (!tab_strip_web_apps_reparented_state_.empty()) {
 +void BrowserView::CaptureScreenshot(bool copy_to_clipboard) {
 +  myarc::CapturePageScreenshot(GetWidget(), GetActiveWebContents(),
-+                               IsMyarcWorkspaceBlank(), copy_to_clipboard);
++                               IsMyarcWorkspaceBlank(), copy_to_clipboard,
++                               myarc::ScreenshotCaptureMode::kRegion);
 +}
 +
 +void BrowserView::InitMyarcLittleArc() {
@@ -16220,7 +16221,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..1bd182121e8ce77c14b84acf0c67a75c
  
  bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
  #if BUILDFLAG(IS_MAC)
-@@ -5424,7 +13140,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
+@@ -5424,7 +13141,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
      // GetActiveWebContents can return null for example under Purify when
      // the animations are running slowly and this function is called on a timer
      // through LoadingAnimationCallback.
@@ -16230,7 +16231,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..1bd182121e8ce77c14b84acf0c67a75c
    }
  }
  
-@@ -5554,6 +13271,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
+@@ -5554,6 +13272,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
  
  void BrowserView::UpdateUIForContents(WebContents* contents,
                                        bool should_layout_immediately) {
@@ -16241,7 +16242,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..1bd182121e8ce77c14b84acf0c67a75c
    TRACE_EVENT0("ui", "BrowserView::UpdateUIForContents");
    bool needs_layout = MaybeShowBookmarkBar(contents);
  
-@@ -5770,6 +13491,11 @@ void BrowserView::LoadAccelerators() {
+@@ -5770,6 +13492,11 @@ void BrowserView::LoadAccelerators() {
    views::FocusManager* focus_manager = GetFocusManager();
    CHECK(focus_manager, base::NotFatalUntil::M162);
  
@@ -16253,7 +16254,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..1bd182121e8ce77c14b84acf0c67a75c
    // Let's fill our own accelerator table.
    const bool is_app_mode = IsRunningInForcedAppMode();
  #if BUILDFLAG(IS_CHROMEOS)
-@@ -5806,6 +13532,9 @@ void BrowserView::LoadAccelerators() {
+@@ -5806,6 +13533,9 @@ void BrowserView::LoadAccelerators() {
  #endif
  
      ui::Accelerator accelerator(entry.keycode, entry.modifiers);
@@ -16263,7 +16264,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..1bd182121e8ce77c14b84acf0c67a75c
      accelerator_table_[accelerator] = entry.command_id;
  
      // Also register with the focus manager.
-@@ -5813,6 +13542,42 @@ void BrowserView::LoadAccelerators() {
+@@ -5813,6 +13543,42 @@ void BrowserView::LoadAccelerators() {
          accelerator, ui::AcceleratorManager::kNormalPriority, this);
    }
  
