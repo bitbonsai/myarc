@@ -21,11 +21,11 @@ class IPadTests(unittest.TestCase):
 
     def test_copy_states_pricing_and_has_no_em_dash(self):
         html = content(MEDIA, testflight_live=TESTFLIGHT_LIVE)
-        for text in ('$2.99', 'one-time on the App Store', 'Pay once',
-                     '$99/year Apple Developer Program', 'macOS and Linux stay free', 'GPL-3.0',
+        for text in ('Public TestFlight beta',
                      'deterministic 3-way merge', 'Bonsai Browser',
                      'Collapse the sidebar', 'left edge', 'Command Bar'):
             self.assertIn(text, html)
+        self.assertNotIn('$2.99', html)
         self.assertNotIn('\u2014', html)
 
     def test_generated_page_has_four_local_webp_captures_and_canonical(self):

@@ -12,7 +12,7 @@ from screenshots import _encode_cached_webp
 URL = 'https://myarc.dev/ipad/'
 REPO = 'https://github.com/bitbonsai/myarc'
 TITLE = 'Bonsai Browser for iPadOS'
-SUMMARY = 'Bonsai Browser is the iPadOS companion for myArc: Spaces, Profiles, private iCloud Drive sync with macOS, collapsed full-width browsing, Command Bar and hardware shortcuts. Free during public TestFlight beta, then $2.99 one-time.'
+SUMMARY = 'Bonsai Browser is the iPadOS companion for myArc: Spaces, Profiles, private iCloud Drive sync with macOS, collapsed full-width browsing, Command Bar and hardware shortcuts. Free during public TestFlight beta.'
 LEDE = 'The iPadOS companion for myArc, built in SwiftUI and WebKit on the same Rust workspace core.'
 
 # Flip to True when the public TestFlight beta link goes live.
@@ -150,12 +150,8 @@ def content(media, testflight_live=TESTFLIGHT_LIVE, icon_href='media/bonsai-icon
         '<a href="/docs/your-data/">How your data stays yours &rarr;</a></p>'
         '</div>'
         '<aside class="ipad-beta rise" aria-labelledby="beta-title">'
-        '<h2 id="beta-title">Free during public TestFlight beta</h2>'
+        '<h2 id="beta-title">Public TestFlight beta</h2>'
         f'{beta}'
-        '<div class="ipad-price">'
-        '<p><strong>$2.99</strong> one-time on the App Store after the beta.</p>'
-        '<p>Pay once, with everything stored on your device or your own iCloud Drive. It helps cover the $99/year Apple Developer Program fee while macOS and Linux stay free under GPL-3.0.</p>'
-        '</div>'
         '</aside>'
         '</section>'
         '<section class="ipad-identity" aria-labelledby="name-title">'

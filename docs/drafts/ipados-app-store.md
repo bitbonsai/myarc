@@ -10,9 +10,9 @@ Bonsai Browser
 
 Sidebar browser for iPad
 
-## Promotional text (143/170 characters)
+## Promotional text (121/170 characters)
 
-Spaces, Profiles, private iCloud Drive sync, collapsed full-width browsing, Command Bar and hardware keyboard shortcuts. $2.99 one-time purchase.
+Spaces, Profiles, private iCloud Drive sync, collapsed full-width browsing, Command Bar and hardware keyboard shortcuts.
 
 ## Keywords (84/100 characters)
 
@@ -46,9 +46,9 @@ Also included
 
 Split View, Peek link previews, an RSS reader with OPML import and export, per-site CSS Boosts, content blocking built on WKContentRuleList, and unread badges on Favorites.
 
-Pricing and privacy
+Privacy
 
-$2.99 one-time purchase. Your workspaces stay on your device or in your own iCloud Drive, with zero analytics or usage tracking.
+Your workspaces stay on your device or in your own iCloud Drive, with zero analytics or usage tracking.
 
 Requirements
 
