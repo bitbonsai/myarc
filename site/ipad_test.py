@@ -21,9 +21,9 @@ class IPadTests(unittest.TestCase):
 
     def test_copy_states_pricing_and_has_no_em_dash(self):
         html = content(MEDIA, testflight_live=TESTFLIGHT_LIVE)
-        for text in ('$2.99', 'one-time on the App Store', 'No subscription', 'No account',
-                     '$99/year Apple Developer Program', 'macOS and Linux stay 100% free', 'GPL-3.0',
-                     'deterministic 3-way merge', 'no myArc account, server or hosted service',
+        for text in ('$2.99', 'one-time on the App Store', 'Pay once',
+                     '$99/year Apple Developer Program', 'macOS and Linux stay free', 'GPL-3.0',
+                     'deterministic 3-way merge', 'Bonsai Browser',
                      'Collapse the sidebar', 'left edge', 'Command Bar'):
             self.assertIn(text, html)
         self.assertNotIn('\u2014', html)

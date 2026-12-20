@@ -12,8 +12,8 @@ from screenshots import _encode_cached_webp
 URL = 'https://myarc.dev/ipad/'
 REPO = 'https://github.com/bitbonsai/myarc'
 TITLE = 'Bonsai Browser for iPadOS'
-SUMMARY = 'Bonsai Browser is the official iPadOS companion for myArc: Spaces, Profiles, iCloud Drive Sync with macOS using a 3-way merge and no server, full-width collapsed browsing, Command Bar and hardware shortcuts. Free during public TestFlight beta, then $2.99 one-time.'
-LEDE = 'The official iPadOS companion for myArc, built as a native SwiftUI and WebKit app on the same Rust workspace core.'
+SUMMARY = 'Bonsai Browser is the iPadOS companion for myArc: Spaces, Profiles, private iCloud Drive sync with macOS, collapsed full-width browsing, Command Bar and hardware shortcuts. Free during public TestFlight beta, then $2.99 one-time.'
+LEDE = 'The iPadOS companion for myArc, built in SwiftUI and WebKit on the same Rust workspace core.'
 
 # Flip to True when the public TestFlight beta link goes live.
 TESTFLIGHT_LIVE = False
@@ -28,7 +28,7 @@ SHOTS = [
 
 FEATURES = [
     ('Spaces and Profiles', 'A Space keeps its own tabs, pinned items, folders, Favorites and theme. A Profile keeps cookies, logins, history and site storage apart in its own <code>WKWebsiteDataStore</code>, and several Spaces can share one Profile. Swipe sideways in the sidebar or tap a Space icon in the footer to switch; Spaces from other Profiles sit after a divider.'),
-    ('iCloud Drive Sync with macOS', 'Turn on Sync with iCloud Drive per Profile in Settings. macOS and iPad read and write the same <code>myarc-workspace-v1.json</code> in your private iCloud container and reconcile edits with a deterministic 3-way merge. Sync covers Spaces, Favorites and pinned tabs. There is no myArc account, server or hosted service, and cookies, saved passwords, history and extensions never sync.'),
+    ('iCloud Drive Sync with macOS', 'Turn on Sync with iCloud Drive per Profile in Settings. macOS and iPad read and write the same <code>myarc-workspace-v1.json</code> in your private iCloud container and reconcile edits with a deterministic 3-way merge. Sync covers Spaces, Favorites and pinned tabs, while cookies, saved passwords, history and extensions stay local to each device.'),
     ('Full-width collapsed mode', 'Collapse the sidebar and the page takes the full window width. Swipe in from the left edge, or hover there with a trackpad, to slide the sidebar over the page without resizing the web view. A restore button stays above the page card so touch-only iPads can bring the sidebar back; <kbd>⌘S</kbd> toggles it from a keyboard.'),
     ('Command Bar and hardware keys', 'Tap the address pill or press <kbd>⌘L</kbd> for the current tab, or <kbd>⌘T</kbd> for a new one. Type a URL or search, jump to an open tab, or start with <code>/</code> for actions such as pin, close, split or switch Space. Magic Keyboard and external keyboards get shortcuts for tabs, Spaces, Split View, reload, Settings and the recent-tab switcher.'),
 ]
@@ -147,15 +147,15 @@ def content(media, testflight_live=TESTFLIGHT_LIVE):
         f'{beta}'
         '<div class="ipad-price">'
         '<p><strong>$2.99</strong> one-time on the App Store after the beta.</p>'
-        '<p>No subscription. No account. The purchase helps cover the $99/year Apple Developer Program fee; macOS and Linux stay 100% free under GPL-3.0.</p>'
+        '<p>Pay once, with everything stored on your device or your own iCloud Drive. It helps cover the $99/year Apple Developer Program fee while macOS and Linux stay free under GPL-3.0.</p>'
         '</div>'
         '</aside>'
         '</section>'
         '<section class="ipad-limits" aria-labelledby="name-title">'
         '<h2 id="name-title">Why the different name and logo on iPad?</h2>'
         '<p style="margin-top:.75rem;color:var(--quiet);font-size:1rem;line-height:1.55">'
-        'Apple App Store Guideline 4.1(a) requires an iPadOS app name and icon distinct from Arc, so the iPad companion ships on the App Store as <strong>Bonsai Browser</strong> using the bitbonsai particle tree logo. '
-        'Under the hood it is the exact same myArc workspace and Profile: turning on iCloud Drive Sync shares the same <code>myarc-workspace-v1.json</code> file in your private iCloud container with desktop myArc on macOS.'
+        'Apple App Store Guideline 4.1(a) requires an iPadOS name and icon distinct from Arc, so the iPad companion ships on the App Store as <strong>Bonsai Browser</strong> with the bitbonsai particle tree icon. '
+        'It shares the same workspace format and Profile container: turning on iCloud Drive Sync reads and writes the same <code>myarc-workspace-v1.json</code> file as desktop myArc on macOS.'
         '</p>'
         '</section>'
     )
@@ -179,9 +179,9 @@ def content(media, testflight_live=TESTFLIGHT_LIVE):
         '<h2 id="limits-title">iPad limits</h2>'
         '<ul>'
         '<li>Requires iPadOS 17 or later.</li>'
-        '<li>No Chrome extensions. Password managers work through iPadOS AutoFill.</li>'
-        '<li>No local CLI or MCP control server.</li>'
-        '<li>Pages render in WebKit, the engine behind Safari, rather than Chromium.</li>'
+        '<li>Pages render in WebKit (Apple requires WebKit on iPadOS outside the EU).</li>'
+        '<li>Chrome extensions are unavailable; password managers work through iPadOS AutoFill.</li>'
+        '<li>The local CLI and MCP control server are desktop-only.</li>'
         '</ul>'
         '</section>'
     )

@@ -10,9 +10,9 @@ Bonsai Browser
 
 Sidebar browser for iPad
 
-## Promotional text (156/170 characters)
+## Promotional text (143/170 characters)
 
-Spaces, Profiles, private iCloud Drive Sync, full-width collapsed mode, Command Bar and keyboard shortcuts. $2.99 one-time. No subscription, no account.
+Spaces, Profiles, private iCloud Drive sync, collapsed full-width browsing, Command Bar and hardware keyboard shortcuts. $2.99 one-time purchase.
 
 ## Keywords (84/100 characters)
 
@@ -20,35 +20,35 @@ bonsai,browser,spaces,profiles,sidebar,privacy,iCloud,command bar,keyboard,split
 
 ## What to Test (TestFlight)
 
-Public TestFlight beta of Bonsai Browser for iPadOS: Spaces, Profiles, Favorites, nested folders, Split View, Peek, Command Bar, built-in RSS reader, CSS Boosts, content blocking, and optional private iCloud Drive sync.
+Public TestFlight beta of Bonsai Browser for iPadOS: Spaces, Profiles, Favorites, nested folders, Split View, Peek, Command Bar, RSS reader, CSS Boosts, content blocking, and optional private iCloud Drive sync.
 
 ## Description
 
-Bonsai Browser is a fast, sidebar-first web browser for iPad built with native SwiftUI, WebKit, and a portable Rust workspace core.
+Bonsai Browser is a sidebar-first web browser for iPad built in SwiftUI and WebKit on a portable Rust workspace core.
 
 Spaces and Profiles
 
-A Space keeps the tabs for one part of your life, with its own pinned items, nested folders, Favorites and custom color theme. A Profile keeps cookies, logins, history and site storage separate in its own WKWebsiteDataStore. Several Spaces can share one Profile. Swipe sideways in the sidebar or tap a Space icon in the footer to switch; Spaces from other Profiles sit after a divider.
+Each Space holds the tabs for one project or context, with its own pinned items, nested folders, Favorites and color theme. Each Profile isolates cookies, logins, history and site storage inside its own WKWebsiteDataStore, and several Spaces can share one Profile. Swipe sideways in the sidebar or tap a Space icon in the footer to switch.
 
 Private iCloud Drive Sync
 
-Turn on Sync with iCloud Drive per Profile in Settings to sync Spaces, Favorites and pinned tabs across your Apple devices using your private iCloud container with deterministic 3-way merge. There is no Bonsai account, server or hosted service. Cookies, saved passwords, history and site storage stay on each device.
+Turn on Sync with iCloud Drive per Profile in Settings to keep Spaces, Favorites and pinned tabs synced across your Apple devices through your own iCloud container, using a deterministic 3-way merge. Cookies, saved passwords, history and site storage stay local to each device.
 
 Full-width collapsed mode
 
-Collapse the sidebar to give the page the full width. Swipe in from the left edge, or hover there with a trackpad, to slide the sidebar over the page without resizing the web view. Press Command-S to toggle the sidebar from a hardware keyboard.
+Collapse the sidebar to give the page the full window width. Swipe in from the left edge, or hover there with a trackpad, to slide the sidebar over the page without resizing the web view. Press Command-S to toggle the sidebar from a hardware keyboard.
 
 Command Bar and keyboard shortcuts
 
-Tap the address pill or press Command-L for the current tab, or Command-T for a new tab. Type a URL or search, jump to an open tab, or start with / for actions such as pin, close, split or switch Space. Magic Keyboard and external keyboards get shortcuts for tabs, Spaces, Split View, reload, Settings and the recent-tab switcher.
+Tap the address pill or press Command-L for the current tab, or Command-T for a new tab. Type a URL or search, jump to an open tab, or start with / for actions such as pin, close, split or switch Space. Magic Keyboard and external keyboards include shortcuts for tabs, Spaces, Split View, reload, Settings and the recent-tab switcher.
 
 Also included
 
-Split View, Peek link previews, an RSS reader with OPML import and export, per-site CSS Boosts, an ad and tracker blocker built on WKContentRuleList, and unread badges on Favorites.
+Split View, Peek link previews, an RSS reader with OPML import and export, per-site CSS Boosts, content blocking built on WKContentRuleList, and unread badges on Favorites.
 
 Pricing and privacy
 
-$2.99 one-time purchase. No subscription. No account. Bonsai Browser includes no analytics and no usage tracking.
+$2.99 one-time purchase. Your workspaces stay on your device or in your own iCloud Drive, with zero analytics or usage tracking.
 
 Requirements
 
