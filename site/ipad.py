@@ -11,9 +11,9 @@ from screenshots import _encode_cached_webp
 
 URL = 'https://myarc.dev/ipad/'
 REPO = 'https://github.com/bitbonsai/myarc'
-TITLE = 'myArc for iPadOS'
-SUMMARY = 'myArc for iPadOS: Spaces, Profiles, iCloud Drive Sync with macOS using a 3-way merge and no myArc server, full-width collapsed browsing, Command Bar and hardware shortcuts. Free during the public TestFlight beta, then $2.99 one-time.'
-LEDE = "Arc's sidebar workflow on iPad, built as a native SwiftUI and WebKit app on myArc's Rust workspace core."
+TITLE = 'Bonsai Browser for iPadOS'
+SUMMARY = 'Bonsai Browser is the official iPadOS companion for myArc: Spaces, Profiles, iCloud Drive Sync with macOS using a 3-way merge and no server, full-width collapsed browsing, Command Bar and hardware shortcuts. Free during public TestFlight beta, then $2.99 one-time.'
+LEDE = 'The official iPadOS companion for myArc, built as a native SwiftUI and WebKit app on the same Rust workspace core.'
 
 # Flip to True when the public TestFlight beta link goes live.
 TESTFLIGHT_LIVE = False
@@ -135,10 +135,10 @@ def content(media, testflight_live=TESTFLIGHT_LIVE):
     hero = (
         '<section class="ipad-hero">'
         '<div>'
-        '<p class="ipad-eyebrow rise">iPadOS companion app</p>'
+        '<p class="ipad-eyebrow rise">Official iPadOS companion for myArc</p>'
         f'<h1 class="rise">{TITLE}</h1>'
         f'<p class="ipad-lede rise">{escape(LEDE)}</p>'
-        '<p class="ipad-hero-links rise"><a href="/download/">Download for macOS and Linux &rarr;</a>'
+        '<p class="ipad-hero-links rise"><a href="/download/">Download myArc for macOS and Linux &rarr;</a>'
         '<a href="/docs/your-data/">How your data stays yours &rarr;</a></p>'
         '</div>'
         '<aside class="ipad-beta rise" aria-labelledby="beta-title">'
@@ -150,6 +150,13 @@ def content(media, testflight_live=TESTFLIGHT_LIVE):
         '<p>No subscription. No account. The purchase helps cover the $99/year Apple Developer Program fee; macOS and Linux stay 100% free under GPL-3.0.</p>'
         '</div>'
         '</aside>'
+        '</section>'
+        '<section class="ipad-limits" aria-labelledby="name-title">'
+        '<h2 id="name-title">Why the different name and logo on iPad?</h2>'
+        '<p style="margin-top:.75rem;color:var(--quiet);font-size:1rem;line-height:1.55">'
+        'Apple App Store Guideline 4.1(a) requires an iPadOS app name and icon distinct from Arc, so the iPad companion ships on the App Store as <strong>Bonsai Browser</strong> using the bitbonsai particle tree logo. '
+        'Under the hood it is the exact same myArc workspace and Profile: turning on iCloud Drive Sync shares the same <code>myarc-workspace-v1.json</code> file in your private iCloud container with desktop myArc on macOS.'
+        '</p>'
         '</section>'
     )
     shots = (

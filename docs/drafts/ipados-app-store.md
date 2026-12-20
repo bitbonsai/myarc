@@ -1,32 +1,42 @@
-# myArc for iPadOS: App Store Connect listing
+# Bonsai Browser for iPadOS: App Store Connect listing
 
-## Subtitle (26/30 characters)
+> Note: Keep all App Store Connect metadata, What to Test notes, and screenshots free of "Arc" and "myArc" references to satisfy Apple App Store Guideline 4.1(a).
 
-Arc-style browsing on iPad
+## App Name
 
-## Promotional text (155/170 characters)
+Bonsai Browser
 
-Spaces, Profiles, iCloud Drive Sync with macOS, full-width collapsed mode, Command Bar and hardware shortcuts. $2.99 one-time. No subscription, no account.
+## Subtitle (24/30 characters)
 
-## Keywords (82/100 characters)
+Sidebar browser for iPad
 
-myArc,Arc,spaces,profiles,browser,sidebar,privacy,iCloud,command bar,keyboard,work
+## Promotional text (156/170 characters)
+
+Spaces, Profiles, private iCloud Drive Sync, full-width collapsed mode, Command Bar and keyboard shortcuts. $2.99 one-time. No subscription, no account.
+
+## Keywords (84/100 characters)
+
+bonsai,browser,spaces,profiles,sidebar,privacy,iCloud,command bar,keyboard,split,rss
+
+## What to Test (TestFlight)
+
+Public TestFlight beta of Bonsai Browser for iPadOS: Spaces, Profiles, Favorites, nested folders, Split View, Peek, Command Bar, built-in RSS reader, CSS Boosts, content blocking, and optional private iCloud Drive sync.
 
 ## Description
 
-myArc brings Arc's sidebar workflow to iPad in a native SwiftUI and WebKit app built on the same Rust workspace core as myArc for macOS and Linux.
+Bonsai Browser is a fast, sidebar-first web browser for iPad built with native SwiftUI, WebKit, and a portable Rust workspace core.
 
 Spaces and Profiles
 
-A Space keeps the tabs for one part of your life, with its own pinned items, folders, Favorites and color theme. A Profile keeps cookies, logins, history and site storage separate in its own WKWebsiteDataStore. Several Spaces can share one Profile. Swipe sideways in the sidebar or tap a Space icon in the footer to switch; Spaces from other Profiles sit after a divider.
+A Space keeps the tabs for one part of your life, with its own pinned items, nested folders, Favorites and custom color theme. A Profile keeps cookies, logins, history and site storage separate in its own WKWebsiteDataStore. Several Spaces can share one Profile. Swipe sideways in the sidebar or tap a Space icon in the footer to switch; Spaces from other Profiles sit after a divider.
 
-iCloud Drive Sync with macOS
+Private iCloud Drive Sync
 
-Turn on Sync with iCloud Drive per Profile in Settings. macOS and iPad read and write the same myarc-workspace-v1.json in your private iCloud Drive and reconcile edits with a deterministic 3-way merge. There is no myArc account, server or hosted service. Spaces, Favorites and pinned tabs sync; cookies, saved passwords, history and extensions stay on each device.
+Turn on Sync with iCloud Drive per Profile in Settings to sync Spaces, Favorites and pinned tabs across your Apple devices using your private iCloud container with deterministic 3-way merge. There is no Bonsai account, server or hosted service. Cookies, saved passwords, history and site storage stay on each device.
 
 Full-width collapsed mode
 
-Collapse the sidebar to give the page the full width. Swipe in from the left edge, or hover there with a trackpad, to slide the sidebar over the page without resizing the web view. A restore button stays above the page card on touch-only iPads. Press Command-S to toggle the sidebar from a keyboard.
+Collapse the sidebar to give the page the full width. Swipe in from the left edge, or hover there with a trackpad, to slide the sidebar over the page without resizing the web view. Press Command-S to toggle the sidebar from a hardware keyboard.
 
 Command Bar and keyboard shortcuts
 
@@ -34,17 +44,15 @@ Tap the address pill or press Command-L for the current tab, or Command-T for a 
 
 Also included
 
-Split View, Peek, an RSS reader with OPML import and export, CSS Boosts, an ad and tracker blocker built on WKContentRuleList, unread badges on Favorites, and Arc import from StorableSidebar.json.
+Split View, Peek link previews, an RSS reader with OPML import and export, per-site CSS Boosts, an ad and tracker blocker built on WKContentRuleList, and unread badges on Favorites.
 
 Pricing and privacy
 
-$2.99 one-time purchase. No subscription. No account. myArc adds no analytics and no usage tracking. The purchase helps cover the $99/year Apple Developer Program fee; macOS and Linux remain free under GPL-3.0.
+$2.99 one-time purchase. No subscription. No account. Bonsai Browser includes no analytics and no usage tracking.
 
-Limits
+Requirements
 
-Requires iPadOS 17 or later. No Chrome extensions; password managers work through iPadOS AutoFill. There is no local CLI or MCP control server. Pages render in WebKit, the engine behind Safari, rather than Chromium.
-
-myArc is an independent project, not affiliated with Arc or The Browser Company.
+Requires iPadOS 17 or later. Password managers work through iPadOS AutoFill. Pages render in WebKit.
 
 ## iPad 13-inch screenshot captions
 
