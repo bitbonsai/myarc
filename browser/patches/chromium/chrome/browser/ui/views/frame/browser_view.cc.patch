@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 0dabb7764594611945a317120e64a8cfa50f2751..bc564456961b78cdf4ed3f029c04c6e71dc9c5e6 100644
+index 0dabb7764594611945a317120e64a8cfa50f2751..361a14a1035fd5b254701424761ecf17b11c9908 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -10,8 +10,28 @@
@@ -268,7 +268,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..bc564456961b78cdf4ed3f029c04c6e7
  
  #if BUILDFLAG(IS_CHROMEOS)
  #include "ash/constants/ash_switches.h"
-@@ -661,4693 +784,12287 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
+@@ -661,4693 +784,12294 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
    return dst->HitTestPoint(*point);
  }
  
@@ -12715,16 +12715,20 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..bc564456961b78cdf4ed3f029c04c6e7
 -  if (tab_strip_view() && !tab_strip_view()->IsTabStripCloseable()) {
 -    return views::CloseRequestResult::kCannotClose;
 -  }
-+constexpr char kMyarcSwapFullscreenError[] =
-+    "Exit full screen to switch Profiles.";
++myarc::foundation::MutationResult MyarcSwapError(std::string error) {
++  return {false, 0, rust::String(error)};
++}
  
 -  // Give beforeunload handlers, the user, or policy the chance to cancel the
 -  // close before we hide the window below.
 -  if (!UnloadController::From(browser_)->HandleBeforeClose()) {
 -    return views::CloseRequestResult::kCannotClose;
 -  }
-+myarc::foundation::MutationResult MyarcSwapError(std::string error) {
-+  return {false, 0, rust::String(error)};
++// Each Profile window group's latest swap request. A swap finishes only if
++// no newer one started from the same group meanwhile.
++std::map<int, uint64_t>& MyarcSwapGenerations() {
++  static base::NoDestructor<std::map<int, uint64_t>> generations;
++  return *generations;
 +}
  
 -  views::CloseRequestResult result = views::CloseRequestResult::kCanClose;
@@ -12735,25 +12739,25 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..bc564456961b78cdf4ed3f029c04c6e7
 -    browser_widget_->Hide();
 -    result = views::CloseRequestResult::kCannotClose;
 -  }
-+// Each Profile window group's latest swap request. A swap finishes only if
-+// no newer one started from the same group meanwhile.
-+std::map<int, uint64_t>& MyarcSwapGenerations() {
-+  static base::NoDestructor<std::map<int, uint64_t>> generations;
-+  return *generations;
-+}
++}  // namespace
  
 -  // Layout must be suppressed during teardown permanently once window closing
 -  // has started to prevent any subsequent layout passes while tabs and child
 -  // views are torn down.
 -  suppress_layout_for_teardown_ = true;
-+}  // namespace
- 
--  UnloadController::From(browser_)->OnWindowClosing();
--  return result;
 +void BrowserView::SwitchToSpaceInProfile(const std::string& profile_dir,
 +                                         uint64_t space_id,
 +                                         int direction) {
 +  SwitchToMyarcSpace(profile_dir, space_id, std::nullopt, direction);
++}
+ 
+-  UnloadController::From(browser_)->OnWindowClosing();
+-  return result;
++void BrowserView::RunSpaceCommandInProfile(
++    const std::string& profile_dir,
++    uint64_t space_id,
++    myarc::SidebarView::SpaceCommand command) {
++  SwitchToMyarcSpace(profile_dir, space_id, command, 1);
  }
  
 -int BrowserView::NonClientHitTest(const gfx::Point& point) {
@@ -12779,25 +12783,6 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..bc564456961b78cdf4ed3f029c04c6e7
 -                   screen_point)) {
 -      return HTCLIENT;
 -    }
-+void BrowserView::RunSpaceCommandInProfile(
-+    const std::string& profile_dir,
-+    uint64_t space_id,
-+    myarc::SidebarView::SpaceCommand command) {
-+  SwitchToMyarcSpace(profile_dir, space_id, command, 1);
-+}
- 
--    // The vertical tabstrip and organizer tray are not part of the overlay in
--    // immersive mode and must be tested separately.
--    if (vertical_tab_strip_region_view_ &&
--        vertical_tab_strip_region_view_->GetVisible()) {
--      gfx::Point test_point(point);
--      if (ConvertedHitTest(parent(), vertical_tab_strip_region_view_,
--                           &test_point)) {
--        if (vertical_tab_strip_region_view_->IsPositionInWindowCaption(
--                test_point)) {
--          return HTCAPTION;
--        }
--        return HTCLIENT;
 +void BrowserView::MoveMyarcItemsToSpaceInProfile(
 +    const std::vector<uint64_t>& items,
 +    const std::string& profile_dir,
@@ -12856,7 +12841,19 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..bc564456961b78cdf4ed3f029c04c6e7
 +          myarc_workspace_weak_factory_.GetWeakPtr(), std::move(items),
 +          space));
 +}
-+
+ 
+-    // The vertical tabstrip and organizer tray are not part of the overlay in
+-    // immersive mode and must be tested separately.
+-    if (vertical_tab_strip_region_view_ &&
+-        vertical_tab_strip_region_view_->GetVisible()) {
+-      gfx::Point test_point(point);
+-      if (ConvertedHitTest(parent(), vertical_tab_strip_region_view_,
+-                           &test_point)) {
+-        if (vertical_tab_strip_region_view_->IsPositionInWindowCaption(
+-                test_point)) {
+-          return HTCAPTION;
+-        }
+-        return HTCLIENT;
 +void BrowserView::RunMyarcSpaceCommand(
 +    uint64_t space,
 +    myarc::SidebarView::SpaceCommand command) {
@@ -12911,10 +12908,6 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..bc564456961b78cdf4ed3f029c04c6e7
 +    uint64_t space_id,
 +    std::optional<myarc::SidebarView::SpaceCommand> command,
 +    int direction) {
-+  if (IsFullscreen()) {
-+    MyarcWorkspaceResult(MyarcSwapError(kMyarcSwapFullscreenError));
-+    return;
-+  }
 +  if (GetProfile()->IsOffTheRecord() || GetProfile()->IsGuestSession()) {
 +    MyarcWorkspaceResult(
 +        MyarcSwapError("This window can't switch to another Profile."));
@@ -13095,11 +13088,6 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..bc564456961b78cdf4ed3f029c04c6e7
 +        MyarcSwapError("The Profile closed before the switch."));
 +    return;
 +  }
-+  // Full screen may have started while the Profile loaded.
-+  if (IsFullscreen()) {
-+    MyarcWorkspaceResult(MyarcSwapError(kMyarcSwapFullscreenError));
-+    return;
-+  }
 +  if (!IsVisible() || GetWidget()->IsClosed()) {
 +    return;
 +  }
@@ -13121,7 +13109,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..bc564456961b78cdf4ed3f029c04c6e7
 +      MyarcWorkspaceResult(
 +          MyarcSwapError("Couldn't open a window for that Profile."));
 +      return;
-+    }
+     }
 +    BrowserWindowCreateParams params(*profile, /*from_user_gesture=*/true);
 +    params.initial_bounds = bounds;
 +    params.initial_show_state = maximized
@@ -13145,9 +13133,36 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..bc564456961b78cdf4ed3f029c04c6e7
 +    if (target->browser()->GetTabStripModel()->empty()) {
 +      chrome::AddTabAt(target->browser(), GURL(chrome::kChromeUINewTabURL), -1,
 +                       true);
-     }
++    }
 +    myarc::WorkspaceLifecycle::Notify(
 +        profile.get(), myarc::WorkspaceLifecycle::Event::kNativeReady);
++  }
++  target->SelectMyarcSpaceWhenReady(space);
++  target->ExpandMyarcSidebar();
++  if (command) {
++    target->myarc_pending_command_ = std::pair(space, *command);
++  }
++  // Keep focus where the user has it: a background window swaps without
++  // bringing the app forward.
++  const bool activate = IsActive() && myarc::IsAppActive();
++  // A macOS full-screen window lives in its own Mission Control Space. Keep
++  // the outgoing full-screen window on screen and move to the target's own
++  // full-screen Space instead of ordering it out in favor of a windowed one.
++  if (IsFullscreen()) {
++    target->myarc_swapped_out_ = false;
++    myarc::SetShownInWindowsMenu(target->GetNativeWindow(), true);
++    target->PersistMyarcWindowGroup();
++    if (activate) {
++      target->Show();
++    } else {
++      target->ShowInactive();
++    }
++    if (!target->IsFullscreen()) {
++      chrome::ToggleFullscreenMode(target->browser(),
++                                   /*user_initiated=*/true);
++    }
++    target->RunPendingMyarcSpaceCommand();
++    return;
 +  }
 +  const bool animate =
 +      !gfx::Animation::PrefersReducedMotion() && myarc_workspace_sidebar_;
@@ -13161,19 +13176,11 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..bc564456961b78cdf4ed3f029c04c6e7
 +    target->myarc_swap_tint_held_ = true;
 +    target->myarc_swap_tint_generation_ = generation;
 +  }
-+  target->SelectMyarcSpaceWhenReady(space);
-+  target->ExpandMyarcSidebar();
-+  if (command) {
-+    target->myarc_pending_command_ = std::pair(space, *command);
-+  }
 +  // Showing the target takes this window's place in the group.
 +  target->myarc_swapped_out_ = true;
 +  // The Space the footer put after the current one slides in from the right,
 +  // the one before it from the left.
 +  target->myarc_swap_slide_shift_ = direction < 0 ? 1 : -1;
-+  // Keep focus where the user has it: a background window swaps without
-+  // bringing the app forward.
-+  const bool activate = IsActive() && myarc::IsAppActive();
 +  if (!animate) {
 +    target->ShowMyarcGroupWindow(activate);
 +    target->RunPendingMyarcSpaceCommand();
@@ -16221,7 +16228,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..bc564456961b78cdf4ed3f029c04c6e7
  
  bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
  #if BUILDFLAG(IS_MAC)
-@@ -5424,7 +13141,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
+@@ -5424,7 +13148,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
      // GetActiveWebContents can return null for example under Purify when
      // the animations are running slowly and this function is called on a timer
      // through LoadingAnimationCallback.
@@ -16231,7 +16238,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..bc564456961b78cdf4ed3f029c04c6e7
    }
  }
  
-@@ -5554,6 +13272,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
+@@ -5554,6 +13279,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
  
  void BrowserView::UpdateUIForContents(WebContents* contents,
                                        bool should_layout_immediately) {
@@ -16242,7 +16249,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..bc564456961b78cdf4ed3f029c04c6e7
    TRACE_EVENT0("ui", "BrowserView::UpdateUIForContents");
    bool needs_layout = MaybeShowBookmarkBar(contents);
  
-@@ -5770,6 +13492,11 @@ void BrowserView::LoadAccelerators() {
+@@ -5770,6 +13499,11 @@ void BrowserView::LoadAccelerators() {
    views::FocusManager* focus_manager = GetFocusManager();
    CHECK(focus_manager, base::NotFatalUntil::M162);
  
@@ -16254,7 +16261,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..bc564456961b78cdf4ed3f029c04c6e7
    // Let's fill our own accelerator table.
    const bool is_app_mode = IsRunningInForcedAppMode();
  #if BUILDFLAG(IS_CHROMEOS)
-@@ -5806,6 +13533,9 @@ void BrowserView::LoadAccelerators() {
+@@ -5806,6 +13540,9 @@ void BrowserView::LoadAccelerators() {
  #endif
  
      ui::Accelerator accelerator(entry.keycode, entry.modifiers);
@@ -16264,7 +16271,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..bc564456961b78cdf4ed3f029c04c6e7
      accelerator_table_[accelerator] = entry.command_id;
  
      // Also register with the focus manager.
-@@ -5813,6 +13543,42 @@ void BrowserView::LoadAccelerators() {
+@@ -5813,6 +13550,42 @@ void BrowserView::LoadAccelerators() {
          accelerator, ui::AcceleratorManager::kNormalPriority, this);
    }
  

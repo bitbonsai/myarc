@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
-index 39f1b1c4311eabf5253579509d7f6810a2c0e652..f8c423ccf75f1c5102fca6288ece6e9487ffba52 100644
+index 39f1b1c4311eabf5253579509d7f6810a2c0e652..cffa599e80de16f71228308392a51abd3348d388 100644
 --- a/chrome/browser/ui/views/frame/browser_view.h
 +++ b/chrome/browser/ui/views/frame/browser_view.h
 @@ -8,11 +8,14 @@
@@ -147,7 +147,7 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..f8c423ccf75f1c5102fca6288ece6e94
    base::WeakPtr<BrowserView> GetAsWeakPtr() {
      return weak_ptr_factory_.GetWeakPtr();
    }
-@@ -1262,12 +1343,413 @@ class BrowserView : public BrowserWindow,
+@@ -1262,12 +1343,414 @@ class BrowserView : public BrowserWindow,
  
    // Anchor point for help bubbles and other dialogs that want to reliably
    // anchor outside the content area of the window.
@@ -255,7 +255,8 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..f8c423ccf75f1c5102fca6288ece6e94
 +  // Profile swap: shows `profile`'s window from this window's Profile window
 +  // group at this window's frame, selects `space` there once its workspace
 +  // is ready and orders this window out without closing it, then runs
-+  // `command` there. Blocked in full screen.
++  // `command` there. From full screen, leaves this window on screen and
++  // switches to the target's full-screen Space.
 +  void SwapToMyarcProfile(
 +      Profile& profile,
 +      uint64_t space,
@@ -561,7 +562,7 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..f8c423ccf75f1c5102fca6288ece6e94
  
    // A mapping between accelerators and command IDs.
    std::map<ui::Accelerator, int> accelerator_table_;
-@@ -1420,6 +1902,7 @@ class BrowserView : public BrowserWindow,
+@@ -1420,6 +1903,7 @@ class BrowserView : public BrowserWindow,
    base::EnumSet<TabStripAndWebAppViewsReparentedState>
        tab_strip_web_apps_reparented_state_;
  
