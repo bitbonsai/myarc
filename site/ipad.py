@@ -39,10 +39,13 @@ CSS = '''
     .ipad-hero { position: relative; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .9fr); align-items: start; gap: 2.5rem 3.5rem }
     .ipad-hero::before { content: ''; position: absolute; z-index: -1; top: -4rem; right: -4rem; width: 34rem; height: 26rem; pointer-events: none; filter: blur(3.5rem); opacity: .42;
       background: radial-gradient(42% 45% at 35% 40%, rgb(26 133 255 / .42), transparent 70%), radial-gradient(36% 42% at 68% 35%, rgb(124 108 255 / .36), transparent 70%), radial-gradient(40% 42% at 55% 72%, rgb(255 122 92 / .3), transparent 70%) }
-    .ipad-eyebrow { margin-bottom: .75rem; font-size: .875rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--link-solid) }
-    .ipad-page h1 { font-size: 4rem; line-height: 1.02; letter-spacing: -.045em; max-width: 12ch }
-    .ipad-lede { margin-top: 1.25rem; max-width: 42ch; color: var(--quiet); font-size: 1.25rem; line-height: 1.48 }
-    .ipad-hero-links { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; margin-top: 1.5rem; font-weight: 500 }
+    .ipad-hero-head { display: flex; align-items: center; gap: 1.25rem }
+    .ipad-app-icon { width: 5.5rem; height: 5.5rem; flex: none; border-radius: 1.35rem; border: 1px solid rgb(255 255 255 / .14); box-shadow: 0 .75rem 1.75rem -.75rem rgb(16 28 43 / .45) }
+    .ipad-page h1 { font-size: 3.5rem; line-height: 1.04; letter-spacing: -.04em }
+    .ipad-lede { margin-top: 1.125rem; max-width: 42ch; color: var(--quiet); font-size: 1.1875rem; line-height: 1.48 }
+    .ipad-note { margin-top: 1rem; max-width: 48ch; color: var(--quiet); font-size: .9375rem; line-height: 1.5 }
+    .ipad-note code { padding: .05em .35em; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: .375rem; background: color-mix(in srgb, currentColor 6%, transparent); font-size: .875rem }
+    .ipad-hero-links { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; margin-top: 1.25rem; font-weight: 500 }
     .ipad-price { margin-top: 1.75rem; padding-top: 1.5rem; border-top: 1px solid var(--ipad-border) }
     .ipad-price p { color: var(--quiet); font-size: 1rem; line-height: 1.5 }
     .ipad-price p + p { margin-top: .625rem }
@@ -116,7 +119,7 @@ def _beta_cta(testflight_live):
     )
 
 
-def content(media, testflight_live=TESTFLIGHT_LIVE):
+def content(media, testflight_live=TESTFLIGHT_LIVE, icon_href='media/bonsai-icon.webp'):
     beta = _beta_cta(testflight_live)
     gallery = []
     for index, (name, label, caption) in enumerate(SHOTS):
@@ -135,14 +138,19 @@ def content(media, testflight_live=TESTFLIGHT_LIVE):
     hero = (
         '<section class="ipad-hero">'
         '<div>'
-        '<p class="ipad-eyebrow rise">Official iPadOS companion for myArc</p>'
-        f'<h1 class="rise">{TITLE}</h1>'
+        '<div class="ipad-hero-head rise">'
+        f'<img class="ipad-app-icon" src="{escape(icon_href, quote=True)}" alt="Bonsai Browser app icon" width="176" height="176" decoding="async">'
+        f'<h1>{TITLE}</h1>'
+        '</div>'
         f'<p class="ipad-lede rise">{escape(LEDE)}</p>'
+        '<p class="ipad-note rise">'
+        'Published on the App Store as <strong>Bonsai Browser</strong> with the bitbonsai particle tree icon to satisfy Apple Guideline 4.1(a). '
+        'It shares the same myArc Profile and <code>myarc-workspace-v1.json</code> file over private iCloud Drive sync.'
+        '</p>'
         '<p class="ipad-hero-links rise"><a href="/download/">Download myArc for macOS and Linux &rarr;</a>'
         '<a href="/docs/your-data/">How your data stays yours &rarr;</a></p>'
         '</div>'
         '<aside class="ipad-beta rise" aria-labelledby="beta-title">'
-        '<p class="ipad-eyebrow">Pricing</p>'
         '<h2 id="beta-title">Free during public TestFlight beta</h2>'
         f'{beta}'
         '<div class="ipad-price">'
@@ -150,13 +158,6 @@ def content(media, testflight_live=TESTFLIGHT_LIVE):
         '<p>Pay once, with everything stored on your device or your own iCloud Drive. It helps cover the $99/year Apple Developer Program fee while macOS and Linux stay free under GPL-3.0.</p>'
         '</div>'
         '</aside>'
-        '</section>'
-        '<section class="ipad-limits" aria-labelledby="name-title">'
-        '<h2 id="name-title">Why the different name and logo on iPad?</h2>'
-        '<p style="margin-top:.75rem;color:var(--quiet);font-size:1rem;line-height:1.55">'
-        'Apple App Store Guideline 4.1(a) requires an iPadOS name and icon distinct from Arc, so the iPad companion ships on the App Store as <strong>Bonsai Browser</strong> with the bitbonsai particle tree icon. '
-        'It shares the same workspace format and Profile container: turning on iCloud Drive Sync reads and writes the same <code>myarc-workspace-v1.json</code> file as desktop myArc on macOS.'
-        '</p>'
         '</section>'
     )
     shots = (
@@ -216,7 +217,11 @@ def build_ipad(root, template, embed, testflight_live=TESTFLIGHT_LIVE):
         output_name = f'{Path(name).stem}.{digest}.webp'
         (media_dir / output_name).write_bytes(data)
         media[name] = (f'media/{output_name}', width, height)
-    page = page_shell(template, TITLE, SUMMARY, URL, content(media, testflight_live))
+    icon_src = root.parent / 'apple' / 'ipados' / 'MyArcIPad' / 'Assets.xcassets' / 'AppIcon.appiconset' / 'AppIcon-1024.png'
+    icon_data, _, _ = _encode_cached_webp(cache_dir, icon_src, 90, 256)
+    icon_name = f'bonsai-icon.{hashlib.sha256(icon_data).hexdigest()[:12]}.webp'
+    (media_dir / icon_name).write_bytes(icon_data)
+    page = page_shell(template, TITLE, SUMMARY, URL, content(media, testflight_live, f'media/{icon_name}'))
     schema = {'@context': 'https://schema.org', '@graph': [
         {'@type': 'WebPage', 'name': TITLE, 'description': SUMMARY, 'url': URL, 'inLanguage': 'en', 'isPartOf': {'@type': 'WebSite', 'name': 'myArc', 'url': 'https://myarc.dev/'}},
         {'@type': 'BreadcrumbList', 'itemListElement': [{'@type': 'ListItem', 'position': 1, 'name': 'myArc', 'item': 'https://myarc.dev/'}, {'@type': 'ListItem', 'position': 2, 'name': 'iPadOS', 'item': URL}]}]}
