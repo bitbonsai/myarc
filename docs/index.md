@@ -15,6 +15,9 @@ How to move from Arc to myArc: install myArc, import your Spaces, learn the shor
 - [Arc browser alternative for macOS and Linux](https://myarc.dev/docs/arc-browser-alternative/)
 
   How myArc compares to Arc: Chromium 159 with Spaces, Profiles, Peek, Split View, Little Arc, CSS Boosts, direct Arc import, no account, and native macOS and Linux builds.
+- [iPadOS companion (Bonsai Browser)](https://myarc.dev/docs/ipad/)
+
+  How to install Bonsai Browser on iPadOS, sync your myArc Profiles over iCloud Drive, use sidebar gestures, and drive it with a hardware keyboard.
 - [Arc browser alternative for Linux](https://myarc.dev/docs/arc-alternative-linux/)
 
   Native Chromium 159 browser for Linux (x86\_64 and ARM64) with Arc's vertical sidebar, Spaces, Profiles, Peek, Split View, Little Arc, CSS Boosts, and .deb, .rpm, Arch, and tarball packages.

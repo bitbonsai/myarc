@@ -69,4 +69,4 @@ See [Known limitations](https://myarc.dev/docs/known-limitations/) for the compl
 
 To try it, grab the latest build on the [download page](https://myarc.dev/download/) or read [Install myArc](https://myarc.dev/docs/install/).
 
-[Next: Arc browser alternative for Linux →](https://myarc.dev/docs/arc-alternative-linux/)
+[Next: iPadOS companion (Bonsai Browser) →](https://myarc.dev/docs/ipad/)

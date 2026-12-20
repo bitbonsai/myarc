@@ -11,7 +11,7 @@ An open-source browser bringing back Arc, with no account required and optional 
 v1.0.3 [Dec 20, 2026](https://github.com/bitbonsai/myarc/releases)
 Coming soon:
 Windows
-iPadOS
+[iPadOS](https://myarc.dev/ipad/)
 
 ## How you browse is part of how you work. It should outlast the company behind your browser.
 
@@ -46,7 +46,7 @@ Your browser cannot play this video. [Download the MP4](https://myarc.dev/myarc-
   On macOS and Linux, import your Arc setup, customize shortcuts, open Split View, and keep playback in the sidebar Mini Player. Share a single tab with an agent via CLI or MCP, or opt into macOS iCloud Drive Sync.
 - ### Next
 
-  Windows support, the iPadOS companion app (TestFlight soon), and optional built-in AI. You’ll be able to run a model locally, use your own API key or choose a hosted service.
+  Windows support, [Bonsai Browser for iPadOS](https://myarc.dev/ipad/) (public TestFlight in Apple review), and optional built-in AI. You’ll be able to run a model locally, use your own API key or choose a hosted service.
 
 [Download myArc v1.0.3 →](https://myarc.dev/download/) [Feature list →](https://github.com/bitbonsai/myarc#try-it) [Release checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
 
@@ -298,129 +298,129 @@ Pick your distro package below (x86\_64 \& ARM64). myArc notifies you in-app whe
 
 .pkg.tar.zst
 
-x86\_64[Download myarc-bin-2026.12.19.2-1-x86\_64.pkg.tar.zst](https://github.com/bitbonsai/myarc/releases/download/v2026.12.19.2/myarc-bin-2026.12.19.2-1-x86_64.pkg.tar.zst)
+x86\_64[Download myarc-bin-1.0.3-1-x86\_64.pkg.tar.zst](https://github.com/bitbonsai/myarc/releases/download/v1.0.3/myarc-bin-1.0.3-1-x86_64.pkg.tar.zst)
 
 Install directly with pacman:
 
 ```
-sudo pacman -U https://github.com/bitbonsai/myarc/releases/download/v2026.12.19.2/myarc-bin-2026.12.19.2-1-x86_64.pkg.tar.zst
+sudo pacman -U https://github.com/bitbonsai/myarc/releases/download/v1.0.3/myarc-bin-1.0.3-1-x86_64.pkg.tar.zst
 ```
 
 Copy
 
 SHA-256 checksum
 
-SHA-256 `f298926f2aaf193293d307116d1e576f599c4072fe0dfc0af178f39bb8a1fc1b`
+SHA-256 `2ea51f8c3a47092135160615dc501f937db4a4a8e4e9e55fd92c51614796e059`
 
-ARM64[Download myarc-bin-2026.12.19.2-1-aarch64.pkg.tar.zst](https://github.com/bitbonsai/myarc/releases/download/v2026.12.19.2/myarc-bin-2026.12.19.2-1-aarch64.pkg.tar.zst)
+ARM64[Download myarc-bin-1.0.3-1-aarch64.pkg.tar.zst](https://github.com/bitbonsai/myarc/releases/download/v1.0.3/myarc-bin-1.0.3-1-aarch64.pkg.tar.zst)
 
 Install directly with pacman:
 
 ```
-sudo pacman -U https://github.com/bitbonsai/myarc/releases/download/v2026.12.19.2/myarc-bin-2026.12.19.2-1-aarch64.pkg.tar.zst
+sudo pacman -U https://github.com/bitbonsai/myarc/releases/download/v1.0.3/myarc-bin-1.0.3-1-aarch64.pkg.tar.zst
 ```
 
 Copy
 
 SHA-256 checksum
 
-SHA-256 `2c4ac283047ce676953b8d0906eff1f8555de16d10345d3929553c3fcb569d22`
+SHA-256 `e12bb62b85ec2f827951fcaebad6e8c87fe6c6ab08ef676aed760e5258061be0`
 
 ### Debian / Ubuntu
 
 .deb
 
-x86\_64[Download myArc-2026.12.19.2-linux-amd64.deb](https://github.com/bitbonsai/myarc/releases/download/v2026.12.19.2/myArc-2026.12.19.2-linux-amd64.deb)
+x86\_64[Download myArc-1.0.3-linux-amd64.deb](https://github.com/bitbonsai/myarc/releases/download/v1.0.3/myArc-1.0.3-linux-amd64.deb)
 
 Install from the folder you saved it in:
 
 ```
-sudo apt install ./myArc-2026.12.19.2-linux-amd64.deb
+sudo apt install ./myArc-1.0.3-linux-amd64.deb
 ```
 
 Copy
 
 SHA-256 checksum
 
-SHA-256 `fa8b5b732bb9dddae434d151ff10e6283635acb2f06de731feb65ed2bb2e5777`
+SHA-256 `e0c431a28e4fc3cd8cdfff8614ed350508ee0f07230216c4c2218da84b0ad856`
 
-ARM64[Download myArc-2026.12.19.2-linux-arm64.deb](https://github.com/bitbonsai/myarc/releases/download/v2026.12.19.2/myArc-2026.12.19.2-linux-arm64.deb)
+ARM64[Download myArc-1.0.3-linux-arm64.deb](https://github.com/bitbonsai/myarc/releases/download/v1.0.3/myArc-1.0.3-linux-arm64.deb)
 
 Install from the folder you saved it in:
 
 ```
-sudo apt install ./myArc-2026.12.19.2-linux-arm64.deb
+sudo apt install ./myArc-1.0.3-linux-arm64.deb
 ```
 
 Copy
 
 SHA-256 checksum
 
-SHA-256 `a71c7883b1cfa3e8ed7d6cf86183406d48340a3610e35216ee6da7302be601e2`
+SHA-256 `d2cf3ade1385055d2b89494dd972bcf4682d95c71d114c7be6cf091b506fe43f`
 
 ### Fedora / openSUSE
 
 .rpm
 
-x86\_64[Download myArc-2026.12.19.2-linux-x86\_64.rpm](https://github.com/bitbonsai/myarc/releases/download/v2026.12.19.2/myArc-2026.12.19.2-linux-x86_64.rpm)
+x86\_64[Download myArc-1.0.3-linux-x86\_64.rpm](https://github.com/bitbonsai/myarc/releases/download/v1.0.3/myArc-1.0.3-linux-x86_64.rpm)
 
 Install with dnf or zypper:
 
 ```
-sudo dnf install ./myArc-2026.12.19.2-linux-x86_64.rpm
+sudo dnf install ./myArc-1.0.3-linux-x86_64.rpm
 ```
 
 Copy
 
 SHA-256 checksum
 
-SHA-256 `1c2a53b42e451fb3490be177df9729a61e6d59081a4bcd2282e5c2a884b702fd`
+SHA-256 `64f8f6ec47a9c7b5da69dc873e97a09f60d01577c5a130749ca39c39b5ab71b2`
 
-ARM64[Download myArc-2026.12.19.2-linux-aarch64.rpm](https://github.com/bitbonsai/myarc/releases/download/v2026.12.19.2/myArc-2026.12.19.2-linux-aarch64.rpm)
+ARM64[Download myArc-1.0.3-linux-aarch64.rpm](https://github.com/bitbonsai/myarc/releases/download/v1.0.3/myArc-1.0.3-linux-aarch64.rpm)
 
 Install with dnf or zypper:
 
 ```
-sudo dnf install ./myArc-2026.12.19.2-linux-aarch64.rpm
+sudo dnf install ./myArc-1.0.3-linux-aarch64.rpm
 ```
 
 Copy
 
 SHA-256 checksum
 
-SHA-256 `3802e8633b7370dd0a750668d921c0f00e9c9e7dd2196e461eb1ab8c746d8d07`
+SHA-256 `21019ba4f707ba38683fbe58a794900795199fca1a4ff59c056725104aa827c0`
 
 ### Other Linux distros
 
 .tar.xz
 
-x86\_64[Download myArc-2026.12.19.2-linux-x86\_64.tar.xz](https://github.com/bitbonsai/myarc/releases/download/v2026.12.19.2/myArc-2026.12.19.2-linux-x86_64.tar.xz)
+x86\_64[Download myArc-1.0.3-linux-x86\_64.tar.xz](https://github.com/bitbonsai/myarc/releases/download/v1.0.3/myArc-1.0.3-linux-x86_64.tar.xz)
 
 Extract and run:
 
 ```
-tar -xf myArc-2026.12.19.2-linux-x86_64.tar.xz && ./myArc-2026.12.19.2-linux-x86_64/myarc
+tar -xf myArc-1.0.3-linux-x86_64.tar.xz && ./myArc-1.0.3-linux-x86_64/myarc
 ```
 
 Copy
 
 SHA-256 checksum
 
-SHA-256 `7684aedee9e853ff0cae3090574ddccb8ac5d8ed6ea9c1e230c24708a437eafd`
+SHA-256 `24acf6d84b6cfcb227cdf2e94ef4bd610cf580e839b1044b8720d7b536f49563`
 
-ARM64[Download myArc-2026.12.19.2-linux-arm64.tar.xz](https://github.com/bitbonsai/myarc/releases/download/v2026.12.19.2/myArc-2026.12.19.2-linux-arm64.tar.xz)
+ARM64[Download myArc-1.0.3-linux-arm64.tar.xz](https://github.com/bitbonsai/myarc/releases/download/v1.0.3/myArc-1.0.3-linux-arm64.tar.xz)
 
 Extract and run:
 
 ```
-tar -xf myArc-2026.12.19.2-linux-arm64.tar.xz && ./myArc-2026.12.19.2-linux-arm64/myarc
+tar -xf myArc-1.0.3-linux-arm64.tar.xz && ./myArc-1.0.3-linux-arm64/myarc
 ```
 
 Copy
 
 SHA-256 checksum
 
-SHA-256 `4e3ca51b4b48eaf40f286ed76c1cf6219ff86dcef8ccd87b34ef6a04f077f9a5`
+SHA-256 `19b91bdd06a03e892d2b12973c4a5c1fea56a5d0fb0c7deb8c712ab62b512c77`
 
 - [Feedback and chat](https://app.slirc.org/#myarc-general)
 
@@ -535,6 +535,9 @@ How to move from Arc to myArc: install myArc, import your Spaces, learn the shor
 - [Arc browser alternative for macOS and Linux](https://myarc.dev/docs/arc-browser-alternative/)
 
   How myArc compares to Arc: Chromium 159 with Spaces, Profiles, Peek, Split View, Little Arc, CSS Boosts, direct Arc import, no account, and native macOS and Linux builds.
+- [iPadOS companion (Bonsai Browser)](https://myarc.dev/docs/ipad/)
+
+  How to install Bonsai Browser on iPadOS, sync your myArc Profiles over iCloud Drive, use sidebar gestures, and drive it with a hardware keyboard.
 - [Arc browser alternative for Linux](https://myarc.dev/docs/arc-alternative-linux/)
 
   Native Chromium 159 browser for Linux (x86\_64 and ARM64) with Arc's vertical sidebar, Spaces, Profiles, Peek, Split View, Little Arc, CSS Boosts, and .deb, .rpm, Arch, and tarball packages.
@@ -883,6 +886,82 @@ Several Arc features are absent or intentionally limited in myArc 1.0:
 See [Known limitations](https://myarc.dev/docs/known-limitations/) for the complete list and crash-recovery rules. Report bugs in [#myarc-issues](https://app.slirc.org/#myarc-issues) on Slirc or ask questions in [#myarc-general](https://app.slirc.org/#myarc-general).
 
 To try it, grab the latest build on the [download page](https://myarc.dev/download/) or read [Install myArc](https://myarc.dev/docs/install/).
+
+[Next: iPadOS companion (Bonsai Browser) →](https://myarc.dev/docs/ipad/)
+
+
+---
+
+HTML: https://myarc.dev/docs/ipad/
+
+# iPadOS companion (Bonsai Browser)
+
+How to install Bonsai Browser on iPadOS, sync your myArc Profiles over iCloud Drive, use sidebar gestures, and drive it with a hardware keyboard.
+
+**Bonsai Browser** is the iPadOS companion for myArc. It is built in SwiftUI and WebKit on the same Rust workspace core as macOS and Linux, and syncs your Spaces, Favorites, and pinned tabs with desktop myArc over your private iCloud Drive container.
+
+## Why the different name and icon on iPad?
+
+Apple App Store Guideline 4.1(a) requires an iPadOS app name and icon distinct from Arc, so the iPad companion ships on the App Store as **Bonsai Browser** with the gold bitbonsai particle tree icon. Under the hood it reads and writes the same `myarc-workspace-v1.json` workspace format as desktop myArc on macOS.
+
+## Install on iPadOS
+
+Bonsai Browser requires **iPadOS 17 or later**.
+
+- Join the public beta from the [iPadOS page](https://myarc.dev/ipad/) once Apple Beta App Review approves the current TestFlight build.
+- Open the TestFlight link on your iPad and install **Bonsai Browser** through Apple's TestFlight app.
+
+## Sync with desktop myArc (iCloud Drive)
+
+Sync is opt-in and configured per Profile. Both devices read and write `myarc-workspace-v1.json` inside your private iCloud Drive container and reconcile concurrent edits with a deterministic 3-way merge.
+
+1. On **macOS**, open `Settings > General > iCloud Drive Sync` and turn on **Sync with iCloud Drive** for the Profile you want to share.
+2. On **iPadOS**, open `Settings` in Bonsai Browser, select the matching Profile, and turn on **Sync with iCloud Drive**.
+3. Wait a few seconds for the initial merge. Spaces, Favorites, folders, and pinned tabs stay in sync automatically whenever either device changes them.
+
+**What syncs:** Spaces, themes, icons, Favorites, folders, and pinned tabs.
+
+**What stays local to each device:** cookies, logins, browsing history, saved passwords, and site storage. Use iPadOS AutoFill with your password manager for logins.
+
+## Gestures and collapsed browsing
+
+- **Collapse the sidebar:** Swipe left on the sidebar or press `Cmd+S` on a hardware keyboard. The active web page expands to the full width of the iPad window.
+- **Peek the sidebar while collapsed:** Swipe in from the left edge of the screen (or hover at the left edge with a trackpad) to slide the sidebar over the page without resizing the web view.
+- **Switch Spaces:** Swipe horizontally on the sidebar footer or tap any Space icon. Spaces from other Profiles appear after the divider.
+- **Refresh a page:** Pull down at the top of the page.
+
+## Command Bar and hardware keyboard
+
+Tap the address pill in the sidebar, or press `Cmd+L` (current tab) or `Cmd+T` (new tab) on a Magic Keyboard or external keyboard:
+
+- Type a URL or search query to navigate.
+- Jump directly to an open tab, Favorite, or pinned item.
+- Start with `/` to run workspace actions such as pin, close, split, or switch Space.
+
+| Action | Shortcut |
+| --- | --- |
+| Focus Command Bar (current tab) | `Cmd+L` |
+| New tab in Command Bar | `Cmd+T` |
+| Toggle sidebar | `Cmd+S` |
+| Close tab | `Cmd+W` |
+| Reload page | `Cmd+R` |
+| Switch recent tabs | `Ctrl+Tab` |
+| Switch Space | `Ctrl+1` to `Ctrl+9` |
+| Open Settings | `Cmd+,` |
+
+## Other features on iPadOS
+
+- **Split View:** Open two tabs side by side inside the same Space.
+- **Peek:** Preview links in a floating card over the current page without leaving your tab.
+- **RSS reader:** Subscribe to feeds, read articles beside the feed list, and import or export OPML files.
+- **CSS Boosts:** Apply per-site custom CSS and color/font overrides.
+- **Content blocking:** Built-in ad and tracker blocking powered by `WKContentRuleList`.
+
+## Differences from desktop myArc
+
+- **WebKit engine:** Apple requires WebKit on iPadOS outside the EU, so pages render in WebKit rather than Chromium.
+- **Extensions:** Chrome extensions are unavailable on iPadOS. Password managers work through iPadOS AutoFill.
+- **Automation:** The local `myarc` CLI and MCP control server are desktop-only (macOS and Linux).
 
 [Next: Arc browser alternative for Linux →](https://myarc.dev/docs/arc-alternative-linux/)
 
