@@ -39,13 +39,14 @@ CSS = '''
     .ipad-hero { position: relative; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .9fr); align-items: start; gap: 2.5rem 3.5rem }
     .ipad-hero::before { content: ''; position: absolute; z-index: -1; top: -4rem; right: -4rem; width: 34rem; height: 26rem; pointer-events: none; filter: blur(3.5rem); opacity: .42;
       background: radial-gradient(42% 45% at 35% 40%, rgb(26 133 255 / .42), transparent 70%), radial-gradient(36% 42% at 68% 35%, rgb(124 108 255 / .36), transparent 70%), radial-gradient(40% 42% at 55% 72%, rgb(255 122 92 / .3), transparent 70%) }
-    .ipad-hero-head { display: flex; align-items: center; gap: 1.25rem }
-    .ipad-app-icon { width: 5.5rem; height: 5.5rem; flex: none; border-radius: 1.35rem; border: 1px solid rgb(255 255 255 / .14); box-shadow: 0 .75rem 1.75rem -.75rem rgb(16 28 43 / .45) }
-    .ipad-page h1 { font-size: 3.5rem; line-height: 1.04; letter-spacing: -.04em }
+    .ipad-page h1 { font-size: 3.75rem; line-height: 1.02; letter-spacing: -.045em; max-width: 12ch }
     .ipad-lede { margin-top: 1.125rem; max-width: 42ch; color: var(--quiet); font-size: 1.1875rem; line-height: 1.48 }
-    .ipad-note { margin-top: 1rem; max-width: 48ch; color: var(--quiet); font-size: .9375rem; line-height: 1.5 }
-    .ipad-note code { padding: .05em .35em; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: .375rem; background: color-mix(in srgb, currentColor 6%, transparent); font-size: .875rem }
     .ipad-hero-links { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; margin-top: 1.25rem; font-weight: 500 }
+    .ipad-identity { display: flex; align-items: center; gap: 1.5rem; margin-top: 2rem; padding: 1.5rem; border-radius: 1.25rem; border: 1px solid var(--ipad-border); background: color-mix(in srgb, currentColor 3%, transparent) }
+    .ipad-app-icon { width: 5.5rem; height: 5.5rem; flex: none; border-radius: 1.35rem; border: 1px solid rgb(255 255 255 / .14); box-shadow: 0 .75rem 1.75rem -.75rem rgb(16 28 43 / .45) }
+    .ipad-identity h2 { font-size: 1.5rem; letter-spacing: -.02em }
+    .ipad-identity p { margin-top: .5rem; color: var(--quiet); font-size: 1rem; line-height: 1.55 }
+    .ipad-identity code { padding: .05em .35em; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: .375rem; background: color-mix(in srgb, currentColor 6%, transparent); font-size: .9375rem; overflow-wrap: anywhere }
     .ipad-price { margin-top: 1.75rem; padding-top: 1.5rem; border-top: 1px solid var(--ipad-border) }
     .ipad-price p { color: var(--quiet); font-size: 1rem; line-height: 1.5 }
     .ipad-price p + p { margin-top: .625rem }
@@ -97,6 +98,7 @@ CSS = '''
       .journal.ipad-page { padding: 2rem 0 4rem }
       .ipad-page h1 { font-size: 2.75rem }
       .ipad-lede { font-size: 1.125rem }
+      .ipad-identity { flex-direction: column; align-items: flex-start; gap: 1rem }
       .ipad-gallery { grid-template-columns: minmax(0, 1fr) }
       .ipad-beta { padding: 1.375rem }
       .ipad-section { margin-top: 3.5rem }
@@ -138,15 +140,8 @@ def content(media, testflight_live=TESTFLIGHT_LIVE, icon_href='media/bonsai-icon
     hero = (
         '<section class="ipad-hero">'
         '<div>'
-        '<div class="ipad-hero-head rise">'
-        f'<img class="ipad-app-icon" src="{escape(icon_href, quote=True)}" alt="Bonsai Browser app icon" width="176" height="176" decoding="async">'
-        f'<h1>{TITLE}</h1>'
-        '</div>'
+        f'<h1 class="rise">{TITLE}</h1>'
         f'<p class="ipad-lede rise">{escape(LEDE)}</p>'
-        '<p class="ipad-note rise">'
-        'Published on the App Store as <strong>Bonsai Browser</strong> with the bitbonsai particle tree icon to satisfy Apple Guideline 4.1(a). '
-        'It shares the same myArc Profile and <code>myarc-workspace-v1.json</code> file over private iCloud Drive sync.'
-        '</p>'
         '<p class="ipad-hero-links rise"><a href="/download/">Download myArc for macOS and Linux &rarr;</a>'
         '<a href="/docs/your-data/">How your data stays yours &rarr;</a></p>'
         '</div>'
@@ -158,6 +153,16 @@ def content(media, testflight_live=TESTFLIGHT_LIVE, icon_href='media/bonsai-icon
         '<p>Pay once, with everything stored on your device or your own iCloud Drive. It helps cover the $99/year Apple Developer Program fee while macOS and Linux stay free under GPL-3.0.</p>'
         '</div>'
         '</aside>'
+        '</section>'
+        '<section class="ipad-identity" aria-labelledby="name-title">'
+        f'<img class="ipad-app-icon" src="{escape(icon_href, quote=True)}" alt="Bonsai Browser app icon" width="176" height="176" decoding="async">'
+        '<div>'
+        '<h2 id="name-title">Why the different name and logo on iPad?</h2>'
+        '<p>'
+        'Apple App Store Guideline 4.1(a) requires an iPadOS name and icon distinct from Arc, so the iPad companion ships on the App Store as <strong>Bonsai Browser</strong> with the bitbonsai particle tree icon. '
+        'It shares the same workspace format and Profile container: turning on iCloud Drive Sync reads and writes the same <code>myarc-workspace-v1.json</code> file as desktop myArc on macOS.'
+        '</p>'
+        '</div>'
         '</section>'
     )
     shots = (
