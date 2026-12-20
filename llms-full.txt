@@ -452,7 +452,7 @@ The iPadOS companion for myArc. Native SwiftUI and WebKit, synced with your Mac.
 
 In Apple Beta App Review
 
-Free beta. The TestFlight link appears here once Apple approves the build.
+The TestFlight link appears here once Apple approves the build.
 
 ![Bonsai Browser app icon](https://myarc.dev/ipad/media/bonsai-icon.6240b5877f14.webp)
 
