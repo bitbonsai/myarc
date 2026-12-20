@@ -43,7 +43,11 @@ CSS = '''
     .ipad-lede { margin-top: 1.125rem; max-width: 42ch; color: var(--quiet); font-size: 1.1875rem; line-height: 1.48 }
     .ipad-hero-links { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; margin-top: 1.25rem; font-weight: 500 }
     .ipad-identity { display: flex; align-items: center; gap: 1.5rem; margin-top: 2rem; padding: 1.5rem; border-radius: 1.25rem; border: 1px solid var(--ipad-border); background: color-mix(in srgb, currentColor 3%, transparent) }
-    .ipad-app-icon { width: 5.5rem; height: 5.5rem; flex: none; border-radius: 1.35rem; border: 1px solid rgb(255 255 255 / .14); box-shadow: 0 .75rem 1.75rem -.75rem rgb(16 28 43 / .45) }
+    .ipad-icon-wrap { position: relative; display: block; width: 5.5rem; height: 5.5rem; flex: none; border-radius: 1.35rem; box-shadow: 0 .85rem 1.75rem -.65rem rgb(0 0 0 / .65) }
+    .ipad-icon-wrap::after { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1.5px; pointer-events: none;
+      background: linear-gradient(135deg, rgb(235 244 255 / .62), rgb(235 244 255 / .05) 36%, rgb(235 244 255 / .05) 64%, rgb(235 244 255 / .44));
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude }
+    .ipad-app-icon { display: block; width: 100%; height: 100%; border-radius: inherit }
     .ipad-identity h2 { font-size: 1.5rem; letter-spacing: -.02em }
     .ipad-identity p { margin-top: .5rem; color: var(--quiet); font-size: 1rem; line-height: 1.55 }
     .ipad-identity code { padding: .05em .35em; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: .375rem; background: color-mix(in srgb, currentColor 6%, transparent); font-size: .9375rem; overflow-wrap: anywhere }
@@ -155,7 +159,7 @@ def content(media, testflight_live=TESTFLIGHT_LIVE, icon_href='media/bonsai-icon
         '</aside>'
         '</section>'
         '<section class="ipad-identity" aria-labelledby="name-title">'
-        f'<img class="ipad-app-icon" src="{escape(icon_href, quote=True)}" alt="Bonsai Browser app icon" width="176" height="176" decoding="async">'
+        f'<span class="ipad-icon-wrap"><img class="ipad-app-icon" src="{escape(icon_href, quote=True)}" alt="Bonsai Browser app icon" width="176" height="176" decoding="async"></span>'
         '<div>'
         '<h2 id="name-title">Why the different name and logo on iPad?</h2>'
         '<p>'
