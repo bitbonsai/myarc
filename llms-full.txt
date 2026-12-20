@@ -448,15 +448,11 @@ The iPadOS companion for myArc, built in SwiftUI and WebKit on the same Rust wor
 
 [Download myArc for macOS and Linux →](https://myarc.dev/download/)[How your data stays yours →](https://myarc.dev/docs/your-data/)
 
-## Free during public TestFlight beta
+## Public TestFlight beta
 
 In Apple Beta App Review
 
 The public TestFlight beta is free and is in Apple Beta App Review now. The join link appears here when Apple approves it.
-
-**$2.99** one-time on the App Store after the beta.
-
-Pay once, with everything stored on your device or your own iCloud Drive. It helps cover the $99/year Apple Developer Program fee while macOS and Linux stay free under GPL-3.0.
 
 ![Bonsai Browser app icon](https://myarc.dev/ipad/media/bonsai-icon.6240b5877f14.webp)
 
