@@ -20,17 +20,17 @@ TESTFLIGHT_LIVE = False
 TESTFLIGHT_URL = 'https://testflight.apple.com/join/Fv5JPBt7'
 
 SHOTS = [
-    ('ipados-light.png', 'Light', 'Light appearance with a lavender-to-blue Space gradient behind the sidebar and page card. Favorites, folders, pinned tabs and Today tabs stay in one sidebar.'),
+    ('ipados-light.png', 'Light', 'Light appearance with a lavender-to-blue Space gradient. Favorites, folders, pinned tabs and Today tabs live in one sidebar.'),
     ('ipados-dark.png', 'Dark', 'Dark appearance with the Dusk indigo-to-plum gradient and a rounded page card.'),
-    ('ipados-space-theme.png', 'Work Space', 'A crimson-to-plum Work Space using the same Rust workspace theme fields and grain as the desktop apps.'),
-    ('ipados-command-bar.png', 'Command Bar', 'The Command Bar sits above the on-screen keyboard. Results list myarc.dev, open tabs, Favorites and pinned items; type / for actions.'),
+    ('ipados-space-theme.png', 'Work Space', 'A crimson-to-plum Work Space matching the desktop theme colors and grain.'),
+    ('ipados-command-bar.png', 'Command Bar', 'The Command Bar sits above the on-screen keyboard with open tabs, Favorites and pinned items; type / for actions.'),
 ]
 
 FEATURES = [
-    ('Spaces and Profiles', 'A Space keeps its own tabs, pinned items, folders, Favorites and theme. A Profile keeps cookies, logins, history and site storage apart in its own <code>WKWebsiteDataStore</code>, and several Spaces can share one Profile. Swipe sideways in the sidebar or tap a Space icon in the footer to switch; Spaces from other Profiles sit after a divider.'),
-    ('iCloud Drive Sync with macOS', 'Turn on Sync with iCloud Drive per Profile in Settings. macOS and iPad read and write the same <code>myarc-workspace-v1.json</code> in your private iCloud container and reconcile edits with a deterministic 3-way merge. Sync covers Spaces, Favorites and pinned tabs, while cookies, saved passwords, history and extensions stay local to each device.'),
-    ('Full-width collapsed mode', 'Collapse the sidebar and the page takes the full window width. Swipe in from the left edge, or hover there with a trackpad, to slide the sidebar over the page without resizing the web view. A restore button stays above the page card so touch-only iPads can bring the sidebar back; <kbd>⌘S</kbd> toggles it from a keyboard.'),
-    ('Command Bar and hardware keys', 'Tap the address pill or press <kbd>⌘L</kbd> for the current tab, or <kbd>⌘T</kbd> for a new one. Type a URL or search, jump to an open tab, or start with <code>/</code> for actions such as pin, close, split or switch Space. Magic Keyboard and external keyboards get shortcuts for tabs, Spaces, Split View, reload, Settings and the recent-tab switcher.'),
+    ('Spaces and Profiles', 'Each Space has its own tabs, pinned items, folders, Favorites and theme. Each Profile isolates cookies, logins, history and site data, and multiple Spaces can share one Profile. Swipe sideways in the sidebar or tap a Space icon in the footer to switch.'),
+    ('iCloud Drive Sync with macOS', 'Turn on iCloud Drive Sync per Profile in Settings. Mac and iPad sync Spaces, Favorites, folders and pinned tabs through your private iCloud container using a deterministic 3-way merge. Cookies, passwords and history stay local to each device.'),
+    ('Full-width collapsed mode', 'Collapse the sidebar so the page fills the screen. Swipe in from the left edge, or hover there with a trackpad, to slide the sidebar over the page without resizing it. Press <kbd>⌘S</kbd> on a hardware keyboard to toggle.'),
+    ('Command Bar and hardware keys', 'Tap the address pill, or press <kbd>⌘L</kbd> for the current tab and <kbd>⌘T</kbd> for a new one. Search, jump to open tabs and Favorites, or start with <code>/</code> to pin, close, split or switch Space. External keyboards support shortcuts for tabs, Spaces, Split View, reload, Settings and recent tabs.'),
 ]
 
 CSS = '''
@@ -81,7 +81,7 @@ CSS = '''
     .ipad-feature p { margin-top: .75rem; color: var(--quiet); font-size: 1rem; line-height: 1.55 }
     .ipad-feature code, .ipad-limits code { padding: .05em .35em; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: .375rem; background: color-mix(in srgb, currentColor 6%, transparent); font-size: .9375rem; overflow-wrap: anywhere }
     .ipad-page kbd { padding: .05em .35em; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-bottom-width: 2px; border-radius: .375rem; background: color-mix(in srgb, currentColor 6%, transparent); font-family: inherit; font-size: .9375rem; font-weight: 500; white-space: nowrap }
-    .ipad-more { margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--ipad-border); color: var(--quiet); font-size: 1rem; line-height: 1.55 }
+    .ipad-more { margin-top: 1.5rem; max-width: 68ch; color: var(--quiet); font-size: 1rem; line-height: 1.55 }
     .ipad-limits { margin-top: 2rem; padding: 1.5rem; border-radius: 1.25rem; border: 1px solid var(--ipad-border); background: color-mix(in srgb, currentColor 3%, transparent) }
     .ipad-limits h2 { font-size: 1.5rem; letter-spacing: -.02em }
     .ipad-limits ul { margin-top: 1rem; padding: 0; list-style: none }
@@ -121,7 +121,7 @@ def _beta_cta(testflight_live):
         )
     return (
         '<span class="ipad-status">In Apple Beta App Review</span>'
-        '<p>The public TestFlight beta is free and is in Apple Beta App Review now. The join link appears here when Apple approves it.</p>'
+        '<p>Free during the public beta. The TestFlight link appears here once Apple approves the build.</p>'
     )
 
 
@@ -159,8 +159,8 @@ def content(media, testflight_live=TESTFLIGHT_LIVE, icon_href='media/bonsai-icon
         '<div>'
         '<h2 id="name-title">Why the different name and logo on iPad?</h2>'
         '<p>'
-        'Apple App Store Guideline 4.1(a) requires an iPadOS name and icon distinct from Arc, so the iPad companion ships on the App Store as <strong>Bonsai Browser</strong> with the bitbonsai particle tree icon. '
-        'It shares the same workspace format and Profile container: turning on iCloud Drive Sync reads and writes the same <code>myarc-workspace-v1.json</code> file as desktop myArc on macOS.'
+        'Apple App Store Guideline 4.1(a) requires an iPadOS name and icon distinct from Arc, so the iPad companion ships as <strong>Bonsai Browser</strong> with the bitbonsai particle tree icon. '
+        'It uses the same workspace format and iCloud container as desktop myArc on macOS.'
         '</p>'
         '</div>'
         '</section>'
@@ -175,9 +175,9 @@ def content(media, testflight_live=TESTFLIGHT_LIVE, icon_href='media/bonsai-icon
     features_section = (
         '<section class="ipad-section" id="features">'
         '<h2>What it does</h2>'
-        '<p>One workspace across iPad and Mac. Native SwiftUI and WebKit on iPad, Chromium on macOS and Linux, with the same Rust workspace core.</p>'
+        '<p>Same workspace across iPad and Mac. Native on iPadOS, Chromium on macOS and Linux.</p>'
         f'<div class="ipad-features">{features}</div>'
-        '<p class="ipad-more">Also included: Split View, Peek, an RSS reader with OPML import and export, CSS Boosts, a content blocker built on <code>WKContentRuleList</code>, unread badges on Favorites, and Arc import from <code>StorableSidebar.json</code>.</p>'
+        '<p class="ipad-more">Also included: Split View, Peek, an RSS reader with OPML import and export, CSS Boosts, built-in ad and tracker blocking, unread badges on Favorites, and Arc import.</p>'
         '</section>'
     )
     limits = (
