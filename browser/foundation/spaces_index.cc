@@ -1,5 +1,6 @@
 #include "myarc/spaces_index.h"
 
+#include <algorithm>
 #include <optional>
 #include <utility>
 
@@ -58,7 +59,85 @@ IndexedProfileFilter g_profile_filter = nullptr;
 
 void RegisterSpacesIndexPref(PrefRegistrySimple& registry) {
   registry.RegisterDictionaryPref(kSpacesIndexPref);
+  registry.RegisterListPref(kProfileOrderPref);
   registry.RegisterDictionaryPref(kLegacyPinTilesMigratedPref);
+}
+
+std::vector<std::string> DecodeProfileOrder(const base::ListValue& list) {
+  std::vector<std::string> order;
+  for (const base::Value& entry : list) {
+    if (order.size() == kMaxProfileOrderEntries) {
+      break;
+    }
+    const std::string* dir = entry.GetIfString();
+    if (!dir || !IsIndexableProfileDir(*dir) ||
+        std::ranges::find(order, *dir) != order.end()) {
+      continue;
+    }
+    order.push_back(*dir);
+  }
+  return order;
+}
+
+std::vector<std::string> ReadProfileOrder(const PrefService& local_state) {
+  return DecodeProfileOrder(local_state.GetList(kProfileOrderPref));
+}
+
+void WriteProfileOrder(PrefService& local_state,
+                       base::span<const std::string> order) {
+  base::ListValue list;
+  for (const std::string& dir : order) {
+    if (list.size() == kMaxProfileOrderEntries) {
+      break;
+    }
+    if (!IsIndexableProfileDir(dir) ||
+        std::ranges::any_of(list, [&dir](const base::Value& entry) {
+          const std::string* existing = entry.GetIfString();
+          return existing && *existing == dir;
+        })) {
+      continue;
+    }
+    list.Append(dir);
+  }
+  if (local_state.GetList(kProfileOrderPref) == list) {
+    return;
+  }
+  local_state.SetList(kProfileOrderPref, std::move(list));
+}
+
+bool MoveProfileBefore(std::vector<std::string>& order,
+                       std::string_view profile_dir,
+                       std::string_view before_profile_dir) {
+  const auto dragged = std::ranges::find(order, profile_dir);
+  if (dragged == order.end()) {
+    return false;
+  }
+  const size_t from = dragged - order.begin();
+  if (before_profile_dir.empty()) {
+    if (from + 1 == order.size()) {
+      return false;
+    }
+    std::string moved = std::move(order[from]);
+    order.erase(order.begin() + from);
+    order.push_back(std::move(moved));
+    return true;
+  }
+  if (before_profile_dir == profile_dir) {
+    return false;
+  }
+  const auto target = std::ranges::find(order, before_profile_dir);
+  if (target == order.end()) {
+    return false;
+  }
+  const size_t before = target - order.begin();
+  if (before == from + 1) {
+    return false;
+  }
+  std::string moved = std::move(order[from]);
+  order.erase(order.begin() + from);
+  const auto insert = std::ranges::find(order, before_profile_dir);
+  order.insert(insert, std::move(moved));
+  return true;
 }
 
 bool IsIndexableProfileDir(std::string_view dir) {

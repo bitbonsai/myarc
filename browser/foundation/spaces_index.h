@@ -24,6 +24,9 @@ namespace myarc {
 // Each Profile's WorkspaceService rewrites only its own entry. Readers treat
 // the dictionary as untrusted: Local State is a file on disk.
 inline constexpr char kSpacesIndexPref[] = "myarc.spaces_index";
+// The footer's user-defined Profile order, as a list of Profile directory
+// names. Profiles not listed follow in Chromium's display order.
+inline constexpr char kProfileOrderPref[] = "myarc.profile_order";
 inline constexpr char kLegacyPinTilesMigratedPref[] =
     "myarc.workspace.legacy_pin_tiles_migrated";
 inline constexpr size_t kMaxIndexedProfiles = 32;
@@ -32,6 +35,7 @@ inline constexpr size_t kMaxIndexedSpaces = 64;
 inline constexpr size_t kMaxIndexedNameBytes = 128;
 inline constexpr size_t kMaxIndexedIconBytes = 64;
 inline constexpr size_t kMaxProfileDirBytes = 255;
+inline constexpr size_t kMaxProfileOrderEntries = 64;
 
 struct IndexedSpace {
   // The same values as foundation::SpaceIconKind.
@@ -49,6 +53,20 @@ struct IndexedSpace {
 };
 
 void RegisterSpacesIndexPref(PrefRegistrySimple& registry);
+
+// Decodes the Profile order list, dropping invalid or duplicate directories
+// and stopping at kMaxProfileOrderEntries.
+std::vector<std::string> DecodeProfileOrder(const base::ListValue& list);
+// Reads the persisted Profile order from Local State.
+std::vector<std::string> ReadProfileOrder(const PrefService& local_state);
+// Writes the valid, deduplicated Profile order to Local State.
+void WriteProfileOrder(PrefService& local_state,
+                       base::span<const std::string> order);
+// Moves `profile_dir` before `before_profile_dir` (empty puts it last),
+// returning whether `order` changed.
+bool MoveProfileBefore(std::vector<std::string>& order,
+                       std::string_view profile_dir,
+                       std::string_view before_profile_dir);
 
 // A plain directory name: valid UTF-8, no separators, not "." or "..".
 bool IsIndexableProfileDir(std::string_view dir);

@@ -343,6 +343,11 @@ class SidebarView final : public views::View,
     virtual void SwitchToSpaceInProfile(const std::string& profile_dir,
                                         uint64_t space_id,
                                         int direction) = 0;
+    // Moves `profile_dir` before `before_profile_dir` in the footer's Profile
+    // order; empty `before_profile_dir` puts it last. Persists the order and
+    // refreshes every window.
+    virtual void ReorderProfile(const std::string& profile_dir,
+                                const std::string& before_profile_dir) = 0;
     // Its menu's `command`: the parent switches to the Space, then runs it
     // there as this window's Space menu would.
     virtual void RunSpaceCommandInProfile(const std::string& profile_dir,
@@ -469,6 +474,9 @@ class SidebarView final : public views::View,
   void SetOtherSpaces(std::vector<OtherSpaceEntry> spaces,
                       size_t own_shortcut_offset = 0,
                       size_t total_keyboard_spaces = 0);
+  // This window's Profile directory, which names its footer group when drags
+  // reorder Profiles.
+  void SetProfileDir(std::string profile_dir);
   // Open Little Arc windows, most recently used first. The group shows below
   // Today, with no heading or rows while none is open. Takes effect with the
   // next SetModel.
@@ -659,6 +667,17 @@ class SidebarView final : public views::View,
     uint64_t split_with = 0;
     bool operator==(const Drop&) const = default;
   };
+  struct FooterProfileDrag {
+    std::string profile_dir;
+    raw_ptr<views::View> group;
+    raw_ptr<views::View> button;
+    gfx::Point press;
+    bool lifted = false;
+  };
+  struct FooterProfileGroup {
+    std::string profile_dir;
+    raw_ptr<views::View> view;
+  };
   struct RowDrag {
     uint64_t item = 0;
     std::vector<uint64_t> group;
@@ -751,6 +770,15 @@ class SidebarView final : public views::View,
   // Ends the drag and, with `commit`, drops the row where it shows. Can
   // delete this view.
   void EndRowDrag(bool commit);
+  // Starts a footer Profile drag when `target` is a non-agent Space glyph.
+  void StartFooterProfileDrag(const gfx::Point& point, views::View* target);
+  // The Profile directory the dragged Profile would land before, or empty at
+  // the end.
+  std::string FooterProfileDropAt(const gfx::Point& point,
+                                  const std::string& dragged) const;
+  void ShowFooterProfileDrop(const std::optional<gfx::Rect>& mark);
+  void UpdateFooterProfileDrop(const gfx::Point& point);
+  void EndFooterProfileDrag(bool commit, const gfx::Point& point);
   // --myarc-capture-drag=<item ID>:<folder ID>[:hold]: drags the row onto
   // the folder row with synthetic mouse events, holding it there with hold.
   // r<item ID> in place of the folder drops it above that row (`row`), and
@@ -900,6 +928,10 @@ class SidebarView final : public views::View,
   std::vector<FocusTarget> footer_targets_;
   std::vector<SpaceEntry> footer_spaces_;
   std::vector<OtherSpaceEntry> footer_other_spaces_;
+  std::vector<FooterProfileGroup> footer_profile_groups_;
+  std::optional<FooterProfileDrag> footer_profile_drag_;
+  raw_ptr<views::View> footer_drop_indicator_ = nullptr;
+  std::string own_profile_dir_;
   size_t footer_own_shortcut_offset_ = 0;
   size_t footer_total_keyboard_spaces_ = 0;
   uint64_t footer_space_id_ = 0;

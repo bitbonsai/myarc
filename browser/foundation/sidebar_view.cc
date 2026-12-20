@@ -2419,6 +2419,9 @@ void SidebarView::OpenLibrary(LibrarySection section) {
 
 void SidebarView::DropRows() {
   row_drag_.reset();
+  footer_profile_drag_.reset();
+  footer_profile_groups_.clear();
+  footer_drop_indicator_ = nullptr;
   autoscroll_timer_.Stop();
   rows_scroll_ = nullptr;
   deferred_model_.reset();
@@ -2529,6 +2532,11 @@ void SidebarView::SetOtherSpaces(std::vector<OtherSpaceEntry> spaces,
   other_spaces_ = std::move(spaces);
   own_shortcut_offset_ = own_shortcut_offset;
   total_keyboard_spaces_ = total_keyboard_spaces;
+}
+
+void SidebarView::SetProfileDir(std::string profile_dir) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  own_profile_dir_ = std::move(profile_dir);
 }
 
 void SidebarView::SetLittleArcs(std::vector<LittleArcEntry> arcs) {
@@ -3393,10 +3401,16 @@ void SidebarView::StepVisibleSpace(int delta) {
 void SidebarView::OnRowDragEvent(ui::Event& event) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   if (event.IsKeyEvent()) {
-    // Esc drops a lifted row back where it was, or else ends a selection.
+    // Esc drops a lifted row or footer Profile back where it was, or else
+    // ends a selection.
     if (event.type() == ui::EventType::kKeyPressed &&
         event.AsKeyEvent()->key_code() == ui::VKEY_ESCAPE) {
-      if (row_drag_ && row_drag_->lifted) {
+      if (footer_profile_drag_) {
+        if (footer_profile_drag_->lifted) {
+          event.StopPropagation();
+        }
+        EndFooterProfileDrag(/*commit=*/false, gfx::Point());
+      } else if (row_drag_ && row_drag_->lifted) {
         event.StopPropagation();
         EndRowDrag(/*commit=*/false);
       } else if (ClearRowSelection()) {
@@ -3418,6 +3432,12 @@ void SidebarView::OnRowDragEvent(ui::Event& event) {
   views::View::ConvertPointToTarget(target, this, &point);
   switch (mouse.type()) {
     case ui::EventType::kMousePressed:
+      if (footer_profile_drag_ && footer_profile_drag_->lifted) {
+        EndFooterProfileDrag(/*commit=*/false, point);
+        return;
+      }
+      footer_profile_drag_.reset();
+      ShowFooterProfileDrop(std::nullopt);
       if (row_drag_ && row_drag_->lifted) {
         EndRowDrag(/*commit=*/false);
         return;
@@ -3441,8 +3461,33 @@ void SidebarView::OnRowDragEvent(ui::Event& event) {
           break;
         }
       }
+      if (!row_drag_) {
+        StartFooterProfileDrag(point, target);
+      }
       return;
     case ui::EventType::kMouseDragged:
+      if (footer_profile_drag_) {
+        FooterProfileDrag& drag = *footer_profile_drag_;
+        if (!drag.lifted) {
+          if (!views::View::ExceededDragThreshold(point - drag.press)) {
+            return;
+          }
+          drag.lifted = true;
+          if (auto* button = views::AsViewClass<FooterButton>(drag.button.get())) {
+            button->SetState(views::Button::STATE_NORMAL);
+          }
+          if (footer_tooltip_) {
+            footer_tooltip_->Hide();
+          }
+          views::View& source = *drag.group;
+          source.SetPaintToLayer();
+          source.layer()->SetFillsBoundsOpaquely(false);
+          source.layer()->SetOpacity(kLiftedOpacity);
+        }
+        event.StopPropagation();
+        UpdateFooterProfileDrop(point);
+        return;
+      }
       if (!row_drag_) {
         return;
       }
@@ -3509,6 +3554,15 @@ void SidebarView::OnRowDragEvent(ui::Event& event) {
       }
       return;
     case ui::EventType::kMouseReleased:
+      if (footer_profile_drag_) {
+        if (!footer_profile_drag_->lifted) {
+          footer_profile_drag_.reset();
+          return;
+        }
+        event.StopPropagation();
+        EndFooterProfileDrag(/*commit=*/true, point);
+        return;
+      }
       if (!row_drag_) {
         return;
       }
@@ -3775,6 +3829,147 @@ void SidebarView::ShowEmptyFavoriteTarget(bool visible) {
   if (!drop_zones_.empty() && drop_zones_.front().favorite &&
       !drop_zones_.front().item) {
     drop_zones_.front().view->SetVisible(visible);
+  }
+}
+
+void SidebarView::StartFooterProfileDrag(const gfx::Point& point,
+                                         views::View* target) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  footer_profile_drag_.reset();
+  if (!target || own_profile_dir_.empty()) {
+    return;
+  }
+  std::string profile_dir;
+  raw_ptr<views::View> button;
+  for (const FocusTarget& focus : footer_targets_) {
+    if (!focus.view || !focus.view->Contains(target)) {
+      continue;
+    }
+    if (focus.action == FocusAction::kSpaces) {
+      const auto space =
+          std::ranges::find(footer_spaces_, focus.id, &SpaceEntry::id);
+      if (space != footer_spaces_.end() && !space->agent) {
+        profile_dir = own_profile_dir_;
+        button = focus.view;
+      }
+    } else if (focus.action == FocusAction::kOtherSpace &&
+               focus.id < footer_other_spaces_.size()) {
+      const OtherSpaceEntry& other = footer_other_spaces_[focus.id];
+      if (!other.agent) {
+        profile_dir = other.profile_dir;
+        button = focus.view;
+      }
+    }
+    if (!profile_dir.empty()) {
+      break;
+    }
+  }
+  if (profile_dir.empty()) {
+    return;
+  }
+  for (const FooterProfileGroup& group : footer_profile_groups_) {
+    if (group.profile_dir == profile_dir && group.view) {
+      footer_profile_drag_ = FooterProfileDrag{.profile_dir = profile_dir,
+                                               .group = group.view,
+                                               .button = button,
+                                               .press = point};
+      return;
+    }
+  }
+}
+
+std::string SidebarView::FooterProfileDropAt(
+    const gfx::Point& point,
+    const std::string& dragged) const {
+  for (const FooterProfileGroup& group : footer_profile_groups_) {
+    if (!group.view || group.profile_dir == dragged) {
+      continue;
+    }
+    const gfx::Rect bounds = views::View::ConvertRectToTarget(
+        group.view, this, group.view->GetLocalBounds());
+    if (point.x() < bounds.CenterPoint().x()) {
+      return group.profile_dir;
+    }
+  }
+  return {};
+}
+
+void SidebarView::ShowFooterProfileDrop(const std::optional<gfx::Rect>& mark) {
+  if (!mark) {
+    if (footer_drop_indicator_) {
+      RemoveChildViewT(footer_drop_indicator_.ExtractAsDangling());
+    }
+    return;
+  }
+  if (!footer_drop_indicator_) {
+    footer_drop_indicator_ = AddChildView(std::make_unique<DropIndicator>());
+  }
+  static_cast<DropIndicator*>(footer_drop_indicator_.get())
+      ->Show(*mark, /*outline=*/false);
+}
+
+void SidebarView::UpdateFooterProfileDrop(const gfx::Point& point) {
+  if (!footer_profile_drag_ || !footer_profile_drag_->lifted) {
+    ShowFooterProfileDrop(std::nullopt);
+    return;
+  }
+  const std::string& dragged = footer_profile_drag_->profile_dir;
+  const std::string before = FooterProfileDropAt(point, dragged);
+  const FooterProfileGroup* target = nullptr;
+  if (!before.empty()) {
+    for (const FooterProfileGroup& group : footer_profile_groups_) {
+      if (group.profile_dir == before) {
+        target = &group;
+        break;
+      }
+    }
+  } else {
+    for (auto it = footer_profile_groups_.rbegin();
+         it != footer_profile_groups_.rend(); ++it) {
+      if (it->view && it->profile_dir != dragged) {
+        target = &*it;
+        break;
+      }
+    }
+  }
+  if (!target || !target->view) {
+    ShowFooterProfileDrop(std::nullopt);
+    return;
+  }
+  const gfx::Rect bounds = views::View::ConvertRectToTarget(
+      target->view, this, target->view->GetLocalBounds());
+  const int x = before.empty() ? bounds.right() + kGroupGap / 2
+                               : bounds.x() - kGroupGap / 2;
+  ShowFooterProfileDrop(gfx::Rect(x - 1, bounds.y(), 2, bounds.height()));
+}
+
+void SidebarView::EndFooterProfileDrag(bool commit, const gfx::Point& point) {
+  if (!footer_profile_drag_) {
+    return;
+  }
+  const FooterProfileDrag drag =
+      std::exchange(footer_profile_drag_, std::nullopt).value();
+  ShowFooterProfileDrop(std::nullopt);
+  if (drag.lifted) {
+    if (drag.group && drag.group->layer()) {
+      drag.group->DestroyLayer();
+    }
+    if (footer_tooltip_) {
+      footer_tooltip_->Hide();
+    }
+  }
+  std::unique_ptr<foundation::SidebarResult> deferred =
+      std::move(deferred_model_);
+  if (commit && drag.lifted) {
+    const std::string before = FooterProfileDropAt(point, drag.profile_dir);
+    auto weak = weak_factory_.GetWeakPtr();
+    delegate_->ReorderProfile(drag.profile_dir, before);
+    if (!weak) {
+      return;
+    }
+  }
+  if (deferred) {
+    SetModel(*deferred, deferred_status_, deferred_retry_);
   }
 }
 
@@ -4876,15 +5071,18 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
                            const std::u16string& status,
                            StorageRetry retry) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  // Rebuilding would drop the row under the pointer; the drag's end applies
-  // the latest model.
-  if (row_drag_ && row_drag_->lifted) {
+  // Rebuilding would drop the row or footer glyph under the pointer; the
+  // drag's end applies the latest model.
+  if ((row_drag_ && row_drag_->lifted) ||
+      (footer_profile_drag_ && footer_profile_drag_->lifted)) {
     deferred_model_ = std::make_unique<foundation::SidebarResult>(model);
     deferred_status_ = status;
     deferred_retry_ = retry;
     return;
   }
   row_drag_.reset();
+  footer_profile_drag_.reset();
+  ShowFooterProfileDrop(std::nullopt);
   if (drop_indicator_) {
     RemoveChildViewT(drop_indicator_.ExtractAsDangling());
   }
@@ -5796,6 +5994,9 @@ PlayerUpdate SidebarView::PlayerCallback() {
 
 void SidebarView::BuildFooter(const gfx::PointF& spaces_offset,
                               bool space_changed) {
+  footer_profile_groups_.clear();
+  footer_profile_drag_.reset();
+  footer_drop_indicator_ = nullptr;
   footer_spaces_ = spaces_;
   footer_other_spaces_ = other_spaces_;
   footer_own_shortcut_offset_ = own_shortcut_offset_;
@@ -6031,6 +6232,7 @@ void SidebarView::BuildFooter(const gfx::PointF& spaces_offset,
             footer_tooltip_->GetWeakPtr(), other.profile_name,
             other.profile_name, /*tinted=*/false));
         group_dir = other.profile_dir;
+        footer_profile_groups_.push_back({other.profile_dir, group});
       }
       group->AddChildView(make_other(index));
     }
@@ -6050,6 +6252,9 @@ void SidebarView::BuildFooter(const gfx::PointF& spaces_offset,
         own_group = spaces->AddChildView(std::make_unique<ProfileGroup>(
             footer_tooltip_->GetWeakPtr(), u"This Profile's Spaces",
             u"This Profile", /*tinted=*/true));
+        if (!own_profile_dir_.empty()) {
+          footer_profile_groups_.push_back({own_profile_dir_, own_group});
+        }
       }
       // A smaller hover tile, inside the capsule.
       choice->SetTileStyle(24.0f, 12.0f);
