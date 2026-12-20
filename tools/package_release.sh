@@ -31,13 +31,17 @@ VERSION=${VERSION:-${DATE//-/.}}
 TAG=${TAG:-v$VERSION}
 OUT=${OUT:-$HOME/.cache/myarc-m0/release/$DATE}
 NAME="myArc-$VERSION-arm64.dmg"
-# Sparkle compares CFBundleVersion, which stays Chromium's build number, so
-# the label becomes YYYYMMDD.N: 2026.11.20.2 is 20261120.2, 2026.11.20 is
-# 20261120.0. site/download.py derives the appcast's sparkle:version the same way.
-if [[ ! "$VERSION" =~ ^([0-9]{4})\.([0-9]{2})\.([0-9]{2})(\.([0-9]+))?$ ]]; then
-  echo "VERSION must be YYYY.MM.DD or YYYY.MM.DD.N" >&2; exit 1
+# Sparkle compares CFBundleVersion monotonically. CalVer YYYY.MM.DD(.N) maps to
+# YYYYMMDD.N; SemVer X.Y.Z maps to 20270000 + X*10000 + Y*100 + Z (e.g. 1.0.3 ->
+# 20280003) so macOS users on 2026.12.x auto-update cleanly. site/download.py
+# derives the appcast's sparkle:version with the same formula.
+if [[ "$VERSION" =~ ^([0-9]{4})\.([0-9]{2})\.([0-9]{2})(\.([0-9]+))?$ ]]; then
+  BUNDLE_VERSION="${BASH_REMATCH[1]}${BASH_REMATCH[2]}${BASH_REMATCH[3]}.${BASH_REMATCH[5]:-0}"
+elif [[ "$VERSION" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] && [ "${BASH_REMATCH[1]}" -lt 2000 ] && [ "${BASH_REMATCH[2]}" -lt 100 ] && [ "${BASH_REMATCH[3]}" -lt 100 ]; then
+  BUNDLE_VERSION="$((20270000 + 10#${BASH_REMATCH[1]} * 10000 + 10#${BASH_REMATCH[2]} * 100 + 10#${BASH_REMATCH[3]}))"
+else
+  echo "VERSION must be SemVer X.Y.Z (e.g. 1.0.3) or CalVer YYYY.MM.DD(.N)" >&2; exit 1
 fi
-BUNDLE_VERSION="${BASH_REMATCH[1]}${BASH_REMATCH[2]}${BASH_REMATCH[3]}.${BASH_REMATCH[5]:-0}"
 SPARKLE_PUBLIC_KEY=FmqrueFbhFEei7eqJscw8wxH3pJ8aVwf0lZYVgf1MnY=
 SPARKLE_ACCOUNT=myarc-sparkle
 ENTITLEMENTS=${ENTITLEMENTS:-$HOME/.cache/myarc-m0/chromium/src/chrome/app}

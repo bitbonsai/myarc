@@ -30,7 +30,7 @@ case "$TARGET" in
 esac
 
 if [ -z "$VERSION" ]; then
-  VERSION="$(awk '/^## v[0-9]{4}\.[0-9]{2}\.[0-9]{2}/ { sub(/^v/, "", $2); print $2; exit }' site/changelog.md)"
+  VERSION="$(awk '/^## v[0-9]+\.[0-9]+\.[0-9]+/ { sub(/^v/, "", $2); print $2; exit }' site/changelog.md)"
   if [ -z "$VERSION" ]; then
     echo "Could not infer VERSION from site/changelog.md; pass VERSION explicitly." >&2
     exit 1
@@ -38,8 +38,8 @@ if [ -z "$VERSION" ]; then
 fi
 VERSION="${VERSION#v}"
 
-if [[ ! "$VERSION" =~ ^[0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[0-9]+)?$ ]]; then
-  echo "Invalid VERSION '$VERSION' (expected YYYY.MM.DD or YYYY.MM.DD.N)" >&2
+if [[ ! "$VERSION" =~ ^([0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[0-9]+)?|[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+  echo "Invalid VERSION '$VERSION' (expected SemVer X.Y.Z or CalVer YYYY.MM.DD(.N))" >&2
   exit 1
 fi
 
@@ -230,6 +230,11 @@ for pair in "x86_64:aur:x86_64" "arm64:aur-arm64:aarch64"; do
     cp "$OUT/$aurdir/PKGBUILD" "$work/"
     ln -s "$OUT/myArc-$VERSION-linux-$arch.tar.xz" "$work/myArc-$VERSION-linux-$arch.tar.xz"
     (cd "$work" && CARCH="$pkgarch" PKGDEST="$OUT" makepkg -f --nodeps --skipchecksums --noconfirm) >&2
+    # makepkg prefixes the filename with `1:` when PKGBUILD sets epoch=1; strip
+    # the colon for clean GitHub release asset names (pacman reads .PKGINFO).
+    if [ -f "$OUT/myarc-bin-1:$VERSION-1-$pkgarch.pkg.tar.zst" ]; then
+      mv -f "$OUT/myarc-bin-1:$VERSION-1-$pkgarch.pkg.tar.zst" "$OUT/myarc-bin-$VERSION-1-$pkgarch.pkg.tar.zst"
+    fi
     rm -rf "$work"
   fi
 done

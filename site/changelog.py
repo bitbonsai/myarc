@@ -7,7 +7,7 @@ import re
 from markdown_it import MarkdownIt
 
 REPO = 'https://github.com/bitbonsai/myarc'
-HEADING = re.compile(r'## v(\d{4}\.\d{2}\.\d{2}(?:\.\d+)?) \((\d{4}-\d{2}-\d{2})\)')
+HEADING = re.compile(r'## v((?:\d{4}\.\d{2}\.\d{2}(?:\.\d+)?|\d+\.\d+\.\d+)) \((\d{4}-\d{2}-\d{2})\)')
 MD = MarkdownIt('commonmark', {'html': False, 'maxNesting': 20})
 MAX_ENTRIES = 200
 MAX_BODY = 600
@@ -23,7 +23,7 @@ def load_changelog(root):
         heading, _, body = block.partition('\n')
         match = HEADING.fullmatch(heading.strip())
         if not match:
-            raise ValueError(f'changelog.md: heading must look like "## v2026.11.25 (2026-11-25)", got {heading.strip()!r}')
+            raise ValueError(f'changelog.md: heading must look like "## v1.0.3 (2026-12-20)" or "## v2026.11.25 (2026-11-25)", got {heading.strip()!r}')
         try:
             day = date.fromisoformat(match[2])
         except ValueError:

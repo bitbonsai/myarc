@@ -1,5 +1,6 @@
 # Maintainer: bitbonsai <44185+bitbonsai@users.noreply.github.com>
 pkgname=myarc-bin
+epoch=1
 pkgver=2026.12.08
 pkgrel=1
 pkgdesc='myArc browser: Spaces, Profiles and Boosts on Chromium'

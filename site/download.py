@@ -137,12 +137,22 @@ def validate(data):
         bundle_version(data['version'])
 
 
+def is_semver(version):
+    match = re.fullmatch(r'(\d+)\.(\d+)\.(\d+)', version)
+    return bool(match and int(match[1]) < 2000)
+
+
 def bundle_version(version):
     """Return the CFBundleVersion tools/package_release.sh writes for a release label."""
     match = re.fullmatch(r'(\d{4})\.(\d{2})\.(\d{2})(?:\.(\d+))?', version)
-    if not match:
-        raise ValueError('release.json: version must be YYYY.MM.DD or YYYY.MM.DD.N for an update')
-    return f'{match[1]}{match[2]}{match[3]}.{match[4] or 0}'
+    if match:
+        return f'{match[1]}{match[2]}{match[3]}.{match[4] or 0}'
+    sem = re.fullmatch(r'(\d+)\.(\d+)\.(\d+)', version)
+    if sem:
+        major, minor, patch = int(sem[1]), int(sem[2]), int(sem[3])
+        if major < 2000 and minor < 100 and patch < 100:
+            return str(20270000 + major * 10000 + minor * 100 + patch)
+    raise ValueError('release.json: version must be SemVer X.Y.Z or CalVer YYYY.MM.DD(.N) for an update')
 
 
 def appcast(release):
@@ -426,10 +436,11 @@ def content(release):
         name = release['dmg_url'].rsplit('/', 1)[1]
         cmd = f'shasum -a 256 ~/Downloads/{name}'
         brew_cmd = 'brew install --cask bitbonsai/tap/myarc'
+        pill = '' if is_semver(shown['Version']) else '<span class="dl-pill">1.0</span>'
         card = (
             '<div class="download-box rise">'
             '<div class="dl-card-head">'
-            f'<div class="dl-ver-wrap"><span class="dl-version">v{escape(shown["Version"])}</span><span class="dl-pill">1.0</span></div>'
+            f'<div class="dl-ver-wrap"><span class="dl-version">v{escape(shown["Version"])}</span>{pill}</div>'
             f'<span class="dl-date">{escape(shown["Date"])}</span>'
             '</div>'
             f'<div class="dl-ctas">{os_ctas(release["dmg_url"], "#linux", DOWNLOAD_ICON)}</div>'
@@ -749,11 +760,21 @@ def apply_release(template, release, changelog=''):
     template = template.replace('<!--download-nav-->', link)
     big = '<a class="button" href="/download/">Download</a>' if release else ''
     template = template.replace('<!--works-download-->', big)
-    latest = f'<a href="/download/">Download myArc 1.0 ({release["version"]}) &rarr;</a> ' if release else ''
+    if release:
+        if is_semver(release['version']):
+            latest = f'<a href="/download/">Download myArc v{escape(release["version"])} &rarr;</a> '
+        else:
+            latest = f'<a href="/download/">Download myArc 1.0 ({release["version"]}) &rarr;</a> '
+    else:
+        latest = ''
     template = template.replace('<!--latest-release-->', latest)
     if release:
         template = re.sub(r'<!--cta-->.*?<!--/cta-->', lambda _: os_ctas('/download/', '/download/#linux') + OS_SCRIPT, template, count=1, flags=re.S)
-        version = f'<span class="v1-tag">1.0</span> <span class="cta-dot" aria-hidden="true">·</span> <a class="changelog-link" href="{REPO}/releases">v{escape(release["version"])}</a>'
+        if is_semver(release['version']):
+            day = date.fromisoformat(release['date'])
+            version = f'<span class="v1-tag">v{escape(release["version"])}</span> <span class="cta-dot" aria-hidden="true">·</span> <a class="changelog-link" href="{REPO}/releases">{day:%b} {day.day}, {day.year}</a>'
+        else:
+            version = f'<span class="v1-tag">1.0</span> <span class="cta-dot" aria-hidden="true">·</span> <a class="changelog-link" href="{REPO}/releases">v{escape(release["version"])}</a>'
         template = re.sub(r'<!--works-label-->.*?<!--/works-label-->', lambda _: version, template, count=1, flags=re.S)
     return re.sub(r'<!--/?(?:cta|works-label)-->', '', template)
 

@@ -123,9 +123,13 @@ if [ "$1" = "configure" ] && command -v apparmor_parser >/dev/null 2>&1 && [ -f 
 fi
 POSTINST
       chmod 755 "$WORK/control/postinst"
+      DEB_VERSION="$VERSION-1"
+      if [[ "$VERSION" =~ ^([0-9]+)\.[0-9]+\.[0-9]+$ ]] && [ "${BASH_REMATCH[1]}" -lt 2000 ]; then
+        DEB_VERSION="1:$VERSION-1"
+      fi
       cat > "$WORK/control/control" <<EOF
 Package: myarc-bin
-Version: $VERSION-1
+Version: $DEB_VERSION
 Architecture: $DEB_ARCH
 Maintainer: bitbonsai <44185+bitbonsai@users.noreply.github.com>
 Depends: libgtk-3-0, libnss3, libasound2t64 | libasound2 (>= 1.0.16), libcups2, libdrm2, libgbm1, libxkbcommon0, libxkbcommon-x11-0, libpango-1.0-0, libcairo2, libexpat1, libxcomposite1, libxdamage1, libxrandr2, libxfixes3, libxext6, libx11-6, libxcb1, libxshmfence1, libsecret-1-0, libharfbuzz0b, libfontconfig1, libdbus-1-3, libva2

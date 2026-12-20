@@ -22,6 +22,10 @@ cp "$TARBALL" "$WORK/myArc.tar.xz"
 cp "$ROOT/packaging/linux/myarc.desktop" "$WORK/myarc.desktop"
 cp "$ROOT/packaging/linux/myarc-little-arc.desktop" "$WORK/myarc-little-arc.desktop"
 
+RPM_EPOCH_LINE=""
+if [[ "$VERSION" =~ ^([0-9]+)\.[0-9]+\.[0-9]+$ ]] && [ "${BASH_REMATCH[1]}" -lt 2000 ]; then
+  RPM_EPOCH_LINE="Epoch:          1"
+fi
 cat > "$WORK/myarc.spec" <<EOF
 %global debug_package %{nil}
 %global __brp_strip %{nil}
@@ -30,6 +34,7 @@ cat > "$WORK/myarc.spec" <<EOF
 %global _build_id_links none
 
 Name:           myarc
+${RPM_EPOCH_LINE}
 Version:        ${VERSION}
 Release:        1
 Summary:        Arc-style open-source browser on Chromium

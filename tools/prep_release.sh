@@ -12,20 +12,16 @@ DEPOT_TOOLS="${DEPOT_TOOLS:-$HOME/.cache/myarc-m0/depot_tools}"
 
 LAST_VERSION="$(python3 -c 'import json; print(json.load(open("site/release.json"))["version"])')"
 LAST_TAG="v$LAST_VERSION"
-CHANGELOG_VERSION="$(awk '/^## v[0-9]{4}\.[0-9]{2}\.[0-9]{2}/ { sub(/^v/, "", $2); print $2; exit }' site/changelog.md)"
-TODAY_VERSION="$(date +%Y.%m.%d)"
+CHANGELOG_VERSION="$(awk '/^## v[0-9]+\.[0-9]+\.[0-9]+/ { sub(/^v/, "", $2); print $2; exit }' site/changelog.md)"
 
 if [ -n "${1:-}" ]; then
   NEXT_VERSION="${1#v}"
 elif [ "$CHANGELOG_VERSION" != "$LAST_VERSION" ]; then
   NEXT_VERSION="$CHANGELOG_VERSION"
-elif [[ "$LAST_VERSION" == "$TODAY_VERSION" ]]; then
-  NEXT_VERSION="${TODAY_VERSION}.1"
-elif [[ "$LAST_VERSION" == "${TODAY_VERSION}."* ]]; then
-  suffix="${LAST_VERSION##*.}"
-  NEXT_VERSION="${TODAY_VERSION}.$((suffix + 1))"
+elif [[ "$LAST_VERSION" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] && [ "${BASH_REMATCH[1]}" -lt 2000 ]; then
+  NEXT_VERSION="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.$((BASH_REMATCH[3] + 1))"
 else
-  NEXT_VERSION="$TODAY_VERSION"
+  NEXT_VERSION="1.0.3"
 fi
 
 echo "=== myArc release prep ==="
