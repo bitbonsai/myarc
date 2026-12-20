@@ -1,14 +1,14 @@
 HTML: https://myarc.dev/ipad/
 
-Official iPadOS companion for myArc
+![Bonsai Browser app icon](https://myarc.dev/ipad/media/bonsai-icon.fc3e1ca43957.webp)
 
 # Bonsai Browser for iPadOS
 
 The iPadOS companion for myArc, built in SwiftUI and WebKit on the same Rust workspace core.
 
-[Download myArc for macOS and Linux →](https://myarc.dev/download/)[How your data stays yours →](https://myarc.dev/docs/your-data/)
+Published on the App Store as **Bonsai Browser** with the bitbonsai particle tree icon to satisfy Apple Guideline 4.1(a). It shares the same myArc Profile and `myarc-workspace-v1.json` file over private iCloud Drive sync.
 
-Pricing
+[Download myArc for macOS and Linux →](https://myarc.dev/download/)[How your data stays yours →](https://myarc.dev/docs/your-data/)
 
 ## Free during public TestFlight beta
 
@@ -19,10 +19,6 @@ The public TestFlight beta is free and is in Apple Beta App Review now. The join
 **$2.99** one-time on the App Store after the beta.
 
 Pay once, with everything stored on your device or your own iCloud Drive. It helps cover the $99/year Apple Developer Program fee while macOS and Linux stay free under GPL-3.0.
-
-## Why the different name and logo on iPad?
-
-Apple App Store Guideline 4.1(a) requires an iPadOS name and icon distinct from Arc, so the iPad companion ships on the App Store as **Bonsai Browser** with the bitbonsai particle tree icon. It shares the same workspace format and Profile container: turning on iCloud Drive Sync reads and writes the same `myarc-workspace-v1.json` file as desktop myArc on macOS.
 
 ## Four screens on iPad
 
