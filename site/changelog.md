@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v1.0.4 (2026-12-20)
+
+- Preserved Space theme colors, grain, and rounded page card corners around content and in the sidebar during macOS Full Screen (while keeping video fullscreen opaque and edge-to-edge).
+
 ## v1.0.3 (2026-12-20)
 
 - Capture now opens an interactive Region Selection overlay with a floating Visible Page, Full Page, and Cancel toolbar.

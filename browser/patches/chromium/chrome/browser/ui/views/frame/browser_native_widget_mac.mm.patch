@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_native_widget_mac.mm b/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
-index 261d99025282d4150b4a158a76e4f343ffa8df45..7e44763770723f46f9a1832fb04580c758b40fbc 100644
+index 261d99025282d4150b4a158a76e4f343ffa8df45..12419fcfb64267b8c709dc75b045f895f2a6e82f 100644
 --- a/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
 +++ b/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
 @@ -4,10 +4,15 @@
@@ -48,7 +48,7 @@ index 261d99025282d4150b4a158a76e4f343ffa8df45..7e44763770723f46f9a1832fb04580c7
  }  // namespace
  
  // NSGlassEffectView intercepts hit testing even when added below the
-@@ -165,6 +179,71 @@ - (NSView*)hitTest:(NSPoint)point {
+@@ -165,6 +179,71 @@ API_AVAILABLE(macos(26.0))
  }
  @end
  
@@ -120,7 +120,7 @@ index 261d99025282d4150b4a158a76e4f343ffa8df45..7e44763770723f46f9a1832fb04580c7
  @interface OpaqueFrameBackgroundView : NSView
  @end
  
-@@ -222,13 +301,22 @@ - (NSTouchBar*)makeTouchBar {
+@@ -222,13 +301,22 @@ BrowserNativeWidgetMac::BrowserNativeWidgetMac(BrowserWidget* browser_widget,
      : views::NativeWidgetMac(browser_widget), browser_view_(browser_view) {
    CHECK(browser_widget);
    CHECK(browser_view);
@@ -144,7 +144,7 @@ index 261d99025282d4150b4a158a76e4f343ffa8df45..7e44763770723f46f9a1832fb04580c7
      if (auto* vertical_tab_strip_state_controller =
              tabs::VerticalTabStripStateController::From(
                  browser_view_->browser())) {
-@@ -288,6 +376,17 @@ - (NSTouchBar*)makeTouchBar {
+@@ -288,6 +376,17 @@ void BrowserNativeWidgetMac::GetWindowFrameTitlebarHeight(
      if (!browser_view_->ShouldDrawTabStrip()) {
        *titlebar_height += kWebAppMenuMargin * 2;
      }
@@ -162,7 +162,7 @@ index 261d99025282d4150b4a158a76e4f343ffa8df45..7e44763770723f46f9a1832fb04580c7
    } else {
      *override_titlebar_height = false;
      *titlebar_height = 0;
-@@ -295,6 +394,10 @@ - (NSTouchBar*)makeTouchBar {
+@@ -295,6 +394,10 @@ void BrowserNativeWidgetMac::GetWindowFrameTitlebarHeight(
  }
  
  std::optional<int> BrowserNativeWidgetMac::GetGlassFrameHeight() const {
@@ -173,7 +173,7 @@ index 261d99025282d4150b4a158a76e4f343ffa8df45..7e44763770723f46f9a1832fb04580c7
    // If vertical tabs are being drawn, the glass effect view is not restricted
    // vertically to top chrome (it spans full height).
    if (!browser_view_ || browser_view_->ShouldDrawVerticalTabStrip()) {
-@@ -318,6 +421,10 @@ - (NSTouchBar*)makeTouchBar {
+@@ -318,6 +421,10 @@ std::optional<int> BrowserNativeWidgetMac::GetGlassFrameHeight() const {
  }
  
  std::optional<int> BrowserNativeWidgetMac::GetGlassFrameWidth() const {
@@ -184,16 +184,26 @@ index 261d99025282d4150b4a158a76e4f343ffa8df45..7e44763770723f46f9a1832fb04580c7
    // If vertical tabs are not being drawn (e.g. horizontal tab strip mode,
    // popup/app windows, or window too narrow to render vertical tabs), the glass
    // effect view spans the full window width without horizontal restriction.
-@@ -364,6 +471,8 @@ - (NSTouchBar*)makeTouchBar {
+@@ -358,12 +465,18 @@ void BrowserNativeWidgetMac::OnWindowFullscreenTransitionStart() {
+   if (browser_view_) {
+     browser_view_->FullscreenStateChanging();
+   }
++  UpdateBackgroundGeometry();
++  UpdateBackgroundColor();
+ }
+ 
+ void BrowserNativeWidgetMac::OnWindowFullscreenTransitionComplete() {
    if (browser_view_) {
      browser_view_->FullscreenStateChanged();
    }
-+  // The material's corner mask follows the window's fullscreen state.
++  // The material's corner mask and fullscreen opaque tint follow the window's
++  // fullscreen state.
 +  UpdateBackgroundGeometry();
++  UpdateBackgroundColor();
  }
  
  void BrowserNativeWidgetMac::OnWindowWillStartLiveResize() {
-@@ -428,6 +537,11 @@ - (NSTouchBar*)makeTouchBar {
+@@ -428,6 +541,11 @@ void BrowserNativeWidgetMac::ValidateUserInterfaceItem(
        // be enabled.
        result->disable_if_has_no_key_equivalent = true;
        break;
@@ -205,7 +215,7 @@ index 261d99025282d4150b4a158a76e4f343ffa8df45..7e44763770723f46f9a1832fb04580c7
      case IDC_FULLSCREEN: {
        result->new_title.emplace(l10n_util::GetStringUTF16(
            browser->GetWindow()->IsFullscreen() ? IDS_EXIT_FULLSCREEN_MAC
-@@ -502,6 +616,11 @@ - (NSTouchBar*)makeTouchBar {
+@@ -502,6 +620,11 @@ void BrowserNativeWidgetMac::ValidateUserInterfaceItem(
      default:
        result->set_toggle_state = false;
        break;
@@ -217,7 +227,7 @@ index 261d99025282d4150b4a158a76e4f343ffa8df45..7e44763770723f46f9a1832fb04580c7
      case IDC_SHOW_BOOKMARK_BAR: {
        PrefService* prefs = browser->GetProfile()->GetPrefs();
        result->new_toggle_state =
-@@ -650,10 +769,16 @@ - (NSTouchBar*)makeTouchBar {
+@@ -650,10 +773,16 @@ bool BrowserNativeWidgetMac::WillExecuteCommand(
      // This is based on the rough approximation that reserved commands are
      // also the ones that we want to be quickly repeatable.
      // https://crbug.com/41385540.
@@ -237,7 +247,7 @@ index 261d99025282d4150b4a158a76e4f343ffa8df45..7e44763770723f46f9a1832fb04580c7
      if (!chrome::BrowserCommandController::From(browser)
               ->IsReservedCommandOrKey(command, dummy_event)) {
        return false;
-@@ -747,15 +872,17 @@ - (NSTouchBar*)makeTouchBar {
+@@ -747,15 +876,17 @@ void BrowserNativeWidgetMac::PopulateCreateWindowParams(
                           NSWindowStyleMaskTitled | NSWindowStyleMaskResizable;
      params->window_title_hidden = true;
    } else if (browser_view_->GetIsNormalType() ||
@@ -258,7 +268,7 @@ index 261d99025282d4150b4a158a76e4f343ffa8df45..7e44763770723f46f9a1832fb04580c7
        params->window_title_hidden = true;
      }
    } else {
-@@ -798,6 +925,36 @@ - (NSTouchBar*)makeTouchBar {
+@@ -798,6 +929,36 @@ void BrowserNativeWidgetMac::OnWindowInitialized() {
  
  void BrowserNativeWidgetMac::OnWidgetInitDone() {
    NativeWidgetMac::OnWidgetInitDone();
@@ -295,7 +305,7 @@ index 261d99025282d4150b4a158a76e4f343ffa8df45..7e44763770723f46f9a1832fb04580c7
    if (!GetWidget()->HasObserver(this)) {
      GetWidget()->AddObserver(this);
    }
-@@ -937,16 +1094,32 @@ - (NSTouchBar*)makeTouchBar {
+@@ -937,16 +1098,32 @@ BrowserNativeWidgetMac::PreHandleKeyboardEvent(
    // it means that the event was not handled, so we must return either
    // NOT_HANDLED or NOT_HANDLED_IS_SHORTCUT.
    NSEvent* ns_event = event.os_event.Get();
@@ -328,7 +338,7 @@ index 261d99025282d4150b4a158a76e4f343ffa8df45..7e44763770723f46f9a1832fb04580c7
    return content::KeyboardEventProcessingResult::NOT_HANDLED;
  }
  
-@@ -988,7 +1161,7 @@ - (NSTouchBar*)makeTouchBar {
+@@ -988,7 +1165,7 @@ void BrowserNativeWidgetMac::AnnounceTextInInProcessWindow(
  void BrowserNativeWidgetMac::OnVerticalTabStripModeChanged(
      tabs::VerticalTabStripStateController* controller) {
    last_theme_color_.reset();
@@ -337,7 +347,7 @@ index 261d99025282d4150b4a158a76e4f343ffa8df45..7e44763770723f46f9a1832fb04580c7
    UpdateBackgroundColor();
  }
  
-@@ -1077,7 +1250,14 @@ - (NSTouchBar*)makeTouchBar {
+@@ -1077,7 +1254,14 @@ void BrowserNativeWidgetMac::UpdateGlassEligibility(bool is_glass_eligible) {
      return;
    }
  
@@ -352,7 +362,7 @@ index 261d99025282d4150b4a158a76e4f343ffa8df45..7e44763770723f46f9a1832fb04580c7
      GetNSWindowHost()->SetLayerAndCompositorOpaque(false);
      [ns_window setOpaque:NO];
  
-@@ -1091,17 +1271,37 @@ - (NSTouchBar*)makeTouchBar {
+@@ -1091,17 +1275,37 @@ void BrowserNativeWidgetMac::UpdateGlassEligibility(bool is_glass_eligible) {
      if (!glass_background_view_) {
        NSView* const content_view = [ns_window contentView];
  
@@ -395,7 +405,7 @@ index 261d99025282d4150b4a158a76e4f343ffa8df45..7e44763770723f46f9a1832fb04580c7
  
        tint_view_ = tint_view;
        [glass_view addSubview:tint_view_];
-@@ -1111,16 +1311,18 @@ - (NSTouchBar*)makeTouchBar {
+@@ -1111,16 +1315,18 @@ void BrowserNativeWidgetMac::UpdateGlassEligibility(bool is_glass_eligible) {
                      positioned:NSWindowBelow
                      relativeTo:nil];
  
@@ -424,7 +434,7 @@ index 261d99025282d4150b4a158a76e4f343ffa8df45..7e44763770723f46f9a1832fb04580c7
      }
  
      UpdateBackgroundGeometry();
-@@ -1177,6 +1379,23 @@ - (NSTouchBar*)makeTouchBar {
+@@ -1177,6 +1383,23 @@ void BrowserNativeWidgetMac::UpdateBackgroundGeometry() {
      tint_view_.frame = glass_background_view_.bounds;
    }
  
@@ -448,7 +458,7 @@ index 261d99025282d4150b4a158a76e4f343ffa8df45..7e44763770723f46f9a1832fb04580c7
    if (opaque_background_view_) {
      int opaque_x = 0;
      int opaque_y = 0;
-@@ -1216,6 +1435,55 @@ - (NSTouchBar*)makeTouchBar {
+@@ -1216,6 +1439,63 @@ void BrowserNativeWidgetMac::UpdateBackgroundColor() {
  
    const bool is_vertical_tabs = browser_view_->ShouldDrawVerticalTabStrip();
  
@@ -458,16 +468,24 @@ index 261d99025282d4150b4a158a76e4f343ffa8df45..7e44763770723f46f9a1832fb04580c7
 +        base::apple::ObjCCast<CAGradientLayer>(tint_view_.layer);
 +    if (tint) {
 +      // Translucent over the glass, so the blurred desktop shows through;
-+      // Reduce Transparency keeps the solid fill.
++      // Reduce Transparency and Full Screen (which has no desktop behind it)
++      // keep the solid Space gradient fill.
 +      const bool dark =
 +          color_utils::IsDark(browser_view_->GetColorProvider()->GetColor(
 +              ui::kColorSysSurface));
 +      const std::optional<myarc::SpaceTheme> theme =
 +          myarc::GetSidebarTheme(GetWidget());
++      NSWindow* const ns_window =
++          GetNSWindowHost() ? GetNSWindowHost()->GetInProcessNSWindow() : nil;
++      const bool fullscreen =
++          (browser_view_ && browser_view_->IsFullscreen()) ||
++          (ns_window &&
++           (ns_window.styleMask & NSWindowStyleMaskFullScreen) != 0);
 +      const myarc::SidebarTint stops = myarc::GetSidebarTint(
 +          dark, theme,
 +          NSWorkspace.sharedWorkspace
-+              .accessibilityDisplayShouldReduceTransparency);
++                  .accessibilityDisplayShouldReduceTransparency ||
++              fullscreen);
 +      tint.colors = @[
 +        (__bridge id)skia::SkColorToSRGBNSColor(stops.start).CGColor,
 +        (__bridge id)skia::SkColorToSRGBNSColor(stops.end).CGColor
@@ -504,7 +522,7 @@ index 261d99025282d4150b4a158a76e4f343ffa8df45..7e44763770723f46f9a1832fb04580c7
    auto* const glass_frame_service = GlassFrameService::GetInstance();
    const bool are_multiple_profiles_open =
        glass_frame_service && glass_frame_service->HasMultipleOpenProfiles();
-@@ -1233,8 +1501,11 @@ - (NSTouchBar*)makeTouchBar {
+@@ -1233,8 +1513,11 @@ void BrowserNativeWidgetMac::UpdateBackgroundColor() {
    has_multiple_profiles_open_ = are_multiple_profiles_open;
  
    const double tint_opacity =

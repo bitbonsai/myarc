@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
-index 87b2cca2a37cf11275148f49e8cde0125aaeb566..b0f1f4af9b521310b18793c7821c7d265357cf0a 100644
+index 87b2cca2a37cf11275148f49e8cde0125aaeb566..ccb618f39d286ffa1647aa3419484963bfaadd79 100644
 --- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
 +++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
 @@ -9,6 +9,7 @@
@@ -257,17 +257,18 @@ index 87b2cca2a37cf11275148f49e8cde0125aaeb566..b0f1f4af9b521310b18793c7821c7d26
    // If the window goes out of glass mode, these changes won't hurt anything.
    if (in_glass_mode()) {
      gfx::RoundedCornersF content_corners;
-@@ -1602,7 +1689,37 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+@@ -1602,7 +1689,38 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
          content_corners.set_lower_left(radius);
        }
      }
 +    if (visual_parity &&
-+        layout_data_->tab_strip_type == TabStripType::kVertical &&
-+        !is_fullscreen(layout_data_->window_state)) {
-+      // Keep the card concentric with the window corner. The corners beside
-+      // the pinned sidebar use the same radius. When an infobar sits above a
-+      // single page (e.g. tab sharing), it takes the card's top corners so the
-+      // bar and page read as one rounded card.
++        layout_data_->tab_strip_type == TabStripType::kVertical) {
++      // Keep the card concentric with the window corner (including in browser
++      // fullscreen where the Space-colored inset border remains visible;
++      // tab/video fullscreen uses TabStripType::kNone and stays square). The
++      // corners beside the pinned sidebar use the same radius. When an infobar
++      // sits above a single page (e.g. tab sharing), it takes the card's top
++      // corners so the bar and page read as one rounded card.
 +      const int card_radius = std::max(
 +          0, delegate().GetRestoredWindowCornerRadius() - kMyarcPageCardInset);
 +      apply_myarc_infobar_corners(card_radius);
@@ -295,7 +296,7 @@ index 87b2cca2a37cf11275148f49e8cde0125aaeb566..b0f1f4af9b521310b18793c7821c7d26
    }
  
    // Want to cut the vertical tabstrip and its decorations out of the top
-@@ -1612,9 +1729,13 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+@@ -1612,9 +1730,13 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
    CustomCornersBackground::Cutouts tab_strip_cutout_views;
    int side_panel_start = layout_data_->revised_params.visual_client_area.x();
  
@@ -311,7 +312,7 @@ index 87b2cca2a37cf11275148f49e8cde0125aaeb566..b0f1f4af9b521310b18793c7821c7d26
  
    // Set vertical tabstrip corners.
    CustomCorners::ColorChoiceWithAlpha frame_color(CustomCorners::FrameTheme(),
-@@ -1633,6 +1754,17 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+@@ -1633,8 +1755,19 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
      CHECK(vertical_tabs_background)
          << "Expected vertical tab strip to have a CustomCornersBackground.";
  
@@ -327,9 +328,12 @@ index 87b2cca2a37cf11275148f49e8cde0125aaeb566..b0f1f4af9b521310b18793c7821c7d26
 +    };
 +
      if (in_glass_mode()) {
-       if (!is_fullscreen(layout_data_->window_state)) {
+-      if (!is_fullscreen(layout_data_->window_state)) {
++      if (!is_fullscreen(layout_data_->window_state) || myarc_peek) {
          frame_color.opacity = 0.0f;
-@@ -1646,9 +1778,17 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+       }
+       // Use a curve that goes very close to 1 very quickly, but still has a
+@@ -1646,9 +1779,17 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
        vertical_tabs_background_color.opacity = static_cast<float>(
            (1.0 - flyover_background_base_opacity) * frame_color.opacity +
            flyover_background_base_opacity * flyover_panel_opacity);
@@ -349,7 +353,7 @@ index 87b2cca2a37cf11275148f49e8cde0125aaeb566..b0f1f4af9b521310b18793c7821c7d26
      }
  
      // Ensure that corners of the window remain rounded.
-@@ -1691,12 +1831,23 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+@@ -1691,12 +1832,23 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
            vertical_tabs_bottom_corner_size;
      }
  
@@ -375,7 +379,7 @@ index 87b2cca2a37cf11275148f49e8cde0125aaeb566..b0f1f4af9b521310b18793c7821c7d26
        shadow_frame->SetShadowCornerRadius(vertical_tabs_bottom_corner_size);
        shadow_frame->SetShadowOpacity(vertical_tabs_bottom_corner_amount);
        shadow_frame->SetShadowVisible(true);
-@@ -1726,19 +1877,37 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+@@ -1726,19 +1878,37 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
      if (animation.expand_on_hover_width > 0.0) {
        vertical_tabs_outline.bottom = true;
      }

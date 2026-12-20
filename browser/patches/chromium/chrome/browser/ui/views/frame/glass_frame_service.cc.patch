@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/glass_frame_service.cc b/chrome/browser/ui/views/frame/glass_frame_service.cc
-index 8936f80f446dc8b21378d403e55d25ed80906322..e0efa4e6d5a12e1ee81b0e16d20f74e6caa1cd55 100644
+index 8936f80f446dc8b21378d403e55d25ed80906322..c4277f46797b6cee5f722ff0ee0ab1e3db95c7f0 100644
 --- a/chrome/browser/ui/views/frame/glass_frame_service.cc
 +++ b/chrome/browser/ui/views/frame/glass_frame_service.cc
 @@ -9,6 +9,7 @@
@@ -24,3 +24,29 @@ index 8936f80f446dc8b21378d403e55d25ed80906322..e0efa4e6d5a12e1ee81b0e16d20f74e6
    return is_glass_frame_enabled_ && !is_battery_saver_mode_active_ &&
           window_capturing_web_contents_.empty();
  }
+@@ -276,12 +284,23 @@ bool GlassFrameService::IsBrowserEligibleForGlass(
+     return false;
+   }
+   // Skip windows currently in fullscreen mode (browser or tab/video
+-  // fullscreen).
++  // fullscreen). In myArc visual-parity mode, keep the native Space gradient
++  // layer active during browser fullscreen and only tear it down for
++  // tab/video fullscreen.
+   if (SafeInvoke(ExclusiveAccessManager::From(browser))
+           .Then(&ExclusiveAccessManager::context)
+           .Then(&ExclusiveAccessContext::IsFullscreen)
+           .value_or(false)) {
+-    return false;
++    const bool keep_for_myarc =
++        base::CommandLine::ForCurrentProcess()->HasSwitch(
++            "myarc-visual-parity") &&
++        !SafeInvoke(ExclusiveAccessManager::From(browser))
++             .Then(&ExclusiveAccessManager::fullscreen_controller)
++             .Then(&FullscreenController::IsTabFullscreen)
++             .value_or(false);
++    if (!keep_for_myarc) {
++      return false;
++    }
+   }
+   // Skip windows using an extension theme, which disables glass.
+   if (SafeInvoke(ThemeServiceFactory::GetForProfile(browser->GetProfile()))
