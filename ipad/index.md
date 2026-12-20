@@ -16,7 +16,7 @@ The public TestFlight beta is free and is in Apple Beta App Review now. The join
 
 Pay once, with everything stored on your device or your own iCloud Drive. It helps cover the $99/year Apple Developer Program fee while macOS and Linux stay free under GPL-3.0.
 
-![Bonsai Browser app icon](https://myarc.dev/ipad/media/bonsai-icon.5782dddad896.webp)
+![Bonsai Browser app icon](https://myarc.dev/ipad/media/bonsai-icon.6240b5877f14.webp)
 
 ## Why the different name and logo on iPad?
 
