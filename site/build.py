@@ -16,6 +16,7 @@ from design_system import design_system_doc
 from discovery import build_discovery
 from docs import URL as DOCS_URL, build_docs, load_docs
 from download import appcast, apply_release, build_download, read_release
+from ipad import URL as IPAD_URL, build_ipad
 from screenshots import URL as SCREENSHOTS_URL, build_screenshots
 from welcome import build_welcome
 
@@ -161,11 +162,12 @@ except ValueError as error:
 template = apply_release((ROOT / 'index.template.html').read_text(), release, changelog_dialog(changelog, release))
 try:
     docs = load_docs(ROOT) + [design_system_doc()]
-    posts = build_blog(ROOT, template, embed, ['https://myarc.dev/download/', SCREENSHOTS_URL, DOCS_URL] + [doc.url for doc in docs])
+    posts = build_blog(ROOT, template, embed, ['https://myarc.dev/download/', SCREENSHOTS_URL, IPAD_URL, DOCS_URL] + [doc.url for doc in docs])
     build_docs(ROOT, template, embed, docs)
 except (ValueError, OSError, RecursionError) as error:
     raise SystemExit(f'Blog build failed: {error}') from None
 build_download(ROOT, template, embed, release)
+build_ipad(ROOT, template, embed)
 (ROOT / 'download' / 'release.json').write_bytes((ROOT / 'release.json').read_bytes())
 build_screenshots(ROOT, template, embed)
 build_welcome(ROOT, template, embed)

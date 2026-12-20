@@ -34,6 +34,7 @@ site/download/
 site/docs/
 site/screenshots/
 site/welcome/
+site/ipad/
 site/.cache/
 site/.publish-receipt.json
 site/index.md

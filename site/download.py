@@ -420,7 +420,7 @@ def content(release):
         f'<h1 class="rise">{TITLE}</h1>'
         f'<p class="dl-lede rise">{escape(LEDE)}</p>'
         f'<ul class="dl-promises rise">{promises}</ul>'
-        '<p class="dl-hero-more rise"><a href="/screenshots/">See macOS &amp; Linux screenshots &rarr;</a></p>'
+        '<p class="dl-hero-more rise"><a href="/screenshots/">See macOS &amp; Linux screenshots &rarr;</a> <a href="/ipad/">myArc for iPadOS &rarr;</a></p>'
         '</div>'
     )
     upcoming = (
@@ -428,7 +428,7 @@ def content(release):
         '<div class="dl-upcoming" aria-label="Other platforms">'
         + ('' if release else '<a class="dl-os-btn dl-linux-link" href="#linux"><span>Linux</span><span class="dl-soon">1.0</span></a>')
         + '<button type="button" class="dl-os-btn" disabled><span>Windows</span><span class="dl-soon">Soon</span></button>'
-        + '<button type="button" class="dl-os-btn" disabled><span>iPadOS</span><span class="dl-soon">Soon</span></button>'
+        + '<a class="dl-os-btn dl-ipad-link" href="/ipad/"><span>iPadOS</span><span class="dl-soon">Beta</span></a>'
         '</div>'
     )
     if release:
@@ -609,7 +609,8 @@ CSS = '''
     .dl-submeta { margin-top: .75rem; text-align: center; color: var(--quiet); font-size: .9375rem }
     .dl-upcoming { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: .625rem; margin-top: 1rem }
     .dl-os-btn { display: flex; align-items: center; justify-content: space-between; gap: .5rem; width: 100%; padding: .5625rem .875rem; border-radius: .75rem; border: 1px dashed color-mix(in srgb, currentColor 20%, transparent); background: transparent; color: var(--quiet); font: inherit; font-size: .875rem; font-weight: 500; cursor: not-allowed }
-    .dl-linux-link { cursor: pointer; border-style: solid; color: var(--link-solid); text-decoration: none }
+    .dl-linux-link, .dl-ipad-link { cursor: pointer; border-style: solid; color: var(--link-solid); text-decoration: none }
+    .dl-linux-link:hover, .dl-linux-link:focus-visible, .dl-ipad-link:hover, .dl-ipad-link:focus-visible { border-color: var(--link-solid) }
 
     /* Linux Beta expandable panel */
     #linux { scroll-margin-top: 2rem }
