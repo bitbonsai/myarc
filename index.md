@@ -6,7 +6,7 @@ An open-source browser bringing back Arc, with no account required and optional 
 
 [Download for macOS](https://myarc.dev/download/)[Download for Linux](https://myarc.dev/download/#linux)
 
-1.0 [v2026.12.19.2](https://github.com/bitbonsai/myarc/releases)
+v1.0.3 [Dec 20, 2026](https://github.com/bitbonsai/myarc/releases)
 Coming soon:
 Windows
 iPadOS
@@ -46,7 +46,7 @@ Your browser cannot play this video. [Download the MP4](https://myarc.dev/myarc-
 
   Windows support, the iPadOS companion app (TestFlight soon), and optional built-in AI. You’ll be able to run a model locally, use your own API key or choose a hosted service.
 
-[Download myArc 1.0 (2026.12.19.2) →](https://myarc.dev/download/) [Feature list →](https://github.com/bitbonsai/myarc#try-it) [Release checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
+[Download myArc v1.0.3 →](https://myarc.dev/download/) [Feature list →](https://github.com/bitbonsai/myarc#try-it) [Release checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
 
 ## Read along
 

@@ -8,7 +8,7 @@ An open-source browser bringing back Arc, with no account required and optional 
 
 [Download for macOS](https://myarc.dev/download/)[Download for Linux](https://myarc.dev/download/#linux)
 
-1.0 [v2026.12.19.2](https://github.com/bitbonsai/myarc/releases)
+v1.0.3 [Dec 20, 2026](https://github.com/bitbonsai/myarc/releases)
 Coming soon:
 Windows
 iPadOS
@@ -48,7 +48,7 @@ Your browser cannot play this video. [Download the MP4](https://myarc.dev/myarc-
 
   Windows support, the iPadOS companion app (TestFlight soon), and optional built-in AI. You’ll be able to run a model locally, use your own API key or choose a hosted service.
 
-[Download myArc 1.0 (2026.12.19.2) →](https://myarc.dev/download/) [Feature list →](https://github.com/bitbonsai/myarc#try-it) [Release checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
+[Download myArc v1.0.3 →](https://myarc.dev/download/) [Feature list →](https://github.com/bitbonsai/myarc#try-it) [Release checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
 
 ## Read along
 
@@ -234,13 +234,13 @@ Arc's workflow on Chromium with ungoogled-chromium privacy patches and Chrome ex
 
 [See macOS \& Linux screenshots →](https://myarc.dev/screenshots/) [myArc for iPadOS →](https://myarc.dev/ipad/)
 
-v2026.12.19.21.0
+v1.0.3
 
-December 19, 2026
+December 20, 2026
 
-[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v2026.12.19.2/myArc-2026.12.19.2-arm64.dmg)[Download for Linux](https://myarc.dev/download/#linux)
+[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v1.0.3/myArc-1.0.3-arm64.dmg)[Download for Linux](https://myarc.dev/download/#linux)
 
-185.3 MB · Apple silicon · macOS 15\+ · Notarized
+185.4 MB · Apple silicon · macOS 15\+ · Notarized
 
 Or install with Homebrew
 
@@ -258,10 +258,10 @@ Verify download (SHA-256)
 
 SHA-256
 
-`d3ddfcefca23447dbfba1f129a70b8290f93dd0e2c43ddcc885ed47612548f39`
+`e7238d62e438e743802f9c0e522ef3e6979cbf42b0261fcff21370ec63b85a42`
 
 ```
-shasum -a 256 ~/Downloads/myArc-2026.12.19.2-arm64.dmg
+shasum -a 256 ~/Downloads/myArc-1.0.3-arm64.dmg
 ```
 
 Copy
@@ -428,7 +428,7 @@ SHA-256 `4e3ca51b4b48eaf40f286ed76c1cf6219ff86dcef8ccd87b34ef6a04f077f9a5`
 - [Report a problem](https://github.com/bitbonsai/myarc/issues)
 
   Include your myArc and OS versions, and leave out private pages.
-- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v2026.12.19.2)
+- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v1.0.3)
 
   Every published build.
 - [Build from source](https://github.com/bitbonsai/myarc/blob/main/browser/README.md)
@@ -1363,6 +1363,12 @@ myArc ships a bundled command-line tool (`myarc`) and a local MCP server (`myarc
 
 Browser control is off by default. Until you turn it on in `Settings > Advanced > Agent Control`, myArc creates no control socket and refuses every external connection.
 
+## Quickstart (30 seconds)
+
+1. Open `Settings > Advanced > Agent Control` and turn on **Allow agents to control myArc**.
+2. Click **Install** on **CLI \& Agent Skill** right below it (this links `~/.local/bin/myarc` and installs the `myarc-browser` skill for Claude Code, Codex, Antigravity, and Pi; or run `myarc skill install` / `npx skills add bitbonsai/myarc`).
+3. Ask your coding agent to open a page in myArc, then click **Allow** on the card at the bottom left of the window.
+
 ## The Agent Space and Agent Profile
 
 Connected tools work inside a dedicated **Agent Space** backed by its own **Agent Profile**. That Profile keeps its own cookies, logins, history, storage, and extensions, separate from your Personal or Work Profiles.
@@ -1427,9 +1433,11 @@ The bundled `myarc` CLI drives tabs in myArc over a local Unix socket. Turn on *
 
 ## Install the command
 
+The fastest way on macOS is to open `Settings > Advanced > Agent Control` and click **Install** on **CLI \& Agent Skill**, which links `~/.local/bin/myarc` and installs the `myarc-browser` skill in one click.
+
 If you installed myArc with Homebrew on macOS or a Linux package (`.pkg.tar.zst`, `.deb`, `.rpm`), `myarc` is already on your `PATH`.
 
-If you installed macOS from the DMG, link the binary into `~/.local/bin` (no `sudo` required):
+To link the DMG binary manually without `sudo`:
 
 ```
 mkdir -p ~/.local/bin

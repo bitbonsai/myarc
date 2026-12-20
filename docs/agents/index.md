@@ -8,6 +8,12 @@ myArc ships a bundled command-line tool (`myarc`) and a local MCP server (`myarc
 
 Browser control is off by default. Until you turn it on in `Settings > Advanced > Agent Control`, myArc creates no control socket and refuses every external connection.
 
+## Quickstart (30 seconds)
+
+1. Open `Settings > Advanced > Agent Control` and turn on **Allow agents to control myArc**.
+2. Click **Install** on **CLI \& Agent Skill** right below it (this links `~/.local/bin/myarc` and installs the `myarc-browser` skill for Claude Code, Codex, Antigravity, and Pi; or run `myarc skill install` / `npx skills add bitbonsai/myarc`).
+3. Ask your coding agent to open a page in myArc, then click **Allow** on the card at the bottom left of the window.
+
 ## The Agent Space and Agent Profile
 
 Connected tools work inside a dedicated **Agent Space** backed by its own **Agent Profile**. That Profile keeps its own cookies, logins, history, storage, and extensions, separate from your Personal or Work Profiles.
