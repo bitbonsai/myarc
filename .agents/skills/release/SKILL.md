@@ -62,4 +62,8 @@ Check whether `~/.cache/myarc-m0/chromium/src` has unexported or unsynced commit
 2. Confirm `https://myarc.dev/` and `https://myarc.dev/download/` serve `v<VERSION>` and working download links.
 3. Confirm `bitbonsai/homebrew-tap` `Casks/myarc.rb` matches `site/release.json` version and SHA-256.
 4. If new UI shipped without updated 1:1 macOS + Linux screenshots, capture and publish them to `/screenshots/`.
-5. **Release comms (`r/myArcBrowser` + announcements):** draft a release post for `r/myArcBrowser` (plain Markdown, easy to copy). Every piece of release communication — changelog entries, GitHub release notes, Reddit posts, social updates, and issue-closing replies — MUST go through both `diataxis` (Reference mode) and `unslop` before delivery.
+5. **Release comms (`r/myArcBrowser`, GitHub issues, Slirc):**
+   - Run `diataxis` (Reference mode) + `unslop` (zero em dashes) on every release note, Reddit post, and issue-closing reply.
+   - **Reddit (`https://www.reddit.com/r/myArcBrowser/`):** use `myarc` CLI to open `https://www.reddit.com/r/myArcBrowser/submit?type=TEXT` (in Agent Space or a shared tab) and post the release announcement (title + concise changelog bullets + download/release links). If not signed in to Reddit in Agent Space, bring the window forward (`myarc show`) or ask the user to share their signed-in Reddit tab via **Share with Agent**.
+   - **Resolved GitHub issues:** for every `#<N>` issue resolved in the release, post a `diataxis` + `unslop` thank-you comment referencing `v<VERSION>` and close the issue (`gh issue close <N> --comment ...`).
+   - **Slirc:** post a concise release notice in `#myarc-general` (and close out any reported bugs in `#myarc-issues`).

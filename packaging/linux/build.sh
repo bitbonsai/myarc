@@ -4,8 +4,8 @@
 # FORMATS=tar,deb,appimage (default tar,deb); AppImage needs APPIMAGETOOL=/path/to/appimagetool.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-: "${VERSION:?Set VERSION=YYYY.MM.DD[.N]}"
-[[ "$VERSION" =~ ^[0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[0-9]+)?$ ]] || { echo 'Invalid VERSION' >&2; exit 1; }
+: "${VERSION:?Set VERSION=X.Y.Z or YYYY.MM.DD[.N]}"
+[[ "$VERSION" =~ ^([0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[0-9]+)?|[0-9]+\.[0-9]+\.[0-9]+)$ ]] || { echo 'Invalid VERSION' >&2; exit 1; }
 BUILD_DIR=$(realpath "${BUILD_DIR:-$ROOT/../../src/out/MyarcLinux}")
 CHROMIUM_SRC=${CHROMIUM_SRC:-$(realpath "$BUILD_DIR/../..")}
 TAG=${TAG:-v$VERSION}
