@@ -12,7 +12,7 @@ from screenshots import _encode_cached_webp
 URL = 'https://myarc.dev/ipad/'
 REPO = 'https://github.com/bitbonsai/myarc'
 TITLE = 'Bonsai Browser for iPadOS'
-SUMMARY = 'Bonsai Browser is the iPadOS companion for myArc: Spaces, Profiles, private iCloud Drive sync with macOS, collapsed full-width browsing, Command Bar and hardware shortcuts. Free during public TestFlight beta.'
+SUMMARY = 'Bonsai Browser is the iPadOS companion for myArc: Spaces, Profiles, private iCloud Drive sync with macOS, collapsed full-width browsing, Command Bar and hardware shortcuts.'
 LEDE = 'The iPadOS companion for myArc. Native SwiftUI and WebKit, synced with your Mac.'
 
 # Flip to True when the public TestFlight beta link goes live.
@@ -117,11 +117,11 @@ def _beta_cta(testflight_live):
     if testflight_live:
         return (
             f'<a class="button" href="{escape(TESTFLIGHT_URL, quote=True)}">Join the public beta on TestFlight</a>'
-            '<p>Free during the public TestFlight beta. Open the link on iPad to install through the TestFlight app.</p>'
+            '<p>Open the link on iPad to install through the TestFlight app.</p>'
         )
     return (
         '<span class="ipad-status">In Apple Beta App Review</span>'
-        '<p>Free beta. The TestFlight link appears here once Apple approves the build.</p>'
+        '<p>The TestFlight link appears here once Apple approves the build.</p>'
     )
 
 

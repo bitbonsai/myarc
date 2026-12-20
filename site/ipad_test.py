@@ -17,7 +17,7 @@ class IPadTests(unittest.TestCase):
         self.assertNotIn(TESTFLIGHT_URL, waiting)
         live = content(MEDIA, testflight_live=True)
         self.assertIn(f'href="{TESTFLIGHT_URL}"', live)
-        self.assertIn('Free during the public TestFlight beta', live)
+        self.assertIn('install through the TestFlight app', live)
 
     def test_copy_states_pricing_and_has_no_em_dash(self):
         html = content(MEDIA, testflight_live=TESTFLIGHT_LIVE)
