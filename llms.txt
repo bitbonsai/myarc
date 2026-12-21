@@ -9,7 +9,7 @@ myArc 1.0 is available now for macOS (Apple silicon, macOS 15+, signed and notar
 - [Overview](https://myarc.dev/index.md): Markdown equivalent of the homepage.
 - [Progress journal](https://myarc.dev/blog/index.md): Published development updates.
 - [Download](https://myarc.dev/download/index.md): myArc 1.0 downloads, requirements and known limitations.
-- [myArc for iPadOS](https://myarc.dev/ipad/index.md): iPadOS beta, Spaces, Profiles, iCloud Drive Sync with macOS and pricing.
+- [Bonsai Browser for iPadOS](https://myarc.dev/ipad/index.md): iPadOS public TestFlight beta, Spaces, Profiles, and iCloud Drive Sync with macOS.
 - [Community (Reddit)](https://www.reddit.com/r/myArcBrowser/): Discussions, tips and feedback on r/myArcBrowser.
 - [Repository](https://github.com/bitbonsai/myarc): Public source and plans.
 

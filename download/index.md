@@ -11,13 +11,13 @@ Arc's workflow on Chromium with ungoogled-chromium privacy patches and Chrome ex
 - Imports your Arc Spaces
 - GPL-3.0, data stays on your machine
 
-[See macOS \& Linux screenshots →](https://myarc.dev/screenshots/) [myArc for iPadOS →](https://myarc.dev/ipad/)
+[See macOS, Linux \& iPadOS screenshots →](https://myarc.dev/screenshots/)
 
 v1.0.7
 
 December 21, 2026
 
-[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v1.0.7/myArc-1.0.7-arm64.dmg)[Download for Linux](https://myarc.dev/download/#linux)
+[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v1.0.7/myArc-1.0.7-arm64.dmg)[Download for Linux](https://myarc.dev/download/#linux)[Download for iPadOS Beta](https://myarc.dev/ipad/)
 
 185.4 MB · Apple silicon · macOS 15\+ · Notarized
 
@@ -31,7 +31,7 @@ Copy
 
 Want plain `brew install --cask myarc`? Official Homebrew Cask requires 75 [GitHub stars](https://github.com/bitbonsai/myarc).
 
-WindowsSoon[iPadOSBeta](https://myarc.dev/ipad/)
+WindowsSoon
 
 Verify download (SHA-256)
 
