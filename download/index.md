@@ -37,7 +37,7 @@ Verify download (SHA-256)
 
 SHA-256
 
-`53d8a73f843cd2ef86c8b4b14e8a64c83c71020a7ce70ce176683fd70eafb891`
+`e95ee686dd918825313c17efc618e32f767b69bdfe46f5dbd30da0b3a658bb91`
 
 ```
 shasum -a 256 ~/Downloads/myArc-1.0.5-arm64.dmg
