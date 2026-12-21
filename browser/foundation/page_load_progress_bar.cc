@@ -62,15 +62,16 @@ void PageLoadProgressBar::OnPaint(gfx::Canvas* canvas) {
   constexpr float kCoreH = 2.0f;
   const float glow_h = static_cast<float>(height());
 
-  // Soft downward Tron neon glow aura (translucent electric cyan-blue, no white).
+  // Soft downward Tron neon glow aura (long translucent electric cyan-blue
+  // trail, no white).
   if (!gfx::Animation::PrefersReducedMotion() && opacity_ > 0.05f) {
-    // 1. Subtle downward vertical bleed along the leading half of the beam.
-    const float glow_w = std::min(bar_w, std::max(72.0f, bar_w * 0.45f));
+    // 1. Subtle downward vertical bleed along most of the beam's trail.
+    const float glow_w = std::min(bar_w, std::max(140.0f, bar_w * 0.80f));
     const float glow_x = bar_w - glow_w;
     const SkPoint v_pts[] = {{0.0f, 0.0f}, {0.0f, glow_h}};
     const SkColor4f v_colors[] = {
-        {0.10f, 0.68f, 1.0f, 0.34f * opacity_},
-        {0.05f, 0.56f, 1.0f, 0.10f * opacity_},
+        {0.10f, 0.68f, 1.0f, 0.36f * opacity_},
+        {0.05f, 0.56f, 1.0f, 0.12f * opacity_},
         {0.05f, 0.56f, 1.0f, 0.0f},
     };
     const SkScalar v_pos[] = {0.0f, 0.48f, 1.0f};
@@ -81,19 +82,19 @@ void PageLoadProgressBar::OnPaint(gfx::Canvas* canvas) {
     canvas->DrawRoundRect(gfx::RectF(glow_x, 0.0f, glow_w, glow_h),
                           glow_h / 2.0f, glow_flags);
 
-    // 2. Elliptical Tron light halo centered at the leading tip.
-    const float halo_rx = std::min(36.0f, bar_w * 0.5f);
+    // 2. Elongated elliptical Tron light halo trailing behind the leading tip.
+    const float halo_rx = std::min(64.0f, bar_w * 0.65f);
     const float halo_ry = glow_h;
     if (halo_rx > 4.0f) {
       gfx::ScopedCanvas scoped(canvas);
       canvas->sk_canvas()->translate(bar_w - 2.0f, 1.0f);
       canvas->sk_canvas()->scale(halo_rx / halo_ry, 1.0f);
       const SkColor4f halo_colors[] = {
-          {0.18f, 0.80f, 1.0f, 0.55f * opacity_},
-          {0.06f, 0.58f, 1.0f, 0.18f * opacity_},
+          {0.18f, 0.80f, 1.0f, 0.56f * opacity_},
+          {0.06f, 0.58f, 1.0f, 0.20f * opacity_},
           {0.06f, 0.58f, 1.0f, 0.0f},
       };
-      const SkScalar halo_pos[] = {0.0f, 0.5f, 1.0f};
+      const SkScalar halo_pos[] = {0.0f, 0.55f, 1.0f};
       cc::PaintFlags halo_flags;
       halo_flags.setAntiAlias(true);
       halo_flags.setShader(cc::PaintShader::MakeRadialGradient(
@@ -103,22 +104,23 @@ void PageLoadProgressBar::OnPaint(gfx::Canvas* canvas) {
     }
   }
 
-  // Translucent Tron light beam: fades in from transparent -> electric blue ->
-  // vivid cyan-blue tip (never clipping to stark white).
+  // Translucent Tron light beam with a long luminous trail: soft blue tail ->
+  // electric blue -> vivid cyan-blue tip (never clipping to stark white).
   const gfx::RectF bar(0.0f, 0.0f, bar_w, kCoreH);
   const float radius = kCoreH / 2.0f;
   const SkPoint pts[] = {{0.0f, 0.0f}, {bar_w, 0.0f}};
   const SkColor4f colors[] = {
-      {0.043f, 0.525f, 0.996f, 0.0f},
-      {0.043f, 0.525f, 0.996f, 0.72f * opacity_},
-      {0.18f, 0.78f, 1.0f, 0.95f * opacity_},
+      {0.043f, 0.525f, 0.996f, 0.16f * opacity_},
+      {0.043f, 0.525f, 0.996f, 0.58f * opacity_},
+      {0.08f, 0.66f, 1.0f, 0.86f * opacity_},
+      {0.18f, 0.80f, 1.0f, 0.98f * opacity_},
   };
-  const SkScalar pos[] = {0.0f, 0.55f, 1.0f};
+  const SkScalar pos[] = {0.0f, 0.35f, 0.78f, 1.0f};
 
   cc::PaintFlags flags;
   flags.setAntiAlias(true);
   flags.setShader(cc::PaintShader::MakeLinearGradient(
-      pts, colors, pos, 3, SkTileMode::kClamp));
+      pts, colors, pos, 4, SkTileMode::kClamp));
   canvas->DrawRoundRect(bar, radius, flags);
 }
 
