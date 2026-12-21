@@ -443,7 +443,7 @@ def content(release):
             f'<div class="dl-ver-wrap"><span class="dl-version">v{escape(shown["Version"])}</span>{pill}</div>'
             f'<span class="dl-date">{escape(shown["Date"])}</span>'
             '</div>'
-            f'<div class="dl-ctas">{os_ctas(release["dmg_url"], "#linux", DOWNLOAD_ICON)}<a class="button" data-os="ipados" href="/ipad/">{DOWNLOAD_ICON}Download for iPadOS <span class="dl-btn-badge">Beta</span></a></div>'
+            f'<div class="dl-ctas">{os_ctas(release["dmg_url"], "#linux", DOWNLOAD_ICON)}<a class="button os-cta" data-os="ipados" href="/ipad/">{DOWNLOAD_ICON}Download for iPadOS <span class="dl-btn-badge">Beta</span></a></div>'
             f'<p class="dl-submeta">{escape(shown["Size"])} · Apple silicon · macOS {escape(minimum)}+ · Notarized</p>'
             '<div class="dl-brew">'
             '<p class="dl-brew-label">Or install with Homebrew</p>'
