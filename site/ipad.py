@@ -16,7 +16,7 @@ SUMMARY = 'Bonsai Browser is the iPadOS companion for myArc: Spaces, Profiles, p
 LEDE = 'The iPadOS companion for myArc. Native SwiftUI and WebKit, synced with your Mac.'
 
 # Flip to True when the public TestFlight beta link goes live.
-TESTFLIGHT_LIVE = False
+TESTFLIGHT_LIVE = True
 TESTFLIGHT_URL = 'https://testflight.apple.com/join/Fv5JPBt7'
 
 SHOTS = [
