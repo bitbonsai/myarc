@@ -413,8 +413,9 @@ constexpr int kTabIconSize = 22;
 constexpr int kTabIconTop = 5;
 constexpr int kTabIconGap = 0;
 constexpr int kSettingsSearchTop = 88;
-constexpr int kSettingsSearchHeight = 28;
-constexpr int kContentTop = 130;
+constexpr int kSettingsSearchHeight = 32;
+constexpr int kSettingsSearchWidth = 360;
+constexpr int kContentTop = 136;
 constexpr int kSideMargin = 35;
 constexpr int kBannerHeight = 40;
 constexpr float kBannerRadius = 6;
@@ -491,7 +492,7 @@ constexpr int kProfileCardRowHeight = 42;
 constexpr int kDataLinkRowHeight = 38;
 // Advanced page: grouped macOS-style inset cards with generous breathing room.
 constexpr int kAdvancedMargin = 68;
-constexpr int kAdvancedTop = 126;
+constexpr int kAdvancedTop = 132;
 constexpr int kAdvancedSectionGap = 26;
 constexpr int kAdvancedHeaderGap = 8;
 constexpr int kAdvancedHeaderIndent = 14;
@@ -6179,15 +6180,31 @@ class SettingsSearchBar : public views::View,
         on_activate_(std::move(on_activate)),
         on_escape_(std::move(on_escape)) {
     icon_ = AddChildView(std::make_unique<views::ImageView>(
-        ui::ImageModel::FromVectorIcon(kSearchIcon, kTabIcon, 13)));
+        ui::ImageModel::FromVectorIcon(
+            kSearchIcon, SkColorSetA(SK_ColorWHITE, 0x78), 13)));
+    placeholder_ = AddLabel(this, u"Search settings…", 12,
+                            gfx::Font::Weight::NORMAL,
+                            SkColorSetA(SK_ColorWHITE, 0x62));
+    placeholder_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    placeholder_->SetCanProcessEventsWithinSubtree(false);
+
     textfield_ = AddChildView(std::make_unique<views::Textfield>());
     textfield_->set_controller(this);
-    textfield_->SetPlaceholderText(u"Search settings…");
     textfield_->SetBackgroundColor(SK_ColorTRANSPARENT);
     textfield_->SetColor(kButtonText);
     textfield_->SetFontList(Font(12, gfx::Font::Weight::NORMAL));
     textfield_->SetBorder(views::CreateEmptyBorder(gfx::Insets()));
     textfield_->GetViewAccessibility().SetName(u"Search settings");
+
+#if BUILDFLAG(IS_MAC)
+    constexpr char16_t kShortcutHint[] = u"⌘F";
+#else
+    constexpr char16_t kShortcutHint[] = u"Ctrl+F";
+#endif
+    hint_ = AddLabel(this, kShortcutHint, 10, gfx::Font::Weight::MEDIUM,
+                     SkColorSetA(SK_ColorWHITE, 0x72));
+    hint_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
+    hint_->SetCanProcessEventsWithinSubtree(false);
 
     clear_ = AddChildView(std::make_unique<views::ImageButton>(
         base::BindRepeating(&SettingsSearchBar::Clear,
@@ -6208,6 +6225,7 @@ class SettingsSearchBar : public views::View,
   void FocusInput() {
     textfield_->RequestFocus();
     textfield_->SelectAll(false);
+    SchedulePaint();
   }
 
   bool HasQuery() const { return !textfield_->GetText().empty(); }
@@ -6217,38 +6235,95 @@ class SettingsSearchBar : public views::View,
       return;
     }
     textfield_->SetText(u"");
+    placeholder_->SetVisible(true);
+    hint_->SetVisible(true);
     clear_->SetVisible(false);
     on_change_.Run(u"");
+    InvalidateLayout();
     SchedulePaint();
   }
 
   void Layout(PassKey) override {
-    const int pad = 10;
+    const int left_pad = 13;
     const int icon_size = 13;
-    icon_->SetBounds(pad, (height() - icon_size) / 2, icon_size, icon_size);
+    icon_->SetBounds(left_pad, (height() - icon_size) / 2, icon_size,
+                     icon_size);
+
+    const bool has_text = !textfield_->GetText().empty();
     const int clear_size = 20;
-    const int right_pad = clear_->GetVisible() ? clear_size + 6 : pad;
-    clear_->SetBounds(width() - clear_size - 4, (height() - clear_size) / 2,
+    clear_->SetBounds(width() - clear_size - 7, (height() - clear_size) / 2,
                       clear_size, clear_size);
-    const int text_x = pad + icon_size + 7;
-    textfield_->SetBounds(text_x, 3, std::max(40, width() - text_x - right_pad),
-                          height() - 6);
+
+    const gfx::Size hint_sz = hint_->GetPreferredSize();
+    const int hint_w = hint_sz.width() + 12;
+    const int hint_h = 18;
+    hint_->SetBounds(width() - hint_w - 8, (height() - hint_h) / 2, hint_w,
+                     hint_h);
+
+    const int right_reserve = has_text ? (clear_size + 14) : (hint_w + 16);
+    const int text_x = left_pad + icon_size + 8;
+    const int text_w = std::max(40, width() - text_x - right_reserve);
+    textfield_->SetBounds(text_x, 4, text_w, height() - 8);
+    const int ph_h = placeholder_->GetPreferredSize().height();
+    placeholder_->SetBounds(text_x + 2, (height() - ph_h) / 2, text_w - 2,
+                            ph_h);
   }
 
   void OnPaintBackground(gfx::Canvas* canvas) override {
     const bool focused = textfield_->HasFocus();
-    const SkColor fill = UseGlass() ? SkColorSetA(SK_ColorBLACK, 0x38)
-                                    : SkColorSetRGB(0x1B, 0x1B, 0x1D);
+    const float radius = height() / 2.0f;
+    gfx::Rect box = GetLocalBounds();
+    box.Inset(2);
+
+    if (focused) {
+      // Soft focus halo around the capsule.
+      PaintPanel(canvas, GetLocalBounds(), radius,
+                 SkColorSetA(kAccent, 0x26), std::nullopt);
+    }
+
+    const SkColor fill = UseGlass() ? SkColorSetA(SK_ColorBLACK, 0x36)
+                                    : SkColorSetRGB(0x18, 0x18, 0x1A);
     const SkColor stroke =
-        focused ? SkColorSetA(kAccent, 0xC0)
-                : (UseGlass() ? kCardGlassStroke : kCardStroke);
-    PaintPanel(canvas, GetLocalBounds(), 8.0f, fill, stroke);
+        focused ? SkColorSetA(kAccent, 0xD8)
+                : (UseGlass() ? SkColorSetA(SK_ColorWHITE, 0x16) : kCardStroke);
+    PaintPanel(canvas, box, box.height() / 2.0f, fill, stroke);
+
+    // Subtle bottom catchlight for a carved-in glass well look.
+    if (!focused && UseGlass()) {
+      gfx::ScopedCanvas scoped(canvas);
+      const float scale = canvas->UndoDeviceScaleFactor();
+      gfx::RectF inner(box);
+      inner.Inset(1.0f);
+      inner.Scale(scale);
+      cc::PaintFlags sheen;
+      sheen.setAntiAlias(true);
+      sheen.setStyle(cc::PaintFlags::kStroke_Style);
+      sheen.setStrokeWidth(1.0f);
+      const SkPoint pts[] = {{0, inner.y()}, {0, inner.bottom()}};
+      const SkColor4f cols[] = {{0, 0, 0, 0.22f}, {1, 1, 1, 0.09f}};
+      sheen.setShader(cc::PaintShader::MakeLinearGradient(
+          pts, cols, nullptr, 2, SkTileMode::kClamp));
+      canvas->DrawRoundRect(inner, inner.height() / 2.0f, sheen);
+    }
+
+    // Sculpted keycap pill behind the ⌘F hint when empty.
+    if (hint_->GetVisible()) {
+      PaintPanel(canvas, hint_->bounds(), 5.0f,
+                 UseGlass() ? SkColorSetA(SK_ColorWHITE, 0x0C)
+                            : SkColorSetRGB(0x28, 0x28, 0x2B),
+                 UseGlass() ? SkColorSetA(SK_ColorWHITE, 0x18)
+                            : SkColorSetRGB(0x3C, 0x3C, 0x40));
+    }
   }
 
   void ContentsChanged(views::Textfield* sender,
                        const std::u16string& new_contents) override {
-    clear_->SetVisible(!new_contents.empty());
+    const bool has_text = !new_contents.empty();
+    placeholder_->SetVisible(!has_text);
+    hint_->SetVisible(!has_text);
+    clear_->SetVisible(has_text);
     InvalidateLayout();
+    SchedulePaint();
     on_change_.Run(new_contents);
   }
 
@@ -6284,6 +6359,8 @@ class SettingsSearchBar : public views::View,
   base::RepeatingClosure on_activate_;
   base::RepeatingClosure on_escape_;
   raw_ptr<views::ImageView> icon_ = nullptr;
+  raw_ptr<views::Label> placeholder_ = nullptr;
+  raw_ptr<views::Label> hint_ = nullptr;
   raw_ptr<views::Textfield> textfield_ = nullptr;
   raw_ptr<views::ImageButton> clear_ = nullptr;
 };
@@ -6739,8 +6816,9 @@ class SettingsView : public views::View {
     shortcuts_->SetBoundsRect(GetLocalBounds());
     advanced_->SetBoundsRect(GetLocalBounds());
     if (search_bar_) {
-      search_bar_->SetBounds(kSideMargin, kSettingsSearchTop,
-                             width() - 2 * kSideMargin, kSettingsSearchHeight);
+      const int sw = std::min(kSettingsSearchWidth, width() - 2 * kSideMargin);
+      search_bar_->SetBounds((width() - sw) / 2, kSettingsSearchTop, sw,
+                             kSettingsSearchHeight);
     }
     if (search_results_) {
       search_results_->SetBounds(0, kContentTop, width(),

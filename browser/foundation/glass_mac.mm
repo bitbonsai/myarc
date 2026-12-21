@@ -370,8 +370,13 @@ NSView* ApplyNSWindowGlass(NSWindow* window,
     glass.style = NSGlassEffectViewStyleRegular;
     glass.cornerRadius = corner_radius;
     glass.appearance = appearance;
-    if (!has_shadow_insets) {
-      window.hasShadow = YES;
+    if (!has_shadow_insets && corner_radius > 0) {
+      content.wantsLayer = YES;
+      content.layer.cornerRadius = corner_radius;
+      content.layer.cornerCurve = kCACornerCurveContinuous;
+      content.layer.masksToBounds = YES;
+    }
+    if (!has_shadow_insets && window.hasShadow) {
       [window invalidateShadow];
     }
     return glass;
@@ -392,8 +397,13 @@ NSView* ApplyNSWindowGlass(NSWindow* window,
   glass.material = ToAppKitMaterial(material);
   glass.appearance = appearance;
   glass.maskImage = RoundedMask(corner_radius);
-  if (!has_shadow_insets) {
-    window.hasShadow = YES;
+  if (!has_shadow_insets && corner_radius > 0) {
+    content.wantsLayer = YES;
+    content.layer.cornerRadius = corner_radius;
+    content.layer.cornerCurve = kCACornerCurveContinuous;
+    content.layer.masksToBounds = YES;
+  }
+  if (!has_shadow_insets && window.hasShadow) {
     [window invalidateShadow];
   }
   return glass;
