@@ -22,7 +22,8 @@ class PageLoadProgressBar : public views::View,
   METADATA_HEADER(PageLoadProgressBar, views::View)
 
  public:
-  static constexpr int kHeight = 3;
+  // 2px core beam + 5px downward neon glow aura (click-through, zero shift).
+  static constexpr int kHeight = 7;
 
   explicit PageLoadProgressBar(views::WebView* web_view);
   PageLoadProgressBar(const PageLoadProgressBar&) = delete;

@@ -14,7 +14,9 @@
 #include "ui/compositor/layer.h"
 #include "ui/gfx/animation/animation.h"
 #include "ui/gfx/canvas.h"
+#include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/rect_f.h"
+#include "ui/gfx/scoped_canvas.h"
 #include "ui/views/controls/webview/webview.h"
 
 namespace myarc {
@@ -55,43 +57,69 @@ void PageLoadProgressBar::OnPaint(gfx::Canvas* canvas) {
   }
 
   const float bar_w =
-      std::clamp(static_cast<float>(width() * displayed_progress_),
-                 static_cast<float>(height()), static_cast<float>(width()));
-  const float h = static_cast<float>(height());
-  const gfx::RectF bar(0.0f, 0.0f, bar_w, h);
-  const float radius = h / 2.0f;
+      std::clamp(static_cast<float>(width() * displayed_progress_), 12.0f,
+                 static_cast<float>(width()));
+  constexpr float kCoreH = 2.0f;
+  const float glow_h = static_cast<float>(height());
 
-  // Smooth gradient from soft accent blue to a bright luminous tip.
+  // Soft downward Tron neon glow aura (translucent electric cyan-blue, no white).
+  if (!gfx::Animation::PrefersReducedMotion() && opacity_ > 0.05f) {
+    // 1. Subtle downward vertical bleed along the leading half of the beam.
+    const float glow_w = std::min(bar_w, std::max(72.0f, bar_w * 0.45f));
+    const float glow_x = bar_w - glow_w;
+    const SkPoint v_pts[] = {{0.0f, 0.0f}, {0.0f, glow_h}};
+    const SkColor4f v_colors[] = {
+        {0.10f, 0.68f, 1.0f, 0.34f * opacity_},
+        {0.05f, 0.56f, 1.0f, 0.10f * opacity_},
+        {0.05f, 0.56f, 1.0f, 0.0f},
+    };
+    const SkScalar v_pos[] = {0.0f, 0.48f, 1.0f};
+    cc::PaintFlags glow_flags;
+    glow_flags.setAntiAlias(true);
+    glow_flags.setShader(cc::PaintShader::MakeLinearGradient(
+        v_pts, v_colors, v_pos, 3, SkTileMode::kClamp));
+    canvas->DrawRoundRect(gfx::RectF(glow_x, 0.0f, glow_w, glow_h),
+                          glow_h / 2.0f, glow_flags);
+
+    // 2. Elliptical Tron light halo centered at the leading tip.
+    const float halo_rx = std::min(36.0f, bar_w * 0.5f);
+    const float halo_ry = glow_h;
+    if (halo_rx > 4.0f) {
+      gfx::ScopedCanvas scoped(canvas);
+      canvas->sk_canvas()->translate(bar_w - 2.0f, 1.0f);
+      canvas->sk_canvas()->scale(halo_rx / halo_ry, 1.0f);
+      const SkColor4f halo_colors[] = {
+          {0.18f, 0.80f, 1.0f, 0.55f * opacity_},
+          {0.06f, 0.58f, 1.0f, 0.18f * opacity_},
+          {0.06f, 0.58f, 1.0f, 0.0f},
+      };
+      const SkScalar halo_pos[] = {0.0f, 0.5f, 1.0f};
+      cc::PaintFlags halo_flags;
+      halo_flags.setAntiAlias(true);
+      halo_flags.setShader(cc::PaintShader::MakeRadialGradient(
+          SkPoint::Make(0.0f, 0.0f), halo_ry, halo_colors, halo_pos, 3,
+          SkTileMode::kClamp));
+      canvas->DrawCircle(gfx::PointF(0.0f, 0.0f), halo_ry, halo_flags);
+    }
+  }
+
+  // Translucent Tron light beam: fades in from transparent -> electric blue ->
+  // vivid cyan-blue tip (never clipping to stark white).
+  const gfx::RectF bar(0.0f, 0.0f, bar_w, kCoreH);
+  const float radius = kCoreH / 2.0f;
   const SkPoint pts[] = {{0.0f, 0.0f}, {bar_w, 0.0f}};
   const SkColor4f colors[] = {
-      {0.043f, 0.525f, 0.996f, 0.55f * opacity_},
-      {0.043f, 0.525f, 0.996f, 0.95f * opacity_},
-      {0.52f, 0.80f, 1.0f, 1.0f * opacity_},
+      {0.043f, 0.525f, 0.996f, 0.0f},
+      {0.043f, 0.525f, 0.996f, 0.72f * opacity_},
+      {0.18f, 0.78f, 1.0f, 0.95f * opacity_},
   };
-  const SkScalar pos[] = {0.0f, 0.82f, 1.0f};
+  const SkScalar pos[] = {0.0f, 0.55f, 1.0f};
 
   cc::PaintFlags flags;
   flags.setAntiAlias(true);
   flags.setShader(cc::PaintShader::MakeLinearGradient(
       pts, colors, pos, 3, SkTileMode::kClamp));
   canvas->DrawRoundRect(bar, radius, flags);
-
-  // Leading-edge specular bloom while actively loading.
-  if (!gfx::Animation::PrefersReducedMotion() && bar_w > 18.0f &&
-      opacity_ > 0.2f) {
-    const float tip_w = std::min(28.0f, bar_w * 0.25f);
-    const gfx::RectF tip(bar_w - tip_w, 0.0f, tip_w, h);
-    const SkPoint tip_pts[] = {{tip.x(), 0.0f}, {bar_w, 0.0f}};
-    const SkColor4f tip_colors[] = {
-        {1.0f, 1.0f, 1.0f, 0.0f},
-        {1.0f, 1.0f, 1.0f, 0.55f * opacity_},
-    };
-    cc::PaintFlags tip_flags;
-    tip_flags.setAntiAlias(true);
-    tip_flags.setShader(cc::PaintShader::MakeLinearGradient(
-        tip_pts, tip_colors, nullptr, 2, SkTileMode::kClamp));
-    canvas->DrawRoundRect(tip, radius, tip_flags);
-  }
 }
 
 void PageLoadProgressBar::DidStartLoading() {
