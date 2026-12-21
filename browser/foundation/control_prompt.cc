@@ -142,14 +142,17 @@ class GlassCheck : public views::Button {
   METADATA_HEADER(GlassCheck, views::Button)
 
  public:
-  explicit GlassCheck(const std::u16string& text)
+  explicit GlassCheck(const std::u16string& text, bool default_checked = false)
       : views::Button(base::BindRepeating(&GlassCheck::Toggle,
                                           base::Unretained(this))),
         text_(text),
-        font_(Font(12, gfx::Font::Weight::NORMAL)) {
+        font_(Font(12, gfx::Font::Weight::NORMAL)),
+        checked_(default_checked) {
     GetViewAccessibility().SetRole(ax::mojom::Role::kCheckBox);
     GetViewAccessibility().SetName(text);
-    GetViewAccessibility().SetCheckedState(ax::mojom::CheckedState::kFalse);
+    GetViewAccessibility().SetCheckedState(
+        checked_ ? ax::mojom::CheckedState::kTrue
+                 : ax::mojom::CheckedState::kFalse);
     SetFocusBehavior(FocusBehavior::ALWAYS);
     views::InstallRoundRectHighlightPathGenerator(this, gfx::Insets(-2), 6);
   }
@@ -272,8 +275,18 @@ class PromptView : public views::BoxLayoutView {
       }
     }
     if (!copy.option.empty()) {
-      option_ = AddChildView(std::make_unique<GlassCheck>(copy.option));
-      option_->SetProperty(views::kMarginsKey, gfx::Insets::TLBR(6, 0, 0, 0));
+      auto check = std::make_unique<GlassCheck>(copy.option,
+                                                copy.option_default_checked);
+      option_ = check.get();
+      if (copy.center_icon) {
+        auto* row = AddChildView(std::make_unique<views::BoxLayoutView>());
+        row->SetMainAxisAlignment(views::BoxLayout::MainAxisAlignment::kCenter);
+        row->SetProperty(views::kMarginsKey, gfx::Insets::TLBR(6, 0, 0, 0));
+        row->AddChildView(std::move(check));
+      } else {
+        AddChildView(std::move(check));
+        option_->SetProperty(views::kMarginsKey, gfx::Insets::TLBR(6, 0, 0, 0));
+      }
     }
     auto* buttons = AddChildView(std::make_unique<views::BoxLayoutView>());
     buttons->SetBetweenChildSpacing(8);
@@ -421,6 +434,7 @@ gfx::Rect ComputePromptBounds(views::Widget& parent,
 
 ControlPrompt::ControlPrompt(views::Widget& parent,
                              const std::u16string& client,
+                             bool show_agent_default,
                              Done done)
     : ControlPrompt(
           parent,
@@ -432,6 +446,8 @@ ControlPrompt::ControlPrompt(views::Widget& parent,
               .accept = u"Allow",
               .centered = true,
               .show_close_dot = true,
+              .option = u"Switch to Agent Space",
+              .option_default_checked = show_agent_default,
               .icon = ui::ImageModel::FromVectorIcon(kBotIcon, kTitle, 40),
               .center_icon = true,
           },

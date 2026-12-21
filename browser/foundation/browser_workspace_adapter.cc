@@ -2749,6 +2749,8 @@ foundation::MutationResult BrowserWorkspaceAdapter::Open(const GURL& url,
   NavigateParams params(browser_, url, ui::PAGE_TRANSITION_TYPED);
   params.disposition = WindowOpenDisposition::kNewBackgroundTab;
   params.tabstrip_add_types = ADD_NONE;
+  if (!switch_space)
+    params.window_action = NavigateParams::WindowAction::kNoAction;
   Navigate(&params);
   auto* page = params.navigated_or_inserted_contents.get();
   if (!page || params.browser != browser_ ||
@@ -2778,7 +2780,8 @@ foundation::MutationResult BrowserWorkspaceAdapter::Open(const GURL& url,
   if (!result.ok)
     return result;
   tabs_->ActivateTabAt(tabs_->GetIndexOfWebContents(page));
-  page->Focus();
+  if (switch_space)
+    page->Focus();
   TouchRecent(item);
   PersistBindings();
   OnServiceChanged();

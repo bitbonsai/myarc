@@ -17,9 +17,10 @@ mod short;
 
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Command, ExitCode, Stdio};
 use std::sync::atomic::AtomicBool;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use myarc_control::ipc::{self, Client, ConnectError, Server};
 use myarc_control::{ControlService, Outcome, PROTOCOL_VERSION, Request, Response, registry};
@@ -567,6 +568,9 @@ impl From<NotConnected> for String {
 }
 
 /// Connects to the running myArc through the default control directory.
+/// When using the default control directory (not a custom `MYARC_CONTROL_DIR`
+/// and `MYARC_NO_LAUNCH` is unset) and myArc is not running, launches myArc in
+/// the background and waits briefly for its control socket to appear.
 fn connect() -> Result<Client, NotConnected> {
     let unreachable = |message| NotConnected {
         message,
@@ -578,7 +582,7 @@ fn connect() -> Result<Client, NotConnected> {
             ipc::DIR_ENV
         )));
     };
-    Client::connect_as(&dir, "myarc", VERSION).map_err(|error| match error {
+    let map_error = |error: ConnectError| match error {
         ConnectError::NotRunning { .. } | ConnectError::Stale { .. } => unreachable(format!(
             "{error}, or pass --local to use an in-memory workspace"
         )),
@@ -587,7 +591,113 @@ fn connect() -> Result<Client, NotConnected> {
             code: EXIT_DENIED,
         },
         other => unreachable(other.to_string()),
-    })
+    };
+    match Client::connect_as(&dir, "myarc", VERSION) {
+        Ok(client) => Ok(client),
+        Err(error @ (ConnectError::NotRunning { .. } | ConnectError::Stale { .. }))
+            if should_auto_launch() =>
+        {
+            if !is_control_enabled_in_local_state(&dir) {
+                return Err(unreachable(format!(
+                    "myArc is not running and browser control is off ({error}); \
+                     turn on Allow agents to control myArc in Settings > Advanced > Agent Control"
+                )));
+            }
+            if !launch_myarc() {
+                return Err(map_error(error));
+            }
+            let deadline = Instant::now() + Duration::from_secs(12);
+            while Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(250));
+                match Client::connect_as(&dir, "myarc", VERSION) {
+                    Ok(client) => return Ok(client),
+                    Err(ConnectError::NotRunning { .. } | ConnectError::Stale { .. }) => continue,
+                    Err(other) => return Err(map_error(other)),
+                }
+            }
+            Err(unreachable(format!(
+                "launched myArc, but browser control did not come up within 12s ({error}); \
+                 turn on Allow agents to control myArc in Settings > Advanced > Agent Control"
+            )))
+        }
+        Err(error) => Err(map_error(error)),
+    }
+}
+
+fn should_auto_launch() -> bool {
+    std::env::var_os(ipc::DIR_ENV).is_none() && std::env::var_os("MYARC_NO_LAUNCH").is_none()
+}
+
+/// Reads `<control_dir>/../Local State` and returns true only when
+/// `myarc.control.enabled` is explicitly `true`. Prevents auto-launching
+/// myArc when the user has not enabled Agent Control.
+fn is_control_enabled_in_local_state(control_dir: &Path) -> bool {
+    let Some(user_data_dir) = control_dir.parent() else {
+        return false;
+    };
+    let Ok(bytes) = std::fs::read(user_data_dir.join("Local State")) else {
+        return false;
+    };
+    let Ok(json) = serde_json::from_slice::<Value>(&bytes) else {
+        return false;
+    };
+    json.get("myarc")
+        .and_then(|v| v.get("control"))
+        .and_then(|v| v.get("enabled"))
+        .and_then(Value::as_bool)
+        == Some(true)
+}
+
+/// If `exe` lives inside `<Bundle>.app/Contents/Helpers/myarc`, returns `<Bundle>.app`.
+#[cfg(any(target_os = "macos", test))]
+fn enclosing_app_bundle(exe: &Path) -> Option<PathBuf> {
+    let helpers = exe.parent()?;
+    if helpers.file_name().and_then(|name| name.to_str()) != Some("Helpers") {
+        return None;
+    }
+    let contents = helpers.parent()?;
+    if contents.file_name().and_then(|name| name.to_str()) != Some("Contents") {
+        return None;
+    }
+    let bundle = contents.parent()?;
+    (bundle.extension().and_then(|ext| ext.to_str()) == Some("app")).then(|| bundle.to_path_buf())
+}
+
+fn launch_myarc() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        let mut cmd = Command::new("/usr/bin/open");
+        cmd.arg("-g");
+        if let Some(bundle) = std::env::current_exe()
+            .ok()
+            .and_then(|exe| std::fs::canonicalize(&exe).ok().or(Some(exe)))
+            .and_then(|exe| enclosing_app_bundle(&exe))
+        {
+            cmd.arg(bundle);
+        } else {
+            cmd.args(["-a", "myArc"]);
+        }
+        cmd.stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        for candidate in ["/opt/myarc/myarc", "myarc-browser"] {
+            if Command::new(candidate)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .is_ok()
+            {
+                return true;
+            }
+        }
+        false
+    }
 }
 
 /// What to tell the user when myArc refused this client.
@@ -869,5 +979,17 @@ mod tests {
         let contents = std::fs::read_to_string(&file).expect("read skill file");
         assert_eq!(contents, SKILL_GUIDE);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn enclosing_app_bundle_detects_macos_helper_path() {
+        assert_eq!(
+            enclosing_app_bundle(Path::new("/Applications/myArc.app/Contents/Helpers/myarc")),
+            Some(PathBuf::from("/Applications/myArc.app"))
+        );
+        assert_eq!(
+            enclosing_app_bundle(Path::new("/usr/local/bin/myarc")),
+            None
+        );
     }
 }

@@ -34,6 +34,7 @@ class ControlPrompt : public views::WidgetObserver {
     bool show_close_dot = false;
     // A checkbox above the buttons, such as "Don't ask again", when set.
     std::u16string option;
+    bool option_default_checked = false;
     // Takes keyboard focus: Return accepts and Escape declines.
     bool activatable = false;
     // Shown left of the title, such as the app icon, or centered above it when
@@ -44,7 +45,10 @@ class ControlPrompt : public views::WidgetObserver {
 
   // `client` is already cleaned for display. `done` runs once, with kClosed
   // when the window goes away first, and never after this object is gone.
-  ControlPrompt(views::Widget& parent, const std::u16string& client, Done done);
+  ControlPrompt(views::Widget& parent,
+                const std::u16string& client,
+                bool show_agent_default,
+                Done done);
   ControlPrompt(views::Widget& parent, const Copy& copy, Done done);
   ControlPrompt(const ControlPrompt&) = delete;
   ControlPrompt& operator=(const ControlPrompt&) = delete;

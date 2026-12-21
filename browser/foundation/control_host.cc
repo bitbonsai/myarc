@@ -330,7 +330,11 @@ void FinishPrompt(uint64_t prompt_id, ControlPrompt::Answer answer) {
   prompt->view->Cancel();
   if (answer == ControlPrompt::Answer::kAllow) {
     Approved().insert(prompt->name);
-    if (!GuardedLaunch()) {
+    const bool show_agent = prompt->view->option_checked();
+    if (g_browser_process && g_browser_process->local_state()) {
+      SetShowAgentOnAllow(g_browser_process->local_state(), show_agent);
+    }
+    if (show_agent && !GuardedLaunch()) {
       if (AgentWindow()) {
         PresentAgentWindow();
       } else {
@@ -400,8 +404,11 @@ void ShowNextPrompt() {
       // card would wait unseen behind the terminal. Show it in front instead.
       widget->Activate();
     }
+    const bool show_agent_default = ShouldShowAgentOnAllow(
+        g_browser_process ? g_browser_process->local_state() : nullptr);
     prompt.view = std::make_unique<ControlPrompt>(
-        *widget, prompt.label, base::BindOnce(&FinishPrompt, prompt.id));
+        *widget, prompt.label, show_agent_default,
+        base::BindOnce(&FinishPrompt, prompt.id));
     // A little after the client's own deadline, which answers it.
     prompt.timeout.Start(
         FROM_HERE,

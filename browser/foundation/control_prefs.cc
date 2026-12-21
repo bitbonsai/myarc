@@ -29,6 +29,7 @@ std::atomic<bool> g_control_auto_approve_session{false};
 void RegisterControlPrefs(PrefRegistrySimple& registry) {
   registry.RegisterBooleanPref(kControlEnabledPref, false);
   registry.RegisterBooleanPref(kControlEvalEnabledPref, false);
+  registry.RegisterBooleanPref(kControlShowAgentOnAllowPref, true);
 }
 
 bool IsControlForcedOn() {
@@ -66,6 +67,21 @@ bool IsControlAutoApproveEnabled() {
 
 void SetControlAutoApproveForSession(bool enabled) {
   g_control_auto_approve_session.store(enabled, std::memory_order_relaxed);
+}
+
+bool ShouldShowAgentOnAllow(const PrefService* local_state) {
+  if (!local_state ||
+      !local_state->FindPreference(kControlShowAgentOnAllowPref)) {
+    return true;
+  }
+  return local_state->GetBoolean(kControlShowAgentOnAllowPref);
+}
+
+void SetShowAgentOnAllow(PrefService* local_state, bool enabled) {
+  if (local_state &&
+      local_state->FindPreference(kControlShowAgentOnAllowPref)) {
+    local_state->SetBoolean(kControlShowAgentOnAllowPref, enabled);
+  }
 }
 
 namespace {

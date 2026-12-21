@@ -31,6 +31,12 @@ inline constexpr char kAllowControlEvalSwitch[] = "myarc-allow-control-eval";
 inline constexpr char kAutoApproveControlSwitch[] =
     "myarc-auto-approve-control";
 
+// Local State pref remembering whether clicking Allow on the Agent Control
+// approval prompt switches immediately to the Agent Space window. Defaults to
+// true so first-time users see what the agent is doing.
+inline constexpr char kControlShowAgentOnAllowPref[] =
+    "myarc.control.show_agent_on_allow";
+
 void RegisterControlPrefs(PrefRegistrySimple& registry);
 
 // True when --myarc-enable-control was passed.
@@ -58,6 +64,11 @@ bool IsControlAutoApproveEnabled();
 // Sets the in-memory session-only auto-approve flag. Resets to false on
 // restart unless --myarc-auto-approve-control is passed.
 void SetControlAutoApproveForSession(bool enabled);
+
+// True when clicking Allow on the Agent Control approval prompt should bring
+// the Agent Space window to the front.
+bool ShouldShowAgentOnAllow(const PrefService* local_state);
+void SetShowAgentOnAllow(PrefService* local_state, bool enabled);
 
 // True when ~/.agents/skills/myarc-browser/SKILL.md is present. May block.
 bool IsAgentSkillInstalled();
