@@ -8,7 +8,7 @@ An open-source browser bringing back Arc, with no account required and optional 
 
 [Download for macOS](https://myarc.dev/download/)[Download for Linux](https://myarc.dev/download/#linux)
 
-v1.0.5 [Dec 21, 2026](https://github.com/bitbonsai/myarc/releases)
+v1.0.6 [Dec 21, 2026](https://github.com/bitbonsai/myarc/releases)
 Coming soon:
 Windows
 [iPadOS](https://myarc.dev/ipad/)
@@ -48,7 +48,7 @@ Your browser cannot play this video. [Download the MP4](https://myarc.dev/myarc-
 
   Windows support, [Bonsai Browser for iPadOS](https://myarc.dev/ipad/) (public TestFlight in Apple review), and optional built-in AI. You’ll be able to run a model locally, use your own API key or choose a hosted service.
 
-[Download myArc v1.0.5 →](https://myarc.dev/download/) [Feature list →](https://github.com/bitbonsai/myarc#try-it) [Release checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
+[Download myArc v1.0.6 →](https://myarc.dev/download/) [Feature list →](https://github.com/bitbonsai/myarc#try-it) [Release checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
 
 ## Read along
 
@@ -234,11 +234,11 @@ Arc's workflow on Chromium with ungoogled-chromium privacy patches and Chrome ex
 
 [See macOS \& Linux screenshots →](https://myarc.dev/screenshots/) [myArc for iPadOS →](https://myarc.dev/ipad/)
 
-v1.0.5
+v1.0.6
 
 December 21, 2026
 
-[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v1.0.5/myArc-1.0.5-arm64.dmg)[Download for Linux](https://myarc.dev/download/#linux)
+[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v1.0.6/myArc-1.0.6-arm64.dmg)[Download for Linux](https://myarc.dev/download/#linux)
 
 185.4 MB · Apple silicon · macOS 15\+ · Notarized
 
@@ -258,10 +258,10 @@ Verify download (SHA-256)
 
 SHA-256
 
-`e95ee686dd918825313c17efc618e32f767b69bdfe46f5dbd30da0b3a658bb91`
+`621f08296afa17c93267754bb1476dedc773909c944aa41cebb5df89d4339d25`
 
 ```
-shasum -a 256 ~/Downloads/myArc-1.0.5-arm64.dmg
+shasum -a 256 ~/Downloads/myArc-1.0.6-arm64.dmg
 ```
 
 Copy
@@ -428,7 +428,7 @@ SHA-256 `b9c02f87d2cd42ad6e886fcf979fd2d4c39e0ef1eff0087329c2a871f07024c3`
 - [Report a problem](https://github.com/bitbonsai/myarc/issues)
 
   Include your myArc and OS versions, and leave out private pages.
-- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v1.0.5)
+- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v1.0.6)
 
   Every published build.
 - [Build from source](https://github.com/bitbonsai/myarc/blob/main/browser/README.md)
