@@ -2,6 +2,13 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v1.0.5 (2026-12-21)
+
+- Added a global search bar (`Cmd+F` / `Ctrl+F`) below the tabs in Settings to jump straight to any setting.
+- `myarc` CLI now launches myArc automatically when closed if Agent Control is enabled.
+- Added a remembered Switch to Agent Space checkbox on the Agent Control prompt, and stopped agent-opened tabs from stealing focus.
+- Windows no longer reopen in Full Screen after a restart; fixed macOS 26 glass sheet corner outlines, a Profiles Settings crash dump, and unreadable iCloud Drive permission errors.
+
 ## v1.0.4 (2026-12-20)
 
 - Preserved Space theme colors, grain, and rounded page card corners around content and in the sidebar during macOS Full Screen (while keeping video fullscreen opaque and edge-to-edge).
