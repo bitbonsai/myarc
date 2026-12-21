@@ -14,8 +14,8 @@ Apple App Store Guideline 4.1(a) requires an iPadOS app name and icon distinct f
 
 Requires **iPadOS 17 or later**.
 
-1. Open the [iPadOS page](https://myarc.dev/ipad/) on your iPad once Apple approves the current TestFlight build.
-2. Follow the TestFlight link to install **Bonsai Browser** through Apple's TestFlight app.
+1. Open the [Bonsai Browser TestFlight beta](https://testflight.apple.com/join/Fv5JPBt7) (or the [iPadOS page](https://myarc.dev/ipad/)) on your iPad.
+2. Install **Bonsai Browser** through Apple's TestFlight app.
 
 ## Sync with desktop myArc
 

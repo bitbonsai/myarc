@@ -41,10 +41,10 @@ Your browser cannot play this video. [Download the MP4](https://myarc.dev/myarc-
 
 - ### Works now
 
-  On macOS and Linux, import your Arc setup, customize shortcuts, open Split View, and keep playback in the sidebar Mini Player. Share a single tab with an agent via CLI or MCP, or opt into macOS iCloud Drive Sync.
+  On macOS and Linux, import your Arc setup, customize shortcuts, open Split View, and keep playback in the sidebar Mini Player. Share a single tab with an agent via CLI or MCP, or sync with [Bonsai Browser for iPadOS](https://myarc.dev/ipad/) over iCloud Drive.
 - ### Next
 
-  Windows support, [Bonsai Browser for iPadOS](https://myarc.dev/ipad/) (public TestFlight in Apple review), and optional built-in AI. You’ll be able to run a model locally, use your own API key or choose a hosted service.
+  Windows support and optional built-in AI. You’ll be able to run a model locally, use your own API key or choose a hosted service.
 
 [Download myArc v1.0.7 →](https://myarc.dev/download/) [Feature list →](https://github.com/bitbonsai/myarc#try-it) [Release checklist →](https://github.com/bitbonsai/myarc/blob/main/docs/ALPHA.md)
 
