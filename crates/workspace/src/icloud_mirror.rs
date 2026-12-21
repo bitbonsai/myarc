@@ -99,6 +99,8 @@ pub enum MirrorSyncError {
     Invalid { path: PathBuf, reason: String },
     /// The two snapshots cannot be merged.
     Merge(String),
+    /// iCloud Drive is unavailable or restricted on this Mac.
+    ICloudUnavailable(PathBuf),
     /// An I/O error while reading, writing or renaming.
     Io { path: PathBuf, message: String },
 }
@@ -134,6 +136,10 @@ impl fmt::Display for MirrorSyncError {
             Self::Merge(reason) => write!(
                 f,
                 "cannot merge the iCloud workspace ({reason}); the local workspace was left untouched"
+            ),
+            Self::ICloudUnavailable(_) => write!(
+                f,
+                "iCloud Drive isn't available on this Mac. Sign in to iCloud Drive in System Settings, or check if your organization restricts it."
             ),
             Self::Io { path, message } => write!(f, "{}: {message}", path.display()),
         }
@@ -311,8 +317,13 @@ pub fn sync_workspace_mirror(
                 });
             }
             Err(_) => {
-                fs::create_dir_all(mirror_dir)
-                    .map_err(|error| io_error(mirror_dir, "create", error))?;
+                fs::create_dir_all(mirror_dir).map_err(|error| {
+                    if error.kind() == io::ErrorKind::PermissionDenied {
+                        MirrorSyncError::ICloudUnavailable(mirror_dir.to_path_buf())
+                    } else {
+                        io_error(mirror_dir, "create", error)
+                    }
+                })?;
             }
         }
         write_atomically(&remote_path, &local_bytes, false)?;

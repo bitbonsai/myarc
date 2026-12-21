@@ -400,8 +400,9 @@ MYARC_ICON(kCloseIcon, kClosePath);
 MYARC_ICON(kMinusCircleIcon, kMinusCirclePath);
 #undef MYARC_ICON
 
-// Measured from Arc's dark Settings window at 2x (DIP).
-constexpr gfx::Size kWindowSize(684, 650);
+// Measured from Arc's dark Settings window at 2x (DIP), with room for the
+// global search bar right below the tab strip.
+constexpr gfx::Size kWindowSize(684, 666);
 constexpr int kTitleBarHeight = 30;
 constexpr int kTabTop = 32;
 constexpr int kTabHeight = 48;
@@ -411,7 +412,9 @@ constexpr float kTabRadius = 8;
 constexpr int kTabIconSize = 22;
 constexpr int kTabIconTop = 5;
 constexpr int kTabIconGap = 0;
-constexpr int kContentTop = 122;
+constexpr int kSettingsSearchTop = 88;
+constexpr int kSettingsSearchHeight = 28;
+constexpr int kContentTop = 130;
 constexpr int kSideMargin = 35;
 constexpr int kBannerHeight = 40;
 constexpr float kBannerRadius = 6;
@@ -488,7 +491,7 @@ constexpr int kProfileCardRowHeight = 42;
 constexpr int kDataLinkRowHeight = 38;
 // Advanced page: grouped macOS-style inset cards with generous breathing room.
 constexpr int kAdvancedMargin = 68;
-constexpr int kAdvancedTop = 114;
+constexpr int kAdvancedTop = 126;
 constexpr int kAdvancedSectionGap = 26;
 constexpr int kAdvancedHeaderGap = 8;
 constexpr int kAdvancedHeaderIndent = 14;
@@ -930,7 +933,8 @@ class ICloudSyncCard : public Panel {
     subtitle_ = AddLabel(
         this,
         u"Mirrors Spaces, Favorites, and pinned tabs to your private iCloud "
-        u"Drive for myArc on iPadOS. Cookies and logins stay on this device.",
+        u"Drive for Mac and iPadOS (Bonsai Browser). Cookies and logins stay "
+        u"on this device.",
         11, gfx::Font::Weight::NORMAL, kAdvancedRowSubtitle);
     subtitle_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
     subtitle_->SetMultiLine(true);
@@ -2028,6 +2032,16 @@ class AdvancedPage : public views::View, public BoostsService::Observer {
     UpdateBoosts();
     UpdateControl();
     RefreshSkillStatus();
+  }
+
+  void ScrollToFraction(float fraction) {
+    if (!scroll_ || !content_) {
+      return;
+    }
+    const int max_y = std::max(0, content_->height() - scroll_->height());
+    scroll_->ScrollToOffset(
+        gfx::PointF(0.0f, std::clamp(fraction, 0.0f, 1.0f) * max_y));
+    UpdateScrollFade();
   }
 
   // BoostsService::Observer:
@@ -3402,16 +3416,15 @@ class ProfilesPage : public views::View,
     const std::u16string learn = u"Learn more.";
     intro_ = AddChildView(std::make_unique<views::StyledLabel>());
     intro_->SetText(body + learn);
+    intro_->SetTextContext(views::style::CONTEXT_DIALOG_BODY_TEXT);
     intro_->SetAutoColorReadabilityEnabled(false);
     intro_->SetSubpixelRenderingEnabled(false);
     views::StyledLabel::RangeStyleInfo body_style;
-    body_style.custom_font = Font(13, gfx::Font::Weight::NORMAL);
     body_style.override_color = kCardText;
     intro_->AddStyleRange(gfx::Range(0, body.size()), body_style);
     views::StyledLabel::RangeStyleInfo link_style =
         views::StyledLabel::RangeStyleInfo::CreateForLink(base::BindRepeating(
             &ProfilesPage::OpenLearnMore, base::Unretained(this)));
-    link_style.custom_font = Font(13, gfx::Font::Weight::NORMAL);
     link_style.override_color = kAccent;
     intro_->AddStyleRange(gfx::Range(body.size(), body.size() + learn.size()),
                           link_style);
@@ -6029,6 +6042,433 @@ constexpr std::array<SectionSpec, 6> kSections = {{
     {u"Advanced", &kSlidersIcon, SettingsWindow::Section::kAdvanced},
 }};
 
+struct SettingSearchEntry {
+  const char16_t* title;
+  const char16_t* description;
+  const char16_t* section_name;
+  const char16_t* keywords;
+  SettingsWindow::Section section;
+  float scroll_hint;
+};
+
+constexpr std::array<SettingSearchEntry, 25> kSettingSearchIndex = {{
+    {u"Default browser",
+     u"Check or set myArc as your system default browser",
+     u"General", u"default browser heart", SettingsWindow::Section::kGeneral,
+     0.0f},
+    {u"Automatically update myArc",
+     u"Check for and install signed updates automatically",
+     u"General", u"sparkle updates version check",
+     SettingsWindow::Section::kGeneral, 0.0f},
+    {u"Warn before quitting",
+     u"Require holding Cmd+Q before quitting myArc",
+     u"General", u"quit confirm cmd+q accidental",
+     SettingsWindow::Section::kGeneral, 0.0f},
+    {u"Automatic Picture-in-Picture",
+     u"Pop out playing video when switching away from a tab",
+     u"General", u"pip video mini player background media",
+     SettingsWindow::Section::kGeneral, 0.0f},
+    {u"Show Library Media",
+     u"Show macOS screenshots and Desktop media in Library",
+     u"General", u"library media screenshots desktop",
+     SettingsWindow::Section::kGeneral, 0.0f},
+    {u"Auto-archive Today tabs",
+     u"Automatically archive inactive Today tabs after a set interval",
+     u"General", u"archive tabs clean clear tidy",
+     SettingsWindow::Section::kGeneral, 0.0f},
+    {u"Sync with iCloud Drive",
+     u"Mirror Spaces, Favorites, and pinned tabs across Mac and iPadOS",
+     u"General", u"icloud drive sync bonsai ipad companion merge",
+     SettingsWindow::Section::kGeneral, 1.0f},
+    {u"Profiles & Spaces",
+     u"Create, rename, and isolate cookies, logins, and extensions per Profile",
+     u"Profiles", u"profiles spaces cookies logins extensions isolate",
+     SettingsWindow::Section::kProfiles, 0.0f},
+    {u"Links from other apps (Little Arc)",
+     u"Open external links in a lightweight Little Arc window",
+     u"Links", u"little arc external links apps global shortcut",
+     SettingsWindow::Section::kLinks, 0.0f},
+    {u"Air Traffic Control",
+     u"Route links matching URL patterns directly into a chosen Space",
+     u"Links", u"air traffic control routing rules url patterns",
+     SettingsWindow::Section::kLinks, 0.0f},
+    {u"Peek",
+     u"Preview links from Favorites and pinned tabs in a floating card",
+     u"Links", u"peek preview overlay card", SettingsWindow::Section::kLinks,
+     0.0f},
+    {u"Default search engine",
+     u"Choose the search engine used in the Command Bar and address bar",
+     u"Search", u"search engine google duckduckgo kagi perplexity",
+     SettingsWindow::Section::kSearch, 0.0f},
+    {u"Keyboard shortcuts",
+     u"View, record, and customize key bindings across myArc",
+     u"Shortcuts", u"shortcuts keybindings keys hotkeys record",
+     SettingsWindow::Section::kShortcuts, 0.0f},
+    {u"Prefer websites for shortcuts",
+     u"Let web apps handle a shortcut before myArc triggers it",
+     u"Shortcuts", u"prefer websites override shortcut double press",
+     SettingsWindow::Section::kShortcuts, 0.0f},
+    {u"Allow agents to control myArc",
+     u"Enable the local CLI and MCP control server in the Agent Space",
+     u"Advanced", u"agent control cli mcp automation bot",
+     SettingsWindow::Section::kAdvanced, 0.0f},
+    {u"CLI & Agent Skill installer",
+     u"Link ~/.local/bin/myarc and install the myarc-browser agent skill",
+     u"Advanced", u"cli skill install claude codex pi antigravity",
+     SettingsWindow::Section::kAdvanced, 0.0f},
+    {u"JavaScript evaluation for agents",
+     u"Opt in to running myarc eval / MCP page_eval in the Agent Space",
+     u"Advanced", u"eval javascript agent control",
+     SettingsWindow::Section::kAdvanced, 0.1f},
+    {u"Content blocker & ad blocking",
+     u"Block ads and trackers with EasyList and EasyPrivacy rules",
+     u"Advanced", u"ad blocker ads trackers privacy easylist",
+     SettingsWindow::Section::kAdvanced, 0.3f},
+    {u"Boosts (Custom CSS)",
+     u"Manage per-site custom CSS and style overrides",
+     u"Advanced", u"boosts custom css styles themes",
+     SettingsWindow::Section::kAdvanced, 0.5f},
+    {u"Widevine DRM",
+     u"Enable Widevine component for protected streaming playback",
+     u"Advanced", u"widevine drm netflix spotify disney video",
+     SettingsWindow::Section::kAdvanced, 0.65f},
+    {u"Import from Arc",
+     u"Bring Spaces, Favorites, folders, and pinned tabs from Arc",
+     u"Advanced", u"import arc storablesidebar migration",
+     SettingsWindow::Section::kAdvanced, 0.85f},
+    {u"Import from Dia",
+     u"Import bookmarks and spaces from Dia browser",
+     u"Advanced", u"import dia migration",
+     SettingsWindow::Section::kAdvanced, 0.85f},
+    {u"Import from other browsers",
+     u"Import bookmarks from Chrome, Safari, Firefox, or HTML",
+     u"Advanced", u"import chrome safari firefox bookmarks html",
+     SettingsWindow::Section::kAdvanced, 0.9f},
+    {u"Export pinned tabs & backup",
+     u"Export your myArc workspace or pinned tabs",
+     u"Advanced", u"export backup json pins workspace",
+     SettingsWindow::Section::kAdvanced, 0.95f},
+    {u"More Chromium settings & Welcome Tour",
+     u"Open chrome://settings or replay the animated onboarding tour",
+     u"Advanced", u"chrome settings passwords history replay welcome tour",
+     SettingsWindow::Section::kAdvanced, 1.0f},
+}};
+
+bool SettingMatchesQuery(const SettingSearchEntry& entry,
+                         const std::u16string& query_lower) {
+  auto contains = [&](const char16_t* field) {
+    return base::ToLowerASCII(std::u16string(field)).find(query_lower) !=
+           std::u16string::npos;
+  };
+  return contains(entry.title) || contains(entry.description) ||
+         contains(entry.section_name) || contains(entry.keywords);
+}
+
+class SettingsSearchBar : public views::View,
+                          public views::TextfieldController {
+  METADATA_HEADER(SettingsSearchBar, views::View)
+
+ public:
+  SettingsSearchBar(
+      base::RepeatingCallback<void(const std::u16string&)> on_change,
+      base::RepeatingCallback<void(int)> on_move,
+      base::RepeatingClosure on_activate,
+      base::RepeatingClosure on_escape)
+      : on_change_(std::move(on_change)),
+        on_move_(std::move(on_move)),
+        on_activate_(std::move(on_activate)),
+        on_escape_(std::move(on_escape)) {
+    icon_ = AddChildView(std::make_unique<views::ImageView>(
+        ui::ImageModel::FromVectorIcon(kSearchIcon, kTabIcon, 13)));
+    textfield_ = AddChildView(std::make_unique<views::Textfield>());
+    textfield_->set_controller(this);
+    textfield_->SetPlaceholderText(u"Search settings…");
+    textfield_->SetBackgroundColor(SK_ColorTRANSPARENT);
+    textfield_->SetColor(kButtonText);
+    textfield_->SetFontList(Font(12, gfx::Font::Weight::NORMAL));
+    textfield_->SetBorder(views::CreateEmptyBorder(gfx::Insets()));
+    textfield_->GetViewAccessibility().SetName(u"Search settings");
+
+    clear_ = AddChildView(std::make_unique<views::ImageButton>(
+        base::BindRepeating(&SettingsSearchBar::Clear,
+                            base::Unretained(this))));
+    clear_->SetImageModel(
+        views::Button::STATE_NORMAL,
+        ui::ImageModel::FromVectorIcon(kCloseIcon, kTabText, 12));
+    clear_->SetImageModel(
+        views::Button::STATE_HOVERED,
+        ui::ImageModel::FromVectorIcon(kCloseIcon, kButtonText, 12));
+    clear_->SetImageHorizontalAlignment(views::ImageButton::ALIGN_CENTER);
+    clear_->SetImageVerticalAlignment(views::ImageButton::ALIGN_MIDDLE);
+    clear_->SetTooltipText(u"Clear search");
+    clear_->GetViewAccessibility().SetName(u"Clear search");
+    clear_->SetVisible(false);
+  }
+
+  void FocusInput() {
+    textfield_->RequestFocus();
+    textfield_->SelectAll(false);
+  }
+
+  bool HasQuery() const { return !textfield_->GetText().empty(); }
+
+  void Clear() {
+    if (textfield_->GetText().empty()) {
+      return;
+    }
+    textfield_->SetText(u"");
+    clear_->SetVisible(false);
+    on_change_.Run(u"");
+    SchedulePaint();
+  }
+
+  void Layout(PassKey) override {
+    const int pad = 10;
+    const int icon_size = 13;
+    icon_->SetBounds(pad, (height() - icon_size) / 2, icon_size, icon_size);
+    const int clear_size = 20;
+    const int right_pad = clear_->GetVisible() ? clear_size + 6 : pad;
+    clear_->SetBounds(width() - clear_size - 4, (height() - clear_size) / 2,
+                      clear_size, clear_size);
+    const int text_x = pad + icon_size + 7;
+    textfield_->SetBounds(text_x, 3, std::max(40, width() - text_x - right_pad),
+                          height() - 6);
+  }
+
+  void OnPaintBackground(gfx::Canvas* canvas) override {
+    const bool focused = textfield_->HasFocus();
+    const SkColor fill = UseGlass() ? SkColorSetA(SK_ColorBLACK, 0x38)
+                                    : SkColorSetRGB(0x1B, 0x1B, 0x1D);
+    const SkColor stroke =
+        focused ? SkColorSetA(kAccent, 0xC0)
+                : (UseGlass() ? kCardGlassStroke : kCardStroke);
+    PaintPanel(canvas, GetLocalBounds(), 8.0f, fill, stroke);
+  }
+
+  void ContentsChanged(views::Textfield* sender,
+                       const std::u16string& new_contents) override {
+    clear_->SetVisible(!new_contents.empty());
+    InvalidateLayout();
+    on_change_.Run(new_contents);
+  }
+
+  bool HandleKeyEvent(views::Textfield* sender,
+                      const ui::KeyEvent& key_event) override {
+    if (key_event.type() != ui::EventType::kKeyPressed) {
+      return false;
+    }
+    if (key_event.key_code() == ui::VKEY_DOWN) {
+      on_move_.Run(1);
+      return true;
+    }
+    if (key_event.key_code() == ui::VKEY_UP) {
+      on_move_.Run(-1);
+      return true;
+    }
+    if (key_event.key_code() == ui::VKEY_RETURN) {
+      on_activate_.Run();
+      return true;
+    }
+    if (key_event.key_code() == ui::VKEY_ESCAPE && HasQuery()) {
+      on_escape_.Run();
+      return true;
+    }
+    return false;
+  }
+
+  void OnAfterUserAction(views::Textfield* sender) override { SchedulePaint(); }
+
+ private:
+  base::RepeatingCallback<void(const std::u16string&)> on_change_;
+  base::RepeatingCallback<void(int)> on_move_;
+  base::RepeatingClosure on_activate_;
+  base::RepeatingClosure on_escape_;
+  raw_ptr<views::ImageView> icon_ = nullptr;
+  raw_ptr<views::Textfield> textfield_ = nullptr;
+  raw_ptr<views::ImageButton> clear_ = nullptr;
+};
+
+BEGIN_METADATA(SettingsSearchBar)
+END_METADATA
+
+class SearchResultRow : public views::Button {
+  METADATA_HEADER(SearchResultRow, views::Button)
+
+ public:
+  SearchResultRow(const SettingSearchEntry& entry,
+                  base::RepeatingClosure on_pick)
+      : views::Button(std::move(on_pick)),
+        title_text_(entry.title),
+        desc_text_(entry.description),
+        badge_text_(entry.section_name) {
+    SetFocusBehavior(FocusBehavior::ACCESSIBLE_ONLY);
+    GetViewAccessibility().SetName(std::u16string(entry.title) + u", " +
+                                   entry.section_name);
+    title_ = AddLabel(this, title_text_, 13, gfx::Font::Weight::MEDIUM,
+                      kButtonText);
+    title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    desc_ = AddLabel(this, desc_text_, 11, gfx::Font::Weight::NORMAL,
+                     kAdvancedRowSubtitle);
+    desc_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    badge_ = AddLabel(this, badge_text_, 11, gfx::Font::Weight::MEDIUM,
+                      kTabText);
+    badge_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
+  }
+
+  void SetSelected(bool selected) {
+    if (selected_ == selected) {
+      return;
+    }
+    selected_ = selected;
+    SchedulePaint();
+  }
+
+  void Layout(PassKey) override {
+    const int pad = 12;
+    const gfx::Size badge_sz = badge_->GetPreferredSize();
+    const int badge_w = badge_sz.width() + 14;
+    const int badge_h = 20;
+    badge_->SetBounds(width() - pad - badge_w, (height() - badge_h) / 2,
+                      badge_w, badge_h);
+    const int text_w = std::max(80, width() - 2 * pad - badge_w - 12);
+    const int title_h = title_->GetPreferredSize().height();
+    const int desc_h = desc_->GetPreferredSize().height();
+    const int top = (height() - title_h - 2 - desc_h) / 2;
+    title_->SetBounds(pad, top, text_w, title_h);
+    desc_->SetBounds(pad, top + title_h + 2, text_w, desc_h);
+  }
+
+  void PaintButtonContents(gfx::Canvas* canvas) override {
+    if (selected_ || GetState() == STATE_HOVERED ||
+        GetState() == STATE_PRESSED) {
+      const SkColor fill =
+          selected_
+              ? (UseGlass() ? kListSelectedGlassFill : kListSelectedFill)
+              : (UseGlass() ? kTabSelectedGlassFill : kTabSelectedFill);
+      PaintPanel(canvas, GetLocalBounds(), 7.0f, fill, std::nullopt);
+    }
+    const gfx::Rect badge_rect = badge_->bounds();
+    PaintPanel(canvas, badge_rect, 5.0f,
+                UseGlass() ? SkColorSetA(SK_ColorWHITE, 0x10)
+                           : SkColorSetRGB(0x2F, 0x2F, 0x31),
+                std::nullopt);
+  }
+
+ private:
+  std::u16string title_text_;
+  std::u16string desc_text_;
+  std::u16string badge_text_;
+  bool selected_ = false;
+  raw_ptr<views::Label> title_ = nullptr;
+  raw_ptr<views::Label> desc_ = nullptr;
+  raw_ptr<views::Label> badge_ = nullptr;
+};
+
+BEGIN_METADATA(SearchResultRow)
+END_METADATA
+
+class SettingsSearchResults : public views::View {
+  METADATA_HEADER(SettingsSearchResults, views::View)
+
+ public:
+  explicit SettingsSearchResults(
+      base::RepeatingCallback<void(const SettingSearchEntry&)> on_pick)
+      : on_pick_(std::move(on_pick)) {
+    scroll_ = AddChildView(std::make_unique<views::ScrollView>());
+    scroll_->SetHorizontalScrollBarMode(
+        views::ScrollView::ScrollBarMode::kDisabled);
+    scroll_->SetBackgroundColor(std::nullopt);
+    scroll_->SetDrawOverflowIndicator(false);
+    list_ = scroll_->SetContents(std::make_unique<views::View>());
+    empty_ = AddLabel(this, u"No matching settings", 13,
+                      gfx::Font::Weight::NORMAL, kTabText);
+    empty_->SetVisible(false);
+    SetVisible(false);
+  }
+
+  void SetQuery(const std::u16string& raw_query) {
+    const std::u16string query =
+        base::ToLowerASCII(base::TrimWhitespace(raw_query, base::TRIM_ALL));
+    matches_.clear();
+    rows_.clear();
+    list_->RemoveAllChildViews();
+    selected_index_ = 0;
+
+    if (query.empty()) {
+      SetVisible(false);
+      return;
+    }
+
+    for (const SettingSearchEntry& entry : kSettingSearchIndex) {
+      if (SettingMatchesQuery(entry, query)) {
+        matches_.push_back(&entry);
+        auto* row = list_->AddChildView(std::make_unique<SearchResultRow>(
+            entry, base::BindRepeating(on_pick_, entry)));
+        rows_.push_back(row);
+      }
+    }
+    if (!rows_.empty()) {
+      rows_[0]->SetSelected(true);
+    }
+    empty_->SetVisible(matches_.empty());
+    scroll_->SetVisible(!matches_.empty());
+    SetVisible(true);
+    LayoutImmediately();
+  }
+
+  void MoveSelection(int delta) {
+    if (rows_.empty()) {
+      return;
+    }
+    rows_[selected_index_]->SetSelected(false);
+    const int count = static_cast<int>(rows_.size());
+    selected_index_ = (selected_index_ + delta + count) % count;
+    rows_[selected_index_]->SetSelected(true);
+    rows_[selected_index_]->ScrollViewToVisible();
+  }
+
+  void ActivateSelected() {
+    if (selected_index_ < matches_.size()) {
+      on_pick_.Run(*matches_[selected_index_]);
+    }
+  }
+
+  void Layout(PassKey) override {
+    const int margin = kSideMargin;
+    const int w = std::max(0, width() - 2 * margin);
+    const int h = std::max(0, height() - 16);
+    scroll_->SetBounds(margin, 0, w, h);
+    int y = 0;
+    constexpr int kRowH = 48;
+    constexpr int kGap = 4;
+    for (SearchResultRow* row : rows_) {
+      row->SetBounds(0, y, w, kRowH);
+      y += kRowH + kGap;
+    }
+    list_->SetBounds(0, 0, w, std::max(y, h));
+    const gfx::Size empty_sz = empty_->GetPreferredSize();
+    empty_->SetBounds((width() - empty_sz.width()) / 2, 48, empty_sz.width(),
+                      empty_sz.height());
+  }
+
+ private:
+  void LayoutImmediately() {
+    InvalidateLayout();
+    DeprecatedLayoutImmediately();
+  }
+
+  base::RepeatingCallback<void(const SettingSearchEntry&)> on_pick_;
+  raw_ptr<views::ScrollView> scroll_ = nullptr;
+  raw_ptr<views::View> list_ = nullptr;
+  raw_ptr<views::Label> empty_ = nullptr;
+  std::vector<const SettingSearchEntry*> matches_;
+  std::vector<raw_ptr<SearchResultRow>> rows_;
+  size_t selected_index_ = 0;
+};
+
+BEGIN_METADATA(SettingsSearchResults)
+END_METADATA
+
 class SettingsView : public views::View {
   METADATA_HEADER(SettingsView, views::View)
 
@@ -6082,17 +6522,74 @@ class SettingsView : public views::View {
         std::move(replay_tour),
         base::BindRepeating(&SettingsView::OpenTypedConfirm,
                             base::Unretained(this))));
-    // The pages fill the whole view, so the tabs go above them or the shown
-    // page takes their clicks.
+    // The pages fill the whole view, so the tabs and search bar go above them
+    // or the shown page takes their clicks.
     for (SectionTab* tab : tabs_) {
       ReorderChildView(tab, children().size());
     }
+    search_results_ = AddChildView(std::make_unique<SettingsSearchResults>(
+        base::BindRepeating(&SettingsView::OpenSearchResult,
+                            base::Unretained(this))));
+    search_bar_ = AddChildView(std::make_unique<SettingsSearchBar>(
+        base::BindRepeating(&SettingsView::OnSearchQueryChanged,
+                            base::Unretained(this)),
+        base::BindRepeating(&SettingsView::MoveSearchSelection,
+                            base::Unretained(this)),
+        base::BindRepeating(&SettingsView::ActivateSearchResult,
+                            base::Unretained(this)),
+        base::BindRepeating(&SettingsView::ClearSearch,
+                            base::Unretained(this))));
     atc_overlay_ = AddChildView(std::make_unique<AirTrafficControlOverlay>(
         local_state, base::BindRepeating([] {})));
     confirm_overlay_ = AddChildView(std::make_unique<TypedConfirmOverlay>());
     AddAccelerator(ui::Accelerator(ui::VKEY_ESCAPE, ui::EF_NONE));
     AddAccelerator(ui::Accelerator(ui::VKEY_W, ui::EF_PLATFORM_ACCELERATOR));
+    AddAccelerator(ui::Accelerator(ui::VKEY_F, ui::EF_PLATFORM_ACCELERATOR));
     GetViewAccessibility().SetRole(ax::mojom::Role::kTabList);
+  }
+
+  void OnSearchQueryChanged(const std::u16string& query) {
+    const bool searching =
+        !base::TrimWhitespace(query, base::TRIM_ALL).empty();
+    search_results_->SetQuery(query);
+    if (searching) {
+      general_->SetVisible(false);
+      profiles_->SetVisible(false);
+      links_->SetVisible(false);
+      search_->SetVisible(false);
+      shortcuts_->SetVisible(false);
+      advanced_->SetVisible(false);
+    } else {
+      Select(active_section_);
+    }
+  }
+
+  void MoveSearchSelection(int delta) {
+    if (search_results_ && search_results_->GetVisible()) {
+      search_results_->MoveSelection(delta);
+    }
+  }
+
+  void ActivateSearchResult() {
+    if (search_results_ && search_results_->GetVisible()) {
+      search_results_->ActivateSelected();
+    }
+  }
+
+  void ClearSearch() {
+    if (search_bar_) {
+      search_bar_->Clear();
+    }
+  }
+
+  void OpenSearchResult(const SettingSearchEntry& entry) {
+    if (search_bar_) {
+      search_bar_->Clear();
+    }
+    Select(entry.section);
+    if (entry.section == SettingsWindow::Section::kAdvanced && advanced_) {
+      advanced_->ScrollToFraction(entry.scroll_hint);
+    }
   }
 
   void OpenAirTrafficControl() {
@@ -6112,6 +6609,13 @@ class SettingsView : public views::View {
   }
 
   void Select(SettingsWindow::Section section) {
+    active_section_ = section;
+    if (search_bar_ && search_bar_->HasQuery()) {
+      search_bar_->Clear();
+    }
+    if (search_results_) {
+      search_results_->SetVisible(false);
+    }
     if (shortcuts_->IsRecording()) {
       shortcuts_->CancelRecording();
     }
@@ -6149,6 +6653,12 @@ class SettingsView : public views::View {
   void RefreshProfiles() { profiles_->Refresh(); }
 
   bool AcceleratorPressed(const ui::Accelerator& accelerator) override {
+    if (accelerator.key_code() == ui::VKEY_F) {
+      if (search_bar_) {
+        search_bar_->FocusInput();
+      }
+      return true;
+    }
     if (accelerator.key_code() == ui::VKEY_ESCAPE && confirm_overlay_ &&
         confirm_overlay_->GetVisible()) {
       confirm_overlay_->Close();
@@ -6157,6 +6667,11 @@ class SettingsView : public views::View {
     if (accelerator.key_code() == ui::VKEY_ESCAPE && atc_overlay_ &&
         atc_overlay_->GetVisible()) {
       atc_overlay_->Close();
+      return true;
+    }
+    if (accelerator.key_code() == ui::VKEY_ESCAPE && search_bar_ &&
+        search_bar_->HasQuery()) {
+      search_bar_->Clear();
       return true;
     }
     if (shortcuts_->IsRecording()) {
@@ -6223,6 +6738,14 @@ class SettingsView : public views::View {
     search_->SetBoundsRect(GetLocalBounds());
     shortcuts_->SetBoundsRect(GetLocalBounds());
     advanced_->SetBoundsRect(GetLocalBounds());
+    if (search_bar_) {
+      search_bar_->SetBounds(kSideMargin, kSettingsSearchTop,
+                             width() - 2 * kSideMargin, kSettingsSearchHeight);
+    }
+    if (search_results_) {
+      search_results_->SetBounds(0, kContentTop, width(),
+                                 std::max(0, height() - kContentTop));
+    }
     if (atc_overlay_) {
       atc_overlay_->SetBoundsRect(GetLocalBounds());
     }
@@ -6233,8 +6756,11 @@ class SettingsView : public views::View {
 
  private:
   base::RepeatingClosure close_;
+  SettingsWindow::Section active_section_ = SettingsWindow::Section::kGeneral;
   raw_ptr<views::Label> title_ = nullptr;
   std::vector<raw_ptr<SectionTab>> tabs_;
+  raw_ptr<SettingsSearchBar> search_bar_ = nullptr;
+  raw_ptr<SettingsSearchResults> search_results_ = nullptr;
   raw_ptr<GeneralPage> general_ = nullptr;
   raw_ptr<ProfilesPage> profiles_ = nullptr;
   raw_ptr<LinksPage> links_ = nullptr;

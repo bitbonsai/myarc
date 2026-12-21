@@ -196,10 +196,15 @@ std::vector<rust::Box<foundation::ControlReply>>& Waiting() {
 // When the wait for the Agent Profile's window began; null while none runs.
 base::TimeTicks g_agent_wait_start;
 
+// Set when the user approves an agent while the Agent Space window is not yet
+// open, so the window comes forward as soon as it finishes loading.
+bool g_present_agent_on_ready = false;
+
 void AnswerRequest(rust::Box<foundation::ControlReply> reply);
 
 void RefuseWaiting(const std::string& reason) {
   g_agent_wait_start = base::TimeTicks();
+  g_present_agent_on_ready = false;
   for (auto& reply : std::exchange(Waiting(), {})) {
     foundation::refuse_control_request(*reply, reason);
   }
@@ -213,8 +218,12 @@ void PollAgentWindow() {
   BrowserWorkspaceAdapter* adapter = AgentAdapter();
   if (adapter && adapter->ready()) {
     g_agent_wait_start = base::TimeTicks();
+    const bool present_now = std::exchange(g_present_agent_on_ready, false);
     for (auto& reply : std::exchange(Waiting(), {})) {
       AnswerRequest(std::move(reply));
+    }
+    if (present_now) {
+      PresentAgentWindow();
     }
     return;
   }
@@ -321,6 +330,13 @@ void FinishPrompt(uint64_t prompt_id, ControlPrompt::Answer answer) {
   prompt->view->Cancel();
   if (answer == ControlPrompt::Answer::kAllow) {
     Approved().insert(prompt->name);
+    if (!GuardedLaunch()) {
+      if (AgentWindow()) {
+        PresentAgentWindow();
+      } else {
+        g_present_agent_on_ready = true;
+      }
+    }
   }
   for (auto& hello : prompt->hellos) {
     switch (answer) {
