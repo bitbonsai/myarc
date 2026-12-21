@@ -6190,7 +6190,9 @@ class SettingsSearchBar : public views::View,
 
     textfield_ = AddChildView(std::make_unique<views::Textfield>());
     textfield_->set_controller(this);
+    textfield_->SetBackgroundEnabled(false);
     textfield_->SetBackgroundColor(SK_ColorTRANSPARENT);
+    textfield_->RemoveHoverEffect();
     textfield_->SetColor(kButtonText);
     textfield_->SetFontList(Font(12, gfx::Font::Weight::NORMAL));
     textfield_->SetBorder(views::CreateEmptyBorder(gfx::Insets()));
