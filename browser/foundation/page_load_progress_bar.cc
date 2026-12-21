@@ -62,16 +62,14 @@ void PageLoadProgressBar::OnPaint(gfx::Canvas* canvas) {
   constexpr float kCoreH = 2.0f;
   const float glow_h = static_cast<float>(height());
 
-  // Soft downward Tron neon glow aura (long translucent electric cyan-blue
-  // trail, no white).
+  // Soft downward Tron neon glow aura anchored to the left edge so the full
+  // crossed path stays illuminated (no left fade-out, no white tip).
   if (!gfx::Animation::PrefersReducedMotion() && opacity_ > 0.05f) {
-    // 1. Subtle downward vertical bleed along most of the beam's trail.
-    const float glow_w = std::min(bar_w, std::max(140.0f, bar_w * 0.80f));
-    const float glow_x = bar_w - glow_w;
+    // 1. Subtle downward vertical bleed along the entire lit beam from x = 0.
     const SkPoint v_pts[] = {{0.0f, 0.0f}, {0.0f, glow_h}};
     const SkColor4f v_colors[] = {
-        {0.10f, 0.68f, 1.0f, 0.36f * opacity_},
-        {0.05f, 0.56f, 1.0f, 0.12f * opacity_},
+        {0.08f, 0.64f, 1.0f, 0.34f * opacity_},
+        {0.05f, 0.56f, 1.0f, 0.11f * opacity_},
         {0.05f, 0.56f, 1.0f, 0.0f},
     };
     const SkScalar v_pos[] = {0.0f, 0.48f, 1.0f};
@@ -79,8 +77,8 @@ void PageLoadProgressBar::OnPaint(gfx::Canvas* canvas) {
     glow_flags.setAntiAlias(true);
     glow_flags.setShader(cc::PaintShader::MakeLinearGradient(
         v_pts, v_colors, v_pos, 3, SkTileMode::kClamp));
-    canvas->DrawRoundRect(gfx::RectF(glow_x, 0.0f, glow_w, glow_h),
-                          glow_h / 2.0f, glow_flags);
+    canvas->DrawRoundRect(gfx::RectF(0.0f, 0.0f, bar_w, glow_h), glow_h / 2.0f,
+                          glow_flags);
 
     // 2. Elongated elliptical Tron light halo trailing behind the leading tip.
     const float halo_rx = std::min(64.0f, bar_w * 0.65f);
@@ -104,23 +102,22 @@ void PageLoadProgressBar::OnPaint(gfx::Canvas* canvas) {
     }
   }
 
-  // Translucent Tron light beam with a long luminous trail: soft blue tail ->
-  // electric blue -> vivid cyan-blue tip (never clipping to stark white).
+  // Translucent Tron light beam anchored to the left edge: solid electric blue
+  // from x = 0 brightening to vivid cyan-blue at the leading tip (no white).
   const gfx::RectF bar(0.0f, 0.0f, bar_w, kCoreH);
   const float radius = kCoreH / 2.0f;
   const SkPoint pts[] = {{0.0f, 0.0f}, {bar_w, 0.0f}};
   const SkColor4f colors[] = {
-      {0.043f, 0.525f, 0.996f, 0.16f * opacity_},
-      {0.043f, 0.525f, 0.996f, 0.58f * opacity_},
-      {0.08f, 0.66f, 1.0f, 0.86f * opacity_},
+      {0.043f, 0.525f, 0.996f, 0.78f * opacity_},
+      {0.07f, 0.64f, 1.0f, 0.88f * opacity_},
       {0.18f, 0.80f, 1.0f, 0.98f * opacity_},
   };
-  const SkScalar pos[] = {0.0f, 0.35f, 0.78f, 1.0f};
+  const SkScalar pos[] = {0.0f, 0.72f, 1.0f};
 
   cc::PaintFlags flags;
   flags.setAntiAlias(true);
   flags.setShader(cc::PaintShader::MakeLinearGradient(
-      pts, colors, pos, 4, SkTileMode::kClamp));
+      pts, colors, pos, 3, SkTileMode::kClamp));
   canvas->DrawRoundRect(bar, radius, flags);
 }
 
