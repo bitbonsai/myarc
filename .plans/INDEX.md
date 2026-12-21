@@ -1,6 +1,6 @@
 # Index
 
-Tracker for active work. Release evidence lives in docs/SCORECARD.md; ranked blockers in docs/GAPS.md. Updated 2026-12-14 for `v2026.12.14` (macOS and Linux).
+Tracker for active work. Release evidence lives in docs/SCORECARD.md; ranked blockers in docs/GAPS.md. Updated 2026-12-21 for `v1.0.7` (macOS, Linux, and iPadOS TestFlight).
 
 ## Active
 
@@ -12,6 +12,7 @@ Tracker for active work. Release evidence lives in docs/SCORECARD.md; ranked blo
 ## Planned
 
 - Next: Windows support and [optional built-in AI](../docs/AI.md).
+- [Agent CLI/MCP upgrades & benchmarks](2026-12-21-agent-cli-and-benchmarks.md): `myarc console`, `myarc network`, `myarc viewport`, `--ephemeral` tabs, `myarc skill status`, reproducible token/perf benchmarks, and an interactive homepage sidebar demo.
 - [Arc parity: Downloads, Archive, Screenshot, Media](ARC-PARITY-NEXT.md): relative download timestamps and file-type thumbnails, week-aware date grouping and Space/host search in Archived Tabs, a working Site Controls screenshot button, and the Library Media grid.
 - [Advanced settings parity and better Export Data](2026-12-05-advanced-settings.md): full portable backup export plus Boosts kill switch, session restore toggle, tab reorder haptics, top-of-page window drag, and top toolbar + full URL toggle.
 - [CLI gaps that push agents to agent-browser](2026-11-29-cli-test-gaps.md): reach outside the Agent Space, test-build `eval` and pre-approved test profiles.
@@ -24,10 +25,10 @@ Tracker for active work. Release evidence lives in docs/SCORECARD.md; ranked blo
 
 ## Recently shipped
 
-- `v2026.12.14` (2026-12-14): fixed Linux toast-reuse SIGSEGV (#18), stopped RSS reload blink (unchanged-body skip, cache-before-notify, in-page refresh pill), rounded Video PiP corners with hairline rim, Settings > Shortcuts keyboard nav and macOS-reserved warnings, Library Downloads icons/timestamps/host search and Archive Space search, and Split/Feed menu polish (#16). Unified macOS corner radii tokens (#17) landed on `main` (`a8388c28`) for the next release.
-- `v2026.12.13`–`v2026.12.13.1`: sidebar Mini Player, automatic Picture-in-Picture, sculpted mechanical Shortcuts keycaps, and Linux sidebar Space theme fix.
-- `v2026.12.12`: [Undo close](2026-11-29-undo-close.md) and the Profile window relaunch fix. The [release plan](1.0-RELEASE.md) records verification for Profile windows and Archive Restore.
-- `v2026.12.07.4` to `v2026.12.07.10` (2026-12-07): amber local page marker with clickable port chip, closed folder shows only active link, multi-select drag onto folder, swapped-out Profile command bar fix, feed view polish, Linux Space theme backdrop, and 2880x1800 `/screenshots/` gallery.
-- `v2026.12.05`–`v2026.12.07.3`: custom keyboard shortcuts with Prefer Websites / Prefer myArc, two-finger sidebar swipe between Spaces, and Little Arc tiling WM float + macOS 26 concentric header corners.
+- `v1.0.7` (2026-12-21): refined the top-edge page load progress bar with a left-anchored translucent cyan-blue Tron glow clipped to the page card's rounded corners, published Bonsai Browser for iPadOS public TestFlight (`https://testflight.apple.com/join/Fv5JPBt7`), and refreshed `/download/` and primary CTA hover polish on `myarc.dev`.
+- `v1.0.6` (2026-12-21): added animated top-edge page load progress bar (`myarc::PageLoadProgressBar`) on `ContentsContainerView`.
+- `v1.0.5` (2026-12-21): global Settings search (`Cmd+F` / `Ctrl+F`), CLI auto-launch when closed, remembered Switch to Agent Space checkbox, no Full Screen on restart/quit flash, macOS 26 glass sheet corner fix, Profiles Settings crash fix, and friendly iCloud Drive permission error.
+- `v1.0.4` (2026-12-20): preserved Space theme colors, grain, and rounded page card corners during macOS browser Full Screen (while keeping video fullscreen edge-to-edge).
+- `v1.0.3` (2026-12-20): interactive Capture Region Selection overlay, macOS Full Screen Profile switching (#20), draggable sidebar footer Profile reordering (#21), CLI/MCP workspace commands, and SemVer releases.
 
 Archived plans: .archive/
