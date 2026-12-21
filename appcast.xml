@@ -4,13 +4,13 @@
     <title>myArc</title>
     <link>https://myarc.dev/appcast.xml</link>
     <item>
-      <title>myArc 1.0.6</title>
+      <title>myArc 1.0.7</title>
       <pubDate>Mon, 21 Dec 2026 00:00:00 +0000</pubDate>
-      <link>https://github.com/bitbonsai/myarc/releases/tag/v1.0.6</link>
-      <sparkle:version>20280006</sparkle:version>
-      <sparkle:shortVersionString>1.0.6</sparkle:shortVersionString>
+      <link>https://github.com/bitbonsai/myarc/releases/tag/v1.0.7</link>
+      <sparkle:version>20280007</sparkle:version>
+      <sparkle:shortVersionString>1.0.7</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>15</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/bitbonsai/myarc/releases/download/v1.0.6/myArc-1.0.6-arm64.dmg" length="185388470" type="application/octet-stream" sparkle:edSignature="3v2N39ZbDes0QwbEU8ss361avpNlK6QCn8YJEAlqGuCgkBtyfO+S6L+mJe2IHc2J4BvfbjkpJUby7t/j41PBAA=="/>
+      <enclosure url="https://github.com/bitbonsai/myarc/releases/download/v1.0.7/myArc-1.0.7-arm64.dmg" length="185388083" type="application/octet-stream" sparkle:edSignature="WT16hlacVFcYI7jCsepu9LG0dyr2l4pMDHiiQTlstakBjndeZuOLpMYU1pUDhV0BB/zyua7d5NRMtefymMsxAQ=="/>
     </item>
   </channel>
 </rss>
