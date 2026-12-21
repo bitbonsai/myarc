@@ -1381,6 +1381,8 @@ if (!is_mac) {
 
 source_set("split_pane_header") {
   sources = [
+    "page_load_progress_bar.cc",
+    "page_load_progress_bar.h",
     "split_pane_header.cc",
     "split_pane_header.h",
   ]

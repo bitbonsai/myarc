@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/contents_container_view.cc b/chrome/browser/ui/views/frame/contents_container_view.cc
-index a4780823228f9b629cb9afa092650a7258550660..3185f011eb4ef5c089d5162006f1cc06cfe52371 100644
+index a4780823228f9b629cb9afa092650a7258550660..5ad179d734071acf3e9831bb24dfb3d3a7572197 100644
 --- a/chrome/browser/ui/views/frame/contents_container_view.cc
 +++ b/chrome/browser/ui/views/frame/contents_container_view.cc
 @@ -8,6 +8,7 @@
@@ -10,15 +10,16 @@ index a4780823228f9b629cb9afa092650a7258550660..3185f011eb4ef5c089d5162006f1cc06
  #include "base/i18n/rtl.h"
  #include "chrome/browser/actor/ui/actor_overlay_web_view.h"
  #include "chrome/browser/devtools/devtools_contents_resizing_strategy.h"
-@@ -34,6 +35,7 @@
+@@ -34,6 +35,8 @@
  #include "chrome/common/chrome_features.h"
  #include "components/search/ntp_features.h"
  #include "content/public/browser/web_contents.h"
++#include "myarc/page_load_progress_bar.h"
 +#include "myarc/split_pane_header.h"
  #include "ui/accessibility/accessibility_features.h"
  #include "ui/base/metadata/metadata_impl_macros.h"
  #include "ui/compositor/layer.h"
-@@ -158,6 +160,11 @@ ContentsContainerView::ContentsContainerView(BrowserView* browser_view)
+@@ -158,6 +161,13 @@ ContentsContainerView::ContentsContainerView(BrowserView* browser_view)
  
    mini_toolbar_ = AddChildView(std::make_unique<MultiContentsViewMiniToolbar>(
        browser_view, contents_view_));
@@ -26,11 +27,13 @@ index a4780823228f9b629cb9afa092650a7258550660..3185f011eb4ef5c089d5162006f1cc06
 +          "myarc-visual-parity")) {
 +    myarc_header_ = AddChildView(std::make_unique<myarc::SplitPaneHeader>(
 +        browser_view->browser(), contents_view_));
++    myarc_progress_bar_ = AddChildView(
++        std::make_unique<myarc::PageLoadProgressBar>(contents_view_));
 +  }
  
    container_outline_ =
        AddChildView(std::make_unique<ContentsContainerOutline>(mini_toolbar_));
-@@ -202,6 +209,9 @@ void ContentsContainerView::UpdateBorderAndOverlay(bool is_in_split,
+@@ -202,6 +212,9 @@ void ContentsContainerView::UpdateBorderAndOverlay(bool is_in_split,
    if (!is_in_split) {
      if (split_changed) {
        SetBorder(nullptr);
@@ -40,7 +43,7 @@ index a4780823228f9b629cb9afa092650a7258550660..3185f011eb4ef5c089d5162006f1cc06
        UpdateBorderRoundedCorners();
  
        mini_toolbar_->SetVisible(false);
-@@ -210,6 +220,22 @@ void ContentsContainerView::UpdateBorderAndOverlay(bool is_in_split,
+@@ -210,6 +223,22 @@ void ContentsContainerView::UpdateBorderAndOverlay(bool is_in_split,
          capture_contents_border_view_->SetIsInSplit(false);
        }
      }
@@ -63,7 +66,7 @@ index a4780823228f9b629cb9afa092650a7258550660..3185f011eb4ef5c089d5162006f1cc06
    } else {
      if (split_changed) {
        SetBorder(views::CreateEmptyBorder(gfx::Insets(
-@@ -307,11 +333,20 @@ void ContentsContainerView::SetBorderRoundedCornersFrom(
+@@ -307,11 +336,20 @@ void ContentsContainerView::SetBorderRoundedCornersFrom(
  }
  
  void ContentsContainerView::UpdateBorderRoundedCorners() {
@@ -85,7 +88,7 @@ index a4780823228f9b629cb9afa092650a7258550660..3185f011eb4ef5c089d5162006f1cc06
        !rounded_corner_radii_.IsEmpty()) {
      UpdateBorderRoundedCorners();
    }
-@@ -478,6 +513,18 @@ views::ProposedLayout ContentsContainerView::CalculateProposedLayout(
+@@ -478,6 +516,18 @@ views::ProposedLayout ContentsContainerView::CalculateProposedLayout(
    }
  
    gfx::Rect full_contents_bounds = GetContentsBounds();
@@ -104,3 +107,18 @@ index a4780823228f9b629cb9afa092650a7258550660..3185f011eb4ef5c089d5162006f1cc06
    gfx::Rect devtools_bounds;
    // The area contents excluding devtools is drawn (ie |contents_view_|,
    // |new_tab_footer_view_|, etc).
+@@ -526,6 +576,14 @@ views::ProposedLayout ContentsContainerView::CalculateProposedLayout(
+   layouts.child_layouts.emplace_back(
+       contents_view_.get(), contents_view_->GetVisible(), contents_rect);
+ 
++  if (myarc_progress_bar_) {
++    gfx::Rect progress_rect = contents_rect;
++    progress_rect.set_height(myarc::PageLoadProgressBar::kHeight);
++    layouts.child_layouts.emplace_back(myarc_progress_bar_.get(),
++                                       myarc_progress_bar_->GetVisible(),
++                                       progress_rect);
++  }
++
+   layouts.child_layouts.emplace_back(
+       toast_anchor_view_.get(), toast_anchor_view_->GetVisible(),
+       gfx::BoundingRect(contents_rect.origin(), contents_rect.top_right()));

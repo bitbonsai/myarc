@@ -1,0 +1,238 @@
+#include "myarc/page_load_progress_bar.h"
+
+#include <algorithm>
+
+#include "base/functional/bind.h"
+#include "base/time/time.h"
+#include "cc/paint/paint_flags.h"
+#include "cc/paint/paint_shader.h"
+#include "content/public/browser/web_contents.h"
+#include "third_party/skia/include/core/SkColor.h"
+#include "third_party/skia/include/core/SkPoint.h"
+#include "third_party/skia/include/core/SkTileMode.h"
+#include "ui/base/metadata/metadata_impl_macros.h"
+#include "ui/compositor/layer.h"
+#include "ui/gfx/animation/animation.h"
+#include "ui/gfx/canvas.h"
+#include "ui/gfx/geometry/rect_f.h"
+#include "ui/views/controls/webview/webview.h"
+
+namespace myarc {
+namespace {
+
+constexpr base::TimeDelta kFrameInterval = base::Milliseconds(16);
+constexpr double kInitialTarget = 0.14;
+constexpr double kTrickleCeiling = 0.30;
+constexpr double kLoadingCeiling = 0.94;
+
+}  // namespace
+
+PageLoadProgressBar::PageLoadProgressBar(views::WebView* web_view)
+    : web_view_(web_view) {
+  SetCanProcessEventsWithinSubtree(false);
+  SetPaintToLayer();
+  layer()->SetFillsBoundsOpaquely(false);
+  SetVisible(false);
+
+  attached_subscription_ =
+      web_view_->AddWebContentsAttachedCallback(base::BindRepeating(
+          &PageLoadProgressBar::OnWebContentsAttached, base::Unretained(this)));
+  detached_subscription_ =
+      web_view_->AddWebContentsDetachedCallback(base::BindRepeating(
+          &PageLoadProgressBar::OnWebContentsDetached, base::Unretained(this)));
+  Observe(web_view_->web_contents());
+  SyncToCurrentWebContents();
+}
+
+PageLoadProgressBar::~PageLoadProgressBar() {
+  timer_.Stop();
+}
+
+void PageLoadProgressBar::OnPaint(gfx::Canvas* canvas) {
+  if (opacity_ <= 0.001f || displayed_progress_ <= 0.001 || width() <= 0 ||
+      height() <= 0) {
+    return;
+  }
+
+  const float bar_w =
+      std::clamp(static_cast<float>(width() * displayed_progress_),
+                 static_cast<float>(height()), static_cast<float>(width()));
+  const float h = static_cast<float>(height());
+  const gfx::RectF bar(0.0f, 0.0f, bar_w, h);
+  const float radius = h / 2.0f;
+
+  // Smooth gradient from soft accent blue to a bright luminous tip.
+  const SkPoint pts[] = {{0.0f, 0.0f}, {bar_w, 0.0f}};
+  const SkColor4f colors[] = {
+      {0.043f, 0.525f, 0.996f, 0.55f * opacity_},
+      {0.043f, 0.525f, 0.996f, 0.95f * opacity_},
+      {0.52f, 0.80f, 1.0f, 1.0f * opacity_},
+  };
+  const SkScalar pos[] = {0.0f, 0.82f, 1.0f};
+
+  cc::PaintFlags flags;
+  flags.setAntiAlias(true);
+  flags.setShader(cc::PaintShader::MakeLinearGradient(
+      pts, colors, pos, 3, SkTileMode::kClamp));
+  canvas->DrawRoundRect(bar, radius, flags);
+
+  // Leading-edge specular bloom while actively loading.
+  if (!gfx::Animation::PrefersReducedMotion() && bar_w > 18.0f &&
+      opacity_ > 0.2f) {
+    const float tip_w = std::min(28.0f, bar_w * 0.25f);
+    const gfx::RectF tip(bar_w - tip_w, 0.0f, tip_w, h);
+    const SkPoint tip_pts[] = {{tip.x(), 0.0f}, {bar_w, 0.0f}};
+    const SkColor4f tip_colors[] = {
+        {1.0f, 1.0f, 1.0f, 0.0f},
+        {1.0f, 1.0f, 1.0f, 0.55f * opacity_},
+    };
+    cc::PaintFlags tip_flags;
+    tip_flags.setAntiAlias(true);
+    tip_flags.setShader(cc::PaintShader::MakeLinearGradient(
+        tip_pts, tip_colors, nullptr, 2, SkTileMode::kClamp));
+    canvas->DrawRoundRect(tip, radius, tip_flags);
+  }
+}
+
+void PageLoadProgressBar::DidStartLoading() {
+  loading_ = true;
+  finishing_ = false;
+  opacity_ = 1.0f;
+  const double current =
+      web_contents() ? web_contents()->GetLoadProgress() : 0.0;
+  target_progress_ = std::clamp(std::max(current, kInitialTarget),
+                                kInitialTarget, kLoadingCeiling);
+  if (gfx::Animation::PrefersReducedMotion()) {
+    displayed_progress_ = target_progress_;
+  } else if (!GetVisible() || displayed_progress_ >= 0.98) {
+    displayed_progress_ = 0.04;
+  }
+  SetVisible(true);
+  SchedulePaint();
+  StartAnimation();
+}
+
+void PageLoadProgressBar::LoadProgressChanged(double progress) {
+  if (!loading_ && progress > 0.0 && progress < 1.0) {
+    DidStartLoading();
+  }
+  if (!loading_) {
+    return;
+  }
+  const double clamped = std::clamp(progress, kInitialTarget, kLoadingCeiling);
+  target_progress_ = std::max(target_progress_, clamped);
+  if (gfx::Animation::PrefersReducedMotion()) {
+    displayed_progress_ = target_progress_;
+    SchedulePaint();
+  } else {
+    StartAnimation();
+  }
+}
+
+void PageLoadProgressBar::DidStopLoading() {
+  if (!loading_ && !GetVisible()) {
+    return;
+  }
+  loading_ = false;
+  if (gfx::Animation::PrefersReducedMotion()) {
+    HideImmediate();
+    return;
+  }
+  finishing_ = true;
+  target_progress_ = 1.0;
+  StartAnimation();
+}
+
+void PageLoadProgressBar::OnWebContentsAttached(views::WebView* web_view) {
+  Observe(web_view->web_contents());
+  SyncToCurrentWebContents();
+}
+
+void PageLoadProgressBar::OnWebContentsDetached(views::WebView* web_view) {
+  Observe(nullptr);
+  HideImmediate();
+}
+
+void PageLoadProgressBar::SyncToCurrentWebContents() {
+  content::WebContents* contents = web_contents();
+  if (!contents || !contents->IsLoading()) {
+    HideImmediate();
+    return;
+  }
+  loading_ = true;
+  finishing_ = false;
+  opacity_ = 1.0f;
+  const double progress = std::clamp(
+      std::max(contents->GetLoadProgress(), kInitialTarget), kInitialTarget,
+      kLoadingCeiling);
+  displayed_progress_ = progress;
+  target_progress_ = progress;
+  SetVisible(true);
+  SchedulePaint();
+  StartAnimation();
+}
+
+void PageLoadProgressBar::StartAnimation() {
+  if (gfx::Animation::PrefersReducedMotion()) {
+    return;
+  }
+  if (!timer_.IsRunning()) {
+    timer_.Start(FROM_HERE, kFrameInterval, this, &PageLoadProgressBar::OnTick);
+  }
+}
+
+void PageLoadProgressBar::OnTick() {
+  if (loading_) {
+    // Gentle trickle while waiting for a slow server response so the bar
+    // never feels stuck after Cmd+R.
+    if (target_progress_ < kTrickleCeiling) {
+      target_progress_ = std::min(
+          kTrickleCeiling,
+          target_progress_ + (kTrickleCeiling - target_progress_) * 0.015);
+    }
+    const double delta = target_progress_ - displayed_progress_;
+    if (delta > 0.0005) {
+      displayed_progress_ += std::max(0.002, delta * 0.18);
+      displayed_progress_ = std::min(displayed_progress_, target_progress_);
+    }
+    SchedulePaint();
+    return;
+  }
+
+  if (finishing_) {
+    if (displayed_progress_ < 0.995) {
+      const double delta = 1.0 - displayed_progress_;
+      displayed_progress_ += std::max(0.025, delta * 0.34);
+      if (displayed_progress_ >= 0.995) {
+        displayed_progress_ = 1.0;
+      }
+      SchedulePaint();
+      return;
+    }
+    // Smooth opacity fade-out once the bar reaches 100%.
+    opacity_ -= 0.075f;
+    if (opacity_ <= 0.0f) {
+      HideImmediate();
+      return;
+    }
+    SchedulePaint();
+    return;
+  }
+
+  timer_.Stop();
+}
+
+void PageLoadProgressBar::HideImmediate() {
+  timer_.Stop();
+  loading_ = false;
+  finishing_ = false;
+  displayed_progress_ = 0.0;
+  target_progress_ = 0.0;
+  opacity_ = 0.0f;
+  SetVisible(false);
+}
+
+BEGIN_METADATA(PageLoadProgressBar)
+END_METADATA
+
+}  // namespace myarc
