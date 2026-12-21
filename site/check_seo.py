@@ -100,9 +100,9 @@ def check():
     page = BeautifulSoup((ROOT / 'download/index.html').read_text(), 'html.parser')
     links = {link['href'] for path in pages for link in BeautifulSoup(path.read_text(), 'html.parser').select('a[href$=".dmg"]')}
     if release:
-        assert [button['href'] for button in page.select('.download-box a.button')] == [release['dmg_url'], '#linux'] and links == {release['dmg_url']}, 'Download buttons must be the macOS asset and the Linux steps'
+        assert [button['href'] for button in page.select('.download-box a.button')] == [release['dmg_url'], '#linux', '/ipad/'] and links == {release['dmg_url']}, 'Download buttons must be the macOS asset, Linux steps, and iPadOS beta'
         assert release['sha256'] in page.get_text() and page.select_one('a.download-link[href="/download/"]') and '>Download for macOS</a>' in (ROOT / 'index.html').read_text() and f'v{release["version"]}' in (ROOT / 'index.html').read_text()
-        assert [button['data-os'] for button in page.select('.download-box a.button')] == ['macos', 'linux'], 'macOS leads without JavaScript'
+        assert [button['data-os'] for button in page.select('.download-box a.button')] == ['macos', 'linux', 'ipados'], 'macOS leads without JavaScript'
     else:
         assert not links and not page.select('.download-box a.button') and 'First 1.0 release coming soon' in page.get_text(), 'Unpublished release must not link a download'
         assert not (ROOT / 'index.html').read_text().count('href="/download/"'), 'Unpublished release must not be linked from the homepage'

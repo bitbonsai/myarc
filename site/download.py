@@ -420,16 +420,16 @@ def content(release):
         f'<h1 class="rise">{TITLE}</h1>'
         f'<p class="dl-lede rise">{escape(LEDE)}</p>'
         f'<ul class="dl-promises rise">{promises}</ul>'
-        '<p class="dl-hero-more rise"><a href="/screenshots/">See macOS &amp; Linux screenshots &rarr;</a> <a href="/ipad/">myArc for iPadOS &rarr;</a></p>'
+        '<p class="dl-hero-more rise"><a href="/screenshots/">See macOS, Linux &amp; iPadOS screenshots &rarr;</a></p>'
         '</div>'
     )
     upcoming = (
-        # With a published release Linux already has its own blue button, so only Windows waits here.
+        # With a published release macOS, Linux, and iPadOS have main buttons, so only Windows waits here.
         '<div class="dl-upcoming" aria-label="Other platforms">'
         + ('' if release else '<a class="dl-os-btn dl-linux-link" href="#linux"><span>Linux</span><span class="dl-soon">1.0</span></a>')
         + '<button type="button" class="dl-os-btn" disabled><span>Windows</span><span class="dl-soon">Soon</span></button>'
-        + '<a class="dl-os-btn dl-ipad-link" href="/ipad/"><span>iPadOS</span><span class="dl-soon">Beta</span></a>'
-        '</div>'
+        + ('' if release else '<a class="dl-os-btn dl-ipad-link" href="/ipad/"><span>iPadOS</span><span class="dl-soon">Beta</span></a>')
+        + '</div>'
     )
     if release:
         shown = facts(release)
@@ -443,7 +443,7 @@ def content(release):
             f'<div class="dl-ver-wrap"><span class="dl-version">v{escape(shown["Version"])}</span>{pill}</div>'
             f'<span class="dl-date">{escape(shown["Date"])}</span>'
             '</div>'
-            f'<div class="dl-ctas">{os_ctas(release["dmg_url"], "#linux", DOWNLOAD_ICON)}</div>'
+            f'<div class="dl-ctas">{os_ctas(release["dmg_url"], "#linux", DOWNLOAD_ICON)}<a class="button" data-os="ipados" href="/ipad/">{DOWNLOAD_ICON}Download for iPadOS <span class="dl-btn-badge">Beta</span></a></div>'
             f'<p class="dl-submeta">{escape(shown["Size"])} · Apple silicon · macOS {escape(minimum)}+ · Notarized</p>'
             '<div class="dl-brew">'
             '<p class="dl-brew-label">Or install with Homebrew</p>'
@@ -605,6 +605,7 @@ CSS = '''
     .dl-date { color: var(--quiet); font-size: .9375rem; white-space: nowrap }
     .dl-ctas { display: grid; gap: .625rem; margin-top: 1.25rem }
     .dl-ctas .button { justify-content: center; width: 100%; padding: 1rem 1.5rem; font-size: 1.125rem }
+    .dl-btn-badge { display: inline-flex; align-items: center; margin-left: .25rem; padding: .1rem .45rem; border-radius: 999px; font-size: .75rem; font-weight: 600; letter-spacing: .02em; color: var(--link-solid); background: rgb(var(--link-rgb) / .12); border: 1px solid rgb(var(--link-rgb) / .28) }
     .dl-icon { width: 1.25rem; height: 1.25rem; flex: none }
     .dl-submeta { margin-top: .75rem; text-align: center; color: var(--quiet); font-size: .9375rem }
     .dl-upcoming { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: .625rem; margin-top: 1rem }
