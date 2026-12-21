@@ -604,8 +604,8 @@ CSS = '''
     .dl-pill { display: inline-flex; align-items: center; padding: .15rem .55rem; border-radius: 999px; font-size: .75rem; font-weight: 600; letter-spacing: .02em; color: var(--link-solid); background: rgb(var(--link-rgb) / .1); border: 1px solid rgb(var(--link-rgb) / .24) }
     .dl-date { color: var(--quiet); font-size: .9375rem; white-space: nowrap }
     .dl-ctas { display: grid; gap: .625rem; margin-top: 1.25rem }
-    .dl-ctas .button { justify-content: center; width: 100%; padding: 1rem 1.5rem; font-size: 1.125rem }
-    .dl-btn-badge { display: inline-flex; align-items: center; margin-left: .25rem; padding: .1rem .45rem; border-radius: 999px; font-size: .75rem; font-weight: 600; letter-spacing: .02em; color: var(--link-solid); background: rgb(var(--link-rgb) / .12); border: 1px solid rgb(var(--link-rgb) / .28) }
+    .dl-ctas .button { justify-content: flex-start; width: 100%; padding: 1rem 1.375rem; font-size: 1.125rem }
+    .dl-btn-badge { display: inline-flex; align-items: center; margin-left: auto; padding: .1rem .5rem; border-radius: 999px; font-size: .75rem; font-weight: 600; letter-spacing: .02em; color: var(--link-solid); background: rgb(var(--link-rgb) / .12); border: 1px solid rgb(var(--link-rgb) / .28) }
     .dl-icon { width: 1.25rem; height: 1.25rem; flex: none }
     .dl-submeta { margin-top: .75rem; text-align: center; color: var(--quiet); font-size: .9375rem }
     .dl-upcoming { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: .625rem; margin-top: 1rem }
