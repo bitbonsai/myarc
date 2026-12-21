@@ -1,7 +1,5 @@
 HTML: https://myarc.dev/download/
 
-Open-source · Chromium 159
-
 # myArc 1.0
 
 Arc's workflow on Chromium with ungoogled-chromium privacy patches and Chrome extensions intact.
