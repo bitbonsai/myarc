@@ -2,6 +2,10 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v1.0.7 (2026-12-21)
+
+- Refined the top-edge page load progress bar with a translucent cyan-blue glow anchored to the left edge and clipped to match the page card's rounded corners.
+
 ## v1.0.6 (2026-12-21)
 
 - Added a 3px animated loading progress bar along the top edge of the active page card so `Cmd+R` and slow-loading pages give immediate visual feedback even when the sidebar is collapsed.
