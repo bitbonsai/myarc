@@ -13,11 +13,11 @@ Arc's workflow on Chromium with ungoogled-chromium privacy patches and Chrome ex
 
 [See macOS \& Linux screenshots →](https://myarc.dev/screenshots/) [myArc for iPadOS →](https://myarc.dev/ipad/)
 
-v1.0.4
+v1.0.5
 
-December 20, 2026
+December 21, 2026
 
-[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v1.0.4/myArc-1.0.4-arm64.dmg)[Download for Linux](https://myarc.dev/download/#linux)
+[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v1.0.5/myArc-1.0.5-arm64.dmg)[Download for Linux](https://myarc.dev/download/#linux)
 
 185.4 MB · Apple silicon · macOS 15\+ · Notarized
 
@@ -37,10 +37,10 @@ Verify download (SHA-256)
 
 SHA-256
 
-`1904dbfebc8c232ead3458b19669a3668f208b7a9d6723ab15d7ccf9ff1dfd6e`
+`53d8a73f843cd2ef86c8b4b14e8a64c83c71020a7ce70ce176683fd70eafb891`
 
 ```
-shasum -a 256 ~/Downloads/myArc-1.0.4-arm64.dmg
+shasum -a 256 ~/Downloads/myArc-1.0.5-arm64.dmg
 ```
 
 Copy
@@ -207,7 +207,7 @@ SHA-256 `3d8a5cc2aba77d585dd50601aa6c2f99b4025d59d909a52162ac4e2a017730a2`
 - [Report a problem](https://github.com/bitbonsai/myarc/issues)
 
   Include your myArc and OS versions, and leave out private pages.
-- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v1.0.4)
+- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v1.0.5)
 
   Every published build.
 - [Build from source](https://github.com/bitbonsai/myarc/blob/main/browser/README.md)
