@@ -341,11 +341,19 @@ NSView* ApplyNSWindowGlass(NSWindow* window,
     return nil;
   }
 
-  // Sheets keep window.opaque = YES by default in RemoteCocoa; mark the window
-  // non-opaque with an almost-transparent background so the behind-window blur
-  // shows through without triggering AppKit's clearColor continuous redraw.
-  if (window.opaque) {
+  // Borderless rounded glass panels (sheets, popovers, HUDs) must use
+  // clearColor on the NSWindow backing store: RemoteCocoa's alpha=0.001
+  // windowBackgroundColor causes macOS 26 WindowServer to draw a crisp 1px
+  // dark square border around the rectangular window bounds outside the
+  // rounded glass corners. Full titled windows keep alpha=0.001 to avoid
+  // continuous redraws.
+  const bool was_opaque = window.opaque;
+  if (was_opaque) {
     [window setOpaque:NO];
+  }
+  if (material != GlassMaterial::kWindow && corner_radius > 0) {
+    [window setBackgroundColor:[NSColor clearColor]];
+  } else if (was_opaque) {
     [window setBackgroundColor:[NSColor.windowBackgroundColor
                                    colorWithAlphaComponent:0.001]];
   }
