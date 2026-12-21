@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/contents_container_view.cc b/chrome/browser/ui/views/frame/contents_container_view.cc
-index a4780823228f9b629cb9afa092650a7258550660..5ad179d734071acf3e9831bb24dfb3d3a7572197 100644
+index a4780823228f9b629cb9afa092650a7258550660..aabfa69db09c41a88a9ca78f757454418bcf0c85 100644
 --- a/chrome/browser/ui/views/frame/contents_container_view.cc
 +++ b/chrome/browser/ui/views/frame/contents_container_view.cc
 @@ -8,6 +8,7 @@
@@ -66,7 +66,18 @@ index a4780823228f9b629cb9afa092650a7258550660..5ad179d734071acf3e9831bb24dfb3d3
    } else {
      if (split_changed) {
        SetBorder(views::CreateEmptyBorder(gfx::Insets(
-@@ -307,11 +336,20 @@ void ContentsContainerView::SetBorderRoundedCornersFrom(
+@@ -278,6 +307,10 @@ void ContentsContainerView::SetBorderRoundedCornersFrom(
+   contents_view_->SetBackgroundRadii(radii);
+   contents_view_->holder()->SetNativeViewCornerRadii(radii);
+   contents_scrim_view_->SetRoundedCorners(corner_radii);
++  if (myarc_progress_bar_) {
++    myarc_progress_bar_->SetTopCornerRadii(radii.upper_left(),
++                                           radii.upper_right());
++  }
+ 
+   if (new_tab_footer_view_) {
+     new_tab_footer_view_->SetBackgroundRadii(content_lower_rounded_corners);
+@@ -307,11 +340,20 @@ void ContentsContainerView::SetBorderRoundedCornersFrom(
  }
  
  void ContentsContainerView::UpdateBorderRoundedCorners() {
@@ -88,7 +99,7 @@ index a4780823228f9b629cb9afa092650a7258550660..5ad179d734071acf3e9831bb24dfb3d3
        !rounded_corner_radii_.IsEmpty()) {
      UpdateBorderRoundedCorners();
    }
-@@ -478,6 +516,18 @@ views::ProposedLayout ContentsContainerView::CalculateProposedLayout(
+@@ -478,6 +520,18 @@ views::ProposedLayout ContentsContainerView::CalculateProposedLayout(
    }
  
    gfx::Rect full_contents_bounds = GetContentsBounds();
@@ -107,7 +118,7 @@ index a4780823228f9b629cb9afa092650a7258550660..5ad179d734071acf3e9831bb24dfb3d3
    gfx::Rect devtools_bounds;
    // The area contents excluding devtools is drawn (ie |contents_view_|,
    // |new_tab_footer_view_|, etc).
-@@ -526,6 +576,14 @@ views::ProposedLayout ContentsContainerView::CalculateProposedLayout(
+@@ -526,6 +580,14 @@ views::ProposedLayout ContentsContainerView::CalculateProposedLayout(
    layouts.child_layouts.emplace_back(
        contents_view_.get(), contents_view_->GetVisible(), contents_rect);
  

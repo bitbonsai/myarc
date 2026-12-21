@@ -30,6 +30,10 @@ class PageLoadProgressBar : public views::View,
   PageLoadProgressBar& operator=(const PageLoadProgressBar&) = delete;
   ~PageLoadProgressBar() override;
 
+  // Match the top corner curvature of the page card so the bar and its glow
+  // never overhang rounded corners.
+  void SetTopCornerRadii(float top_left, float top_right);
+
   // views::View:
   void OnPaint(gfx::Canvas* canvas) override;
 
@@ -53,6 +57,8 @@ class PageLoadProgressBar : public views::View,
   double displayed_progress_ = 0.0;
   double target_progress_ = 0.0;
   float opacity_ = 0.0f;
+  float top_left_radius_ = 0.0f;
+  float top_right_radius_ = 0.0f;
   bool loading_ = false;
   bool finishing_ = false;
   base::RepeatingTimer timer_;

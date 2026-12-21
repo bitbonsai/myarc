@@ -9,6 +9,8 @@
 #include "content/public/browser/web_contents.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "third_party/skia/include/core/SkPoint.h"
+#include "third_party/skia/include/core/SkRRect.h"
+#include "third_party/skia/include/core/SkRect.h"
 #include "third_party/skia/include/core/SkTileMode.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/compositor/layer.h"
@@ -50,6 +52,17 @@ PageLoadProgressBar::~PageLoadProgressBar() {
   timer_.Stop();
 }
 
+void PageLoadProgressBar::SetTopCornerRadii(float top_left, float top_right) {
+  if (top_left_radius_ == top_left && top_right_radius_ == top_right) {
+    return;
+  }
+  top_left_radius_ = std::max(0.0f, top_left);
+  top_right_radius_ = std::max(0.0f, top_right);
+  if (GetVisible()) {
+    SchedulePaint();
+  }
+}
+
 void PageLoadProgressBar::OnPaint(gfx::Canvas* canvas) {
   if (opacity_ <= 0.001f || displayed_progress_ <= 0.001 || width() <= 0 ||
       height() <= 0) {
@@ -61,6 +74,25 @@ void PageLoadProgressBar::OnPaint(gfx::Canvas* canvas) {
                  static_cast<float>(width()));
   constexpr float kCoreH = 2.0f;
   const float glow_h = static_cast<float>(height());
+
+  // Clip to the exact top corner curvature of the page card so neither the
+  // beam nor its downward neon glow overhangs the rounded corners.
+  gfx::ScopedCanvas clip_scope(canvas);
+  const float max_r = std::max(top_left_radius_, top_right_radius_);
+  if (max_r > 0.0f) {
+    const SkVector corner_radii[4] = {
+        {top_left_radius_, top_left_radius_},
+        {top_right_radius_, top_right_radius_},
+        {0.0f, 0.0f},
+        {0.0f, 0.0f},
+    };
+    SkRRect clip_rrect;
+    clip_rrect.setRectRadii(
+        SkRect::MakeXYWH(0.0f, 0.0f, static_cast<float>(width()),
+                         std::max(glow_h, max_r * 2.0f)),
+        corner_radii);
+    canvas->sk_canvas()->clipRRect(clip_rrect, /*doAntiAlias=*/true);
+  }
 
   // Soft downward Tron neon glow aura anchored to the left edge so the full
   // crossed path stays illuminated (no left fade-out, no white tip).
