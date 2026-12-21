@@ -1,8 +1,28 @@
 diff --git a/components/remote_cocoa/app_shim/native_widget_ns_window_bridge.mm b/components/remote_cocoa/app_shim/native_widget_ns_window_bridge.mm
-index bf4c9024d095ec9d46fbe87e20f2d76e3beacc4f..cc4570d81b60e3fa2abcff31ac2c11236c9ed90d 100644
+index bf4c9024d095ec9d46fbe87e20f2d76e3beacc4f..ae4118dadea8840656cccec0d9b4c5dff9e290fe 100644
 --- a/components/remote_cocoa/app_shim/native_widget_ns_window_bridge.mm
 +++ b/components/remote_cocoa/app_shim/native_widget_ns_window_bridge.mm
-@@ -2373,6 +2373,13 @@ void NativeWidgetNSWindowBridge::UpdateWindowDisplay() {
+@@ -916,7 +916,18 @@ void NativeWidgetNSWindowBridge::SetVisibilityState(
+       }];
+     }
+ 
+-    [window_ restoreStateWithCoder:decoder];
++    const bool skip_fullscreen_restore =
++        base::CommandLine::ForCurrentProcess()->HasSwitch(
++            "myarc-visual-parity") &&
++        [restore_ns_data
++            rangeOfData:[@"FullScreen" dataUsingEncoding:NSUTF8StringEncoding]
++                options:0
++                  range:NSMakeRange(0, restore_ns_data.length)]
++                .location != NSNotFound;
++
++    if (!skip_fullscreen_restore) {
++      [window_ restoreStateWithCoder:decoder];
++    }
+ 
+     pending_restoration_data_.reset();
+ 
+@@ -2373,6 +2384,13 @@ void NativeWidgetNSWindowBridge::UpdateWindowDisplay() {
  }
  
  bool NativeWidgetNSWindowBridge::IsWindowModalSheet() const {

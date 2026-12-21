@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/sessions/session_restore.cc b/chrome/browser/sessions/session_restore.cc
-index 88f54cfd369176835ea10296e6dc25e1e02436d7..99ca2288592391c0de8283fa223f78849a770a35 100644
+index 88f54cfd369176835ea10296e6dc25e1e02436d7..cff0ee04509db4cd5812c89fc6658caac7f6f9c1 100644
 --- a/chrome/browser/sessions/session_restore.cc
 +++ b/chrome/browser/sessions/session_restore.cc
 @@ -115,6 +115,7 @@
@@ -106,21 +106,30 @@ index 88f54cfd369176835ea10296e6dc25e1e02436d7..99ca2288592391c0de8283fa223f7884
  
      for (const auto& pair : tabs_by_split_id) {
        const split_tabs::SplitTabId split_id = pair.first;
-@@ -1386,6 +1419,13 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
+@@ -1386,8 +1419,21 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
      params.restore_id = restore_id;
  #endif
  
 +    // Never restore windows into fullscreen on restart (prevents saved or
-+    // background Profile windows from hijacking the user's Space on launch).
-+    if (show_state == ui::mojom::WindowShowState::kFullscreen &&
++    // background Profile windows from hijacking the user's Space on launch or
++    // flashing a hidden Full Screen Space on quit). Clear `initial_workspace`
++    // too since on macOS it carries the NSWindow restorable-state blob with
++    // the Space UUID.
++    const bool drop_fullscreen_restore =
++        show_state == ui::mojom::WindowShowState::kFullscreen &&
 +        base::CommandLine::ForCurrentProcess()->HasSwitch(
-+            "myarc-visual-parity")) {
++            "myarc-visual-parity");
++    if (drop_fullscreen_restore) {
 +      show_state = ui::mojom::WindowShowState::kNormal;
 +    }
      params.initial_show_state = show_state;
-     params.initial_workspace = workspace;
+-    params.initial_workspace = workspace;
++    params.initial_workspace =
++        drop_fullscreen_restore ? std::string() : workspace;
      params.initial_visible_on_all_workspaces_state = visible_on_all_workspaces;
-@@ -1425,6 +1465,9 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
+     params.creation_source =
+         BrowserWindowCreateParams::CreationSource::kSessionRestore;
+@@ -1425,6 +1471,9 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
      BrowserWindowInterface* browser_window =
          waap::CreateBrowserWindowAndRecordCreationSource(
              std::move(params), waap::NewWindowCreationSource::kSessionRestore);
@@ -130,7 +139,7 @@ index 88f54cfd369176835ea10296e6dc25e1e02436d7..99ca2288592391c0de8283fa223f7884
      g_is_any_session_restored = true;
      return browser_window;
    }
-@@ -1566,6 +1609,10 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
+@@ -1566,6 +1615,10 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
    // If true, restores the normal browser.
    bool restore_browser_ = true;
  
@@ -141,7 +150,7 @@ index 88f54cfd369176835ea10296e6dc25e1e02436d7..99ca2288592391c0de8283fa223f7884
    // True if this instance is restoring a session from another device, rather
    // than this profile's own last session. Foreign restores are not reported to
    // SessionRestoreObservers.
-@@ -1657,11 +1704,15 @@ BrowserWindowInterface* SessionRestore::RestoreSession(
+@@ -1657,11 +1710,15 @@ BrowserWindowInterface* SessionRestore::RestoreSession(
        (behavior & RESTORE_APPS) != 0, (behavior & RESTORE_BROWSER) != 0,
        /* log_event */ true, /* is_foreign_session_restore */ false,
        startup_tabs);
@@ -158,7 +167,7 @@ index 88f54cfd369176835ea10296e6dc25e1e02436d7..99ca2288592391c0de8283fa223f7884
    auto* profile = browser->GetProfile();
  
  #if BUILDFLAG(IS_CHROMEOS)
-@@ -1679,6 +1730,9 @@ void SessionRestore::RestoreSessionAfterCrash(BrowserWindowInterface* browser) {
+@@ -1679,6 +1736,9 @@ void SessionRestore::RestoreSessionAfterCrash(BrowserWindowInterface* browser) {
        (browser && HasSingleNewTabPage(browser)
             ? SessionRestore::CLOBBER_CURRENT_TAB
             : 0);
