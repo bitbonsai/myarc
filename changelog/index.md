@@ -4,6 +4,14 @@ HTML: https://myarc.dev/changelog/
 
 Release notes for myArc on macOS (Apple silicon) and Linux (x86\_64 \& ARM64). Latest release: v1.0.8.
 
+## Up next v1.1.0
+
+[Full roadmap →](https://github.com/bitbonsai/myarc/blob/main/ROADMAP.md)
+
+- **Browser Layout \& Sidebar on Right:** dock the sidebar on the left or right edge, switch address bar placement, and close duplicate or Today tabs from one layout menu.
+- **Universal browser import:** one consolidated importer in Welcome onboarding and Settings for Arc, Chrome, Safari, Firefox, Brave, Zen, Dia, and HTML bookmarks.
+- **Opt-in CLI \& MCP card in Welcome:** one-click CLI and agent skill install with docs link during first run.
+
 1. ## [v1.0.8](https://myarc.dev/changelog/#v1.0.8)
 
    December 22, 2026
