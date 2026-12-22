@@ -915,6 +915,9 @@
       .demo-window { grid-template-columns: 1fr; aspect-ratio: auto; min-height: 30rem; max-height: none }
       .demo-window.is-split .demo-panes { grid-template-columns: 1fr }
     }
+    @media (max-width: 48rem) {
+      #interactive-preview { display: none }
+    }
     .support-card { margin-top: 1.5rem; padding: 1.75rem; border-radius: 1.25rem; border: 1px solid color-mix(in srgb, currentColor 12%, transparent); background: color-mix(in srgb, var(--page) 84%, transparent); display: grid; gap: 1rem }
     .support-card p { margin: 0; color: var(--quiet); font-size: 1rem; line-height: 1.6; max-width: 64ch }
     .support-actions { display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: center }
