@@ -62,7 +62,7 @@ Zap
 Code
 
 YHacker NewsSwitch to Tab
-WWeb browser \- WikipediaSwitch to Tab
+WTim Berners-Lee \- WikipediaSwitch to Tab
 GGitHub \- bitbonsai/myarc: Open-source browser that brings back ArcSwitch to Tab
 Mauricio Wolff \- AI Product DesignerSwitch to Tab
 Xxkcd: StandardsSwitch to Tab
@@ -71,7 +71,7 @@ $CheckoutSwitch to Tab
 
 No matching tabs
 
-en.wikipedia.org/wiki/Web\_browser
+en.wikipedia.org/wiki/Tim\_Berners-Lee
 
 W
 Y
@@ -87,7 +87,7 @@ Stop
 
 New Tab
 
-- WWeb browser \- Wikipedia
+- WTim Berners-Lee \- Wikipedia
 - YHacker News
 - Mauricio Wolff
 - Xxkcd: Standards
@@ -98,41 +98,29 @@ WWikipedia
 
 en.wikipedia.org
 
-WikipediaThe Free EncyclopediaSearch WikipediaDonateCreate accountLog in
+WikipediaThe Free EncyclopediaSearch WikipediaSearchDonateCreate accountLog in
 
-**Contents**(Top)HistoryFunctionArchitecturePrivacyMarket shareSee also
+**Contents**hide
 
-#### Web browser
+(Top)Early lifeCareer and researchPolicy workAwards and honoursPersonal lifeViewsBooksReferencesFurther readingExternal links
 
-142 languages
+#### Tim Berners-Lee
+
+147 languages
 
 ArticleTalkReadView sourceView history
 
 From Wikipedia, the free encyclopedia
 
-A web browser is an application for accessing websites. When a user requests a web page from a particular website, the browser retrieves its files from a web server and then displays the page on the user's screen across desktops, laptops, tablets, and smartphones.
+**Sir Timothy John Berners-Lee** (born 8 June 1955),\[1\] also known as **TimBL**, is an English computer scientist best known as the inventor of the World Wide Web, HTML, the URL system, and HTTP. He is a professorial research fellow at the University of Oxford\[2\] and a professor emeritus at the Massachusetts Institute of Technology (MIT).\[3\]\[4\]
 
-The most widely used browser engines today are Blink, WebKit, and Gecko. Modern browsers combine multi-process sandboxing, GPU-accelerated compositing, and native OS integration to keep sites fast and isolated.
+Berners-Lee proposed an information management system on 12 March 1989\[5\]\[6\] and implemented the first successful communication between a Hypertext Transfer Protocol (HTTP) client and server via the Internet in mid-November.\[7\]\[8\] He devised and implemented the first Web browser and Web server and helped foster the Web's subsequent development. He is the founder and emeritus director of the World Wide Web Consortium (W3C), which oversees the continued development of the Web.
 
-##### History
+In 2004, Berners-Lee was knighted by Queen Elizabeth II for his pioneering work.\[20\] He received the 2016 Turing Award "for inventing the World Wide Web, the first web browser, and the fundamental protocols and algorithms allowing the Web to scale".\[22\]
 
-Tim Berners-Lee wrote the first web browser in 1990 at CERN. Mosaic popularized browsing with images displayed alongside text, and Netscape Navigator and Internet Explorer brought the web to a much wider audience during the 1990s.
+##### Early life
 
-##### Function
-
-When you follow a link, the browser resolves the host name and requests a document. It parses the HTML, loads related stylesheets and scripts, and lays out the document for the current window.
-
-Web browser
-
-**myArc on Chromium**Rust core · macOS \& Linux
-
-Standards**W3C / WHATWG**
-
-First release**1990 (WorldWideWeb)**
-
-Engines**Blink, WebKit, Gecko**
-
-Protocols**HTTP/3, TLS 1.3, QUIC**
+Berners-Lee was born in London on 8 June 1955,\[24\] the son of the mathematicians and computer scientists Mary Lee Berners-Lee (née Woods; 1924–2017) and Conway Berners-Lee (1921–2019). His parents were both from Birmingham and worked on the Ferranti Mark 1, the first commercially built computer.
 
 myarc.dev
 
