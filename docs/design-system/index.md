@@ -187,7 +187,7 @@ A deterministic monochrome grain tile repeats at `16rem` square behind page cont
 
 ### Native browser glass
 
-Modal dialogs, About myArc, updater sheets and agent prompts share one centralized frosted-glass token set (currently implemented for macOS in `browser/foundation/glass_mac.h`, with the same geometry and opaque fallback contract planned for Linux and Windows). When OS reduce-transparency is on, or on systems without window blur, glass surfaces switch cleanly to opaque tinted fills.
+Modal dialogs, About myArc, updater sheets, FairPlay DRM prompts and agent prompts share one centralized frosted-glass token set (currently implemented for macOS in `browser/foundation/glass_mac.h`, with the same geometry and opaque fallback contract planned for Linux and Windows). When OS reduce-transparency is on, or on systems without window blur, glass surfaces switch cleanly to opaque tinted fills.
 
 #### Frosted dialog surface
 
@@ -222,7 +222,7 @@ Minimum width of a dialog action button; height and radius come from controls::k
 
 `kDarkGlassTint`
 
-#18181D at 63%
+#18181D at 50%
 
 Dark frosted tint with a 1 DIP specular rim at 20% alpha
 
@@ -231,6 +231,18 @@ Dark frosted tint with a 1 DIP specular rim at 20% alpha
 #FAFAFD at 83%
 
 Light frosted tint with a 1 DIP specular rim at 14% alpha
+
+`Local dev marker`
+
+#FF9F0A at 50%
+
+1 DIP amber ring around localhost / \*.local page cards with a toggleable port chip in the URL pill
+
+`Page load bar`
+
+3 DIP · cyan-blue
+
+Top-edge translucent loading progress bar anchored left and clipped to the page card corners
 
 `GlassMaterial presets`
 
