@@ -167,10 +167,15 @@
     /* Hero. Headline owns the left, the ribbon sits past the right column edge. */
     .hero { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: center; gap: 2rem 3rem; padding: 4rem 0 6rem }
     .hero-copy p { max-width: 34rem; margin-top: 1.75rem; font-size: 1.375rem; line-height: 1.45; color: var(--quiet) }
-    .cta { display: flex; flex-direction: column; align-items: flex-start; gap: 1.125rem; margin-top: 2.5rem }
+    .cta { display: flex; flex-direction: column; align-items: flex-start; gap: 1rem; margin-top: 2.5rem }
     .cta-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem 1.25rem }
+    .cta-platforms { display: flex; align-items: center; flex-wrap: wrap; gap: .625rem }
+    .cta-platform-btn { appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: .5rem; padding: .5rem .875rem; border-radius: .75rem; border: 1px solid color-mix(in srgb, currentColor 16%, transparent); background: color-mix(in srgb, currentColor 4%, transparent); color: var(--text); font: inherit; font-size: .9375rem; font-weight: 500; line-height: 1.2; text-decoration: none; cursor: pointer; transition: background-color .18s ease, border-color .18s ease }
+    .cta-platform-btn:hover, .cta-platform-btn:focus-visible { background: color-mix(in srgb, currentColor 9%, transparent); border-color: color-mix(in srgb, currentColor 28%, transparent); color: var(--text) }
+    .cta-platform-tag { padding: .08rem .45rem; border-radius: 999px; font-size: .875rem; font-weight: 500; background: color-mix(in srgb, currentColor 9%, transparent); color: var(--quiet) }
+    .cta-platform-tag.is-live { background: rgb(var(--link-rgb) / .14); color: var(--link-solid) }
+    .button[data-primary] .cta-platform-tag.is-live { background: rgb(255 255 255 / .22); color: #fff }
     .cta-meta { display: flex; align-items: center; flex-wrap: wrap; gap: .375rem .625rem; font-size: .9375rem; color: var(--quiet) }
-    .cta-meta-group { display: inline-flex; align-items: center; gap: .5rem; flex-wrap: wrap }
     .cta a:not(.button) { font-weight: 500 }
     .cta-dot { opacity: .45 }
     @property --v1-angle { syntax: '<angle>'; initial-value: 0deg; inherits: false }
@@ -298,11 +303,12 @@
       .hero-copy p { font-size: 1.125rem }
       .hero-art { max-width: 15rem }
       .button { padding: .75rem 1.125rem }
-      .cta { align-items: stretch; gap: 1rem; margin-top: 2rem }
+      .cta { align-items: stretch; gap: .875rem; margin-top: 2rem }
       .cta-buttons { display: grid; grid-template-columns: 1fr; gap: .75rem; width: 100% }
       .cta-buttons .button { width: 100%; justify-content: center }
-      .cta-meta { flex-direction: column; align-items: flex-start; gap: .4rem }
-      .cta-meta-sep { display: none }
+      .cta-platforms { display: grid; grid-template-columns: 1fr 1fr; gap: .625rem; width: 100% }
+      .cta-platform-btn { width: 100%; padding: .55rem .5rem; gap: .375rem }
+      .cta-meta { justify-content: flex-start }
       .top .mark .wordmark { height: 1.375rem }
       .mark { gap: .375rem }
     }
@@ -1316,8 +1322,25 @@
       </div>
     </footer></div><script>
   (() => {
-    const platform = navigator.userAgentData?.platform || navigator.platform || navigator.userAgent || ''
-    if (!/linux/i.test(platform)) return
+    const ua = navigator.userAgent || ''
+    const platform = navigator.userAgentData?.platform || navigator.platform || ua
+    const isIpad = /iPad/i.test(ua) || (/Mac/i.test(platform) && navigator.maxTouchPoints > 1)
+    if (isIpad) {
+      document.querySelectorAll('[data-os="ipados"]').forEach((ipad) => {
+        const scope = ipad.closest('.cta, .dl-ctas')
+        const mac = scope && scope.querySelector('[data-os="macos"]')
+        if (!mac) return
+        mac.removeAttribute('data-primary')
+        ipad.setAttribute('data-primary', '')
+        if (ipad.parentElement !== mac.parentElement) {
+          ipad.classList.add('button', 'os-cta')
+          ipad.classList.remove('cta-platform-btn')
+        }
+        mac.parentElement.insertBefore(ipad, mac)
+      })
+      return
+    }
+    if (!/linux/i.test(platform) || /android/i.test(ua)) return
     document.querySelectorAll('[data-os="linux"]').forEach((linux) => {
       const mac = linux.parentElement && linux.parentElement.querySelector('[data-os="macos"]')
       if (!mac) return

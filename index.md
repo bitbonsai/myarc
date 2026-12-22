@@ -6,10 +6,10 @@ An open-source browser bringing back Arc, with no account required and optional 
 
 [Download for macOS](https://myarc.dev/download/)[Download for Linux](https://myarc.dev/download/#linux)
 
-v1.0.8 [Dec 22, 2026](https://github.com/bitbonsai/myarc/releases)
+[iPadOSTestFlight](https://myarc.dev/ipad/)
+WindowsSoon
 
-[iPadOS TestFlight](https://myarc.dev/ipad/)
-Windows soon
+v1.0.8 [Dec 22, 2026](https://github.com/bitbonsai/myarc/releases)
 
 Click or right-click tabs · switch Spaces · try Split View
 
