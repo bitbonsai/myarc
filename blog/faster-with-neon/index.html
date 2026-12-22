@@ -170,6 +170,7 @@
     .cta { display: flex; flex-direction: column; align-items: flex-start; gap: 1.125rem; margin-top: 2.5rem }
     .cta-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem 1.25rem }
     .cta-meta { display: flex; align-items: center; flex-wrap: wrap; gap: .375rem .625rem; font-size: .9375rem; color: var(--quiet) }
+    .cta-meta-group { display: inline-flex; align-items: center; gap: .5rem; flex-wrap: wrap }
     .cta a:not(.button) { font-weight: 500 }
     .cta-dot { opacity: .45 }
     @property --v1-angle { syntax: '<angle>'; initial-value: 0deg; inherits: false }
@@ -297,6 +298,11 @@
       .hero-copy p { font-size: 1.125rem }
       .hero-art { max-width: 15rem }
       .button { padding: .75rem 1.125rem }
+      .cta { align-items: stretch; gap: 1rem; margin-top: 2rem }
+      .cta-buttons { display: grid; grid-template-columns: 1fr; gap: .75rem; width: 100% }
+      .cta-buttons .button { width: 100%; justify-content: center }
+      .cta-meta { flex-direction: column; align-items: flex-start; gap: .4rem }
+      .cta-meta-sep { display: none }
       .top .mark .wordmark { height: 1.375rem }
       .mark { gap: .375rem }
     }
