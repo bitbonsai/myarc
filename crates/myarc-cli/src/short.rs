@@ -91,6 +91,10 @@ pub enum Short {
     Eval {
         script: String,
     },
+    /// `page.console`: read captured console messages for the tab.
+    Console,
+    /// `page.network`: read captured network request metadata for the tab.
+    Network,
 }
 
 /// `--tab`, `--rev`, `--state-file`, `-i`, `-q`, `--no-wait`, `--offset`,
@@ -107,6 +111,11 @@ pub struct Overrides {
     pub limit: Option<u64>,
     pub output: Option<PathBuf>,
     pub force: bool,
+    pub ephemeral: bool,
+    pub level: Option<String>,
+    pub clear: bool,
+    pub keep: bool,
+    pub errors_only: bool,
 }
 
 /// Parses a short command, or `None` when `positional` names another
@@ -206,6 +215,14 @@ pub fn parse(positional: &[&str]) -> Option<Result<Short, String>> {
         }),
         ("eval", _) => Err(String::from(
             "eval takes one JavaScript expression or script; quote it",
+        )),
+        ("console", []) => Ok(Short::Console),
+        ("console", _) => Err(String::from(
+            "console takes no positional arguments; use --level, --limit, --clear, --keep",
+        )),
+        ("network", []) => Ok(Short::Network),
+        ("network", _) => Err(String::from(
+            "network takes no positional arguments; use --errors-only, --limit, --clear",
         )),
         _ => return None,
     };
@@ -953,6 +970,37 @@ pub fn request(
                 "script": script,
             }),
         )),
+        Short::Console => {
+            let mut params = serde_json::Map::new();
+            params.insert(String::from("tab"), Value::String(tab()?));
+            if let Some(level) = &overrides.level {
+                params.insert(String::from("level"), Value::String(level.clone()));
+            }
+            if let Some(limit) = overrides.limit {
+                params.insert(String::from("limit"), json!(limit));
+            }
+            if overrides.clear {
+                params.insert(String::from("clear"), Value::Bool(true));
+            }
+            if overrides.keep {
+                params.insert(String::from("keep"), Value::Bool(true));
+            }
+            Ok((String::from("page.console"), Value::Object(params)))
+        }
+        Short::Network => {
+            let mut params = serde_json::Map::new();
+            params.insert(String::from("tab"), Value::String(tab()?));
+            if overrides.errors_only {
+                params.insert(String::from("errors_only"), Value::Bool(true));
+            }
+            if let Some(limit) = overrides.limit {
+                params.insert(String::from("limit"), json!(limit));
+            }
+            if overrides.clear {
+                params.insert(String::from("clear"), Value::Bool(true));
+            }
+            Ok((String::from("page.network"), Value::Object(params)))
+        }
     }
 }
 
@@ -985,6 +1033,8 @@ fn label(short: &Short) -> String {
         Short::Show => String::from("show"),
         Short::Batch { .. } => String::from("batch"),
         Short::Eval { .. } => String::from("eval"),
+        Short::Console => String::from("console"),
+        Short::Network => String::from("network"),
         _ => String::new(),
     }
 }
@@ -1044,6 +1094,11 @@ pub fn run(short: Short, overrides: Overrides, json_output: bool) -> ExitCode {
         Err(failure) => return failure.report(),
     };
     let name = command.clone();
+    let batch_tab_handle = if matches!(short, Short::Batch { .. }) {
+        params["tab"].as_str().map(str::to_owned)
+    } else {
+        None
+    };
     let first = send(&mut client, command, params);
     state.apply(&first);
     let mut out = Output::new(json_output, target);
@@ -1052,6 +1107,18 @@ pub fn run(short: Short, overrides: Overrides, json_output: bool) -> ExitCode {
         short,
         Short::Open { .. } | Short::Back | Short::Forward | Short::Reload
     );
+    let mut ephemeral_tab_to_close: Option<String> = None;
+    if overrides.ephemeral {
+        if matches!(short, Short::Open { .. })
+            && let Outcome::Success { data } = &first.outcome
+            && let Some(handle) = data["tab"]["handle"].as_str()
+            && !handle.is_empty()
+        {
+            ephemeral_tab_to_close = Some(handle.to_owned());
+        } else if matches!(short, Short::Batch { .. }) {
+            ephemeral_tab_to_close = batch_tab_handle;
+        }
+    }
     let ok = match &first.outcome {
         Outcome::Success { data } if navigates => {
             let handle = data["tab"]["handle"]
@@ -1184,6 +1251,14 @@ pub fn run(short: Short, overrides: Overrides, json_output: bool) -> ExitCode {
                     true
                 }
             }
+            Short::Console => {
+                out.page("page-console", "page.console", &render_console(data));
+                true
+            }
+            Short::Network => {
+                out.page("page-network", "page.network", &render_network(data));
+                true
+            }
             _ => {
                 out.text(&render_action_with(
                     &label(&short),
@@ -1198,6 +1273,20 @@ pub fn run(short: Short, overrides: Overrides, json_output: bool) -> ExitCode {
             false
         }
     };
+    if let Some(handle) = ephemeral_tab_to_close {
+        let closed = send(
+            &mut client,
+            String::from("tab.close"),
+            json!({ "tab": handle }),
+        );
+        out.response(&closed);
+        if matches!(short, Short::Open { .. }) {
+            // An ephemeral open should not clobber the user's saved current tab.
+            state = initial_state.clone();
+        } else {
+            state.apply(&closed);
+        }
+    }
     if state != initial_state {
         finish(&state, &path, ok && out.printed && out.finish(&name))
     } else if ok && out.printed && out.finish(&name) {
@@ -1205,6 +1294,84 @@ pub fn run(short: Short, overrides: Overrides, json_output: bool) -> ExitCode {
     } else {
         ExitCode::FAILURE
     }
+}
+
+fn render_console(data: &Value) -> String {
+    let tab = data["tab"].as_str().unwrap_or("?");
+    let entries = data["entries"].as_array();
+    let total = entries.map_or(0, Vec::len);
+    let dropped = data["dropped"].as_u64().unwrap_or(0);
+    let cleared = data["cleared"].as_bool().unwrap_or(false);
+    let mut header = format!(
+        "console {tab} · {total} {}",
+        if total == 1 { "entry" } else { "entries" }
+    );
+    if dropped > 0 {
+        header.push_str(&format!(" ({dropped} dropped)"));
+    }
+    if cleared {
+        header.push_str(" · cleared");
+    }
+    let mut lines = vec![header];
+    if let Some(entries) = entries {
+        for entry in entries {
+            let level = entry["level"].as_str().unwrap_or("info");
+            let text = entry["text"].as_str().unwrap_or_default();
+            let source = entry["source"].as_str().unwrap_or_default();
+            let line = entry["line"].as_u64().unwrap_or(0);
+            if source.is_empty() {
+                lines.push(format!("[{level}] {text}"));
+            } else if line > 0 {
+                lines.push(format!("[{level}] {text} ({source}:{line})"));
+            } else {
+                lines.push(format!("[{level}] {text} ({source})"));
+            }
+        }
+    }
+    lines.join("\n")
+}
+
+fn render_network(data: &Value) -> String {
+    let tab = data["tab"].as_str().unwrap_or("?");
+    let entries = data["entries"].as_array();
+    let total = entries.map_or(0, Vec::len);
+    let dropped = data["dropped"].as_u64().unwrap_or(0);
+    let cleared = data["cleared"].as_bool().unwrap_or(false);
+    let mut header = format!(
+        "network {tab} · {total} {}",
+        if total == 1 { "request" } else { "requests" }
+    );
+    if dropped > 0 {
+        header.push_str(&format!(" ({dropped} dropped)"));
+    }
+    if cleared {
+        header.push_str(" · cleared");
+    }
+    let mut lines = vec![header];
+    if let Some(entries) = entries {
+        for entry in entries {
+            let status = entry["status"].as_i64().unwrap_or(0);
+            let net_error = entry["net_error"].as_i64().unwrap_or(0);
+            let error_text = entry["error_text"].as_str().unwrap_or_default();
+            let method = entry["method"].as_str().unwrap_or("GET");
+            let url = entry["url"].as_str().unwrap_or_default();
+            let kind = entry["resource_type"].as_str().unwrap_or("other");
+            let duration = entry["duration_ms"].as_u64().unwrap_or(0);
+            let badge = if net_error != 0 {
+                if error_text.is_empty() {
+                    format!("ERR({net_error})")
+                } else {
+                    error_text.to_owned()
+                }
+            } else if status > 0 {
+                status.to_string()
+            } else {
+                String::from("---")
+            };
+            lines.push(format!("{badge} {method} {url} ({kind}, {duration}ms)"));
+        }
+    }
+    lines.join("\n")
 }
 
 fn finish(state: &State, path: &Path, ok: bool) -> ExitCode {

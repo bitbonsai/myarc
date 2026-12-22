@@ -71,6 +71,10 @@ pub const MAX_EVAL_SCRIPT_BYTES: usize = 64 * 1024;
 pub const MAX_EVAL_RESULT_BYTES: usize = 256 * 1024;
 /// Longest time the browser waits for `page.eval` before answering timeout.
 pub const EVAL_TIMEOUT_MS: u64 = 10_000;
+/// Maximum number of console or network entries retained per tab.
+pub const MAX_DIAGNOSTIC_ENTRIES: usize = 200;
+/// Maximum UTF-8 byte length of a single console message.
+pub const MAX_CONSOLE_TEXT_BYTES: usize = 2048;
 const MAX_PATH_LENGTH: usize = 4096;
 
 /// Group a command belongs to, matching the areas in docs/CONTROL-PROTOCOL.md.
@@ -298,6 +302,24 @@ pub enum TabAction {
     Eval {
         item: ItemId,
         script: String,
+    },
+    /// Read bounded console log entries captured for the tab and answer with
+    /// [`console_response`].
+    Console {
+        item: ItemId,
+        /// `"error"`, `"warn"`, or `"all"`.
+        level: String,
+        limit: usize,
+        clear: bool,
+        keep: bool,
+    },
+    /// Read bounded network request metadata captured for the tab and answer
+    /// with [`network_response`].
+    Network {
+        item: ItemId,
+        errors_only: bool,
+        limit: usize,
+        clear: bool,
     },
 }
 
@@ -707,6 +729,87 @@ fn tab_action(
                 TabAction::Eval {
                     item,
                     script: script.to_owned(),
+                },
+            ))
+        }
+        "page.console" => {
+            let params = Params::parse(params, &["tab", "level", "limit", "clear", "keep"])
+                .map_err(invalid)?;
+            let (shared_tag, item) = resolve_tab(workspace, &params, shared, true)?;
+            let level = if params.get("level").is_ok() {
+                let raw = params.text("level", 16).map_err(invalid)?;
+                match raw {
+                    "error" | "warn" | "all" => raw.to_owned(),
+                    other => {
+                        return Err(invalid(format!(
+                            "Parameter level {:?} must be \"error\", \"warn\", or \"all\"",
+                            bounded(other)
+                        )));
+                    }
+                }
+            } else {
+                String::from("all")
+            };
+            let limit = if params.get("limit").is_ok() {
+                let raw = params
+                    .non_negative_u64("limit", MAX_DIAGNOSTIC_ENTRIES as u64)
+                    .map_err(invalid)?;
+                if raw == 0 {
+                    return Err(invalid(String::from("Parameter limit must be at least 1")));
+                }
+                raw as usize
+            } else {
+                MAX_DIAGNOSTIC_ENTRIES
+            };
+            let clear = params
+                .optional_bool("clear")
+                .map_err(invalid)?
+                .unwrap_or(false);
+            let keep = params
+                .optional_bool("keep")
+                .map_err(invalid)?
+                .unwrap_or(false);
+            Ok((
+                shared_tag,
+                TabAction::Console {
+                    item,
+                    level,
+                    limit,
+                    clear,
+                    keep,
+                },
+            ))
+        }
+        "page.network" => {
+            let params = Params::parse(params, &["tab", "errors_only", "limit", "clear"])
+                .map_err(invalid)?;
+            let (shared_tag, item) = resolve_tab(workspace, &params, shared, true)?;
+            let errors_only = params
+                .optional_bool("errors_only")
+                .map_err(invalid)?
+                .unwrap_or(false);
+            let limit = if params.get("limit").is_ok() {
+                let raw = params
+                    .non_negative_u64("limit", MAX_DIAGNOSTIC_ENTRIES as u64)
+                    .map_err(invalid)?;
+                if raw == 0 {
+                    return Err(invalid(String::from("Parameter limit must be at least 1")));
+                }
+                raw as usize
+            } else {
+                MAX_DIAGNOSTIC_ENTRIES
+            };
+            let clear = params
+                .optional_bool("clear")
+                .map_err(invalid)?
+                .unwrap_or(false);
+            Ok((
+                shared_tag,
+                TabAction::Network {
+                    item,
+                    errors_only,
+                    limit,
+                    clear,
                 },
             ))
         }
@@ -1538,6 +1641,140 @@ pub fn eval_response(req: &Request, result: EvalResult) -> Response {
             }
         }
         EvalResult::Failed(outcome) => outcome,
+    };
+    answer(req, outcome)
+}
+
+/// One console log message captured from a tab.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConsoleEntry {
+    pub level: String,
+    pub text: String,
+    pub source: String,
+    pub line: u32,
+    pub timestamp_ms: u64,
+}
+
+/// Console log payload returned by the browser for [`TabAction::Console`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConsoleData {
+    pub item: ItemId,
+    pub url: String,
+    pub title: String,
+    pub entries: Vec<ConsoleEntry>,
+    pub dropped: u64,
+    pub cleared: bool,
+}
+
+/// How the browser finished [`TabAction::Console`].
+#[derive(Clone, Debug, PartialEq)]
+pub enum ConsoleResult {
+    Done(ConsoleData),
+    Failed(Outcome),
+}
+
+/// The answer to `page.console`.
+pub fn console_response(req: &Request, result: ConsoleResult) -> Response {
+    let outcome = match result {
+        ConsoleResult::Done(console) => {
+            let entries: Vec<Value> = console
+                .entries
+                .iter()
+                .take(MAX_DIAGNOSTIC_ENTRIES)
+                .map(|entry| {
+                    json!({
+                        "level": truncate(&entry.level, 16),
+                        "text": truncate(&entry.text, MAX_CONSOLE_TEXT_BYTES),
+                        "source": truncate(&entry.source, MAX_URL_LENGTH),
+                        "line": entry.line,
+                        "timestamp_ms": entry.timestamp_ms,
+                    })
+                })
+                .collect();
+            let total = entries.len();
+            Outcome::Success {
+                data: json!({
+                    "tab": tab_handle(console.item),
+                    "url": truncate(&console.url, MAX_URL_LENGTH),
+                    "title": truncate(&console.title, MAX_TITLE_BYTES),
+                    "entries": entries,
+                    "total": total,
+                    "dropped": console.dropped,
+                    "cleared": console.cleared,
+                }),
+            }
+        }
+        ConsoleResult::Failed(outcome) => outcome,
+    };
+    answer(req, outcome)
+}
+
+/// One metadata-only network request entry captured from a tab.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NetworkEntry {
+    pub method: String,
+    pub url: String,
+    pub status: i32,
+    pub net_error: i32,
+    pub error_text: String,
+    pub resource_type: String,
+    pub duration_ms: u64,
+    pub timestamp_ms: u64,
+}
+
+/// Network metadata payload returned by the browser for [`TabAction::Network`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NetworkData {
+    pub item: ItemId,
+    pub url: String,
+    pub title: String,
+    pub entries: Vec<NetworkEntry>,
+    pub dropped: u64,
+    pub cleared: bool,
+}
+
+/// How the browser finished [`TabAction::Network`].
+#[derive(Clone, Debug, PartialEq)]
+pub enum NetworkResult {
+    Done(NetworkData),
+    Failed(Outcome),
+}
+
+/// The answer to `page.network`.
+pub fn network_response(req: &Request, result: NetworkResult) -> Response {
+    let outcome = match result {
+        NetworkResult::Done(network) => {
+            let entries: Vec<Value> = network
+                .entries
+                .iter()
+                .take(MAX_DIAGNOSTIC_ENTRIES)
+                .map(|entry| {
+                    json!({
+                        "method": truncate(&entry.method, 16),
+                        "url": truncate(&entry.url, MAX_URL_LENGTH),
+                        "status": entry.status,
+                        "net_error": entry.net_error,
+                        "error_text": truncate(&entry.error_text, 128),
+                        "resource_type": truncate(&entry.resource_type, 32),
+                        "duration_ms": entry.duration_ms,
+                        "timestamp_ms": entry.timestamp_ms,
+                    })
+                })
+                .collect();
+            let total = entries.len();
+            Outcome::Success {
+                data: json!({
+                    "tab": tab_handle(network.item),
+                    "url": truncate(&network.url, MAX_URL_LENGTH),
+                    "title": truncate(&network.title, MAX_TITLE_BYTES),
+                    "entries": entries,
+                    "total": total,
+                    "dropped": network.dropped,
+                    "cleared": network.cleared,
+                }),
+            }
+        }
+        NetworkResult::Failed(outcome) => outcome,
     };
     answer(req, outcome)
 }
@@ -2463,6 +2700,63 @@ fn build_registry() -> Vec<CommandSpec> {
                     ),
                 }),
                 &["tab", "script"],
+            ),
+            true,
+        ),
+        spec(
+            "page.console",
+            Observation,
+            "Read bounded console messages (errors, warnings, logs) captured from an agent Space or shared tab, up to 200 entries",
+            schema(
+                json!({
+                    "tab": tab_param(),
+                    "level": {
+                        "type": "string",
+                        "enum": ["error", "warn", "all"],
+                        "description": "Minimum severity to include (default: all)",
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": MAX_DIAGNOSTIC_ENTRIES,
+                        "description": "Most recent matching entries to return (default: 200)",
+                    },
+                    "clear": {
+                        "type": "boolean",
+                        "description": "Clear the tab's console buffer after reading",
+                    },
+                    "keep": {
+                        "type": "boolean",
+                        "description": "Include entries from before the latest cross-origin navigation",
+                    },
+                }),
+                &["tab"],
+            ),
+            true,
+        ),
+        spec(
+            "page.network",
+            Observation,
+            "Read bounded metadata for completed and failed network requests on an agent Space or shared tab (no headers or bodies), up to 200 entries",
+            schema(
+                json!({
+                    "tab": tab_param(),
+                    "errors_only": {
+                        "type": "boolean",
+                        "description": "Only return HTTP 4xx/5xx or network-error requests",
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": MAX_DIAGNOSTIC_ENTRIES,
+                        "description": "Most recent matching entries to return (default: 200)",
+                    },
+                    "clear": {
+                        "type": "boolean",
+                        "description": "Clear the tab's network buffer after reading",
+                    },
+                }),
+                &["tab"],
             ),
             true,
         ),

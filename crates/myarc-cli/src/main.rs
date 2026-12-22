@@ -49,6 +49,7 @@ myarc: drive myArc's agent Space and run browser control commands
 
 Short commands act on the current tab with the last outline's refs:
   myarc open <url>            Open a tab, wait for load, print its outline
+                              (--ephemeral / --close closes the tab when done)
   myarc snapshot [-i]         Print the outline; -i keeps ref lines, the
                               lines they sit under and the heading and
                               text just before them
@@ -64,7 +65,8 @@ Short commands act on the current tab with the last outline's refs:
   myarc press <key> [<ref>]   Send Enter, Tab, Escape or another key
   myarc scroll <dir> [<ref>]  Scroll up, down, left or right
   myarc batch '<json>'        Run up to 16 actions on the current refs in
-                              one request, such as
+                              one request (--ephemeral / --close closes the tab
+                              after the batch, even on error), such as
                               '[{\"action\":\"fill\",\"ref\":\"@e1\",
                               \"text\":\"hi\"},{\"action\":\"click\",
                               \"ref\":\"@e4\"}]'
@@ -72,6 +74,10 @@ Short commands act on the current tab with the last outline's refs:
   myarc screenshot [<path>]   Save a PNG/JPEG screenshot to a file
   myarc eval <script>         Evaluate JavaScript in the current Agent Space
                               tab (opt-in in Settings > Advanced > Agent Control)
+  myarc console [--level error|warn|all] [--limit N] [--clear] [--keep]
+                              Print captured console messages for the tab
+  myarc network [--errors-only] [--limit N] [--clear]
+                              Print captured network request metadata (no headers/bodies)
   myarc back | forward | reload
                               Navigate, wait for load, print the new outline
   myarc close                 Close the current tab
@@ -161,12 +167,14 @@ Usage:
       Secrets are never imported: no passwords, cookies or history.
       --apply and --undo refuse with exit code 3 while myArc is running
       (its user-data-dir SingletonLock exists); quit it first.
-  myarc skill [install [--dir <dir>]]
+  myarc skill [install [--dir <dir>] | status [--json]]
       Print the agent usage guide (workflow, outline format, error handling
       and safety rules) matching this build of myarc.
       With `install`, write it to ~/.agents/skills/myarc-browser/SKILL.md
       (or <dir>/myarc-browser/SKILL.md) and link ~/.claude/skills/myarc-browser
       when ~/.claude/skills exists.
+      With `status`, report installed skill paths and whether each matches
+      this build without modifying any files.
       Docs: https://myarc.dev/docs/agent-skill/
   myarc --version
   myarc --help
@@ -200,6 +208,9 @@ enum Cli {
     Skill,
     SkillInstall {
         dir: Option<PathBuf>,
+    },
+    SkillStatus {
+        json: bool,
     },
     Commands {
         json: bool,
@@ -241,6 +252,7 @@ fn main() -> ExitCode {
         )),
         Ok(Cli::Skill) => print(SKILL_GUIDE.trim_end()),
         Ok(Cli::SkillInstall { dir }) => install_skill(dir),
+        Ok(Cli::SkillStatus { json }) => skill_status(json),
         Ok(Cli::Import(invocation)) => import::run(invocation),
         Ok(Cli::Commands { json, all }) => print(&commands(json, all)),
         Ok(Cli::Run {
@@ -333,6 +345,22 @@ fn parse(args: &[String]) -> Result<Cli, String> {
             "-i" | "--interactive" => overrides.interactive = true,
             "-q" | "--quiet" => overrides.quiet = true,
             "--no-wait" => overrides.no_wait = true,
+            "--ephemeral" | "--close" => overrides.ephemeral = true,
+            "--level" => match args.next() {
+                Some(level) if matches!(level.as_str(), "error" | "warn" | "all") => {
+                    overrides.level = Some(level.clone());
+                }
+                Some(other) => {
+                    return Err(format!(
+                        "--level {:?} must be error, warn, or all",
+                        mcp::bounded(other)
+                    ));
+                }
+                None => return Err(String::from("--level needs error, warn, or all")),
+            },
+            "--clear" => overrides.clear = true,
+            "--keep" => overrides.keep = true,
+            "--errors-only" => overrides.errors_only = true,
             "--offset" => match args.next() {
                 Some(bytes) => overrides.offset = Some(parse_byte_count("--offset", bytes)?),
                 None => return Err(String::from("--offset needs a byte count")),
@@ -383,10 +411,41 @@ fn parse(args: &[String]) -> Result<Cli, String> {
     }
     if let Some(command) = short::parse(&positional) {
         return command.and_then(|command| {
-            if (overrides.offset.is_some() || overrides.limit.is_some())
-                && !matches!(command, short::Short::Text { .. })
+            if overrides.offset.is_some() && !matches!(command, short::Short::Text { .. }) {
+                return Err(String::from("--offset only applies to text"));
+            }
+            if overrides.limit.is_some()
+                && !matches!(
+                    command,
+                    short::Short::Text { .. } | short::Short::Console | short::Short::Network
+                )
             {
-                return Err(String::from("--offset and --limit only apply to text"));
+                return Err(String::from(
+                    "--limit only applies to text, console, and network",
+                ));
+            }
+            if overrides.level.is_some() && !matches!(command, short::Short::Console) {
+                return Err(String::from("--level only applies to console"));
+            }
+            if overrides.keep && !matches!(command, short::Short::Console) {
+                return Err(String::from("--keep only applies to console"));
+            }
+            if overrides.errors_only && !matches!(command, short::Short::Network) {
+                return Err(String::from("--errors-only only applies to network"));
+            }
+            if overrides.clear && !matches!(command, short::Short::Console | short::Short::Network)
+            {
+                return Err(String::from("--clear only applies to console and network"));
+            }
+            if overrides.ephemeral
+                && !matches!(
+                    command,
+                    short::Short::Open { .. } | short::Short::Batch { .. }
+                )
+            {
+                return Err(String::from(
+                    "--ephemeral/--close only applies to open and batch",
+                ));
             }
             Ok(Cli::Short {
                 command,
@@ -441,8 +500,9 @@ fn parse(args: &[String]) -> Result<Cli, String> {
         ["mcp", ..] => Err(String::from("mcp takes no arguments besides --local")),
         ["skill"] if !json && dir.is_none() => Ok(Cli::Skill),
         ["skill", "install"] if !json => Ok(Cli::SkillInstall { dir }),
+        ["skill", "status"] if dir.is_none() => Ok(Cli::SkillStatus { json }),
         ["skill", ..] => Err(String::from(
-            "skill takes no arguments, or `install [--dir <dir>]`",
+            "skill takes no arguments, `install [--dir <dir>]`, or `status [--json]`",
         )),
         ["serve-local"] if !json => Ok(Cli::ServeLocal { dir }),
         ["serve-local", ..] => Err(String::from("serve-local takes no arguments besides --dir")),
@@ -892,6 +952,124 @@ fn link_claude_skill(_skills_root: &Path) -> Option<String> {
     None
 }
 
+fn fnv1a_64_hex(bytes: &[u8]) -> String {
+    let mut hash: u64 = 0xcbf29ce484222325;
+    for &byte in bytes {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    format!("{hash:016x}")
+}
+
+struct SkillTargetStatus {
+    name: &'static str,
+    path: PathBuf,
+    status: &'static str,
+    symlink_target: Option<String>,
+}
+
+fn collect_skill_status(home: &Path) -> Vec<SkillTargetStatus> {
+    let targets: [(&'static str, PathBuf); 5] = [
+        (
+            "agents",
+            home.join(".agents").join("skills").join("myarc-browser"),
+        ),
+        (
+            "claude",
+            home.join(".claude").join("skills").join("myarc-browser"),
+        ),
+        (
+            "codex",
+            home.join(".codex").join("skills").join("myarc-browser"),
+        ),
+        (
+            "gemini",
+            home.join(".gemini")
+                .join("config")
+                .join("skills")
+                .join("myarc-browser"),
+        ),
+        (
+            "cursor",
+            home.join(".cursor").join("skills").join("myarc-browser"),
+        ),
+    ];
+    targets
+        .into_iter()
+        .map(|(name, dir)| {
+            let symlink_target = std::fs::symlink_metadata(&dir)
+                .ok()
+                .filter(|m| m.file_type().is_symlink())
+                .and_then(|_| std::fs::read_link(&dir).ok())
+                .map(|p| p.display().to_string());
+            let skill_file = dir.join("SKILL.md");
+            let status = match std::fs::read_to_string(&skill_file) {
+                Ok(contents) if contents == SKILL_GUIDE => "installed (current)",
+                Ok(_) => "outdated",
+                Err(error) if error.kind() == ErrorKind::NotFound => {
+                    if symlink_target.is_some() {
+                        "broken symlink"
+                    } else {
+                        "not installed"
+                    }
+                }
+                Err(_) => "unreadable",
+            };
+            SkillTargetStatus {
+                name,
+                path: skill_file,
+                status,
+                symlink_target,
+            }
+        })
+        .collect()
+}
+
+fn skill_status(json_output: bool) -> ExitCode {
+    let home = match std::env::var_os("HOME") {
+        Some(home) if !home.is_empty() => PathBuf::from(home),
+        _ => {
+            write_line(&mut io::stderr(), "myarc: HOME is not set");
+            return ExitCode::FAILURE;
+        }
+    };
+    let embedded_hash = fnv1a_64_hex(SKILL_GUIDE.as_bytes());
+    let targets = collect_skill_status(&home);
+    if json_output {
+        let items: Vec<Value> = targets
+            .iter()
+            .map(|t| {
+                json!({
+                    "name": t.name,
+                    "path": t.path.display().to_string(),
+                    "status": t.status,
+                    "symlink_target": t.symlink_target,
+                })
+            })
+            .collect();
+        let payload = json!({
+            "version": VERSION,
+            "embedded_bytes": SKILL_GUIDE.len(),
+            "embedded_hash": embedded_hash,
+            "targets": items,
+        });
+        return print(&payload.to_string());
+    }
+    let mut lines = vec![format!(
+        "myarc-browser skill (embedded {} bytes, hash {})",
+        SKILL_GUIDE.len(),
+        embedded_hash
+    )];
+    for t in &targets {
+        let mut line = format!("  {:<8} {:<20} {}", t.name, t.status, t.path.display());
+        if let Some(link) = &t.symlink_target {
+            line.push_str(&format!(" -> {link}"));
+        }
+        lines.push(line);
+    }
+    print(&lines.join("\n"))
+}
+
 fn print(text: &str) -> ExitCode {
     if write_line(&mut io::stdout(), text) {
         ExitCode::SUCCESS
@@ -967,7 +1145,108 @@ mod tests {
             }
             _ => panic!("expected SkillInstall with --dir"),
         }
+        assert!(matches!(
+            parse(&strings(&["skill", "status"])),
+            Ok(Cli::SkillStatus { json: false })
+        ));
+        assert!(matches!(
+            parse(&strings(&["skill", "status", "--json"])),
+            Ok(Cli::SkillStatus { json: true })
+        ));
         assert!(parse(&strings(&["skill", "extra"])).is_err());
+    }
+
+    #[test]
+    fn collect_skill_status_reports_current_outdated_and_missing() {
+        let home =
+            std::env::temp_dir().join(format!("myarc-skill-status-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        write_skill_file(&home.join(".agents").join("skills")).expect("write current");
+        let outdated_dir = home.join(".codex").join("skills").join("myarc-browser");
+        std::fs::create_dir_all(&outdated_dir).expect("mkdir codex");
+        std::fs::write(outdated_dir.join("SKILL.md"), "old guide").expect("write outdated");
+
+        let statuses = collect_skill_status(&home);
+        let by_name = |name: &str| {
+            statuses
+                .iter()
+                .find(|s| s.name == name)
+                .expect("target present")
+                .status
+        };
+        assert_eq!(by_name("agents"), "installed (current)");
+        assert_eq!(by_name("codex"), "outdated");
+        assert_eq!(by_name("claude"), "not installed");
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn parse_ephemeral_flag_on_open_and_batch() {
+        match parse(&strings(&["open", "--ephemeral", "https://example.com"])) {
+            Ok(Cli::Short {
+                command: short::Short::Open { url },
+                overrides,
+                ..
+            }) => {
+                assert_eq!(url, "https://example.com");
+                assert!(overrides.ephemeral);
+            }
+            _ => panic!("expected ephemeral open"),
+        }
+        match parse(&strings(&[
+            "batch",
+            "--close",
+            r#"[{"action":"click","ref":"@e1"}]"#,
+        ])) {
+            Ok(Cli::Short {
+                command: short::Short::Batch { .. },
+                overrides,
+                ..
+            }) => assert!(overrides.ephemeral),
+            _ => panic!("expected ephemeral batch"),
+        }
+        assert!(parse(&strings(&["snapshot", "--ephemeral"])).is_err());
+    }
+
+    #[test]
+    fn parse_console_and_network_flags() {
+        match parse(&strings(&[
+            "console", "--tab", "t5", "--level", "error", "--limit", "25", "--clear", "--keep",
+        ])) {
+            Ok(Cli::Short {
+                command: short::Short::Console,
+                overrides,
+                ..
+            }) => {
+                assert_eq!(overrides.tab.as_deref(), Some("t5"));
+                assert_eq!(overrides.level.as_deref(), Some("error"));
+                assert_eq!(overrides.limit, Some(25));
+                assert!(overrides.clear);
+                assert!(overrides.keep);
+            }
+            _ => panic!("expected Short::Console"),
+        }
+        match parse(&strings(&[
+            "network",
+            "--errors-only",
+            "--limit",
+            "50",
+            "--clear",
+        ])) {
+            Ok(Cli::Short {
+                command: short::Short::Network,
+                overrides,
+                ..
+            }) => {
+                assert!(overrides.errors_only);
+                assert_eq!(overrides.limit, Some(50));
+                assert!(overrides.clear);
+            }
+            _ => panic!("expected Short::Network"),
+        }
+        assert!(parse(&strings(&["console", "--errors-only"])).is_err());
+        assert!(parse(&strings(&["network", "--level", "error"])).is_err());
+        assert!(parse(&strings(&["console", "--level", "bogus"])).is_err());
     }
 
     #[test]

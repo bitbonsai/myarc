@@ -3,9 +3,21 @@
 
 #include "myarc/workspace_service.h"
 
+namespace content {
+class WebContents;
+}  // namespace content
+
 namespace myarc {
 
 class BrowserWorkspaceAdapter;
+
+// UI thread. Attaches (if absent) the bounded per-tab console & network
+// observer used by page.console and page.network.
+void EnsureControlPageObserver(content::WebContents& page);
+
+// UI thread. Detaches the console & network observer from `page` (for example
+// when a user revokes Share with Agent on a tab).
+void RemoveControlPageObserver(content::WebContents& page);
 
 // UI thread. Runs a browser control tab command that the core has checked
 // against the agent Space, with `target` as the window the request runs in.

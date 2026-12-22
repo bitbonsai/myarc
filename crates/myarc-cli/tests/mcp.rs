@@ -125,12 +125,21 @@ fn scripted_session() {
         let properties = schema["properties"].as_object_mut().expect("properties");
         let output_path = properties.remove("output_path");
         let force = properties.remove("force");
+        let ephemeral = properties.remove("ephemeral");
         let documented = output_path.is_some() | force.is_some();
         assert_eq!(
             documented,
             ["page.text", "page.snapshot"].contains(&spec.id),
             "{name} documents output_path and force"
         );
+        assert_eq!(
+            ephemeral.is_some(),
+            ["tab.open", "page.batch"].contains(&spec.id),
+            "{name} documents ephemeral"
+        );
+        if let Some(ephemeral) = ephemeral {
+            assert_eq!(ephemeral["type"], "boolean", "{name}");
+        }
         assert_eq!(schema, spec.params);
         let description = tool["description"].as_str().unwrap();
         if documented {

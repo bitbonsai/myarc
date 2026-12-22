@@ -63,7 +63,7 @@ fn registry_ids_are_unique_and_match_the_spec_table() {
     let unique: BTreeSet<String> = ids.iter().map(|id| (*id).to_owned()).collect();
     assert_eq!(unique.len(), ids.len(), "duplicate IDs in {ids:?}");
     let spec = spec_command_ids();
-    assert_eq!(spec.len(), 46);
+    assert_eq!(spec.len(), 48);
     assert_eq!(unique, spec);
 }
 
@@ -106,6 +106,8 @@ fn registry_schemas_are_objects_and_only_tab_page_and_space_commands_are_impleme
             "page.wait",
             "page.batch",
             "page.eval",
+            "page.console",
+            "page.network",
             "space.list",
             "space.create",
             "space.select",
@@ -923,4 +925,132 @@ fn workspace_export_writes_the_workspace_and_rejects_bad_paths() {
         }
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn page_console_and_network_route_validate_and_format_responses() {
+    use myarc_control::{
+        ConsoleData, ConsoleEntry, ConsoleResult, MAX_CONSOLE_TEXT_BYTES, MAX_DIAGNOSTIC_ENTRIES,
+        NetworkData, NetworkEntry, NetworkResult, Routed, TabAction, console_response,
+        network_response, route,
+    };
+
+    let mut workspace = Workspace::default();
+    let agent_space = workspace.ensure_agent_space(1).expect("agent space");
+    let item = workspace
+        .add_temporary_item(agent_space)
+        .expect("agent tab");
+    let handle = format!("t{item}");
+
+    // Valid console route with defaults
+    let req = request("page.console", json!({ "tab": handle }));
+    match route(&mut workspace, DEFAULT_WINDOW_ID, &req) {
+        Routed::Tab(TabAction::Console {
+            item: got_item,
+            level,
+            limit,
+            clear,
+            keep,
+        }) => {
+            assert_eq!(got_item, item);
+            assert_eq!(level, "all");
+            assert_eq!(limit, MAX_DIAGNOSTIC_ENTRIES);
+            assert!(!clear);
+            assert!(!keep);
+        }
+        other => panic!("expected TabAction::Console, got {other:?}"),
+    }
+
+    // Invalid console params
+    for bad in [
+        json!({ "tab": handle, "level": "trace" }),
+        json!({ "tab": handle, "limit": 0 }),
+        json!({ "tab": handle, "limit": 201 }),
+    ] {
+        let req = request("page.console", bad);
+        match route(&mut workspace, DEFAULT_WINDOW_ID, &req) {
+            Routed::Answered(response) => {
+                assert!(matches!(response.outcome, Outcome::Invalid { .. }));
+            }
+            other => panic!("expected Invalid, got {other:?}"),
+        }
+    }
+
+    // Valid network route with options
+    let net_req = request(
+        "page.network",
+        json!({ "tab": handle, "errors_only": true, "limit": 50, "clear": true }),
+    );
+    match route(&mut workspace, DEFAULT_WINDOW_ID, &net_req) {
+        Routed::Tab(TabAction::Network {
+            item: got_item,
+            errors_only,
+            limit,
+            clear,
+        }) => {
+            assert_eq!(got_item, item);
+            assert!(errors_only);
+            assert_eq!(limit, 50);
+            assert!(clear);
+        }
+        other => panic!("expected TabAction::Network, got {other:?}"),
+    }
+
+    // Console response truncates long text cleanly
+    let long_msg = "x".repeat(MAX_CONSOLE_TEXT_BYTES + 500);
+    let resp = console_response(
+        &req,
+        ConsoleResult::Done(ConsoleData {
+            item,
+            url: String::from("http://127.0.0.1:8080/"),
+            title: String::from("Test"),
+            entries: vec![ConsoleEntry {
+                level: String::from("error"),
+                text: long_msg,
+                source: String::from("http://127.0.0.1:8080/app.js"),
+                line: 42,
+                timestamp_ms: 1_700_000_000_000,
+            }],
+            dropped: 3,
+            cleared: true,
+        }),
+    );
+    let Outcome::Success { data } = resp.outcome else {
+        panic!("expected console success");
+    };
+    assert_eq!(data["total"], 1);
+    assert_eq!(data["dropped"], 3);
+    assert_eq!(data["cleared"], true);
+    assert_eq!(
+        data["entries"][0]["text"].as_str().unwrap().len(),
+        MAX_CONSOLE_TEXT_BYTES
+    );
+
+    // Network response formats metadata without leaking bodies/headers
+    let resp = network_response(
+        &net_req,
+        NetworkResult::Done(NetworkData {
+            item,
+            url: String::from("http://127.0.0.1:8080/"),
+            title: String::from("Test"),
+            entries: vec![NetworkEntry {
+                method: String::from("GET"),
+                url: String::from("http://127.0.0.1:8080/api/500"),
+                status: 500,
+                net_error: 0,
+                error_text: String::new(),
+                resource_type: String::from("fetch"),
+                duration_ms: 12,
+                timestamp_ms: 1_700_000_000_001,
+            }],
+            dropped: 0,
+            cleared: false,
+        }),
+    );
+    let Outcome::Success { data } = resp.outcome else {
+        panic!("expected network success");
+    };
+    assert_eq!(data["total"], 1);
+    assert_eq!(data["entries"][0]["status"], 500);
+    assert_eq!(data["entries"][0]["resource_type"], "fetch");
 }

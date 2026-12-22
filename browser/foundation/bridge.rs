@@ -644,6 +644,12 @@ mod ffi {
         // page.eval: evaluate JavaScript in the tab's isolated world and
         // answer with answer_eval_request.
         Eval,
+        // page.console: read captured console entries and answer with
+        // answer_console_request.
+        Console,
+        // page.network: read captured network request metadata and answer with
+        // answer_network_request.
+        Network,
     }
 
     // A tab outside the agent Space explicitly shared by the user for this
@@ -675,6 +681,16 @@ mod ffi {
         quiet: bool,
         // JavaScript source for page.eval.
         script: String,
+        // Level filter for page.console ("error", "warn", "all").
+        console_level: String,
+        // Entry limit for page.console and page.network.
+        diagnostic_limit: usize,
+        // Clear buffer after reading for page.console / page.network.
+        diagnostic_clear: bool,
+        // Include entries from prior origins for page.console.
+        console_keep: bool,
+        // Only return failed requests for page.network.
+        network_errors_only: bool,
         // True when this action targets a user-shared tab outside the agent Space.
         shared: bool,
         // Owning Profile directory name for a shared tab target.
@@ -723,6 +739,43 @@ mod ffi {
         ok: bool,
         value_json: String,
         error: String,
+    }
+
+    struct ConsoleEntryRecord {
+        level: String,
+        text: String,
+        source: String,
+        line: u32,
+        timestamp_ms: u64,
+    }
+
+    struct ConsoleRecord {
+        item: u64,
+        url: String,
+        title: String,
+        entries: Vec<ConsoleEntryRecord>,
+        dropped: u64,
+        cleared: bool,
+    }
+
+    struct NetworkEntryRecord {
+        method: String,
+        url: String,
+        status: i32,
+        net_error: i32,
+        error_text: String,
+        resource_type: String,
+        duration_ms: u64,
+        timestamp_ms: u64,
+    }
+
+    struct NetworkRecord {
+        item: u64,
+        url: String,
+        title: String,
+        entries: Vec<NetworkEntryRecord>,
+        dropped: u64,
+        cleared: bool,
     }
 
     // One accessibility node for page.snapshot. `role` is Chromium's role
@@ -1435,6 +1488,20 @@ mod ffi {
             status: TabStatus,
             reason: &str,
             result: EvalRecord,
+        );
+        // Answers page.console with captured console entries.
+        fn answer_console_request(
+            reply: &mut ControlReply,
+            status: TabStatus,
+            reason: &str,
+            result: ConsoleRecord,
+        );
+        // Answers page.network with captured network request metadata.
+        fn answer_network_request(
+            reply: &mut ControlReply,
+            status: TabStatus,
+            reason: &str,
+            result: NetworkRecord,
         );
         // Milliseconds to wait for page.eval before answering timeout.
         fn control_eval_timeout_ms() -> u64;
@@ -4522,6 +4589,11 @@ pub fn answer_control_request(
         items: Vec::new(),
         quiet: false,
         script: String::new(),
+        console_level: String::new(),
+        diagnostic_limit: 0,
+        diagnostic_clear: false,
+        console_keep: false,
+        network_errors_only: false,
         shared: false,
         profile_dir: String::new(),
         shared_items: Vec::new(),
@@ -4641,6 +4713,30 @@ pub fn answer_control_request(
         TabAction::Eval { item, script } => {
             plan.script = script;
             (Kind::Eval, item)
+        }
+        TabAction::Console {
+            item,
+            level,
+            limit,
+            clear,
+            keep,
+        } => {
+            plan.console_level = level;
+            plan.diagnostic_limit = limit;
+            plan.diagnostic_clear = clear;
+            plan.console_keep = keep;
+            (Kind::Console, item)
+        }
+        TabAction::Network {
+            item,
+            errors_only,
+            limit,
+            clear,
+        } => {
+            plan.network_errors_only = errors_only;
+            plan.diagnostic_limit = limit;
+            plan.diagnostic_clear = clear;
+            (Kind::Network, item)
         }
     };
     plan
@@ -4812,6 +4908,85 @@ pub fn control_eval_timeout_ms() -> u64 {
 
 pub fn control_eval_max_result_bytes() -> usize {
     control::MAX_EVAL_RESULT_BYTES
+}
+
+pub fn answer_console_request(
+    reply: &mut ControlReply,
+    status: ffi::TabStatus,
+    reason: &str,
+    result: ffi::ConsoleRecord,
+) {
+    use control::{ConsoleData, ConsoleEntry, ConsoleResult};
+    let Some(pending) = reply.pending.take() else {
+        return;
+    };
+    let outcome = if status == ffi::TabStatus::Done {
+        ConsoleResult::Done(ConsoleData {
+            item: result.item,
+            url: result.url,
+            title: result.title,
+            entries: result
+                .entries
+                .into_iter()
+                .map(|entry| ConsoleEntry {
+                    level: entry.level,
+                    text: entry.text,
+                    source: entry.source,
+                    line: entry.line,
+                    timestamp_ms: entry.timestamp_ms,
+                })
+                .collect(),
+            dropped: result.dropped,
+            cleared: result.cleared,
+        })
+    } else {
+        ConsoleResult::Failed(failure(status, reason.to_owned()))
+    };
+    let response = control::in_profile(&reply.profile, || {
+        control::console_response(pending.request(), outcome)
+    });
+    pending.reply(response);
+}
+
+pub fn answer_network_request(
+    reply: &mut ControlReply,
+    status: ffi::TabStatus,
+    reason: &str,
+    result: ffi::NetworkRecord,
+) {
+    use control::{NetworkData, NetworkEntry, NetworkResult};
+    let Some(pending) = reply.pending.take() else {
+        return;
+    };
+    let outcome = if status == ffi::TabStatus::Done {
+        NetworkResult::Done(NetworkData {
+            item: result.item,
+            url: result.url,
+            title: result.title,
+            entries: result
+                .entries
+                .into_iter()
+                .map(|entry| NetworkEntry {
+                    method: entry.method,
+                    url: entry.url,
+                    status: entry.status,
+                    net_error: entry.net_error,
+                    error_text: entry.error_text,
+                    resource_type: entry.resource_type,
+                    duration_ms: entry.duration_ms,
+                    timestamp_ms: entry.timestamp_ms,
+                })
+                .collect(),
+            dropped: result.dropped,
+            cleared: result.cleared,
+        })
+    } else {
+        NetworkResult::Failed(failure(status, reason.to_owned()))
+    };
+    let response = control::in_profile(&reply.profile, || {
+        control::network_response(pending.request(), outcome)
+    });
+    pending.reply(response);
 }
 
 #[allow(clippy::too_many_arguments)]

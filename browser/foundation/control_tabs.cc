@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <deque>
 #include <map>
 #include <memory>
 #include <optional>
@@ -47,22 +48,30 @@
 #include "content/public/browser/render_widget_host_view.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_observer.h"
+#include "content/public/browser/web_contents_user_data.h"
 #include "mojo/public/cpp/bindings/associated_remote.h"
 #include "mojo/public/cpp/bindings/remote.h"
 #include "myarc/browser_workspace_adapter.h"
 #include "myarc/control_prefs.h"
 #include "myarc/screenshot.h"
+#include "net/base/net_errors.h"
+#include "net/base/url_util.h"
+#include "net/http/http_response_headers.h"
+#include "services/network/public/mojom/fetch_api.mojom-shared.h"
 #include "services/service_manager/public/cpp/interface_provider.h"
 #include "third_party/blink/public/common/associated_interfaces/associated_interface_provider.h"
 #include "third_party/blink/public/common/input/web_input_event.h"
 #include "third_party/blink/public/mojom/content_extraction/ai_page_content.mojom.h"
+#include "third_party/blink/public/mojom/devtools/console_message.mojom-shared.h"
 #include "third_party/blink/public/mojom/input/scroll_direction.mojom-shared.h"
+#include "third_party/blink/public/mojom/loader/resource_load_info.mojom.h"
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "ui/accessibility/ax_enum_util.h"
 #include "ui/accessibility/ax_mode.h"
 #include "ui/accessibility/ax_node_data.h"
 #include "ui/accessibility/ax_tree_update.h"
 #include "ui/base/page_transition_types.h"
+#include "url/origin.h"
 #include "ui/events/base_event_utils.h"
 #include "ui/events/keycodes/dom/dom_code.h"
 #include "ui/events/keycodes/dom/dom_key.h"
@@ -1995,7 +2004,351 @@ class EvalRunner final : public content::WebContentsObserver {
   base::WeakPtrFactory<EvalRunner> weak_factory_{this};
 };
 
+constexpr size_t kMaxDiagnosticEntries = 200;
+constexpr size_t kMaxConsoleTextBytes = 2048;
+
+GURL PageUrl(content::WebContents& page) {
+  GURL url = page.GetLastCommittedURL();
+  return url.is_empty() ? page.GetVisibleURL() : url;
+}
+
+std::string TruncateUtf8(std::string text, size_t max_bytes) {
+  if (text.size() <= max_bytes) {
+    return text;
+  }
+  size_t end = max_bytes;
+  while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80) {
+    --end;
+  }
+  text.resize(end);
+  return text;
+}
+
+std::string SanitizeNetworkUrl(const GURL& url) {
+  if (!url.is_valid()) {
+    return {};
+  }
+  GURL::Replacements replacements;
+  replacements.ClearUsername();
+  replacements.ClearPassword();
+  replacements.ClearRef();
+  if (!net::IsLocalhost(url)) {
+    replacements.ClearQuery();
+  }
+  return url.ReplaceComponents(replacements).spec();
+}
+
+std::string ConsoleLevelName(blink::mojom::ConsoleMessageLevel level) {
+  switch (level) {
+    case blink::mojom::ConsoleMessageLevel::kError:
+      return "error";
+    case blink::mojom::ConsoleMessageLevel::kWarning:
+      return "warn";
+    case blink::mojom::ConsoleMessageLevel::kInfo:
+      return "info";
+    case blink::mojom::ConsoleMessageLevel::kVerbose:
+      return "debug";
+  }
+  return "info";
+}
+
+bool MatchesConsoleLevel(std::string_view entry_level,
+                         std::string_view filter) {
+  if (filter == "error") {
+    return entry_level == "error";
+  }
+  if (filter == "warn") {
+    return entry_level == "error" || entry_level == "warn";
+  }
+  return true;
+}
+
+std::string ResourceTypeName(network::mojom::RequestDestination destination) {
+  using Dest = network::mojom::RequestDestination;
+  switch (destination) {
+    case Dest::kDocument:
+    case Dest::kIframe:
+    case Dest::kFrame:
+    case Dest::kFencedframe:
+      return "document";
+    case Dest::kScript:
+    case Dest::kWorker:
+    case Dest::kSharedWorker:
+    case Dest::kServiceWorker:
+      return "script";
+    case Dest::kStyle:
+      return "stylesheet";
+    case Dest::kImage:
+      return "image";
+    case Dest::kFont:
+      return "font";
+    case Dest::kAudio:
+    case Dest::kVideo:
+    case Dest::kTrack:
+      return "media";
+    case Dest::kEmpty:
+      return "fetch";
+    default:
+      return "other";
+  }
+}
+
+uint64_t NowEpochMs() {
+  const int64_t ms =
+      base::Time::Now().InMillisecondsSinceUnixEpoch();
+  return ms > 0 ? static_cast<uint64_t>(ms) : 0;
+}
+
+// Bounded per-tab ring buffers for page.console and page.network. Attached to
+// Agent Profile tabs and user-shared tabs only; never records headers or bodies.
+class ControlPageObserver final
+    : public content::WebContentsObserver,
+      public content::WebContentsUserData<ControlPageObserver> {
+ public:
+  struct ConsoleItem {
+    uint64_t origin_epoch = 0;
+    std::string level;
+    std::string text;
+    std::string source;
+    uint32_t line = 0;
+    uint64_t timestamp_ms = 0;
+  };
+
+  struct NetworkItem {
+    std::string method;
+    std::string url;
+    int32_t status = 0;
+    int32_t net_error = 0;
+    std::string error_text;
+    std::string resource_type;
+    uint64_t duration_ms = 0;
+    uint64_t timestamp_ms = 0;
+  };
+
+  ~ControlPageObserver() override = default;
+
+  void OnDidAddMessageToConsole(
+      content::RenderFrameHost* source_frame,
+      blink::mojom::ConsoleMessageLevel log_level,
+      const std::u16string& message,
+      int32_t line_no,
+      const std::u16string& source_id,
+      const std::optional<std::u16string>& untrusted_stack_trace) override {
+    if (console_.size() >= kMaxDiagnosticEntries) {
+      console_.pop_front();
+      ++console_dropped_;
+    }
+    ConsoleItem item;
+    item.origin_epoch = origin_epoch_;
+    item.level = ConsoleLevelName(log_level);
+    item.text = TruncateUtf8(base::UTF16ToUTF8(message), kMaxConsoleTextBytes);
+    item.source = base::UTF16ToUTF8(source_id);
+    item.line = line_no > 0 ? static_cast<uint32_t>(line_no) : 0;
+    item.timestamp_ms = NowEpochMs();
+    console_.push_back(std::move(item));
+  }
+
+  void ResourceLoadComplete(
+      content::RenderFrameHost* render_frame_host,
+      const content::GlobalRequestID& request_id,
+      const GURL& original_url,
+      const blink::mojom::ResourceLoadInfo& info) override {
+    const GURL& target_url =
+        info.final_url.is_valid() ? info.final_url : original_url;
+    if (!target_url.SchemeIsHTTPOrHTTPS()) {
+      return;
+    }
+    NetworkItem item;
+    item.method = info.method.empty() ? "GET" : info.method;
+    item.url = SanitizeNetworkUrl(target_url);
+    item.status = info.http_status_code;
+    item.net_error = info.net_error;
+    item.error_text =
+        info.net_error != net::OK ? net::ErrorToShortString(info.net_error) : "";
+    item.resource_type = ResourceTypeName(info.request_destination);
+    if (!info.load_timing_info.request_start.is_null() &&
+        !info.load_timing_info.receive_headers_end.is_null() &&
+        info.load_timing_info.receive_headers_end >=
+            info.load_timing_info.request_start) {
+      item.duration_ms = static_cast<uint64_t>(
+          (info.load_timing_info.receive_headers_end -
+           info.load_timing_info.request_start)
+              .InMilliseconds());
+    }
+    item.timestamp_ms = NowEpochMs();
+    PushNetwork(std::move(item));
+  }
+
+  void DidFinishNavigation(
+      content::NavigationHandle* navigation_handle) override {
+    if (!navigation_handle || !navigation_handle->IsInPrimaryMainFrame() ||
+        navigation_handle->IsSameDocument()) {
+      return;
+    }
+    const GURL& url = navigation_handle->GetURL();
+    if (navigation_handle->HasCommitted() && url.is_valid()) {
+      const url::Origin next_origin = url::Origin::Create(url);
+      if (has_origin_ && !last_origin_.IsSameOriginWith(next_origin)) {
+        ++origin_epoch_;
+      }
+      last_origin_ = next_origin;
+      has_origin_ = true;
+    }
+    if (!url.SchemeIsHTTPOrHTTPS()) {
+      return;
+    }
+    const net::Error err = navigation_handle->GetNetErrorCode();
+    if (!navigation_handle->HasCommitted() && err == net::OK) {
+      return;
+    }
+    NetworkItem item;
+    item.method = navigation_handle->IsPost() ? "POST" : "GET";
+    item.url = SanitizeNetworkUrl(url);
+    item.status = navigation_handle->GetResponseHeaders()
+                      ? navigation_handle->GetResponseHeaders()->response_code()
+                      : 0;
+    item.net_error = err;
+    item.error_text = err != net::OK ? net::ErrorToShortString(err) : "";
+    item.resource_type = "document";
+    const base::TimeDelta elapsed =
+        base::TimeTicks::Now() - navigation_handle->NavigationStart();
+    if (elapsed.is_positive()) {
+      item.duration_ms = static_cast<uint64_t>(elapsed.InMilliseconds());
+    }
+    item.timestamp_ms = NowEpochMs();
+    PushNetwork(std::move(item));
+  }
+
+  foundation::ConsoleRecord ReadConsole(uint64_t item_id,
+                                        content::WebContents& page,
+                                        std::string_view level_filter,
+                                        size_t limit,
+                                        bool clear,
+                                        bool keep) {
+    foundation::ConsoleRecord record;
+    record.item = item_id;
+    record.url = PageUrl(page).spec();
+    record.title = base::UTF16ToUTF8(page.GetTitle());
+    record.dropped = console_dropped_;
+    record.cleared = clear;
+
+    std::vector<const ConsoleItem*> matched;
+    matched.reserve(console_.size());
+    for (const auto& entry : console_) {
+      if (!keep && entry.origin_epoch != origin_epoch_) {
+        continue;
+      }
+      if (!MatchesConsoleLevel(entry.level, level_filter)) {
+        continue;
+      }
+      matched.push_back(&entry);
+    }
+    const size_t start =
+        limit > 0 && matched.size() > limit ? matched.size() - limit : 0;
+    for (size_t i = start; i < matched.size(); ++i) {
+      const ConsoleItem* entry = matched[i];
+      foundation::ConsoleEntryRecord out;
+      out.level = entry->level;
+      out.text = entry->text;
+      out.source = entry->source;
+      out.line = entry->line;
+      out.timestamp_ms = entry->timestamp_ms;
+      record.entries.push_back(std::move(out));
+    }
+    if (clear) {
+      console_.clear();
+      console_dropped_ = 0;
+    }
+    return record;
+  }
+
+  foundation::NetworkRecord ReadNetwork(uint64_t item_id,
+                                        content::WebContents& page,
+                                        bool errors_only,
+                                        size_t limit,
+                                        bool clear) {
+    foundation::NetworkRecord record;
+    record.item = item_id;
+    record.url = PageUrl(page).spec();
+    record.title = base::UTF16ToUTF8(page.GetTitle());
+    record.dropped = network_dropped_;
+    record.cleared = clear;
+
+    std::vector<const NetworkItem*> matched;
+    matched.reserve(network_.size());
+    for (const auto& entry : network_) {
+      if (errors_only && entry.status < 400 && entry.net_error == net::OK) {
+        continue;
+      }
+      matched.push_back(&entry);
+    }
+    const size_t start =
+        limit > 0 && matched.size() > limit ? matched.size() - limit : 0;
+    for (size_t i = start; i < matched.size(); ++i) {
+      const NetworkItem* entry = matched[i];
+      foundation::NetworkEntryRecord out;
+      out.method = entry->method;
+      out.url = entry->url;
+      out.status = entry->status;
+      out.net_error = entry->net_error;
+      out.error_text = entry->error_text;
+      out.resource_type = entry->resource_type;
+      out.duration_ms = entry->duration_ms;
+      out.timestamp_ms = entry->timestamp_ms;
+      record.entries.push_back(std::move(out));
+    }
+    if (clear) {
+      network_.clear();
+      network_dropped_ = 0;
+    }
+    return record;
+  }
+
+ private:
+  friend class content::WebContentsUserData<ControlPageObserver>;
+
+  explicit ControlPageObserver(content::WebContents* contents)
+      : content::WebContentsObserver(contents),
+        content::WebContentsUserData<ControlPageObserver>(*contents) {
+    const GURL url = PageUrl(*contents);
+    if (url.is_valid()) {
+      last_origin_ = url::Origin::Create(url);
+      has_origin_ = true;
+    }
+  }
+
+  void PushNetwork(NetworkItem item) {
+    if (network_.size() >= kMaxDiagnosticEntries) {
+      network_.pop_front();
+      ++network_dropped_;
+    }
+    network_.push_back(std::move(item));
+  }
+
+  std::deque<ConsoleItem> console_;
+  uint64_t console_dropped_ = 0;
+  std::deque<NetworkItem> network_;
+  uint64_t network_dropped_ = 0;
+  url::Origin last_origin_;
+  bool has_origin_ = false;
+  uint64_t origin_epoch_ = 0;
+
+  WEB_CONTENTS_USER_DATA_KEY_DECL();
+};
+
+WEB_CONTENTS_USER_DATA_KEY_IMPL(ControlPageObserver);
+
 }  // namespace
+
+void EnsureControlPageObserver(content::WebContents& page) {
+  DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
+  ControlPageObserver::CreateForWebContents(&page);
+}
+
+void RemoveControlPageObserver(content::WebContents& page) {
+  DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
+  page.RemoveUserData(ControlPageObserver::UserDataKey());
+}
 
 void RunTabAction(BrowserWorkspaceAdapter& target,
                   rust::Box<foundation::ControlReply> reply,
@@ -2010,6 +2363,8 @@ void RunTabAction(BrowserWorkspaceAdapter& target,
       case TabActionKind::Act:
       case TabActionKind::Batch:
       case TabActionKind::Eval:
+      case TabActionKind::Console:
+      case TabActionKind::Network:
         break;
       default:
         foundation::refuse_control_request(
@@ -2074,6 +2429,7 @@ void RunTabAction(BrowserWorkspaceAdapter& target,
       return;
     }
     // Navigate started the page's first navigation already.
+    EnsureControlPageObserver(*page);
     (new CommitWait(*page, result.id, std::move(reply), /*any=*/true))->Arm(0);
     return;
   }
@@ -2103,6 +2459,8 @@ void RunTabAction(BrowserWorkspaceAdapter& target,
     case TabActionKind::Act:
     case TabActionKind::Batch:
     case TabActionKind::Eval:
+    case TabActionKind::Console:
+    case TabActionKind::Network:
       if (const std::string refusal = PageRefusal(*page); !refusal.empty()) {
         foundation::refuse_control_request(
             *reply, rust::Str(refusal.data(), refusal.size()));
@@ -2117,6 +2475,7 @@ void RunTabAction(BrowserWorkspaceAdapter& target,
   // has the window in front: a watched action types at human speed, an
   // unattended one fills and settles at once.
   TouchStayAwake(*page);
+  EnsureControlPageObserver(*page);
   const bool watched =
       (plan.shared ? (owner && owner->WindowActive()) : target.WindowActive()) &&
       page->GetVisibility() == content::Visibility::VISIBLE;
@@ -2258,6 +2617,44 @@ void RunTabAction(BrowserWorkspaceAdapter& target,
       (new EvalRunner(*page, plan.item, std::string(plan.script),
                       std::move(reply)))
           ->Start(base::Milliseconds(foundation::control_eval_timeout_ms()));
+      return;
+    }
+    case TabActionKind::Console: {
+      auto* observer = ControlPageObserver::FromWebContents(page);
+      foundation::ConsoleRecord record =
+          observer
+              ? observer->ReadConsole(
+                    plan.item, *page,
+                    std::string_view(plan.console_level.data(),
+                                     plan.console_level.size()),
+                    plan.diagnostic_limit, plan.diagnostic_clear,
+                    plan.console_keep)
+              : foundation::ConsoleRecord{};
+      if (!observer) {
+        record.item = plan.item;
+        record.url = PageUrl(*page).spec();
+        record.title = base::UTF16ToUTF8(page->GetTitle());
+        record.cleared = plan.diagnostic_clear;
+      }
+      foundation::answer_console_request(*reply, TabStatus::Done, "",
+                                         std::move(record));
+      return;
+    }
+    case TabActionKind::Network: {
+      auto* observer = ControlPageObserver::FromWebContents(page);
+      foundation::NetworkRecord record =
+          observer ? observer->ReadNetwork(
+                         plan.item, *page, plan.network_errors_only,
+                         plan.diagnostic_limit, plan.diagnostic_clear)
+                   : foundation::NetworkRecord{};
+      if (!observer) {
+        record.item = plan.item;
+        record.url = PageUrl(*page).spec();
+        record.title = base::UTF16ToUTF8(page->GetTitle());
+        record.cleared = plan.diagnostic_clear;
+      }
+      foundation::answer_network_request(*reply, TabStatus::Done, "",
+                                         std::move(record));
       return;
     }
     case TabActionKind::Navigate: {

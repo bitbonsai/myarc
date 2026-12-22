@@ -2763,6 +2763,9 @@ foundation::MutationResult BrowserWorkspaceAdapter::Open(const GURL& url,
   result = Binding::Set(*page, item, space);
   if (result.ok) {
     DCHECK_EQ(ItemIdForContents(*page), item);
+    if (IsAgentProfileDir(profile_->GetBaseName().AsUTF8Unsafe())) {
+      EnsureControlPageObserver(*page);
+    }
     if (opened)
       *opened = true;
     if (space != sidebar.current_space.id && !switch_space) {
@@ -3078,6 +3081,10 @@ void BrowserWorkspaceAdapter::SetTabSharedWithAgent(uint64_t item,
   auto& set = ForProfile(*profile_).shared_agent_tabs;
   if (!shared) {
     if (set.erase(item) > 0) {
+      BrowserWorkspaceAdapter* owner = nullptr;
+      if (content::WebContents* page = FindPage(item, &owner)) {
+        RemoveControlPageObserver(*page);
+      }
       NotifyAdaptersControlChanged(*profile_);
     }
     return;
@@ -3103,6 +3110,9 @@ void BrowserWorkspaceAdapter::SetTabSharedWithAgent(uint64_t item,
   content::WebContents* page = FindPage(item, &owner);
   if (!page && row->has_url) {
     OpenDormantPage(*row, &page);
+  }
+  if (page) {
+    EnsureControlPageObserver(*page);
   }
   if (set.insert(item).second) {
     NotifyAdaptersControlChanged(*profile_);
@@ -4854,6 +4864,19 @@ void BrowserWorkspaceAdapter::OnTabStripModelChanged(
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   if (mini_player_) {
     mini_player_->TabsChanged(change);
+  }
+  if (IsAgentProfileDir(profile_->GetBaseName().AsUTF8Unsafe())) {
+    if (change.type() == TabStripModelChange::kInserted) {
+      for (const auto& entry : change.GetInsert()->contents) {
+        if (entry.contents) {
+          EnsureControlPageObserver(*entry.contents);
+        }
+      }
+    } else if (change.type() == TabStripModelChange::kReplaced) {
+      if (auto* replacement = change.GetReplace()->new_contents.get()) {
+        EnsureControlPageObserver(*replacement);
+      }
+    }
   }
   if (change.type() == TabStripModelChange::kReplaced) {
     const auto* replace = change.GetReplace();

@@ -1,5 +1,10 @@
 # Development log
 
+## 2026-12-22: Agent CLI/MCP Pack A (`console`, `network`, `--ephemeral`, `skill status`)
+- Change: added bounded per-tab `page.console` and metadata-only `page.network` observers (`ControlPageObserver` in `browser/foundation/control_tabs.cc`, FFI in `bridge.rs`, protocol in `crates/control`), `--ephemeral`/`--close` cleanup on `myarc open`/`myarc batch` (plus MCP `ephemeral: true`), and read-only `myarc skill status [--json]`.
+- Verified: `gn check //myarc:browser_workspace_adapter`, macOS `out/MyarcRelease` `chrome` build, `cargo fmt`/`rustfmt`/`clippy`/workspace tests, `tools/check_docs.py`, `tools/export_patches.py --check`, and live background runtime test against `myArc.app` (`console`, `console --level error`, `console --clear`, `network --errors-only`, `open --ephemeral`, `skill status`) all passed.
+- Limit: Linux build/runtime check and Pack B (`myarc viewport` + skill/docs refresh) remain next.
+
 ## 2026-12-16: Google Calendar hover preview
 - Live Favorites and Pins share Gmail’s hover controller. Calendar reads visible events locally into a six-hour glass timeline with event, Join and Create actions.
 - 14 Node tests, both GN checks and the macOS release build passed. Live Calendar hover, Linux and gallery captures remain unverified.

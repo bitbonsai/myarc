@@ -18,6 +18,8 @@ use crate::output::{self, Target};
 /// The tools whose answer is page text: untrusted, possibly large, and an
 /// indirect prompt-injection vector. A caller may send it to a file instead.
 const SPOOLED: [&str; 2] = ["page.text", "page.snapshot"];
+/// The tools that accept `ephemeral: true` to close the tab after running.
+const EPHEMERAL: [&str; 2] = ["tab.open", "page.batch"];
 /// Longest `output_path` accepted, in bytes.
 const MAX_PATH_BYTES: usize = 4096;
 
@@ -264,17 +266,77 @@ impl Server {
         } else {
             Spool::inline(arguments)
         };
+        let (ephemeral, params_map) = if EPHEMERAL.contains(&spec.id) {
+            match take_ephemeral_option(arguments.params) {
+                Ok(pair) => pair,
+                Err(message) => return Ok(tool_error(message)),
+            }
+        } else {
+            (false, arguments.params)
+        };
+        let batch_tab_handle = if ephemeral && spec.id == "page.batch" {
+            params_map
+                .get("tab")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        } else {
+            None
+        };
         self.calls += 1;
-        let response = match self.backend.handle(Request {
+        let mut response = match self.backend.handle(Request {
             id: format!("mcp-{}", self.calls),
             command: spec.id.to_owned(),
-            params: Value::Object(arguments.params),
+            params: Value::Object(params_map),
         }) {
             Ok(response) => response,
             Err(message) => {
                 return Ok(tool_error(message));
             }
         };
+        let mut ephemeral_closed = false;
+        if ephemeral && spec.id == "tab.open" {
+            if let Outcome::Success { data } = &response.outcome
+                && let Some(handle) = data["tab"]["handle"].as_str().map(str::to_owned)
+                && !handle.is_empty()
+            {
+                if data["tab"]["loading"] == true {
+                    self.calls += 1;
+                    let _ = self.backend.handle(Request {
+                        id: format!("mcp-{}", self.calls),
+                        command: String::from("page.wait"),
+                        params: json!({ "tab": handle, "timeout_ms": 10_000 }),
+                    });
+                }
+                self.calls += 1;
+                if let Ok(snapshot) = self.backend.handle(Request {
+                    id: format!("mcp-{}", self.calls),
+                    command: String::from("page.snapshot"),
+                    params: json!({ "tab": handle }),
+                }) {
+                    response = snapshot;
+                }
+                self.calls += 1;
+                if let Ok(closed) = self.backend.handle(Request {
+                    id: format!("mcp-{}", self.calls),
+                    command: String::from("tab.close"),
+                    params: json!({ "tab": handle }),
+                }) {
+                    ephemeral_closed = matches!(closed.outcome, Outcome::Success { .. });
+                }
+            }
+        } else if ephemeral
+            && spec.id == "page.batch"
+            && let Some(handle) = batch_tab_handle
+        {
+            self.calls += 1;
+            if let Ok(closed) = self.backend.handle(Request {
+                id: format!("mcp-{}", self.calls),
+                command: String::from("tab.close"),
+                params: json!({ "tab": handle }),
+            }) {
+                ephemeral_closed = matches!(closed.outcome, Outcome::Success { .. });
+            }
+        }
         let is_error = !matches!(response.outcome, Outcome::Success { .. })
             || (spec.id == "page.eval"
                 && matches!(
@@ -287,6 +349,11 @@ impl Server {
                 format!("Could not encode response: {error}"),
             )
         })?;
+        if ephemeral_closed
+            && let Some(data) = structured.get_mut("data").and_then(Value::as_object_mut)
+        {
+            data.insert(String::from("ephemeral_closed"), json!(true));
+        }
         // A failed read leaves the named file, if any, untouched.
         match spool_response(spec.id, structured, arguments.target.as_ref()) {
             Ok(spooled) => structured = spooled,
@@ -315,6 +382,18 @@ impl Spool {
             target: None,
         }
     }
+}
+
+/// Takes `ephemeral` out of `tab.open` / `page.batch` arguments.
+fn take_ephemeral_option(
+    mut params: Map<String, Value>,
+) -> Result<(bool, Map<String, Value>), String> {
+    let ephemeral = match params.remove("ephemeral") {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(ephemeral)) => ephemeral,
+        Some(_) => return Err(String::from("ephemeral must be true or false")),
+    };
+    Ok((ephemeral, params))
 }
 
 /// Takes `output_path` and `force` out of the arguments, since the browser
@@ -473,6 +552,19 @@ fn tools() -> Vec<Value> {
                         }),
                     );
                 }
+            }
+            if EPHEMERAL.contains(&spec.id)
+                && let Some(properties) = input_schema
+                    .get_mut("properties")
+                    .and_then(Value::as_object_mut)
+            {
+                properties.insert(
+                    String::from("ephemeral"),
+                    json!({
+                        "type": "boolean",
+                        "description": "Close the tab automatically after returning the result (even on error); for tab_open, waits for load and returns page.snapshot before closing",
+                    }),
+                );
             }
             json!({
                 "name": tool_name(spec.id),
