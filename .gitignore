@@ -30,8 +30,11 @@ __pycache__/
 .venv/
 .wrangler/
 site/blog/
+site/changelog/
+site/cli/
 site/download/
 site/docs/
+site/release-notes/
 site/screenshots/
 site/welcome/
 site/ipad/
