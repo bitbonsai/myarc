@@ -606,26 +606,36 @@
     .demo-toast.has-well { padding-right: 10px }
     .demo-toast-well { width: 30px; height: 28px; box-sizing: border-box; border-radius: 7px; display: grid; place-items: center; flex: none; background: rgb(255 255 255 / .11); border: 1px solid rgb(255 255 255 / .12); color: #f5f5f7 }
     .demo-toast-well svg { width: 15px; height: 15px; display: block }
-    .demo-cmdbar { position: absolute; inset: 0; z-index: 30; display: flex; justify-content: center; align-items: flex-start; padding: 15% 1rem 1rem; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif }
+    .demo-cmdbar { position: absolute; inset: 0; z-index: 30; display: flex; justify-content: center; align-items: flex-start; padding: 14% 1rem 1rem; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif }
     .demo-cmdbar[hidden] { display: none }
-    .demo-cmdbar-panel { width: min(40rem, 100%); border-radius: 12px; overflow: hidden; background: rgb(54 54 58 / .9); color: #f5f5f7; border: 1px solid rgb(255 255 255 / .16); box-shadow: 0 1.75rem 4rem rgb(0 0 0 / .5), inset 0 1px 0 rgb(255 255 255 / .08); -webkit-backdrop-filter: blur(40px) saturate(1.6); backdrop-filter: blur(40px) saturate(1.6) }
-    .demo-cmdbar-head { display: flex; align-items: center; gap: .7rem; height: 3.25rem; margin: 0 .5rem; padding: 0 .75rem; border-bottom: 1px solid rgb(255 255 255 / .1) }
-    .demo-cmdbar-head svg { width: 1.05rem; height: 1.05rem; flex: none; color: rgb(255 255 255 / .82) }
-    .demo-cmdbar-input { flex: 1; min-width: 0; appearance: none; border: none; background: transparent; color: #fff; font: inherit; font-size: 1.0625rem; outline: none }
-    .demo-cmdbar-input::placeholder { color: rgb(255 255 255 / .45) }
-    .demo-cmdbar-list { display: grid; padding: .5rem; max-height: 19rem; overflow-y: auto }
-    .demo-cmd-row { appearance: none; border: none; background: transparent; color: #f5f5f7; font: inherit; text-align: left; display: flex; align-items: center; gap: .65rem; width: 100%; height: 2.6rem; padding: 0 .65rem 0 .5rem; border-radius: 8px; cursor: pointer }
+    .demo-cmdbar-panel { width: min(36rem, 100%); border-radius: 14px; overflow: hidden; background: rgb(250 250 252 / .64); color: #1d1d1f; border: 1px solid rgb(255 255 255 / .68); box-shadow: 0 1.75rem 4rem rgb(15 23 42 / .24), inset 0 1px 0 rgb(255 255 255 / .85); -webkit-backdrop-filter: blur(32px) saturate(1.85); backdrop-filter: blur(32px) saturate(1.85) }
+    .demo-backdrop[data-theme="dark"] .demo-cmdbar-panel { background: rgb(26 28 36 / .56); color: #f5f5f7; border-color: rgb(255 255 255 / .2); box-shadow: 0 1.75rem 4rem rgb(0 0 0 / .55), inset 0 1px 0 rgb(255 255 255 / .22) }
+    .demo-cmdbar-head { display: flex; align-items: center; gap: .65rem; height: 2.9rem; margin: 0 .5rem; padding: 0 .65rem; border-bottom: 1px solid rgb(0 0 0 / .08) }
+    .demo-backdrop[data-theme="dark"] .demo-cmdbar-head { border-bottom-color: rgb(255 255 255 / .12) }
+    .demo-cmdbar-head svg { width: .95rem; height: .95rem; flex: none; color: rgb(0 0 0 / .55) }
+    .demo-backdrop[data-theme="dark"] .demo-cmdbar-head svg { color: rgb(255 255 255 / .78) }
+    .demo-cmdbar-input { flex: 1; min-width: 0; appearance: none; border: none; background: transparent; color: #1d1d1f; font: inherit; font-size: .9375rem; outline: none }
+    .demo-backdrop[data-theme="dark"] .demo-cmdbar-input { color: #fff }
+    .demo-cmdbar-input::placeholder { color: rgb(0 0 0 / .42) }
+    .demo-backdrop[data-theme="dark"] .demo-cmdbar-input::placeholder { color: rgb(255 255 255 / .48) }
+    .demo-cmdbar-list { display: grid; padding: .45rem; max-height: 18rem; overflow-y: auto }
+    .demo-cmd-row { appearance: none; border: none; background: transparent; color: #1d1d1f; font: inherit; text-align: left; display: flex; align-items: center; gap: .6rem; width: 100%; height: 2.25rem; padding: 0 .6rem 0 .45rem; border-radius: 8px; cursor: pointer }
+    .demo-backdrop[data-theme="dark"] .demo-cmd-row { color: #f5f5f7 }
     .demo-cmd-row[hidden] { display: none }
-    .demo-cmd-row:hover, .demo-cmd-row:focus-visible { background: rgb(255 255 255 / .07); outline: none }
-    .demo-cmd-row.is-selected { background: #4c52e8 }
-    .demo-cmd-row .demo-fav-badge { width: 1.25rem; height: 1.25rem; border-radius: .3rem }
-    .demo-cmd-row-title { flex: 1; min-width: 0; font-size: .9375rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-    .demo-cmd-switch { display: inline-flex; align-items: center; gap: .5rem; flex: none; font-size: .9375rem; font-weight: 500; color: rgb(255 255 255 / .3) }
-    .demo-cmd-arrow { width: 1.3rem; height: 1.3rem; box-sizing: border-box; border-radius: .3rem; display: grid; place-items: center; background: rgb(30 30 32 / .92); border: 1px solid rgb(255 255 255 / .14); color: #fff }
-    .demo-cmd-arrow svg { width: .85rem; height: .85rem; display: block }
+    .demo-cmd-row:hover, .demo-cmd-row:focus-visible { background: rgb(0 0 0 / .06); outline: none }
+    .demo-backdrop[data-theme="dark"] .demo-cmd-row:hover, .demo-backdrop[data-theme="dark"] .demo-cmd-row:focus-visible { background: rgb(255 255 255 / .09) }
+    .demo-cmd-row.is-selected { background: #4c52e8; color: #fff }
+    .demo-cmd-row .demo-fav-badge { width: 1.1rem; height: 1.1rem; border-radius: .25rem }
+    .demo-cmd-row-title { flex: 1; min-width: 0; font-size: .8125rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+    .demo-cmd-switch { display: inline-flex; align-items: center; gap: .45rem; flex: none; font-size: .75rem; font-weight: 500; color: rgb(0 0 0 / .4) }
+    .demo-backdrop[data-theme="dark"] .demo-cmd-switch { color: rgb(255 255 255 / .38) }
+    .demo-cmd-arrow { width: 1.15rem; height: 1.15rem; box-sizing: border-box; border-radius: .28rem; display: grid; place-items: center; background: rgb(0 0 0 / .07); border: 1px solid rgb(0 0 0 / .1); color: #1d1d1f }
+    .demo-backdrop[data-theme="dark"] .demo-cmd-arrow { background: rgb(255 255 255 / .1); border-color: rgb(255 255 255 / .16); color: #fff }
+    .demo-cmd-arrow svg { width: .75rem; height: .75rem; display: block }
     .demo-cmd-row.is-selected .demo-cmd-switch { color: #fff }
     .demo-cmd-row.is-selected .demo-cmd-arrow { background: #fff; border-color: #fff; color: #4c52e8 }
-    .demo-cmd-empty { padding: .9rem 1rem 1rem; font-size: .875rem; color: rgb(255 255 255 / .55); text-align: center }
+    .demo-cmd-empty { padding: .85rem 1rem; font-size: .8125rem; color: rgb(0 0 0 / .5); text-align: center }
+    .demo-backdrop[data-theme="dark"] .demo-cmd-empty { color: rgb(255 255 255 / .55) }
     .demo-cmd-empty[hidden] { display: none }
 
     /* Space icon and theme pickers and the Boost card, drawn after the app's views */
