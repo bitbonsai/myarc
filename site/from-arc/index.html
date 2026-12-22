@@ -486,8 +486,14 @@
     .demo-backdrop[data-theme="dark"] .demo-icon-btn { color: rgb(255 255 255 / .72) }
     .demo-backdrop[data-theme="dark"] .demo-icon-btn:hover, .demo-backdrop[data-theme="dark"] .demo-icon-btn[aria-pressed="true"] { background: rgb(255 255 255 / .12); color: #fff }
     .demo-icon-btn svg { width: 1rem; height: 1rem; display: block }
-    .demo-url-pill { padding: .42rem .7rem; border-radius: .55rem; background: rgb(255 255 255 / .58); border: 1px solid rgb(0 0 0 / .06); color: #374151; font-size: .875rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+    .demo-url-pill { display: flex; align-items: center; justify-content: space-between; gap: .45rem; padding: .42rem .7rem; border-radius: .55rem; background: rgb(255 255 255 / .58); border: 1px solid rgb(0 0 0 / .06); color: #374151; font-size: .875rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background .15s ease, border-color .15s ease }
     .demo-backdrop[data-theme="dark"] .demo-url-pill { background: rgb(255 255 255 / .1); border-color: rgb(255 255 255 / .08); color: rgb(255 255 255 / .82) }
+    .demo-url-pill.is-local { background: rgb(255 159 10 / .18); border-color: rgb(255 159 10 / .35); color: #78350f }
+    .demo-backdrop[data-theme="dark"] .demo-url-pill.is-local { background: rgb(255 159 10 / .16); border-color: rgb(255 159 10 / .32); color: rgb(255 255 255 / .88) }
+    .demo-url-port { appearance: none; display: inline-flex; align-items: center; justify-content: center; flex: none; height: 1.35rem; padding: 0 .45rem; border-radius: 999px; border: 1px solid transparent; background: #ff9f0a; color: #241600; font: inherit; font-size: .875rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; cursor: pointer }
+    .demo-url-port.is-off { background: transparent; border-color: #ff9f0a; color: #ff9f0a }
+    .demo-port-chip { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; flex: none; height: 1.3rem; padding: 0 .42rem; border-radius: 999px; background: rgb(0 0 0 / .08); color: rgb(0 0 0 / .6); font-size: .875rem; font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums }
+    .demo-backdrop[data-theme="dark"] .demo-port-chip { background: rgb(255 255 255 / .1); color: rgb(255 255 255 / .65) }
     .demo-favs { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem }
     .demo-fav { appearance: none; border: 1px solid rgb(0 0 0 / .07); background: rgb(255 255 255 / .62); color: #1f2937; height: 2.75rem; border-radius: .65rem; display: grid; place-items: center; cursor: pointer; font-weight: 700; font-size: 1rem; transition: background .15s ease }
     .demo-fav:hover { background: rgb(255 255 255 / .9) }
@@ -521,6 +527,11 @@
     .demo-fav-badge.hn { background: #ff6600; color: #fff }
     .demo-fav-badge.gh { background: #1f2328; color: #fff }
     .demo-fav-badge.agent { background: #52525b; color: #fff }
+    .demo-fav-badge.mw { background: transparent; padding: 0 }
+    .demo-fav-badge.mw img { width: 100%; height: 100%; object-fit: contain; display: block; border-radius: .2rem }
+    .demo-fav-badge.xkcd { background: #fff; color: #111827; border: 1px solid #111827; font-family: Georgia, serif }
+    .demo-fav-badge.cli { background: #0f172a; color: #fff }
+    .demo-fav-badge.local { background: #6d28d9; color: #fff }
     .demo-divider { display: flex; align-items: center; gap: .5rem; margin: .15rem .3rem; color: #6b7280; font-size: .875rem; cursor: pointer }
     .demo-backdrop[data-theme="dark"] .demo-divider { color: rgb(255 255 255 / .5) }
     .demo-divider::before { content: ''; flex: 1; height: 1px; background: currentColor; opacity: .25 }
@@ -553,8 +564,11 @@
     .demo-agent-dot { position: absolute; top: .2rem; right: .2rem; width: .42rem; height: .42rem; border-radius: 50%; background: #2563eb; box-shadow: 0 0 0 2px #e4e6ea }
     .demo-panes { position: relative; z-index: 2; display: grid; grid-template-columns: 1fr; gap: .45rem; min-width: 0 }
     .demo-window.is-split .demo-panes { grid-template-columns: 1fr 1fr }
+    .demo-window.is-split.is-stacked .demo-panes { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr }
     .demo-pane { display: flex; flex-direction: column; border-radius: .65rem; background: #fff; border: 1px solid rgb(0 0 0 / .1); overflow: hidden; min-width: 0; box-shadow: 0 2px 8px rgb(0 0 0 / .06) }
     .demo-backdrop[data-theme="dark"] .demo-pane { background: #10141f; border-color: rgb(255 255 255 / .1) }
+    .demo-pane.is-local-ring { border-color: rgb(255 159 10 / .5); box-shadow: inset 0 0 0 1px rgb(255 159 10 / .5), 0 2px 8px rgb(0 0 0 / .06) }
+    .demo-backdrop[data-theme="dark"] .demo-pane.is-local-ring { border-color: rgb(255 159 10 / .5); box-shadow: inset 0 0 0 1px rgb(255 159 10 / .5) }
     .demo-window.is-split .demo-pane.is-focused { border-color: #4a78ff; box-shadow: 0 0 0 1px #4a78ff }
     .demo-pane-secondary { display: none }
     .demo-window.is-split .demo-pane-secondary { display: flex }
@@ -571,18 +585,7 @@
     .demo-window.is-collapsed .demo-pane-expand { display: inline-grid }
     .demo-pane-body { padding: 0; display: flex; flex-direction: column; color: #1f2328; font-size: 1rem; line-height: 1.55; flex: 1; overflow-y: auto; background: #fff }
     .demo-backdrop[data-theme="dark"] .demo-pane-body { background: #10141f; color: #e5e7eb }
-    .demo-backdrop[data-theme="dark"] .wp-page, .demo-backdrop[data-theme="dark"] .wp-main p { color: #d1d5db }
-    .demo-backdrop[data-theme="dark"] .wp-toc { color: #93c5fd; border-right-color: rgb(255 255 255 / .12) }
-    .demo-backdrop[data-theme="dark"] .wp-main h4, .demo-backdrop[data-theme="dark"] .wp-main h5, .demo-backdrop[data-theme="dark"] .wp-toc strong { color: #f9fafb }
-    .demo-backdrop[data-theme="dark"] .wp-info { background: #171c2b; border-color: rgb(255 255 255 / .12); color: #e5e7eb }
-    .demo-backdrop[data-theme="dark"] .wp-info-row span { color: #9ca3af }
-    .demo-backdrop[data-theme="dark"] .gh-page, .demo-backdrop[data-theme="dark"] .dev-page { color: #e5e7eb }
-    .demo-backdrop[data-theme="dark"] .gh-files, .demo-backdrop[data-theme="dark"] .gh-readme, .demo-backdrop[data-theme="dark"] .gh-head, .demo-backdrop[data-theme="dark"] .gh-file { border-color: rgb(255 255 255 / .12) }
-    .demo-backdrop[data-theme="dark"] .gh-readme { background: #171c2b }
-    .demo-backdrop[data-theme="dark"] .gh-file span, .demo-backdrop[data-theme="dark"] .gh-readme p { color: #9ca3af }
-    .demo-backdrop[data-theme="dark"] .hn-page { background: #181a1f; color: #e5e7eb }
-    .demo-backdrop[data-theme="dark"] .hn-item-title { color: #f3f4f6 }
-    .demo-backdrop[data-theme="dark"] .hn-item-domain, .demo-backdrop[data-theme="dark"] .hn-item-sub { color: #9ca3af }
+    .demo-backdrop[data-theme="dark"] .dev-page { color: #e5e7eb }
 
     /* Native macOS myArc liquid-glass popover context menu & toast inside browser preview */
     .demo-ctx { position: absolute; z-index: 20; min-width: 14.5rem; padding: .35rem; border-radius: .75rem; background: rgb(248 248 250 / .74); border: 1px solid rgb(255 255 255 / .68); box-shadow: 0 1.25rem 3rem rgb(15 23 42 / .2), inset 0 1px 0 rgb(255 255 255 / .8); -webkit-backdrop-filter: blur(32px) saturate(1.65); backdrop-filter: blur(32px) saturate(1.65); display: grid; gap: 1px; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif }
@@ -597,50 +600,311 @@
     .demo-ctx-lead svg { width: .95rem; height: .95rem; flex: none }
     .demo-ctx-chev { width: .9rem; height: .9rem; opacity: .65; flex: none }
     .demo-backdrop[data-theme="dark"] .demo-ctx button { color: #eef2f7 }
-    .demo-toast { position: absolute; z-index: 18; top: .85rem; right: .85rem; padding: .45rem .85rem; border-radius: .55rem; background: #111827; color: #fff; font-size: .875rem; font-weight: 500; box-shadow: 0 .5rem 1.5rem rgb(0 0 0 / .3); pointer-events: none; opacity: 0; transform: translateY(-4px); transition: opacity .18s ease, transform .18s ease }
-    .demo-toast.is-shown { opacity: 1; transform: translateY(0) }
+    .demo-toast { position: absolute; z-index: 40; top: 19px; right: 17px; height: 46px; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-radius: 12px; background: linear-gradient(rgb(255 255 255 / .07), rgb(255 255 255 / 0) 76px), rgb(24 24 29 / .55); border: 1px solid rgb(255 255 255 / .16); color: #f5f5f7; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; font-size: .875rem; font-weight: 600; white-space: nowrap; -webkit-backdrop-filter: blur(28px) saturate(1.65); backdrop-filter: blur(28px) saturate(1.65); box-shadow: 0 14px 36px rgb(0 0 0 / .32), inset 0 1px 0 rgb(255 255 255 / .1); pointer-events: auto; visibility: hidden; opacity: 0; transition: opacity .2s ease, visibility 0s linear .2s }
+    .demo-toast.is-shown { visibility: visible; opacity: 1; transition: opacity .15s ease }
+    .demo-toast.has-well { padding-right: 10px }
+    .demo-toast-well { width: 30px; height: 28px; box-sizing: border-box; border-radius: 7px; display: grid; place-items: center; flex: none; background: rgb(255 255 255 / .11); border: 1px solid rgb(255 255 255 / .12); color: #f5f5f7 }
+    .demo-toast-well svg { width: 15px; height: 15px; display: block }
+    .demo-cmdbar { position: absolute; inset: 0; z-index: 30; display: flex; justify-content: center; align-items: flex-start; padding: 15% 1rem 1rem; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif }
+    .demo-cmdbar[hidden] { display: none }
+    .demo-cmdbar-panel { width: min(40rem, 100%); border-radius: 12px; overflow: hidden; background: rgb(54 54 58 / .9); color: #f5f5f7; border: 1px solid rgb(255 255 255 / .16); box-shadow: 0 1.75rem 4rem rgb(0 0 0 / .5), inset 0 1px 0 rgb(255 255 255 / .08); -webkit-backdrop-filter: blur(40px) saturate(1.6); backdrop-filter: blur(40px) saturate(1.6) }
+    .demo-cmdbar-head { display: flex; align-items: center; gap: .7rem; height: 3.25rem; margin: 0 .5rem; padding: 0 .75rem; border-bottom: 1px solid rgb(255 255 255 / .1) }
+    .demo-cmdbar-head svg { width: 1.05rem; height: 1.05rem; flex: none; color: rgb(255 255 255 / .82) }
+    .demo-cmdbar-input { flex: 1; min-width: 0; appearance: none; border: none; background: transparent; color: #fff; font: inherit; font-size: 1.0625rem; outline: none }
+    .demo-cmdbar-input::placeholder { color: rgb(255 255 255 / .45) }
+    .demo-cmdbar-list { display: grid; padding: .5rem; max-height: 19rem; overflow-y: auto }
+    .demo-cmd-row { appearance: none; border: none; background: transparent; color: #f5f5f7; font: inherit; text-align: left; display: flex; align-items: center; gap: .65rem; width: 100%; height: 2.6rem; padding: 0 .65rem 0 .5rem; border-radius: 8px; cursor: pointer }
+    .demo-cmd-row[hidden] { display: none }
+    .demo-cmd-row:hover, .demo-cmd-row:focus-visible { background: rgb(255 255 255 / .07); outline: none }
+    .demo-cmd-row.is-selected { background: #4c52e8 }
+    .demo-cmd-row .demo-fav-badge { width: 1.25rem; height: 1.25rem; border-radius: .3rem }
+    .demo-cmd-row-title { flex: 1; min-width: 0; font-size: .9375rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+    .demo-cmd-switch { display: inline-flex; align-items: center; gap: .5rem; flex: none; font-size: .9375rem; font-weight: 500; color: rgb(255 255 255 / .3) }
+    .demo-cmd-arrow { width: 1.3rem; height: 1.3rem; box-sizing: border-box; border-radius: .3rem; display: grid; place-items: center; background: rgb(30 30 32 / .92); border: 1px solid rgb(255 255 255 / .14); color: #fff }
+    .demo-cmd-arrow svg { width: .85rem; height: .85rem; display: block }
+    .demo-cmd-row.is-selected .demo-cmd-switch { color: #fff }
+    .demo-cmd-row.is-selected .demo-cmd-arrow { background: #fff; border-color: #fff; color: #4c52e8 }
+    .demo-cmd-empty { padding: .9rem 1rem 1rem; font-size: .875rem; color: rgb(255 255 255 / .55); text-align: center }
+    .demo-cmd-empty[hidden] { display: none }
+
+    /* Space icon and theme pickers and the Boost card, drawn after the app's views */
+    .demo-pop { position: absolute; z-index: 22; box-sizing: border-box; color: #f5f5f7; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; background: linear-gradient(rgb(255 255 255 / .05), rgb(255 255 255 / 0) 76px), rgb(30 30 36 / .86); border: 1px solid rgb(255 255 255 / .12); box-shadow: 0 1.5rem 3.5rem rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .08); -webkit-backdrop-filter: blur(28px) saturate(1.65); backdrop-filter: blur(28px) saturate(1.65) }
+    .demo-pop[hidden] { display: none }
+    .demo-pop button { appearance: none; font: inherit; color: inherit; cursor: pointer }
+    .demo-icon-pop { width: 17rem; padding: 12px; border-radius: 16px; display: grid; gap: 10px }
+    .demo-icon-seg { justify-self: center; display: inline-flex; padding: 2px; border-radius: 9px; background: rgb(255 255 255 / .09) }
+    .demo-icon-tab { border: none; background: transparent; padding: .25rem .75rem; border-radius: 7px; font-size: .9375rem; font-weight: 600; color: rgb(255 255 255 / .85) }
+    .demo-icon-tab[aria-selected="true"] { background: #1a84ff; color: #fff }
+    .demo-icon-search { display: flex; align-items: center; gap: .45rem; height: 2rem; padding: 0 .6rem; border-radius: 8px; background: rgb(0 0 0 / .32); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1) }
+    .demo-icon-search:focus-within { box-shadow: 0 0 0 2px #1a84ff }
+    .demo-icon-search svg { width: 1rem; height: 1rem; flex: none; color: rgb(255 255 255 / .6) }
+    .demo-icon-search input { flex: 1; min-width: 0; appearance: none; border: none; background: transparent; color: #fff; font: inherit; font-size: .9375rem; outline: none }
+    .demo-icon-search input::placeholder { color: rgb(255 255 255 / .5) }
+    .demo-icon-grid { display: grid; grid-template-columns: repeat(8, 1fr); max-height: 11.7rem; overflow-y: auto; scrollbar-width: none }
+    .demo-icon-choice { border: none; background: transparent; aspect-ratio: 1; padding: 0; border-radius: 7px; display: grid; place-items: center; color: #f5f5f7; font-size: 1.1875rem; line-height: 1 }
+    .demo-icon-choice:hover, .demo-icon-choice:focus-visible { background: rgb(255 255 255 / .1); outline: none }
+    .demo-icon-choice[aria-pressed="true"] { background: rgb(26 132 255 / .4) }
+    .demo-icon-choice svg { width: 18px; height: 18px; display: block }
+    .demo-icon-choice.is-emoji { font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; font-variant-emoji: emoji }
+    .demo-icon-empty { padding: .6rem 0; text-align: center; font-size: .875rem; color: rgb(255 255 255 / .55) }
+    .demo-icon-empty[hidden] { display: none }
+    .demo-space-emoji { width: 1.05rem; height: 1.05rem; flex: none; display: inline-grid; place-items: center; font-size: .9375rem; line-height: 1; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; font-variant-emoji: emoji }
+    .demo-theme-pop { width: 264px; padding: 12px; border-radius: 16px; display: grid; gap: 10px }
+    .demo-theme-pad { position: relative; height: 190px; border-radius: 10px; overflow: hidden; background-color: #16171d; touch-action: none; cursor: crosshair }
+    .demo-theme-pad::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .12) }
+    .demo-theme-link { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
+    .demo-theme-dot { position: absolute; box-sizing: border-box; width: 18px; height: 18px; margin: -9px 0 0 -9px; padding: 0; border-radius: 50%; border: 2.5px solid rgb(255 255 255 / .92); background: var(--dot); box-shadow: 0 0 0 1px rgb(0 0 0 / .24); cursor: grab; touch-action: none }
+    .demo-theme-dot.is-active { width: 24px; height: 24px; margin: -12px 0 0 -12px; border: 3px solid #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / .33); z-index: 1 }
+    .demo-theme-pad-btns { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); display: flex; gap: 6px }
+    .demo-pad-btn { width: 24px; height: 24px; padding: 0; border-radius: 50%; display: grid; place-items: center; background: rgb(255 255 255 / .1); border: 1px solid rgb(255 255 255 / .2); color: rgb(255 255 255 / .93) }
+    .demo-pad-btn:hover { background: rgb(255 255 255 / .18) }
+    .demo-pad-btn svg { width: 24px; height: 24px; display: block }
+    .demo-theme-chips { display: flex; justify-content: space-between }
+    .demo-theme-chip { position: relative; width: 24px; height: 24px; padding: 0; border: none; border-radius: 50%; background: transparent; display: grid; place-items: center; cursor: pointer }
+    .demo-theme-chip::before { content: ''; width: 18px; height: 18px; border-radius: 50%; background: var(--chip) }
+    .demo-theme-chip.is-custom::before { background: conic-gradient(#f25e6c, #ff8657, #f8d558, #33e895, #59b8e6, #4c5fd9, #c96ee0, #f25e6c) }
+    .demo-theme-chip:hover::before, .demo-theme-chip:focus-within::before, .demo-theme-chip:focus-visible::before { box-shadow: 0 0 0 2px rgb(255 255 255 / .55) }
+    .demo-theme-chip input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100% }
+    .demo-theme-bottom { display: flex; align-items: center; gap: 12px; height: 26px }
+    .demo-theme-opacity { flex: 1; min-width: 0; height: 22px; margin: 0; appearance: none; -webkit-appearance: none; background: transparent; cursor: pointer }
+    .demo-theme-opacity::-webkit-slider-runnable-track { height: 14px; border-radius: 7px; background: linear-gradient(90deg, transparent, var(--track, #f25e6c)), repeating-conic-gradient(#5c5c62 0 25%, #3a3a40 0 50%) 0 0 / 8px 8px }
+    .demo-theme-opacity::-moz-range-track { height: 14px; border-radius: 7px; background: linear-gradient(90deg, transparent, var(--track, #f25e6c)), repeating-conic-gradient(#5c5c62 0 25%, #3a3a40 0 50%) 0 0 / 8px 8px }
+    .demo-theme-opacity::-webkit-slider-thumb { -webkit-appearance: none; width: 6px; height: 20px; margin-top: -3px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / .3), 0 1px 3px rgb(0 0 0 / .4) }
+    .demo-theme-opacity::-moz-range-thumb { width: 6px; height: 20px; border: none; border-radius: 3px; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / .3), 0 1px 3px rgb(0 0 0 / .4) }
+    .demo-theme-dial { width: 26px; height: 26px; padding: 0; border: none; background: transparent; flex: none }
+    .demo-theme-dial svg { width: 26px; height: 26px; display: block }
+    .demo-theme-preview { width: 36px; height: 14px; border-radius: 7px; flex: none; background: var(--preview, #3a3a40); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .12) }
+    .demo-window.has-theme-grain::before { opacity: var(--demo-grain, .3) !important }
+    .demo-boost-pop { width: 244px; padding: 12px; border-radius: 18px; display: grid; gap: 10px; background: linear-gradient(rgb(255 255 255 / .05), rgb(255 255 255 / 0) 76px), rgb(28 29 36 / .9) }
+    .demo-boost-head { display: grid; grid-template-columns: 24px 1fr 24px; align-items: center }
+    .demo-boost-round { width: 24px; height: 24px; padding: 0; border-radius: 50%; display: grid; place-items: center; background: rgb(255 255 255 / .12); border: 1px solid rgb(255 255 255 / .16) }
+    .demo-boost-round svg, .demo-boost-plain svg { width: 13px; height: 13px }
+    .demo-boost-plain { width: 24px; height: 24px; padding: 0; border: none; background: transparent; display: grid; place-items: center; color: rgb(235 235 245 / .77) }
+    .demo-boost-title { justify-self: center; border: none; background: transparent; display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .4rem; border-radius: 6px; font-size: .9375rem; font-weight: 600 }
+    .demo-boost-title:hover { background: rgb(255 255 255 / .12) }
+    .demo-boost-title svg { width: 14px; height: 14px; color: rgb(235 235 245 / .77) }
+    .demo-boost-pad { position: relative; height: 152px; border-radius: 14px; background-color: #ececee; background-image: radial-gradient(rgb(0 0 0 / .14) 1px, transparent 1.3px); background-size: 12px 12px; box-shadow: 0 0 0 3px rgb(255 255 255 / .18); cursor: pointer; touch-action: none; outline: none }
+    .demo-boost-pad:focus-visible { box-shadow: 0 0 0 3px #1a84ff }
+    .demo-boost-knob { position: absolute; left: var(--x, 54%); top: var(--y, 30%); width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; background: var(--knob, #1c1d24); box-shadow: 0 0 0 2px rgb(255 255 255 / .9), 0 2px 6px rgb(0 0 0 / .3); pointer-events: none }
+    .demo-boost-hex { display: flex; align-items: center; gap: .55rem; height: 36px; padding: 0 .75rem; border-radius: 10px; background: rgb(255 255 255 / .12); border: 1px solid rgb(255 255 255 / .16) }
+    .demo-boost-swatch { width: 14px; height: 14px; border-radius: 50%; flex: none; box-sizing: border-box; border: 1.5px solid #f5f5f7; background: var(--swatch, transparent) }
+    .demo-boost-hex input { flex: 1; min-width: 0; appearance: none; border: none; background: transparent; color: #f5f5f7; font: inherit; font-family: Menlo, monospace; font-size: .875rem; outline: none }
+    .demo-boost-hex input::placeholder { color: rgb(235 235 245 / .77) }
+    .demo-boost-modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px }
+    .demo-boost-pill { height: 32px; padding: 0 .75rem; border-radius: 10px; display: flex; align-items: center; justify-content: center; gap: .4rem; background: rgb(255 255 255 / .12); border: 1px solid rgb(255 255 255 / .16); font-size: .9375rem; font-weight: 600 }
+    .demo-boost-pill:hover { background: rgb(255 255 255 / .2); border-color: rgb(255 255 255 / .27) }
+    .demo-boost-pill svg { width: 16px; height: 16px; flex: none }
+    .demo-boost-pill[aria-pressed="true"] { background: #fff; border-color: #fff; color: #141418 }
+    .demo-boost-pill.is-upper[aria-pressed="true"] { background: #e89b1e; border-color: #e89b1e; color: #fff }
+    .demo-boost-pill.is-lower[aria-pressed="true"] { background: #e8561e; border-color: #e8561e; color: #fff }
+    .demo-boost-pill.is-cap[aria-pressed="true"] { background: #de1b1b; border-color: #de1b1b; color: #fff }
+    .demo-boost-fonts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; padding: 6px; border-radius: 12px; background: rgb(255 255 255 / .06); border: 1px solid rgb(255 255 255 / .1) }
+    .demo-boost-font { height: 26px; padding: 0; border: none; border-radius: 6px; background: transparent; font-size: .9375rem; color: rgb(245 245 247 / .85) }
+    .demo-boost-font:hover { background: rgb(255 255 255 / .12) }
+    .demo-boost-font[aria-pressed="true"] { background: #fff; color: #141418 }
+    .demo-boost-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+    .demo-boost-wide { justify-content: space-between }
+    .demo-pane-body.is-zapping, .demo-pane-body.is-zapping * { cursor: crosshair }
+    .demo-pane-body.is-zapping *:hover { outline: 2px solid #e8561e; outline-offset: 1px }
+    .demo-pane-body.has-boost-font, .demo-pane-body.has-boost-font * { font-family: var(--boost-font) !important }
+    .demo-pane-body.has-boost-case, .demo-pane-body.has-boost-case * { text-transform: var(--boost-case) !important }
+
+    /* Editable folders and Space rename */
+    .demo-folder-item { display: flex; align-items: center; gap: .3rem; padding: .1rem .35rem; border-radius: .55rem; color: #374151; font-size: .9375rem }
+    .demo-backdrop[data-theme="dark"] .demo-folder-item { color: rgb(255 255 255 / .78) }
+    .demo-folder-toggle { appearance: none; border: none; background: transparent; color: inherit; width: 2.1rem; height: 1.75rem; padding: 0; border-radius: .45rem; display: inline-flex; align-items: center; justify-content: center; gap: .08rem; cursor: pointer; flex: none }
+    .demo-folder-toggle:hover { background: rgb(255 255 255 / .5) }
+    .demo-backdrop[data-theme="dark"] .demo-folder-toggle:hover { background: rgb(255 255 255 / .1) }
+    .demo-folder-toggle svg { width: .85rem; height: .85rem; flex: none }
+    .demo-folder-toggle .demo-folder-chev { opacity: .65; transition: transform .15s ease }
+    .demo-folder-toggle[aria-expanded="false"] .demo-folder-chev { transform: rotate(-90deg) }
+    .demo-folder-input { flex: 1; min-width: 0; appearance: none; border: 1px solid rgb(0 0 0 / .14); border-radius: .4rem; background: rgb(255 255 255 / .82); color: #111827; font: inherit; font-size: .9375rem; padding: .16rem .4rem; outline: none }
+    .demo-folder-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500 }
+    .demo-backdrop[data-theme="dark"] .demo-folder-input { background: rgb(255 255 255 / .12); border-color: rgb(255 255 255 / .18); color: #fff }
+    .demo-space-name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+    .demo-space-name-input { width: 8rem; min-width: 0; appearance: none; border: 1px solid rgb(0 0 0 / .16); border-radius: .4rem; background: rgb(255 255 255 / .82); color: #111827; font: inherit; font-size: .9375rem; padding: .1rem .35rem; outline: none }
+    .demo-backdrop[data-theme="dark"] .demo-space-name-input { background: rgb(255 255 255 / .12); border-color: rgb(255 255 255 / .2); color: #fff }
+
 
     /* Simulated realistic pages inside the browser */
-    .wp-page { padding: 1.15rem 1.5rem; display: grid; grid-template-columns: 8.5rem minmax(0, 1fr) 12.5rem; gap: 1.25rem; font-size: .9375rem; color: #202122 }
-    .wp-toc { font-size: .875rem; color: #3366cc; display: grid; gap: .35rem; align-content: start; border-right: 1px solid #eaecf0; padding-right: .85rem }
-    .wp-toc strong { color: #202122; margin-bottom: .15rem }
-    .wp-main h4 { margin: 0 0 .45rem; font-family: Georgia, "Times New Roman", serif; font-size: 1.75rem; font-weight: 400; border-bottom: 1px solid #a2a9b1; padding-bottom: .25rem; color: #000 }
-    .wp-main h5 { margin: 1rem 0 .35rem; font-family: Georgia, "Times New Roman", serif; font-size: 1.25rem; font-weight: 400; border-bottom: 1px solid #eaecf0; padding-bottom: .15rem; color: #000 }
-    .wp-main p { margin: 0 0 .65rem; font-size: .9375rem; line-height: 1.55; color: #202122 }
-    .wp-info { border: 1px solid #c8ccd1; background: #f8f9fa; padding: .75rem; border-radius: .35rem; align-self: start; font-size: .875rem }
-    .wp-info-title { font-weight: 700; text-align: center; padding-bottom: .5rem; border-bottom: 1px solid #e5e7eb; margin-bottom: .5rem }
-    .wp-info-row { display: flex; justify-content: space-between; gap: .5rem; padding: .22rem 0 }
-    .wp-info-row span { color: #54595d }
+    .wp-site { background: #fff; color: #202122; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; min-height: 100% }
+    .wp-header { display: flex; align-items: center; gap: .9rem; padding: .55rem 1.1rem; border-bottom: 1px solid #eaecf0 }
+    .wp-menu { display: grid; gap: 3px; width: 1rem; flex: none }
+    .wp-menu span { height: 2px; border-radius: 1px; background: #202122 }
+    .wp-brand { display: inline-flex; align-items: center; gap: .45rem; flex: none }
+    .wp-globe { width: 2.1rem; height: 2.1rem; display: block }
+    .wp-wordmark { display: grid; line-height: 1.1 }
+    .wp-word { font-family: "Linux Libertine", "Hoefler Text", Georgia, "Times New Roman", serif; font-size: 1.125rem; letter-spacing: .12em; text-transform: uppercase; font-variant: small-caps; color: #000 }
+    .wp-tagline { font-family: "Linux Libertine", "Hoefler Text", Georgia, serif; font-size: .875rem; font-style: italic; color: #54595d }
+    .wp-search { display: flex; flex: 1; min-width: 0; max-width: 26rem }
+    .wp-search-input { flex: 1; min-width: 0; display: flex; align-items: center; gap: .4rem; height: 2rem; padding: 0 .55rem; border: 1px solid #a2a9b1; border-right: none; border-radius: 2px 0 0 2px; color: #72777d; font-size: .875rem; white-space: nowrap; overflow: hidden; background: #fff }
+    .wp-search-input svg { width: .95rem; height: .95rem; flex: none; color: #54595d }
+    .wp-search-btn { display: grid; place-items: center; height: 2rem; padding: 0 .8rem; border: 1px solid #a2a9b1; border-radius: 0 2px 2px 0; background: #f8f9fa; color: #202122; font-size: .875rem; font-weight: 700 }
+    .wp-user { margin-left: auto; color: #36c; font-size: .875rem; white-space: nowrap }
+    .wp-page { padding: 1rem 1.25rem 1.5rem; display: grid; grid-template-columns: 9rem minmax(0, 1fr) 13rem; gap: 1.5rem; font-size: .9375rem; color: #202122 }
+    .wp-toc { font-size: .875rem; color: #36c; display: grid; gap: .45rem; align-content: start; position: sticky; top: .5rem }
+    .wp-toc strong { color: #202122; font-weight: 700; padding-bottom: .4rem; border-bottom: 1px solid #c8ccd1 }
+    .wp-toc .is-current { color: #202122; font-weight: 700 }
+    .wp-titlebar { display: flex; align-items: flex-end; justify-content: space-between; gap: .75rem; border-bottom: 1px solid #a2a9b1; padding-bottom: .2rem }
+    .wp-main h4 { margin: 0; font-family: "Linux Libertine", "Hoefler Text", Georgia, "Times New Roman", serif; font-size: 1.875rem; font-weight: 400; line-height: 1.3; color: #000 }
+    .wp-langs { display: inline-flex; align-items: center; gap: .3rem; color: #36c; font-size: .875rem; font-weight: 700; white-space: nowrap; padding-bottom: .35rem }
+    .wp-langs svg { width: .95rem; height: .95rem }
+    .wp-tabs { display: flex; justify-content: space-between; gap: 1rem; font-size: .875rem; color: #36c; border-bottom: 1px solid #a2a9b1; margin-bottom: .35rem }
+    .wp-tabs > span { display: flex; gap: .9rem }
+    .wp-tabs > span > span { padding: .45rem 0 .35rem; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap }
+    .wp-tabs .is-active { color: #202122; border-bottom-color: #202122 }
+    .wp-main .wp-from { font-size: .875rem; color: #54595d; margin: 0 0 .6rem }
+    .wp-main h5 { margin: 1.1rem 0 .45rem; font-family: "Linux Libertine", "Hoefler Text", Georgia, "Times New Roman", serif; font-size: 1.4375rem; font-weight: 400; border-bottom: 1px solid #a2a9b1; padding-bottom: .1rem; color: #000 }
+    .wp-main p { margin: 0 0 .7rem; font-size: .9375rem; line-height: 1.6; color: #202122 }
+    .wp-link { color: #36c }
+    .wp-info { border: 1px solid #a2a9b1; background: #f8f9fa; padding: .5rem; align-self: start; font-size: .875rem; line-height: 1.4; display: grid; gap: .1rem }
+    .wp-info-title { font-weight: 700; text-align: center; font-size: 1rem; padding: .15rem 0 .45rem }
+    .wp-info-shot { height: 4.5rem; border: 1px solid #c8ccd1; border-radius: 3px; background: linear-gradient(#e7e9ee 0 .85rem, #fff .85rem); display: flex; gap: 3px; padding: 3px 4px; align-items: flex-start }
+    .wp-info-shot span { width: 5px; height: 5px; border-radius: 50%; background: #a2a9b1 }
+    .wp-info-caption { text-align: center; color: #54595d; padding: .3rem 0 .4rem }
+    .wp-info-row { display: grid; grid-template-columns: 4.6rem 1fr; gap: .45rem; padding: .25rem 0; border-top: 1px solid #eaecf0 }
+    .wp-info-row span { font-weight: 700 }
+    .wp-info-row strong { font-weight: 400; color: #36c }
+    .demo-backdrop[data-theme="dark"] .wp-site { background: #101418; color: #eaecf0 }
+    .demo-backdrop[data-theme="dark"] .wp-header, .demo-backdrop[data-theme="dark"] .wp-info-row { border-color: #2e3236 }
+    .demo-backdrop[data-theme="dark"] .wp-menu span { background: #eaecf0 }
+    .demo-backdrop[data-theme="dark"] .wp-word, .demo-backdrop[data-theme="dark"] .wp-main h4, .demo-backdrop[data-theme="dark"] .wp-main h5 { color: #f8f9fa }
+    .demo-backdrop[data-theme="dark"] .wp-tagline, .demo-backdrop[data-theme="dark"] .wp-main .wp-from, .demo-backdrop[data-theme="dark"] .wp-info-caption { color: #a2a9b1 }
+    .demo-backdrop[data-theme="dark"] .wp-search-input { background: #101418; border-color: #72777d; color: #a2a9b1 }
+    .demo-backdrop[data-theme="dark"] .wp-search-input svg { color: #a2a9b1 }
+    .demo-backdrop[data-theme="dark"] .wp-search-btn { background: #27292d; border-color: #72777d; color: #eaecf0 }
+    .demo-backdrop[data-theme="dark"] .wp-user, .demo-backdrop[data-theme="dark"] .wp-toc, .demo-backdrop[data-theme="dark"] .wp-langs, .demo-backdrop[data-theme="dark"] .wp-tabs, .demo-backdrop[data-theme="dark"] .wp-link, .demo-backdrop[data-theme="dark"] .wp-info-row strong { color: #88a3e8 }
+    .demo-backdrop[data-theme="dark"] .wp-toc strong, .demo-backdrop[data-theme="dark"] .wp-toc .is-current, .demo-backdrop[data-theme="dark"] .wp-tabs .is-active { color: #eaecf0; border-bottom-color: #eaecf0 }
+    .demo-backdrop[data-theme="dark"] .wp-toc strong { border-bottom-color: #54595d }
+    .demo-backdrop[data-theme="dark"] .wp-page, .demo-backdrop[data-theme="dark"] .wp-main p { color: #eaecf0 }
+    .demo-backdrop[data-theme="dark"] .wp-titlebar, .demo-backdrop[data-theme="dark"] .wp-tabs, .demo-backdrop[data-theme="dark"] .wp-main h5 { border-bottom-color: #54595d }
+    .demo-backdrop[data-theme="dark"] .wp-info { background: #202122; border-color: #54595d }
+    .demo-backdrop[data-theme="dark"] .wp-info-shot { border-color: #54595d; background: linear-gradient(#2e3236 0 .85rem, #101418 .85rem) }
 
-    .hn-page { background: #f6f6ef; flex: 1; display: flex; flex-direction: column; font-size: .9375rem; color: #000 }
-    .hn-bar { background: #ff6600; color: #000; padding: .38rem .75rem; font-weight: 700; display: flex; align-items: center; gap: .75rem; font-size: .9375rem }
-    .hn-bar span { font-weight: 400 }
-    .hn-list { list-style: none; margin: 0; padding: .75rem 1rem; display: grid; gap: .7rem }
-    .hn-item-title { font-weight: 500; color: #000 }
-    .hn-item-domain { color: #666; font-size: .875rem; margin-left: .3rem }
-    .hn-item-sub { color: #666; font-size: .875rem; margin-top: .12rem; padding-left: 1.35rem }
+    .hn-canvas { background: #fff; flex: 1; padding: .5rem 0 1rem; min-height: 100% }
+    .hn-page { width: 88%; margin: 0 auto; background: #f6f6ef; font-family: Verdana, Geneva, system-ui, sans-serif; font-size: .875rem; color: #000 }
+    .hn-bar { background: #ff6600; display: flex; align-items: center; gap: .4rem; padding: 2px; white-space: nowrap; overflow: hidden }
+    .hn-logo { width: 18px; height: 18px; box-sizing: border-box; border: 1px solid #fff; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: .875rem; line-height: 1; flex: none }
+    .hn-name { font-weight: 700; margin-left: .15rem }
+    .hn-links { overflow: hidden; text-overflow: ellipsis }
+    .hn-login { margin-left: auto; padding-right: .3rem }
+    .hn-list { border-collapse: collapse; margin: .55rem 0 .3rem; width: 100% }
+    .hn-rank { color: #828282; text-align: right; vertical-align: top; padding: 0 0 0 .35rem; width: 1.6rem }
+    .hn-vote { vertical-align: top; width: 1rem; padding: .3rem .1rem 0 .25rem }
+    .hn-arrow { display: block; width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 9px solid #9a9a9a }
+    .hn-title { color: #000; line-height: 1.35 }
+    .hn-domain { color: #828282 }
+    .hn-sub { color: #828282; font-size: .875rem; padding-bottom: .45rem }
 
-    .gh-page { padding: 1.15rem 1.4rem; display: grid; gap: .9rem; align-content: start; font-size: .9375rem; color: #1f2328 }
-    .gh-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding-bottom: .75rem; border-bottom: 1px solid #d0d7de }
-    .gh-repo { font-size: 1.25rem; font-weight: 600; color: #0969da }
-    .gh-pill { padding: .15rem .55rem; border-radius: 999px; border: 1px solid #d0d7de; font-size: .875rem; color: #57606a }
-    .gh-files { border: 1px solid #d0d7de; border-radius: .5rem; overflow: hidden }
-    .gh-file { display: flex; justify-content: space-between; gap: 1rem; padding: .5rem .85rem; border-bottom: 1px solid #eaeef2; font-size: .9375rem }
-    .gh-file:last-child { border-bottom: none }
-    .gh-file span { color: #57606a }
-    .gh-readme { border: 1px solid #d0d7de; border-radius: .5rem; padding: .9rem 1rem; background: #f6f8fa }
-    .gh-readme h4 { margin: 0 0 .35rem; font-size: 1.125rem }
-    .gh-readme p { margin: 0; color: #57606a; font-size: .9375rem }
+    .gh-page { flex: 1; min-height: 100%; background: #fff; color: #1f2328; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; font-size: .875rem }
+    .gh-oi { width: 16px; height: 16px; flex: none; color: #59636e }
+    .gh-top { display: flex; align-items: center; gap: .65rem; padding: .7rem 1.1rem; background: #f6f8fa; border-bottom: 1px solid #d1d9e0 }
+    .gh-octo { width: 2rem; height: 2rem; color: #1f2328; flex: none }
+    .gh-crumb { font-size: .9375rem; color: #1f2328 }
+    .gh-crumb strong { font-weight: 600 }
+    .gh-repohead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; padding: .9rem 1.1rem .6rem }
+    .gh-reponame { display: inline-flex; align-items: center; gap: .45rem; font-size: 1.25rem }
+    .gh-reponame strong { font-weight: 600 }
+    .gh-public { font-size: .875rem; font-weight: 500; color: #59636e; border: 1px solid #d1d9e0; border-radius: 999px; padding: 0 .5rem; line-height: 1.5 }
+    .gh-counters { display: flex; gap: .45rem; flex-wrap: wrap }
+    .gh-btn { display: inline-flex; align-items: center; gap: .35rem; height: 1.75rem; padding: 0 .6rem; border: 1px solid #d1d9e0; border-radius: 6px; background: #f6f8fa; font-weight: 500; white-space: nowrap }
+    .gh-count { display: inline-block; min-width: 1.1rem; padding: 0 .4rem; border-radius: 999px; background: rgb(129 139 152 / .18); font-size: .875rem; font-weight: 500; line-height: 1.3; text-align: center }
+    .gh-tabs { display: flex; gap: .3rem; padding: 0 1.1rem; border-bottom: 1px solid #d1d9e0; overflow: hidden }
+    .gh-tab { display: inline-flex; align-items: center; gap: .45rem; padding: .55rem .55rem .6rem; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap }
+    .gh-tab.is-active { border-bottom-color: #fd8c73; font-weight: 600 }
+    .gh-body { padding: 1rem 1.1rem 1.25rem; display: grid; gap: 1rem; align-content: start }
+    .gh-toolbar { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap }
+    .gh-meta { display: inline-flex; align-items: center; gap: .3rem; color: #59636e }
+    .gh-meta strong { color: #1f2328 }
+    .gh-caret { width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 4px solid currentColor; margin-left: .1rem }
+    .gh-green { margin-left: auto; background: #1f883d; border-color: rgb(31 35 40 / .15); color: #fff }
+    .gh-green .gh-oi { color: #fff }
+    .gh-files { border: 1px solid #d1d9e0; border-radius: 6px; overflow: hidden }
+    .gh-commit { display: flex; align-items: center; gap: .55rem; padding: .6rem .9rem; background: #f6f8fa; border-bottom: 1px solid #d1d9e0 }
+    .gh-avatar { width: 1.25rem; height: 1.25rem; border-radius: 50%; background: linear-gradient(135deg, #f97316, #8b5cf6); flex: none }
+    .gh-commit-msg { color: #59636e; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+    .gh-commit-meta { color: #59636e; white-space: nowrap }
+    .gh-file { display: grid; grid-template-columns: 16px minmax(0, 11rem) minmax(0, 1fr) 6.5rem; align-items: center; gap: .75rem; padding: .5rem .9rem; border-top: 1px solid #d1d9e0 }
+    .gh-commit + .gh-file, .gh-files > .gh-file:first-child { border-top: none }
+    .gh-oi.is-dir { color: #54aeff }
+    .gh-fname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+    .gh-fmsg, .gh-ftime { color: #59636e; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+    .gh-ftime { text-align: right }
+    .gh-readme { border: 1px solid #d1d9e0; border-radius: 6px; overflow: hidden }
+    .gh-readme-head { display: flex; align-items: center; gap: .5rem; padding: .6rem .9rem; border-bottom: 1px solid #d1d9e0; font-weight: 600 }
+    .gh-readme-body { padding: .9rem 1.4rem 1.1rem }
+    .gh-readme-body h4 { margin: 0 0 .6rem; padding-bottom: .3rem; font-size: 1.5rem; font-weight: 600; border-bottom: 1px solid #d1d9e0 }
+    .gh-readme-body p { margin: 0 0 .7rem; font-size: .9375rem; line-height: 1.55 }
+    .gh-readme-body .gh-readme-code { margin: 0; padding: .7rem .9rem; border-radius: 6px; background: #f6f8fa; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .875rem }
+    .gh-pr-title { font-size: 1.5rem; line-height: 1.3 }
+    .gh-pr-num { color: #59636e; font-weight: 300 }
+    .gh-pr-meta { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; color: #59636e; padding-bottom: 1rem; border-bottom: 1px solid #d1d9e0 }
+    .gh-pr-meta strong { color: #1f2328 }
+    .gh-state { display: inline-flex; align-items: center; gap: .3rem; padding: 0 .75rem; height: 2rem; border-radius: 999px; background: #1f883d; color: #fff; font-weight: 500 }
+    .gh-state .gh-oi { color: #fff }
+    .gh-ref { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .875rem; color: #0969da; background: #ddf4ff; padding: .05rem .35rem; border-radius: 6px }
+    .gh-pr-tabs { padding: 0; margin-top: -.5rem }
+    .gh-checks { display: flex; align-items: center; gap: .75rem; padding: .75rem .9rem; border: 1px solid #d1d9e0; border-radius: 6px }
+    .gh-checks div { display: grid; flex: 1 }
+    .gh-checks div span { color: #59636e }
+    .gh-check-dot { width: 2rem; height: 2rem; border-radius: 50%; background: #1f883d; display: grid; place-items: center; flex: none }
+    .gh-check-dot .gh-oi { color: #fff }
+    .gh-checks-pill { padding: 0 .6rem; border-radius: 999px; background: #dafbe1; color: #1a7f37; border: 1px solid #aceebb; font-weight: 500; white-space: nowrap }
+    .gh-add { color: #1a7f37; font-weight: 600 }
+    .gh-del { color: #d1242f; font-weight: 600 }
+    .gh-files .gh-file:has(.gh-add) { grid-template-columns: 16px minmax(0, 1fr) auto }
+    .demo-backdrop[data-theme="dark"] .gh-page { background: #0d1117; color: #f0f6fc }
+    .demo-backdrop[data-theme="dark"] .gh-top { background: #010409; border-color: #3d444d }
+    .demo-backdrop[data-theme="dark"] .gh-octo, .demo-backdrop[data-theme="dark"] .gh-crumb, .demo-backdrop[data-theme="dark"] .gh-meta strong, .demo-backdrop[data-theme="dark"] .gh-pr-meta strong { color: #f0f6fc }
+    .demo-backdrop[data-theme="dark"] .gh-oi, .demo-backdrop[data-theme="dark"] .gh-public, .demo-backdrop[data-theme="dark"] .gh-meta, .demo-backdrop[data-theme="dark"] .gh-commit-msg, .demo-backdrop[data-theme="dark"] .gh-commit-meta, .demo-backdrop[data-theme="dark"] .gh-fmsg, .demo-backdrop[data-theme="dark"] .gh-ftime, .demo-backdrop[data-theme="dark"] .gh-pr-num, .demo-backdrop[data-theme="dark"] .gh-pr-meta, .demo-backdrop[data-theme="dark"] .gh-checks div span { color: #9198a1 }
+    .demo-backdrop[data-theme="dark"] .gh-oi.is-dir { color: #7d8590 }
+    .demo-backdrop[data-theme="dark"] .gh-btn { background: #212830; border-color: #3d444d }
+    .demo-backdrop[data-theme="dark"] .gh-green { background: #238636; border-color: rgb(240 246 252 / .1) }
+    .demo-backdrop[data-theme="dark"] .gh-green .gh-oi, .demo-backdrop[data-theme="dark"] .gh-state .gh-oi, .demo-backdrop[data-theme="dark"] .gh-check-dot .gh-oi { color: #fff }
+    .demo-backdrop[data-theme="dark"] .gh-public, .demo-backdrop[data-theme="dark"] .gh-tabs, .demo-backdrop[data-theme="dark"] .gh-files, .demo-backdrop[data-theme="dark"] .gh-file, .demo-backdrop[data-theme="dark"] .gh-commit, .demo-backdrop[data-theme="dark"] .gh-readme, .demo-backdrop[data-theme="dark"] .gh-readme-head, .demo-backdrop[data-theme="dark"] .gh-readme-body h4, .demo-backdrop[data-theme="dark"] .gh-pr-meta, .demo-backdrop[data-theme="dark"] .gh-checks { border-color: #3d444d }
+    .demo-backdrop[data-theme="dark"] .gh-commit, .demo-backdrop[data-theme="dark"] .gh-readme-body .gh-readme-code { background: #151b23 }
+    .demo-backdrop[data-theme="dark"] .gh-state, .demo-backdrop[data-theme="dark"] .gh-check-dot { background: #238636 }
+    .demo-backdrop[data-theme="dark"] .gh-ref { background: rgb(56 139 253 / .15); color: #4493f8 }
+    .demo-backdrop[data-theme="dark"] .gh-checks-pill { background: rgb(46 160 67 / .15); border-color: rgb(46 160 67 / .4); color: #3fb950 }
+    .demo-backdrop[data-theme="dark"] .gh-add { color: #3fb950 }
+    .demo-backdrop[data-theme="dark"] .gh-del { color: #f85149 }
 
-    .dev-page { padding: 1.15rem 1.4rem; display: grid; gap: .9rem; align-content: start; font-size: .9375rem; color: #111827 }
+    .dev-page { padding: 1.15rem 1.4rem; display: grid; gap: .9rem; align-content: start; min-width: 0; font-size: .9375rem; color: #111827 }
     .dev-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem }
     .dev-head h4 { margin: 0; font-size: 1.35rem }
     .dev-badge { padding: .18rem .6rem; border-radius: 999px; background: #dcfce7; color: #166534; font-size: .875rem; font-weight: 600 }
-    .dev-term { padding: .9rem 1rem; border-radius: .6rem; background: #0f172a; color: #e2e8f0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .9375rem; line-height: 1.55; overflow-x: auto }
+    .dev-term { padding: .9rem 1rem; border-radius: .6rem; background: #0f172a; color: #e2e8f0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .9375rem; line-height: 1.55; overflow-wrap: anywhere; overflow-x: hidden }
     .dev-ok { color: #4ade80 }
     .dev-err { color: #f87171 }
+    .mw-page { position: relative; flex: 1; display: grid; place-items: center; padding: 1.5rem 1.25rem 2.25rem; background: url("../blog/_assets/mw-bg.9ef6e11724d1.webp") center / cover no-repeat, linear-gradient(to bottom, #9fc3e5, #3e5e91); color: #fff; text-align: center; text-shadow: 0 2px 4px rgb(0 0 0 / .3); font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; overflow: hidden }
+    .mw-inner { display: grid; justify-items: center; gap: .75rem; max-width: 36rem }
+    .mw-logo { width: 4.5rem; height: auto; display: block }
+    .mw-inner h4 { margin: 0; font-size: 2.35rem; font-weight: 300; line-height: 1.08; letter-spacing: -.02em; color: #fff }
+    .mw-inner h4 b { font-weight: 600 }
+    .mw-sub { margin: 0; font-size: 1.25rem; font-weight: 300; color: rgb(255 255 255 / .82) }
+    .mw-sub span { font-weight: 500; color: #fff }
+    .mw-socials { display: flex; align-items: center; justify-content: center; gap: .85rem; margin-top: .35rem }
+    .mw-soc { width: 2.65rem; height: 2.65rem; border-radius: 50%; background: rgb(32 70 126 / .72); color: #fff; display: grid; place-items: center; box-shadow: inset 0 1px 0 rgb(255 255 255 / .18) }
+    .mw-soc svg { width: 1.2rem; height: 1.2rem; display: block }
+    .mw-credit { position: absolute; right: .9rem; bottom: .6rem; font-size: .875rem; color: rgb(255 255 255 / .72) }
+    .demo-window.is-split .mw-inner h4 { font-size: 1.7rem }
+    .demo-window.is-split .mw-sub { font-size: 1rem }
+    .xkcd-page { padding: .85rem 1.15rem 1.2rem; display: grid; gap: .65rem; align-content: start; justify-items: center; background: #96a8c8; color: #000; font-family: "Lucida Sans", "Lucida Grande", "Trebuchet MS", system-ui, sans-serif; font-size: .9375rem; flex: 1 }
+    .xkcd-box { width: 100%; max-width: 44rem; background: #fff; border: 1.5px solid #071419; border-radius: .75rem; padding: .75rem 1.1rem }
+    .xkcd-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1rem }
+    .xkcd-links { display: flex; flex-wrap: wrap; gap: .65rem; font-size: .875rem; font-weight: 700; color: #071419 }
+    .xkcd-brand { text-align: right }
+    .xkcd-logo { font-size: 1.65rem; font-weight: 800; letter-spacing: .04em; line-height: 1 }
+    .xkcd-tagline { font-size: .875rem; font-style: italic; color: #374151 }
+    .xkcd-title { margin: 0 0 .5rem; text-align: center; font-size: 1.3rem; font-weight: 800; color: #071419 }
+    .xkcd-nav { display: flex; justify-content: center; gap: .35rem; margin: .45rem 0 }
+    .xkcd-nav span { padding: .16rem .58rem; border-radius: .25rem; border: 1.5px solid #333; background: #6e7b91; color: #fff; font-size: .875rem; font-weight: 600 }
+    .xkcd-comic { display: block; max-width: 100%; height: auto; margin: .65rem auto }
+    .xkcd-foot { text-align: center; font-size: .875rem; color: #374151; margin-top: .4rem }
     .demo-window.is-split .wp-page { grid-template-columns: 1fr }
-    .demo-window.is-split .wp-toc, .demo-window.is-split .wp-info { display: none }
+    .demo-window.is-split .wp-toc, .demo-window.is-split .wp-info, .demo-window.is-split .wp-user, .demo-window.is-split .wp-tagline, .demo-window.is-split .wp-langs, .demo-window.is-split .gh-fmsg, .demo-window.is-split .gh-counters, .demo-window.is-split .gh-meta, .demo-window.is-split .gh-commit-msg, .demo-window.is-split .hn-links { display: none }
+    .demo-window.is-split .gh-file { grid-template-columns: 16px minmax(0, 1fr) auto }
+    .demo-window.is-split .hn-page { width: 100% }
 
     @media (max-width: 960px) {
       .demo-backdrop { padding: 1rem }
@@ -657,7 +921,7 @@
     .support-pill { display: inline-flex; align-items: center; gap: .45rem; padding: .55rem 1rem; border-radius: .75rem; border: 1px solid color-mix(in srgb, currentColor 16%, transparent); font-size: 1rem; font-weight: 500; text-decoration: none; color: inherit; transition: background .15s ease, border-color .15s ease }
     .support-pill:hover { background: color-mix(in srgb, currentColor 6%, transparent); border-color: color-mix(in srgb, currentColor 28%, transparent) }
     @media (prefers-reduced-motion: reduce) {
-      .demo-window, .demo-sidebar, .demo-icon-btn, .demo-tab-btn, .demo-space-btn, .demo-fav, .support-pill { transition: none }
+      .demo-window, .demo-sidebar, .demo-icon-btn, .demo-tab-btn, .demo-space-btn, .demo-fav, .demo-cmd-row, .demo-toggle-track, .demo-toggle-thumb, .demo-folder-chev, .support-pill { transition: none }
     }
   
     .journal { max-width: 68ch; margin-inline: auto; padding: 4rem 0 6rem }
@@ -770,6 +1034,10 @@
     .from-arc-section { margin-top: 4rem }
     .from-arc-section > h2 { font-size: 2rem; letter-spacing: -.035em; line-height: 1.15 }
     .from-arc-section > p { margin-top: .75rem; max-width: 64ch; color: var(--quiet); font-size: 1rem; line-height: 1.6 }
+    .from-arc-points { margin: 1.5rem 0 0; padding: 0; list-style: none; display: grid; gap: .85rem; max-width: 68ch }
+    .from-arc-points li { position: relative; padding-left: 1.15rem; color: var(--quiet); font-size: 1rem; line-height: 1.6 }
+    .from-arc-points li::before { content: ''; position: absolute; left: 0; top: .55rem; width: .38rem; height: .38rem; border-radius: 50%; background: var(--link-solid) }
+    .from-arc-points strong { color: var(--text) }
     .from-arc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; margin-top: 1.75rem }
     .from-arc-card { padding: 1.5rem; border-radius: 1.25rem; border: 1px solid var(--fa-border); background: color-mix(in srgb, var(--page) 84%, transparent) }
     .from-arc-card h3 { margin: 0; font-size: 1.375rem; letter-spacing: -.02em; line-height: 1.25 }
@@ -880,7 +1148,7 @@
           })
         })()
       </script>
-    </header><main id="main" class="journal from-arc-page"><section class="from-arc-hero"><h1>Bring your Arc sidebar.</h1><p class="from-arc-lede">Keep Arc installed while you move. myArc reads Arc’s <code>StorableSidebar.json</code> directly on disk, previews every Profile, Space, Favorite, folder, and pinned tab before writing, and requires no account.</p><div class="from-arc-ctas"><a class="button" href="/download/">Download myArc</a><a class="button secondary" href="/docs/import-from-arc/">Read the import guide</a></div><p class="from-arc-badges">macOS 15+ (Apple silicon) · Linux (x86_64 &amp; ARM64) · Bonsai Browser for iPadOS (public TestFlight) · GPL-3.0 open source</p></section><section class="from-arc-section"><h2>What myArc imports</h2><p>Non-destructive by default. Run it from the animated welcome screen, from <code>Settings &gt; Advanced</code>, or from the terminal: preview with <code>myarc import --from arc</code>, then write with <code>myarc import --from arc --apply</code> after quitting myArc.</p><div class="from-arc-grid"><div class="from-arc-card"><h3>Profiles and Spaces</h3><p>Spaces and Profiles stay distinct just like Arc. Multiple Spaces can share one Profile’s cookies and extensions, or isolate logins in their own Profile.</p></div><div class="from-arc-card"><h3>Favorites, Pins, and nested folders</h3><p>Brings over your top Favorite tiles, pinned tabs, and folders nested up to 9 levels deep, keeping order and custom titles.</p></div><div class="from-arc-card"><h3>Safe preview and instant undo</h3><p>See exact counts before anything writes. Re-running adds only new links without duplicates, and <code>myarc import --undo</code> restores your pre-import snapshot.</p></div><div class="from-arc-card"><h3>Dia and standard browsers too</h3><p>Also imports Dia live profiles and pinned tabs on macOS (bookmarks on Linux), plus Chrome, Safari, Firefox, and Netscape HTML bookmark exports.</p></div></div></section><section class="from-arc-section"><h2>Compare browsers</h2><p>Chromium 159 (ungoogled-chromium) with Chrome Web Store extensions, a local JSON workspace, and no account required. <a href="/benchmarks/">See verified benchmarks &rarr;</a></p><div class="from-arc-table-wrap"><table class="from-arc-table"><thead><tr><th>Feature</th><th>myArc</th><th>Arc</th><th>Dia</th><th>Zen</th></tr></thead><tbody><tr><td>Vertical Arc sidebar &amp; Spaces</td><td><strong>Yes</strong></td><td>Sunsetting</td><td>No</td><td>Yes</td></tr><tr><td>One-click Arc sidebar import</td><td><strong>Yes (preview + undo)</strong></td><td>—</td><td>Partial</td><td>Manual</td></tr><tr><td>Browser engine</td><td><strong>ungoogled-chromium 159</strong></td><td>Chromium</td><td>Chromium</td><td>Gecko (Firefox)</td></tr><tr><td>Account required</td><td><strong>No</strong></td><td>Yes</td><td>Yes</td><td>No</td></tr><tr><td>Built-in ad &amp; tracker blocking</td><td><strong>Yes (uBlock Origin Lite)</strong></td><td>Extension</td><td>Extension</td><td>Extension</td></tr><tr><td>AI &amp; coding agents</td><td><strong>Off by default · isolated Agent Space CLI &amp; MCP</strong></td><td>Arc Max</td><td>Built-in cloud AI</td><td>No built-in CLI/MCP</td></tr><tr><td>Measured performance (macOS)</td><td><strong>457.6 ms cold launch · 187.3 MiB · 0.3% CPU</strong></td><td>—</td><td>—</td><td>—</td></tr><tr><td>Platforms</td><td><strong>macOS, Linux</strong>; Bonsai Browser for iPadOS in public TestFlight; Windows next</td><td>macOS, Windows, iOS</td><td>macOS</td><td>macOS, Windows, Linux</td></tr><tr><td>License</td><td><strong>Free · GPL-3.0 open source</strong></td><td>Closed source</td><td>Closed source</td><td>Open source</td></tr></tbody></table></div></section><section class="from-arc-section"><h2>Where to find familiar features</h2><div class="from-arc-grid"><div class="from-arc-card"><h3>The sidebar &amp; hover peek</h3><p>Favorites at top with live Gmail, Calendar, and HEY hover previews, pinned folders below, and Today tabs underneath. Press <kbd>⌘S</kbd> to collapse and brush the left edge to peek it back.</p></div><div class="from-arc-card"><h3>Split View, Peek, and Little Arc</h3><p>Put two pages side by side in one sidebar row. Click a link in a Favorite or Pin to open Peek, or press <kbd>⌥⌘N</kbd> for a Little Arc quick window.</p></div><div class="from-arc-card"><h3>Command Bar &amp; shortcuts</h3><p>Press <kbd>⌘T</kbd> or <kbd>⌘L</kbd> to jump to tabs, search, or run actions. Customize every shortcut in <code>Settings &gt; Shortcuts</code>.</p></div><div class="from-arc-card"><h3>Themes, Boosts, and RSS</h3><p>Per-Space gradients and grain, CSS Boosts with element zapping, sidebar Mini Player with automatic PiP, and an integrated RSS reader.</p></div></div></section><p class="from-arc-links"><a href="/download/">Download myArc</a><a href="/docs/import-from-arc/">Import from Arc guide</a><a href="/docs/myarc-vs-dia/">myArc vs Dia</a><a href="/docs/myarc-vs-zen/">myArc vs Zen</a><a href="/benchmarks/">Benchmarks</a></p></main><footer class="end">
+    </header><main id="main" class="journal from-arc-page"><section class="from-arc-hero"><h1>Bring your Arc sidebar.</h1><p class="from-arc-lede">Arc’s desktop app shuts down on December 22, 2026, and its source was never open. Keep Arc installed while you move: myArc reads Arc’s <code>StorableSidebar.json</code> directly on disk, previews every Profile, Space, Favorite, folder, and pinned tab before writing, and requires no account.</p><div class="from-arc-ctas"><a class="button" href="/download/">Download myArc</a><a class="button secondary" href="/docs/import-from-arc/">Read the import guide</a></div><p class="from-arc-badges">macOS 15+ (Apple silicon) · Linux (x86_64 &amp; ARM64) · Bonsai Browser for iPadOS on <a href="/ipad/">Public TestFlight</a> · GPL-3.0 open source</p></section><section class="from-arc-section"><h2>What myArc imports</h2><p>Non-destructive by default. Run it from the animated welcome screen, from <code>Settings &gt; Advanced</code>, or from the terminal: preview with <code>myarc import --from arc</code>, then write with <code>myarc import --from arc --apply</code> after quitting myArc.</p><div class="from-arc-grid"><div class="from-arc-card"><h3>Profiles and Spaces</h3><p>Spaces and Profiles stay distinct just like Arc. Multiple Spaces can share one Profile’s cookies and extensions, or isolate logins in their own Profile.</p></div><div class="from-arc-card"><h3>Favorites, Pins, and nested folders</h3><p>Brings over your top Favorite tiles, pinned tabs, and folders nested up to 9 levels deep, keeping order and custom titles.</p></div><div class="from-arc-card"><h3>Safe preview and instant undo</h3><p>See exact counts before anything writes. Re-running adds only new links without duplicates, and <code>myarc import --undo</code> restores your pre-import snapshot.</p></div><div class="from-arc-card"><h3>Dia and standard browsers too</h3><p>Also imports Dia live profiles and pinned tabs on macOS (bookmarks on Linux), plus Chrome, Safari, Firefox, and Netscape HTML bookmark exports.</p></div></div></section><section class="from-arc-section"><h2>Compare browsers</h2><p>Chromium 159 (ungoogled-chromium) with Chrome Web Store extensions, a local JSON workspace, and no account required. <a href="/benchmarks/">See verified benchmarks &rarr;</a></p><div class="from-arc-table-wrap"><table class="from-arc-table"><thead><tr><th>Feature</th><th>myArc</th><th>Arc</th><th>Ardia</th><th>Dia</th><th>Zen</th></tr></thead><tbody><tr><td>Vertical Arc sidebar &amp; Spaces</td><td><strong>Yes</strong></td><td>Sunsetting</td><td>Yes</td><td>No</td><td>Yes</td></tr><tr><td>One-click Arc sidebar import</td><td><strong>Yes (preview + undo)</strong></td><td>—</td><td>Arc import</td><td>Partial</td><td>Manual</td></tr><tr><td>Browser engine</td><td><strong>ungoogled-chromium 159</strong></td><td>Chromium</td><td>Chromium</td><td>Chromium</td><td>Gecko (Firefox)</td></tr><tr><td>Account required</td><td><strong>No</strong></td><td>Yes</td><td>No</td><td>Yes</td><td>No</td></tr><tr><td>Built-in ad &amp; tracker blocking</td><td><strong>Yes (uBlock Origin Lite)</strong></td><td>Extension</td><td>Extension</td><td>Extension</td><td>Extension</td></tr><tr><td>AI &amp; coding agents</td><td><strong>Off by default · isolated Agent Space CLI &amp; MCP</strong></td><td>Arc Max</td><td>No built-in CLI/MCP</td><td>Built-in cloud AI</td><td>No built-in CLI/MCP</td></tr><tr><td>Measured performance (macOS)</td><td><strong>412.2 ms cold launch · 187.6 MiB · 0.2% CPU</strong></td><td>—</td><td>—</td><td>—</td><td>—</td></tr><tr><td>Platforms</td><td><strong>macOS, Linux</strong>; Bonsai Browser for iPadOS on <a href="/ipad/">Public TestFlight</a>; Windows next</td><td>macOS, Windows, iOS</td><td>macOS primary; community Linux, Windows and mobile builds</td><td>macOS</td><td>macOS, Windows, Linux</td></tr><tr><td>License</td><td><strong>Free · GPL-3.0 open source</strong></td><td>Closed source</td><td>GPL-3.0 / Apache-2.0</td><td>Closed source</td><td>Open source</td></tr></tbody></table></div></section><section class="from-arc-section"><h2>Four differences that matter</h2><p>myArc keeps the sidebar workflow open source and adds four practical differences:</p><ul class="from-arc-points"><li><strong>Spaces are not Profiles.</strong> Several Spaces can share one Profile’s cookies, logins, and extensions, or use separate Profiles when you want isolation. You choose the boundary.</li><li><strong>Zero telemetry.</strong> myArc collects no analytics and records no session replays, and no telemetry is enabled by default.</li><li><strong>Linux is a first-class stable platform.</strong> Releases ship x86_64 and ARM64 <code>.deb</code>, <code>.rpm</code>, and <code>.pkg.tar.zst</code> packages alongside macOS, with opt-in Widevine DRM on Linux x86_64.</li><li><strong>Isolated agents on your terms.</strong> The optional <code>myarc</code> CLI and <code>myarc mcp</code> run in a dedicated Agent Space with its own Profile and cookies. Share with Agent exposes one tab at a time, and Stop revokes access immediately.</li></ul></section><section class="from-arc-section"><h2>Where to find familiar features</h2><div class="from-arc-grid"><div class="from-arc-card"><h3>The sidebar &amp; hover peek</h3><p>Favorites at top with live Gmail, Calendar, and HEY hover previews, pinned folders below, and Today tabs underneath. Press <kbd>⌘S</kbd> to collapse and brush the left edge to peek it back.</p></div><div class="from-arc-card"><h3>Split View, Peek, and Little Arc</h3><p>Put two pages side by side in one sidebar row. Click a link in a Favorite or Pin to open Peek, or press <kbd>⌥⌘N</kbd> for a Little Arc quick window.</p></div><div class="from-arc-card"><h3>Command Bar &amp; shortcuts</h3><p>Press <kbd>⌘T</kbd> or <kbd>⌘L</kbd> to jump to tabs, search, or run actions. Customize every shortcut in <code>Settings &gt; Shortcuts</code>.</p></div><div class="from-arc-card"><h3>Themes, Boosts, and RSS</h3><p>Per-Space gradients and grain, CSS Boosts with element zapping, sidebar Mini Player with automatic PiP, and an integrated RSS reader.</p></div></div></section><p class="from-arc-links"><a href="/download/">Download myArc</a><a href="/docs/import-from-arc/">Import from Arc guide</a><a href="/docs/myarc-vs-dia/">myArc vs Dia</a><a href="/docs/myarc-vs-zen/">myArc vs Zen</a><a href="/benchmarks/">Benchmarks</a></p></main><footer class="end">
       <a class="mark plain" href="#main" aria-label="Back to top"><img class="ribbon" src="../blog/_assets/logo-matte.adbb3c7ddc14.webp" alt="" width="1254" height="1254"><picture><source media="(prefers-color-scheme: dark)" srcset="../blog/_assets/wordmark-ivory.3a99cf025832.svg"><img class="wordmark" src="../blog/_assets/wordmark-ink.18b9e7ae3785.svg" alt="myArc" width="3056" height="1049"></picture></a>
       <div class="end-copy">
         <p>Made with <svg class="heart" role="img" aria-label="love" focusable="false"

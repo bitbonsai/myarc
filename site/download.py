@@ -31,7 +31,7 @@ LINUX_OPTIONAL = {
 TITLE = 'myArc 1.0'
 STATUS = 'myArc 1.0 on Chromium 159. Chromium security fixes arrive with the next release.'
 LEDE = "Arc's workflow on Chromium with ungoogled-chromium privacy patches and Chrome extensions intact."
-SUMMARY = 'Download myArc 1.0: Arc-style browsing on Chromium with ungoogled-chromium privacy patches. macOS and Linux downloads. Windows and iPadOS coming soon.'
+SUMMARY = 'Download myArc 1.0: Arc-style browsing on Chromium with ungoogled-chromium privacy patches. macOS and Linux downloads. Bonsai Browser for iPadOS on Public TestFlight. Windows coming soon.'
 APP = '/Applications/myArc.app'
 
 PROMISES = [
@@ -427,7 +427,7 @@ def content(release):
         '<div class="dl-upcoming" aria-label="Other platforms">'
         + ('' if release else '<a class="dl-os-btn dl-linux-link" href="#linux"><span>Linux</span><span class="dl-soon">1.0</span></a>')
         + '<button type="button" class="dl-os-btn" disabled><span>Windows</span><span class="dl-soon">Soon</span></button>'
-        + ('' if release else '<a class="dl-os-btn dl-ipad-link" href="/ipad/"><span>iPadOS</span><span class="dl-soon">Beta</span></a>')
+        + ('' if release else '<a class="dl-os-btn dl-ipad-link" href="/ipad/"><span>iPadOS</span><span class="dl-soon">Public TestFlight</span></a>')
         + '</div>'
     )
     if release:
@@ -442,13 +442,12 @@ def content(release):
             f'<div class="dl-ver-wrap"><span class="dl-version">v{escape(shown["Version"])}</span>{pill}</div>'
             f'<span class="dl-date">{escape(shown["Date"])}</span>'
             '</div>'
-            f'<div class="dl-ctas">{os_ctas(release["dmg_url"], "#linux", DOWNLOAD_ICON)}<a class="button os-cta" data-os="ipados" href="/ipad/">{DOWNLOAD_ICON}Download for iPadOS <span class="dl-btn-badge">Beta</span></a></div>'
+            f'<div class="dl-ctas">{os_ctas(release["dmg_url"], "#linux", DOWNLOAD_ICON)}<a class="button os-cta" data-os="ipados" href="/ipad/">{DOWNLOAD_ICON}Download for iPadOS <span class="dl-btn-badge">Public TestFlight</span></a></div>'
             f'<p class="dl-submeta">{escape(shown["Size"])} · Apple silicon · macOS {escape(minimum)}+ · Notarized</p>'
             '<div class="dl-brew">'
             '<p class="dl-brew-label">Or install with Homebrew</p>'
             f'<div class="dl-cmd"><pre><code>{escape(brew_cmd)}</code></pre>'
             f'<button type="button" class="dl-copy" data-copy="{escape(brew_cmd, quote=True)}">Copy</button></div>'
-            f'<p class="dl-brew-note">Want plain <code>brew install --cask myarc</code>? Official Homebrew Cask requires 75 <a href="{REPO}">GitHub stars</a>.</p>'
             '</div>'
             f'{upcoming}'
             '<details class="dl-verify">'
@@ -671,8 +670,6 @@ CSS = '''
     .dl-brew { margin-top: 1.125rem; padding-top: 1rem; border-top: 1px solid var(--dl-border) }
     .dl-brew-label { color: var(--quiet); font-size: .875rem; font-weight: 500 }
     .dl-brew .dl-cmd { margin-top: .5rem }
-    .dl-brew-note { margin-top: .5rem; color: var(--quiet); font-size: .8125rem; line-height: 1.45 }
-    .dl-brew-note code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: .8125rem; color: var(--text) }
 
     /* Progressive SHA-256 verification disclosure */
     .dl-verify { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--dl-border) }

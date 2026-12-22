@@ -20,7 +20,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/macOS-15%2B%20(arm64)-000000?logo=apple&logoColor=white" alt="macOS 15+ (arm64)">
   <img src="https://img.shields.io/badge/Linux-x64%20%2F%20arm64-FCC624?logo=linux&logoColor=black" alt="Linux x64 and arm64">
-  <a href="https://myarc.dev/screenshots/?os=ipados"><img src="https://img.shields.io/badge/iPadOS-TestFlight%20soon-5E94FF?style=flat&logo=apple&logoColor=white" alt="iPadOS TestFlight soon"></a>
+  <a href="https://myarc.dev/ipad/"><img src="https://img.shields.io/badge/iPadOS-Public%20TestFlight-5E94FF?style=flat&logo=apple&logoColor=white" alt="iPadOS Public TestFlight"></a>
   <a href="https://github.com/bitbonsai/homebrew-tap"><img src="https://img.shields.io/badge/Homebrew-bitbonsai%2Ftap%2Fmyarc-FBB040?style=flat&logo=homebrew&logoColor=black" alt="Homebrew"></a>
   <a href="https://myarc.dev/docs/agents/"><img src="https://img.shields.io/badge/MCP-CLI%20%26%20Agent%20Control-6E56CF?style=flat" alt="CLI and MCP"></a>
 </p>
@@ -58,6 +58,8 @@ brew install --cask bitbonsai/tap/myarc
 
 **Linux.** x86_64 and ARM64, packaged for Arch and Omarchy (`.pkg.tar.zst`), Debian and Ubuntu (`.deb`), Fedora and openSUSE (`.rpm`), plus a `.tar.xz` for other distros. The [download page](https://myarc.dev/download/#linux) has the install command for each, and myArc tells you in the app when a new release is out.
 
+**iPadOS.** [Bonsai Browser for iPadOS](https://myarc.dev/ipad/) is available on Public TestFlight.
+
 What works today:
 
 - Chromium 159 with official PGO/ThinLTO builds, extensions, and built-in ad and tracker blocking (uBlock Origin Lite)
@@ -92,7 +94,6 @@ See [myArc and Agents](https://myarc.dev/docs/agents/) ([CLI reference](https://
 
 ## Where it's going
 
-- iPadOS companion app (in progress, TestFlight soon).
 - Windows support.
 - Optional built-in AI, off by default, with a local model, your own API key or a hosted service.
 

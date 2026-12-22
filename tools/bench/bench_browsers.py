@@ -180,7 +180,7 @@ def measure_footprint_mib(root_pid: int) -> float:
 def measure_idle_top(pids: list[int], sample_s: int = 10) -> tuple[float, float]:
     pid_set = set(pids)
     out = subprocess.check_output(
-        ['top', '-l', '2', '-s', str(sample_s), '-stats', 'pid,cpu,idlew'],
+        ['top', '-d', '-l', '2', '-s', str(sample_s), '-stats', 'pid,cpu,idlew'],
         text=True,
     )
     # Keep only the second sample (after the second "PID" header).

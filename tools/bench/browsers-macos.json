@@ -7,23 +7,23 @@
       "id": "myarc",
       "name": "myArc",
       "version": "159.0.8154.58",
-      "cold_launch_ms": 457.6,
+      "cold_launch_ms": 412.2,
       "cold_samples_ms": [
-        429.6,
-        420.4,
-        457.6,
-        461.4,
-        467.8
+        433.8,
+        412.2,
+        429.8,
+        336.5,
+        382.0
       ],
       "idle_1_tab": {
-        "cpu_pct": 0.3,
-        "wakeups_per_s": 0.3,
-        "memory_mib": 187.3
+        "cpu_pct": 0.2,
+        "wakeups_per_s": 0.0,
+        "memory_mib": 187.6
       },
       "idle_10_tabs": {
-        "cpu_pct": 0.3,
-        "wakeups_per_s": 0.7,
-        "memory_mib": 214.3
+        "cpu_pct": 0.2,
+        "wakeups_per_s": 0.1,
+        "memory_mib": 218.1
       }
     },
     {

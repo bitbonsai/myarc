@@ -116,7 +116,7 @@ CSS = '''
 def _beta_cta(testflight_live):
     if testflight_live:
         return (
-            f'<a class="button" href="{escape(TESTFLIGHT_URL, quote=True)}">Join the public beta on TestFlight</a>'
+            f'<a class="button" href="{escape(TESTFLIGHT_URL, quote=True)}">Join Public TestFlight</a>'
             '<p>Open the link on iPad to install through the TestFlight app.</p>'
         )
     return (
@@ -150,7 +150,7 @@ def content(media, testflight_live=TESTFLIGHT_LIVE, icon_href='media/bonsai-icon
         '<a href="/docs/your-data/">How your data stays yours &rarr;</a></p>'
         '</div>'
         '<aside class="ipad-beta rise" aria-labelledby="beta-title">'
-        '<h2 id="beta-title">Public TestFlight beta</h2>'
+        '<h2 id="beta-title">Public TestFlight</h2>'
         f'{beta}'
         '</aside>'
         '</section>'

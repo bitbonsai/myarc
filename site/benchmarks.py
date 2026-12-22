@@ -271,6 +271,8 @@ def _page_content(results: dict) -> str:
     mem1_best = min(v['idle_1_tab']['memory_mib'] for v in cold.values())
     cpu1_best = min(v['idle_1_tab']['cpu_pct'] for v in cold.values())
     cpu10_best = min(v['idle_10_tabs']['cpu_pct'] for v in cold.values())
+    wake1_best = min(v['idle_1_tab']['wakeups_per_s'] for v in cold.values())
+    wake10_best = min(v['idle_10_tabs']['wakeups_per_s'] for v in cold.values())
 
     def cell(value, best, text, suffix=''):
         label = f'{text}{suffix}'
@@ -298,6 +300,14 @@ def _page_content(results: dict) -> str:
         f'<td>{cell(v["idle_10_tabs"]["cpu_pct"], cpu10_best, f"{v["idle_10_tabs"]["cpu_pct"]:.1f}%", "*" if v is a else "&dagger;" if v is d else "")}</td>'
         for v in (m, a, c, z, h, d)
     )
+    wake1_cells = ''.join(
+        f'<td>{cell(v["idle_1_tab"]["wakeups_per_s"], wake1_best, f"{v["idle_1_tab"]["wakeups_per_s"]:.1f}/s")}</td>'
+        for v in (m, a, c, z, h, d)
+    )
+    wake10_cells = ''.join(
+        f'<td>{cell(v["idle_10_tabs"]["wakeups_per_s"], wake10_best, f"{v["idle_10_tabs"]["wakeups_per_s"]:.1f}/s", "*" if v is a else "&dagger;" if v is d else "")}</td>'
+        for v in (m, a, c, z, h, d)
+    )
 
     return (
         '<h1>myArc vs Ardia vs Chrome vs Zen vs Helium vs Dia</h1>'
@@ -312,6 +322,8 @@ def _page_content(results: dict) -> str:
         f'<tr><td>Memory, 10 tabs (<code>phys_footprint</code>)</td>{mem10_cells}</tr>'
         f'<tr><td>Idle CPU, 1 tab settled</td>{cpu1_cells}</tr>'
         f'<tr><td>Idle CPU, 10 tabs settled</td>{cpu10_cells}</tr>'
+        f'<tr><td>Idle wakeups/s, 1 tab settled</td>{wake1_cells}</tr>'
+        f'<tr><td>Idle wakeups/s, 10 tabs settled</td>{wake10_cells}</tr>'
         '</tbody></table></div>'
         f'<div class="bench-note"><strong>*Note on 10-tab dormancy &amp; discarding:</strong> Both myArc (dormant background tabs on bulk open/restore + 30-minute Memory Saver) and Ardia ({a["idle_10_tabs"]["memory_mib"]:.1f} MiB, {a["idle_10_tabs"]["cpu_pct"]:.1f}% CPU) avoid keeping all 10 inactive tabs eagerly loaded, whereas Chrome ({c["idle_10_tabs"]["memory_mib"]:.1f} MiB), Helium ({h["idle_10_tabs"]["memory_mib"]:.1f} MiB), and Zen ({z["idle_10_tabs"]["memory_mib"]:.1f} MiB) load all 10 tabs up front.<br><strong>&dagger;Note on Dia:</strong> Dia requires signing in to a Dia account on a fresh profile before loading multi-tab sessions, so its 10-tab memory and CPU ({d["idle_10_tabs"]["memory_mib"]:.1f} MiB, {d["idle_10_tabs"]["cpu_pct"]:.1f}%) are onboarding-screen readings, not 10 loaded tabs.</div>'
         '</section>'

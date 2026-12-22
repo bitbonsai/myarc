@@ -37,7 +37,7 @@ GROUPS = [
                      'caption': 'Dusk indigo-to-plum gradient behind a translucent Liquid Glass sidebar and a rounded page card.'},
                     {'id': 'linux-dark', 'ver': 'v2026.12.12', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-dark-wayland.png'),
                      'caption': 'Native Wayland with the same Dusk gradient and window controls built into the sidebar.'},
-                    {'id': 'ipados-dark', 'ver': 'TestFlight soon', 'os': 'ipados', 'crop': False, 'src': ('ipados', 'ipados-dark.png'),
+                    {'id': 'ipados-dark', 'ver': 'Public TestFlight', 'os': 'ipados', 'crop': False, 'src': ('ipados', 'ipados-dark.png'),
                      'caption': 'Native SwiftUI sidebar, Favorites, pinned folders and Dusk gradient around a rounded WebKit page card.'},
             ]),
             ('toolbar', 'Show Toolbar', [
@@ -51,7 +51,7 @@ GROUPS = [
                      'caption': 'Pinned folders, Favorites and Spaces in light appearance.'},
                     {'id': 'linux-light', 'ver': 'v2026.12.13', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-light-wayland.png'),
                      'caption': 'A pale lavender Space gradient runs from the sidebar around the page card.'},
-                    {'id': 'ipados-light', 'ver': 'TestFlight soon', 'os': 'ipados', 'crop': False, 'src': ('ipados', 'ipados-light.png'),
+                    {'id': 'ipados-light', 'ver': 'Public TestFlight', 'os': 'ipados', 'crop': False, 'src': ('ipados', 'ipados-light.png'),
                      'caption': 'The same lavender-to-blue Space gradient frames the sidebar and page card in light appearance.'},
             ]),
             ('space-themes', 'Space themes', [
@@ -59,7 +59,7 @@ GROUPS = [
                      'caption': 'A red Work Space. Each Space keeps its own tint and opacity, so you can tell at a glance which one you are in.'},
                     {'id': 'linux-space-theme', 'ver': 'v2026.12.13', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-space-theme.png'),
                      'caption': 'The same red runs through the sidebar and around the page card.'},
-                    {'id': 'ipados-space-theme', 'ver': 'TestFlight soon', 'os': 'ipados', 'crop': False, 'src': ('ipados', 'ipados-space-theme.png'),
+                    {'id': 'ipados-space-theme', 'ver': 'Public TestFlight', 'os': 'ipados', 'crop': False, 'src': ('ipados', 'ipados-space-theme.png'),
                      'caption': 'A crimson-to-plum Work Space using the same Rust workspace theme fields and grain as desktop.'},
                     {'id': 'macos-theme-picker', 'ver': 'v2026.12.12', 'os': 'macos', 'crop': True, 'src': ('macos', 'macos-theme-picker-crop.png'),
                      'caption': 'Drag dots on the spatial color pad to blend a two-stop gradient, set opacity, tilt the angle dial and add grain.'},
@@ -107,7 +107,7 @@ GROUPS = [
                      'caption': 'Press ⌘L or ⌘T to jump to open tabs, search, switch Spaces or run browser actions.'},
                     {'id': 'linux-command-bar', 'ver': 'v2026.12.12', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-command-bar.png'),
                      'caption': 'Ctrl+L or Ctrl+T opens the same centered Command Bar to switch tabs or open URLs.'},
-                    {'id': 'ipados-command-bar', 'ver': 'TestFlight soon', 'os': 'ipados', 'crop': False, 'src': ('ipados', 'ipados-command-bar.png'),
+                    {'id': 'ipados-command-bar', 'ver': 'Public TestFlight', 'os': 'ipados', 'crop': False, 'src': ('ipados', 'ipados-command-bar.png'),
                      'caption': 'Tap the address pill or press ⌘L to jump across open tabs, pinned items, Favorites and slash commands.'},
             ]),
             ('favorite-badges', 'Favorite unread badges', [

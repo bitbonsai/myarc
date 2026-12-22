@@ -21,6 +21,10 @@ CSS = '''
     .from-arc-section { margin-top: 4rem }
     .from-arc-section > h2 { font-size: 2rem; letter-spacing: -.035em; line-height: 1.15 }
     .from-arc-section > p { margin-top: .75rem; max-width: 64ch; color: var(--quiet); font-size: 1rem; line-height: 1.6 }
+    .from-arc-points { margin: 1.5rem 0 0; padding: 0; list-style: none; display: grid; gap: .85rem; max-width: 68ch }
+    .from-arc-points li { position: relative; padding-left: 1.15rem; color: var(--quiet); font-size: 1rem; line-height: 1.6 }
+    .from-arc-points li::before { content: ''; position: absolute; left: 0; top: .55rem; width: .38rem; height: .38rem; border-radius: 50%; background: var(--link-solid) }
+    .from-arc-points strong { color: var(--text) }
     .from-arc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; margin-top: 1.75rem }
     .from-arc-card { padding: 1.5rem; border-radius: 1.25rem; border: 1px solid var(--fa-border); background: color-mix(in srgb, var(--page) 84%, transparent) }
     .from-arc-card h3 { margin: 0; font-size: 1.375rem; letter-spacing: -.02em; line-height: 1.25 }
@@ -48,12 +52,12 @@ def _content(bench: dict | None) -> str:
     return (
         '<section class="from-arc-hero">'
         '<h1>Bring your Arc sidebar.</h1>'
-        '<p class="from-arc-lede">Keep Arc installed while you move. myArc reads Arc’s <code>StorableSidebar.json</code> directly on disk, previews every Profile, Space, Favorite, folder, and pinned tab before writing, and requires no account.</p>'
+        '<p class="from-arc-lede">Arc’s desktop app shuts down on December 22, 2026, and its source was never open. Keep Arc installed while you move: myArc reads Arc’s <code>StorableSidebar.json</code> directly on disk, previews every Profile, Space, Favorite, folder, and pinned tab before writing, and requires no account.</p>'
         '<div class="from-arc-ctas">'
         '<a class="button" href="/download/">Download myArc</a>'
         '<a class="button secondary" href="/docs/import-from-arc/">Read the import guide</a>'
         '</div>'
-        '<p class="from-arc-badges">macOS 15+ (Apple silicon) · Linux (x86_64 &amp; ARM64) · Bonsai Browser for iPadOS (public TestFlight) · GPL-3.0 open source</p>'
+        '<p class="from-arc-badges">macOS 15+ (Apple silicon) · Linux (x86_64 &amp; ARM64) · Bonsai Browser for iPadOS on <a href="/ipad/">Public TestFlight</a> · GPL-3.0 open source</p>'
         '</section>'
         '<section class="from-arc-section"><h2>What myArc imports</h2>'
         '<p>Non-destructive by default. Run it from the animated welcome screen, from <code>Settings &gt; Advanced</code>, or from the terminal: preview with <code>myarc import --from arc</code>, then write with <code>myarc import --from arc --apply</code> after quitting myArc.</p>'
@@ -66,18 +70,27 @@ def _content(bench: dict | None) -> str:
         '<section class="from-arc-section"><h2>Compare browsers</h2>'
         '<p>Chromium 159 (ungoogled-chromium) with Chrome Web Store extensions, a local JSON workspace, and no account required. <a href="/benchmarks/">See verified benchmarks &rarr;</a></p>'
         '<div class="from-arc-table-wrap"><table class="from-arc-table">'
-        '<thead><tr><th>Feature</th><th>myArc</th><th>Arc</th><th>Dia</th><th>Zen</th></tr></thead>'
+        '<thead><tr><th>Feature</th><th>myArc</th><th>Arc</th><th>Ardia</th><th>Dia</th><th>Zen</th></tr></thead>'
         '<tbody>'
-        '<tr><td>Vertical Arc sidebar &amp; Spaces</td><td><strong>Yes</strong></td><td>Sunsetting</td><td>No</td><td>Yes</td></tr>'
-        '<tr><td>One-click Arc sidebar import</td><td><strong>Yes (preview + undo)</strong></td><td>—</td><td>Partial</td><td>Manual</td></tr>'
-        '<tr><td>Browser engine</td><td><strong>ungoogled-chromium 159</strong></td><td>Chromium</td><td>Chromium</td><td>Gecko (Firefox)</td></tr>'
-        '<tr><td>Account required</td><td><strong>No</strong></td><td>Yes</td><td>Yes</td><td>No</td></tr>'
-        '<tr><td>Built-in ad &amp; tracker blocking</td><td><strong>Yes (uBlock Origin Lite)</strong></td><td>Extension</td><td>Extension</td><td>Extension</td></tr>'
-        '<tr><td>AI &amp; coding agents</td><td><strong>Off by default · isolated Agent Space CLI &amp; MCP</strong></td><td>Arc Max</td><td>Built-in cloud AI</td><td>No built-in CLI/MCP</td></tr>'
-        f'<tr><td>Measured performance (macOS)</td><td><strong>{escape(cold)} cold launch · {escape(mem)} · {escape(idle)}</strong></td><td>—</td><td>—</td><td>—</td></tr>'
-        '<tr><td>Platforms</td><td><strong>macOS, Linux</strong>; Bonsai Browser for iPadOS in public TestFlight; Windows next</td><td>macOS, Windows, iOS</td><td>macOS</td><td>macOS, Windows, Linux</td></tr>'
-        '<tr><td>License</td><td><strong>Free · GPL-3.0 open source</strong></td><td>Closed source</td><td>Closed source</td><td>Open source</td></tr>'
+        '<tr><td>Vertical Arc sidebar &amp; Spaces</td><td><strong>Yes</strong></td><td>Sunsetting</td><td>Yes</td><td>No</td><td>Yes</td></tr>'
+        '<tr><td>One-click Arc sidebar import</td><td><strong>Yes (preview + undo)</strong></td><td>—</td><td>Arc import</td><td>Partial</td><td>Manual</td></tr>'
+        '<tr><td>Browser engine</td><td><strong>ungoogled-chromium 159</strong></td><td>Chromium</td><td>Chromium</td><td>Chromium</td><td>Gecko (Firefox)</td></tr>'
+        '<tr><td>Account required</td><td><strong>No</strong></td><td>Yes</td><td>No</td><td>Yes</td><td>No</td></tr>'
+        '<tr><td>Built-in ad &amp; tracker blocking</td><td><strong>Yes (uBlock Origin Lite)</strong></td><td>Extension</td><td>Extension</td><td>Extension</td><td>Extension</td></tr>'
+        '<tr><td>AI &amp; coding agents</td><td><strong>Off by default · isolated Agent Space CLI &amp; MCP</strong></td><td>Arc Max</td><td>No built-in CLI/MCP</td><td>Built-in cloud AI</td><td>No built-in CLI/MCP</td></tr>'
+        f'<tr><td>Measured performance (macOS)</td><td><strong>{escape(cold)} cold launch · {escape(mem)} · {escape(idle)}</strong></td><td>—</td><td>—</td><td>—</td><td>—</td></tr>'
+        '<tr><td>Platforms</td><td><strong>macOS, Linux</strong>; Bonsai Browser for iPadOS on <a href="/ipad/">Public TestFlight</a>; Windows next</td><td>macOS, Windows, iOS</td><td>macOS primary; community Linux, Windows and mobile builds</td><td>macOS</td><td>macOS, Windows, Linux</td></tr>'
+        '<tr><td>License</td><td><strong>Free · GPL-3.0 open source</strong></td><td>Closed source</td><td>GPL-3.0 / Apache-2.0</td><td>Closed source</td><td>Open source</td></tr>'
         '</tbody></table></div>'
+        '</section>'
+        '<section class="from-arc-section"><h2>Four differences that matter</h2>'
+        '<p>myArc keeps the sidebar workflow open source and adds four practical differences:</p>'
+        '<ul class="from-arc-points">'
+        '<li><strong>Spaces are not Profiles.</strong> Several Spaces can share one Profile’s cookies, logins, and extensions, or use separate Profiles when you want isolation. You choose the boundary.</li>'
+        '<li><strong>Zero telemetry.</strong> myArc collects no analytics and records no session replays, and no telemetry is enabled by default.</li>'
+        '<li><strong>Linux is a first-class stable platform.</strong> Releases ship x86_64 and ARM64 <code>.deb</code>, <code>.rpm</code>, and <code>.pkg.tar.zst</code> packages alongside macOS, with opt-in Widevine DRM on Linux x86_64.</li>'
+        '<li><strong>Isolated agents on your terms.</strong> The optional <code>myarc</code> CLI and <code>myarc mcp</code> run in a dedicated Agent Space with its own Profile and cookies. Share with Agent exposes one tab at a time, and Stop revokes access immediately.</li>'
+        '</ul>'
         '</section>'
         '<section class="from-arc-section"><h2>Where to find familiar features</h2>'
         '<div class="from-arc-grid">'

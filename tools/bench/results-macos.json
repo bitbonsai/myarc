@@ -4,25 +4,8 @@
     "arch": "arm64",
     "cpu": "Apple M5 Pro",
     "ram_gb": 48,
-    "commit": "c7825772",
+    "commit": "15e60c3d",
     "date": "2026-12-22"
-  },
-  "cold_launch": {
-    "runs": 3,
-    "median_ms": 861.4,
-    "samples_ms": [
-      823.8,
-      863.8,
-      861.4
-    ]
-  },
-  "idle_1_tab": {
-    "median_cpu_pct": 1.0,
-    "median_rss_mb": 1488.0
-  },
-  "idle_10_tabs": {
-    "median_cpu_pct": 1.0,
-    "median_rss_mb": 2499.4
   },
   "tasks": [
     {

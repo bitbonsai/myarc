@@ -28,7 +28,7 @@ To export from myArc, open `Settings > Advanced` and click Export… under Expor
 
 ## iCloud Drive Sync (macOS, opt-in)
 
-Off by default. On macOS, you can turn on **Sync with iCloud Drive** per Profile in `Settings > General > iCloud Drive Sync`. There is no myArc account or server: macOS mirrors `myarc-workspace-v1.json` into your private iCloud container (`~/Library/Mobile Documents/iCloud~dev~myarc~browser/Documents/`) and reconciles edits with a deterministic 3-way merge so you can sync Spaces, Favorites and pinned tabs with the iPadOS companion app, now in TestFlight review. Cookies, saved passwords, history and extensions never sync.
+Off by default. On macOS, you can turn on **Sync with iCloud Drive** per Profile in `Settings > General > iCloud Drive Sync`. There is no myArc account or server: macOS mirrors `myarc-workspace-v1.json` into your private iCloud container (`~/Library/Mobile Documents/iCloud~dev~myarc~browser/Documents/`) and reconciles edits with a deterministic 3-way merge so you can sync Spaces, Favorites and pinned tabs with the iPadOS companion app, now on [Public TestFlight](https://myarc.dev/ipad/). Cookies, saved passwords, history and extensions never sync.
 
 ## What goes over the network
 

@@ -21,7 +21,7 @@ class IPadTests(unittest.TestCase):
 
     def test_copy_states_pricing_and_has_no_em_dash(self):
         html = content(MEDIA, testflight_live=TESTFLIGHT_LIVE)
-        for text in ('Public TestFlight beta',
+        for text in ('Public TestFlight',
                      'deterministic 3-way merge', 'Bonsai Browser',
                      'Collapse the sidebar', 'left edge', 'Command Bar'):
             self.assertIn(text, html)

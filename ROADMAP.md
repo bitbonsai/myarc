@@ -4,7 +4,7 @@ Updated: 2026-12-18. **myArc 1.0** (`v2026.12.18`) ships on macOS (Apple silicon
 
 ## Delivery strategy
 
-Next: iPadOS companion app (in progress, TestFlight soon), Windows support, and optional built-in AI. The [release scorecard](docs/SCORECARD.md) tracks verification evidence separately from new features. See [ranked gaps](docs/GAPS.md) and the [release plan](.plans/1.0-RELEASE.md) for open checks.
+Next: Windows support and optional built-in AI. Bonsai Browser for iPadOS is available on [Public TestFlight](https://myarc.dev/ipad/). The [release scorecard](docs/SCORECARD.md) tracks verification evidence separately from new features. See [ranked gaps](docs/GAPS.md) and the [release plan](.plans/1.0-RELEASE.md) for open checks.
 
 Run two coordinated tracks: **preserve people's setups** and **build a dependable browser**. An export/conversion tool can be useful before the browser is ready; it must never be marketed as a browser replacement. Animated onboarding is in the launch scope, with its design explored immediately and its final quality validated in the real browser.
 
@@ -29,7 +29,7 @@ Dates assume work starts October 24, access to a suitable Mac/build runner, and 
 
 Foundation proof → workspace/profile integration → import transaction and durable storage → core browsing → secure updates and daily-use evaluation → release. Onboarding design starts during M0; its integration depends on workspace/import contracts. It is a separate release gate, not spare-time polish.
 
-The CLI/MCP control path is a release gate alongside the browsing and onboarding journeys. Built-in AI providers and cloud sync do not block browser launch; connecting an external agent is independently optional for each user. Easels are excluded. Opt-in macOS iCloud Drive Sync shipped in 1.0, and the iPadOS companion app is in progress (TestFlight soon). Full JavaScript Boost sharing and Live Folders follow measured demand.
+The CLI/MCP control path is a release gate alongside the browsing and onboarding journeys. Built-in AI providers and cloud sync do not block browser launch; connecting an external agent is independently optional for each user. Easels are excluded. Opt-in macOS iCloud Drive Sync shipped in 1.0, and the Bonsai Browser for iPadOS companion app is available on [Public TestFlight](https://myarc.dev/ipad/). Full JavaScript Boost sharing and Live Folders follow measured demand.
 
 ## Scope fallback
 

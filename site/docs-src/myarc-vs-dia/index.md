@@ -17,7 +17,7 @@ Dia moves away from Arc's sidebar hierarchy toward a simpler tab bar built aroun
 
 ## Accounts, license, and platforms
 
-Dia is closed source and requires an account tied to its hosted service. myArc is GPL-3.0, needs no account, and keeps your workspace in local JSON files on disk (with optional macOS iCloud Drive Sync per Profile for the iPadOS companion app, now in TestFlight review). Nothing syncs to a myArc server. See [Your data](../your-data/).
+Dia is closed source and requires an account tied to its hosted service. myArc is GPL-3.0, needs no account, and keeps your workspace in local JSON files on disk (with optional macOS iCloud Drive Sync per Profile for the iPadOS companion app, now on [Public TestFlight](https://myarc.dev/ipad/)). Nothing syncs to a myArc server. See [Your data](../your-data/).
 
 myArc also ships on Linux (`x86_64` and `arm64`, with `.deb`, `.rpm`, Arch `.pkg.tar.zst`, and `.tar.xz` packages) alongside signed, notarized Apple silicon macOS builds. Windows is in progress, and Dia is available on macOS.
 
@@ -31,7 +31,7 @@ In Dia, cloud AI is always part of the browser. In myArc, AI is off by default. 
 |---|---|---|
 | Engine | ungoogled-chromium (Chromium 159) | Chromium |
 | License | GPL-3.0 open source | Proprietary |
-| Platforms | macOS (Apple silicon), Linux (`x86_64`, `arm64`); Windows in progress; iPadOS companion app in TestFlight review | macOS |
+| Platforms | macOS (Apple silicon), Linux (`x86_64`, `arm64`); Windows in progress; iPadOS companion app on [Public TestFlight](https://myarc.dev/ipad/) | macOS |
 | Account required | No | Yes |
 | Arc sidebar, Spaces, Profiles | Yes | No (AI-centered tab layout) |
 | Peek, Split View, Little Arc, Boosts | Yes (CSS Boosts) | No |
