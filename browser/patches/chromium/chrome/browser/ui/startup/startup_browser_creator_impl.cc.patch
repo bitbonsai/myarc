@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/startup/startup_browser_creator_impl.cc b/chrome/browser/ui/startup/startup_browser_creator_impl.cc
-index 76fae29e58107f66ffc0539387735647c212f336..cc7fc73f4818cc74db45aaac4a674331574ea116 100644
+index 76fae29e58107f66ffc0539387735647c212f336..1ee429d5c031c17f248db8fc5c817dc009fc7794 100644
 --- a/chrome/browser/ui/startup/startup_browser_creator_impl.cc
 +++ b/chrome/browser/ui/startup/startup_browser_creator_impl.cc
-@@ -30,6 +30,7 @@
+@@ -30,12 +30,14 @@
  #include "chrome/browser/prefs/session_startup_pref.h"
  #include "chrome/browser/profiles/keep_alive/profile_keep_alive_types.h"
  #include "chrome/browser/profiles/keep_alive/scoped_profile_keep_alive.h"
@@ -10,7 +10,14 @@ index 76fae29e58107f66ffc0539387735647c212f336..cc7fc73f4818cc74db45aaac4a674331
  #include "chrome/browser/profiles/profile.h"
  #include "chrome/browser/profiles/profile_io_data.h"
  #include "chrome/browser/sessions/session_restore.h"
-@@ -69,6 +70,7 @@
+ #include "chrome/browser/sessions/session_service.h"
+ #include "chrome/browser/sessions/session_service_factory.h"
+ #include "chrome/browser/ui/browser_commands.h"
++#include "chrome/browser/ui/browser_tabrestore.h"
+ #include "chrome/browser/ui/browser_tabstrip.h"
+ #include "chrome/browser/ui/browser_window.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+@@ -69,6 +71,7 @@
  #include "content/public/common/content_switches.h"
  #include "ui/base/mojom/window_open_disposition.mojom.h"
  #include "ui/base/page_transition_types.h"
@@ -18,7 +25,7 @@ index 76fae29e58107f66ffc0539387735647c212f336..cc7fc73f4818cc74db45aaac4a674331
  #include "url/gurl.h"
  #include "url/origin.h"
  
-@@ -271,7 +273,17 @@ void StartupBrowserCreatorImpl::Launch(
+@@ -271,7 +274,17 @@ void StartupBrowserCreatorImpl::Launch(
    }
  #endif
  
@@ -36,3 +43,19 @@ index 76fae29e58107f66ffc0539387735647c212f336..cc7fc73f4818cc74db45aaac4a674331
  
    // It's possible for there to be no browser window, e.g. if someone
    // specified a non-sensical combination of options
+@@ -441,6 +454,15 @@ BrowserWindowInterface* StartupBrowserCreatorImpl::OpenTabsInBrowser(
+       add_types |= AddTabTypes::ADD_PINNED;
+     }
+ 
++        // myArc: a launch with several URLs loads only its first tab. The others
++    // wait unloaded, as restored background tabs do, until they are shown.
++    if (!first_tab && tab.type != StartupTab::Type::kPinned &&
++        !tab.is_untrusted_launch && tab.url.SchemeIsHTTPOrHTTPS() &&
++        myarc::WorkspaceLifecycle::KeepBackgroundTabsDormant()) {
++      chrome::AddDormantTab(browser, tab.url);
++      continue;
++    }
++
+     NavigateParams params(browser, tab.url, ui::PAGE_TRANSITION_AUTO_TOPLEVEL);
+     if (tab.is_untrusted_launch) {
+       // Force an opaque initiator origin for custom scheme launches triggered

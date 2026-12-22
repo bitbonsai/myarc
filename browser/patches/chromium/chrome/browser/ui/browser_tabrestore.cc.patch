@@ -1,8 +1,16 @@
 diff --git a/chrome/browser/ui/browser_tabrestore.cc b/chrome/browser/ui/browser_tabrestore.cc
-index f2a9542aea8d31977a7918886c41d5d9a49617af..f2ff909446aa5aaae70a49010d71db4e41931673 100644
+index f2a9542aea8d31977a7918886c41d5d9a49617af..adf6b66fd54bfc72372a7766f18b5af3e652e77e 100644
 --- a/chrome/browser/ui/browser_tabrestore.cc
 +++ b/chrome/browser/ui/browser_tabrestore.cc
-@@ -37,6 +37,7 @@
+@@ -9,6 +9,7 @@
+ #include <utility>
+ 
+ #include "base/containers/span.h"
++#include "base/strings/utf_string_conversions.h"
+ #include "build/build_config.h"
+ #include "chrome/browser/apps/app_service/web_contents_app_id_utils.h"
+ #include "chrome/browser/contextual_tasks/contextual_tasks_tab_restore_data.h"
+@@ -37,6 +38,7 @@
  #include "content/public/browser/restore_type.h"
  #include "content/public/browser/session_storage_namespace_handle.h"
  #include "content/public/browser/web_contents.h"
@@ -10,7 +18,7 @@ index f2a9542aea8d31977a7918886c41d5d9a49617af..f2ff909446aa5aaae70a49010d71db4e
  #include "third_party/blink/public/common/user_agent/user_agent_metadata.h"
  #include "ui/gfx/geometry/size.h"
  #include "ui/gfx/range/range.h"
-@@ -83,6 +84,10 @@ std::unique_ptr<WebContents> CreateRestoredTab(
+@@ -83,6 +85,10 @@ std::unique_ptr<WebContents> CreateRestoredTab(
    apps::SetAppIdForWebContents(browser->GetProfile(), web_contents.get(),
                                 extension_app_id);
  
@@ -21,3 +29,24 @@ index f2a9542aea8d31977a7918886c41d5d9a49617af..f2ff909446aa5aaae70a49010d71db4e
    glic::RestoreGlicStateFromExtraData(web_contents.get(), extra_data);
    contextual_tasks::ContextualTasksTabRestoreData::RestoreFromExtraData(
        web_contents.get(), extra_data);
+@@ -334,4 +340,20 @@ WebContents* ReplaceRestoredTab(
+   return raw_web_contents;
+ }
+ 
++void AddDormantTab(BrowserWindowInterface* browser, const GURL& url) {
++  SerializedNavigationEntry entry;
++  entry.set_index(0);
++  entry.set_virtual_url(url);
++  entry.set_title(base::UTF8ToUTF16(url.host()));
++  entry.set_transition_type(ui::PAGE_TRANSITION_AUTO_TOPLEVEL);
++  AddRestoredTab(browser, base::span_from_ref(entry),
++                 browser->tab_strip_model()->count(), /*selected_navigation=*/0,
++                 /*extension_app_id=*/std::string(), /*group=*/std::nullopt,
++                 /*select=*/false, /*pin=*/false, base::TimeTicks::Now(),
++                 base::Time::Now(), /*session_storage_namespace=*/nullptr,
++                 sessions::SerializedUserAgentOverride(), /*extra_data=*/{},
++                 /*from_session_restore=*/false,
++                 /*is_active_browser=*/std::nullopt);
++}
++
+ }  // namespace chrome

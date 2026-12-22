@@ -1,0 +1,22 @@
+diff --git a/chrome/browser/prefs/browser_prefs.cc b/chrome/browser/prefs/browser_prefs.cc
+index 4d70dcc51931db85172aa7c2d0f196eec5c1cec1..f951557a0f16a720c96c96314d32ee5d9f8cd4ba 100644
+--- a/chrome/browser/prefs/browser_prefs.cc
++++ b/chrome/browser/prefs/browser_prefs.cc
+@@ -1895,6 +1895,17 @@ void RegisterLocalState(PrefRegistrySimple* registry) {
+   headless::RegisterPrefs(registry);
+   media_router::RegisterLocalStatePrefs(registry);
+   performance_manager::user_tuning::prefs::RegisterLocalStatePrefs(registry);
++  // myArc: Memory Saver is on by default at its most active setting, which
++  // discards tabs left in the background for 30 minutes.
++  registry->SetDefaultPrefValue(
++      performance_manager::user_tuning::prefs::kMemorySaverModeState,
++      base::Value(static_cast<int>(performance_manager::user_tuning::prefs::
++                                       MemorySaverModeState::kEnabled)));
++  registry->SetDefaultPrefValue(
++      performance_manager::user_tuning::prefs::kMemorySaverModeAggressiveness,
++      base::Value(
++          static_cast<int>(performance_manager::user_tuning::prefs::
++                               MemorySaverModeAggressiveness::kAggressive)));
+   PerformanceInterventionMetricsReporter::RegisterLocalStatePrefs(registry);
+   RegisterBrowserPrefs(registry);
+   speech::SodaInstaller::RegisterLocalStatePrefs(registry);

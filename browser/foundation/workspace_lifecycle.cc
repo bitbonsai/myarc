@@ -2,8 +2,10 @@
 
 #include <vector>
 
+#include "base/command_line.h"
 #include "base/no_destructor.h"
 #include "base/threading/thread_checker.h"
+#include "myarc/release_buildflags.h"
 
 namespace myarc {
 namespace {
@@ -78,6 +80,14 @@ void WorkspaceLifecycle::NotifyAll(Event event) {
       lifecycle->OnLifecycleEvent(event);
     }
   }
+}
+
+bool WorkspaceLifecycle::KeepBackgroundTabsDormant() {
+#if BUILDFLAG(MYARC_RELEASE)
+  return !base::CommandLine::ForCurrentProcess()->HasSwitch("myarc-eager-tabs");
+#else
+  return false;
+#endif
 }
 
 bool WorkspaceLifecycle::WindowRestoresOrderedOut(

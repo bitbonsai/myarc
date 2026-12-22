@@ -579,7 +579,10 @@ source_set("workspace_lifecycle") {
     "workspace_lifecycle.cc",
     "workspace_lifecycle.h",
   ]
-  deps = [ "//base" ]
+  deps = [
+    ":release_buildflags",
+    "//base",
+  ]
 }
 
 executable("workspace_lifecycle_check") {
@@ -651,6 +654,7 @@ source_set("browser_workspace_adapter") {
     "//components/history/core/common",
     "//components/input",
     "//components/keyed_service/core",
+    "//components/performance_manager",
     "//components/prefs",
     "//components/sessions",
     "//components/split_tabs",

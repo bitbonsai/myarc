@@ -57,6 +57,7 @@
 #include "components/history/core/browser/history_service_observer.h"
 #include "components/history/core/browser/history_types.h"
 #include "components/history/core/common/pref_names.h"
+#include "components/performance_manager/public/decorators/page_live_state_decorator.h"
 #include "components/keyed_service/core/service_access_type.h"
 #include "components/prefs/pref_service.h"
 #include "components/sessions/content/session_tab_helper.h"
@@ -337,6 +338,9 @@ struct Runtime : base::SupportsUserData::Data {
   // Session-only item IDs in this Profile explicitly shared with external
   // agents by the user. Never persisted and never grantable by CLI/MCP.
   std::set<uint64_t> shared_agent_tabs;
+  // Pages this runtime marked not auto-discardable, so only those are marked
+  // discardable again (an extension may have set the others).
+  std::set<content::WebContents*> kept_live;
   uint64_t warming_favorite_id = 0;
   bool favorites_warm_scheduled = false;
   bool complete = false;
@@ -362,7 +366,35 @@ void NotifyAdaptersHistoryDeleted(Profile& profile) {
   }
 }
 
+// app.hey.com shows an unread count read from its DOM in the sidebar.
+bool PollsDomUnread(const GURL& url) {
+  return url.SchemeIs("https") && url.host() == "app.hey.com";
+}
+
+// Memory Saver leaves live the pages an agent was given and the pages whose
+// DOM feeds a sidebar badge. Sharing ends: the page is discardable again.
+void UpdateAutoDiscardable(Profile& profile,
+                           content::WebContents& page,
+                           uint64_t item) {
+  auto& runtime = ForProfile(profile);
+  const bool keep = (item && runtime.shared_agent_tabs.contains(item)) ||
+                    PollsDomUnread(page.GetLastCommittedURL());
+  if (keep == runtime.kept_live.contains(&page)) {
+    return;
+  }
+  if (keep) {
+    runtime.kept_live.insert(&page);
+  } else {
+    runtime.kept_live.erase(&page);
+  }
+  performance_manager::PageLiveStateDecorator::SetIsAutoDiscardable(&page,
+                                                                    !keep);
+}
+
 void NotifyAdaptersControlChanged(Profile& profile) {
+  for (const auto& [page, item] : ForProfile(profile).pages) {
+    UpdateAutoDiscardable(profile, *page, item);
+  }
   const auto adapters = ForProfile(profile).adapters;
   for (const auto& adapter : adapters) {
     adapter->NotifyControlChanged();
@@ -473,6 +505,7 @@ class Binding final : public base::SupportsUserData::Data,
   void WebContentsDestroyed() override {
     auto& runtime = ForProfile(*profile_);
     runtime.pages.erase(web_contents());
+    runtime.kept_live.erase(web_contents());
     if (item_ && runtime.complete && !runtime.shutting_down &&
         !browser_shutdown::IsTryingToQuit() &&
         !SessionRestore::IsRestoring(profile_)) {
@@ -617,8 +650,7 @@ void MaybePollDomUnread(Profile& profile,
   if (!frame || !frame->IsRenderFrameLive() || !frame->IsActive()) {
     return;
   }
-  const GURL& url = frame->GetLastCommittedURL();
-  if (!url.SchemeIs("https") || url.host() != "app.hey.com") {
+  if (!PollsDomUnread(frame->GetLastCommittedURL())) {
     return;
   }
   base::WeakPtr<Profile> weak_profile = profile.GetWeakPtr();
@@ -655,6 +687,7 @@ void MaybePollDomUnread(Profile& profile,
 void Binding::DidStopLoading() {
   if (item_) {
     SaveTitle(*profile_, *web_contents(), item_);
+    UpdateAutoDiscardable(*profile_, *web_contents(), item_);
     MaybePollDomUnread(*profile_, *web_contents(), item_);
     auto& runtime = ForProfile(*profile_);
     if (runtime.warming_favorite_id == item_) {

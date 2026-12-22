@@ -1,0 +1,23 @@
+diff --git a/chrome/browser/ui/browser_tabrestore.h b/chrome/browser/ui/browser_tabrestore.h
+index edcbd6bc385a60e101a6793b4a06aeaacfb35937..b1df2c6a37e3d7baecd550bebfe56012ac44ebd7 100644
+--- a/chrome/browser/ui/browser_tabrestore.h
++++ b/chrome/browser/ui/browser_tabrestore.h
+@@ -14,6 +14,7 @@
+ #include "components/sessions/core/session_types.h"
+ 
+ class BrowserWindowInterface;
++class GURL;
+ 
+ namespace content {
+ class SessionStorageNamespaceHandle;
+@@ -73,6 +74,10 @@ content::WebContents* ReplaceRestoredTab(
+     const std::map<std::string, std::string>& extra_data,
+     bool from_session_restore);
+ 
++// myArc: appends a background tab for `url` that stays unloaded, as a restored
++// background tab does, until it is shown.
++void AddDormantTab(BrowserWindowInterface* browser, const GURL& url);
++
+ }  // namespace chrome
+ 
+ #endif  // CHROME_BROWSER_UI_BROWSER_TABRESTORE_H_

@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/sessions/session_restore.cc b/chrome/browser/sessions/session_restore.cc
-index 88f54cfd369176835ea10296e6dc25e1e02436d7..cff0ee04509db4cd5812c89fc6658caac7f6f9c1 100644
+index 88f54cfd369176835ea10296e6dc25e1e02436d7..b9c6997da97a6092922096a0216412d8afed0616 100644
 --- a/chrome/browser/sessions/session_restore.cc
 +++ b/chrome/browser/sessions/session_restore.cc
 @@ -115,6 +115,7 @@
@@ -88,25 +88,36 @@ index 88f54cfd369176835ea10296e6dc25e1e02436d7..cff0ee04509db4cd5812c89fc6658caa
      for (int i = 0; i < static_cast<int>(window.tabs.size()); ++i) {
        const sessions::SessionTab& tab = *(window.tabs[i]);
  
-@@ -1125,6 +1147,17 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
+@@ -1125,6 +1147,28 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
                   last_active_time_ticks, tab.last_active_time,
                   did_show_browser);
      }
-+    // myArc: a Profile window that was ordered out stays out of sight, so
-+    // only its active tab loads. The others load once shown or activated,
-+    // as after myArc's crash restore.
-+    if (myarc::WorkspaceLifecycle::WindowRestoresOrderedOut(
-+            window.extra_data)) {
++    // myArc: only the active tab loads, with its split partner when the
++    // window is on screen. The others load once shown or activated, as after
++    // myArc's crash restore. A Profile window that was ordered out stays out
++    // of sight, so only its active tab loads.
++    const bool ordered_out =
++        myarc::WorkspaceLifecycle::WindowRestoresOrderedOut(window.extra_data);
++    if (ordered_out || myarc::WorkspaceLifecycle::KeepBackgroundTabsDormant()) {
++      std::optional<split_tabs::SplitTabId> shown_split;
++      for (size_t i = first_restored_tab; i < restored_tabs.size(); ++i) {
++        if (restored_tabs[i].is_active() && !ordered_out) {
++          shown_split = restored_tabs[i].split();
++        }
++      }
 +      restored_tabs.erase(
-+          std::remove_if(
-+              restored_tabs.begin() + first_restored_tab, restored_tabs.end(),
-+              [](const RestoredTab& tab) { return !tab.is_active(); }),
++          std::remove_if(restored_tabs.begin() + first_restored_tab,
++                         restored_tabs.end(),
++                         [&shown_split](const RestoredTab& tab) {
++                           return !tab.is_active() &&
++                                  (!shown_split || tab.split() != shown_split);
++                         }),
 +          restored_tabs.end());
 +    }
  
      for (const auto& pair : tabs_by_split_id) {
        const split_tabs::SplitTabId split_id = pair.first;
-@@ -1386,8 +1419,21 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
+@@ -1386,8 +1430,21 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
      params.restore_id = restore_id;
  #endif
  
@@ -129,7 +140,7 @@ index 88f54cfd369176835ea10296e6dc25e1e02436d7..cff0ee04509db4cd5812c89fc6658caa
      params.initial_visible_on_all_workspaces_state = visible_on_all_workspaces;
      params.creation_source =
          BrowserWindowCreateParams::CreationSource::kSessionRestore;
-@@ -1425,6 +1471,9 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
+@@ -1425,6 +1482,9 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
      BrowserWindowInterface* browser_window =
          waap::CreateBrowserWindowAndRecordCreationSource(
              std::move(params), waap::NewWindowCreationSource::kSessionRestore);
@@ -139,7 +150,22 @@ index 88f54cfd369176835ea10296e6dc25e1e02436d7..cff0ee04509db4cd5812c89fc6658caa
      g_is_any_session_restored = true;
      return browser_window;
    }
-@@ -1566,6 +1615,10 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
+@@ -1457,6 +1517,14 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
+         continue;
+       }
+ #endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
++      // myArc: as in StartupBrowserCreatorImpl::OpenTabsInBrowser, only the
++      // first of several URLs loads. The others wait until shown.
++      if (!is_first_tab && url.SchemeIsHTTPOrHTTPS() &&
++          !startup_tab.is_untrusted_launch &&
++          myarc::WorkspaceLifecycle::KeepBackgroundTabsDormant()) {
++        chrome::AddDormantTab(browser, url);
++        continue;
++      }
+       int add_types = AddTabTypes::ADD_FORCE_INDEX;
+       if (is_first_tab) {
+         add_types |= AddTabTypes::ADD_ACTIVE;
+@@ -1566,6 +1634,10 @@ class SessionRestoreImpl : public BrowserCollectionObserver {
    // If true, restores the normal browser.
    bool restore_browser_ = true;
  
@@ -150,7 +176,7 @@ index 88f54cfd369176835ea10296e6dc25e1e02436d7..cff0ee04509db4cd5812c89fc6658caa
    // True if this instance is restoring a session from another device, rather
    // than this profile's own last session. Foreign restores are not reported to
    // SessionRestoreObservers.
-@@ -1657,11 +1710,15 @@ BrowserWindowInterface* SessionRestore::RestoreSession(
+@@ -1657,11 +1729,15 @@ BrowserWindowInterface* SessionRestore::RestoreSession(
        (behavior & RESTORE_APPS) != 0, (behavior & RESTORE_BROWSER) != 0,
        /* log_event */ true, /* is_foreign_session_restore */ false,
        startup_tabs);
@@ -167,7 +193,7 @@ index 88f54cfd369176835ea10296e6dc25e1e02436d7..cff0ee04509db4cd5812c89fc6658caa
    auto* profile = browser->GetProfile();
  
  #if BUILDFLAG(IS_CHROMEOS)
-@@ -1679,6 +1736,9 @@ void SessionRestore::RestoreSessionAfterCrash(BrowserWindowInterface* browser) {
+@@ -1679,6 +1755,9 @@ void SessionRestore::RestoreSessionAfterCrash(BrowserWindowInterface* browser) {
        (browser && HasSingleNewTabPage(browser)
             ? SessionRestore::CLOBBER_CURRENT_TAB
             : 0);

@@ -101,7 +101,49 @@ void MaybeEnableReleaseMode(base::CommandLine& command_line) {
     }
   }
   AddFeature(command_line, "enable-features", "GlassFrame");
-  AddFeature(command_line, "disable-features", "InitialWebUI");
+  for (const char* feature : {
+           "AlignWakeUps",
+           "DeferSpellcheckInitialization",
+           "InfiniteTabsFreezing",
+           "MacOcclusionForceShutoff",
+           "PartitionAllocAdaptiveMemoryReclaimInterval",
+           "ProcessPerSiteUpToMainFrameThreshold",
+           "TimerSlackMac",
+           "WebContentsDiscard",
+       }) {
+    AddFeature(command_line, "enable-features", feature);
+  }
+  for (const char* feature : {
+           "AttributionReportingCrossAppWeb",
+           "BrowsingTopics",
+           "Compose",
+           "Glic",
+           "GlicActor",
+           "GlicActorUi",
+           "HistoryEmbeddings",
+           "InitialWebUI",
+           "InterestGroupStorage",
+           "LensOverlay",
+           "OptimizationGuideModelDownloading",
+           "OptimizationGuideOnDeviceModel",
+           "OptimizationHints",
+           "OptimizationTargetPrediction",
+           "PartitionAllocAdjustSizeWhenInForeground",
+           "PartitionAllocLargeEmptySlotSpanRing",
+           "PartitionAllocLargeThreadCacheSize",
+           "SegmentationPlatform",
+           "ShoppingList",
+           "SpareRendererForSitePerProcess",
+           "TabOrganization",
+       }) {
+    AddFeature(command_line, "disable-features", feature);
+  }
+  if (!command_line.HasSwitch("js-flags")) {
+    command_line.AppendSwitchASCII(
+        "js-flags",
+        "--gc-memory-reducer-start-delay-ms=4000 "
+        "--memory-reducer-delay-ms=4000");
+  }
 #endif  // BUILDFLAG(MYARC_RELEASE)
 }
 

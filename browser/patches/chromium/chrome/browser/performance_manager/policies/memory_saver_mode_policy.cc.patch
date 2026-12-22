@@ -1,0 +1,14 @@
+diff --git a/chrome/browser/performance_manager/policies/memory_saver_mode_policy.cc b/chrome/browser/performance_manager/policies/memory_saver_mode_policy.cc
+index b2fe1aa664027fd0ad5cf5221fd2fd090099fec1..d00cb2ab3a71461eb31fa6bf383a01e44e810265 100644
+--- a/chrome/browser/performance_manager/policies/memory_saver_mode_policy.cc
++++ b/chrome/browser/performance_manager/policies/memory_saver_mode_policy.cc
+@@ -225,7 +225,8 @@ base::TimeDelta MemorySaverModePolicy::GetTimeBeforeDiscardForCurrentMode()
+     case MemorySaverModeAggressiveness::kMedium:
+       return base::Hours(4);
+     case MemorySaverModeAggressiveness::kAggressive:
+-      return base::Hours(2);
++      // myArc: 30 minutes rather than 2 hours.
++      return base::Minutes(30);
+   }
+   NOTREACHED();
+ }

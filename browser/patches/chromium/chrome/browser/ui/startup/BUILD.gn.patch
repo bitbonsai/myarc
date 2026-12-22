@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/startup/BUILD.gn b/chrome/browser/ui/startup/BUILD.gn
-index 8318ebe4beafe71d27db917e70eb2029a162fa61..c59614f83f52de99dd8545f5cf129e0a9d7e502d 100644
+index 8318ebe4beafe71d27db917e70eb2029a162fa61..43ca32576191c604347194c08bb6258f05064b8d 100644
 --- a/chrome/browser/ui/startup/BUILD.gn
 +++ b/chrome/browser/ui/startup/BUILD.gn
 @@ -180,6 +180,7 @@ source_set("impl") {
@@ -10,3 +10,11 @@ index 8318ebe4beafe71d27db917e70eb2029a162fa61..c59614f83f52de99dd8545f5cf129e0a
      "//sandbox/policy",
      "//services/device/public/cpp/hid",
      "//services/network/public/cpp:flags_and_switches",
+@@ -235,6 +236,7 @@ source_set("impl") {
+       "//chrome/browser/search",
+       "//chrome/browser/search_engines",
+       "//chrome/browser/ui:browser_commands",
++      "//chrome/browser/ui:browser_tabrestore",
+       "//chrome/browser/ui:browser_tabstrip",
+       "//chrome/browser/ui:browser_window_header",
+       "//chrome/browser/ui:chrome_pages",

@@ -1,0 +1,13 @@
+diff --git a/chrome/browser/performance_manager/policies/memory_saver_mode_policy_unittest.cc b/chrome/browser/performance_manager/policies/memory_saver_mode_policy_unittest.cc
+index f97270108c4bb73b0422920d9bf4daad18d1aa3c..a64b44885ea7f2276e38d8ca75a93409182ebfa9 100644
+--- a/chrome/browser/performance_manager/policies/memory_saver_mode_policy_unittest.cc
++++ b/chrome/browser/performance_manager/policies/memory_saver_mode_policy_unittest.cc
+@@ -23,7 +23,7 @@ namespace performance_manager::policies {
+ namespace {
+ // These discard timeouts are based on the values in
+ // `MemorySaverModePolicy::GetTimeBeforeDiscardForCurrentMode`.
+-constexpr base::TimeDelta AGGRESSIVE_TIMEOUT = base::Hours(2);
++constexpr base::TimeDelta AGGRESSIVE_TIMEOUT = base::Minutes(30);
+ constexpr base::TimeDelta MEDIUM_TIMEOUT = base::Hours(4);
+ constexpr base::TimeDelta CONSERVATIVE_TIMEOUT = base::Hours(6);
+ }  // namespace
