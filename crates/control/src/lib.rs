@@ -75,6 +75,12 @@ pub const EVAL_TIMEOUT_MS: u64 = 10_000;
 pub const MAX_DIAGNOSTIC_ENTRIES: usize = 200;
 /// Maximum UTF-8 byte length of a single console message.
 pub const MAX_CONSOLE_TEXT_BYTES: usize = 2048;
+/// Minimum and maximum emulated viewport width/height in CSS pixels.
+pub const MIN_VIEWPORT_DIM: u32 = 320;
+pub const MAX_VIEWPORT_DIM: u32 = 3840;
+/// Minimum and maximum emulated device scale factor.
+pub const MIN_VIEWPORT_SCALE: f64 = 0.5;
+pub const MAX_VIEWPORT_SCALE: f64 = 4.0;
 const MAX_PATH_LENGTH: usize = 4096;
 
 /// Group a command belongs to, matching the areas in docs/CONTROL-PROTOCOL.md.
@@ -234,7 +240,7 @@ pub enum Routed {
 /// parameters and scope. Every `item` is a tab in the agent Space of the
 /// workspace's Profile, or a user-shared tab when returned via
 /// [`Routed::SharedTab`].
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum TabAction {
     /// Report the tabs among `items` (agent Space) and `shared` (user-shared
     /// tabs) that have a live page, in this order.
@@ -320,6 +326,16 @@ pub enum TabAction {
         errors_only: bool,
         limit: usize,
         clear: bool,
+    },
+    /// Override or reset the emulated viewport of a tab without resizing the
+    /// host browser window, answering with [`viewport_response`].
+    Viewport {
+        item: ItemId,
+        reset: bool,
+        width: u32,
+        height: u32,
+        scale: f64,
+        mobile: bool,
     },
 }
 
@@ -810,6 +826,79 @@ fn tab_action(
                     errors_only,
                     limit,
                     clear,
+                },
+            ))
+        }
+        "page.viewport" => {
+            let params = Params::parse(
+                params,
+                &["tab", "reset", "width", "height", "scale", "mobile"],
+            )
+            .map_err(invalid)?;
+            let (shared_tag, item) = resolve_tab(workspace, &params, shared, true)?;
+            let reset = params
+                .optional_bool("reset")
+                .map_err(invalid)?
+                .unwrap_or(false);
+            if reset {
+                if params.get("width").is_ok()
+                    || params.get("height").is_ok()
+                    || params.get("scale").is_ok()
+                    || params.get("mobile").is_ok()
+                {
+                    return Err(invalid(String::from(
+                        "Parameter reset cannot be combined with width, height, scale, or mobile",
+                    )));
+                }
+                return Ok((
+                    shared_tag,
+                    TabAction::Viewport {
+                        item,
+                        reset: true,
+                        width: 0,
+                        height: 0,
+                        scale: 0.0,
+                        mobile: false,
+                    },
+                ));
+            }
+            let width = params
+                .non_negative_u64("width", u64::from(MAX_VIEWPORT_DIM))
+                .map_err(invalid)? as u32;
+            let height = params
+                .non_negative_u64("height", u64::from(MAX_VIEWPORT_DIM))
+                .map_err(invalid)? as u32;
+            if width < MIN_VIEWPORT_DIM || height < MIN_VIEWPORT_DIM {
+                return Err(invalid(format!(
+                    "Viewport width and height must be between {MIN_VIEWPORT_DIM} and {MAX_VIEWPORT_DIM}"
+                )));
+            }
+            let scale = if let Ok(raw) = params.get("scale") {
+                let Some(val) = raw.as_f64() else {
+                    return Err(invalid(String::from("Parameter scale must be a number")));
+                };
+                if !val.is_finite() || !(MIN_VIEWPORT_SCALE..=MAX_VIEWPORT_SCALE).contains(&val) {
+                    return Err(invalid(format!(
+                        "Parameter scale must be between {MIN_VIEWPORT_SCALE} and {MAX_VIEWPORT_SCALE}"
+                    )));
+                }
+                val
+            } else {
+                0.0
+            };
+            let mobile = params
+                .optional_bool("mobile")
+                .map_err(invalid)?
+                .unwrap_or(width <= 600);
+            Ok((
+                shared_tag,
+                TabAction::Viewport {
+                    item,
+                    reset: false,
+                    width,
+                    height,
+                    scale,
+                    mobile,
                 },
             ))
         }
@@ -1775,6 +1864,46 @@ pub fn network_response(req: &Request, result: NetworkResult) -> Response {
             }
         }
         NetworkResult::Failed(outcome) => outcome,
+    };
+    answer(req, outcome)
+}
+
+/// Viewport override payload returned by the browser for [`TabAction::Viewport`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct ViewportData {
+    pub item: ItemId,
+    pub url: String,
+    pub title: String,
+    pub reset: bool,
+    pub width: u32,
+    pub height: u32,
+    pub scale: f64,
+    pub mobile: bool,
+}
+
+/// How the browser finished [`TabAction::Viewport`].
+#[derive(Clone, Debug, PartialEq)]
+pub enum ViewportResult {
+    Done(ViewportData),
+    Failed(Outcome),
+}
+
+/// The answer to `page.viewport`.
+pub fn viewport_response(req: &Request, result: ViewportResult) -> Response {
+    let outcome = match result {
+        ViewportResult::Done(vp) => Outcome::Success {
+            data: json!({
+                "tab": tab_handle(vp.item),
+                "url": truncate(&vp.url, MAX_URL_LENGTH),
+                "title": truncate(&vp.title, MAX_TITLE_BYTES),
+                "reset": vp.reset,
+                "width": vp.width,
+                "height": vp.height,
+                "scale": vp.scale,
+                "mobile": vp.mobile,
+            }),
+        },
+        ViewportResult::Failed(outcome) => outcome,
     };
     answer(req, outcome)
 }
@@ -2754,6 +2883,44 @@ fn build_registry() -> Vec<CommandSpec> {
                     "clear": {
                         "type": "boolean",
                         "description": "Clear the tab's network buffer after reading",
+                    },
+                }),
+                &["tab"],
+            ),
+            true,
+        ),
+        spec(
+            "page.viewport",
+            Observation,
+            "Emulate a bounded viewport size and optional device scale factor on an agent Space or shared tab without resizing the browser window, or reset to the native viewport",
+            schema(
+                json!({
+                    "tab": tab_param(),
+                    "reset": {
+                        "type": "boolean",
+                        "description": "Reset the tab back to its native window viewport",
+                    },
+                    "width": {
+                        "type": "integer",
+                        "minimum": MIN_VIEWPORT_DIM,
+                        "maximum": MAX_VIEWPORT_DIM,
+                        "description": "Emulated viewport width in CSS pixels (320..3840)",
+                    },
+                    "height": {
+                        "type": "integer",
+                        "minimum": MIN_VIEWPORT_DIM,
+                        "maximum": MAX_VIEWPORT_DIM,
+                        "description": "Emulated viewport height in CSS pixels (320..3840)",
+                    },
+                    "scale": {
+                        "type": "number",
+                        "minimum": MIN_VIEWPORT_SCALE,
+                        "maximum": MAX_VIEWPORT_SCALE,
+                        "description": "Optional device scale factor (0.5..4.0)",
+                    },
+                    "mobile": {
+                        "type": "boolean",
+                        "description": "Emulate mobile viewport behavior (defaults to true when width <= 600)",
                     },
                 }),
                 &["tab"],

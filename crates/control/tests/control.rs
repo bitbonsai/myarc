@@ -63,7 +63,7 @@ fn registry_ids_are_unique_and_match_the_spec_table() {
     let unique: BTreeSet<String> = ids.iter().map(|id| (*id).to_owned()).collect();
     assert_eq!(unique.len(), ids.len(), "duplicate IDs in {ids:?}");
     let spec = spec_command_ids();
-    assert_eq!(spec.len(), 48);
+    assert_eq!(spec.len(), 49);
     assert_eq!(unique, spec);
 }
 
@@ -108,6 +108,7 @@ fn registry_schemas_are_objects_and_only_tab_page_and_space_commands_are_impleme
             "page.eval",
             "page.console",
             "page.network",
+            "page.viewport",
             "space.list",
             "space.create",
             "space.select",

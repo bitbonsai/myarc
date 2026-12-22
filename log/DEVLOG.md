@@ -1,5 +1,10 @@
 # Development log
 
+## 2026-12-22: Agent CLI/MCP Pack B (`myarc viewport` + skill/docs refresh)
+- Change: added `page.viewport` / `myarc viewport <WxH> [--scale <dpr>] | reset` via per-tab `content::DevToolsAgentHost` emulation in `ControlPageObserver` (no host window resize, automatic detach on reset/close) and refreshed `skills/myarc-browser/SKILL.md`, `site/docs-src/cli/index.md`, and `site/docs-src/mcp/index.md`.
+- Verified: `gn check //myarc:browser_workspace_adapter`, macOS `out/MyarcRelease` `chrome` build, workspace Rust tests/clippy/fmt, `tools/check_docs.py`, `tools/export_patches.py --check`, and live background runtime test (`1202x880` → `390x844 @2x` with `MOBILE LAYOUT ACTIVE` + `390x844` screenshot → `reset` back to `1202x880`) all passed.
+- Limit: Linux runtime verification remains open; Pack C (benchmarks) and Pack D (homepage interactive preview) follow next.
+
 ## 2026-12-22: Agent CLI/MCP Pack A (`console`, `network`, `--ephemeral`, `skill status`)
 - Change: added bounded per-tab `page.console` and metadata-only `page.network` observers (`ControlPageObserver` in `browser/foundation/control_tabs.cc`, FFI in `bridge.rs`, protocol in `crates/control`), `--ephemeral`/`--close` cleanup on `myarc open`/`myarc batch` (plus MCP `ephemeral: true`), and read-only `myarc skill status [--json]`.
 - Verified: `gn check //myarc:browser_workspace_adapter`, macOS `out/MyarcRelease` `chrome` build, `cargo fmt`/`rustfmt`/`clippy`/workspace tests, `tools/check_docs.py`, `tools/export_patches.py --check`, and live background runtime test against `myArc.app` (`console`, `console --level error`, `console --clear`, `network --errors-only`, `open --ephemeral`, `skill status`) all passed.

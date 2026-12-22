@@ -95,6 +95,12 @@ pub enum Short {
     Console,
     /// `page.network`: read captured network request metadata for the tab.
     Network,
+    /// `page.viewport`: emulate a viewport size or reset to native.
+    Viewport {
+        reset: bool,
+        width: u32,
+        height: u32,
+    },
 }
 
 /// `--tab`, `--rev`, `--state-file`, `-i`, `-q`, `--no-wait`, `--offset`,
@@ -116,6 +122,7 @@ pub struct Overrides {
     pub clear: bool,
     pub keep: bool,
     pub errors_only: bool,
+    pub scale: Option<f64>,
 }
 
 /// Parses a short command, or `None` when `positional` names another
@@ -224,6 +231,17 @@ pub fn parse(positional: &[&str]) -> Option<Result<Short, String>> {
         ("network", _) => Err(String::from(
             "network takes no positional arguments; use --errors-only, --limit, --clear",
         )),
+        ("viewport", ["reset"]) => Ok(Short::Viewport {
+            reset: true,
+            width: 0,
+            height: 0,
+        }),
+        ("viewport", [spec]) => parse_viewport_size(spec).map(|(width, height)| Short::Viewport {
+            reset: false,
+            width,
+            height,
+        }),
+        ("viewport", _) => Err(String::from("viewport takes <WxH> (e.g. 390x844) or reset")),
         _ => return None,
     };
     Some(short)
@@ -1001,7 +1019,45 @@ pub fn request(
             }
             Ok((String::from("page.network"), Value::Object(params)))
         }
+        Short::Viewport {
+            reset,
+            width,
+            height,
+        } => {
+            let mut params = serde_json::Map::new();
+            params.insert(String::from("tab"), Value::String(tab()?));
+            if *reset {
+                params.insert(String::from("reset"), Value::Bool(true));
+            } else {
+                params.insert(String::from("width"), json!(width));
+                params.insert(String::from("height"), json!(height));
+                if let Some(scale) = overrides.scale {
+                    params.insert(String::from("scale"), json!(scale));
+                }
+            }
+            Ok((String::from("page.viewport"), Value::Object(params)))
+        }
     }
+}
+
+fn parse_viewport_size(spec: &str) -> Result<(u32, u32), String> {
+    let Some((w, h)) = spec.split_once('x').or_else(|| spec.split_once('X')) else {
+        return Err(String::from(
+            "viewport size must be <W>x<H>, such as 390x844",
+        ));
+    };
+    let width = w
+        .parse::<u32>()
+        .map_err(|_| String::from("viewport width must be an integer (320..3840)"))?;
+    let height = h
+        .parse::<u32>()
+        .map_err(|_| String::from("viewport height must be an integer (320..3840)"))?;
+    if !(320..=3840).contains(&width) || !(320..=3840).contains(&height) {
+        return Err(String::from(
+            "viewport width and height must be between 320 and 3840",
+        ));
+    }
+    Ok((width, height))
 }
 
 /// How an action names itself in its status line, such as `click e4`.
@@ -1035,6 +1091,7 @@ fn label(short: &Short) -> String {
         Short::Eval { .. } => String::from("eval"),
         Short::Console => String::from("console"),
         Short::Network => String::from("network"),
+        Short::Viewport { .. } => String::from("viewport"),
         _ => String::new(),
     }
 }
@@ -1257,6 +1314,22 @@ pub fn run(short: Short, overrides: Overrides, json_output: bool) -> ExitCode {
             }
             Short::Network => {
                 out.page("page-network", "page.network", &render_network(data));
+                true
+            }
+            Short::Viewport { .. } => {
+                let tab = data["tab"].as_str().unwrap_or("?");
+                if data["reset"] == true {
+                    out.text(&format!("ok viewport {tab} · reset to native"));
+                } else {
+                    let w = data["width"].as_u64().unwrap_or(0);
+                    let h = data["height"].as_u64().unwrap_or(0);
+                    let scale = data["scale"].as_f64().unwrap_or(0.0);
+                    if scale > 0.0 {
+                        out.text(&format!("ok viewport {tab} · {w}x{h} @{scale}x"));
+                    } else {
+                        out.text(&format!("ok viewport {tab} · {w}x{h}"));
+                    }
+                }
                 true
             }
             _ => {

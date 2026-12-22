@@ -43,10 +43,14 @@ On Linux, set `"command": "myarc"`.
 Every control command is exposed as an MCP tool with underscores in place of dots:
 
 - `space.list` → `space_list`
-- `tab.open` → `tab_open`
+- `tab.open` → `tab_open` (accepts optional `ephemeral: true` to wait, snapshot, and close automatically)
 - `page.snapshot` → `page_snapshot`
 - `page.text` → `page_text`
+- `page.console` → `page_console` (200-entry ring buffer; `level`, `limit`, `clear`, `keep`)
+- `page.network` → `page_network` (200-entry metadata-only buffer; `errors_only`, `limit`, `clear`)
+- `page.viewport` → `page_viewport` (`width`, `height`, `scale`, `mobile`, or `reset: true`)
 - `page.click` → `page_click`
+- `page.batch` → `page_batch` (accepts optional `ephemeral: true` to close the tab after running)
 - `page.eval` → `page_eval` (requires **Allow JavaScript evaluation in Agent Space** in `Settings > Advanced > Agent Control`)
 
 `myarc import` is intentionally CLI-only and is not exposed as an MCP tool.

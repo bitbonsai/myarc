@@ -78,6 +78,8 @@ Short commands act on the current tab with the last outline's refs:
                               Print captured console messages for the tab
   myarc network [--errors-only] [--limit N] [--clear]
                               Print captured network request metadata (no headers/bodies)
+  myarc viewport <WxH> [--scale <dpr>] | reset
+                              Emulate a viewport size (320..3840) without resizing the window
   myarc back | forward | reload
                               Navigate, wait for load, print the new outline
   myarc close                 Close the current tab
@@ -361,6 +363,15 @@ fn parse(args: &[String]) -> Result<Cli, String> {
             "--clear" => overrides.clear = true,
             "--keep" => overrides.keep = true,
             "--errors-only" => overrides.errors_only = true,
+            "--scale" => match args.next() {
+                Some(raw) => match raw.parse::<f64>() {
+                    Ok(val) if val.is_finite() && (0.5..=4.0).contains(&val) => {
+                        overrides.scale = Some(val);
+                    }
+                    _ => return Err(String::from("--scale needs a number between 0.5 and 4.0")),
+                },
+                None => return Err(String::from("--scale needs a number such as 2")),
+            },
             "--offset" => match args.next() {
                 Some(bytes) => overrides.offset = Some(parse_byte_count("--offset", bytes)?),
                 None => return Err(String::from("--offset needs a byte count")),
@@ -436,6 +447,11 @@ fn parse(args: &[String]) -> Result<Cli, String> {
             if overrides.clear && !matches!(command, short::Short::Console | short::Short::Network)
             {
                 return Err(String::from("--clear only applies to console and network"));
+            }
+            if overrides.scale.is_some()
+                && !matches!(command, short::Short::Viewport { reset: false, .. })
+            {
+                return Err(String::from("--scale only applies to viewport <WxH>"));
             }
             if overrides.ephemeral
                 && !matches!(
@@ -1247,6 +1263,33 @@ mod tests {
         assert!(parse(&strings(&["console", "--errors-only"])).is_err());
         assert!(parse(&strings(&["network", "--level", "error"])).is_err());
         assert!(parse(&strings(&["console", "--level", "bogus"])).is_err());
+    }
+
+    #[test]
+    fn parse_viewport_command() {
+        match parse(&strings(&["viewport", "390x844", "--scale", "2"])) {
+            Ok(Cli::Short {
+                command:
+                    short::Short::Viewport {
+                        reset: false,
+                        width: 390,
+                        height: 844,
+                    },
+                overrides,
+                ..
+            }) => assert_eq!(overrides.scale, Some(2.0)),
+            _ => panic!("expected viewport 390x844"),
+        }
+        assert!(matches!(
+            parse(&strings(&["viewport", "reset"])),
+            Ok(Cli::Short {
+                command: short::Short::Viewport { reset: true, .. },
+                ..
+            })
+        ));
+        assert!(parse(&strings(&["viewport", "reset", "--scale", "2"])).is_err());
+        assert!(parse(&strings(&["viewport", "100x100"])).is_err());
+        assert!(parse(&strings(&["viewport", "bad"])).is_err());
     }
 
     #[test]

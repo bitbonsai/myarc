@@ -40,7 +40,7 @@ A batch runs at most 16 actions in order, stops at the first one that fails or n
 ## Commands
 
 ```sh
-myarc open [-i] [--no-wait] <url>   # open a tab, wait for load, print outline
+myarc open [-i] [--ephemeral] [--no-wait] <url>   # open a tab, wait for load, print outline
 myarc snapshot [-i]                 # print the outline; -i keeps refs + context
 myarc click [-i] @e4
 myarc dblclick [-i] @e4             # double click
@@ -51,16 +51,23 @@ myarc fill [-i] @e1 "text"          # replaces the field's value
 myarc select [-i] @e3 "Pro"         # by value or visible text
 myarc press [-i] Enter [@e1]        # Enter, Tab, Escape, arrows, one character
 myarc scroll [-i] down [@e4]        # up, down, left or right
-myarc batch '[...]'                 # up to 16 actions in one request
+myarc batch [--ephemeral] '[...]'   # up to 16 actions in one request
 myarc click -q @e4                  # action without the outline
 myarc wait [<ms>]                   # wait for loading to finish (default 10000 ms)
 myarc screenshot [<path>]           # save a PNG/JPEG screenshot to disk
+myarc console [--level error|warn|all] [--limit N] [--clear] [--keep]
+                                    # inspect captured console messages (up to 200)
+myarc network [--errors-only] [--limit N] [--clear]
+                                    # inspect request metadata (status, net error; no headers/bodies)
+myarc viewport <WxH> [--scale <dpr>] | reset
+                                    # emulate a viewport (320..3840) without resizing the window
+myarc eval 'document.title'         # run JS in the tab (requires opt-in toggle in Settings)
 myarc back | forward | reload [-i]
 myarc close                         # close the current tab
 myarc tabs                          # list Agent Space and shared tabs; * marks current
 myarc show                          # bring the Agent Space's window to the front
 myarc use t12                       # switch the current tab (works for shared tabs too)
-myarc eval 'document.title'         # run JS in the tab (requires opt-in toggle in Settings)
+myarc skill [install | status]      # print, install, or check freshness of this skill
 ```
 
 - `--tab t12` and `--rev 1.2` replace the current tab and revision for one call. `--json` prints the raw response.
@@ -72,6 +79,9 @@ myarc eval 'document.title'         # run JS in the tab (requires opt-in toggle 
 - URLs must be http or https. `open`, `back`, `forward` and `reload` automatically wait up to 10s for loading to finish before taking the outline (`--no-wait` skips the wait).
 - `-i` keeps each ref line with its parents, the heading above it and the text line just before it, so a "Details" link keeps the item it belongs to. Link targets show only where several links share a name.
 - `myarc screenshot <path>` decodes and writes the PNG/JPEG directly to `<path>` (or a temp file when `<path>` is omitted) and prints the saved path and dimensions.
+- `--ephemeral` (alias `--close`) on `myarc open` and `myarc batch` closes the tab automatically in a guaranteed cleanup path (even on error), leaving no clutter in Agent Space. For `myarc open --ephemeral`, your saved current tab in `cli-state.json` stays untouched.
+- `myarc console` and `myarc network` read bounded per-tab ring buffers (200 entries max, no request/response headers or bodies, query strings stripped on non-localhost URLs). Both work on Agent Space tabs and user-shared tabs, and both support `-o <path>`.
+- `myarc viewport 390x844 --scale 2` emulates a responsive viewport without resizing the browser window, so `myarc screenshot` captures the mobile layout. Run `myarc viewport reset` to restore the native viewport.
 - For any command without a short form, use `myarc run <command> '<json>'`. `myarc commands` lists the ones that run.
 
 ## Signing in by hand

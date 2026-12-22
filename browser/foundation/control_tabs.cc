@@ -11,8 +11,11 @@
 #include <utility>
 #include <vector>
 
+#include "base/containers/span.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
+#include "base/json/json_reader.h"
+#include "base/json/json_writer.h"
 #include "base/location.h"
 #include "base/logging.h"
 #include "base/memory/raw_ptr.h"
@@ -38,6 +41,8 @@
 #include "components/prefs/pref_service.h"
 #include "components/viz/common/frame_sinks/copy_output_result.h"
 #include "content/public/browser/browser_thread.h"
+#include "content/public/browser/devtools_agent_host.h"
+#include "content/public/browser/devtools_agent_host_client.h"
 #include "content/public/browser/document_user_data.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_entry.h"
@@ -2103,7 +2108,8 @@ uint64_t NowEpochMs() {
 // Agent Profile tabs and user-shared tabs only; never records headers or bodies.
 class ControlPageObserver final
     : public content::WebContentsObserver,
-      public content::WebContentsUserData<ControlPageObserver> {
+      public content::WebContentsUserData<ControlPageObserver>,
+      public content::DevToolsAgentHostClient {
  public:
   struct ConsoleItem {
     uint64_t origin_epoch = 0;
@@ -2125,7 +2131,127 @@ class ControlPageObserver final
     uint64_t timestamp_ms = 0;
   };
 
-  ~ControlPageObserver() override = default;
+  ~ControlPageObserver() override {
+    CancelPendingViewport("The tab closed before viewport emulation finished");
+    DetachDevTools();
+  }
+
+  void ApplyViewport(uint64_t item_id,
+                     bool reset,
+                     uint32_t width,
+                     uint32_t height,
+                     double scale,
+                     bool mobile,
+                     rust::Box<foundation::ControlReply> reply) {
+    CancelPendingViewport("Superseded by a newer page.viewport request");
+    content::WebContents* page = web_contents();
+    if (!page) {
+      foundation::ViewportRecord empty{};
+      empty.item = item_id;
+      foundation::answer_viewport_request(
+          *reply, TabStatus::Stale, "The tab closed", std::move(empty));
+      return;
+    }
+
+    foundation::ViewportRecord record{};
+    record.item = item_id;
+    record.url = PageUrl(*page).spec();
+    record.title = base::UTF16ToUTF8(page->GetTitle());
+    record.reset = reset;
+    record.width = reset ? 0 : width;
+    record.height = reset ? 0 : height;
+    record.scale = reset ? 0.0 : scale;
+    record.mobile = reset ? false : mobile;
+
+    if (reset && !agent_host_) {
+      foundation::answer_viewport_request(*reply, TabStatus::Done, "",
+                                          std::move(record));
+      return;
+    }
+
+    if (!agent_host_) {
+      agent_host_ = content::DevToolsAgentHost::GetOrCreateFor(page);
+      if (!agent_host_ || !agent_host_->AttachClient(this)) {
+        agent_host_.reset();
+        foundation::answer_viewport_request(
+            *reply, TabStatus::Invalid,
+            "Could not attach viewport emulator to this tab",
+            std::move(record));
+        return;
+      }
+    }
+
+    const int request_id = ++next_devtools_id_;
+    base::DictValue msg;
+    msg.Set("id", request_id);
+    if (reset) {
+      msg.Set("method", "Emulation.clearDeviceMetricsOverride");
+      msg.Set("params", base::DictValue());
+    } else {
+      msg.Set("method", "Emulation.setDeviceMetricsOverride");
+      base::DictValue params;
+      params.Set("width", static_cast<int>(width));
+      params.Set("height", static_cast<int>(height));
+      params.Set("deviceScaleFactor", scale);
+      params.Set("mobile", mobile);
+      msg.Set("params", std::move(params));
+    }
+    std::string payload;
+    base::JSONWriter::Write(msg, &payload);
+
+    pending_viewport_id_ = request_id;
+    pending_viewport_reset_ = reset;
+    pending_viewport_record_ = std::move(record);
+    pending_viewport_reply_ = std::move(reply);
+    viewport_timer_.Start(
+        FROM_HERE, base::Seconds(5),
+        base::BindOnce(&ControlPageObserver::OnViewportTimeout,
+                       base::Unretained(this)));
+    agent_host_->DispatchProtocolMessage(
+        this, base::as_byte_span(payload));
+  }
+
+  void DispatchProtocolMessage(content::DevToolsAgentHost* agent_host,
+                               base::span<const uint8_t> message) override {
+    if (!pending_viewport_reply_.has_value()) {
+      return;
+    }
+    std::string_view text(reinterpret_cast<const char*>(message.data()),
+                          message.size());
+    std::optional<base::DictValue> parsed =
+        base::JSONReader::ReadDict(text, base::JSON_PARSE_RFC);
+    if (!parsed) {
+      return;
+    }
+    std::optional<int> id = parsed->FindInt("id");
+    if (!id || *id != pending_viewport_id_) {
+      return;
+    }
+    viewport_timer_.Stop();
+    auto reply = std::move(*pending_viewport_reply_);
+    pending_viewport_reply_.reset();
+    pending_viewport_id_ = 0;
+    auto record = std::move(pending_viewport_record_);
+    const bool detach_after = pending_viewport_reset_;
+    pending_viewport_reset_ = false;
+    if (detach_after) {
+      DetachDevTools();
+    }
+    if (const base::DictValue* err = parsed->FindDict("error")) {
+      const std::string* msg = err->FindString("message");
+      foundation::answer_viewport_request(
+          *reply, TabStatus::Invalid,
+          msg ? *msg : "Viewport emulation failed", std::move(record));
+      return;
+    }
+    foundation::answer_viewport_request(*reply, TabStatus::Done, "",
+                                        std::move(record));
+  }
+
+  void AgentHostClosed(content::DevToolsAgentHost* agent_host) override {
+    agent_host_.reset();
+    CancelPendingViewport("The tab closed during viewport emulation");
+  }
 
   void OnDidAddMessageToConsole(
       content::RenderFrameHost* source_frame,
@@ -2325,6 +2451,31 @@ class ControlPageObserver final
     network_.push_back(std::move(item));
   }
 
+  void DetachDevTools() {
+    if (agent_host_) {
+      agent_host_->DetachClient(this);
+      agent_host_.reset();
+    }
+  }
+
+  void CancelPendingViewport(std::string_view reason) {
+    viewport_timer_.Stop();
+    if (pending_viewport_reply_.has_value()) {
+      auto reply = std::move(*pending_viewport_reply_);
+      pending_viewport_reply_.reset();
+      pending_viewport_id_ = 0;
+      pending_viewport_reset_ = false;
+      foundation::answer_viewport_request(
+          *reply, TabStatus::Invalid,
+          rust::Str(reason.data(), reason.size()),
+          std::move(pending_viewport_record_));
+    }
+  }
+
+  void OnViewportTimeout() {
+    CancelPendingViewport("Timed out applying viewport override");
+  }
+
   std::deque<ConsoleItem> console_;
   uint64_t console_dropped_ = 0;
   std::deque<NetworkItem> network_;
@@ -2332,6 +2483,13 @@ class ControlPageObserver final
   url::Origin last_origin_;
   bool has_origin_ = false;
   uint64_t origin_epoch_ = 0;
+  scoped_refptr<content::DevToolsAgentHost> agent_host_;
+  int next_devtools_id_ = 0;
+  int pending_viewport_id_ = 0;
+  bool pending_viewport_reset_ = false;
+  foundation::ViewportRecord pending_viewport_record_{};
+  std::optional<rust::Box<foundation::ControlReply>> pending_viewport_reply_;
+  base::OneShotTimer viewport_timer_;
 
   WEB_CONTENTS_USER_DATA_KEY_DECL();
 };
@@ -2365,6 +2523,7 @@ void RunTabAction(BrowserWorkspaceAdapter& target,
       case TabActionKind::Eval:
       case TabActionKind::Console:
       case TabActionKind::Network:
+      case TabActionKind::Viewport:
         break;
       default:
         foundation::refuse_control_request(
@@ -2461,6 +2620,7 @@ void RunTabAction(BrowserWorkspaceAdapter& target,
     case TabActionKind::Eval:
     case TabActionKind::Console:
     case TabActionKind::Network:
+    case TabActionKind::Viewport:
       if (const std::string refusal = PageRefusal(*page); !refusal.empty()) {
         foundation::refuse_control_request(
             *reply, rust::Str(refusal.data(), refusal.size()));
@@ -2655,6 +2815,23 @@ void RunTabAction(BrowserWorkspaceAdapter& target,
       }
       foundation::answer_network_request(*reply, TabStatus::Done, "",
                                          std::move(record));
+      return;
+    }
+    case TabActionKind::Viewport: {
+      auto* observer = ControlPageObserver::FromWebContents(page);
+      if (!observer) {
+        foundation::ViewportRecord empty{};
+        empty.item = plan.item;
+        foundation::answer_viewport_request(
+            *reply, TabStatus::Invalid,
+            "Could not attach viewport observer to this tab",
+            std::move(empty));
+        return;
+      }
+      observer->ApplyViewport(plan.item, plan.viewport_reset,
+                              plan.viewport_width, plan.viewport_height,
+                              plan.viewport_scale, plan.viewport_mobile,
+                              std::move(reply));
       return;
     }
     case TabActionKind::Navigate: {

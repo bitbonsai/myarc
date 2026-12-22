@@ -650,6 +650,9 @@ mod ffi {
         // page.network: read captured network request metadata and answer with
         // answer_network_request.
         Network,
+        // page.viewport: override or reset the tab's emulated viewport and
+        // answer with answer_viewport_request.
+        Viewport,
     }
 
     // A tab outside the agent Space explicitly shared by the user for this
@@ -691,6 +694,12 @@ mod ffi {
         console_keep: bool,
         // Only return failed requests for page.network.
         network_errors_only: bool,
+        // Parameters for page.viewport.
+        viewport_reset: bool,
+        viewport_width: u32,
+        viewport_height: u32,
+        viewport_scale: f64,
+        viewport_mobile: bool,
         // True when this action targets a user-shared tab outside the agent Space.
         shared: bool,
         // Owning Profile directory name for a shared tab target.
@@ -776,6 +785,17 @@ mod ffi {
         entries: Vec<NetworkEntryRecord>,
         dropped: u64,
         cleared: bool,
+    }
+
+    struct ViewportRecord {
+        item: u64,
+        url: String,
+        title: String,
+        reset: bool,
+        width: u32,
+        height: u32,
+        scale: f64,
+        mobile: bool,
     }
 
     // One accessibility node for page.snapshot. `role` is Chromium's role
@@ -1502,6 +1522,13 @@ mod ffi {
             status: TabStatus,
             reason: &str,
             result: NetworkRecord,
+        );
+        // Answers page.viewport after applying or resetting the emulated viewport.
+        fn answer_viewport_request(
+            reply: &mut ControlReply,
+            status: TabStatus,
+            reason: &str,
+            result: ViewportRecord,
         );
         // Milliseconds to wait for page.eval before answering timeout.
         fn control_eval_timeout_ms() -> u64;
@@ -4594,6 +4621,11 @@ pub fn answer_control_request(
         diagnostic_clear: false,
         console_keep: false,
         network_errors_only: false,
+        viewport_reset: false,
+        viewport_width: 0,
+        viewport_height: 0,
+        viewport_scale: 0.0,
+        viewport_mobile: false,
         shared: false,
         profile_dir: String::new(),
         shared_items: Vec::new(),
@@ -4737,6 +4769,21 @@ pub fn answer_control_request(
             plan.diagnostic_limit = limit;
             plan.diagnostic_clear = clear;
             (Kind::Network, item)
+        }
+        TabAction::Viewport {
+            item,
+            reset,
+            width,
+            height,
+            scale,
+            mobile,
+        } => {
+            plan.viewport_reset = reset;
+            plan.viewport_width = width;
+            plan.viewport_height = height;
+            plan.viewport_scale = scale;
+            plan.viewport_mobile = mobile;
+            (Kind::Viewport, item)
         }
     };
     plan
@@ -4985,6 +5032,36 @@ pub fn answer_network_request(
     };
     let response = control::in_profile(&reply.profile, || {
         control::network_response(pending.request(), outcome)
+    });
+    pending.reply(response);
+}
+
+pub fn answer_viewport_request(
+    reply: &mut ControlReply,
+    status: ffi::TabStatus,
+    reason: &str,
+    result: ffi::ViewportRecord,
+) {
+    use control::{ViewportData, ViewportResult};
+    let Some(pending) = reply.pending.take() else {
+        return;
+    };
+    let outcome = if status == ffi::TabStatus::Done {
+        ViewportResult::Done(ViewportData {
+            item: result.item,
+            url: result.url,
+            title: result.title,
+            reset: result.reset,
+            width: result.width,
+            height: result.height,
+            scale: result.scale,
+            mobile: result.mobile,
+        })
+    } else {
+        ViewportResult::Failed(failure(status, reason.to_owned()))
+    };
+    let response = control::in_profile(&reply.profile, || {
+        control::viewport_response(pending.request(), outcome)
     });
     pending.reply(response);
 }
