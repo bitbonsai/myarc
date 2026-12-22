@@ -10,8 +10,11 @@ Follow this checklist whenever cutting or hotfixing a myArc release.
 ## 1. Readiness & scope
 
 Run `bash tools/prep_release.sh` to see:
-- Last shipped tag (`site/release.json`) and suggested next version (`YYYY.MM.DD` or `YYYY.MM.DD.N`)
-- All commits since the last tag
+- Last shipped tag (`site/release.json`) and commits since the last tag
+- Choose the next **SemVer** version (`MAJOR.MINOR.PATCH`):
+  - **PATCH (`1.x.Y`)**: bugfixes, crash fixes, performance tuning, or polish only (no new user-facing features).
+  - **MINOR (`1.X.0`)**: any new user-facing feature (e.g. FairPlay DRM playback, new CLI/MCP commands, new UI capabilities).
+  - **MAJOR (`X.0.0`)**: breaking workspace/CLI changes or major product milestones.
 - macOS and Linux (`bb8`) build step counts and ETAs
 
 Check whether `~/.cache/myarc-m0/chromium/src` has unexported or unsynced commits on branch `myarc`.
