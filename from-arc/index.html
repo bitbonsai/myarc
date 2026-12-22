@@ -476,7 +476,7 @@
     .demo-backdrop[data-theme="dark"] .demo-hint { color: rgb(255 255 255 / .86); text-shadow: 0 1px 4px rgb(0 0 0 / .55) }
     .demo-backdrop[data-theme="dark"] .demo-theme-btn { background: rgb(18 22 34 / .74); color: #eef2f7; border-color: rgb(255 255 255 / .22) }
     .demo-backdrop[data-theme="dark"] .demo-theme-btn:hover { background: rgb(28 34 50 / .88); border-color: rgb(255 255 255 / .35) }
-    .demo-window { position: relative; display: grid; grid-template-columns: 13.75rem 1fr; aspect-ratio: 16 / 10; min-height: 36rem; padding: .45rem; gap: .45rem; border-radius: .95rem; border: 1px solid rgb(255 255 255 / .55); font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; color: #1f2328; background: var(--demo-glass, linear-gradient(145deg, rgb(246 236 250 / .72), rgb(228 232 252 / .66))); -webkit-backdrop-filter: blur(26px) saturate(1.45); backdrop-filter: blur(26px) saturate(1.45); box-shadow: 0 1.75rem 3.75rem -1rem rgb(15 23 42 / .34), inset 0 1px 0 rgb(255 255 255 / .75); overflow: hidden; transition: grid-template-columns .22s ease, background .25s ease }
+    .demo-window { position: relative; display: grid; grid-template-columns: 13.75rem 1fr; grid-template-rows: minmax(0, 1fr); aspect-ratio: 16 / 10; min-height: 36rem; padding: .45rem; gap: .45rem; border-radius: .95rem; border: 1px solid rgb(255 255 255 / .55); font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; color: #1f2328; background: var(--demo-glass, linear-gradient(145deg, rgb(246 236 250 / .72), rgb(228 232 252 / .66))); -webkit-backdrop-filter: blur(26px) saturate(1.45); backdrop-filter: blur(26px) saturate(1.45); box-shadow: 0 1.75rem 3.75rem -1rem rgb(15 23 42 / .34), inset 0 1px 0 rgb(255 255 255 / .75); overflow: hidden; transition: grid-template-columns .22s ease, background .25s ease }
     .demo-window::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0; background-image: url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxMjgiIGhlaWdodD0iMTI4Ij48ZmlsdGVyIGlkPSJuIj48ZmVUdXJidWxlbmNlIHR5cGU9ImZyYWN0YWxOb2lzZSIgYmFzZUZyZXF1ZW5jeT0iMC44NSIgbnVtT2N0YXZlcz0iMyIgc3RpdGNoVGlsZXM9InN0aXRjaCIvPjxmZUNvbG9yTWF0cml4IHR5cGU9Im1hdHJpeCIgdmFsdWVzPSIwIDAgMCAwIDEgMCAwIDAgMCAxIDAgMCAwIDAgMSAwIDAgMCAwLjc1IC0wLjIyIi8+PC9maWx0ZXI+PHJlY3Qgd2lkdGg9IjEwMCUiIGhlaWdodD0iMTAwJSIgZmlsdGVyPSJ1cmwoI24pIi8+PC9zdmc+"); background-size: 128px 128px; transition: opacity .15s ease }
     .demo-window[data-space="everyday"]::before { opacity: .26 }
     .demo-window[data-space="work"] { --demo-glass: linear-gradient(155deg, rgb(224 244 246 / .72), rgb(222 232 250 / .68)) }
@@ -488,7 +488,7 @@
     .demo-window.is-collapsed { grid-template-columns: 0fr 1fr; gap: 0 }
     .demo-peek-edge { position: absolute; z-index: 4; top: 0; bottom: 0; left: 0; width: 16px; display: none }
     .demo-window.is-collapsed .demo-peek-edge { display: block }
-    .demo-sidebar { position: relative; z-index: 2; min-width: 0; overflow: hidden; display: flex; flex-direction: column; gap: .55rem; padding: .35rem .35rem .25rem; transition: opacity .18s ease }
+    .demo-sidebar { position: relative; z-index: 2; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: .55rem; padding: .35rem .35rem .25rem; transition: opacity .18s ease }
     .demo-window.is-collapsed .demo-sidebar { opacity: 0; pointer-events: none; padding: 0 }
     .demo-window.is-collapsed.is-peeking .demo-sidebar { position: absolute; z-index: 5; top: .45rem; bottom: .45rem; left: .45rem; width: 13.75rem; opacity: 1; pointer-events: auto; padding: .5rem; border-radius: .75rem; background: rgb(248 245 247 / .9); border: 1px solid rgb(0 0 0 / .12); box-shadow: 0 1rem 2.5rem rgb(0 0 0 / .24); -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px) }
     .demo-backdrop[data-theme="dark"] .demo-window.is-collapsed.is-peeking .demo-sidebar { background: rgb(28 30 42 / .92); border-color: rgb(255 255 255 / .16) }
@@ -584,10 +584,10 @@
     .demo-backdrop[data-theme="dark"] .demo-space-btn:hover, .demo-backdrop[data-theme="dark"] .demo-space-btn[aria-pressed="true"] { background: rgb(255 255 255 / .18); color: #fff }
     .demo-space-btn svg { width: 1.05rem; height: 1.05rem; display: block }
     .demo-agent-dot { position: absolute; top: .24rem; right: .24rem; width: .375rem; height: .375rem; border-radius: 50%; background: #3b82f6 }
-    .demo-panes { position: relative; z-index: 2; display: grid; grid-template-columns: 1fr; gap: .45rem; min-width: 0 }
+    .demo-panes { position: relative; z-index: 2; display: grid; grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr); gap: .45rem; min-width: 0; min-height: 0 }
     .demo-window.is-split .demo-panes { grid-template-columns: 1fr 1fr }
-    .demo-window.is-split.is-stacked .demo-panes { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr }
-    .demo-pane { display: flex; flex-direction: column; border-radius: .65rem; background: #fff; border: 1px solid rgb(0 0 0 / .1); overflow: hidden; min-width: 0; box-shadow: 0 2px 8px rgb(0 0 0 / .06) }
+    .demo-window.is-split.is-stacked .demo-panes { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) }
+    .demo-pane { display: flex; flex-direction: column; border-radius: .65rem; background: #fff; border: 1px solid rgb(0 0 0 / .1); overflow: hidden; min-width: 0; min-height: 0; box-shadow: 0 2px 8px rgb(0 0 0 / .06) }
     .demo-backdrop[data-theme="dark"] .demo-pane { background: #10141f; border-color: rgb(255 255 255 / .1) }
     .demo-pane.is-local-ring { border-color: rgb(255 159 10 / .5); box-shadow: inset 0 0 0 1px rgb(255 159 10 / .5), 0 2px 8px rgb(0 0 0 / .06) }
     .demo-backdrop[data-theme="dark"] .demo-pane.is-local-ring { border-color: rgb(255 159 10 / .5); box-shadow: inset 0 0 0 1px rgb(255 159 10 / .5) }
