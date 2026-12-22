@@ -10,7 +10,7 @@ With Arc's desktop sunset in December 2026, several browsers are competing to ca
 
 | Browser | Engine | License | Platforms | Account | Arc sidebar import | Built-in CLI \& MCP |
 | --- | --- | --- | --- | --- | --- | --- |
-| **myArc** | ungoogled-chromium (159) | GPL-3.0 | macOS (arm64), Linux (x64, arm64); iPadOS (TestFlight review), Windows (in progress) | No | Direct `StorableSidebar.json` \+ Dia | Yes (opt-in, Agent Space \+ Share with Agent) |
+| **myArc** | ungoogled-chromium (159) | GPL-3.0 | macOS (arm64), Linux (x64, arm64); iPadOS ([Public TestFlight](https://myarc.dev/ipad/)), Windows (in progress) | No | Direct `StorableSidebar.json` \+ Dia | Yes (opt-in, Agent Space \+ Share with Agent) |
 | **Cra** | Chromium (Swift/AppKit) | Open source | macOS (arm64, Intel) | No | Direct Arc import | No |
 | **Ardia** | Chromium | GPL-3.0 / Apache-2.0 | macOS primary; community Linux/Windows/mobile builds | No | Arc import | No |
 | **Phi** | Chromium | Proprietary | macOS, Windows | Local-first | Arc import | No |

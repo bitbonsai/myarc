@@ -6,9 +6,9 @@ The iPadOS companion for myArc. Native SwiftUI and WebKit, synced with your Mac.
 
 [Download myArc for macOS and Linux →](https://myarc.dev/download/)[How your data stays yours →](https://myarc.dev/docs/your-data/)
 
-## Public TestFlight beta
+## Public TestFlight
 
-[Join the public beta on TestFlight](https://testflight.apple.com/join/Fv5JPBt7)
+[Join Public TestFlight](https://testflight.apple.com/join/Fv5JPBt7)
 
 Open the link on iPad to install through the TestFlight app.
 

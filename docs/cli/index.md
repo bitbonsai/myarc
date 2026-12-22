@@ -73,6 +73,34 @@ myarc screenshot /tmp/after-login.png
 
 For unattended local runs, launch myArc with `--myarc-auto-approve-control` (session-only; resets on restart) so scripts do not wait on the bottom-left approval card.
 
+## Inspect console, network, and responsive viewports
+
+Debug web apps in Agent Space or on a user-shared tab without injecting page scripts:
+
+```
+myarc console --level error          # errors and uncaught exceptions (200-entry ring buffer)
+myarc console --clear                # read and clear the tab's console buffer
+myarc network --errors-only          # HTTP 4xx/5xx and failed requests (metadata only)
+myarc viewport 390x844 --scale 2     # emulate a mobile viewport without resizing the window
+myarc screenshot /tmp/mobile.png     # capture the emulated layout
+myarc viewport reset                 # restore the tab's native viewport
+```
+
+- `myarc console` keeps up to 200 entries per tab (2 KiB max per message) and clears logically on cross-origin navigation unless `--keep` is passed.
+- `myarc network` keeps up to 200 entries of metadata only (method, sanitized URL, status code, Chromium net error, resource type, duration ms). Request and response headers and bodies are never recorded, and query strings are stripped on non-localhost hosts.
+- Both commands support `--limit N`, `--clear`, and `-o <path>`.
+
+## Run one-shot ephemeral tabs
+
+Pass `--ephemeral` (or `--close`) to `myarc open` or `myarc batch` when you want a one-shot lookup or scrape that leaves no tabs behind:
+
+```
+myarc open --ephemeral https://example.com
+myarc batch --ephemeral '[{"action":"click","ref":"@e4"}]'
+```
+
+The tab closes in a guaranteed cleanup path even if the wait, snapshot, or batch fails, and `open --ephemeral` leaves your saved current tab untouched.
+
 ## Evaluate JavaScript (opt-in)
 
 When **Allow JavaScript evaluation in Agent Space** is enabled in `Settings > Advanced > Agent Control` (or via `--myarc-allow-control-eval`), `myarc eval` runs a script in an isolated world and prints its JSON result:
@@ -138,7 +166,7 @@ Only the Agent Profile window comes forward, keeping your Personal and Work tabs
 ## Short commands
 
 ```
-myarc open [-i] [--no-wait] <url>   # open a tab in Agent Space, wait for load and print its outline
+myarc open [-i] [--ephemeral] [--no-wait] <url>   # open a tab in Agent Space, wait for load and print its outline
 myarc snapshot [-i]                 # print the outline; -i keeps interactive lines with context
 myarc text [<ref>]                  # print the page's text, or one ref's text, without cuts
 myarc click [-i] @e4                # click an element
@@ -152,13 +180,19 @@ myarc press [-i] Enter [@e1]        # send Enter, Tab, Escape, an arrow or one c
 myarc scroll [-i] down [@e4]        # up, down, left or right
 myarc wait [<ms>]                   # wait for loading to finish (default 10000 ms)
 myarc screenshot [<path>]           # save a PNG or JPEG screenshot to disk
+myarc console [--level error|warn|all] [--limit N] [--clear] [--keep]
+                                    # inspect captured console messages (up to 200)
+myarc network [--errors-only] [--limit N] [--clear]
+                                    # inspect network request metadata (no headers or bodies)
+myarc viewport <WxH> [--scale <dpr>] | reset
+                                    # emulate a viewport (320..3840) without resizing the window
 myarc eval <script>                 # run JS in an isolated world (opt-in)
 myarc back | forward | reload [-i]
 myarc close                         # close the current tab
 myarc tabs                          # list Agent Space and shared tabs; * marks the current one
 myarc use t12                       # make another tab current
 myarc show                          # bring the Agent Space window forward
-myarc skill                         # print the embedded agent guide
+myarc skill [install | status]      # print, install, or check freshness of the agent guide
 ```
 
 Common options:
@@ -187,7 +221,7 @@ Supported commands:
 
 - **Spaces:** `space.list`, `space.create`, `space.select`, `space.rename`, `space.ensure_agent`, `space.show_agent`.
 - **Tabs (Agent Space):** `tabs.list`, `tab.open`, `tab.activate`, `tab.close`, `tab.navigate`, `tab.back`, `tab.forward`, `tab.reload`.
-- **Pages:** `page.snapshot`, `page.text`, `page.screenshot`, `page.eval` (opt-in), `page.click`, `page.dblclick`, `page.hover`, `page.focus`, `page.scroll_into_view`, `page.fill`, `page.select`, `page.press`, `page.scroll`, `page.wait`.
+- **Pages:** `page.snapshot`, `page.text`, `page.screenshot`, `page.console`, `page.network`, `page.viewport`, `page.eval` (opt-in), `page.click`, `page.dblclick`, `page.hover`, `page.focus`, `page.scroll_into_view`, `page.fill`, `page.select`, `page.press`, `page.scroll`, `page.wait`, `page.batch`.
 
 `myarc commands --all` shows the full registry. `--local` runs against a fresh in-memory workspace instead of the browser.
 
@@ -223,5 +257,9 @@ While control is on, myArc writes its local socket and per-launch token to:
 - **Linux:** `${XDG_CONFIG_HOME:-~/.config}/myarc/control/`
 
 Only your user account can read that folder (`0700`), and `cli-state.json` is stored with mode `0600`. Nothing listens on the network.
+
+## Benchmarks
+
+See [Benchmarks](https://myarc.dev/benchmarks/) for reproducible CLI/MCP payload token measurements, wall-clock timings, and browser idle/launch baselines (`python3 tools/bench/run_all.py`).
 
 [Next: MCP server →](https://myarc.dev/docs/mcp/)

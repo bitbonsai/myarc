@@ -18,7 +18,7 @@ Both browsers separate tabs into workspaces, but they wire identity differently.
 
 myArc's sidebar also keeps Favorites in a top tile grid with live unread counts or dots and local hover previews for Gmail, Google Calendar, and HEY. The collapsed sidebar peeks open on left-edge hover, a visual Ctrl\+Tab switcher shows up to five recent tabs while Ctrl is held, and an optional top toolbar toggles with Cmd\+Shift\+D. The sidebar Mini Player controls background audio and video, automatic Picture-in-Picture keeps video visible when you switch tabs, and Linux can enable Widevine DRM as an opt-in in `Settings > General`.
 
-The bigger split is where your data lives. Zen offers optional Mozilla account sync across devices. myArc has no account or server: by default your workspace sits in local JSON files next to your Chromium profile (with a `.bak` backup written before each change), and on macOS you can optionally turn on private iCloud Drive Sync per Profile to sync Spaces, Favorites, and pinned tabs with the iPadOS companion app, now in TestFlight review. See [Your data](https://myarc.dev/docs/your-data/).
+The bigger split is where your data lives. Zen offers optional Mozilla account sync across devices. myArc has no account or server: by default your workspace sits in local JSON files next to your Chromium profile (with a `.bak` backup written before each change), and on macOS you can optionally turn on private iCloud Drive Sync per Profile to sync Spaces, Favorites, and pinned tabs with the iPadOS companion app, now on [Public TestFlight](https://myarc.dev/ipad/). See [Your data](https://myarc.dev/docs/your-data/).
 
 ## Importing, moving from Arc, and automating pages
 
@@ -32,7 +32,7 @@ myArc also ships a `myarc` CLI, a local MCP server (`myarc mcp`), and an embedde
 | --- | --- | --- |
 | Engine | ungoogled-chromium (Chromium 159\) | Firefox (Gecko) |
 | License | GPL-3.0 | MPL-2.0 |
-| Platforms | macOS (Apple silicon), Linux (`x86_64`, `arm64`); Windows in progress; iPadOS companion app in TestFlight review | macOS, Linux, Windows |
+| Platforms | macOS (Apple silicon), Linux (`x86_64`, `arm64`); Windows in progress; iPadOS companion app on [Public TestFlight](https://myarc.dev/ipad/) | macOS, Linux, Windows |
 | Extensions | Chrome Web Store (Manifest V3) | Firefox Add-ons (AMO) |
 | Import | Arc, Dia (live profiles and pinned tabs on macOS, bookmarks on Linux), Chrome, Safari, and Firefox bookmarks | Bookmarks import |
 | Isolation | Separate Spaces and Profiles | Workspaces \+ Firefox Containers |

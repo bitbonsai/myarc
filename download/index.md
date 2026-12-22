@@ -15,7 +15,7 @@ v1.0.7
 
 December 21, 2026
 
-[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v1.0.7/myArc-1.0.7-arm64.dmg)[Download for Linux](https://myarc.dev/download/#linux)[Download for iPadOS Beta](https://myarc.dev/ipad/)
+[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v1.0.7/myArc-1.0.7-arm64.dmg)[Download for Linux](https://myarc.dev/download/#linux)[Download for iPadOS Public TestFlight](https://myarc.dev/ipad/)
 
 185.4 MB · Apple silicon · macOS 15\+ · Notarized
 
@@ -26,8 +26,6 @@ brew install --cask bitbonsai/tap/myarc
 ```
 
 Copy
-
-Want plain `brew install --cask myarc`? Official Homebrew Cask requires 75 [GitHub stars](https://github.com/bitbonsai/myarc).
 
 WindowsSoon
 

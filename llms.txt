@@ -2,14 +2,16 @@
 
 > An open-source browser bringing back Arc, built on Chromium with a Rust-owned workspace core.
 
-myArc 1.0 is available now for macOS (Apple silicon, macOS 15+, signed and notarized) and Linux (x86_64 and ARM64, as Arch, deb, rpm and tarball packages). One-click Arc import brings over Favorites, Spaces, nested folders, pinned tabs and multiple Profiles. Built-in ad blocking (uBlock Origin Lite), Chromium extensions, two-pane Split View, Peek, Little Arc, custom shortcuts, the Mini Player, CSS Boosts, an RSS reader, workspace export, opt-in macOS iCloud Drive Sync, an animated welcome, and opt-in CLI/MCP agent control (with single-tab Share with Agent and opt-in JS eval) ship in 1.0. Next: Windows support, the iPadOS companion app (TestFlight soon), and optional built-in AI.
+myArc 1.0 is available now for macOS (Apple silicon, macOS 15+, signed and notarized) and Linux (x86_64 and ARM64, as Arch, deb, rpm and tarball packages). One-click Arc import brings over Favorites, Spaces, nested folders, pinned tabs and multiple Profiles. Built-in ad blocking (uBlock Origin Lite), Chromium extensions, two-pane Split View, Peek, Little Arc, custom shortcuts, the Mini Player, CSS Boosts, an RSS reader, workspace export, opt-in macOS iCloud Drive Sync, an animated welcome, and opt-in CLI/MCP agent control (with single-tab Share with Agent and opt-in JS eval) ship in 1.0. Also available: Bonsai Browser for iPadOS on [Public TestFlight](https://myarc.dev/ipad/). Next: Windows support and optional built-in AI.
 
 ## Project
 
 - [Overview](https://myarc.dev/index.md): Markdown equivalent of the homepage.
 - [Progress journal](https://myarc.dev/blog/index.md): Published development updates.
 - [Download](https://myarc.dev/download/index.md): myArc 1.0 downloads, requirements and known limitations.
-- [Bonsai Browser for iPadOS](https://myarc.dev/ipad/index.md): iPadOS public TestFlight beta, Spaces, Profiles, and iCloud Drive Sync with macOS.
+- [Bonsai Browser for iPadOS](https://myarc.dev/ipad/index.md): Public TestFlight companion app with Spaces, Profiles, and iCloud Drive Sync with macOS.
+- [Benchmarks](https://myarc.dev/benchmarks/index.md): Reproducible CLI/MCP payload efficiency and browser performance baselines.
+- [Move from Arc](https://myarc.dev/from-arc/index.md): One-click Arc sidebar import, browser comparison, and familiar features.
 - [Community (Reddit)](https://www.reddit.com/r/myArcBrowser/): Discussions, tips and feedback on r/myArcBrowser.
 - [Repository](https://github.com/bitbonsai/myarc): Public source and plans.
 
