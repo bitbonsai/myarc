@@ -111,7 +111,8 @@ assets = {
     # 2x the 74rem content width. The peek and the full-size dialog share one embedded copy per theme.
     '@@PRODUCT_SHOT_LIGHT@@': screenshot('product-window-light.png', 2368, 'product-window-light.webp'),
     '@@PRODUCT_SHOT_DARK@@': screenshot('product-window-dark.png', 2368, 'product-window-dark.webp'),
-    '@@DEMO_CLOUDS@@': screenshot('demo-clouds.png', 1600, 'demo-clouds.webp'),
+    '@@DEMO_WALLPAPER_LIGHT@@': uri('image/webp', (ROOT / 'assets' / 'demo-wallpaper-light.webp').read_bytes()),
+    '@@DEMO_WALLPAPER_DARK@@': uri('image/webp', (ROOT / 'assets' / 'demo-wallpaper-dark.webp').read_bytes()),
     '@@XKCD_STANDARDS@@': uri('image/png', (ROOT / 'assets' / 'xkcd-standards.png').read_bytes()),
     '@@MW_BG@@': uri('image/webp', (ROOT / 'assets' / 'mw-bg.webp').read_bytes()),
     '@@MW_FAVICON@@': uri('image/svg+xml', (ROOT / 'assets' / 'mw-favicon.svg').read_bytes()),
