@@ -67,7 +67,7 @@ Every new capability is added to the shared control protocol (`crates/control-pr
 - **Scope:** 6–8 self-contained local web app tasks (form validation, sortable table, multi-tab comparison, modal flow, console error debugging, responsive layout check) under `tools/bench/`.
 - **Comparisons:** `myarc` CLI and `myarc mcp` (with compact accessibility outlines + `MYARC_MAX_INLINE_BYTES` spooling) vs Playwright MCP / Chrome DevTools MCP using the same model and prompts.
 - **Metrics:** Pass rate, median billed tokens per pass, median wall-clock seconds, and exact methodology + rerun script.
-- **Site integration:** Publish results on `/docs/cli/` and a dedicated `/benchmarks/` section or page on `myarc.dev`, explicitly contrasting `myArc`'s isolated Agent Space + single-tab Share with Agent against full-profile automation.
+- **Site integration:** Publish results **directly on the `myarc.dev` landing page (homepage)** (clean, scannable comparison cards/bars) as well as on `/docs/cli/` and a dedicated `/benchmarks/` page, explicitly contrasting `myArc`'s isolated Agent Space + single-tab Share with Agent against full-profile automation.
 
 ### 2.2 Browser performance baseline (macOS & Linux)
 - **Scope:** Reproducible script measuring:
@@ -75,7 +75,7 @@ Every new capability is added to the shared control protocol (`crates/control-pr
   - New window → first paint (ms)
   - Idle CPU % (1 tab settled, 20 tabs settled)
   - Idle wakeups/s (1 tab, 20 tabs)
-- **Site integration:** Add verified numbers to `/benchmarks/` (and link from homepage) with hardware/OS specs and commit SHA.
+- **Site integration:** Surface key verified numbers directly in the **landing page (homepage) benchmarks section** and full methodology/hardware/OS specs + commit SHA on `/benchmarks/`.
 
 ### 2.3 Interactive sidebar + Split View demo on `myarc.dev`
 - **Scope:** Lightweight, zero-dependency HTML/CSS/JS interactive preview on the homepage letting visitors click between Spaces, collapse/peek the sidebar, and toggle Split View before downloading.
@@ -87,5 +87,5 @@ Every new capability is added to the shared control protocol (`crates/control-pr
 
 1. **Pack A (CLI/MCP core):** `myarc console` + `myarc network` + `--ephemeral` + `myarc skill status` (Rust + `browser/foundation`, no upstream Chromium patches expected).
 2. **Pack B (Viewport):** `myarc viewport` + `page_viewport` + updated embedded `myarc-browser` skill and `/docs/cli/` + `/docs/mcp/`.
-3. **Pack C (Benchmarks):** Build `tools/bench/` harness, run on macOS + Linux, publish `/benchmarks/` and update `/docs/cli/`.
+3. **Pack C (Benchmarks):** Build `tools/bench/` harness, run on macOS + Linux, publish the benchmarks section directly on the `myarc.dev` landing page + `/benchmarks/` + `/docs/cli/`.
 4. **Pack D (Homepage demo):** Build interactive sidebar + Split View widget for `site/index.template.html`.
