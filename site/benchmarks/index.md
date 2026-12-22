@@ -1,24 +1,27 @@
 HTML: https://myarc.dev/benchmarks/
 
-# Benchmarks
+# myArc vs Ardia vs Chrome vs Zen vs Helium vs Dia
 
-Reproducible CLI/MCP payload efficiency and browser performance baselines measured on Apple M5 Pro (48 GB RAM, macOS 26.7.4, commit `c7825772`, 2026-12-22).
+Measured on Apple M5 Pro (48 GB RAM, macOS 26.7.4, commit `c7825772`, 2026-12-22). Every number comes from scripts in `tools/bench/`; the Dia 10-tab row is marked where its onboarding gate prevented loading 10 tabs.
 
-96.8%Payload token reduction across 6 tasks
+## 1\. Browser speed, memory, and idle efficiency
 
-109 msMedian wall-clock per task (6/6 pass)
+All six browsers were tested with warmed-once profiles, identical local pages on `127.0.0.1`, background launches (`open -g`), `/usr/bin/footprint` for private\+compressed memory, and a 25-second settle before 10-second `top` sampling. Lower is better.
 
-861 msCold launch to first window (median of 3\)
+| Metric | myArc | Ardia | Chrome 159 | Zen | Helium | Dia |
+| --- | --- | --- | --- | --- | --- | --- |
+| Cold launch → window (median of 5\) | 457.6 ms | **434.4 ms** (best) | 473.7 ms | 842.0 ms | 471.6 ms | 761.4 ms |
+| Memory, 1 tab (`phys_footprint`) | **187.3 MiB** (best) | 341.4 MiB | 324.3 MiB | 1218.8 MiB | 373.0 MiB | 295.5 MiB |
+| Memory, 10 tabs (`phys_footprint`) | 214.3 MiB | 138.9 MiB\* | 535.8 MiB | 2232.7 MiB | 641.4 MiB | 286.5 MiB† |
+| Idle CPU, 1 tab settled | **0.3%** (best) | 0.8% | 1.4% | 31.4% | 1.0% | 3.4% |
+| Idle CPU, 10 tabs settled | **0.3%** (best) | 1.8%\* | 3.9% | 1.9% | 0.8% | 2.6%† |
 
-1.0%Settled idle CPU, 1 tab (1.0% at 10 tabs)
+**\*Note on 10-tab dormancy \& discarding:** Both myArc (dormant background tabs on bulk open/restore \+ 30-minute Memory Saver) and Ardia (138.9 MiB, 1.8% CPU) avoid keeping all 10 inactive tabs eagerly loaded, whereas Chrome (535.8 MiB), Helium (641.4 MiB), and Zen (2232.7 MiB) load all 10 tabs up front.  
+**†Note on Dia:** Dia requires signing in to a Dia account on a fresh profile before loading multi-tab sessions, so its 10-tab memory and CPU (286.5 MiB, 2.6%) are onboarding-screen readings, not 10 loaded tabs.
 
-## 1\. CLI \& MCP payload efficiency
+## 2\. CLI \& MCP payload efficiency
 
-Every task runs against a local `127.0.0.1` web app in `tools/bench/apps.py` using compact interactive outlines (`-i`), batched actions (`myarc batch`), native `console` / `network` / `viewport` commands, and `MYARC_MAX_INLINE_BYTES=4096` spooling for large payloads. Token estimates use `bytes / 4`.
-
-myArc compact CLI / MCP**406 tok**
-
-Raw page HTML baseline12,666 tok
+6/6 local web tasks passed with a median wall-clock time of 109 ms and 96.8% fewer payload tokens than raw page HTML using compact interactive outlines (`-i`), batched actions, native `console` / `network` / `viewport` commands, and `MYARC_MAX_INLINE_BYTES=4096` spooling.
 
 | Task | Result | Wall time | Raw HTML tok | myArc tok | Reduction |
 | --- | --- | --- | --- | --- | --- |
@@ -29,24 +32,15 @@ Raw page HTML baseline12,666 tok
 | Responsive 390x844 viewport check \+ reset | Pass | 84 ms | 190 | **41** | 78.4% |
 | 48 KiB catalog page with automatic spooling | Pass | 89 ms | 10,596 | **61** | 99.4% |
 
-**Security boundary vs. full-profile automation:** Unlike tools that attach to your primary browser profile and inherit banking, email, and work cookies by default, myArc runs agents inside an isolated Agent Space Profile plus explicit per-tab *Share with Agent* grants that revoke on click or quit.
-
-## 2\. Browser performance baseline
-
-Measured on a fresh disposable profile launched in the background (`open -g`) without touching the active desktop session.
-
-| Metric | Median | Details |
-| --- | --- | --- |
-| Cold launch to first window | **861 ms** | 3 runs: 824 ms, 864 ms, 861 ms |
-| Settled idle (1 tab) | **1.00% CPU** | 1488 MB total RSS across browser \+ helpers |
-| Settled idle (10 tabs) | **1.00% CPU** | 2499 MB total RSS across browser \+ helpers |
+**Isolation boundary:** myArc runs agents inside a dedicated Agent Space Profile rather than attaching to your main browsing profile. Banking, email, and work cookies stay isolated unless you explicitly share one tab via *Share with Agent*.
 
 ## 3\. Reproduce locally
 
-Clone the repository and run the benchmark harness against your local build or installed app:
+Run both harnesses from the repository root:
 
 ```
+python3 tools/bench/bench_browsers.py
 python3 tools/bench/run_all.py
 ```
 
-[CLI reference](https://myarc.dev/docs/cli/)[MCP server](https://myarc.dev/docs/mcp/)[myArc and Agents](https://myarc.dev/docs/agents/)[Download myArc](https://myarc.dev/download/)
+[CLI reference](https://myarc.dev/docs/cli/)[MCP server](https://myarc.dev/docs/mcp/)[Move from Arc](https://myarc.dev/from-arc/)[Download myArc](https://myarc.dev/download/)

@@ -27,7 +27,7 @@ Because myArc compiles Chromium directly, Chrome Web Store extensions (Manifest 
 
 Arc required an account before you could open a tab, kept its source closed, and never shipped on Linux. myArc takes a different path:
 
-- There is no myArc account or server. By default, your workspace lives in a local JSON file next to your Chromium profile, written atomically with a `.bak` backup before each change. On macOS, you can optionally turn on **Sync with iCloud Drive** in `Settings > General > iCloud Drive Sync` to sync Spaces, Favorites, and pinned tabs with the iPadOS companion app, now in TestFlight review, via your private iCloud Drive. [Your data](../your-data/) lists the paths on disk.
+- There is no myArc account or server. By default, your workspace lives in a local JSON file next to your Chromium profile, written atomically with a `.bak` backup before each change. On macOS, you can optionally turn on **Sync with iCloud Drive** in `Settings > General > iCloud Drive Sync` to sync Spaces, Favorites, and pinned tabs with the iPadOS companion app (Bonsai Browser, available on public TestFlight) via your private iCloud Drive. [Your data](../your-data/) lists the paths on disk.
 - Ad and tracker blocking is built in and enabled by default, with a per-site switch in the URL pill. See [Ad blocking](../ad-blocking/).
 - Every release ships a signed, notarized Apple silicon DMG (and a Homebrew cask) alongside Linux `.tar.xz`, `.deb`, `.rpm`, and Arch `.pkg.tar.zst` packages for `x86_64` and `arm64`.
 - A bundled `myarc` CLI, local MCP server (`myarc mcp`), and embedded `myarc skill` guide let scripts or AI agents drive the browser inside an isolated Agent Space, or interact with a single tab you explicitly share via **Share with Agent**. Browser control is off by default in `Settings > Advanced > Agent Control`; JavaScript evaluation stays off until you confirm it, and every tool needs explicit approval. See [myArc and Agents](../agents/).
@@ -38,7 +38,7 @@ Arc required an account before you could open a tab, kept its source closed, and
 |---|---|---|
 | Engine | Chromium | ungoogled-chromium (Chromium 159) |
 | License | Proprietary | GPL-3.0 open source |
-| Platforms | macOS, Windows | macOS (Apple silicon), Linux (`x86_64`, `arm64`); Windows in progress; iPadOS companion app in TestFlight review |
+| Platforms | macOS, Windows | macOS (Apple silicon), Linux (`x86_64`, `arm64`); iPadOS companion app on public TestFlight; Windows in progress |
 | Account required | Yes | No |
 | Import | Built in | Arc (`StorableSidebar.json` or Markdown), Dia (live profiles and pinned tabs on macOS, bookmarks on Linux), Chrome, Safari, and Firefox bookmarks |
 | Spaces and Profiles | Yes | Yes (kept distinct) |
@@ -61,7 +61,7 @@ If you are moving from a Mac to Linux, copy `StorableSidebar.json` or Arc's Mark
 
 Several Arc features are absent or intentionally limited in myArc 1.0:
 
-- Windows is in progress and the iPadOS companion app is in TestFlight review. Intel Macs are not supported.
+- Windows is in progress and Intel Macs are not supported. The iPadOS companion app (Bonsai Browser) is available now on public TestFlight.
 - Widevine DRM is not available on macOS yet because it requires commercial VMP signing. When Netflix, Spotify Web Player, or Disney+ requests Widevine on macOS, myArc offers a one-click Open in Safari prompt. On Linux `x86_64`, Widevine is available as an opt-in in `Settings > General`: off by default, it downloads Google's Widevine component and activates after a restart.
 - Boosts support CSS only. Easels are out of scope.
 - Split View holds two tabs at most and cannot be pinned or placed in a folder, except for an RSS feed paired with an open post.

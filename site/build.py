@@ -10,13 +10,14 @@ from PIL import Image
 from fontTools.ttLib import TTFont
 
 from artwork import bake_shadow
-from benchmarks import HOMEPAGE_CSS as BENCHMARKS_CSS, URL as BENCHMARKS_URL, build_benchmarks, homepage_section as benchmarks_section
+from benchmarks import HOMEPAGE_CSS as BENCHMARKS_CSS, URL as BENCHMARKS_URL, benchmarks_section, build_benchmarks, cli_section
 from blog import build_blog
 from changelog import check_release, dialog as changelog_dialog, load_changelog
 from design_system import design_system_doc
 from discovery import build_discovery
 from docs import URL as DOCS_URL, build_docs, load_docs
 from download import appcast, apply_release, build_download, read_release
+from from_arc import URL as FROM_ARC_URL, build_from_arc
 from ipad import URL as IPAD_URL, build_ipad
 from screenshots import URL as SCREENSHOTS_URL, build_screenshots
 from welcome import build_welcome
@@ -110,6 +111,7 @@ assets = {
     # 2x the 74rem content width. The peek and the full-size dialog share one embedded copy per theme.
     '@@PRODUCT_SHOT_LIGHT@@': screenshot('product-window-light.png', 2368, 'product-window-light.webp'),
     '@@PRODUCT_SHOT_DARK@@': screenshot('product-window-dark.png', 2368, 'product-window-dark.webp'),
+    '@@DEMO_CLOUDS@@': screenshot('demo-clouds.png', 1600, 'demo-clouds.webp'),
     '@@PROMO_VIDEO@@': '/myarc-promo.mp4?v=' + hashlib.sha256((ROOT / 'myarc-promo.mp4').read_bytes()).hexdigest()[:12],
     '@@PROMO_POSTER@@': uri('image/webp', (ROOT / 'myarc-promo-poster.webp').read_bytes()),
     '@@GRAIN@@': uri('image/webp', grain_raw),
@@ -163,18 +165,20 @@ except ValueError as error:
 template = apply_release((ROOT / 'index.template.html').read_text(), release, changelog_dialog(changelog, release))
 try:
     docs = load_docs(ROOT) + [design_system_doc()]
-    posts = build_blog(ROOT, template, embed, ['https://myarc.dev/download/', SCREENSHOTS_URL, IPAD_URL, BENCHMARKS_URL, DOCS_URL] + [doc.url for doc in docs])
+    posts = build_blog(ROOT, template, embed, ['https://myarc.dev/download/', SCREENSHOTS_URL, IPAD_URL, BENCHMARKS_URL, FROM_ARC_URL, DOCS_URL] + [doc.url for doc in docs])
     build_docs(ROOT, template, embed, docs)
 except (ValueError, OSError, RecursionError) as error:
     raise SystemExit(f'Blog build failed: {error}') from None
 build_download(ROOT, template, embed, release)
 build_ipad(ROOT, template, embed)
 bench_results = build_benchmarks(ROOT, template, embed)
+build_from_arc(ROOT, template, embed, bench_results)
 (ROOT / 'download' / 'release.json').write_bytes((ROOT / 'release.json').read_bytes())
 build_screenshots(ROOT, template, embed)
 build_welcome(ROOT, template, embed)
 (ROOT / 'appcast.xml').write_text(appcast(release))
 template = template.replace('</style>', BENCHMARKS_CSS + '  </style>', 1)
+template = template.replace('@@CLI_SECTION@@', cli_section(bench_results), 1)
 template = template.replace('@@BENCHMARKS@@', benchmarks_section(bench_results), 1)
 template = template.replace('</head>', '<link rel="alternate" type="text/markdown" href="https://myarc.dev/index.md" title="Markdown">\n<link rel="alternate" type="text/plain" href="https://myarc.dev/llms.txt" title="Site context">\n</head>', 1)
 html = embed(template)

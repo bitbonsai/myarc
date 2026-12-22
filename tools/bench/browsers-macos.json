@@ -1,0 +1,145 @@
+{
+  "os": "macOS 26.7.4",
+  "arch": "arm64",
+  "date": "2026-12-22",
+  "browsers": [
+    {
+      "id": "myarc",
+      "name": "myArc",
+      "version": "159.0.8154.58",
+      "cold_launch_ms": 457.6,
+      "cold_samples_ms": [
+        429.6,
+        420.4,
+        457.6,
+        461.4,
+        467.8
+      ],
+      "idle_1_tab": {
+        "cpu_pct": 0.3,
+        "wakeups_per_s": 0.3,
+        "memory_mib": 187.3
+      },
+      "idle_10_tabs": {
+        "cpu_pct": 0.3,
+        "wakeups_per_s": 0.7,
+        "memory_mib": 214.3
+      }
+    },
+    {
+      "id": "chrome",
+      "name": "Chrome",
+      "version": "159.0.8154.113",
+      "cold_launch_ms": 473.7,
+      "cold_samples_ms": [
+        505.8,
+        428.2,
+        485.3,
+        473.7,
+        467.9
+      ],
+      "idle_1_tab": {
+        "cpu_pct": 1.4,
+        "wakeups_per_s": 0.5,
+        "memory_mib": 324.3
+      },
+      "idle_10_tabs": {
+        "cpu_pct": 3.9,
+        "wakeups_per_s": 0.1,
+        "memory_mib": 535.8
+      }
+    },
+    {
+      "id": "ardia",
+      "name": "Ardia",
+      "version": "0.2.52",
+      "cold_launch_ms": 434.4,
+      "cold_samples_ms": [
+        434.6,
+        442.4,
+        434.4,
+        402.3,
+        418.0
+      ],
+      "idle_1_tab": {
+        "cpu_pct": 0.8,
+        "wakeups_per_s": 1.9,
+        "memory_mib": 341.4
+      },
+      "idle_10_tabs": {
+        "cpu_pct": 1.8,
+        "wakeups_per_s": 3.8,
+        "memory_mib": 138.9
+      }
+    },
+    {
+      "id": "zen",
+      "name": "Zen",
+      "version": "1.27.1b",
+      "cold_launch_ms": 842.0,
+      "cold_samples_ms": [
+        837.1,
+        864.8,
+        816.5,
+        842.0,
+        852.9
+      ],
+      "idle_1_tab": {
+        "cpu_pct": 31.4,
+        "wakeups_per_s": 0.2,
+        "memory_mib": 1218.8
+      },
+      "idle_10_tabs": {
+        "cpu_pct": 1.9,
+        "wakeups_per_s": 0.2,
+        "memory_mib": 2232.7
+      }
+    },
+    {
+      "id": "helium",
+      "name": "Helium",
+      "version": "0.20.1.1",
+      "cold_launch_ms": 471.6,
+      "cold_samples_ms": [
+        427.9,
+        511.5,
+        471.6,
+        493.4,
+        470.6
+      ],
+      "idle_1_tab": {
+        "cpu_pct": 1.0,
+        "wakeups_per_s": 0.6,
+        "memory_mib": 373.0
+      },
+      "idle_10_tabs": {
+        "cpu_pct": 0.8,
+        "wakeups_per_s": 0.7,
+        "memory_mib": 641.4
+      }
+    },
+    {
+      "id": "dia",
+      "name": "Dia",
+      "version": "1.62.2",
+      "cold_launch_ms": 761.4,
+      "cold_samples_ms": [
+        734.6,
+        751.9,
+        761.4,
+        765.9,
+        770.8
+      ],
+      "idle_1_tab": {
+        "cpu_pct": 3.4,
+        "wakeups_per_s": 0.3,
+        "memory_mib": 295.5
+      },
+      "idle_10_tabs": {
+        "cpu_pct": 2.6,
+        "wakeups_per_s": 0.8,
+        "memory_mib": 286.5
+      }
+    }
+  ]
+}
