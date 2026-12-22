@@ -289,7 +289,7 @@ Your browser cannot play this video. [Download the MP4](https://myarc.dev/myarc-
 
 ## Keep myArc independent
 
-myArc is GPL-3.0 open source with no investors, no accounts, and no telemetry. Donations directly fund Apple Developer notarization, Linux x86\_64 and ARM64 build runners, Chromium security rebases, and Bonsai Browser for iPadOS.
+myArc is independent, GPL-3.0 open source, with no investors or telemetry. Donations fund ongoing development and builds.
 
 [Support on Ko-fi](https://ko-fi.com/bitbonsai)
 [One-time tip](https://ko-fi.com/bitbonsai)
