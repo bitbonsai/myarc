@@ -12,7 +12,7 @@ from fontTools.ttLib import TTFont
 from artwork import bake_shadow
 from benchmarks import HOMEPAGE_CSS as BENCHMARKS_CSS, URL as BENCHMARKS_URL, benchmarks_section, build_benchmarks, cli_section
 from blog import build_blog
-from changelog import check_release, dialog as changelog_dialog, load_changelog
+from changelog import CHANGELOG_URL, build_changelog_page, check_release, dialog as changelog_dialog, load_changelog
 from design_system import design_system_doc
 from discovery import build_discovery
 from docs import URL as DOCS_URL, build_docs, load_docs
@@ -169,7 +169,7 @@ except ValueError as error:
 template = apply_release((ROOT / 'index.template.html').read_text(), release, changelog_dialog(changelog, release))
 try:
     docs = load_docs(ROOT) + [design_system_doc()]
-    posts = build_blog(ROOT, template, embed, ['https://myarc.dev/download/', SCREENSHOTS_URL, IPAD_URL, BENCHMARKS_URL, FROM_ARC_URL, DOCS_URL] + [doc.url for doc in docs])
+    posts = build_blog(ROOT, template, embed, ['https://myarc.dev/download/', SCREENSHOTS_URL, IPAD_URL, BENCHMARKS_URL, FROM_ARC_URL, CHANGELOG_URL, DOCS_URL] + [doc.url for doc in docs])
     build_docs(ROOT, template, embed, docs)
 except (ValueError, OSError, RecursionError) as error:
     raise SystemExit(f'Blog build failed: {error}') from None
@@ -177,6 +177,7 @@ build_download(ROOT, template, embed, release)
 build_ipad(ROOT, template, embed)
 bench_results = build_benchmarks(ROOT, template, embed)
 build_from_arc(ROOT, template, embed, bench_results)
+build_changelog_page(ROOT, template, embed, changelog, release)
 (ROOT / 'download' / 'release.json').write_bytes((ROOT / 'release.json').read_bytes())
 build_screenshots(ROOT, template, embed)
 build_welcome(ROOT, template, embed)

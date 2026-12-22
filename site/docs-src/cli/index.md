@@ -7,6 +7,19 @@ order: 2
 
 The bundled `myarc` CLI drives tabs in myArc over a local Unix socket. Turn on **Allow agents to control myArc** in `Settings > Advanced > Agent Control` before running browser commands. See [myArc and Agents](../agents/) for how isolation, approval, and single-tab sharing work.
 
+## Quickstart
+
+1. **Install myArc** for macOS or Linux and open it once.
+2. **Enable Agent Control & install the CLI:** Open `Settings > Advanced > Agent Control`, turn on **Allow agents to control myArc**, and click **Install** on **CLI & Agent Skill**. That links `~/.local/bin/myarc` and installs the `myarc-browser` skill for Claude Code, Codex, Cursor, and OpenCode.
+3. **Verify and try a first task:**
+
+```sh
+myarc skill status
+myarc open --ephemeral https://example.com
+```
+
+Or start a new agent session and ask: *"Use myArc to read the title of example.com in an ephemeral tab, then close it."*
+
 ## Install the command
 
 The fastest way on macOS is to open `Settings > Advanced > Agent Control` and click **Install** on **CLI & Agent Skill**, which links `~/.local/bin/myarc` and installs the `myarc-browser` skill in one click.
