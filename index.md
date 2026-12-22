@@ -124,7 +124,7 @@ When you follow a link, the browser resolves the host name and requests a docume
 
 Web browser
 
-**myArc on Chromium**Rust core · Native macOS \& Linux
+**myArc on Chromium**Rust core · macOS \& Linux
 
 Standards**W3C / WHATWG**
 

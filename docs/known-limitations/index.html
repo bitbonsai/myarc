@@ -487,8 +487,11 @@
     .demo-backdrop[data-theme="dark"] .demo-icon-btn { color: rgb(255 255 255 / .72) }
     .demo-backdrop[data-theme="dark"] .demo-icon-btn:hover, .demo-backdrop[data-theme="dark"] .demo-icon-btn[aria-pressed="true"] { background: rgb(255 255 255 / .12); color: #fff }
     .demo-icon-btn svg { width: 1rem; height: 1rem; display: block }
-    .demo-url-pill { display: flex; align-items: center; justify-content: space-between; gap: .4rem; padding: .34rem .6rem; border-radius: .5rem; background: rgb(255 255 255 / .58); border: 1px solid rgb(0 0 0 / .06); color: #374151; font-size: .75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background .15s ease, border-color .15s ease }
+    .demo-url-pill { display: flex; align-items: center; justify-content: space-between; gap: .4rem; padding: .34rem .55rem; border-radius: .5rem; background: rgb(255 255 255 / .58); border: 1px solid rgb(0 0 0 / .06); color: #374151; font-size: .75rem; cursor: pointer; white-space: nowrap; overflow: hidden; transition: background .15s ease, border-color .15s ease }
+    .demo-url-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+    .demo-url-pill:hover { background: rgb(255 255 255 / .78) }
     .demo-backdrop[data-theme="dark"] .demo-url-pill { background: rgb(255 255 255 / .1); border-color: rgb(255 255 255 / .08); color: rgb(255 255 255 / .82) }
+    .demo-backdrop[data-theme="dark"] .demo-url-pill:hover { background: rgb(255 255 255 / .16) }
     .demo-url-pill.is-local { background: rgb(255 159 10 / .18); border-color: rgb(255 159 10 / .35); color: #78350f }
     .demo-backdrop[data-theme="dark"] .demo-url-pill.is-local { background: rgb(255 159 10 / .16); border-color: rgb(255 159 10 / .32); color: rgb(255 255 255 / .88) }
     .demo-url-port { appearance: none; display: inline-flex; align-items: center; justify-content: center; flex: none; height: 1.15rem; padding: 0 .38rem; border-radius: 999px; border: 1px solid transparent; background: #ff9f0a; color: #241600; font: inherit; font-size: .6875rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; cursor: pointer }
@@ -608,8 +611,8 @@
     .demo-toast-well svg { width: 15px; height: 15px; display: block }
     .demo-cmdbar { position: absolute; inset: 0; z-index: 30; display: flex; justify-content: center; align-items: flex-start; padding: 14% 1rem 1rem; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif }
     .demo-cmdbar[hidden] { display: none }
-    .demo-cmdbar-panel { width: min(36rem, 100%); border-radius: 14px; overflow: hidden; background: rgb(250 250 252 / .64); color: #1d1d1f; border: 1px solid rgb(255 255 255 / .68); box-shadow: 0 1.75rem 4rem rgb(15 23 42 / .24), inset 0 1px 0 rgb(255 255 255 / .85); -webkit-backdrop-filter: blur(32px) saturate(1.85); backdrop-filter: blur(32px) saturate(1.85) }
-    .demo-backdrop[data-theme="dark"] .demo-cmdbar-panel { background: rgb(26 28 36 / .56); color: #f5f5f7; border-color: rgb(255 255 255 / .2); box-shadow: 0 1.75rem 4rem rgb(0 0 0 / .55), inset 0 1px 0 rgb(255 255 255 / .22) }
+    .demo-cmdbar-panel { width: min(36rem, 100%); border-radius: 14px; overflow: hidden; background: rgb(250 250 253 / .76); color: #1d1d1f; border: 1px solid rgb(255 255 255 / .72); box-shadow: 0 1.75rem 4rem rgb(15 23 42 / .24), inset 0 1px 0 rgb(255 255 255 / .85); -webkit-backdrop-filter: blur(40px) saturate(1.8); backdrop-filter: blur(40px) saturate(1.8) }
+    .demo-backdrop[data-theme="dark"] .demo-cmdbar-panel { background: rgb(24 24 29 / .50); color: #f5f5f7; border-color: rgb(255 255 255 / .18); box-shadow: 0 1.75rem 4rem rgb(0 0 0 / .55), inset 0 1px 0 rgb(255 255 255 / .2) }
     .demo-cmdbar-head { display: flex; align-items: center; gap: .65rem; height: 2.9rem; margin: 0 .5rem; padding: 0 .65rem; border-bottom: 1px solid rgb(0 0 0 / .08) }
     .demo-backdrop[data-theme="dark"] .demo-cmdbar-head { border-bottom-color: rgb(255 255 255 / .12) }
     .demo-cmdbar-head svg { width: .95rem; height: .95rem; flex: none; color: rgb(0 0 0 / .55) }
@@ -748,8 +751,9 @@
     .wp-search { flex: 1; min-width: 0; max-width: 19rem; margin: 0 auto }
     .wp-search-input { display: flex; align-items: center; height: 1.8rem; padding: 0 .7rem; border: 1px solid #e5e7eb; border-radius: .4rem; background: #f8f9fa; color: #6b7280; font-size: .75rem; white-space: nowrap; overflow: hidden }
     .wp-user { display: flex; align-items: center; gap: .75rem; color: #2563eb; font-size: .75rem; white-space: nowrap; flex: none }
-    .wp-page { padding: 1.2rem 1.5rem 1.5rem; display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) 12.25rem; gap: 1.65rem; font-size: .8125rem; color: #1f2328 }
-    .wp-toc { font-size: .75rem; color: #2563eb; display: grid; gap: .45rem; align-content: start; position: sticky; top: .5rem }
+    .wp-page { padding: 1.2rem 1.45rem 1.5rem; display: grid; grid-template-columns: 7rem minmax(0, 1fr) 14.5rem; gap: 1.5rem; font-size: .8125rem; color: #1f2328 }
+    .wp-toc { min-width: 0; font-size: .75rem; color: #2563eb; display: grid; gap: .45rem; align-content: start; position: sticky; top: .5rem }
+    .wp-main { min-width: 0 }
     .wp-toc strong { color: #111827; font-weight: 600; padding-bottom: .4rem; border-bottom: 1px solid #eaecf0 }
     .wp-toc .is-current { color: #111827; font-weight: 600 }
     .wp-titlebar { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; border-bottom: 1px solid #eaecf0; padding-bottom: .4rem }
@@ -763,14 +767,14 @@
     .wp-main h5 { margin: 1.15rem 0 .45rem; font-size: 1.0625rem; font-weight: 600; letter-spacing: -.01em; border-bottom: 1px solid #eaecf0; padding-bottom: .25rem; color: #111827 }
     .wp-main p { margin: 0 0 .75rem; font-size: .8125rem; line-height: 1.62; color: #374151 }
     .wp-link { color: #2563eb }
-    .wp-info { border: 1px solid #eaecf0; border-radius: .6rem; background: #f9fafb; padding: .8rem; align-self: start; font-size: .75rem; line-height: 1.4; display: grid; gap: .15rem }
+    .wp-info { min-width: 0; border: 1px solid #eaecf0; border-radius: .6rem; background: #f9fafb; padding: .85rem; align-self: start; font-size: .75rem; line-height: 1.4; display: grid; gap: .15rem }
     .wp-info-title { font-weight: 600; font-size: .8125rem; color: #111827; padding-bottom: .4rem }
-    .wp-info-card { border-radius: .45rem; background: #eef1f5; padding: 1rem .7rem; text-align: center; display: grid; gap: .2rem; margin-bottom: .45rem }
+    .wp-info-card { min-width: 0; border-radius: .45rem; background: #eef1f5; padding: .95rem .65rem; text-align: center; display: grid; gap: .2rem; margin-bottom: .45rem }
     .wp-info-card strong { font-size: .8125rem; font-weight: 600; color: #111827 }
     .wp-info-card span { font-size: .6875rem; color: #6b7280 }
-    .wp-info-row { display: grid; grid-template-columns: 4.8rem 1fr; gap: .45rem; padding: .3rem 0; border-top: 1px solid #eaecf0 }
-    .wp-info-row span { color: #6b7280; font-weight: 500 }
-    .wp-info-row strong { font-weight: 500; color: #111827 }
+    .wp-info-row { min-width: 0; display: grid; grid-template-columns: 4.75rem minmax(0, 1fr); gap: .45rem; padding: .3rem 0; border-top: 1px solid #eaecf0 }
+    .wp-info-row span { color: #6b7280; font-weight: 400 }
+    .wp-info-row strong { font-weight: 400; color: #111827; overflow-wrap: break-word }
 
     .hn-canvas { background: #fff; flex: 1; padding: .5rem 0 1rem; min-height: 100% }
     .hn-page { width: 88%; margin: 0 auto; background: #f6f6ef; font-family: Verdana, Geneva, system-ui, sans-serif; font-size: .875rem; color: #000 }
