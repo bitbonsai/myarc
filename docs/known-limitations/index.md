@@ -14,7 +14,7 @@ myArc 1.0 runs on macOS (Apple silicon) and Linux (`x86_64` and `arm64`), built 
 
 ## Video and media
 
-- **Widevine DRM (Netflix, Spotify Web Player, Disney\+):** Not available on macOS yet because it requires commercial VMP signing. When a page requests Widevine on macOS, myArc offers an **Open in Safari** prompt once per origin per session. On Linux (`x86_64`), Widevine is available as an opt-in in `Settings > General` (off by default; downloads Google's Widevine component and activates after a restart).
+- **Protected video (Netflix, Spotify Web Player, Disney\+):** On macOS, myArc plays protected video in-tab using macOS WebKit (Apple FairPlay) with an isolated per-Profile WebKit store and scoped cookie handoff (on by default; configurable in `Settings > General > Play protected video with macOS WebKit`, with **Open in Safari** as a fallback, and disabled in the Agent Profile). On Linux (`x86_64`), Widevine is available as an opt-in in `Settings > General` (off by default; downloads Google's Widevine component and activates after a restart).
 - **Standard web video:** H.264 and AAC are included, so most other web video plays normally.
 - **Background playback:** The sidebar Mini Player controls audio and video in background tabs. To keep video inside its tab when you switch away, turn off automatic Picture-in-Picture in `Settings > General`.
 
