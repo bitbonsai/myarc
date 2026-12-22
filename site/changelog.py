@@ -21,7 +21,12 @@ PAGE_CSS = '''
     .changelog-page { --cl-border: color-mix(in srgb, currentColor 12%, transparent) }
     .changelog-page h1 { font-size: 3.25rem; line-height: 1.06; letter-spacing: -.045em }
     .changelog-lede { margin-top: 1rem; max-width: 54ch; color: var(--quiet); font-size: 1.125rem; line-height: 1.55 }
-    .changelog-feed { margin: 2.75rem 0 0; padding: 0; list-style: none; display: grid; gap: 1.5rem }
+    .changelog-next { margin-top: 2rem; padding: 1.35rem 1.6rem; border-radius: 1.25rem; border: 1px dashed color-mix(in srgb, var(--link-solid) 40%, transparent); background: color-mix(in srgb, var(--link-solid) 5%, transparent) }
+    .changelog-next-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; margin-bottom: .75rem }
+    .changelog-next h2 { margin: 0; font-size: 1.125rem; letter-spacing: -.015em; display: inline-flex; align-items: center; gap: .55rem }
+    .changelog-next-pill { padding: .1rem .55rem; border-radius: 999px; background: rgb(var(--link-rgb) / .16); color: var(--link-solid); font-size: .875rem; font-weight: 600 }
+    .changelog-next ul { margin: 0; padding-left: 1.25rem; display: grid; gap: .4rem; color: var(--quiet); font-size: 1rem; line-height: 1.55 }
+    .changelog-feed { margin: 2.25rem 0 0; padding: 0; list-style: none; display: grid; gap: 1.5rem }
     .changelog-entry { padding: 1.5rem 1.75rem; border-radius: 1.25rem; border: 1px solid var(--cl-border); background: color-mix(in srgb, var(--page) 84%, transparent) }
     .changelog-entry-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; margin-bottom: .9rem }
     .changelog-entry-left { display: inline-flex; align-items: center; gap: .75rem; flex-wrap: wrap }
@@ -140,9 +145,23 @@ def build_changelog_page(root, template, embed, entries, release=None):
         f'{render_body(body)}</li>'
         for version, day, body in entries
     )
+    up_next = (
+        '<section class="changelog-next" aria-labelledby="up-next-title">'
+        '<div class="changelog-next-head">'
+        '<h2 id="up-next-title"><span class="changelog-next-pill">Up next</span> v1.1.0</h2>'
+        f'<a class="changelog-gh" href="{REPO}/blob/main/ROADMAP.md">Full roadmap →</a>'
+        '</div>'
+        '<ul>'
+        '<li><strong>Browser Layout &amp; Sidebar on Right:</strong> dock the sidebar on the left or right edge, switch address bar placement, and close duplicate or Today tabs from one layout menu.</li>'
+        '<li><strong>Universal browser import:</strong> one consolidated importer in Welcome onboarding and Settings for Arc, Chrome, Safari, Firefox, Brave, Zen, Dia, and HTML bookmarks.</li>'
+        '<li><strong>Opt-in CLI &amp; MCP card in Welcome:</strong> one-click CLI and agent skill install with docs link during first run.</li>'
+        '</ul>'
+        '</section>'
+    )
     body = (
         '<h1>Changelog</h1>'
         f'<p class="changelog-lede">Release notes for myArc on macOS (Apple silicon) and Linux (x86_64 &amp; ARM64).{latest}</p>'
+        f'{up_next}'
         f'<ol class="changelog-feed">{items}</ol>'
         '<p class="changelog-foot">'
         '<a href="/download/">Download myArc</a>'
