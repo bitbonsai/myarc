@@ -2083,6 +2083,7 @@
         let cmdbarTarget = null
         let cmdbarSelected = 0
         const paneSites = { left: 'wiki', right: 'cli' }
+        const splitSites = { left: 'wiki', right: 'cli' }
 
         const spaceIconPaths = {'star': 'M394 480 A16 16 0 0 1 384.61 477 L256 383.76 L127.39 477 A16 16 0 0 1 102.84 458.92 L153 310.35 L23 221.2 A16 16 0 0 1 32 192 L192.38 192 L240.78 43.05 A16 16 0 0 1 271.22 43.05 L319.62 192.05 L480 192.05 A16 16 0 0 1 489.05 221.25 L359 310.35 L409.13 458.88 A16 16 0 0 1 394 480',
           'heart': 'M256 448 A32 32 0 0 1 238 442.43 C159.41 389.08 125.38 352.5 106.61 329.63 C66.61 280.88 47.46 230.83 48 176.63 C48.63 114.52 98.46 64 159.08 64 C203.16 64 233.69 88.83 251.47 109.51 A6 6 0 0 0 260.53 109.51 C278.31 88.81 308.84 64 352.92 64 C413.54 64 463.37 114.52 464 176.64 C464.54 230.85 445.37 280.9 405.39 329.64 C386.62 352.51 352.59 389.09 274 442.44 A32 32 0 0 1 256 448',
@@ -2246,8 +2247,10 @@
           const num = side === 'left' ? '1' : '2'
           document.querySelector(`#demo-p${num}-url`).textContent = page.host
           document.querySelector(`#demo-p${num}-body`).innerHTML = page.html
-          const half = document.querySelector(`.demo-split-half[data-demo-pane="${side}"]`)
-          if (half) half.innerHTML = `<span class="demo-fav-badge ${page.badge}">${page.ch}</span><span>${page.short}</span>`
+          if (stage.classList.contains('is-split')) {
+            const half = document.querySelector(`.demo-split-half[data-demo-pane="${side}"]`)
+            if (half) half.innerHTML = `<span class="demo-fav-badge ${page.badge}">${page.ch}</span><span>${page.short}</span>`
+          }
         }
         let localRingEnabled = true
         const updateLocalRings = () => {
@@ -2277,6 +2280,10 @@
           document.querySelector('#demo-split-toggle').setAttribute('aria-pressed', split ? 'true' : 'false')
           if (split) {
             for (const btn of document.querySelectorAll('.demo-tab-btn[data-site]')) btn.classList.remove('is-active')
+            paneSites.left = splitSites.left
+            paneSites.right = splitSites.right
+            renderPane('left', pages[paneSites.left])
+            renderPane('right', pages[paneSites.right])
           } else {
             stage.classList.remove('is-stacked')
             for (const btn of document.querySelectorAll('.demo-split-half')) btn.classList.remove('is-active')
@@ -2302,6 +2309,7 @@
           if (!page) return
           if (side === 'right' && !stage.classList.contains('is-split')) setSplit(true)
           paneSites[side] = siteKey
+          if (stage.classList.contains('is-split')) splitSites[side] = siteKey
           renderPane(side, page)
           focusPane(side)
         }
@@ -2309,6 +2317,10 @@
           const left = paneSites.left
           paneSites.left = paneSites.right
           paneSites.right = left
+          if (stage.classList.contains('is-split')) {
+            splitSites.left = paneSites.left
+            splitSites.right = paneSites.right
+          }
           renderPane('left', pages[paneSites.left])
           renderPane('right', pages[paneSites.right])
           focusPane(focusedPane)
