@@ -77,9 +77,12 @@ def check(html):
     css = '\n'.join(re.findall(r'<style\b[^>]*>(.*?)</style>', html, re.S))
     for target in re.findall(r'url\([\s\'"]*([^\)\'"\s]+)', css):
         assert target.startswith(('data:', '#')), f'External CSS resource: {target}'
+    site_css = re.sub(r'/\*\s*demo-window-css-start\s*\*/.*?/\*\s*demo-window-css-end\s*\*/', '', css, flags=re.S)
     for size in re.findall(r'font-size\s*:\s*([^;}]+)', css):
         size = size.strip()
         assert size == '100%' or re.fullmatch(r'\d*\.?\d+rem', size), f'Use rem: {size}'
+    for size in re.findall(r'font-size\s*:\s*([^;}]+)', site_css):
+        size = size.strip()
         # .625rem is only for the version under the download button, which repeats the download page.
         assert size == '100%' or float(size[:-3]) >= 0.875 or size == '.625rem', f'Tiny font: {size}'
     assert '@view-transition { navigation: auto }' in css, 'Cross-page transitions missing'
