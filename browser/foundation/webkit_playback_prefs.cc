@@ -30,7 +30,7 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 4>
 void RegisterWebKitPlaybackProfilePrefs(
     user_prefs::PrefRegistrySyncable& registry) {
   registry.RegisterListPref(kWebKitPlaybackSitesPref);
-  registry.RegisterBooleanPref(kWebKitPlaybackAutoPref, false);
+  registry.RegisterBooleanPref(kWebKitPlaybackAutoPref, true);
   registry.RegisterStringPref(kWebKitPlaybackStoreIdPref, std::string());
 }
 

@@ -252,20 +252,6 @@ class WebKitPlaybackSession
     web_view_.navigationDelegate = delegate_;
     web_view_.UIDelegate = delegate_;
     [container_ addSubview:web_view_];
-
-    NSButton* back = [NSButton buttonWithTitle:@"Back to myArc"
-                                        target:delegate_
-                                        action:@selector(backToMyarc:)];
-    back.bezelStyle = NSBezelStyleRounded;
-    back.controlSize = NSControlSizeSmall;
-    back.toolTip = @"Show this page in myArc again";
-    back.translatesAutoresizingMaskIntoConstraints = NO;
-    [container_ addSubview:back];
-    [NSLayoutConstraint activateConstraints:@[
-      [back.topAnchor constraintEqualToAnchor:container_.topAnchor constant:10],
-      [back.trailingAnchor constraintEqualToAnchor:container_.trailingAnchor
-                                          constant:-10],
-    ]];
   }
 
   void OnCookies(const net::CookieList& cookies) {
@@ -476,11 +462,20 @@ void WebKitPlaybackHost::Sync() {
       DetachEverywhere(id);
       host_->Attach(gfx::NativeView(session->container()));
       host_->SetNativeViewCornerRadii(radii_);
+      if (NSView* superview = session->container().superview) {
+        [superview addSubview:session->container()
+                   positioned:NSWindowAbove
+                   relativeTo:nil];
+      }
       attached_id_ = id;
     }
   }
   FollowWebView();
-  SetVisible(attached_id_ != 0);
+  const bool active = attached_id_ != 0;
+  SetVisible(active);
+  if (web_view_ && web_view_->holder()) {
+    web_view_->holder()->SetVisible(!active);
+  }
 }
 
 // static
@@ -536,6 +531,9 @@ void WebKitPlaybackHost::Detach() {
     host_->Detach();
   }
   attached_id_ = 0;
+  if (web_view_ && web_view_->holder()) {
+    web_view_->holder()->SetVisible(true);
+  }
 }
 
 void WebKitPlaybackHost::FollowWebView() {

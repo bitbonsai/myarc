@@ -65,7 +65,7 @@
 namespace myarc {
 namespace {
 
-constexpr int kWidth = 440;
+constexpr int kWidth = 480;
 constexpr int kInset = dialog::kPadding;
 constexpr int kTextWidth = kWidth - 2 * kInset;
 // DRM fallback dialog corners match the canonical sheet corner radius.
@@ -194,9 +194,9 @@ class DrmFallbackView : public views::BoxLayoutView {
     buttons->SetFlexForView(spacer, 1);
 
     if (offer_webkit) {
-      auto* safari = buttons->AddChildView(controls::MakeDialogButton(
-          std::move(on_open_in_safari), u"Open in Safari", /*primary=*/false,
-          /*default_action=*/false));
+      auto* safari = buttons->AddChildView(controls::MakeButton(
+          std::move(on_open_in_safari), u"Open in Safari",
+          controls::Kind::kSecondary, controls::kLarge, /*dark=*/true));
       safari->SetMinSize(gfx::Size(kButtonMinWidth, controls::kLarge.height));
       open_button_ = buttons->AddChildView(controls::MakeDialogButton(
           std::move(on_play_in_myarc), u"Play in myArc", /*primary=*/true,
