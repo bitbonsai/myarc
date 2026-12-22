@@ -2,6 +2,12 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v1.0.8 (2026-12-22)
+
+- Protected video (Netflix, Spotify Web Player, Disney+) now plays in-tab on macOS using Apple FairPlay via macOS WebKit, with a per-Profile WebKit store, scoped cookie handoff, and a toggle under `Settings > General`.
+- Background startup and restored tabs stay dormant until clicked, Memory Saver defaults to 30 minutes (keeping agent-shared tabs live), and PartitionAlloc/V8 tuning cuts idle memory and CPU.
+- Added `myarc console`, `myarc network`, `myarc viewport`, `--ephemeral`/`--close` one-shot tabs, and `myarc skill status` to the CLI and MCP server.
+
 ## v1.0.7 (2026-12-21)
 
 - Refined the top-edge page load progress bar with a translucent cyan-blue glow anchored to the left edge and clipped to match the page card's rounded corners.
