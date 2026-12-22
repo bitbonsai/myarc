@@ -12,6 +12,7 @@ myArc 1.0 is available now for macOS (Apple silicon, macOS 15+, signed and notar
 - [Bonsai Browser for iPadOS](https://myarc.dev/ipad/index.md): Public TestFlight companion app with Spaces, Profiles, and iCloud Drive Sync with macOS.
 - [Benchmarks](https://myarc.dev/benchmarks/index.md): Reproducible CLI/MCP payload efficiency and browser performance baselines.
 - [Move from Arc](https://myarc.dev/from-arc/index.md): One-click Arc sidebar import, browser comparison, and familiar features.
+- [Changelog](https://myarc.dev/changelog/index.md): Release notes for macOS and Linux, newest first.
 - [Community (Reddit)](https://www.reddit.com/r/myArcBrowser/): Discussions, tips and feedback on r/myArcBrowser.
 - [Repository](https://github.com/bitbonsai/myarc): Public source and plans.
 
