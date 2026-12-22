@@ -554,6 +554,31 @@ source_set("arc_import") {
   }
 }
 
+source_set("webkit_playback_prefs") {
+  sources = [
+    "webkit_playback_prefs.cc",
+    "webkit_playback_prefs.h",
+  ]
+  public_deps = [ "//base" ]
+  deps = [
+    "//components/pref_registry",
+    "//components/prefs",
+    "//net",
+    "//url",
+  ]
+}
+
+executable("webkit_playback_check") {
+  testonly = true
+  sources = [ "webkit_playback_check.cc" ]
+  deps = [
+    ":webkit_playback_prefs",
+    "//base",
+    "//components/prefs:test_support",
+    "//url",
+  ]
+}
+
 source_set("agent_profile") {
   sources = [
     "agent_profile.cc",
@@ -1441,6 +1466,7 @@ source_set("settings_window") {
     "//base",
   ]
   deps = [
+    ":agent_profile",
     ":auto_pip_prefs",
     ":boosts_service",
     ":command_ids",
@@ -1450,6 +1476,7 @@ source_set("settings_window") {
     ":shortcut_prefs",
     ":spaces_index",
     ":test_buildflags",
+    ":webkit_playback_prefs",
     ":widevine_prefs",
     "//cc/paint",
     "//chrome/browser:browser_process",
@@ -1686,9 +1713,14 @@ if (is_mac) {
     deps = [
       ":controls",
       ":glass",
+      ":toast",
+      ":webkit_playback",
+      ":webkit_playback_prefs",
       "//cc/paint",
+      "//chrome/browser/profiles:profile",
       "//chrome/browser/ui/browser_window",
       "//chrome/browser/ui/navigator",
+      "//components/prefs",
       "//components/tabs:public",
       "//content/public/browser",
       "//skia",
@@ -1699,6 +1731,41 @@ if (is_mac) {
       "//ui/gfx",
       "//ui/gfx/geometry",
       "//ui/views",
+    ]
+  }
+
+  source_set("webkit_playback") {
+    sources = [
+      "webkit_playback_mac.h",
+      "webkit_playback_mac.mm",
+    ]
+    public_deps = [
+      "//base",
+      "//ui/gfx/geometry",
+      "//ui/views",
+    ]
+    deps = [
+      ":agent_profile",
+      ":browser_workspace_adapter",
+      ":webkit_playback_prefs",
+      "//chrome/browser/profiles:profile",
+      "//chrome/browser/ui/browser_window",
+      "//chrome/browser/ui/navigator",
+      "//components/prefs",
+      "//components/tabs:public",
+      "//content/public/browser",
+      "//net",
+      "//services/network/public/mojom",
+      "//ui/base",
+      "//ui/base/metadata",
+      "//ui/gfx",
+      "//ui/views/controls/webview",
+      "//url",
+    ]
+    frameworks = [
+      "AppKit.framework",
+      "Foundation.framework",
+      "WebKit.framework",
     ]
   }
 

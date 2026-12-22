@@ -11,9 +11,11 @@
 #include "base/scoped_observation.h"
 #include "base/task/single_thread_task_runner.h"
 #include "cc/paint/paint_flags.h"
+#include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/navigator/browser_navigator.h"
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
+#include "components/prefs/pref_service.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/page.h"
 #include "content/public/browser/visibility.h"
@@ -23,6 +25,9 @@
 #include "myarc/drm_fallback_policy.h"
 #include "myarc/glass_mac.h"
 #include "myarc/open_in_safari_mac.h"
+#include "myarc/toast.h"
+#include "myarc/webkit_playback_mac.h"
+#include "myarc/webkit_playback_prefs.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "ui/accessibility/ax_enums.mojom.h"
 #include "ui/base/accelerators/accelerator.h"
@@ -44,6 +49,7 @@
 #include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/border.h"
 #include "ui/views/controls/button/button.h"
+#include "ui/views/controls/button/checkbox.h"
 #include "ui/views/controls/button/label_button.h"
 #include "ui/views/controls/label.h"
 #include "ui/views/layout/box_layout.h"
@@ -71,6 +77,9 @@ constexpr char16_t kDialogTitle[] = u"DRM video isn’t supported on macOS yet";
 constexpr char16_t kDialogBody[] =
     u"This site uses Widevine copy protection. You can open this page in "
     u"Safari to play it.";
+constexpr char16_t kWebKitTitle[] = u"This video needs Apple FairPlay";
+constexpr char16_t kWebKitBody[] =
+    u"myArc can play it here with macOS WebKit, or open it in Safari.";
 constexpr char kLearnWhyUrl[] =
     "https://myarc.dev/docs/known-limitations/#video-and-media";
 
@@ -141,22 +150,34 @@ class DrmFallbackView : public views::BoxLayoutView {
   METADATA_HEADER(DrmFallbackView, views::BoxLayoutView)
 
  public:
-  DrmFallbackView(base::RepeatingClosure on_open_in_safari,
+  // With `on_play_in_myarc`, WebKit playback is the default action and
+  // Safari the alternative; without it, Safari is the only way to play.
+  DrmFallbackView(base::RepeatingClosure on_play_in_myarc,
+                  base::RepeatingClosure on_open_in_safari,
                   base::RepeatingClosure on_learn_why,
                   base::RepeatingClosure on_cancel)
       : on_cancel_(on_cancel) {
+    const bool offer_webkit = !on_play_in_myarc.is_null();
+    const std::u16string title = offer_webkit ? kWebKitTitle : kDialogTitle;
     SetOrientation(views::BoxLayout::Orientation::kVertical);
     SetInsideBorderInsets(
         gfx::Insets::TLBR(dialog::kTitleTopPadding, kInset, kInset, kInset));
     SetBetweenChildSpacing(8);
     GetViewAccessibility().SetRole(ax::mojom::Role::kAlertDialog);
-    GetViewAccessibility().SetName(kDialogTitle);
+    GetViewAccessibility().SetName(title);
 
     close_dot_ = AddChildView(std::make_unique<CloseDotButton>(on_cancel));
     close_dot_->SetProperty(views::kViewIgnoredByLayoutKey, true);
 
-    AddText(this, kDialogTitle, 15, gfx::Font::Weight::SEMIBOLD, kTitleColor);
-    AddText(this, kDialogBody, 12, gfx::Font::Weight::NORMAL, kBodyColor);
+    AddText(this, title, 15, gfx::Font::Weight::SEMIBOLD, kTitleColor);
+    AddText(this, offer_webkit ? kWebKitBody : kDialogBody, 12,
+            gfx::Font::Weight::NORMAL, kBodyColor);
+    if (offer_webkit) {
+      always_ = AddChildView(
+          std::make_unique<views::Checkbox>(u"Always for this site"));
+      always_->SetEnabledTextColors(kBodyColor);
+      always_->SetProperty(views::kMarginsKey, gfx::Insets::TLBR(4, 0, 0, 0));
+    }
 
     auto* buttons = AddChildView(std::make_unique<views::BoxLayoutView>());
     buttons->SetBetweenChildSpacing(8);
@@ -172,13 +193,22 @@ class DrmFallbackView : public views::BoxLayoutView {
     auto* spacer = buttons->AddChildView(std::make_unique<views::View>());
     buttons->SetFlexForView(spacer, 1);
 
-    auto* cancel = buttons->AddChildView(controls::MakeDialogButton(
-        on_cancel, u"Cancel", /*primary=*/false, /*default_action=*/false));
-    cancel->SetMinSize(gfx::Size(kButtonMinWidth, controls::kLarge.height));
-
-    open_button_ = buttons->AddChildView(controls::MakeDialogButton(
-        std::move(on_open_in_safari), u"Open in Safari", /*primary=*/true,
-        /*default_action=*/true));
+    if (offer_webkit) {
+      auto* safari = buttons->AddChildView(controls::MakeDialogButton(
+          std::move(on_open_in_safari), u"Open in Safari", /*primary=*/false,
+          /*default_action=*/false));
+      safari->SetMinSize(gfx::Size(kButtonMinWidth, controls::kLarge.height));
+      open_button_ = buttons->AddChildView(controls::MakeDialogButton(
+          std::move(on_play_in_myarc), u"Play in myArc", /*primary=*/true,
+          /*default_action=*/true));
+    } else {
+      auto* cancel = buttons->AddChildView(controls::MakeDialogButton(
+          on_cancel, u"Cancel", /*primary=*/false, /*default_action=*/false));
+      cancel->SetMinSize(gfx::Size(kButtonMinWidth, controls::kLarge.height));
+      open_button_ = buttons->AddChildView(controls::MakeDialogButton(
+          std::move(on_open_in_safari), u"Open in Safari", /*primary=*/true,
+          /*default_action=*/true));
+    }
     open_button_->SetMinSize(
         gfx::Size(kButtonMinWidth, controls::kLarge.height));
 
@@ -205,6 +235,7 @@ class DrmFallbackView : public views::BoxLayoutView {
   }
 
   views::View* default_button() { return open_button_; }
+  bool always() const { return always_ && always_->GetChecked(); }
 
   gfx::Size CalculatePreferredSize(
       const views::SizeBounds& available_size) const override {
@@ -221,6 +252,7 @@ class DrmFallbackView : public views::BoxLayoutView {
  private:
   raw_ptr<CloseDotButton> close_dot_ = nullptr;
   raw_ptr<views::LabelButton> open_button_ = nullptr;
+  raw_ptr<views::Checkbox> always_ = nullptr;
   base::RepeatingClosure on_cancel_;
 };
 
@@ -244,7 +276,9 @@ std::unique_ptr<DrmFallbackDialog>& ActiveDialog() {
 class DrmFallbackDialog : public content::WebContentsObserver,
                           public views::WidgetObserver {
  public:
-  DrmFallbackDialog(content::WebContents* web_contents, views::Widget& parent)
+  DrmFallbackDialog(content::WebContents* web_contents,
+                    views::Widget& parent,
+                    bool offer_webkit)
       : content::WebContentsObserver(web_contents) {
     views::Widget::InitParams params(
         views::Widget::InitParams::CLIENT_OWNS_WIDGET,
@@ -264,6 +298,9 @@ class DrmFallbackDialog : public content::WebContentsObserver,
     parent_observation_.Observe(&parent);
 
     auto* contents = widget_->SetContentsView(std::make_unique<DrmFallbackView>(
+        offer_webkit ? base::BindRepeating(&DrmFallbackDialog::PostPlayInMyarc,
+                                           base::Unretained(this))
+                     : base::RepeatingClosure(),
         base::BindRepeating(&DrmFallbackDialog::PostOpenInSafari,
                             base::Unretained(this)),
         base::BindRepeating(&DrmFallbackDialog::PostLearnWhy,
@@ -280,7 +317,9 @@ class DrmFallbackDialog : public content::WebContentsObserver,
     }
     ApplyWidgetGlass(*widget_, GlassMaterial::kSheet,
                      radii::SheetCornerRadius(), /*dark=*/true);
-    contents->GetViewAccessibility().AnnounceText(kDialogTitle);
+    contents->GetViewAccessibility().AnnounceText(offer_webkit ? kWebKitTitle
+                                                               : kDialogTitle);
+    view_ = contents;
   }
 
   DrmFallbackDialog(const DrmFallbackDialog&) = delete;
@@ -291,10 +330,17 @@ class DrmFallbackDialog : public content::WebContentsObserver,
     Observe(nullptr);
     widget_observation_.Reset();
     parent_observation_.Reset();
+    view_ = nullptr;
     widget_.reset();
   }
 
  private:
+  void PostPlayInMyarc() {
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(&DrmFallbackDialog::OnPlayInMyarc,
+                                  weak_factory_.GetWeakPtr()));
+  }
+
   void PostOpenInSafari() {
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
         FROM_HERE, base::BindOnce(&DrmFallbackDialog::OnOpenInSafari,
@@ -323,6 +369,28 @@ class DrmFallbackDialog : public content::WebContentsObserver,
     if (IsAllowedSafariFallbackUrl(current_url)) {
       OpenUrlInSafari(current_url);
     }
+  }
+
+  void OnPlayInMyarc() {
+    if (closing_) {
+      return;
+    }
+    content::WebContents* contents = web_contents();
+    const bool always = view_ && view_->always();
+    DestroySelf();
+    if (!contents) {
+      return;
+    }
+    if (always) {
+      Profile* profile =
+          Profile::FromBrowserContext(contents->GetBrowserContext());
+      if (profile && profile->GetPrefs()) {
+        RememberWebKitPlaybackSite(
+            *profile->GetPrefs(),
+            WebKitPlaybackSite(contents->GetLastCommittedURL()));
+      }
+    }
+    StartWebKitPlayback(contents);
   }
 
   void OnLearnWhy() {
@@ -388,6 +456,7 @@ class DrmFallbackDialog : public content::WebContentsObserver,
   }
 
   bool closing_ = false;
+  raw_ptr<DrmFallbackView> view_ = nullptr;
   views::WidgetDelegate delegate_;
   std::unique_ptr<views::Widget> widget_;
   base::ScopedObservation<views::Widget, views::WidgetObserver>
@@ -396,6 +465,43 @@ class DrmFallbackDialog : public content::WebContentsObserver,
       parent_observation_{this};
   base::WeakPtrFactory<DrmFallbackDialog> weak_factory_{this};
 };
+
+// Starts WebKit playback without asking when this Profile always plays the
+// site, or all protected video, with WebKit.
+bool MaybeAutoStartWebKitPlayback(content::WebContents* web_contents,
+                                  views::Widget& parent) {
+  if (WasWebKitPlaybackDismissed(web_contents)) {
+    return false;
+  }
+  Profile* profile =
+      Profile::FromBrowserContext(web_contents->GetBrowserContext());
+  PrefService* prefs = profile ? profile->GetPrefs() : nullptr;
+  if (!prefs) {
+    return false;
+  }
+  const std::string site =
+      WebKitPlaybackSite(web_contents->GetLastCommittedURL());
+  if (!IsWebKitPlaybackAuto(*prefs) &&
+      !IsWebKitPlaybackSiteRemembered(*prefs, site)) {
+    return false;
+  }
+  if (!StartWebKitPlayback(web_contents)) {
+    return false;
+  }
+  ToastSpec spec;
+  spec.id = "webkit_playback";
+  spec.title = u"Playing with macOS WebKit";
+  spec.secondary_label = u"Back";
+  spec.on_secondary = base::BindOnce(
+      [](base::WeakPtr<content::WebContents> contents) {
+        if (contents) {
+          StopWebKitPlayback(contents.get());
+        }
+      },
+      web_contents->GetWeakPtr());
+  ShowToast(&parent, std::move(spec));
+  return true;
+}
 
 }  // namespace
 
@@ -428,6 +534,13 @@ void MaybeShowDrmFallbackDialog(content::WebContents* web_contents) {
   if (origin.opaque()) {
     return;
   }
+  if (IsWebKitPlaybackActive(web_contents)) {
+    return;
+  }
+  const bool offer_webkit = CanUseWebKitPlayback(web_contents);
+  if (offer_webkit && MaybeAutoStartWebKitPlayback(web_contents, *parent)) {
+    return;
+  }
   if (ActiveDialog()) {
     return;
   }
@@ -436,7 +549,8 @@ void MaybeShowDrmFallbackDialog(content::WebContents* web_contents) {
   if (!RecordDrmFallbackOriginShown(origin)) {
     return;
   }
-  ActiveDialog() = std::make_unique<DrmFallbackDialog>(web_contents, *parent);
+  ActiveDialog() =
+      std::make_unique<DrmFallbackDialog>(web_contents, *parent, offer_webkit);
 }
 
 }  // namespace myarc

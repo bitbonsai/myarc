@@ -41,12 +41,14 @@
 #include "myarc/control_views.h"
 #include "myarc/glass_mac.h"
 #include "myarc/little_arc_prefs.h"
+#include "myarc/agent_profile.h"
 #include "myarc/profile_settings_helper.h"
 #include "myarc/shortcut_labels.h"
 #include "myarc/shortcut_prefs.h"
 #include "myarc/site_search_prefs.h"
 #include "myarc/spaces_index.h"
 #include "myarc/test_buildflags.h"
+#include "myarc/webkit_playback_prefs.h"
 #include "myarc/widevine_prefs.h"
 #include "third_party/widevine/cdm/buildflags.h"
 
@@ -1105,6 +1107,28 @@ class GeneralPage : public views::View {
     auto_pip->SetTooltipText(
         u"Eligible sites only. Change permissions in Site Controls.");
     options_group_->AddRow(kAutoPipLabel, std::move(auto_pip));
+#if BUILDFLAG(IS_MAC)
+    // Plays FairPlay sites in the tab with macOS WebKit, instead of asking.
+    constexpr char16_t kWebKitLabel[] =
+        u"Play protected video with macOS WebKit";
+    auto webkit_switch = std::make_unique<Switch>(
+        base::BindRepeating(&GeneralPage::ToggleWebKitPlayback,
+                            base::Unretained(this)),
+        kWebKitLabel, /*dark=*/true);
+    webkit_switch_ = webkit_switch.get();
+    webkit_switch->SetTooltipText(
+        u"Netflix, Disney+ and other FairPlay sites play in the tab instead "
+        u"of opening Safari.");
+    options_group_->AddRow(kWebKitLabel, std::move(webkit_switch));
+    webkit_sites_row_ = AddChildView(std::make_unique<views::View>());
+    auto* sites_layout =
+        webkit_sites_row_->SetLayoutManager(std::make_unique<views::BoxLayout>(
+            views::BoxLayout::Orientation::kHorizontal,
+            gfx::Insets::VH(0, kGeneralRowPad), 6));
+    sites_layout->set_cross_axis_alignment(
+        views::BoxLayout::CrossAxisAlignment::kCenter);
+    webkit_sites_row_->SetVisible(false);
+#endif
     registrar_.Init(local_state_);
     registrar_.Add(kAutoPipOnTabSwitch,
                    base::BindRepeating(&GeneralPage::UpdateAutoPip,
@@ -1172,6 +1196,18 @@ class GeneralPage : public views::View {
                               base::Unretained(this)));
     }
     UpdateICloudSync();
+    if (PrefService* prefs = WebKitPrefs()) {
+      if (!profile_registrar_.prefs()) {
+        profile_registrar_.Init(prefs);
+      }
+      for (const char* pref :
+           {kWebKitPlaybackAutoPref, kWebKitPlaybackSitesPref}) {
+        profile_registrar_.Add(
+            pref, base::BindRepeating(&GeneralPage::UpdateWebKitPlayback,
+                                      base::Unretained(this)));
+      }
+    }
+    UpdateWebKitPlayback();
 #endif
 
     brand_ = AddChildView(std::make_unique<GlassCard>());
@@ -1211,6 +1247,7 @@ class GeneralPage : public views::View {
     UpdateQuitWarning();
 #if BUILDFLAG(IS_MAC)
     UpdateICloudSync();
+    UpdateWebKitPlayback();
 #endif
 #if BUILDFLAG(IS_LINUX) && BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)
     UpdateWidevine();
@@ -1225,6 +1262,15 @@ class GeneralPage : public views::View {
     options_group_->SetBounds(kGeneralMargin, kGeneralTop, panel_width,
                               options_group_->GroupHeight());
     int next_y = options_group_->bounds().bottom() + kGeneralGap;
+#if BUILDFLAG(IS_MAC)
+    if (webkit_sites_row_->GetVisible()) {
+      constexpr int kWebKitSitesHeight = 28;
+      webkit_sites_row_->SetBounds(kGeneralMargin,
+                                   options_group_->bounds().bottom() + 4,
+                                   panel_width, kWebKitSitesHeight);
+      next_y = webkit_sites_row_->bounds().bottom() + kGeneralGap;
+    }
+#endif
 #if BUILDFLAG(IS_LINUX) && BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)
     constexpr int kWidevineStatusHeight = 28;
     widevine_status_row_->SetBounds(kGeneralMargin,
@@ -1308,6 +1354,74 @@ class GeneralPage : public views::View {
   }
 
 #if BUILDFLAG(IS_MAC)
+  // This Profile's prefs, unless it can't use WebKit playback (off the
+  // record, guest, system or the Agent Profile).
+  PrefService* WebKitPrefs() const {
+    if (!profile_ || profile_->IsOffTheRecord() || profile_->IsGuestSession() ||
+        profile_->IsSystemProfile() ||
+        IsAgentProfileDir(profile_->GetBaseName().AsUTF8Unsafe())) {
+      return nullptr;
+    }
+    PrefService* prefs = profile_->GetPrefs();
+    return prefs && prefs->FindPreference(kWebKitPlaybackAutoPref) ? prefs
+                                                                   : nullptr;
+  }
+
+  void UpdateWebKitPlayback() {
+    PrefService* prefs = WebKitPrefs();
+    webkit_switch_->SetOn(prefs && IsWebKitPlaybackAuto(*prefs));
+    webkit_switch_->SetEnabled(prefs != nullptr);
+    webkit_sites_row_->RemoveAllChildViews();
+    const std::vector<std::string> sites =
+        prefs ? RememberedWebKitPlaybackSites(*prefs)
+              : std::vector<std::string>();
+    if (!sites.empty()) {
+      AddLabel(webkit_sites_row_, u"Always WebKit:", 11,
+               gfx::Font::Weight::NORMAL, kBrandQuiet);
+      // A row fits about four sites; the rest stay remembered.
+      constexpr size_t kMaxShownSites = 4;
+      for (size_t i = 0; i < sites.size() && i < kMaxShownSites; ++i) {
+        auto* remove =
+            webkit_sites_row_->AddChildView(std::make_unique<PillButton>(
+                base::BindRepeating(&GeneralPage::ForgetWebKitSite,
+                                    base::Unretained(this), sites[i]),
+                base::UTF8ToUTF16(sites[i]) + u"  \u2715",
+                controls::Kind::kSecondary));
+        remove->SetTooltipText(u"Stop always using WebKit on " +
+                               base::UTF8ToUTF16(sites[i]));
+      }
+      if (sites.size() > kMaxShownSites) {
+        AddLabel(webkit_sites_row_,
+                 u"+" + base::NumberToString16(sites.size() - kMaxShownSites),
+                 11, gfx::Font::Weight::NORMAL, kBrandQuiet);
+      }
+    }
+    webkit_sites_row_->SetVisible(!sites.empty());
+    InvalidateLayout();
+  }
+
+  void ToggleWebKitPlayback() {
+    if (PrefService* prefs = WebKitPrefs()) {
+      prefs->SetBoolean(kWebKitPlaybackAutoPref, !IsWebKitPlaybackAuto(*prefs));
+    }
+  }
+
+  // Runs after the click: updating the pref rebuilds the row, button
+  // included.
+  void ForgetWebKitSite(const std::string& site) {
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(
+                       [](base::WeakPtr<GeneralPage> page, std::string site) {
+                         if (!page) {
+                           return;
+                         }
+                         if (PrefService* prefs = page->WebKitPrefs()) {
+                           ForgetWebKitPlaybackSite(*prefs, site);
+                         }
+                       },
+                       weak_factory_.GetWeakPtr(), site));
+  }
+
   const PrefService::Preference* ICloudPref() const {
     if (!profile_ || profile_->IsOffTheRecord() || profile_->IsGuestSession() ||
         profile_->IsSystemProfile()) {
@@ -1498,6 +1612,8 @@ class GeneralPage : public views::View {
 #if BUILDFLAG(IS_MAC)
   const raw_ptr<Profile> profile_;
   PrefChangeRegistrar profile_registrar_;
+  raw_ptr<Switch> webkit_switch_ = nullptr;
+  raw_ptr<views::View> webkit_sites_row_ = nullptr;
   raw_ptr<views::Label> icloud_title_ = nullptr;
   raw_ptr<ICloudSyncCard> icloud_card_ = nullptr;
   bool icloud_syncing_ = false;

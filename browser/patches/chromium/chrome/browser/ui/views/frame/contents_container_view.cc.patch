@@ -1,30 +1,39 @@
 diff --git a/chrome/browser/ui/views/frame/contents_container_view.cc b/chrome/browser/ui/views/frame/contents_container_view.cc
-index a4780823228f9b629cb9afa092650a7258550660..aabfa69db09c41a88a9ca78f757454418bcf0c85 100644
+index a4780823228f9b629cb9afa092650a7258550660..e2e82567183e6ceeaa553b9d8b5de8d25919fca0 100644
 --- a/chrome/browser/ui/views/frame/contents_container_view.cc
 +++ b/chrome/browser/ui/views/frame/contents_container_view.cc
-@@ -8,6 +8,7 @@
+@@ -8,7 +8,9 @@
  #include <optional>
  #include <utility>
  
 +#include "base/command_line.h"
  #include "base/i18n/rtl.h"
++#include "build/build_config.h"
  #include "chrome/browser/actor/ui/actor_overlay_web_view.h"
  #include "chrome/browser/devtools/devtools_contents_resizing_strategy.h"
-@@ -34,6 +35,8 @@
+ #include "chrome/browser/enterprise/data_protection/data_protection_overlay_view.h"
+@@ -34,6 +36,11 @@
  #include "chrome/common/chrome_features.h"
  #include "components/search/ntp_features.h"
  #include "content/public/browser/web_contents.h"
 +#include "myarc/page_load_progress_bar.h"
 +#include "myarc/split_pane_header.h"
++#if BUILDFLAG(IS_MAC)
++#include "myarc/webkit_playback_mac.h"
++#endif
  #include "ui/accessibility/accessibility_features.h"
  #include "ui/base/metadata/metadata_impl_macros.h"
  #include "ui/compositor/layer.h"
-@@ -158,6 +161,13 @@ ContentsContainerView::ContentsContainerView(BrowserView* browser_view)
+@@ -158,6 +165,17 @@ ContentsContainerView::ContentsContainerView(BrowserView* browser_view)
  
    mini_toolbar_ = AddChildView(std::make_unique<MultiContentsViewMiniToolbar>(
        browser_view, contents_view_));
 +  if (base::CommandLine::ForCurrentProcess()->HasSwitch(
 +          "myarc-visual-parity")) {
++#if BUILDFLAG(IS_MAC)
++    myarc_webkit_host_ = AddChildView(
++        std::make_unique<myarc::WebKitPlaybackHost>(contents_view_));
++#endif
 +    myarc_header_ = AddChildView(std::make_unique<myarc::SplitPaneHeader>(
 +        browser_view->browser(), contents_view_));
 +    myarc_progress_bar_ = AddChildView(
@@ -33,7 +42,7 @@ index a4780823228f9b629cb9afa092650a7258550660..aabfa69db09c41a88a9ca78f75745441
  
    container_outline_ =
        AddChildView(std::make_unique<ContentsContainerOutline>(mini_toolbar_));
-@@ -202,6 +212,9 @@ void ContentsContainerView::UpdateBorderAndOverlay(bool is_in_split,
+@@ -202,6 +220,9 @@ void ContentsContainerView::UpdateBorderAndOverlay(bool is_in_split,
    if (!is_in_split) {
      if (split_changed) {
        SetBorder(nullptr);
@@ -43,7 +52,7 @@ index a4780823228f9b629cb9afa092650a7258550660..aabfa69db09c41a88a9ca78f75745441
        UpdateBorderRoundedCorners();
  
        mini_toolbar_->SetVisible(false);
-@@ -210,6 +223,22 @@ void ContentsContainerView::UpdateBorderAndOverlay(bool is_in_split,
+@@ -210,6 +231,22 @@ void ContentsContainerView::UpdateBorderAndOverlay(bool is_in_split,
          capture_contents_border_view_->SetIsInSplit(false);
        }
      }
@@ -66,7 +75,7 @@ index a4780823228f9b629cb9afa092650a7258550660..aabfa69db09c41a88a9ca78f75745441
    } else {
      if (split_changed) {
        SetBorder(views::CreateEmptyBorder(gfx::Insets(
-@@ -278,6 +307,10 @@ void ContentsContainerView::SetBorderRoundedCornersFrom(
+@@ -278,6 +315,15 @@ void ContentsContainerView::SetBorderRoundedCornersFrom(
    contents_view_->SetBackgroundRadii(radii);
    contents_view_->holder()->SetNativeViewCornerRadii(radii);
    contents_scrim_view_->SetRoundedCorners(corner_radii);
@@ -74,10 +83,15 @@ index a4780823228f9b629cb9afa092650a7258550660..aabfa69db09c41a88a9ca78f75745441
 +    myarc_progress_bar_->SetTopCornerRadii(radii.upper_left(),
 +                                           radii.upper_right());
 +  }
++#if BUILDFLAG(IS_MAC)
++  if (myarc_webkit_host_) {
++    myarc_webkit_host_->SetCornerRadii(radii);
++  }
++#endif
  
    if (new_tab_footer_view_) {
      new_tab_footer_view_->SetBackgroundRadii(content_lower_rounded_corners);
-@@ -307,11 +340,20 @@ void ContentsContainerView::SetBorderRoundedCornersFrom(
+@@ -307,11 +353,20 @@ void ContentsContainerView::SetBorderRoundedCornersFrom(
  }
  
  void ContentsContainerView::UpdateBorderRoundedCorners() {
@@ -99,7 +113,7 @@ index a4780823228f9b629cb9afa092650a7258550660..aabfa69db09c41a88a9ca78f75745441
        !rounded_corner_radii_.IsEmpty()) {
      UpdateBorderRoundedCorners();
    }
-@@ -478,6 +520,18 @@ views::ProposedLayout ContentsContainerView::CalculateProposedLayout(
+@@ -478,6 +533,18 @@ views::ProposedLayout ContentsContainerView::CalculateProposedLayout(
    }
  
    gfx::Rect full_contents_bounds = GetContentsBounds();
@@ -118,7 +132,7 @@ index a4780823228f9b629cb9afa092650a7258550660..aabfa69db09c41a88a9ca78f75745441
    gfx::Rect devtools_bounds;
    // The area contents excluding devtools is drawn (ie |contents_view_|,
    // |new_tab_footer_view_|, etc).
-@@ -526,6 +580,14 @@ views::ProposedLayout ContentsContainerView::CalculateProposedLayout(
+@@ -526,6 +593,14 @@ views::ProposedLayout ContentsContainerView::CalculateProposedLayout(
    layouts.child_layouts.emplace_back(
        contents_view_.get(), contents_view_->GetVisible(), contents_rect);
  
