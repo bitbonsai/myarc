@@ -170,8 +170,8 @@
     .cta { display: flex; flex-direction: column; align-items: flex-start; gap: .75rem; margin-top: 2.5rem }
     .cta-buttons, .cta-platforms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; width: min(28rem, 100%) }
     .cta-buttons .button { width: 100%; justify-content: center; white-space: nowrap }
-    .cta-platform-btn { appearance: none; width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: .5rem; padding: .55rem .875rem; border-radius: .75rem; border: 1px solid color-mix(in srgb, currentColor 16%, transparent); background: color-mix(in srgb, currentColor 4%, transparent); color: var(--text); font: inherit; font-size: .9375rem; font-weight: 500; line-height: 1.2; text-decoration: none; cursor: pointer; white-space: nowrap; transition: background-color .18s ease, border-color .18s ease }
-    .cta-platform-btn:hover, .cta-platform-btn:focus-visible { background: color-mix(in srgb, currentColor 9%, transparent); border-color: color-mix(in srgb, currentColor 28%, transparent); color: var(--text) }
+    .cta-platform-btn { appearance: none; width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: .5rem; padding: .48rem .75rem; border-radius: .75rem; border: 1px solid transparent; background: transparent; color: var(--quiet); font: inherit; font-size: .9375rem; font-weight: 500; line-height: 1.2; text-decoration: none; cursor: pointer; white-space: nowrap; transition: background-color .18s ease, color .18s ease }
+    .cta-platform-btn:hover, .cta-platform-btn:focus-visible { background: color-mix(in srgb, currentColor 7%, transparent); color: var(--text) }
     .cta-platform-tag { padding: .08rem .45rem; border-radius: 999px; font-size: .875rem; font-weight: 500; background: color-mix(in srgb, currentColor 9%, transparent); color: var(--quiet) }
     .cta-platform-tag.is-live { background: rgb(var(--link-rgb) / .14); color: var(--link-solid) }
     .button[data-primary] .cta-platform-tag.is-live { background: rgb(255 255 255 / .22); color: #fff }
