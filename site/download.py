@@ -254,12 +254,29 @@ def _caveats(release):
 LINUX_HELP = 'Pick your distro package below (x86_64 & ARM64). myArc notifies you in-app when a new release is available.'
 
 
-# macOS first, so a visitor without JavaScript gets the working download. OS_SCRIPT moves a
-# Linux visitor's own button ahead of it at load time.
+# macOS first, so a visitor without JavaScript gets the working download. OS_SCRIPT promotes
+# iPadOS or Linux visitors' own button ahead of it at load time.
 OS_SCRIPT = """<script>
   (() => {
-    const platform = navigator.userAgentData?.platform || navigator.platform || navigator.userAgent || ''
-    if (!/linux/i.test(platform)) return
+    const ua = navigator.userAgent || ''
+    const platform = navigator.userAgentData?.platform || navigator.platform || ua
+    const isIpad = /iPad/i.test(ua) || (/Mac/i.test(platform) && navigator.maxTouchPoints > 1)
+    if (isIpad) {
+      document.querySelectorAll('[data-os="ipados"]').forEach((ipad) => {
+        const scope = ipad.closest('.cta, .dl-ctas')
+        const mac = scope && scope.querySelector('[data-os="macos"]')
+        if (!mac) return
+        mac.removeAttribute('data-primary')
+        ipad.setAttribute('data-primary', '')
+        if (ipad.parentElement !== mac.parentElement) {
+          ipad.classList.add('button', 'os-cta')
+          ipad.classList.remove('cta-platform-btn')
+        }
+        mac.parentElement.insertBefore(ipad, mac)
+      })
+      return
+    }
+    if (!/linux/i.test(platform) || /android/i.test(ua)) return
     document.querySelectorAll('[data-os="linux"]').forEach((linux) => {
       const mac = linux.parentElement && linux.parentElement.querySelector('[data-os="macos"]')
       if (!mac) return
