@@ -258,3 +258,7 @@ While control is on, myArc writes its local socket and per-launch token to:
 - **Linux:** `${XDG_CONFIG_HOME:-~/.config}/myarc/control/`
 
 Only your user account can read that folder (`0700`), and `cli-state.json` is stored with mode `0600`. Nothing listens on the network.
+
+## Benchmarks
+
+See [Benchmarks](https://myarc.dev/benchmarks/) for reproducible CLI/MCP payload token measurements, wall-clock timings, and browser idle/launch baselines (`python3 tools/bench/run_all.py`).

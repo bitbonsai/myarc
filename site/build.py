@@ -10,6 +10,7 @@ from PIL import Image
 from fontTools.ttLib import TTFont
 
 from artwork import bake_shadow
+from benchmarks import HOMEPAGE_CSS as BENCHMARKS_CSS, URL as BENCHMARKS_URL, build_benchmarks, homepage_section as benchmarks_section
 from blog import build_blog
 from changelog import check_release, dialog as changelog_dialog, load_changelog
 from design_system import design_system_doc
@@ -162,16 +163,19 @@ except ValueError as error:
 template = apply_release((ROOT / 'index.template.html').read_text(), release, changelog_dialog(changelog, release))
 try:
     docs = load_docs(ROOT) + [design_system_doc()]
-    posts = build_blog(ROOT, template, embed, ['https://myarc.dev/download/', SCREENSHOTS_URL, IPAD_URL, DOCS_URL] + [doc.url for doc in docs])
+    posts = build_blog(ROOT, template, embed, ['https://myarc.dev/download/', SCREENSHOTS_URL, IPAD_URL, BENCHMARKS_URL, DOCS_URL] + [doc.url for doc in docs])
     build_docs(ROOT, template, embed, docs)
 except (ValueError, OSError, RecursionError) as error:
     raise SystemExit(f'Blog build failed: {error}') from None
 build_download(ROOT, template, embed, release)
 build_ipad(ROOT, template, embed)
+bench_results = build_benchmarks(ROOT, template, embed)
 (ROOT / 'download' / 'release.json').write_bytes((ROOT / 'release.json').read_bytes())
 build_screenshots(ROOT, template, embed)
 build_welcome(ROOT, template, embed)
 (ROOT / 'appcast.xml').write_text(appcast(release))
+template = template.replace('</style>', BENCHMARKS_CSS + '  </style>', 1)
+template = template.replace('@@BENCHMARKS@@', benchmarks_section(bench_results), 1)
 template = template.replace('</head>', '<link rel="alternate" type="text/markdown" href="https://myarc.dev/index.md" title="Markdown">\n<link rel="alternate" type="text/plain" href="https://myarc.dev/llms.txt" title="Site context">\n</head>', 1)
 html = embed(template)
 (ROOT / 'index.html').write_text(html)

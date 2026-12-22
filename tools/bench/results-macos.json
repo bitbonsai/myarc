@@ -1,0 +1,103 @@
+{
+  "environment": {
+    "os": "macOS 26.7.4",
+    "arch": "arm64",
+    "cpu": "Apple M5 Pro",
+    "ram_gb": 48,
+    "commit": "c7825772",
+    "date": "2026-12-22"
+  },
+  "cold_launch": {
+    "runs": 3,
+    "median_ms": 861.4,
+    "samples_ms": [
+      823.8,
+      863.8,
+      861.4
+    ]
+  },
+  "idle_1_tab": {
+    "median_cpu_pct": 1.0,
+    "median_rss_mb": 1488.0
+  },
+  "idle_10_tabs": {
+    "median_cpu_pct": 1.0,
+    "median_rss_mb": 2499.4
+  },
+  "tasks": [
+    {
+      "id": "form_validation",
+      "name": "Form validation (open -i + 5-step batch)",
+      "passed": true,
+      "wall_ms": 434.8,
+      "raw_html_bytes": 1408,
+      "raw_html_tokens": 352,
+      "full_snapshot_bytes": 595,
+      "myarc_compact_bytes": 411,
+      "myarc_compact_tokens": 103
+    },
+    {
+      "id": "sortable_table",
+      "name": "Sortable 40-row pricing table",
+      "passed": true,
+      "wall_ms": 244.3,
+      "raw_html_bytes": 4497,
+      "raw_html_tokens": 1124,
+      "full_snapshot_bytes": 3084,
+      "myarc_compact_bytes": 219,
+      "myarc_compact_tokens": 55
+    },
+    {
+      "id": "modal_flow",
+      "name": "Modal dialog confirmation flow",
+      "passed": true,
+      "wall_ms": 129.0,
+      "raw_html_bytes": 1049,
+      "raw_html_tokens": 262,
+      "full_snapshot_bytes": 207,
+      "myarc_compact_bytes": 202,
+      "myarc_compact_tokens": 50
+    },
+    {
+      "id": "console_network_debug",
+      "name": "Console errors + failed API network inspection",
+      "passed": true,
+      "wall_ms": 61.2,
+      "raw_html_bytes": 570,
+      "raw_html_tokens": 142,
+      "full_snapshot_bytes": 384,
+      "myarc_compact_bytes": 384,
+      "myarc_compact_tokens": 96
+    },
+    {
+      "id": "responsive_viewport",
+      "name": "Responsive 390x844 viewport check + reset",
+      "passed": true,
+      "wall_ms": 83.8,
+      "raw_html_bytes": 760,
+      "raw_html_tokens": 190,
+      "full_snapshot_bytes": 165,
+      "myarc_compact_bytes": 165,
+      "myarc_compact_tokens": 41
+    },
+    {
+      "id": "large_catalog_spool",
+      "name": "48 KiB catalog page with automatic spooling",
+      "passed": true,
+      "wall_ms": 88.6,
+      "raw_html_bytes": 42385,
+      "raw_html_tokens": 10596,
+      "full_snapshot_bytes": 42385,
+      "myarc_compact_bytes": 244,
+      "myarc_compact_tokens": 61
+    }
+  ],
+  "summary": {
+    "tasks_passed": 6,
+    "tasks_total": 6,
+    "median_task_ms": 108.8,
+    "total_raw_tokens": 12666,
+    "total_myarc_tokens": 406,
+    "token_savings_pct": 96.8
+  }
+}

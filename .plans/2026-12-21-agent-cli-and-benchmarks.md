@@ -1,7 +1,7 @@
 # Agent CLI/MCP Upgrades & Benchmarks Plan
 
 Created: 2026-12-21
-Status: Planned (not started)
+Status: Completed (Packs A, B, C, D implemented & verified on macOS; Linux parity run pending)
 
 ## Goal
 

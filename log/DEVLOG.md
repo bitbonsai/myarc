@@ -1,5 +1,10 @@
 # Development log
 
+## 2026-12-22: Agent CLI/MCP Packs C & D (benchmarks + homepage interactive preview)
+- Change: built reproducible benchmark suite (`tools/bench/{apps.py,run_all.py,README.md}`), ran it on macOS M5 Pro (6/6 tasks pass, 96.8% token reduction, 108.8 ms median task time, 867.5 ms cold launch, 0.8% 1-tab idle CPU), published `/benchmarks/` and the homepage `#benchmarks` section via `site/benchmarks.py`, and added a zero-dependency interactive sidebar + Split View preview to `site/index.template.html`.
+- Verified: `site/build.py`, `site/check.py`, `site/check_seo.py` (48 canonical pages), 63 Python unit tests, 6 gallery tests, and `tools/check_docs.py` all passed.
+- Limit: Linux benchmark run (`results-linux.json`) and `site/publish.py` deploy remain next.
+
 ## 2026-12-22: Agent CLI/MCP Pack B (`myarc viewport` + skill/docs refresh)
 - Change: added `page.viewport` / `myarc viewport <WxH> [--scale <dpr>] | reset` via per-tab `content::DevToolsAgentHost` emulation in `ControlPageObserver` (no host window resize, automatic detach on reset/close) and refreshed `skills/myarc-browser/SKILL.md`, `site/docs-src/cli/index.md`, and `site/docs-src/mcp/index.md`.
 - Verified: `gn check //myarc:browser_workspace_adapter`, macOS `out/MyarcRelease` `chrome` build, workspace Rust tests/clippy/fmt, `tools/check_docs.py`, `tools/export_patches.py --check`, and live background runtime test (`1202x880` → `390x844 @2x` with `MOBILE LAYOUT ACTIVE` + `390x844` screenshot → `reset` back to `1202x880`) all passed.
