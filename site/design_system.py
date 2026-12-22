@@ -82,8 +82,10 @@ NATIVE_GLASS_TOKENS = [
     ('kPadding', '24 DIP', 'Standard interior dialog inset across body and actions'),
     ('kTitleTopPadding', '36 DIP', 'Top inset clearing the window close control above the title'),
     ('kButtonMinWidth', '84 DIP', 'Minimum width of a dialog action button; height and radius come from controls::kLarge'),
-    ('kDarkGlassTint', '#18181D at 63%', 'Dark frosted tint with a 1 DIP specular rim at 20% alpha'),
+    ('kDarkGlassTint', '#18181D at 50%', 'Dark frosted tint with a 1 DIP specular rim at 20% alpha'),
     ('kLightGlassTint', '#FAFAFD at 83%', 'Light frosted tint with a 1 DIP specular rim at 14% alpha'),
+    ('Local dev marker', '#FF9F0A at 50%', '1 DIP amber ring around localhost / *.local page cards with a toggleable port chip in the URL pill'),
+    ('Page load bar', '3 DIP · cyan-blue', 'Top-edge translucent loading progress bar anchored left and clipped to the page card corners'),
     ('GlassMaterial presets', '4 levels', 'kWindow, kPopover, kHud and kSheet; opaque fallback under reduce-transparency or without blur'),
 ]
 
@@ -361,7 +363,7 @@ def design_system_doc():
 <p>A deterministic monochrome grain tile repeats at <code>16rem</code> square behind page content. Light mode stacks two layers of the half-opacity WebP tile so texture reads on ivory; dark mode uses a single layer.</p>
 
 <h3>Native browser glass</h3>
-<p>Modal dialogs, About myArc, updater sheets and agent prompts share one centralized frosted-glass token set (currently implemented for macOS in <code>browser/foundation/glass_mac.h</code>, with the same geometry and opaque fallback contract planned for Linux and Windows). When OS reduce-transparency is on, or on systems without window blur, glass surfaces switch cleanly to opaque tinted fills.</p>
+<p>Modal dialogs, About myArc, updater sheets, FairPlay DRM prompts and agent prompts share one centralized frosted-glass token set (currently implemented for macOS in <code>browser/foundation/glass_mac.h</code>, with the same geometry and opaque fallback contract planned for Linux and Windows). When OS reduce-transparency is on, or on systems without window blur, glass surfaces switch cleanly to opaque tinted fills.</p>
 <div class="ds-glass-demo">
   <div class="ds-glass-panel">
     <div class="ds-glass-dots" aria-hidden="true"><span class="ds-glass-dot"></span></div>
