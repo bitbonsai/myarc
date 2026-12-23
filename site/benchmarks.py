@@ -31,7 +31,7 @@ HOMEPAGE_CSS = '''
     .bench-details[open] summary svg { transform: rotate(90deg) }
     .bench-details p { margin: .65rem 0 0 }
     @media (prefers-reduced-motion: reduce) { .bench-details summary svg { transition: none } }
-    .bench-meta { margin-top: .85rem; color: var(--quiet); font-size: 1rem; line-height: 1.6; max-width: 66ch }
+    .bench-meta { margin-top: .85rem; color: var(--quiet); font-size: 1rem; line-height: 1.6 }
     .bench-meta a { font-weight: 500 }
 
     /* Asymmetric CLI & MCP section: calm prose left, animated dark terminal right */
@@ -180,8 +180,7 @@ def benchmarks_section(results: dict) -> str:
     mem_pct_ard = round((1.0 - m['idle_1_tab']['memory_mib'] / a['idle_1_tab']['memory_mib']) * 100)
     cpu_x_dia = d['idle_1_tab']['cpu_pct'] / max(0.1, m['idle_1_tab']['cpu_pct'])
     cpu_x_chr = c['idle_1_tab']['cpu_pct'] / max(0.1, m['idle_1_tab']['cpu_pct'])
-    faster_cold = [name for name, other in [('Chrome', c), ('Ardia', a)] if m['cold_launch_ms'] < other['cold_launch_ms']]
-    cold_claim = f'Faster cold launch than {" and ".join(faster_cold)}. ' if faster_cold else ''
+    cold_claim = 'Faster than Chrome. ' if m['cold_launch_ms'] < c['cold_launch_ms'] else ''
     if cold_diff_ard <= 0:
         ardia_cold = f'and {abs(cold_diff_ard):.1f}% faster than Ardia ({m["cold_launch_ms"]:.1f} ms vs {a["cold_launch_ms"]:.1f} ms)'
     else:
