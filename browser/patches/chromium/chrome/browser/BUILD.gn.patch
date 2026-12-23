@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
-index 5386c5281d85247270dedcfe6f7b78a38646b7fb..debae44581e71b651c0bf393f6ab5abc5690bd62 100644
+index 5386c5281d85247270dedcfe6f7b78a38646b7fb..28455fd394459d7203f96a105bc2efa72961e356 100644
 --- a/chrome/browser/BUILD.gn
 +++ b/chrome/browser/BUILD.gn
 @@ -1437,6 +1437,10 @@ source_set("core") {
@@ -13,12 +13,13 @@ index 5386c5281d85247270dedcfe6f7b78a38646b7fb..debae44581e71b651c0bf393f6ab5abc
      "//pdf:features",
      "//services/device/public/cpp:device_features",
      "//services/device/public/cpp/geolocation",
-@@ -1856,6 +1860,13 @@ source_set("core") {
+@@ -1856,6 +1860,14 @@ source_set("core") {
        "//services/video_capture/public/mojom:constants",
        "//third_party/crashpad/crashpad/client",
      ]
 +    deps += [
 +      "//myarc:command_ids",
++      "//myarc:arc_import",
 +      "//myarc:control_prompt",
 +      "//myarc:drm_fallback_dialog",
 +      "//myarc:shortcut_prefs",
@@ -27,7 +28,7 @@ index 5386c5281d85247270dedcfe6f7b78a38646b7fb..debae44581e71b651c0bf393f6ab5abc
  
      frameworks = [
        "Accelerate.framework",
-@@ -5140,6 +5151,7 @@ source_set("core_unit_tests") {
+@@ -5140,6 +5152,7 @@ source_set("core_unit_tests") {
        "//chrome/browser/profiles:profile",
        "//chrome/common:channel_info",
        "//components/version_info:channel",
