@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 0dabb7764594611945a317120e64a8cfa50f2751..d66fbe5cd906d60403b8ff62cd93939cd31b4e7b 100644
+index 0dabb7764594611945a317120e64a8cfa50f2751..2132aca7da1f055438dfce14fade49e0dd2c396a 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -10,8 +10,28 @@
@@ -268,7 +268,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..d66fbe5cd906d60403b8ff62cd93939c
  
  #if BUILDFLAG(IS_CHROMEOS)
  #include "ash/constants/ash_switches.h"
-@@ -661,4693 +784,12414 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
+@@ -661,4693 +784,12407 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
    return dst->HitTestPoint(*point);
  }
  
@@ -10297,6 +10297,8 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..d66fbe5cd906d60403b8ff62cd93939c
 -
 -  ReparentTabStripAndWebAppViewsToTopContainer(
 -      TabStripAndWebAppViewsReparentedState::kImmersiveMode);
+-
+-  CHECK(overlay_view_tracker_);
 +void BrowserView::LoadMyarcDownloadHistory() {
 +  Profile* profile = browser_->GetProfile();
 +  content::DownloadManager* manager = profile->GetDownloadManager();
@@ -10330,13 +10332,6 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..d66fbe5cd906d60403b8ff62cd93939c
 +          base::Unretained(this)));
 +}
  
--  CHECK(overlay_view_tracker_);
-+void BrowserView::RemovedFromWidget() {
-+  CHECK(GetFocusManager());
-+#if BUILDFLAG(IS_WIN)
-+  pip_exclusion_observer_.reset();
-+#endif
- 
 -  // Note: while `BrowserViewLayout` is responsible for positioning controls in
 -  // the top container, these controls can still internally invalidate. When the
 -  // top container is not in the browser view, invalidations are not propagated
@@ -10349,6 +10344,12 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..d66fbe5cd906d60403b8ff62cd93939c
 -  // transfer over to the browser. See https://crbug.com/520458975 for analysis.
 -  if (!Contains(overlay_view_tracker_.view())) {
 -    top_container()->SetProperty(views::kViewDoesNotLayOutChildren, false);
++void BrowserView::RemovedFromWidget() {
++  CHECK(GetFocusManager());
++#if BUILDFLAG(IS_WIN)
++  pip_exclusion_observer_.reset();
++#endif
++
 +  focus_manager_observation_.Reset();
 +}
 +
@@ -11543,13 +11544,6 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..d66fbe5cd906d60403b8ff62cd93939c
 +      profile, g_browser_process->local_state(),
 +      base::BindRepeating(&BrowserView::OpenChromiumSettings, GetAsWeakPtr()),
 +      base::BindRepeating(&BrowserView::OpenMyarcSite, GetAsWeakPtr()),
-+      base::BindRepeating(
-+          [](base::WeakPtr<BrowserView> view) {
-+            if (view) {
-+              chrome::ShowImportDialog(view->browser());
-+            }
-+          },
-+          GetAsWeakPtr()),
 +      base::BindRepeating(
 +          [](base::WeakPtr<BrowserView> view) {
 +            // An Incognito window has no welcome: the record still replays, and
@@ -16380,7 +16374,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..d66fbe5cd906d60403b8ff62cd93939c
  
  bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
  #if BUILDFLAG(IS_MAC)
-@@ -5424,7 +13268,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
+@@ -5424,7 +13261,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
      // GetActiveWebContents can return null for example under Purify when
      // the animations are running slowly and this function is called on a timer
      // through LoadingAnimationCallback.
@@ -16390,7 +16384,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..d66fbe5cd906d60403b8ff62cd93939c
    }
  }
  
-@@ -5554,6 +13399,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
+@@ -5554,6 +13392,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
  
  void BrowserView::UpdateUIForContents(WebContents* contents,
                                        bool should_layout_immediately) {
@@ -16401,7 +16395,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..d66fbe5cd906d60403b8ff62cd93939c
    TRACE_EVENT0("ui", "BrowserView::UpdateUIForContents");
    bool needs_layout = MaybeShowBookmarkBar(contents);
  
-@@ -5770,6 +13619,11 @@ void BrowserView::LoadAccelerators() {
+@@ -5770,6 +13612,11 @@ void BrowserView::LoadAccelerators() {
    views::FocusManager* focus_manager = GetFocusManager();
    CHECK(focus_manager, base::NotFatalUntil::M162);
  
@@ -16413,7 +16407,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..d66fbe5cd906d60403b8ff62cd93939c
    // Let's fill our own accelerator table.
    const bool is_app_mode = IsRunningInForcedAppMode();
  #if BUILDFLAG(IS_CHROMEOS)
-@@ -5806,6 +13660,9 @@ void BrowserView::LoadAccelerators() {
+@@ -5806,6 +13653,9 @@ void BrowserView::LoadAccelerators() {
  #endif
  
      ui::Accelerator accelerator(entry.keycode, entry.modifiers);
@@ -16423,7 +16417,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..d66fbe5cd906d60403b8ff62cd93939c
      accelerator_table_[accelerator] = entry.command_id;
  
      // Also register with the focus manager.
-@@ -5813,6 +13670,42 @@ void BrowserView::LoadAccelerators() {
+@@ -5813,6 +13663,42 @@ void BrowserView::LoadAccelerators() {
          accelerator, ui::AcceleratorManager::kNormalPriority, this);
    }
  

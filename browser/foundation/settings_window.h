@@ -103,7 +103,7 @@ class SettingsWindow {
   };
 
   // `profile` is the original (never off-the-record) Profile the window edits,
-  // including Advanced > Import from Arc… and Export Pins and Favorites…;
+  // including Advanced > Import from another browser… and Export Data…;
   // it and `local_state` must outlive this object. `open_more_settings` opens
   // chrome://settings and `open_site` opens myarc.dev, both in the owning
   // browser window. `replay_tour` starts the welcome tour again there, from
@@ -112,7 +112,6 @@ class SettingsWindow {
                  PrefService* local_state,
                  base::RepeatingClosure open_more_settings,
                  base::RepeatingClosure open_site,
-                 base::RepeatingClosure import_other_browsers,
                  base::RepeatingClosure replay_tour,
                  Profiles profiles,
                  SearchEngines search_engines);
@@ -140,9 +139,7 @@ class SettingsWindow {
  private:
   void OpenMoreSettings();
   void OpenSite();
-  void ImportFromArc();
-  void ImportFromDia();
-  void ImportFromOtherBrowsers();
+  void ImportFromAnotherBrowser();
   void ExportPins();
   void ReplayTour();
 
@@ -150,7 +147,6 @@ class SettingsWindow {
   const raw_ptr<PrefService> local_state_;
   base::RepeatingClosure open_more_settings_;
   base::RepeatingClosure open_site_;
-  base::RepeatingClosure import_other_browsers_;
   base::RepeatingClosure replay_tour_;
   Profiles profiles_;
   SearchEngines search_engines_;

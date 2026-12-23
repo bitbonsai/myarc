@@ -101,9 +101,12 @@ class Outcome : public base::RefCounted<Outcome> {
   Outcome(const Outcome&) = delete;
   Outcome& operator=(const Outcome&) = delete;
 
-  void Commit(std::string content_hash, uint64_t first_space) {
+  void Commit(std::string content_hash,
+              uint64_t first_space,
+              std::u16string source) {
     outcome_.committed = true;
     outcome_.content_hash = std::move(content_hash);
+    outcome_.source = std::move(source);
     if (first_space) {
       outcome_.space_ids = {first_space};
     }
@@ -151,7 +154,21 @@ struct ReadResult {
   // AppleScript rather than bookmarks-only from disk.
   bool dia_live = false;
   DiaStatus dia_status = DiaStatus::kOk;
+  // The browser's name for an import other than Arc's or Dia's.
+  std::u16string source;
+  // From the import picker, which showed the preview already: Import applies
+  // at once when there is something new.
+  bool direct = false;
 };
+
+// "Import from Arc", "Import from Dia" or "Import from Google Chrome".
+std::u16string TitleFor(bool dia, const std::u16string& source) {
+  if (dia) {
+    return u"Import from Dia";
+  }
+  return source.empty() ? std::u16string(kTitle)
+                        : base::StrCat({u"Import from ", source});
+}
 
 // Arc's sidebar file, which keeps Favorites apart from Space pins. Read only
 // after the user chooses Import from Arc.
@@ -932,9 +949,9 @@ views::Widget* Show(std::unique_ptr<ui::DialogModel> model,
 void ShowMessage(std::u16string message,
                  gfx::NativeWindow parent,
                  bool inactive,
-                 bool dia) {
+                 std::u16string title) {
   Show(ui::DialogModel::Builder()
-           .SetTitle(dia ? u"Import from Dia" : kTitle)
+           .SetTitle(std::move(title))
            .AddParagraph(ui::DialogModelLabel(std::move(message)))
            .AddOkButton(base::DoNothing(),
                         ui::DialogModel::Button::Params().SetLabel(u"OK"))
@@ -995,7 +1012,9 @@ class Session : public base::RefCounted<Session> {
         content_hash_(std::move(read.content_hash)),
         sidebar_(read.sidebar),
         dia_(read.dia),
-        dia_live_(read.dia_live) {}
+        dia_live_(read.dia_live),
+        source_(std::move(read.source)),
+        direct_(read.direct) {}
   Session(const Session&) = delete;
   Session& operator=(const Session&) = delete;
 
@@ -1040,6 +1059,11 @@ class Session : public base::RefCounted<Session> {
   friend class base::RefCounted<Session>;
   ~Session() = default;
 
+  std::u16string Title() const { return TitleFor(dia_, source_); }
+  std::u16string SourceName() const {
+    return dia_ ? u"Dia" : source_.empty() ? u"Arc" : source_;
+  }
+
   // The preview of every part, against its Profile's workspace as it is now:
   // the live one, the one read from `unloaded`'s files, or a new Profile's.
   void ShowPreview(
@@ -1076,7 +1100,7 @@ class Session : public base::RefCounted<Session> {
     }
 
     ui::DialogModel::Builder builder;
-    builder.SetTitle(dia_ ? u"Import from Dia" : kTitle);
+    builder.SetTitle(Title());
     Counts total;
     std::u16string error;
     for (const Target& target : targets_) {
@@ -1091,15 +1115,18 @@ class Session : public base::RefCounted<Session> {
           base::StrCat({u"This file can't be imported. ", error})));
     } else if (noop) {
       builder.AddParagraph(ui::DialogModelLabel(
-          dia_ ? u"Everything in your Dia bookmarks is already in myArc."
-               : u"Everything in this file is already in myArc."));
+          dia_ || !source_.empty()
+              ? base::StrCat({u"Everything in your ", SourceName(),
+                              u" bookmarks is already in myArc."})
+              : std::u16string(
+                    u"Everything in this file is already in myArc.")));
     } else {
       // Structured profile cards showing every detected profile and what it
       // will add.
       auto cards_holder = std::make_unique<views::View>();
       cards_holder->SetLayoutManager(std::make_unique<views::BoxLayout>(
           views::BoxLayout::Orientation::kVertical, gfx::Insets(), 8));
-      const std::u16string source_name = dia_ ? u"Dia" : u"Arc";
+      const std::u16string source_name = SourceName();
       for (const Target& target : targets_) {
         const Counts counts = CountsOf(target.preview);
         const bool writes = counts.Writes();
@@ -1158,7 +1185,7 @@ class Session : public base::RefCounted<Session> {
       if (total.moved_pins) {
         builder.AddParagraph(ui::DialogModelLabel(base::StrCat(
             {u"Moves ", Count(total.moved_pins, u"pinned tab", u"pinned tabs"),
-             u" you already have into the folder ", dia_ ? u"Dia" : u"Arc",
+             u" you already have into the folder ", SourceName(),
              u" keeps ", total.moved_pins == 1 ? u"it" : u"them", u" in."})));
       }
       if (total.kept_pins) {
@@ -1174,6 +1201,10 @@ class Session : public base::RefCounted<Session> {
                            u"their own Space. Nothing opens until you click it."
                          : u"Saved in a Dia Bookmarks Space per Profile. Open "
                            u"Dia to import Spaces and pinned tabs.")
+              : !source_.empty()
+                  ? u"Bookmarks bar links become Favorites, and folders keep "
+                    u"their nesting in the browser's Space. Nothing opens "
+                    u"until you click it."
                   : sidebar_
                         ? u"Favorites stay Favorites, pinned tabs keep their "
                           u"names, and Arc folders keep their nested structure "
@@ -1217,6 +1248,11 @@ class Session : public base::RefCounted<Session> {
               views::BubbleDialogModelHost::FieldType::kControl));
     }
     const bool can_import = error.empty() && !noop;
+    if (direct_ && can_import) {
+      // The picker showed what imports; its Import button was the yes.
+      Apply();
+      return;
+    }
     const bool press = can_import && !confirmed_.is_null();
     if (can_import) {
       builder.AddOkButton(
@@ -1264,7 +1300,7 @@ class Session : public base::RefCounted<Session> {
           FROM_HERE, base::BindOnce(&ShowMessage,
                                     base::StrCat({u"Nothing was imported. ",
                                                   Utf16(result.error)}),
-                                    parent_, inactive_, dia_));
+                                    parent_, inactive_, Title()));
       if (confirmed_) {
         std::move(confirmed_).Run(0);
       }
@@ -1273,7 +1309,7 @@ class Session : public base::RefCounted<Session> {
     added_.Add(result);
     first_space_ = result.first_space;
     if (outcome_) {
-      outcome_->Commit(content_hash_, first_space_);
+      outcome_->Commit(content_hash_, first_space_, SourceName());
     }
     ApplyPart(1);
   }
@@ -1370,7 +1406,7 @@ class Session : public base::RefCounted<Session> {
     if (waited_on) {
       builder.SetDialogDestroyingCallback(std::move(closed));
     }
-    builder.SetTitle(dia_ ? u"Import from Dia" : kTitle);
+    builder.SetTitle(Title());
     const std::u16string adds =
         dia_ && !dia_live_ ? added_.BookmarkAdditions() : added_.Additions();
     builder.AddParagraph(ui::DialogModelLabel(
@@ -1379,8 +1415,8 @@ class Session : public base::RefCounted<Session> {
     if (added_.moved_pins) {
       builder.AddParagraph(ui::DialogModelLabel(base::StrCat(
           {u"Moved ", Count(added_.moved_pins, u"pinned tab", u"pinned tabs"),
-           u" into ", added_.moved_pins == 1 ? u"its" : u"their",
-           dia_ ? u" Dia folder." : u" Arc folder."})));
+           u" into ", added_.moved_pins == 1 ? u"its" : u"their", u" ",
+           SourceName(), u" folder."})));
     }
     if (!failed_.empty()) {
       std::vector<std::u16string> names;
@@ -1455,6 +1491,8 @@ class Session : public base::RefCounted<Session> {
   const bool sidebar_;
   const bool dia_;
   const bool dia_live_;
+  const std::u16string source_;
+  const bool direct_;
   std::vector<Target> targets_;
   // What Import has written so far, and the myArc Profiles it couldn't open.
   Counts added_;
@@ -1540,7 +1578,8 @@ void Begin(base::WeakPtr<Profile> profile,
       }
       return;
     }
-    ShowMessage(base::UTF8ToUTF16(read.error), parent, inactive, read.dia);
+    ShowMessage(base::UTF8ToUTF16(read.error), parent, inactive,
+                TitleFor(read.dia, read.source));
     return;
   }
   base::MakeRefCounted<Session>(std::move(profile), parent, inactive,
@@ -1673,7 +1712,311 @@ void OnArcDataFound(base::WeakPtr<Profile> profile,
        parent, /*inactive=*/false);
 }
 
+rust::Slice<const uint8_t> Bytes(const std::string& bytes) {
+  return rust::Slice<const uint8_t>(
+      reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size());
+}
+
+// Worker sequence: reads each of `kind`'s `sources` into one export for the
+// Profile running the import, every browser profile as its own Space.
+ReadResult ReadBrowserSources(
+    foundation::BrowserImportKind kind,
+    const std::vector<foundation::BrowserImportSource>& sources) {
+  auto export_data = foundation::new_browser_export();
+  crypto::hash::Hasher hasher(crypto::hash::kSha256);
+  std::u16string name;
+  size_t parsed = 0;
+  size_t found = 0;
+  for (const auto& source : sources) {
+    if (source.kind != kind) {
+      continue;
+    }
+    ++found;
+    name = Utf16(source.name);
+    std::string bytes;
+    if (!ReadDiaFile(base::FilePath(std::string(source.path)),
+                     foundation::browser_import_max_bytes(kind), bytes)) {
+      continue;
+    }
+    hasher.Update(std::string(source.space));
+    hasher.Update(std::string_view("\0", 1));
+    hasher.Update(bytes);
+    parsed += foundation::add_browser_bookmarks(*export_data, kind,
+                                                source.space, Bytes(bytes));
+  }
+  if (!parsed) {
+    const std::string error(foundation::arc_export_summary(*export_data).error);
+    ReadResult result;
+    result.source = name;
+    result.error =
+        !found ? "myArc couldn't find this browser's bookmarks."
+        : error.empty()
+            ? "myArc couldn't safely read this browser's bookmarks. Symbolic "
+              "links and oversized files aren't accepted."
+            : base::StrCat({"myArc couldn't read this browser's bookmarks. ",
+                            error});
+    return result;
+  }
+  WorkspaceService::CanonicalizeArcExport(*export_data);
+  std::array<uint8_t, crypto::hash::kSha256Size> digest{};
+  hasher.Finish(digest);
+  ReadResult result;
+  result.export_data = std::move(export_data);
+  result.content_hash = base::HexEncodeLower(digest);
+  result.source = name;
+  return result;
+}
+
+ReadResult ReadBrowserExport(foundation::BrowserImportKind kind) {
+  const auto sources =
+      foundation::browser_import_sources(base::GetHomeDir().AsUTF8Unsafe());
+  return ReadBrowserSources(
+      kind, std::vector<foundation::BrowserImportSource>(sources.begin(),
+                                                         sources.end()));
+}
+
+// Worker sequence: an HTML bookmarks file any browser exports, into one
+// Space named after the file.
+ReadResult ReadHtmlBookmarks(const base::FilePath& path) {
+  ReadResult result;
+  result.source = u"HTML Bookmarks";
+  const auto kind = foundation::BrowserImportKind::HtmlBookmarks;
+  std::string bytes;
+  if (!base::ReadFileToStringWithMaxSize(
+          path, &bytes, foundation::browser_import_max_bytes(kind))) {
+    result.error =
+        "myArc couldn't read this file, or it's too large to be a bookmarks "
+        "file.";
+    return result;
+  }
+  auto export_data = foundation::new_browser_export();
+  const std::string space =
+      path.BaseName().RemoveFinalExtension().AsUTF8Unsafe();
+  if (!foundation::add_browser_bookmarks(*export_data, kind, space,
+                                         Bytes(bytes))) {
+    result.error = base::StrCat(
+        {"This file can't be imported. ",
+         std::string(foundation::arc_export_summary(*export_data).error)});
+    return result;
+  }
+  WorkspaceService::CanonicalizeArcExport(*export_data);
+  result.export_data = std::move(export_data);
+  result.content_hash = base::HexEncodeLower(crypto::hash::Sha256(bytes));
+  return result;
+}
+
+// The picker's row for one browser: what its export holds.
+ImportBrowser Describe(foundation::BrowserImportKind kind,
+                       std::u16string name,
+                       const ReadResult& read,
+                       std::vector<std::u16string> profiles) {
+  ImportBrowser browser{kind, std::move(name), {}, {}};
+  if (!read.export_data) {
+    browser.summary = u"Couldn't read its bookmarks";
+    browser.items.emplace_back(u"Bookmarks", u"Unreadable");
+    return browser;
+  }
+  const auto summary = foundation::arc_export_summary(**read.export_data);
+  const bool arc = kind == foundation::BrowserImportKind::Arc;
+  const size_t profile_count = arc || read.dia ? summary.profiles
+                                               : profiles.size();
+  std::vector<std::u16string> parts;
+  if (profile_count > 1) {
+    parts.push_back(Count(profile_count, u"Profile", u"Profiles"));
+  }
+  if (arc && summary.spaces) {
+    parts.push_back(Count(summary.spaces, u"Space", u"Spaces"));
+  }
+  if (summary.favorites) {
+    parts.push_back(Count(summary.favorites, u"Favorite", u"Favorites"));
+  }
+  if (!arc && summary.folders) {
+    parts.push_back(Count(summary.folders, u"folder", u"folders"));
+  }
+  if (summary.pins && parts.size() < 3) {
+    parts.push_back(arc ? base::StrCat({base::NumberToString16(summary.pins),
+                                        u" pinned"})
+                        : Count(summary.pins, u"bookmark", u"bookmarks"));
+  }
+  for (size_t i = 0; i < parts.size() && i < 3; ++i) {
+    browser.summary += (i ? u" \u00B7 " : u"") + parts[i];
+  }
+  if (browser.summary.empty()) {
+    browser.summary = u"No bookmarks found";
+  }
+  if (arc) {
+    browser.items.emplace_back(u"Spaces & themes",
+                               Count(summary.spaces, u"Space", u"Spaces"));
+    browser.items.emplace_back(
+        u"Favorites", Count(summary.favorites, u"Favorite", u"Favorites"));
+    browser.items.emplace_back(
+        u"Pinned tabs & folders",
+        base::StrCat({Count(summary.pins, u"pin", u"pins"), u", ",
+                      Count(summary.folders, u"folder", u"folders")}));
+    if (summary.profiles > 1) {
+      browser.items.emplace_back(
+          u"Profiles", Count(summary.profiles, u"Profile", u"Profiles"));
+    }
+    return browser;
+  }
+  browser.items.emplace_back(
+      u"Bookmarks bar \u2192 Favorites",
+      Count(summary.favorites, u"Favorite", u"Favorites"));
+  browser.items.emplace_back(u"Bookmark folders \u2192 Pinned folders",
+                             Count(summary.folders, u"folder", u"folders"));
+  browser.items.emplace_back(u"Bookmarks \u2192 Pinned tabs",
+                             Count(summary.pins, u"pinned tab", u"pinned tabs"));
+  if (profiles.size() > 1) {
+    browser.items.emplace_back(u"Profiles \u2192 Spaces", Join(profiles));
+  }
+  return browser;
+}
+
+// Worker sequence: every browser found and what it holds.
+std::vector<ImportBrowser> DetectBrowsers() {
+  const auto found =
+      foundation::browser_import_sources(base::GetHomeDir().AsUTF8Unsafe());
+  const std::vector<foundation::BrowserImportSource> sources(found.begin(),
+                                                             found.end());
+  std::vector<ImportBrowser> browsers;
+  for (size_t i = 0; i < sources.size(); ++i) {
+    const auto kind = sources[i].kind;
+    if (i && sources[i - 1].kind == kind) {
+      continue;
+    }
+    std::vector<std::u16string> profiles;
+    for (const auto& source : sources) {
+      if (source.kind == kind) {
+        profiles.push_back(Utf16(source.space));
+      }
+    }
+    std::u16string name = Utf16(sources[i].name);
+    if (kind == foundation::BrowserImportKind::Arc) {
+      browsers.push_back(Describe(
+          kind, std::move(name),
+          ReadExport(base::FilePath(std::string(sources[i].path))),
+          std::move(profiles)));
+    } else if (kind == foundation::BrowserImportKind::Dia) {
+      browsers.push_back(Describe(kind, std::move(name),
+                                  ReadDiaBookmarksExport(),
+                                  std::move(profiles)));
+    } else {
+      browsers.push_back(Describe(kind, std::move(name),
+                                  ReadBrowserSources(kind, sources),
+                                  std::move(profiles)));
+    }
+  }
+  return browsers;
+}
+
+// Begin, for the picker: no second preview.
+void BeginDirect(base::WeakPtr<Profile> profile,
+                 gfx::NativeWindow parent,
+                 scoped_refptr<Outcome> outcome,
+                 ReadResult read) {
+  read.direct = true;
+  Begin(std::move(profile), parent, /*inactive=*/false, std::move(outcome),
+        Confirmed(), std::move(read));
+}
+
+// Owns itself while the HTML bookmarks file picker is up.
+class HtmlPicker : public ui::SelectFileDialog::Listener {
+ public:
+  HtmlPicker(Profile& profile,
+             gfx::NativeWindow parent,
+             scoped_refptr<Outcome> outcome)
+      : profile_(profile.GetWeakPtr()),
+        parent_(parent),
+        outcome_(std::move(outcome)) {}
+  HtmlPicker(const HtmlPicker&) = delete;
+  HtmlPicker& operator=(const HtmlPicker&) = delete;
+  ~HtmlPicker() override { dialog_->ListenerDestroyed(); }
+
+  void Open() {
+    dialog_ = ui::SelectFileDialog::Create(
+        this, std::make_unique<ChromeSelectFilePolicy>(nullptr));
+    ui::SelectFileDialog::FileTypeInfo types;
+    types.extensions = {{FILE_PATH_LITERAL("html"), FILE_PATH_LITERAL("htm")}};
+    types.include_all_files = true;
+    dialog_->SelectFile(ui::SelectFileDialog::SELECT_OPEN_FILE,
+                        u"Import HTML Bookmarks", base::FilePath(), &types, 1,
+                        base::FilePath::StringType(), parent_);
+  }
+
+  // ui::SelectFileDialog::Listener:
+  void FileSelected(const ui::SelectedFileInfo& file, int index) override {
+    base::ThreadPool::PostTaskAndReplyWithResult(
+        FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
+        base::BindOnce(&ReadHtmlBookmarks, file.path()),
+        base::BindOnce(&BeginDirect, profile_, parent_, outcome_));
+    delete this;
+  }
+  void FileSelectionCanceled() override { delete this; }
+
+ private:
+  const base::WeakPtr<Profile> profile_;
+  const gfx::NativeWindow parent_;
+  const scoped_refptr<Outcome> outcome_;
+  scoped_refptr<ui::SelectFileDialog> dialog_;
+};
+
 }  // namespace
+
+void DetectImportBrowsers(
+    base::OnceCallback<void(std::vector<ImportBrowser>)> callback) {
+  base::ThreadPool::PostTaskAndReplyWithResult(
+      FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
+      base::BindOnce(&DetectBrowsers), std::move(callback));
+}
+
+void ImportFromBrowser(Profile& profile,
+                       gfx::NativeWindow parent,
+                       foundation::BrowserImportKind kind,
+                       ArcImportDone done,
+                       base::OnceClosure report_closed) {
+  scoped_refptr<Outcome> outcome =
+      MakeOutcome(std::move(done), std::move(report_closed));
+  const base::TaskTraits traits(base::MayBlock(),
+                                base::TaskPriority::USER_BLOCKING);
+  auto begin = base::BindOnce(&BeginDirect, profile.GetWeakPtr(), parent,
+                              outcome);
+  switch (kind) {
+    case foundation::BrowserImportKind::Arc:
+      base::ThreadPool::PostTaskAndReplyWithResult(
+          FROM_HERE, traits, base::BindOnce([] {
+            const base::FilePath file = base::GetHomeDir()
+                                            .Append(kArcSidebarDir)
+                                            .Append(kArcSidebarName);
+            return base::PathExists(file) ? ReadExport(file) : ReadResult();
+          }),
+          base::BindOnce(
+              [](base::WeakPtr<Profile> profile, gfx::NativeWindow parent,
+                 scoped_refptr<Outcome> outcome, ReadResult read) {
+                if (!read.export_data && read.error.empty()) {
+                  // Gone since the picker looked: offer the file picker.
+                  OnArcDataFound(std::move(profile), parent, std::move(outcome),
+                                 base::FilePath());
+                  return;
+                }
+                BeginDirect(std::move(profile), parent, std::move(outcome),
+                            std::move(read));
+              },
+              profile.GetWeakPtr(), parent, outcome));
+      return;
+    case foundation::BrowserImportKind::Dia:
+      base::ThreadPool::PostTaskAndReplyWithResult(
+          FROM_HERE, traits, base::BindOnce(&ReadDiaExport), std::move(begin));
+      return;
+    case foundation::BrowserImportKind::HtmlBookmarks:
+      (new HtmlPicker(profile, parent, std::move(outcome)))->Open();
+      return;
+    default:
+      base::ThreadPool::PostTaskAndReplyWithResult(
+          FROM_HERE, traits, base::BindOnce(&ReadBrowserExport, kind),
+          std::move(begin));
+      return;
+  }
+}
 
 void ImportFromArc(Profile& profile,
                    gfx::NativeWindow parent,

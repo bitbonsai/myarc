@@ -3,11 +3,13 @@
 
 #include <array>
 #include <cstdint>
+#include <string>
 
 #include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "base/time/time.h"
 #include "base/timer/timer.h"
+#include "myarc/import_picker.h"
 #include "myarc/sidebar_tint.h"
 #include "myarc/welcome_ribbon.h"
 #include "ui/base/metadata/metadata_header_macros.h"
@@ -18,6 +20,7 @@ namespace views {
 class ImageView;
 class Label;
 class LabelButton;
+class StyledLabel;
 }  // namespace views
 
 namespace myarc {
@@ -33,34 +36,49 @@ namespace myarc {
 // 14 DIP and back), then moves up over 0.5 s to the top of a centred stack
 // above the headline and the choice, where it stays. At 4.3 s
 // "myArc, forever yours." slides in from the left while its blur clears,
-// and 0.4 s later the choice fades in under it: Import from Arc (only when
-// Arc is detected on this Mac) and Let's go. Return presses the focused
-// button, which starts on the primary one, Tab and Shift+Tab cycle them and
-// Esc closes it. Under Reduce Motion nothing moves: Play() fades the
-// logo, the headline and the choice in over 150 ms.
+// and 0.4 s later the choice fades in under it: two glass cards, Import from
+// another browser (I) and Install CLI & MCP (C), and Let's go (Return) under
+// them. Import opens the unified import picker (import_picker.h) in place of
+// the column; Learn more opens myarc.dev/cli/ in a tab under the welcome,
+// which stays. Tab and Shift+Tab cycle the buttons and Esc closes the picker,
+// then the welcome. Under Reduce Motion nothing moves: Play() fades the logo,
+// the headline and the choice in over 150 ms, and the picker swaps with a
+// fade. Its other changes ease on myarc.dev's curve in 300 ms.
 //
 // Every change is a layer animation, so the compositor runs it at the
 // display's rate. Once an import commits, the background crossfades to the
-// imported Space's theme. The reveal ends it: the content slides right as
+// imported Space's theme, the Import card shows where it came from and Let's go
+// turns primary. The reveal ends it: the content slides right as
 // the whole screen fades. UI sequence only.
 class WelcomeView : public views::AccessiblePaneView {
   METADATA_HEADER(WelcomeView, views::AccessiblePaneView)
 
  public:
-  enum class Action { kStartBrowsing, kImport, kImportDia, kSkipTour };
+  enum class Action {
+    kStartBrowsing,
+    kInstallCli,
+    kLearnMore,
+    kSkipTour,
+  };
   using ActionCallback = base::RepeatingCallback<void(Action)>;
 
-  // Starts with Let's go as the sole primary button; call ShowImportFromArc()
-  // when Arc is detected and nothing has been imported yet.
-  explicit WelcomeView(ActionCallback action);
+  // `import` runs for the picker's Import button, with the browser chosen.
+  // The Import card shows only after SetImportOffered(true).
+  WelcomeView(ActionCallback action, ImportPicker::ImportCallback import);
   WelcomeView(const WelcomeView&) = delete;
   WelcomeView& operator=(const WelcomeView&) = delete;
   ~WelcomeView() override;
 
-  // Shows Import from Arc as the primary button above Let's go. Does nothing
-  // once an import has committed or the view is exiting.
-  void ShowImportFromArc();
-  void ShowImportFromDia();
+  // Shows or hides the Import card; hidden once something was imported.
+  void SetImportOffered(bool offered);
+
+  // The CLI card's button while the installer runs, then its result: an
+  // empty `error` flips it to Installed ✓ and shows the try-it prompt.
+  void SetCliInstalling();
+  void SetCliInstalled(const std::string& error);
+
+  // Opens the import picker in place of the column, as I does.
+  void OpenPicker();
 
   // Puts focus on the primary button, keeps Tab inside the window and says
   // what it shows.
@@ -77,10 +95,13 @@ class WelcomeView : public views::AccessiblePaneView {
   // Jumps the arrival to its end, with the headline and the choice showing.
   void FinishIntro();
 
-  // Ends the arrival, shows Import from Arc as done and crossfades the
-  // background to `tint`, a Space's sidebar tint, in 350 ms, or 150 ms under
-  // Reduce Motion. Runs `done` once it holds the new theme.
-  void CrossfadeTo(SidebarTint tint, bool dia, base::OnceClosure done);
+  // Ends the arrival, marks the Import card Imported from `source` ✓,
+  // promotes Let's go and crossfades the background to `tint`, a Space's
+  // sidebar tint, in 350 ms, or 150 ms under Reduce Motion. Runs `done` once
+  // it holds the new theme.
+  void CrossfadeTo(SidebarTint tint,
+                   const std::u16string& source,
+                   base::OnceClosure done);
 
   // Starts the reveal's exit: the content slides 64 DIP right and the whole
   // screen fades, in 350 ms, or only fades in 150 ms under Reduce Motion.
@@ -103,7 +124,13 @@ class WelcomeView : public views::AccessiblePaneView {
 
  private:
   void Press(Action action);
-  void ShowImportButton(views::LabelButton& button);
+  void ClosePicker();
+  // Swaps the column and the picker on the site's ease.
+  void ShowPicker(bool show);
+  bool PickerOpen() const;
+  // The cards, the try-it prompt and Let's go, laid out in `choice_`'s
+  // width; returns their height.
+  int LayoutChoice(int width, bool apply);
   // Starts the fields' drift once the view has a size and is playing.
   void StartDrift();
   // The ribbon video's frames, one per tick, from its start.
@@ -122,9 +149,22 @@ class WelcomeView : public views::AccessiblePaneView {
   raw_ptr<views::ImageView> mark_ = nullptr;
   raw_ptr<views::Label> headline_ = nullptr;
   raw_ptr<views::Label> headline_blur_ = nullptr;
+  // The cards, the try-it prompt and Let's go, which fade as one.
+  raw_ptr<views::View> choice_ = nullptr;
+  raw_ptr<views::View> import_card_ = nullptr;
+  raw_ptr<views::View> cli_card_ = nullptr;
+  raw_ptr<views::View> try_prompt_ = nullptr;
+  raw_ptr<views::Label> import_title_ = nullptr;
+  raw_ptr<views::Label> import_subtitle_ = nullptr;
+  raw_ptr<views::Label> cli_title_ = nullptr;
   raw_ptr<views::LabelButton> import_ = nullptr;
+  raw_ptr<views::LabelButton> cli_ = nullptr;
   raw_ptr<views::LabelButton> start_ = nullptr;
-  raw_ptr<views::LabelButton> dia_ = nullptr;
+  raw_ptr<ImportPicker> picker_ = nullptr;
+  const ImportPicker::ImportCallback import_callback_;
+  bool imported_ = false;
+  // Hides the picker once its fade out ends.
+  base::OneShotTimer picker_timer_;
   // Read once, when the view is made.
   const bool reduced_motion_;
   bool playing_ = false;

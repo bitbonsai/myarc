@@ -35,6 +35,7 @@
 #include "components/prefs/pref_change_registrar.h"
 #include "components/prefs/pref_service.h"
 #include "myarc/arc_import.h"
+#include "myarc/import_picker.h"
 #include "myarc/auto_pip_prefs.h"
 #include "myarc/boosts_service.h"
 #include "myarc/control_prefs.h"
@@ -2017,9 +2018,7 @@ class AdvancedPage : public views::View, public BoostsService::Observer {
   AdvancedPage(Profile* profile,
                PrefService* local_state,
                base::RepeatingClosure more_settings,
-               base::RepeatingClosure import_arc,
-               base::RepeatingClosure import_dia,
-               base::RepeatingClosure import_other,
+               base::RepeatingClosure import,
                base::RepeatingClosure export_pins,
                base::RepeatingClosure replay_tour,
                ConfirmCallback request_confirm)
@@ -2035,18 +2034,9 @@ class AdvancedPage : public views::View, public BoostsService::Observer {
     data_title_ = AddSectionHeader(content_, u"Data");
     data_group_ = content_->AddChildView(std::make_unique<ActionGroup>());
     data_group_->AddRow(
-        u"Import from Arc",
-        u"Bring over Spaces, folders, pins and Favorites from Arc",
-        MakeActionButton(std::move(import_arc), u"Import", /*primary=*/true));
-    data_group_->AddRow(
-        u"Import from Dia",
-        u"Bring over profiles, pinned tabs and bookmarks from Dia",
-        MakeActionButton(std::move(import_dia), u"Import"));
-    data_group_->AddRow(
-        u"Import from Another Browser",
-        u"Bring over bookmarks, history and passwords from Chrome, Safari or "
-        u"Firefox",
-        MakeActionButton(std::move(import_other), u"Import…"));
+        u"Import from another browser",
+        u"Arc, Chrome, Safari, Firefox, Brave, Zen, Dia, or HTML bookmarks",
+        MakeActionButton(std::move(import), u"Import…", /*primary=*/true));
     data_group_->AddRow(
         u"Export Data",
         u"Save Spaces, Boosts and feeds as a backup, or bookmarks HTML",
@@ -6249,18 +6239,12 @@ constexpr std::array<SettingSearchEntry, 25> kSettingSearchIndex = {{
      u"Enable Widevine component for protected streaming playback",
      u"Advanced", u"widevine drm netflix spotify disney video",
      SettingsWindow::Section::kAdvanced, 0.65f},
-    {u"Import from Arc",
-     u"Bring Spaces, Favorites, folders, and pinned tabs from Arc",
-     u"Advanced", u"import arc storablesidebar migration",
+    {u"Import from another browser",
+     u"Arc, Chrome, Safari, Firefox, Brave, Zen, Dia, or HTML bookmarks",
+     u"Advanced",
+     u"import arc dia chrome safari firefox brave zen bookmarks html "
+     u"storablesidebar migration",
      SettingsWindow::Section::kAdvanced, 0.85f},
-    {u"Import from Dia",
-     u"Import bookmarks and spaces from Dia browser",
-     u"Advanced", u"import dia migration",
-     SettingsWindow::Section::kAdvanced, 0.85f},
-    {u"Import from other browsers",
-     u"Import bookmarks from Chrome, Safari, Firefox, or HTML",
-     u"Advanced", u"import chrome safari firefox bookmarks html",
-     SettingsWindow::Section::kAdvanced, 0.9f},
     {u"Export pinned tabs & backup",
      u"Export your myArc workspace or pinned tabs",
      u"Advanced", u"export backup json pins workspace",
@@ -6672,9 +6656,7 @@ class SettingsView : public views::View {
                PrefService* local_state,
                base::RepeatingClosure more_settings,
                base::RepeatingClosure open_site,
-               base::RepeatingClosure import_arc,
-               base::RepeatingClosure import_dia,
-               base::RepeatingClosure import_other,
+               base::RepeatingClosure import,
                base::RepeatingClosure export_pins,
                base::RepeatingClosure replay_tour,
                SettingsWindow::Profiles profiles,
@@ -6712,9 +6694,8 @@ class SettingsView : public views::View {
     shortcuts_ = AddChildView(
         std::make_unique<ShortcutsPage>(local_state, std::move(open_site)));
     advanced_ = AddChildView(std::make_unique<AdvancedPage>(
-        profile, local_state, more_settings, std::move(import_arc),
-        std::move(import_dia), std::move(import_other), std::move(export_pins),
-        std::move(replay_tour),
+        profile, local_state, more_settings, std::move(import),
+        std::move(export_pins), std::move(replay_tour),
         base::BindRepeating(&SettingsView::OpenTypedConfirm,
                             base::Unretained(this))));
     // The pages fill the whole view, so the tabs and search bar go above them
@@ -6997,7 +6978,6 @@ SettingsWindow::SettingsWindow(Profile* profile,
                                PrefService* local_state,
                                base::RepeatingClosure open_more_settings,
                                base::RepeatingClosure open_site,
-                               base::RepeatingClosure import_other_browsers,
                                base::RepeatingClosure replay_tour,
                                Profiles profiles,
                                SearchEngines search_engines)
@@ -7005,7 +6985,6 @@ SettingsWindow::SettingsWindow(Profile* profile,
       local_state_(local_state),
       open_more_settings_(std::move(open_more_settings)),
       open_site_(std::move(open_site)),
-      import_other_browsers_(std::move(import_other_browsers)),
       replay_tour_(std::move(replay_tour)),
       profiles_(std::move(profiles)),
       search_engines_(std::move(search_engines)) {
@@ -7056,11 +7035,7 @@ void SettingsWindow::Show(Section section, bool inactive) {
                             weak_factory_.GetWeakPtr()),
         base::BindRepeating(&SettingsWindow::OpenSite,
                             weak_factory_.GetWeakPtr()),
-        base::BindRepeating(&SettingsWindow::ImportFromArc,
-                            weak_factory_.GetWeakPtr()),
-        base::BindRepeating(&SettingsWindow::ImportFromDia,
-                            weak_factory_.GetWeakPtr()),
-        base::BindRepeating(&SettingsWindow::ImportFromOtherBrowsers,
+        base::BindRepeating(&SettingsWindow::ImportFromAnotherBrowser,
                             weak_factory_.GetWeakPtr()),
         base::BindRepeating(&SettingsWindow::ExportPins,
                             weak_factory_.GetWeakPtr()),
@@ -7162,22 +7137,11 @@ void SettingsWindow::ReplayTour() {
   Close();
 }
 
-void SettingsWindow::ImportFromArc() {
-  // The preview sits over Settings, which stays open.
+void SettingsWindow::ImportFromAnotherBrowser() {
+  // The picker sits over Settings, which stays open.
   if (widget_) {
-    myarc::ImportFromArc(*profile_, widget_->GetNativeWindow());
+    ShowImportPicker(*profile_, widget_->GetNativeWindow());
   }
-}
-
-void SettingsWindow::ImportFromDia() {
-  if (widget_) {
-    myarc::ImportFromDia(*profile_, widget_->GetNativeWindow());
-  }
-}
-
-void SettingsWindow::ImportFromOtherBrowsers() {
-  import_other_browsers_.Run();
-  Close();
 }
 
 void SettingsWindow::ExportPins() {

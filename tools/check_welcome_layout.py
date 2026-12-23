@@ -19,34 +19,28 @@ with tempfile.TemporaryDirectory(prefix='myarc-welcome-layout-') as temp:
 #include "browser/foundation/welcome_layout.h"
 int main() {
   for (int headline : {30, 36, 48, 64}) {
-    for (int buttons : {1, 2, 3}) {
+    for (int choice : {44, 190, 290, 400}) {
       for (int height = 0; height <= 1800; ++height) {
-        const auto c = myarc::welcome::LayoutColumn(height, headline, buttons);
+        const auto c = myarc::welcome::LayoutColumn(height, headline, choice);
         assert(c.top >= 0 && c.mark >= 0 && c.mark_gap >= 0);
-        assert(c.headline >= 0 && c.choice_gap >= 0);
-        assert(c.button >= 0 && c.button_gap >= 0);
-        int bottom = c.top + c.mark + c.mark_gap + c.headline + c.choice_gap;
-        for (int button = 0; button < buttons; ++button) {
-          const int top = bottom;
-          bottom += c.button;
-          assert(bottom >= top);
-          if (button + 1 < buttons) bottom += c.button_gap;
-        }
+        assert(c.headline >= 0 && c.choice_gap >= 0 && c.choice >= 0);
+        const int bottom = c.top + c.mark + c.mark_gap + c.headline +
+                           c.choice_gap + c.choice;
         assert(bottom <= height);
-        if (height >= headline + buttons * 42) {
-          assert(c.headline == headline && c.button == 42);
+        if (height >= headline + choice) {
+          assert(c.headline == headline && c.choice == choice);
         }
-        if (height >= 600) {
-          assert(c.mark == 120 && c.mark_gap == 28 && c.choice_gap == 36);
+        if (height >= headline + choice + 160) {
+          assert(c.mark == 112 && c.mark_gap == 16 && c.choice_gap == 32);
         }
       }
     }
   }
-  const auto small = myarc::welcome::LayoutColumn(280, 36, 3);
-  assert(small.mark < 120 && small.button == 42 && small.headline == 36);
+  const auto small = myarc::welcome::LayoutColumn(420, 36, 290);
+  assert(small.mark < 112 && small.choice == 290 && small.headline == 36);
 }
 ''', encoding='utf-8')
     subprocess.run([compiler, '-std=c++20', '-Wall', '-Wextra', '-Werror',
                     '-I', str(root), str(source), '-o', str(binary)], check=True)
     subprocess.run([str(binary)], check=True)
-print('Welcome layout: 21,612 height/font/button-count cases passed')
+print('Welcome layout: 28,816 height/font/choice-height cases passed')

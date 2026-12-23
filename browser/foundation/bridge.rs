@@ -927,6 +927,42 @@ mod ffi {
         first_space: u64,
     }
 
+    // The browsers the unified import picker offers, in its order.
+    enum BrowserImportKind {
+        Arc,
+        Chrome,
+        Safari,
+        Firefox,
+        Brave,
+        Zen,
+        Dia,
+        HtmlBookmarks,
+    }
+
+    // One bookmarks source found on this computer: a browser profile's
+    // bookmarks file, never followed through a symbolic link.
+    struct BrowserImportSource {
+        kind: BrowserImportKind,
+        // The name the picker shows, such as "Google Chrome".
+        name: String,
+        // The browser's name for the profile, or empty.
+        profile: String,
+        // The Space its bookmarks import into.
+        space: String,
+        path: String,
+    }
+
+    // What an export holds, for the picker's summary line. Favorites count
+    // Profile Favorites; pins count every other entry, folders every folder.
+    struct ArcExportSummary {
+        profiles: usize,
+        spaces: usize,
+        favorites: usize,
+        pins: usize,
+        folders: usize,
+        error: String,
+    }
+
     // One Arc profile in an export. The main profile, always first, imports
     // into the Profile running the import and has both names empty.
     struct DiaProfileEntry {
@@ -1730,6 +1766,24 @@ mod ffi {
             bytes: &[u8],
         ) -> bool;
         fn parse_dia_bookmarks(bytes: &[u8]) -> Box<ArcExport>;
+        // Every bookmarks source under `home` for the picker's browsers, Arc
+        // and Dia included, in picker order. Only probes the file system; may
+        // block.
+        fn browser_import_sources(home: &str) -> Vec<BrowserImportSource>;
+        // Largest bookmarks file accepted for `kind`, in bytes.
+        fn browser_import_max_bytes(kind: BrowserImportKind) -> usize;
+        // An empty export that Chrome, Safari, Firefox, Brave, Zen or HTML
+        // bookmarks fill, all into the Profile running the import.
+        fn new_browser_export() -> Box<ArcExport>;
+        // Parses one source's untrusted bytes into the export's Space
+        // `space`. False, with the export's error set, when they don't parse.
+        fn add_browser_bookmarks(
+            arc: &mut ArcExport,
+            kind: BrowserImportKind,
+            space: &str,
+            bytes: &[u8],
+        ) -> bool;
+        fn arc_export_summary(arc: &ArcExport) -> ArcExportSummary;
         fn preview_dia_import(workspace: &Workspace, dia: &ArcExport) -> ArcImportPreview;
         fn apply_dia_import(workspace: &mut Workspace, dia: &mut ArcExport) -> ArcImportPreview;
         // Largest sidebar file accepted, in bytes.
@@ -2193,6 +2247,230 @@ pub fn parse_dia_bookmarks(bytes: &[u8]) -> Box<ArcExport> {
         sidebar: false,
         dia: true,
     })
+}
+
+// Most entries read from one Firefox or Zen `bookmarkbackups` directory.
+const MAX_BACKUP_ENTRIES: usize = 4096;
+
+fn is_real_file(path: &std::path::Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_file())
+}
+
+fn import_browser_kind(kind: ffi::BrowserImportKind) -> Option<import::browsers::BrowserKind> {
+    use import::browsers::BrowserKind;
+    Some(match kind {
+        ffi::BrowserImportKind::Arc => BrowserKind::Arc,
+        ffi::BrowserImportKind::Chrome => BrowserKind::Chrome,
+        ffi::BrowserImportKind::Safari => BrowserKind::Safari,
+        ffi::BrowserImportKind::Firefox => BrowserKind::Firefox,
+        ffi::BrowserImportKind::Brave => BrowserKind::Brave,
+        ffi::BrowserImportKind::Zen => BrowserKind::Zen,
+        ffi::BrowserImportKind::Dia => BrowserKind::Dia,
+        ffi::BrowserImportKind::HtmlBookmarks => BrowserKind::HtmlBookmarks,
+        _ => return None,
+    })
+}
+
+fn browser_import_name(kind: ffi::BrowserImportKind) -> &'static str {
+    match kind {
+        ffi::BrowserImportKind::Arc => "Arc",
+        ffi::BrowserImportKind::Chrome => "Google Chrome",
+        ffi::BrowserImportKind::Safari => "Safari",
+        ffi::BrowserImportKind::Firefox => "Firefox",
+        ffi::BrowserImportKind::Brave => "Brave",
+        ffi::BrowserImportKind::Zen => "Zen Browser",
+        ffi::BrowserImportKind::Dia => "Dia",
+        _ => "HTML Bookmarks",
+    }
+}
+
+// The Space a source imports into: the browser's short name, plus the
+// profile's when the browser has several.
+fn browser_import_space(kind: ffi::BrowserImportKind, profile: Option<&str>) -> String {
+    let short = match kind {
+        ffi::BrowserImportKind::Chrome => "Chrome",
+        ffi::BrowserImportKind::Zen => "Zen",
+        _ => browser_import_name(kind),
+    };
+    match profile {
+        Some(profile) if !profile.is_empty() => format!("{short} {profile}"),
+        _ => short.to_owned(),
+    }
+}
+
+// The newest Firefox or Zen bookmarks backup in `profile`; their names start
+// with the date, so the greatest name is the newest.
+fn newest_bookmark_backup(profile: &std::path::Path) -> Option<std::path::PathBuf> {
+    let directory = profile.join("bookmarkbackups");
+    if !std::fs::symlink_metadata(&directory).is_ok_and(|m| m.file_type().is_dir()) {
+        return None;
+    }
+    std::fs::read_dir(&directory)
+        .ok()?
+        .take(MAX_BACKUP_ENTRIES)
+        .filter_map(Result::ok)
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| name.ends_with(".jsonlz4") || name.ends_with(".json"))
+        .filter(|name| is_real_file(&directory.join(name)))
+        .max()
+        .map(|name| directory.join(name))
+}
+
+pub fn browser_import_sources(home: &str) -> Vec<ffi::BrowserImportSource> {
+    use import::browsers::{HintTarget, Platform};
+    let base = std::path::Path::new(home);
+    let mut sources = Vec::new();
+    if home.is_empty() {
+        return sources;
+    }
+    for kind in [
+        ffi::BrowserImportKind::Arc,
+        ffi::BrowserImportKind::Chrome,
+        ffi::BrowserImportKind::Safari,
+        ffi::BrowserImportKind::Firefox,
+        ffi::BrowserImportKind::Brave,
+        ffi::BrowserImportKind::Zen,
+        ffi::BrowserImportKind::Dia,
+    ] {
+        let Some(browser) = import_browser_kind(kind) else {
+            continue;
+        };
+        let found: Vec<_> = browser
+            .profile_hints(base, Platform::current())
+            .into_iter()
+            .filter_map(|hint| {
+                let path = hint.path(base);
+                let file = match (hint.target, kind) {
+                    (HintTarget::BookmarksFile, _) => Some(path),
+                    (_, ffi::BrowserImportKind::Firefox | ffi::BrowserImportKind::Zen) => {
+                        newest_bookmark_backup(&path)
+                    }
+                    _ => Some(path.join("Bookmarks")),
+                }?;
+                if !is_real_file(&file) {
+                    return None;
+                }
+                // Firefox names a profile by its directory, "x1y2.default".
+                let label = hint.label.unwrap_or_default();
+                let label = match kind {
+                    ffi::BrowserImportKind::Firefox | ffi::BrowserImportKind::Zen => label
+                        .split_once('.')
+                        .map(|(_, name)| name.to_owned())
+                        .unwrap_or(label),
+                    _ => label,
+                };
+                Some((label, file.to_string_lossy().into_owned()))
+            })
+            .collect();
+        let several = found.len() > 1;
+        for (profile, path) in found {
+            sources.push(ffi::BrowserImportSource {
+                kind,
+                name: browser_import_name(kind).to_owned(),
+                space: browser_import_space(kind, several.then_some(profile.as_str())),
+                profile,
+                path,
+            });
+        }
+    }
+    sources
+}
+
+pub fn browser_import_max_bytes(kind: ffi::BrowserImportKind) -> usize {
+    match kind {
+        ffi::BrowserImportKind::Arc => import::arc_sidebar::MAX_INPUT_BYTES,
+        ffi::BrowserImportKind::Chrome
+        | ffi::BrowserImportKind::Brave
+        | ffi::BrowserImportKind::Dia => import::dia::MAX_INPUT_BYTES,
+        ffi::BrowserImportKind::Safari => import::safari::MAX_INPUT_BYTES,
+        ffi::BrowserImportKind::Firefox | ffi::BrowserImportKind::Zen => {
+            import::firefox::MAX_INPUT_BYTES
+        }
+        _ => import::netscape_bookmarks::MAX_INPUT_BYTES,
+    }
+}
+
+pub fn new_browser_export() -> Box<ArcExport> {
+    Box::new(ArcExport {
+        parts: Vec::new(),
+        error: String::new(),
+        sidebar: false,
+        dia: false,
+    })
+}
+
+pub fn add_browser_bookmarks(
+    export: &mut ArcExport,
+    kind: ffi::BrowserImportKind,
+    space: &str,
+    bytes: &[u8],
+) -> bool {
+    let parsed = match import_browser_kind(kind) {
+        Some(import::browsers::BrowserKind::Arc) | None => {
+            Err("Arc imports through its own sidebar file.".to_owned())
+        }
+        Some(browser) => {
+            let space = (!space.trim().is_empty()).then_some(space);
+            browser
+                .parse_bookmarks(bytes, space)
+                .map_err(|error| error.to_string())
+        }
+    };
+    let mut report = match parsed {
+        Ok(report) => report,
+        Err(error) => {
+            if export.error.is_empty() {
+                export.error = error;
+            }
+            return false;
+        }
+    };
+    // Every source goes into the Profile running the import: one part.
+    let Some(part) = export.parts.first_mut() else {
+        export.parts.push(ArcPart::main(report));
+        return true;
+    };
+    let main = &mut part.arc.report;
+    main.spaces.append(&mut report.spaces);
+    main.favorites.append(&mut report.favorites);
+    main.unrecognized.append(&mut report.unrecognized);
+    for (kind, count) in report.omitted {
+        *main.omitted.entry(kind).or_default() += count;
+    }
+    true
+}
+
+fn count_groups(groups: &[import::arc_markdown::Group], summary: &mut ffi::ArcExportSummary) {
+    for group in groups {
+        if group.favorites {
+            summary.favorites += group.entries.len();
+        } else {
+            summary.folders += 1;
+            summary.pins += group.entries.len();
+        }
+        count_groups(&group.children, summary);
+    }
+}
+
+pub fn arc_export_summary(export: &ArcExport) -> ffi::ArcExportSummary {
+    let mut summary = ffi::ArcExportSummary {
+        profiles: export.parts.len(),
+        spaces: 0,
+        favorites: 0,
+        pins: 0,
+        folders: 0,
+        error: export.error.clone(),
+    };
+    for part in &export.parts {
+        let report = &part.arc.report;
+        summary.favorites += report.favorites.len();
+        summary.spaces += report.spaces.len();
+        for space in &report.spaces {
+            summary.pins += space.pins.len();
+            count_groups(&space.groups, &mut summary);
+        }
+    }
+    summary
 }
 
 pub fn preview_dia_import(workspace: &Workspace, export: &ArcExport) -> ffi::ArcImportPreview {

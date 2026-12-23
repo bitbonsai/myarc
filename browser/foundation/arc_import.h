@@ -3,10 +3,12 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "base/files/file_path.h"
 #include "base/functional/callback.h"
+#include "myarc/bridge.rs.h"
 #include "ui/gfx/native_ui_types.h"
 
 class Profile;
@@ -42,6 +44,8 @@ struct ArcImportOutcome {
   // The first Space the export put in `profile`, the only one the commit
   // reports. Empty when it put none there.
   std::vector<uint64_t> space_ids;
+  // The browser it came from, such as "Arc" or "Google Chrome".
+  std::u16string source;
 };
 using ArcImportDone = base::OnceCallback<void(const ArcImportOutcome&)>;
 void ImportFromArc(Profile& profile,
@@ -56,6 +60,38 @@ void ImportFromDia(Profile& profile,
                    gfx::NativeWindow parent,
                    ArcImportDone done = ArcImportDone(),
                    base::OnceClosure report_closed = base::OnceClosure());
+
+// A browser found on this computer, for the unified import picker
+// (import_picker.h), with what its bookmarks hold.
+struct ImportBrowser {
+  foundation::BrowserImportKind kind;
+  // "Google Chrome".
+  std::u16string name;
+  // "2 Profiles · 6 Favorites · 42 folders", or why it can't be read.
+  std::u16string summary;
+  // The picker's preview rows: what imports, and how much of it.
+  std::vector<std::pair<std::u16string, std::u16string>> items;
+};
+
+// Finds Arc, Chrome, Safari, Firefox, Brave, Zen and Dia under the home
+// directory and reads each one's bookmarks off the UI sequence, without
+// following symbolic links, then runs `callback` on the UI sequence with the
+// browsers found, in picker order. Reads only; nothing changes.
+void DetectImportBrowsers(
+    base::OnceCallback<void(std::vector<ImportBrowser>)> callback);
+
+// The picker's Import button: reads `kind`'s bookmarks (or, for HTML
+// bookmarks, a file the user picks) and applies them through the same
+// canonical URL checks and idempotent, all-or-nothing workspace apply as
+// ImportFromArc, without a second preview: the picker showed it. Arc's other
+// profiles import into their own Profiles, as with ImportFromArc; every other
+// browser's profiles import as Spaces of `profile`. Then the report shows.
+// `done` and `report_closed` run as ImportFromArc's do.
+void ImportFromBrowser(Profile& profile,
+                       gfx::NativeWindow parent,
+                       foundation::BrowserImportKind kind,
+                       ArcImportDone done = ArcImportDone(),
+                       base::OnceClosure report_closed = base::OnceClosure());
 
 // Checks off the UI sequence whether Arc's sidebar file exists on this Mac,
 // without reading it, and runs `callback` on the UI sequence.

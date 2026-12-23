@@ -6,9 +6,12 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "base/containers/span.h"
 #include "base/functional/bind.h"
+#include "base/strings/strcat.h"
+#include "base/strings/utf_string_conversions.h"
 #include "base/time/time.h"
 #include "build/build_config.h"
 #include "cc/paint/paint_flags.h"
@@ -21,6 +24,8 @@
 #include "myarc/welcome_palette.h"
 #include "myarc/welcome_ribbon.h"
 #include "myarc/welcome_timeline.h"
+#include "ui/base/clipboard/clipboard_buffer.h"
+#include "ui/base/clipboard/scoped_clipboard_writer.h"
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "ui/accessibility/ax_enums.mojom.h"
@@ -57,6 +62,7 @@
 #include "ui/views/controls/highlight_path_generator.h"
 #include "ui/views/controls/image_view.h"
 #include "ui/views/controls/label.h"
+#include "ui/views/controls/styled_label.h"
 #include "ui/views/controls/textfield/textfield.h"
 #include "ui/views/controls/webview/webview.h"
 #include "ui/views/focus/focus_manager.h"
@@ -78,18 +84,41 @@ using welcome::kWindowShown;
 
 // myArc's own line, as on the myarc.dev hero.
 constexpr char16_t kHeadline[] = u"myArc, forever yours.";
-constexpr char16_t kImport[] = u"Import from Arc";
-constexpr char16_t kImported[] = u"Imported from Arc";
 constexpr char16_t kStart[] = u"Let\u2019s go";
+constexpr char16_t kImportTitle[] = u"Import from another browser";
+constexpr char16_t kImportSubtitle[] =
+    u"Arc, Chrome, Safari, Firefox, Brave, Zen, Dia, or HTML bookmarks";
+constexpr char16_t kCliTitle[] = u"Install CLI & MCP";
+constexpr char16_t kCliSubtitle[] =
+    u"Isolated Agent Space for Claude Code, Codex & Cursor. ";
+constexpr char16_t kLearnMore[] = u"Learn more \u2192";
+constexpr char16_t kTryPrompt[] =
+    u"Use myArc to read the title of example.com in an ephemeral tab, then "
+    u"close it.";
 
 // The logo's full display size; short windows shrink it to fit.
 constexpr int kMarkSize = 120;
 // The ribbon video's frames: the mark fills about two thirds of them, so
 // they show this big, centred on the logo's box, to match its size.
 constexpr int kRibbonSize = 180;
-constexpr int kButtonWidth = 200;
-constexpr int kButtonHeight = 42;
+// Let's go, under the cards.
+constexpr int kStartWidth = 204;
+constexpr int kStartHeight = 44;
 constexpr int kButtonRadius = static_cast<int>(controls::kHero.radius);
+// The cards' column and their buttons.
+constexpr int kColumnWidth = 500;
+constexpr int kCardGap = 14;
+constexpr int kStartGap = 28;
+constexpr int kCardButtonHeight = 36;
+constexpr int kCardButtonRadius = 9;
+constexpr SkColor kInkDim = SkColorSetARGB(0xB8, 0xF5, 0xF2, 0xEC);
+constexpr SkColor kLink = SkColorSetRGB(0x82, 0xB4, 0xFF);
+constexpr SkColor kGreen = SkColorSetRGB(0x34, 0xD3, 0x99);
+constexpr SkColor kDoneInk = SkColorSetRGB(0xA7, 0xF3, 0xD0);
+constexpr SkColor kDoneFill = SkColorSetARGB(0x29, 0x34, 0xD3, 0x99);
+// The picker's swap with the column.
+constexpr base::TimeDelta kPickerSwap = base::Milliseconds(300);
+constexpr float kPickerRise = 12;
 // The base in dark mode, myarc.dev's dark page.
 constexpr uint32_t kMidnightDark = 0x0B1420;
 
@@ -108,6 +137,7 @@ constexpr base::TimeDelta kBlurIn = base::Milliseconds(300);
 constexpr int kEaseLegs = 10;
 
 constexpr base::TimeDelta kReducedFade = base::Milliseconds(150);
+constexpr base::TimeDelta kCopiedFor = base::Milliseconds(1400);
 constexpr base::TimeDelta kThemeFade = base::Milliseconds(350);
 constexpr base::TimeDelta kExit = base::Milliseconds(350);
 constexpr float kExitSlide = 64;
@@ -217,7 +247,7 @@ class SheetButton : public views::LabelButton {
     }
     const int text_width = std::min(
         label()->GetPreferredSize().width(),
-        std::max(0, layout.host_size.width() - 32 - 8 - KeycapWidth()));
+        std::max(0, layout.host_size.width() - 26 - 8 - KeycapWidth()));
     const int group_width = text_width + 8 + KeycapWidth();
     for (auto& child : layout.child_layouts) {
       if (child.child_view == label()) {
@@ -228,7 +258,17 @@ class SheetButton : public views::LabelButton {
     return layout;
   }
 
+  // Done buttons drop their key.
+  void SetShowsKeycap(bool shows) {
+    shows_keycap_ = shows;
+    InvalidateLayout();
+    SchedulePaint();
+  }
+
   void PaintButtonContents(gfx::Canvas* canvas) override {
+    if (!shows_keycap_) {
+      return;
+    }
     const gfx::Rect badge(label()->bounds().right() + 8,
                           (height() - 20) / 2, KeycapWidth(), 20);
     cc::PaintFlags flags;
@@ -260,14 +300,278 @@ class SheetButton : public views::LabelButton {
   }
 
  private:
-  int KeycapWidth() const { return key_ ? 20 : 24; }
+  int KeycapWidth() const {
+    return shows_keycap_ ? (key_ ? 20 : 24) : -8;
+  }
 
   const raw_ptr<WelcomeView> welcome_;
   const char16_t key_;
+  bool shows_keycap_ = true;
+
+ public:
+  // Wide enough for the label and its key.
+  int FitWidth() const {
+    return 14 + label()->GetPreferredSize().width() +
+           (shows_keycap_ ? 8 + KeycapWidth() : 0) + 12;
+  }
 };
 
 BEGIN_METADATA(SheetButton)
 END_METADATA
+
+std::unique_ptr<views::Label> CardLabel(const std::u16string& text,
+                                        int delta,
+                                        gfx::Font::Weight weight,
+                                        SkColor color) {
+  auto label = std::make_unique<views::Label>(text);
+  label->SetFontList(Font(delta, weight));
+  label->SetAutoColorReadabilityEnabled(false);
+  label->SetBackgroundColor(SK_ColorTRANSPARENT);
+  label->SetSubpixelRenderingEnabled(false);
+  label->SetEnabledColor(color);
+  label->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+  return label;
+}
+
+// A glass card: its icon, title and subtitle, and its button at the right.
+class Card : public views::View {
+  METADATA_HEADER(Card, views::View)
+
+ public:
+  Card(std::u16string icon,
+       std::unique_ptr<views::Label> title,
+       std::unique_ptr<views::View> subtitle,
+       std::unique_ptr<SheetButton> button)
+      : icon_(std::move(icon)) {
+    SetNotifyEnterExitOnChild(true);
+    title_ = AddChildView(std::move(title));
+    subtitle_ = AddChildView(std::move(subtitle));
+    button_ = AddChildView(std::move(button));
+  }
+
+  int HeightFor(int width) const {
+    const int text = std::max(
+        0, width - 18 - 40 - 16 - 16 - button_->FitWidth() - 18);
+    const int body = title_->GetPreferredSize().height() + 4 +
+                     subtitle_->GetHeightForWidth(text);
+    return std::max(40, body) + 32;
+  }
+
+  gfx::Size CalculatePreferredSize(
+      const views::SizeBounds& available_size) const override {
+    const int width = available_size.width().is_bounded()
+                          ? available_size.width().value()
+                          : kColumnWidth;
+    return gfx::Size(width, HeightFor(width));
+  }
+
+  void Layout(PassKey) override {
+    const int button_width = button_->FitWidth();
+    button_->SetBounds(width() - 18 - button_width,
+                       (height() - kCardButtonHeight) / 2, button_width,
+                       kCardButtonHeight);
+    const int left = 18 + 40 + 16;
+    const int text = std::max(0, button_->x() - 16 - left);
+    const int title = title_->GetPreferredSize().height();
+    const int subtitle = subtitle_->GetHeightForWidth(text);
+    const int top = (height() - (title + 4 + subtitle)) / 2;
+    title_->SetBounds(left, top, text, title);
+    subtitle_->SetBounds(left, top + title + 4, text, subtitle);
+  }
+
+  void OnPaint(gfx::Canvas* canvas) override {
+    cc::PaintFlags flags;
+    flags.setAntiAlias(true);
+    gfx::RectF card(GetLocalBounds());
+    flags.setColor(SkColorSetA(SK_ColorWHITE, hovered_ ? 0x1D : 0x13));
+    canvas->DrawRoundRect(card, 15, flags);
+    card.Inset(0.5f);
+    flags.setStyle(cc::PaintFlags::kStroke_Style);
+    flags.setStrokeWidth(1);
+    flags.setColor(SkColorSetA(SK_ColorWHITE, hovered_ ? 0x38 : 0x24));
+    canvas->DrawRoundRect(card, 14.5f, flags);
+    flags.setStyle(cc::PaintFlags::kFill_Style);
+    const gfx::Rect icon(18, (height() - 40) / 2, 40, 40);
+    flags.setColor(SkColorSetA(SK_ColorWHITE, 0x17));
+    canvas->DrawRoundRect(gfx::RectF(icon), 11, flags);
+    canvas->DrawStringRectWithFlags(icon_, Font(2, gfx::Font::Weight::MEDIUM),
+                                    kInk, icon,
+                                    gfx::Canvas::TEXT_ALIGN_CENTER);
+  }
+
+  void OnMouseEntered(const ui::MouseEvent& event) override {
+    hovered_ = true;
+    SchedulePaint();
+  }
+  void OnMouseExited(const ui::MouseEvent& event) override {
+    hovered_ = false;
+    SchedulePaint();
+  }
+
+ private:
+  const std::u16string icon_;
+  raw_ptr<views::Label> title_ = nullptr;
+  raw_ptr<views::View> subtitle_ = nullptr;
+  raw_ptr<SheetButton> button_ = nullptr;
+  bool hovered_ = false;
+};
+
+BEGIN_METADATA(Card)
+END_METADATA
+
+// Shown once the CLI is installed: the prompt to try first, with Copy.
+class TryPrompt : public views::View {
+  METADATA_HEADER(TryPrompt, views::View)
+
+ public:
+  TryPrompt() {
+#if BUILDFLAG(IS_MAC)
+    const std::u16string head = u"Installed ~/.local/bin/myarc + agent skill";
+#else
+    const std::u16string head = u"Installed the myarc CLI + agent skill";
+#endif
+    head_ = AddChildView(
+        CardLabel(head, -2, gfx::Font::Weight::SEMIBOLD, kGreen));
+    prompt_ = AddChildView(CardLabel(
+        base::StrCat({u"\u201C", kTryPrompt, u"\u201D"}), -1,
+        gfx::Font::Weight::NORMAL, kInkDim));
+    prompt_->SetMultiLine(true);
+    copy_ = AddChildView(std::make_unique<views::LabelButton>(
+        base::BindRepeating(&TryPrompt::Copy, base::Unretained(this)),
+        u"Copy prompt"));
+    copy_->SetFocusBehavior(FocusBehavior::ALWAYS);
+    copy_->SetAppearDisabledInInactiveWidget(false);
+    copy_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
+    copy_->SetBackground(controls::CreateButtonBackground(
+        controls::Kind::kSecondary, controls::ButtonSize{22, 6.f, 9, 11},
+        /*dark=*/true));
+    copy_->SetEnabledTextColors(kInk);
+    copy_->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 9)));
+    views::InstallRoundRectHighlightPathGenerator(copy_, gfx::Insets(), 6);
+    SetButtonFont(*copy_, Font(-2, gfx::Font::Weight::NORMAL));
+  }
+
+  int HeightFor(int width) const {
+    return 12 + 22 + 6 + prompt_->GetHeightForWidth(std::max(0, width - 32)) +
+           12;
+  }
+
+  gfx::Size CalculatePreferredSize(
+      const views::SizeBounds& available_size) const override {
+    return gfx::Size(kColumnWidth, HeightFor(kColumnWidth));
+  }
+
+  void Layout(PassKey) override {
+    const int copy = copy_->GetPreferredSize().width();
+    copy_->SetBounds(width() - 16 - copy, 12, copy, 22);
+    head_->SetBounds(16, 12, std::max(0, copy_->x() - 24), 22);
+    prompt_->SetBounds(16, 12 + 22 + 6, std::max(0, width() - 32),
+                       prompt_->GetHeightForWidth(std::max(0, width() - 32)));
+  }
+
+  void OnPaint(gfx::Canvas* canvas) override {
+    cc::PaintFlags flags;
+    flags.setAntiAlias(true);
+    gfx::RectF box(GetLocalBounds());
+    flags.setColor(SkColorSetARGB(0x8F, 0x0A, 0x0E, 0x18));
+    canvas->DrawRoundRect(box, 12, flags);
+    box.Inset(0.5f);
+    flags.setStyle(cc::PaintFlags::kStroke_Style);
+    flags.setStrokeWidth(1);
+    flags.setColor(SkColorSetA(SK_ColorWHITE, 0x1F));
+    canvas->DrawRoundRect(box, 11.5f, flags);
+  }
+
+ private:
+  void Copy() {
+    ui::ScopedClipboardWriter(ui::ClipboardBuffer::kCopyPaste)
+        .WriteText(kTryPrompt);
+    copy_->SetText(u"Copied \u2713");
+    copy_->GetViewAccessibility().AnnounceText(u"Prompt copied");
+    InvalidateLayout();
+    copied_timer_.Start(FROM_HERE, kCopiedFor,
+                        base::BindOnce(
+                            [](TryPrompt* prompt) {
+                              prompt->copy_->SetText(u"Copy prompt");
+                              prompt->InvalidateLayout();
+                            },
+                            base::Unretained(this)));
+  }
+
+  raw_ptr<views::Label> head_ = nullptr;
+  raw_ptr<views::Label> prompt_ = nullptr;
+  raw_ptr<views::LabelButton> copy_ = nullptr;
+  base::OneShotTimer copied_timer_;
+};
+
+BEGIN_METADATA(TryPrompt)
+END_METADATA
+
+// Card and Let's go buttons: `kind`'s fill, or the done state's green.
+void StyleButton(views::LabelButton& button,
+                 controls::Kind kind,
+                 controls::ButtonSize size) {
+  button.SetBackground(
+      controls::CreateButtonBackground(kind, size, /*dark=*/true));
+  button.SetEnabledTextColors(SK_ColorWHITE);
+  button.SetTextColor(views::Button::STATE_DISABLED,
+                      SkColorSetA(SK_ColorWHITE, 0x99));
+}
+
+void StyleDone(views::LabelButton& button, const std::u16string& text) {
+  button.SetText(text);
+  button.GetViewAccessibility().SetName(text);
+  button.SetBackground(
+      views::CreateRoundedRectBackground(kDoneFill, kCardButtonRadius));
+  button.SetEnabledTextColors(kDoneInk);
+  button.SetTextColor(views::Button::STATE_DISABLED, kDoneInk);
+  button.SetEnabled(false);
+  views::AsViewClass<SheetButton>(&button)->SetShowsKeycap(false);
+}
+
+constexpr controls::ButtonSize kCardButton{kCardButtonHeight,
+                                           kCardButtonRadius, 14, 13};
+constexpr controls::ButtonSize kStartButton{kStartHeight, 12.f, 22, 14};
+
+// One layer's end state for Ease().
+struct Move {
+  raw_ptr<ui::Layer> layer;
+  float opacity;
+  std::optional<gfx::Transform> transform;
+};
+
+// Moves the layers on the site's ease, as straight legs on the compositor.
+void Ease(base::TimeDelta duration, const std::vector<Move>& moves) {
+  std::vector<float> opacities;
+  std::vector<gfx::Transform> transforms;
+  for (const Move& move : moves) {
+    opacities.push_back(move.layer->opacity());
+    transforms.push_back(move.layer->transform());
+  }
+  views::AnimationBuilder builder;
+  builder.SetPreemptionStrategy(
+      ui::LayerAnimator::IMMEDIATELY_ANIMATE_TO_NEW_TARGET);
+  views::AnimationSequenceBlock* block = &builder.Once();
+  for (int leg = 0; leg < kEaseLegs; ++leg) {
+    const double eased = SiteEase((leg + 1.0) / kEaseLegs);
+    if (leg) {
+      block = &block->Then();
+    }
+    block->SetDuration(duration / kEaseLegs);
+    for (size_t i = 0; i < moves.size(); ++i) {
+      ui::Layer* layer = moves[i].layer;
+      block->SetOpacity(layer,
+                        static_cast<float>(opacities[i] +
+                                           (moves[i].opacity - opacities[i]) *
+                                               eased));
+      if (moves[i].transform) {
+        block->SetTransform(layer,
+                            gfx::Tween::TransformValueBetween(
+                                eased, transforms[i], *moves[i].transform));
+      }
+    }
+  }
+}
 
 bool IsDark(const views::View& view) {
   const ui::ColorProvider* provider = view.GetColorProvider();
@@ -368,8 +672,10 @@ bool EscSkipsTour(const views::View& view) {
 
 }  // namespace
 
-WelcomeView::WelcomeView(ActionCallback action)
+WelcomeView::WelcomeView(ActionCallback action,
+                         ImportPicker::ImportCallback import)
     : action_(std::move(action)),
+      import_callback_(std::move(import)),
       reduced_motion_(gfx::Animation::PrefersReducedMotion()) {
   SetPaintToLayer();
   layer()->SetMasksToBounds(true);
@@ -420,38 +726,93 @@ WelcomeView::WelcomeView(ActionCallback action)
   const auto pressed = [](WelcomeView* view, Action action) {
     view->Press(action);
   };
-  import_ = content_->AddChildView(std::make_unique<SheetButton>(
-      base::BindRepeating(pressed, base::Unretained(this), Action::kImport),
-      kImport, kButtonRadius, *this, u'A'));
-  import_->SetVisible(false);
-  dia_ = content_->AddChildView(std::make_unique<SheetButton>(
-      base::BindRepeating(pressed, base::Unretained(this), Action::kImportDia),
-      u"Import from Dia", kButtonRadius, *this, u'D'));
-  dia_->SetVisible(false);
-  start_ = content_->AddChildView(std::make_unique<SheetButton>(
+  choice_ = content_->AddChildView(std::make_unique<views::View>());
+  choice_->SetPaintToLayer();
+  choice_->layer()->SetFillsBoundsOpaquely(false);
+
+  auto import_button = std::make_unique<SheetButton>(
+      base::BindRepeating(&WelcomeView::OpenPicker, base::Unretained(this)),
+      u"Import\u2026", kCardButtonRadius, *this, u'I');
+  import_ = import_button.get();
+  StyleButton(*import_, controls::Kind::kPrimary, kCardButton);
+  auto import_title = CardLabel(kImportTitle, 1, gfx::Font::Weight::SEMIBOLD,
+                                SK_ColorWHITE);
+  import_title_ = import_title.get();
+  auto import_subtitle =
+      CardLabel(kImportSubtitle, -1, gfx::Font::Weight::NORMAL, kInkDim);
+  import_subtitle->SetMultiLine(true);
+  import_subtitle_ = import_subtitle.get();
+  import_card_ = choice_->AddChildView(std::make_unique<Card>(
+      u"\u21C4", std::move(import_title), std::move(import_subtitle),
+      std::move(import_button)));
+  import_card_->SetVisible(false);
+
+  auto cli = std::make_unique<SheetButton>(
+      base::BindRepeating(pressed, base::Unretained(this),
+                          Action::kInstallCli),
+      u"Install", kCardButtonRadius, *this, u'C');
+  cli_ = cli.get();
+  StyleButton(*cli_, controls::Kind::kSecondary, kCardButton);
+  auto cli_title =
+      CardLabel(kCliTitle, 1, gfx::Font::Weight::SEMIBOLD, SK_ColorWHITE);
+  cli_title_ = cli_title.get();
+  // Learn more opens a tab under the welcome, which stays.
+  auto cli_subtitle = std::make_unique<views::StyledLabel>();
+  cli_subtitle->SetText(base::StrCat({kCliSubtitle, kLearnMore}));
+  cli_subtitle->SetDisplayedOnBackgroundColor(SkColorSetRGB(0x1A, 0x22, 0x30));
+  const size_t link_at = std::u16string_view(kCliSubtitle).size();
+  views::StyledLabel::RangeStyleInfo text_style;
+  text_style.override_color = kInkDim;
+  text_style.custom_font = Font(-1, gfx::Font::Weight::NORMAL);
+  cli_subtitle->AddStyleRange(gfx::Range(0, link_at), text_style);
+  views::StyledLabel::RangeStyleInfo link_style =
+      views::StyledLabel::RangeStyleInfo::CreateForLink(base::BindRepeating(
+          pressed, base::Unretained(this), Action::kLearnMore));
+  link_style.override_color = kLink;
+  link_style.custom_font = Font(-1, gfx::Font::Weight::MEDIUM);
+  cli_subtitle->AddStyleRange(
+      gfx::Range(link_at, link_at + std::u16string_view(kLearnMore).size()),
+      link_style);
+  cli_card_ = choice_->AddChildView(std::make_unique<Card>(
+      u">_", std::move(cli_title), std::move(cli_subtitle), std::move(cli)));
+
+  try_prompt_ = choice_->AddChildView(std::make_unique<TryPrompt>());
+  try_prompt_->SetVisible(false);
+
+  start_ = choice_->AddChildView(std::make_unique<SheetButton>(
       base::BindRepeating(pressed, base::Unretained(this),
                           Action::kStartBrowsing),
       kStart, kButtonRadius, *this, 0));
-  // Let's go starts as the sole primary blue button; ShowImportFromArc()
-  // promotes Import from Arc above it when Arc is detected on this Mac.
-  for (views::LabelButton* button : {import_.get(), dia_.get(), start_.get()}) {
-    button->SetBackground(controls::CreateButtonBackground(
-        controls::Kind::kPrimary, controls::kHero, /*dark=*/true));
-    button->SetEnabledTextColors(SK_ColorWHITE);
-    button->SetTextColor(views::Button::STATE_DISABLED,
-                         SkColorSetA(SK_ColorWHITE, 0x99));
-    button->SetPreferredSize(gfx::Size(kButtonWidth, kButtonHeight));
-    button->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 16)));
-    SetButtonFont(*button, Font(1, gfx::Font::Weight::SEMIBOLD));
-    button->SetPaintToLayer();
-    button->layer()->SetFillsBoundsOpaquely(false);
+  // Let's go turns primary once an import lands.
+  StyleButton(*start_, controls::Kind::kSecondary, kStartButton);
+  start_->SetEnabledTextColors(kInk);
+  for (views::LabelButton* button :
+       {import_.get(), cli_.get(), start_.get()}) {
+    button->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 14)));
+    SetButtonFont(*button, Font(button == start_ ? 1 : 0,
+                                gfx::Font::Weight::SEMIBOLD));
   }
+
+  picker_ = content_->AddChildView(std::make_unique<ImportPicker>(
+      base::BindRepeating(
+          [](WelcomeView* view, foundation::BrowserImportKind kind,
+             const std::u16string& name) {
+            view->ClosePicker();
+            // A copy: the import may close the welcome.
+            auto run = view->import_callback_;
+            run.Run(kind, name);
+          },
+          base::Unretained(this)),
+      base::BindRepeating(&WelcomeView::ClosePicker, base::Unretained(this))));
+  picker_->SetPaintToLayer();
+  picker_->layer()->SetFillsBoundsOpaquely(false);
+  picker_->SetVisible(false);
 
   // Under Reduce Motion the logo starts in its spot above the headline.
   mark_docked_ = reduced_motion_;
   // Before Play(): only the background shows.
   for (views::View* view : std::initializer_list<views::View*>{
-           mark_, headline_blur_, headline_, import_, dia_, start_}) {
+           mark_, headline_blur_, headline_, choice_}) {
     view->layer()->SetOpacity(0);
   }
   if (!reduced_motion_) {
@@ -482,8 +843,8 @@ void WelcomeView::Play(base::TimeTicks start) {
     // together.
     views::AnimationSequenceBlock& fade =
         builder.Once().SetDuration(kReducedFade);
-    for (views::View* view : std::initializer_list<views::View*>{
-             mark_, headline_, import_, dia_, start_}) {
+    for (views::View* view :
+         std::initializer_list<views::View*>{mark_, headline_, choice_}) {
       fade.SetOpacity(view->layer(), 1, gfx::Tween::EASE_OUT);
     }
     return;
@@ -545,11 +906,9 @@ void WelcomeView::Play(base::TimeTicks start) {
                .SetOpacity(headline, 1, gfx::Tween::EASE_OUT);
   // The choice fades in as the headline lands. It only fades, so it never
   // moves while it can be pressed.
-  block = &block->At(at(kChoiceAt)).SetDuration(kChoiceFade);
-  for (views::View* view :
-       std::initializer_list<views::View*>{import_, dia_, start_}) {
-    block->SetOpacity(view->layer(), 1, gfx::Tween::EASE_OUT);
-  }
+  block = &block->At(at(kChoiceAt))
+               .SetDuration(kChoiceFade)
+               .SetOpacity(choice_->layer(), 1, gfx::Tween::EASE_OUT);
   // The fields hold still until the window shows, so the blob's copy of
   // them hands off with no jump.
   drift_timer_.Start(
@@ -606,29 +965,91 @@ void WelcomeView::NextRibbonFrame() {
   mark_->SetImage(ui::ImageModel::FromImageSkia(frame));
 }
 
-void WelcomeView::ShowImportFromArc() {
-  ShowImportButton(*import_);
-}
-
-void WelcomeView::ShowImportFromDia() {
-  ShowImportButton(*dia_);
-}
-
-void WelcomeView::ShowImportButton(views::LabelButton& button) {
-  if (!import_->GetEnabled() || exiting_) {
+void WelcomeView::SetImportOffered(bool offered) {
+  if (imported_ || exiting_) {
     return;
   }
-  const bool move_focus = start_->HasFocus();
-  button.SetVisible(true);
-  dia_->SetBackground(controls::CreateButtonBackground(
-      controls::Kind::kSecondary, controls::kHero, /*dark=*/true));
-  start_->SetBackground(controls::CreateButtonBackground(
-      controls::Kind::kQuiet, controls::kHero, /*dark=*/true));
-  start_->SetEnabledTextColors(kInk);
+  import_card_->SetVisible(offered);
   InvalidateLayout();
-  if (move_focus) {
+}
+
+void WelcomeView::SetCliInstalling() {
+  cli_->SetText(u"Installing\u2026");
+  cli_->SetEnabled(false);
+  InvalidateLayout();
+}
+
+void WelcomeView::SetCliInstalled(const std::string& error) {
+  if (!error.empty()) {
+    cli_->SetText(u"Retry");
+    cli_->SetEnabled(true);
+    cli_->GetViewAccessibility().AnnounceText(
+        base::UTF8ToUTF16("Install failed: " + error));
+    InvalidateLayout();
+    return;
+  }
+  const bool had_focus = cli_->HasFocus();
+  StyleDone(*cli_, u"Installed \u2713");
+  cli_title_->SetText(u"CLI & MCP installed \u2713");
+  try_prompt_->SetVisible(true);
+  InvalidateLayout();
+  if (had_focus) {
     GetDefaultFocusableChild()->RequestFocus();
   }
+}
+
+bool WelcomeView::PickerOpen() const {
+  return picker_->GetVisible() && !picker_timer_.IsRunning();
+}
+
+void WelcomeView::OpenPicker() {
+  if (exiting_ || imported_ || !import_card_->GetVisible() || PickerOpen()) {
+    return;
+  }
+  FinishIntro();
+  picker_->Reset();
+  ShowPicker(true);
+}
+
+void WelcomeView::ClosePicker() {
+  if (PickerOpen()) {
+    ShowPicker(false);
+  }
+}
+
+void WelcomeView::ShowPicker(bool show) {
+  picker_timer_.Stop();
+  const bool reduced = gfx::Animation::PrefersReducedMotion();
+  const base::TimeDelta duration = reduced ? kReducedFade : kPickerSwap;
+  const gfx::Transform lowered =
+      gfx::Transform::MakeTranslation(0, reduced ? 0 : kPickerRise);
+  if (show) {
+    picker_->SetVisible(true);
+    picker_->layer()->SetOpacity(0);
+    picker_->layer()->SetTransform(lowered);
+    InvalidateLayout();
+  }
+  // The column steps back while the picker shows, and takes no events.
+  choice_->SetCanProcessEventsWithinSubtree(!show);
+  const float column = show ? 0 : 1;
+  Ease(duration, {{mark_->layer(), column, std::nullopt},
+                  {headline_->layer(), column, std::nullopt},
+                  {choice_->layer(), column, std::nullopt},
+                  {picker_->layer(), show ? 1.f : 0.f,
+                   show ? gfx::Transform() : lowered}});
+  if (show) {
+    picker_->FocusFirst();
+    GetViewAccessibility().AnnounceText(u"Import from another browser");
+    return;
+  }
+  picker_timer_.Start(FROM_HERE, duration,
+                      base::BindOnce(
+                          [](WelcomeView* view) {
+                            view->picker_->SetVisible(false);
+                            view->InvalidateLayout();
+                          },
+                          base::Unretained(this)));
+  GetDefaultFocusableChild()->RequestFocus();
 }
 
 void WelcomeView::FinishIntro() {
@@ -638,7 +1059,7 @@ void WelcomeView::FinishIntro() {
   ribbon_timer_.Stop();
   ribbon_.reset();
   for (views::View* view : std::initializer_list<views::View*>{
-           mark_, headline_blur_, headline_, import_, dia_, start_}) {
+           mark_, headline_blur_, headline_, choice_}) {
     view->layer()->GetAnimator()->StopAnimating();
   }
   mark_docked_ = true;
@@ -646,9 +1067,11 @@ void WelcomeView::FinishIntro() {
   headline_blur_->layer()->SetOpacity(0);
   headline_blur_->layer()->SetTransform(gfx::Transform());
   headline_->layer()->SetTransform(gfx::Transform());
-  for (views::View* view : std::initializer_list<views::View*>{
-           mark_, headline_, import_, dia_, start_}) {
-    view->layer()->SetOpacity(1);
+  // An open picker keeps the column hidden.
+  const float column = PickerOpen() ? 0 : 1;
+  for (views::View* view :
+       std::initializer_list<views::View*>{mark_, headline_, choice_}) {
+    view->layer()->SetOpacity(column);
   }
   if (drift_timer_.IsRunning()) {
     drift_timer_.Stop();
@@ -657,16 +1080,24 @@ void WelcomeView::FinishIntro() {
 }
 
 void WelcomeView::CrossfadeTo(SidebarTint tint,
-                              bool dia,
+                              const std::u16string& source,
                               base::OnceClosure done) {
+  ClosePicker();
   FinishIntro();
-  views::LabelButton* imported = dia ? dia_.get() : import_.get();
-  const std::u16string text = dia ? u"Imported from Dia" : kImported;
-  imported->SetText(text);
-  imported->GetViewAccessibility().SetName(text);
-  import_->SetEnabled(false);
-  dia_->SetEnabled(false);
+  imported_ = true;
+  const std::u16string title = base::StrCat(
+      {u"Imported from ", source.empty() ? u"another browser" : source,
+       u" \u2713"});
+  import_card_->SetVisible(true);
+  import_title_->SetText(title);
+  import_subtitle_->SetText(
+      u"Spaces, Favorites, and pinned folders are ready.");
+  StyleDone(*import_, u"Done \u2713");
+  // Let's go is the next step now.
+  StyleButton(*start_, controls::Kind::kPrimary, kStartButton);
   InvalidateLayout();
+  start_->RequestFocus();
+  GetViewAccessibility().AnnounceText(title);
   views::AsViewClass<Theme>(theme_.get())->SetTint(tint);
   const base::TimeDelta fade = reduced_motion_ ? kReducedFade : kThemeFade;
   // The fields give way to the theme.
@@ -723,9 +1154,9 @@ void WelcomeView::Layout(PassKey) {
   // logo is laid out at the centre, where it rises in, and moves up to the
   // stack's top.
   const gfx::Size headline = headline_->GetPreferredSize();
-  const int buttons = 1 + import_->GetVisible() + dia_->GetVisible();
-  const welcome::ColumnLayout column =
-      welcome::LayoutColumn(h, headline.height(), buttons);
+  const int column_width = std::min(kColumnWidth, std::max(0, w - 72));
+  const welcome::ColumnLayout column = welcome::LayoutColumn(
+      h, headline.height(), LayoutChoice(column_width, /*apply=*/false));
   // Ribbon frames overhang the visible logo evenly, including when shrunk.
   const int mark_size = mark_view_size_ * column.mark / kMarkSize;
   mark_->SetImageSize(gfx::Size(mark_size, mark_size));
@@ -739,19 +1170,49 @@ void WelcomeView::Layout(PassKey) {
                     column.headline);
   }
   y += column.headline + column.choice_gap;
-  for (views::LabelButton* button : {import_.get(), dia_.get(), start_.get()}) {
-    if (button->GetVisible()) {
-      button->SetBounds((w - kButtonWidth) / 2, y, kButtonWidth, column.button);
-      y += column.button + column.button_gap;
-    }
-  }
-  // Bounds or late Arc detection can invalidate a queued dock destination.
+  choice_->SetBounds((w - column_width) / 2, y, column_width, column.choice);
+  LayoutChoice(column_width, /*apply=*/true);
+  // The picker sits centred in the window, in the column's place.
+  const gfx::Size picker = picker_->GetPreferredSize();
+  const int picker_height = std::min(picker.height(), std::max(0, h - 48));
+  picker_->SetBounds((w - picker.width()) / 2, (h - picker_height) / 2,
+                     picker.width(), picker_height);
+  // Bounds or a late card can invalidate a queued dock destination.
   ui::LayerAnimator* animator = mark_->layer()->GetAnimator();
   if (mark_docked_ && animator->GetTargetTransform() != MarkDocked()) {
     animator->StopAnimatingProperty(ui::LayerAnimationElement::TRANSFORM);
     mark_->layer()->SetTransform(MarkDocked());
   }
   StartDrift();
+}
+
+int WelcomeView::LayoutChoice(int width, bool apply) {
+  int y = 0;
+  for (views::View* card : {import_card_.get(), cli_card_.get()}) {
+    if (!card->GetVisible()) {
+      continue;
+    }
+    const int height = views::AsViewClass<Card>(card)->HeightFor(width);
+    if (apply) {
+      card->SetBounds(0, y, width, height);
+    }
+    y += height + kCardGap;
+  }
+  if (try_prompt_->GetVisible()) {
+    const int height =
+        views::AsViewClass<TryPrompt>(try_prompt_.get())->HeightFor(width);
+    if (apply) {
+      try_prompt_->SetBounds(0, y, width, height);
+    }
+    y += height + kCardGap;
+  }
+  y += kStartGap - kCardGap;
+  const int start_width = std::max(
+      kStartWidth, views::AsViewClass<SheetButton>(start_.get())->FitWidth());
+  if (apply) {
+    start_->SetBounds((width - start_width) / 2, y, start_width, kStartHeight);
+  }
+  return y + kStartHeight;
 }
 
 gfx::Transform WelcomeView::MarkDocked() const {
@@ -771,6 +1232,10 @@ uint32_t WelcomeView::BaseColor() const {
 }
 
 bool WelcomeView::AcceleratorPressed(const ui::Accelerator& accelerator) {
+  if (accelerator.key_code() == ui::VKEY_ESCAPE && PickerOpen()) {
+    picker_->HandleEscape();
+    return true;
+  }
   if (accelerator.key_code() == ui::VKEY_ESCAPE && EscSkipsTour(*this)) {
     Press(Action::kSkipTour);
     return true;
@@ -779,8 +1244,11 @@ bool WelcomeView::AcceleratorPressed(const ui::Accelerator& accelerator) {
 }
 
 views::View* WelcomeView::GetDefaultFocusableChild() {
-  for (views::LabelButton* button : {import_.get(), dia_.get(), start_.get()}) {
-    if (button->GetVisible() && button->GetEnabled()) {
+  if (PickerOpen()) {
+    return picker_;
+  }
+  for (views::LabelButton* button : {import_.get(), cli_.get()}) {
+    if (!imported_ && button->parent()->GetVisible() && button->GetEnabled()) {
       return button;
     }
   }
@@ -789,20 +1257,18 @@ views::View* WelcomeView::GetDefaultFocusableChild() {
 
 bool WelcomeView::OnKeyPressed(const ui::KeyEvent& event) {
   const auto* focus = GetFocusManager();
-  if (exiting_ || !focus || !Contains(focus->GetFocusedView()) ||
-      event.IsCommandDown() || event.IsControlDown() || event.IsAltDown()) {
+  if (exiting_ || PickerOpen() || !focus ||
+      !Contains(focus->GetFocusedView()) || event.IsCommandDown() ||
+      event.IsControlDown() || event.IsAltDown()) {
     return false;
   }
   views::LabelButton* button = nullptr;
-  Action action = Action::kStartBrowsing;
   switch (event.key_code()) {
-    case ui::VKEY_A:
+    case ui::VKEY_I:
       button = import_;
-      action = Action::kImport;
       break;
-    case ui::VKEY_D:
-      button = dia_;
-      action = Action::kImportDia;
+    case ui::VKEY_C:
+      button = cli_;
       break;
     case ui::VKEY_RETURN:
       button = start_;
@@ -810,11 +1276,17 @@ bool WelcomeView::OnKeyPressed(const ui::KeyEvent& event) {
     default:
       return false;
   }
-  if (!button->GetVisible() || !button->GetEnabled()) {
+  if (!button->parent()->GetVisible() || !button->GetVisible() ||
+      !button->GetEnabled()) {
     return false;
   }
-  if (!event.is_repeat()) {
-    Press(action);
+  if (event.is_repeat()) {
+    return true;
+  }
+  if (button == import_) {
+    OpenPicker();
+  } else {
+    Press(button == cli_ ? Action::kInstallCli : Action::kStartBrowsing);
   }
   return true;
 }

@@ -13,6 +13,7 @@
 #include "base/logging.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/task/single_thread_task_runner.h"
+#include "base/task/thread_pool.h"
 #include "base/time/time.h"
 #include "build/build_config.h"
 #include "chrome/browser/browser_process.h"
@@ -25,6 +26,7 @@
 #include "myarc/agent_profile.h"
 #include "myarc/arc_import.h"
 #include "myarc/browser_workspace_adapter.h"
+#include "myarc/control_prefs.h"
 #include "myarc/onboarding_prefs.h"
 #include "myarc/sidebar_tint.h"
 #include "myarc/test_buildflags.h"
@@ -49,6 +51,8 @@ namespace {
 
 // The quick start page the welcome's end opens on a fresh workspace.
 constexpr char kQuickStartUrl[] = "https://myarc.dev/welcome/";
+// The CLI card's Learn more.
+constexpr char kCliUrl[] = "https://myarc.dev/cli/";
 
 using EventKind = foundation::OnboardingEventKind;
 
@@ -71,7 +75,6 @@ constexpr char kMyarcTestOnboardingImport[] = "myarc-test-onboarding-import";
 constexpr char kMyarcTestOnboardingHold[] = "myarc-test-onboarding-hold";
 constexpr char kMyarcTestMuteSound[] = "myarc-test-mute-sound";
 constexpr char kMyarcTestReplayIntro[] = "myarc-test-replay-intro";
-constexpr char kMyarcTestNoArc[] = "myarc-test-no-arc";
 
 // The switch's milliseconds, or `fallback`, up to 30 seconds.
 base::TimeDelta SwitchDelay(const char* name, int fallback) {
@@ -91,6 +94,19 @@ PrefService* LocalState() {
 
 foundation::OnboardingEvent Event(EventKind kind) {
   return foundation::OnboardingEvent{kind, {}, {}};
+}
+
+// The workspace adapter of `profile`'s most recently used window.
+BrowserWorkspaceAdapter* AdapterFor(Profile* profile) {
+  BrowserWorkspaceAdapter* adapter = nullptr;
+  ForEachCurrentBrowserWindowInterfaceOrderedByActivation(
+      [&](BrowserWindowInterface* browser) {
+        if (browser->GetProfile() == profile) {
+          adapter = BrowserWorkspaceAdapter::ForBrowser(*browser);
+        }
+        return !adapter;
+      });
+  return adapter;
 }
 
 // `space`'s theme in `profile`'s workspace; none for an unthemed Space, which
@@ -203,7 +219,7 @@ void OnboardingController::Refresh() {
   PrefService* local_state = LocalState();
   // PlayIntro()'s welcome isn't the record's, so a refresh leaves it be.
   if (showcase_ || importing_ || recolouring_ || report_open_ || revealing_ ||
-      !local_state) {
+      awaiting_go_ || !local_state) {
     return;
   }
   // The agent's window is not the user's. A welcome that is still pending
@@ -313,26 +329,28 @@ void OnboardingController::ShowWelcome(bool offers_import) {
                 FROM_HERE, base::BindOnce(&OnboardingController::OnAction,
                                           controller, action));
           },
+          weak_factory_.GetWeakPtr()),
+      base::BindRepeating(
+          [](base::WeakPtr<OnboardingController> controller,
+             foundation::BrowserImportKind kind, const std::u16string&) {
+            base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+                FROM_HERE, base::BindOnce(&OnboardingController::ImportFrom,
+                                          controller, kind));
+          },
           weak_factory_.GetWeakPtr())));
   OnViewBoundsChanged(area_);
-  if (offers_import) {
-    HasDiaData(base::BindOnce(&OnboardingController::OnDiaDetected,
-                              weak_factory_.GetWeakPtr()));
-#if BUILDFLAG(MYARC_TEST_HOOKS)
-    const base::CommandLine& cmd = *base::CommandLine::ForCurrentProcess();
-    if (cmd.HasSwitch(kMyarcTestNoArc)) {
-      // Simulate a Mac without Arc installed.
-    } else if (cmd.HasSwitch(kMyarcTestOnboardingImport)) {
-      sheet_->ShowImportFromArc();
-    } else {
-      HasArcData(base::BindOnce(&OnboardingController::OnArcDetected,
-                                weak_factory_.GetWeakPtr()));
-    }
-#else
-    HasArcData(base::BindOnce(&OnboardingController::OnArcDetected,
-                              weak_factory_.GetWeakPtr()));
-#endif  // BUILDFLAG(MYARC_TEST_HOOKS)
-  }
+  sheet_->SetImportOffered(offers_import);
+  // An installed CLI shows as done, with its try-it prompt.
+  base::ThreadPool::PostTaskAndReplyWithResult(
+      FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
+      base::BindOnce(&IsAgentSkillInstalled),
+      base::BindOnce(
+          [](base::WeakPtr<OnboardingController> controller, bool installed) {
+            if (controller && controller->sheet_ && installed) {
+              controller->sheet_->SetCliInstalled(std::string());
+            }
+          },
+          weak_factory_.GetWeakPtr()));
   // New-window setup can still replace the frame in this task, especially
   // after closing the last window. Size and play once that setup finishes.
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
@@ -447,6 +465,7 @@ void OnboardingController::CloseWelcome() {
   sound_.reset();
 #endif  // BUILDFLAG(IS_MAC)
   recolouring_ = false;
+  awaiting_go_ = false;
   revealing_ = false;
   reveal_timer_.Stop();
   reveal_frames_.reset();
@@ -483,7 +502,7 @@ void OnboardingController::OnAction(WelcomeView::Action action) {
     }
     return;
   }
-  if (!local_state || !sheet_ || importing_ || revealing_) {
+  if (!local_state || !sheet_ || importing_ || recolouring_ || revealing_) {
     return;
   }
   // A press ends the desktop intro, showing the window, and fades the dim
@@ -494,17 +513,27 @@ void OnboardingController::OnAction(WelcomeView::Action action) {
 #endif  // BUILDFLAG(IS_MAC)
   switch (action) {
     case WelcomeView::Action::kStartBrowsing:
-      Run(Feed(*local_state, Event(EventKind::StartBrowsing)));
-      break;
-    case WelcomeView::Action::kImport:
-      importing_dia_ = false;
-      Run(Feed(*local_state, Event(EventKind::ImportStarted)));
-      break;
-    case WelcomeView::Action::kImportDia:
-      ImportFromDia();
-      break;
     case WelcomeView::Action::kSkipTour:
-      Run(Feed(*local_state, Event(EventKind::SkipTour)));
+      // After an import the record is at the reveal already; Let's go or
+      // Esc starts it.
+      if (std::exchange(awaiting_go_, false)) {
+        StartReveal();
+        break;
+      }
+      Run(Feed(*local_state,
+               Event(action == WelcomeView::Action::kSkipTour
+                         ? EventKind::SkipTour
+                         : EventKind::StartBrowsing)));
+      break;
+    case WelcomeView::Action::kInstallCli:
+      InstallCli();
+      break;
+    case WelcomeView::Action::kLearnMore:
+      if (BrowserWorkspaceAdapter* adapter = AdapterFor(profile_)) {
+        const auto opened = adapter->OpenInCurrentSpace(GURL(kCliUrl));
+        LOG_IF(ERROR, !opened.ok)
+            << "CLI page not opened: " << std::string(opened.error);
+      }
       break;
   }
 }
@@ -518,6 +547,7 @@ void OnboardingController::OnImportDone(const ArcImportOutcome& outcome) {
   auto event = Event(outcome.committed ? EventKind::ImportCommitted
                                        : EventKind::ImportCancelled);
   if (outcome.committed) {
+    imported_from_ = outcome.source;
     event.content_hash = outcome.content_hash;
     for (uint64_t id : outcome.space_ids) {
       event.space_ids.push_back(id);
@@ -553,7 +583,7 @@ void OnboardingController::ShowImported(uint64_t space) {
   recolouring_ = true;
   sheet_->CrossfadeTo(
       GetSidebarTint(dark, ThemeOf(*profile_, space), /*solid=*/true),
-      importing_dia_,
+      imported_from_,
       base::BindOnce(
           [](base::WeakPtr<OnboardingController> controller) {
             if (!controller || !controller->recolouring_) {
@@ -567,6 +597,17 @@ void OnboardingController::ShowImported(uint64_t space) {
             }
 #endif  // BUILDFLAG(MYARC_TEST_HOOKS)
             controller->recolouring_ = false;
+            bool reveal_now = false;
+#if BUILDFLAG(MYARC_TEST_HOOKS)
+            // Background captures can't press Let's go.
+            reveal_now = base::CommandLine::ForCurrentProcess()->HasSwitch(
+                kMyarcTestOnboardingEvent);
+#endif  // BUILDFLAG(MYARC_TEST_HOOKS)
+            // The welcome stays on the imported theme until Let's go.
+            controller->awaiting_go_ = !reveal_now;
+            if (!reveal_now) {
+              return;
+            }
             // Posted: this runs inside the sheet's animation, and Refresh
             // may close the sheet.
             base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
@@ -637,11 +678,6 @@ void OnboardingController::OpenImport() {
                              weak_factory_.GetWeakPtr());
   auto report_closed = base::BindOnce(&OnboardingController::OnReportClosed,
                                       weak_factory_.GetWeakPtr());
-  if (importing_dia_) {
-    myarc::ImportFromDia(*profile_, host_->GetWidget()->GetNativeWindow(),
-                         std::move(done), std::move(report_closed));
-    return;
-  }
 #if BUILDFLAG(MYARC_TEST_HOOKS)
   const base::CommandLine& command_line =
       *base::CommandLine::ForCurrentProcess();
@@ -653,27 +689,43 @@ void OnboardingController::OpenImport() {
     return;
   }
 #endif  // BUILDFLAG(MYARC_TEST_HOOKS)
-  ImportFromArc(*profile_, host_->GetWidget()->GetNativeWindow(),
-                std::move(done), std::move(report_closed));
+  ImportFromBrowser(*profile_, host_->GetWidget()->GetNativeWindow(),
+                    importing_kind_, std::move(done), std::move(report_closed));
 }
 
-void OnboardingController::ImportFromDia() {
-  if (PrefService* local_state = LocalState()) {
-    importing_dia_ = true;
-    Run(Feed(*local_state, Event(EventKind::ImportStarted)));
+void OnboardingController::ImportFrom(foundation::BrowserImportKind kind) {
+  PrefService* local_state = LocalState();
+  if (!local_state || !sheet_ || showcase_ || importing_ || recolouring_ ||
+      revealing_) {
+    return;
   }
+  intro_.reset();
+#if BUILDFLAG(IS_MAC)
+  sound_.reset();
+#endif  // BUILDFLAG(IS_MAC)
+  importing_kind_ = kind;
+  Run(Feed(*local_state, Event(EventKind::ImportStarted)));
 }
 
-void OnboardingController::OnDiaDetected(bool found) {
-  if (found && sheet_) {
-    sheet_->ShowImportFromDia();
+void OnboardingController::InstallCli() {
+  if (!sheet_) {
+    return;
   }
-}
-
-void OnboardingController::OnArcDetected(bool found) {
-  if (found && sheet_) {
-    sheet_->ShowImportFromArc();
-  }
+  sheet_->SetCliInstalling();
+  // The same installer as Settings > Advanced > Agent Control. Agent Control
+  // itself stays off until the user turns it on.
+  base::ThreadPool::PostTaskAndReplyWithResult(
+      FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
+      base::BindOnce(&InstallCliAndAgentSkill),
+      base::BindOnce(
+          [](base::WeakPtr<OnboardingController> controller,
+             std::string error) {
+            LOG_IF(ERROR, !error.empty()) << "CLI install failed: " << error;
+            if (controller && controller->sheet_) {
+              controller->sheet_->SetCliInstalled(error);
+            }
+          },
+          weak_factory_.GetWeakPtr()));
 }
 
 foundation::OnboardingTransition OnboardingController::Feed(
@@ -694,14 +746,7 @@ foundation::OnboardingTransition OnboardingController::Feed(
     return transition;
   }
   // The welcome's window is the most recently used one of this Profile.
-  BrowserWorkspaceAdapter* adapter = nullptr;
-  ForEachCurrentBrowserWindowInterfaceOrderedByActivation(
-      [&](BrowserWindowInterface* browser) {
-        if (browser->GetProfile() == profile_) {
-          adapter = BrowserWorkspaceAdapter::ForBrowser(*browser);
-        }
-        return !adapter;
-      });
+  BrowserWorkspaceAdapter* adapter = AdapterFor(profile_);
   uint64_t space_id = 0;
   if (adapter) {
     const auto sidebar = adapter->Sidebar();
@@ -789,7 +834,7 @@ void OnboardingController::PressForTest() {
   } else if (event == "start_browsing") {
     OnAction(WelcomeView::Action::kStartBrowsing);
   } else if (event == "import") {
-    OnAction(WelcomeView::Action::kImport);
+    ImportFrom(foundation::BrowserImportKind::Arc);
   }
 #endif  // BUILDFLAG(MYARC_TEST_HOOKS)
 }

@@ -29,7 +29,7 @@ class RevealFrames;
 // through the saved record and runs the effects it returns. Only one window
 // shows the welcome at a time. A committed import crossfades the welcome to
 // the first imported Space's theme. The reveal follows Let's go, or a
-// committed import once its report closes: the window switches to the first
+// committed import once Let's go is pressed: the window switches to the first
 // imported Space, the welcome fades away and the sidebar's rows settle in,
 // then `reveal_done` ends the welcome. When that opened the quick start
 // page and myArc isn't the default browser, a toast offers to make it so.
@@ -44,8 +44,10 @@ class RevealFrames;
 // only.
 //
 // With test hooks, --myarc-test-onboarding-event=skip_tour, start_browsing
-// or import presses that button (Esc for skip_tour) a second after the
-// welcome shows, or --myarc-test-onboarding-event-delay=<ms> after it.
+// or import presses that button (Esc for skip_tour; import imports from Arc)
+// a second after the welcome shows, or
+// --myarc-test-onboarding-event-delay=<ms> after it, and an import's reveal
+// then follows without Let's go.
 // --myarc-test-onboarding-import=<file> imports that export instead of
 // asking for one, pressing Import in the preview.
 // --myarc-test-onboarding-hold keeps the welcome at the reveal after the
@@ -114,9 +116,11 @@ class OnboardingController final : public views::ViewObserver {
   // Crossfades the welcome to the theme of `space`, then runs the reveal.
   void ShowImported(uint64_t space);
   void OpenImport();
-  void OnArcDetected(bool found);
-  void OnDiaDetected(bool found);
-  void ImportFromDia();
+  // The picker's Import button: imports from `kind` through the record's
+  // import step.
+  void ImportFrom(foundation::BrowserImportKind kind);
+  // The CLI card's Install: the installer Settings > Advanced uses.
+  void InstallCli();
   void OnReportClosed();
   // The welcome fades away while the rows settle, then FinishReveal feeds
   // `reveal_done`.
@@ -153,7 +157,13 @@ class OnboardingController final : public views::ViewObserver {
   // The welcome shows only for PlayIntro(), so its buttons change nothing.
   bool showcase_ = false;
   bool importing_ = false;
-  bool importing_dia_ = false;
+  foundation::BrowserImportKind importing_kind_ =
+      foundation::BrowserImportKind::Arc;
+  // The browser the committed import came from, for the Import card.
+  std::u16string imported_from_;
+  // An import landed and the welcome holds its theme until Let's go, or Esc,
+  // starts the reveal the record is at.
+  bool awaiting_go_ = false;
   // The welcome crossfades to the imported theme; the reveal follows.
   bool recolouring_ = false;
   // The import's report shows; the reveal waits for it to close.
