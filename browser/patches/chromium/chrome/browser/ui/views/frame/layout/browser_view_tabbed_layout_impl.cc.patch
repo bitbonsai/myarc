@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
-index 87b2cca2a37cf11275148f49e8cde0125aaeb566..34b247901a2ecdb5794f3d120d9ae0e4ca42b94a 100644
+index 87b2cca2a37cf11275148f49e8cde0125aaeb566..55821c8451322f09679b6deb5f13ee5a8d7e9483 100644
 --- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
 +++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
 @@ -9,6 +9,7 @@
@@ -344,9 +344,11 @@ index 87b2cca2a37cf11275148f49e8cde0125aaeb566..34b247901a2ecdb5794f3d120d9ae0e4
    }
  
    // Want to cut the vertical tabstrip and its decorations out of the top
-@@ -1612,9 +1756,13 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+@@ -1611,17 +1755,29 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+   CustomCornersBackground::Cutouts main_background_cutout_views;
    CustomCornersBackground::Cutouts tab_strip_cutout_views;
    int side_panel_start = layout_data_->revised_params.visual_client_area.x();
++  int side_panel_end = layout_data_->revised_params.visual_client_area.right();
  
 +  // Arc's peeked sidebar is opaque, without a blur showing through.
 +  const bool myarc_peek =
@@ -360,7 +362,22 @@ index 87b2cca2a37cf11275148f49e8cde0125aaeb566..34b247901a2ecdb5794f3d120d9ae0e4
  
    // Set vertical tabstrip corners.
    CustomCorners::ColorChoiceWithAlpha frame_color(CustomCorners::FrameTheme(),
-@@ -1633,8 +1781,19 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+                                                   1.0f);
+   CustomCornersBackground* vertical_tabs_background = nullptr;
+   if (layout_data_->tab_strip_type == TabStripType::kVertical) {
+-    side_panel_start = views().vertical_tab_strip_region_view->bounds().right();
++    // A sidebar docked right bounds the side panel's right edge instead.
++    if (views().vertical_tab_strip_region_view->myarc_docked_right()) {
++      side_panel_end = std::min(
++          side_panel_end, views().vertical_tab_strip_region_view->x());
++    } else {
++      side_panel_start =
++          views().vertical_tab_strip_region_view->bounds().right();
++    }
+ 
+     // Vertical tabstrip goes all the way to the top of the window if it is not
+     // collapsed or there are no caption buttons on the leading edge.
+@@ -1633,8 +1789,19 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
      CHECK(vertical_tabs_background)
          << "Expected vertical tab strip to have a CustomCornersBackground.";
  
@@ -381,7 +398,7 @@ index 87b2cca2a37cf11275148f49e8cde0125aaeb566..34b247901a2ecdb5794f3d120d9ae0e4
          frame_color.opacity = 0.0f;
        }
        // Use a curve that goes very close to 1 very quickly, but still has a
-@@ -1646,9 +1805,17 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+@@ -1646,9 +1813,17 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
        vertical_tabs_background_color.opacity = static_cast<float>(
            (1.0 - flyover_background_base_opacity) * frame_color.opacity +
            flyover_background_base_opacity * flyover_panel_opacity);
@@ -401,7 +418,7 @@ index 87b2cca2a37cf11275148f49e8cde0125aaeb566..34b247901a2ecdb5794f3d120d9ae0e4
      }
  
      // Ensure that corners of the window remain rounded.
-@@ -1691,12 +1858,23 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+@@ -1691,12 +1866,23 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
            vertical_tabs_bottom_corner_size;
      }
  
@@ -427,7 +444,7 @@ index 87b2cca2a37cf11275148f49e8cde0125aaeb566..34b247901a2ecdb5794f3d120d9ae0e4
        shadow_frame->SetShadowCornerRadius(vertical_tabs_bottom_corner_size);
        shadow_frame->SetShadowOpacity(vertical_tabs_bottom_corner_amount);
        shadow_frame->SetShadowVisible(true);
-@@ -1726,19 +1904,37 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+@@ -1726,19 +1912,37 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
      if (animation.expand_on_hover_width > 0.0) {
        vertical_tabs_outline.bottom = true;
      }
@@ -467,3 +484,15 @@ index 87b2cca2a37cf11275148f49e8cde0125aaeb566..34b247901a2ecdb5794f3d120d9ae0e4
          main_background_cutout_views.push_back(
              views().vertical_tab_strip_bottom_corner);
          tab_strip_cutout_views.push_back(
+@@ -1958,9 +2162,8 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+   if (IsParentedToAndVisible(views().side_panel, views().browser_view)) {
+     const int left_overlap =
+         std::max(0, side_panel_start - views().side_panel->x());
+-    const int right_overlap = std::max(
+-        0, views().side_panel->bounds().right() -
+-               layout_data_->revised_params.visual_client_area.right());
++    const int right_overlap =
++        std::max(0, views().side_panel->bounds().right() - side_panel_end);
+     if (left_overlap > 0 || right_overlap > 0) {
+       gfx::Rect side_panel_visible_bounds =
+           views().side_panel->GetLocalBounds();

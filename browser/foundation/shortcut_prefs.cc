@@ -400,14 +400,17 @@ std::u16string FormatKeyCode(ui::KeyboardCode key) {
 
 void RegisterShortcutPrefs(PrefRegistrySimple& registry) {
   registry.RegisterBooleanPref(kShowToolbarPref, false);
-  registry.RegisterStringPref(kSidebarSidePref, kSidebarSideLeft);
   registry.RegisterDictionaryPref(kShortcutOverridesPref);
   registry.RegisterDictionaryPref(kShortcutPrioritiesPref);
 }
 
-bool IsSidebarOnRight(const PrefService* local_state) {
-  return local_state && local_state->FindPreference(kSidebarSidePref) &&
-         local_state->GetString(kSidebarSidePref) == kSidebarSideRight;
+void RegisterLayoutProfilePrefs(PrefRegistrySimple& registry) {
+  registry.RegisterStringPref(kSidebarSidePref, kSidebarSideLeft);
+}
+
+bool IsSidebarOnRight(const PrefService* prefs) {
+  return prefs && prefs->FindPreference(kSidebarSidePref) &&
+         prefs->GetString(kSidebarSidePref) == kSidebarSideRight;
 }
 
 void BindShortcutLocalState(PrefService* local_state) {

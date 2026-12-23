@@ -19,14 +19,14 @@ namespace myarc {
 
 inline constexpr char kShowToolbarPref[] = "myarc.show_toolbar";
 
-// Local State string: which window edge the sidebar docks to, "left" (the
-// default) or "right".
+// Profile string pref: which window edge the sidebar docks to, "left" (the
+// default) or "right". Each Profile keeps its own.
 inline constexpr char kSidebarSidePref[] = "myarc.sidebar.side";
 inline constexpr char kSidebarSideLeft[] = "left";
 inline constexpr char kSidebarSideRight[] = "right";
 
-// True when `local_state` docks the sidebar on the right edge.
-bool IsSidebarOnRight(const PrefService* local_state);
+// True when the Profile's `prefs` dock the sidebar on the right edge.
+bool IsSidebarOnRight(const PrefService* prefs);
 
 // Local State dictionary mapping stable shortcut action IDs to either:
 //   - {"key": int(ui::KeyboardCode), "modifiers": int(ui::EventFlags)}
@@ -65,6 +65,8 @@ struct ActiveShortcutOverride {
 };
 
 void RegisterShortcutPrefs(PrefRegistrySimple& registry);
+// Profile prefs: the sidebar's docked edge.
+void RegisterLayoutProfilePrefs(PrefRegistrySimple& registry);
 
 // Binds Local State so keyboard dispatch and menu refresh can read overrides
 // without depending on BrowserProcess. Safe to call repeatedly or with null.
