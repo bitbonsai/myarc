@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/location_bar/location_bar_view.cc b/chrome/browser/ui/views/location_bar/location_bar_view.cc
-index a6921243f52866a61e1a2a66009f26ecb7bb8a95..88f4af3c5acf17d36fdd36df1200994e1b6b9bdc 100644
+index a6921243f52866a61e1a2a66009f26ecb7bb8a95..15e2487ef282d8aa7ffd3f78bc903255f017ce85 100644
 --- a/chrome/browser/ui/views/location_bar/location_bar_view.cc
 +++ b/chrome/browser/ui/views/location_bar/location_bar_view.cc
 @@ -6,11 +6,13 @@
@@ -476,7 +476,29 @@ index a6921243f52866a61e1a2a66009f26ecb7bb8a95..88f4af3c5acf17d36fdd36df1200994e
    if (is_hovering) {
      // Only show the hover animation when omnibox is in unfocused steady state.
      if (!omnibox_view_->HasFocus()) {
-@@ -2523,11 +2809,19 @@ SkColor LocationBarView::GetSecurityChipColor(
+@@ -2361,9 +2647,20 @@ void LocationBarView::OnOmniboxHovered(bool is_hovering) {
+   }
+ }
+ 
++void LocationBarView::SetMyarcCompactFont(bool compact) {
++  if (myarc_compact_font_ == compact) {
++    return;
++  }
++  myarc_compact_font_ = compact;
++  OnTouchUiChanged();
++}
++
+ void LocationBarView::OnTouchUiChanged() {
+-  const gfx::FontList& font_list = views::TypographyProvider::Get().GetFont(
++  gfx::FontList font_list = views::TypographyProvider::Get().GetFont(
+       CONTEXT_OMNIBOX_PRIMARY, views::style::STYLE_PRIMARY);
++  if (myarc_compact_font_) {
++    font_list = font_list.DeriveWithSizeDelta(-1);
++  }
+   location_icon_view_->SetFontList(font_list);
+   omnibox_view_->SetFontList(font_list);
+   ime_inline_autocomplete_view_->SetFontList(font_list);
+@@ -2523,11 +2820,19 @@ SkColor LocationBarView::GetSecurityChipColor(
    ui::ColorId id = kColorOmniboxText;
    if (security_level == security_state::DANGEROUS) {
      id = kColorOmniboxSecurityChipDangerous;
@@ -496,7 +518,7 @@ index a6921243f52866a61e1a2a66009f26ecb7bb8a95..88f4af3c5acf17d36fdd36df1200994e
  bool LocationBarView::ShowPageInfoDialog() {
    WebContents* contents = GetWebContents();
    if (!contents) {
-@@ -2541,6 +2835,10 @@ bool LocationBarView::ShowPageInfoDialog() {
+@@ -2541,6 +2846,10 @@ bool LocationBarView::ShowPageInfoDialog() {
  
    DCHECK(GetWidget());
  
@@ -507,7 +529,7 @@ index a6921243f52866a61e1a2a66009f26ecb7bb8a95..88f4af3c5acf17d36fdd36df1200994e
    std::unique_ptr<PageInfoBubbleSpecification> specification =
        PageInfoBubbleSpecification::Builder(views::BubbleAnchor(this),
                                             GetWidget()->GetNativeWindow(),
-@@ -2577,10 +2875,27 @@ ui::ImageModel LocationBarView::GetLocationIcon(
+@@ -2577,10 +2886,27 @@ ui::ImageModel LocationBarView::GetLocationIcon(
      return GetOmniboxController()->edit_model()->GetAddContextIcon(dip_size);
    }
  
@@ -536,7 +558,7 @@ index a6921243f52866a61e1a2a66009f26ecb7bb8a95..88f4af3c5acf17d36fdd36df1200994e
                     View::GetColorProvider()->GetColor(
                         kColorOmniboxResultsStarterPackIcon),
                     View::GetColorProvider()->GetColor(
-@@ -2674,7 +2989,6 @@ void LocationBarView::OnAppShimChanged(const webapps::AppId& app_id) {
+@@ -2674,7 +3000,6 @@ void LocationBarView::OnAppShimChanged(const webapps::AppId& app_id) {
  }
  #endif
  
