@@ -98,6 +98,9 @@ struct Prompt {
   std::u16string label;
   std::vector<rust::Box<foundation::ControlReply>> hellos;
   std::unique_ptr<ControlPrompt> view;
+  // The user had shared tabs when the prompt showed, so "Switch to Agent
+  // Space" started unchecked and its answer isn't remembered as the default.
+  bool shared_tabs = false;
   base::OneShotTimer timeout;
 };
 
@@ -331,7 +334,8 @@ void FinishPrompt(uint64_t prompt_id, ControlPrompt::Answer answer) {
   if (answer == ControlPrompt::Answer::kAllow) {
     Approved().insert(prompt->name);
     const bool show_agent = prompt->view->option_checked();
-    if (g_browser_process && g_browser_process->local_state()) {
+    if (!prompt->shared_tabs && g_browser_process &&
+        g_browser_process->local_state()) {
       SetShowAgentOnAllow(g_browser_process->local_state(), show_agent);
     }
     if (show_agent && !GuardedLaunch()) {
@@ -404,10 +408,16 @@ void ShowNextPrompt() {
       // card would wait unseen behind the terminal. Show it in front instead.
       widget->Activate();
     }
-    const bool show_agent_default = ShouldShowAgentOnAllow(
-        g_browser_process ? g_browser_process->local_state() : nullptr);
+    // An agent the user shared tabs with works in those tabs, so switching
+    // to the Agent Space would show an empty Space.
+    prompt.shared_tabs =
+        !BrowserWorkspaceAdapter::CollectSharedAgentTabs().empty();
+    const bool show_agent_default =
+        !prompt.shared_tabs &&
+        ShouldShowAgentOnAllow(
+            g_browser_process ? g_browser_process->local_state() : nullptr);
     prompt.view = std::make_unique<ControlPrompt>(
-        *widget, prompt.label, show_agent_default,
+        *widget, prompt.label, show_agent_default, prompt.shared_tabs,
         base::BindOnce(&FinishPrompt, prompt.id));
     // A little after the client's own deadline, which answers it.
     prompt.timeout.Start(

@@ -133,7 +133,9 @@ While browser control is enabled, the user may right-click any single tab outsid
 
 - `tabs.list` includes open `http(s)` shared tabs alongside Agent Space tabs, adding `"shared": true` and `"space"` (the owning Space name, or `"Favorites"`). Every other unshared tab in the same Space or Profile remains hidden and denied.
 - Allowed on shared tabs: `page.snapshot`, `page.text`, `page.screenshot`, `page.console`, `page.network`, `page.viewport`, `page.wait`, `page.click`, `page.dblclick`, `page.hover`, `page.focus`, `page.scroll_into_view`, `page.fill`, `page.select`, `page.press`, `page.scroll`, `page.batch`, and `page.eval` (when `myarc.control.eval_enabled` is on). The `http(s)`-only URL rules still apply on every call.
-- Denied on shared tabs: `tab.close`, `tab.archive`, `tab.pin`, `tab.unpin`, `tab.move`, `tab.rename`, `tab.favorite`, `tab.activate`, `tab.navigate`, `tab.back`, `tab.forward`, and `tab.reload` answer `denied` (`"Shared tabs cannot be closed or modified by agents"`).
+- Denied on shared tabs: `tab.close`, `tab.archive`, `tab.pin`, `tab.unpin`, `tab.move`, `tab.rename`, `tab.favorite`, `tab.activate`, `tab.navigate`, `tab.back` and `tab.forward` answer `denied` (`"Shared tabs cannot be closed or modified by agents"`). `tab.reload` runs only when the shared tab's page crashed, so an agent can bring it back; on a live page it answers `denied`.
+- When several windows show the shared tab, commands act on a page that is still running, preferring the one its window shows, so a page the user reloaded replaces one that crashed in another window.
+- A handle of another Profile that isn't shared answers `denied` with "not shared with agents". Sharing ends on restart, so a remembered handle, such as the CLI's current tab, needs the user to share the tab again.
 - Revocation is immediate: clicking the live **Agent** badge on the shared tab row, choosing **Stop Sharing with Agent** in the tab's context menu, closing or archiving the tab, turning off **Allow agents to control myArc** (`myarc.control.enabled`), or restarting myArc immediately revokes access so subsequent commands fail.
 
 ### Page snapshot

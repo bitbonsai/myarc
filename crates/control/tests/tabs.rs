@@ -1040,7 +1040,6 @@ fn shared_tab_refuses_close_pin_archive_and_reorganize_commands() {
         ),
         ("tab.back", json!({ "tab": handle })),
         ("tab.forward", json!({ "tab": handle })),
-        ("tab.reload", json!({ "tab": handle })),
     ] {
         match route_with_shared(
             &mut workspace,
@@ -1060,6 +1059,63 @@ fn shared_tab_refuses_close_pin_archive_and_reorganize_commands() {
             other => panic!("{command} on shared tab should be refused, got {other:?}"),
         }
     }
+}
+
+#[test]
+fn shared_tab_routes_reload_for_the_browser_to_check_a_crash() {
+    let (mut workspace, _agent_tab, shared_tab) = seeded();
+    let agent_tag = profile_tag("Agent Profile");
+    let shared = vec![SharedTab {
+        item: shared_tab,
+        profile_tag: String::new(),
+        space: String::from("Everyday"),
+    }];
+    in_profile(&agent_tag, || {
+        match route_with_shared(
+            &mut workspace,
+            DEFAULT_WINDOW_ID,
+            &request(
+                "tab.reload",
+                json!({ "tab": format_tab_handle(shared_tab, "") }),
+            ),
+            &shared,
+        ) {
+            Routed::SharedTab {
+                profile_tag: tag,
+                action: TabAction::Reload { item },
+            } => {
+                assert_eq!(tag, "");
+                assert_eq!(item, shared_tab);
+            }
+            other => panic!("tab.reload on a shared tab should reach the browser, got {other:?}"),
+        }
+    });
+}
+
+#[test]
+fn unshared_tab_of_another_profile_says_sharing_ended() {
+    let (mut workspace, _agent_tab, shared_tab) = seeded();
+    let agent_tag = profile_tag("Agent Profile");
+    // After a restart nothing is shared, so a remembered handle such as the
+    // CLI's current tab names a tab the agent can no longer reach.
+    let handle = format_tab_handle(shared_tab, "");
+    in_profile(&agent_tag, || {
+        match route_with_shared(
+            &mut workspace,
+            DEFAULT_WINDOW_ID,
+            &request("page.snapshot", json!({ "tab": handle })),
+            &[],
+        ) {
+            Routed::Answered(resp) => match resp.outcome {
+                Outcome::Denied { reason } => {
+                    assert!(reason.contains("not shared with agents"), "{reason}");
+                    assert!(reason.contains("share it again"), "{reason}");
+                }
+                other => panic!("expected denied, got {other:?}"),
+            },
+            other => panic!("expected an answer, got {other:?}"),
+        }
+    });
 }
 
 #[test]

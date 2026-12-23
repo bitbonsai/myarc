@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "base/containers/span.h"
+#include "base/feature_list.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
 #include "base/json/json_reader.h"
@@ -33,6 +34,7 @@
 #include "base/values.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/common/actor.mojom.h"
+#include "chrome/common/chrome_features.h"
 #include "chrome/common/chrome_isolated_world_ids.h"
 #include "chrome/common/chrome_render_frame.mojom.h"
 #include "components/actor/core/task_id.h"
@@ -894,6 +896,14 @@ class ActionRun final : public content::WebContentsObserver {
 
   // Checks the target and scrolls it into view, then runs the action.
   void Initialize(actor::mojom::ToolActionPtr action) {
+    // The renderer's actor::ToolExecutor CHECKs GlicActor, so without it the
+    // page would crash instead of acting.
+    if (!base::FeatureList::IsEnabled(features::kGlicActor)) {
+      Finish(foundation::ActionStatus::Refused,
+             "Page actions are off in this build (GlicActor is disabled); "
+             "page.snapshot and page.text still work");
+      return;
+    }
     auto invocation = actor::mojom::ToolInvocation::New();
     invocation->task_id = task_id_;
     invocation->action = std::move(action);
@@ -2524,6 +2534,8 @@ void RunTabAction(BrowserWorkspaceAdapter& target,
       case TabActionKind::Console:
       case TabActionKind::Network:
       case TabActionKind::Viewport:
+      // Only after the page crashed; checked below once the page is found.
+      case TabActionKind::Reload:
         break;
       default:
         foundation::refuse_control_request(
@@ -2697,6 +2709,13 @@ void RunTabAction(BrowserWorkspaceAdapter& target,
       return;
     }
     case TabActionKind::Reload: {
+      // A shared tab is the user's: an agent may only bring back a page that
+      // crashed under it.
+      if (plan.shared && !page->IsCrashed()) {
+        Answer(*reply, TabStatus::Denied,
+               "A shared tab can be reloaded only after its page crashed");
+        return;
+      }
       auto* wait = new CommitWait(*page, plan.item, std::move(reply), false);
       controller.Reload(content::ReloadType::NORMAL,
                         /*check_for_repost=*/true);

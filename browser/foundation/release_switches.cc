@@ -113,12 +113,15 @@ void MaybeEnableReleaseMode(base::CommandLine& command_line) {
        }) {
     AddFeature(command_line, "enable-features", feature);
   }
+  // GlicActor stays on: browser control drives the renderer's actor tools
+  // (chrome/renderer/actor), and actor::ToolExecutor CHECKs it, so turning it
+  // off crashes the page on every page.click or page.fill. Glic and its actor
+  // UI stay off.
   for (const char* feature : {
            "AttributionReportingCrossAppWeb",
            "BrowsingTopics",
            "Compose",
            "Glic",
-           "GlicActor",
            "GlicActorUi",
            "HistoryEmbeddings",
            "InitialWebUI",

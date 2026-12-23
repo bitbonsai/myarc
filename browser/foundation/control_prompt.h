@@ -43,11 +43,14 @@ class ControlPrompt : public views::WidgetObserver {
     bool center_icon = false;
   };
 
-  // `client` is already cleaned for display. `done` runs once, with kClosed
-  // when the window goes away first, and never after this object is gone.
+  // `client` is already cleaned for display. `shared_tabs` says the user
+  // shared tabs with agents, which the body then names. `done` runs once,
+  // with kClosed when the window goes away first, and never after this object
+  // is gone.
   ControlPrompt(views::Widget& parent,
                 const std::u16string& client,
                 bool show_agent_default,
+                bool shared_tabs,
                 Done done);
   ControlPrompt(views::Widget& parent, const Copy& copy, Done done);
   ControlPrompt(const ControlPrompt&) = delete;

@@ -350,7 +350,8 @@ pub fn route(workspace: &mut Workspace, window_id: WindowId, req: &Request) -> R
 /// Like [`route`], also accepting user-shared tabs from outside the agent
 /// Space. Shared tabs appear in `tabs.list` and allow observation/interaction
 /// (`page.*`) commands, while refusing close, navigation and workspace
-/// reorganization commands.
+/// reorganization commands. `tab.reload` routes too, and the browser runs it
+/// only when the shared tab's page crashed.
 pub fn route_with_shared(
     workspace: &mut Workspace,
     window_id: WindowId,
@@ -924,7 +925,10 @@ fn tab_action(
         }
         _ => {
             let params = Params::parse(params, &["tab"]).map_err(invalid)?;
-            let allow_shared = matches!(command, "page.snapshot" | "page.screenshot");
+            // A shared tab reloads only after its page crashed; the browser
+            // checks that, since only it knows.
+            let allow_shared =
+                matches!(command, "page.snapshot" | "page.screenshot" | "tab.reload");
             let (shared_tag, item) = resolve_tab(workspace, &params, shared, allow_shared)?;
             let action = match command {
                 "tab.activate" => TabAction::Activate { item },
@@ -1215,7 +1219,7 @@ fn resolve_tab(
         }
         return Err(Outcome::Denied {
             reason: format!(
-                "Tab {handle} belongs to another Profile than the one browser control uses; run tabs.list for this Profile's handles"
+                "Tab {handle} is in another Profile and not shared with agents; sharing ends when the tab closes or myArc quits, so ask the user to share it again, then run tabs.list"
             ),
         });
     }

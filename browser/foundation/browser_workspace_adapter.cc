@@ -3259,7 +3259,7 @@ content::WebContents* BrowserWorkspaceAdapter::FindSharedPage(
   if (!IsControlEnabled(local_state)) {
     return nullptr;
   }
-  content::WebContents* found = nullptr;
+  Profile* found = nullptr;
   GlobalBrowserCollection::GetInstance()->ForEach(
       [&](BrowserWindowInterface* browser) {
         Profile* profile = browser->GetProfile();
@@ -3267,16 +3267,37 @@ content::WebContents* BrowserWorkspaceAdapter::FindSharedPage(
             profile->GetBaseName().AsUTF8Unsafe() != profile_dir) {
           return true;
         }
-        if (!ForProfile(*profile).shared_agent_tabs.contains(item)) {
-          return false;
-        }
-        if (auto* adapter = BrowserWorkspaceAdapter::ForBrowser(*browser)) {
-          found = adapter->FindPage(item, owner);
-          return false;
-        }
-        return true;
+        found = profile;
+        return false;
       });
-  return found;
+  if (!found || !ForProfile(*found).shared_agent_tabs.contains(item)) {
+    return nullptr;
+  }
+  // Each window that shows the item has its own page for it. A crashed page
+  // stays crashed until it is reloaded, and the user reloads the one in front
+  // of them, so prefer a live page, then the one its window shows.
+  content::WebContents* best = nullptr;
+  int best_rank = -1;
+  for (const auto& adapter : ForProfile(*found).adapters) {
+    if (!adapter->tabs_) {
+      continue;
+    }
+    for (int i = 0; i < adapter->tabs_->count(); ++i) {
+      content::WebContents* page = adapter->tabs_->GetWebContentsAt(i);
+      const auto* binding = Binding::Get(*page);
+      if (!binding || binding->item() != item) {
+        continue;
+      }
+      const int rank = (page->IsCrashed() ? 0 : 2) +
+                       (adapter->tabs_->IsTabInForeground(i) ? 1 : 0);
+      if (rank > best_rank) {
+        best = page;
+        best_rank = rank;
+        *owner = adapter;
+      }
+    }
+  }
+  return best ? best : AnyPage(*found, item);
 }
 foundation::MutationResult BrowserWorkspaceAdapter::Save(
     uint64_t item,

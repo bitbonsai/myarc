@@ -435,13 +435,18 @@ gfx::Rect ComputePromptBounds(views::Widget& parent,
 ControlPrompt::ControlPrompt(views::Widget& parent,
                              const std::u16string& client,
                              bool show_agent_default,
+                             bool shared_tabs,
                              Done done)
     : ControlPrompt(
           parent,
           Copy{
               .title = client + u" wants to control your Agent Space",
-              .body = u"It can open tabs, read pages and click in the Agent "
-                      u"Space. It can’t see your other Spaces.",
+              .body = shared_tabs
+                          ? u"It can open tabs, read pages and click in the "
+                            u"Agent Space and in the tabs you shared. It "
+                            u"can’t see your other tabs."
+                          : u"It can open tabs, read pages and click in the "
+                            u"Agent Space. It can’t see your other Spaces.",
               .decline = u"Don’t allow",
               .accept = u"Allow",
               .centered = true,

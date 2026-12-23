@@ -684,6 +684,7 @@ source_set("browser_workspace_adapter") {
     "//chrome/browser/ui/tabs",
     "//chrome/browser/ui/tabs:tab_strip",
     "//chrome/common",
+    "//chrome/common:chrome_features",
     "//chrome/common:constants",
     "//chrome/common:mojo_bindings",
     "//components/actor/core:task_id",
