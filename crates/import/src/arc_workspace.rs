@@ -41,7 +41,7 @@ use myarc_workspace::{
     SpaceId, Workspace, WorkspaceError,
 };
 
-use crate::arc_markdown::{Entry, Group, Report, Scheme};
+use crate::arc_markdown::{Entry, Group, GroupKind, Report, Scheme};
 
 pub use crate::arc_markdown::FAVORITES_LABEL;
 
@@ -358,7 +358,7 @@ fn collect_group_entries<'a>(
 }
 
 fn is_favorites(group: &Group) -> bool {
-    group.favorites
+    group.kind() == GroupKind::Favorites
 }
 
 /// Pins a reused Space already has, by URL, each answering for one entry.

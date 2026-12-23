@@ -96,6 +96,15 @@ pub struct Group {
 }
 
 impl Group {
+    /// Whether this is a Favorites section or an ordinary pinned folder.
+    pub fn kind(&self) -> GroupKind {
+        if self.favorites {
+            GroupKind::Favorites
+        } else {
+            GroupKind::Pinned
+        }
+    }
+
     /// Total number of groups in this subtree (self plus all descendants).
     pub fn count_tree(&self) -> usize {
         1 + self.children.iter().map(Self::count_tree).sum::<usize>()
@@ -133,6 +142,15 @@ pub struct Entry {
     /// The page title Arc saved with the tab. Empty when unknown; only Arc's
     /// sidebar file has titles.
     pub title: String,
+}
+
+/// How a browser bookmark container maps into a report.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GroupKind {
+    /// A Favorites bar or reading list section sits apart from ordinary folders.
+    Favorites,
+    /// An ordinary bookmark folder or pinned list.
+    Pinned,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
