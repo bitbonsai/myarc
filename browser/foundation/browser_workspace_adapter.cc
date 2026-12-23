@@ -3145,11 +3145,18 @@ void BrowserWorkspaceAdapter::SetTabSharedWithAgent(uint64_t item,
   BrowserWorkspaceAdapter* owner = nullptr;
   content::WebContents* page = FindPage(item, &owner);
   if (!page && row->has_url) {
-    OpenDormantPage(*row, &page);
+    // Like a click on the row: the new page binds to this item, not to a new
+    // Temporary row the tab strip observer would otherwise make for it.
+    base::AutoReset<bool> changing(&changing_, true);
+    if (OpenDormantPage(*row, &page).ok) {
+      PersistBindings();
+    }
   }
-  if (page) {
-    EnsureControlPageObserver(*page);
+  // Share only a tab that has a page an agent can reach.
+  if (!page) {
+    return;
   }
+  EnsureControlPageObserver(*page);
   if (set.insert(item).second) {
     NotifyAdaptersControlChanged(*profile_);
   }
