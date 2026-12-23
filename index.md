@@ -80,21 +80,19 @@ Personal
 Stop
 
 - Reading
-- Gbitbonsai/myarc
-- \>CLI \& MCP
+- YHacker News
+- Xxkcd: Standards
 
 ↓ Clear
 
 New Tab
 
 - WTim Berners-Lee \- Wikipedia
-- YHacker News
 - Mauricio Wolff
-- Xxkcd: Standards
-- $Checkout:3000
+- WBonsai \- Wikipedia
 
 WWikipedia
-\>Docs
+YHacker News
 
 en.wikipedia.org
 
