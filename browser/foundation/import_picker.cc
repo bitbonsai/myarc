@@ -57,11 +57,13 @@ namespace {
 
 constexpr int kWidth = 480;
 constexpr int kSidePadding = 22;
+constexpr int kModalSidePadding = 8;
 constexpr int kBodyPadding = 14;
+constexpr int kModalBodyPadding = 0;
 constexpr int kHeaderTop = 20;
-constexpr int kModalHeaderTop = 6;
+constexpr int kModalHeaderTop = 2;
 constexpr int kHeaderBottom = 16;
-constexpr int kBottomPadding = 26;
+constexpr int kBottomPadding = 28;
 constexpr int kRowHeight = 58;
 constexpr int kRowGap = 6;
 constexpr int kDividerHeight = 13;
@@ -661,7 +663,8 @@ void ImportPicker::ApplyProgress(double value) {
 }
 
 int ImportPicker::ContentHeight(double value) const {
-  const int width = kWidth - 2 * kBodyPadding;
+  const int body_pad = fixed_height_ ? kModalBodyPadding : kBodyPadding;
+  const int width = kWidth - 2 * body_pad;
   const int header_top = fixed_height_ ? kModalHeaderTop : kHeaderTop;
   int height = header_top + title_->GetPreferredSize().height() + 4 +
                subtitle_->GetPreferredSize().height() + kHeaderBottom;
@@ -708,24 +711,26 @@ gfx::Size ImportPicker::CalculatePreferredSize(
 }
 
 void ImportPicker::Layout(PassKey) {
+  const int side_pad = fixed_height_ ? kModalSidePadding : kSidePadding;
+  const int body_pad = fixed_height_ ? kModalBodyPadding : kBodyPadding;
   const int header_top = fixed_height_ ? kModalHeaderTop : kHeaderTop;
-  int text_width = width() - 2 * kSidePadding;
+  int text_width = width() - 2 * side_pad;
   if (back_button_->GetVisible()) {
     const int back_width = back_button_->GetPreferredSize().width();
-    back_button_->SetBounds(width() - kSidePadding - back_width, header_top,
+    back_button_->SetBounds(width() - side_pad - back_width, header_top,
                             back_width, controls::kRegular.height);
-    text_width = std::max(0, back_button_->x() - 12 - kSidePadding);
+    text_width = std::max(0, back_button_->x() - 12 - side_pad);
   }
   const int title_height = title_->GetPreferredSize().height();
-  title_->SetBounds(kSidePadding, header_top, text_width, title_height);
+  title_->SetBounds(side_pad, header_top, text_width, title_height);
   const int subtitle_height = subtitle_->GetPreferredSize().height();
-  subtitle_->SetBounds(kSidePadding, title_->bounds().bottom() + 4,
+  subtitle_->SetBounds(side_pad, title_->bounds().bottom() + 4,
                        text_width, subtitle_height);
   int y = subtitle_->bounds().bottom() + kHeaderBottom;
-  const int body_width = width() - 2 * kBodyPadding;
+  const int body_width = width() - 2 * body_pad;
   if (searching_->GetVisible()) {
     const int h = searching_->GetPreferredSize().height();
-    searching_->SetBounds(kBodyPadding + 12, y, body_width - 12, h);
+    searching_->SetBounds(body_pad + 12, y, body_width - 12, h);
     y += h;
   }
   for (views::View* child : children()) {
@@ -735,7 +740,7 @@ void ImportPicker::Layout(PassKey) {
     }
     const int height = fold->Height(body_width);
     const int gap = fold->Gap();
-    fold->SetBounds(kBodyPadding, y + gap, body_width,
+    fold->SetBounds(body_pad, y + gap, body_width,
                     std::max(0, height - gap));
     y += height;
   }
