@@ -61,11 +61,19 @@ Arc's export only worked while Arc did, so **myArc** reads `StorableSidebar.json
 
 The importer previews the Profiles, Favorites, Spaces and pinned tabs it will add, and reports what it left out. Re-importing the same file adds nothing. To undo the last import, run `myarc import --undo`. Simple and easy.
 
+![myArc's unified Import from another browser picker showing detected browsers including Arc, Chrome, Safari, Dia, and HTML Bookmarks](import-picker.png)
+
+*Import from Arc, Chrome, Safari, Firefox, Brave, Zen, Dia, or any HTML bookmarks file.*
+
 ## Speed and memory
 
 This is one of the highest priorities. Nothing would bother me more than having a 1GB process doing nothing. On an M5 Pro, **myArc** cold launches in `412 ms`, ahead of Ardia at `434 ms`, Chrome at `474 ms`, Dia at `761 ms` and Zen at `842 ms`.
 
 But the more interesting metric is that with one tab open, it uses `187.6 MiB`, against `324.3 MiB` for Chrome, `341.4 MiB` for Ardia and `1,218.8 MiB` for Zen. Idle CPU is `0.2%`, against `3.4%` for Dia and `31.4%` for Zen. Check [all benchmarks](https://myarc.dev/benchmarks).
+
+![Horizontal bar charts comparing cold launch and one-tab memory across myArc, Ardia, Chrome, Dia and Zen on an M5 Pro](speed-memory.png)
+
+*Cold launch and one-tab memory on an M5 Pro. Lower is better.*
 
 Couple more nice touches regarding performance:
 
@@ -89,6 +97,10 @@ Dia has its own assistant in the middle of the browser and wants an account. I a
 **So myArc doesn't ship a built-in AI assistant.** Browser control stays off until you turn it on. Then coding agents such as Claude Code, Codex, Cursor or Pi connect through the `myarc` CLI or `myarc mcp` server and work in an Agent Space with its own Profile, cookies and storage.
 
 The first time an agent connects, a card asks for permission. While it works, a blue dot shows on the bot icon, and the Stop button next to the Agent Space name cuts access right away.
+
+![myArc showing the frosted glass permission card asking to allow myarc 1.1.0 to control the isolated Agent Space, with Don't allow and Allow buttons](agent-control.png)
+
+*An agent asks before connecting to your isolated Agent Space.*
 
 If the agent needs a site you're signed in to, log in inside the Agent Space. It gets those cookies from the Agent Profile, and you can log out when you're done.
 
