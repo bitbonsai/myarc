@@ -10,10 +10,10 @@ publish = false
 default = ["arc-sidebar", "dia"]
 # Reads Arc's StorableSidebar.json. The Chromium GN build's `import` target
 # enables it too and depends on Chromium's serde_json.
-arc-sidebar = ["dep:serde_json"]
+arc-sidebar = []
 # Reads Dia's Chromium `Bookmarks` file, including in the Chromium build.
-dia = ["dep:serde_json"]
+dia = []
 
 [dependencies]
 myarc-workspace = { path = "../workspace" }
-serde_json = { version = "1", optional = true }
+serde_json = "1"
