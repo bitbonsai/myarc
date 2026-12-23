@@ -151,7 +151,7 @@ Arc is sunsetting and its source was never open. **myArc is GPL-3.0 open source*
 
   Local JSON workspaces on disk, one-click Arc import with preview and undo, and optional iCloud Drive sync with [iPadOS](https://myarc.dev/ipad/).
 
-## Faster cold launch than Chrome and Ardia. 6.5× lighter than Zen.
+## Faster than Chrome. 6.5× lighter than Zen.
 
 Measured head-to-head on the same Mac against Ardia, Google Chrome 159, Zen, Helium, and Dia using warmed profiles, `/usr/bin/footprint` memory, and settled idle sampling. Lower is better.
 
