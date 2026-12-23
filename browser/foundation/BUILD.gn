@@ -951,6 +951,7 @@ source_set("onboarding") {
     ":browser_workspace_adapter",
     ":control_prefs",
     ":icons",
+    ":little_arc",
     ":toast",
     ":glass",
     ":onboarding_prefs",

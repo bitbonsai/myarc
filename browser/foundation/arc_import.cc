@@ -172,8 +172,24 @@ std::u16string TitleFor(bool dia, const std::u16string& source) {
 
 // Arc's sidebar file, which keeps Favorites apart from Space pins. Read only
 // after the user chooses Import from Arc.
-constexpr char kArcSidebarDir[] = "Library/Application Support/Arc";
 constexpr char kArcSidebarName[] = "StorableSidebar.json";
+
+// Worker sequence: `kind`'s data directory on this platform, such as Dia's
+// `User Data`, from the import registry; empty when it isn't there.
+base::FilePath DataDir(foundation::BrowserImportKind kind) {
+  const auto dirs = foundation::browser_import_data_dirs(
+      base::GetHomeDir().AsUTF8Unsafe(), kind);
+  return dirs.empty() ? base::FilePath()
+                      : base::FilePath(std::string(dirs.front()));
+}
+
+// Worker sequence: Arc's sidebar file, or empty when Arc isn't here.
+base::FilePath ArcSidebarFile() {
+  const base::FilePath dir = DataDir(foundation::BrowserImportKind::Arc);
+  const base::FilePath file =
+      dir.empty() ? base::FilePath() : dir.AppendASCII(kArcSidebarName);
+  return !file.empty() && base::PathExists(file) ? file : base::FilePath();
+}
 
 // Arc's Local State, beside the sidebar file in `User Data`. Like Chrome's, it
 // keeps each profile's name under `profile.info_cache`.
@@ -222,7 +238,6 @@ ReadResult ReadExport(const base::FilePath& path) {
           base::HexEncodeLower(crypto::hash::Sha256(bytes)), sidebar};
 }
 
-constexpr char kDiaUserDataDir[] = "Library/Application Support/Dia/User Data";
 
 // Open each component relative to an open directory, refusing symlinks even
 // when a directory is replaced while reading.
@@ -267,7 +282,11 @@ bool ReadDiaFile(const base::FilePath& path,
 }
 
 ReadResult ReadDiaBookmarksExport() {
-  const base::FilePath root = base::GetHomeDir().AppendASCII(kDiaUserDataDir);
+  const base::FilePath root = DataDir(foundation::BrowserImportKind::Dia);
+  if (root.empty()) {
+    return {"myArc couldn't find Dia on this computer.", std::nullopt,
+            std::string(), false, true, false, DiaStatus::kError};
+  }
   std::string state;
   bool missing = false;
   if (!ReadDiaFile(root.AppendASCII("Local State"),
@@ -407,10 +426,10 @@ if (!running) {
   crypto::hash::Hasher hasher(crypto::hash::kSha256);
   hasher.Update(output);
   // Also merge any matching per-profile Bookmarks from disk.
-  const base::FilePath root = base::GetHomeDir().AppendASCII(kDiaUserDataDir);
+  const base::FilePath root = DataDir(foundation::BrowserImportKind::Dia);
   std::string state;
   bool missing = false;
-  if (ReadDiaFile(root.AppendASCII("Local State"),
+  if (!root.empty() && ReadDiaFile(root.AppendASCII("Local State"),
                   foundation::dia_local_state_max_bytes(), state, &missing)) {
     const auto disk_profiles =
         foundation::dia_profiles(rust::Slice<const uint8_t>(
@@ -1984,10 +2003,8 @@ void ImportFromBrowser(Profile& profile,
     case foundation::BrowserImportKind::Arc:
       base::ThreadPool::PostTaskAndReplyWithResult(
           FROM_HERE, traits, base::BindOnce([] {
-            const base::FilePath file = base::GetHomeDir()
-                                            .Append(kArcSidebarDir)
-                                            .Append(kArcSidebarName);
-            return base::PathExists(file) ? ReadExport(file) : ReadResult();
+            const base::FilePath file = ArcSidebarFile();
+            return file.empty() ? ReadResult() : ReadExport(file);
           }),
           base::BindOnce(
               [](base::WeakPtr<Profile> profile, gfx::NativeWindow parent,
@@ -2024,11 +2041,7 @@ void ImportFromArc(Profile& profile,
                    base::OnceClosure report_closed) {
   base::ThreadPool::PostTaskAndReplyWithResult(
       FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_BLOCKING},
-      base::BindOnce([] {
-        const base::FilePath file =
-            base::GetHomeDir().Append(kArcSidebarDir).Append(kArcSidebarName);
-        return base::PathExists(file) ? file : base::FilePath();
-      }),
+      base::BindOnce(&ArcSidebarFile),
       base::BindOnce(&OnArcDataFound, profile.GetWeakPtr(), parent,
                      MakeOutcome(std::move(done), std::move(report_closed))));
 }
@@ -2045,10 +2058,7 @@ void ImportFromDia(Profile& profile,
 void HasArcData(base::OnceCallback<void(bool)> callback) {
   base::ThreadPool::PostTaskAndReplyWithResult(
       FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_BLOCKING},
-      base::BindOnce([] {
-        return base::PathExists(
-            base::GetHomeDir().Append(kArcSidebarDir).Append(kArcSidebarName));
-      }),
+      base::BindOnce([] { return !ArcSidebarFile().empty(); }),
       std::move(callback));
 }
 
@@ -2056,8 +2066,7 @@ void HasDiaData(base::OnceCallback<void(bool)> callback) {
   base::ThreadPool::PostTaskAndReplyWithResult(
       FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_BLOCKING},
       base::BindOnce([] {
-        return base::DirectoryExists(base::GetHomeDir().Append(
-            FILE_PATH_LITERAL("Library/Application Support/Dia/User Data")));
+        return !DataDir(foundation::BrowserImportKind::Dia).empty();
       }),
       std::move(callback));
 }

@@ -1770,6 +1770,9 @@ mod ffi {
         // and Dia included, in picker order. Only probes the file system; may
         // block.
         fn browser_import_sources(home: &str) -> Vec<BrowserImportSource>;
+        // `kind`'s data directories under `home` on this platform that exist
+        // as real directories, such as Dia's `User Data`. May block.
+        fn browser_import_data_dirs(home: &str, kind: BrowserImportKind) -> Vec<String>;
         // Largest bookmarks file accepted for `kind`, in bytes.
         fn browser_import_max_bytes(kind: BrowserImportKind) -> usize;
         // An empty export that Chrome, Safari, Firefox, Brave, Zen or HTML
@@ -2374,6 +2377,23 @@ pub fn browser_import_sources(home: &str) -> Vec<ffi::BrowserImportSource> {
         }
     }
     sources
+}
+
+pub fn browser_import_data_dirs(home: &str, kind: ffi::BrowserImportKind) -> Vec<String> {
+    let Some(browser) = import_browser_kind(kind) else {
+        return Vec::new();
+    };
+    if home.is_empty() {
+        return Vec::new();
+    }
+    let base = std::path::Path::new(home);
+    browser
+        .data_directories(import::browsers::Platform::current())
+        .iter()
+        .map(|directory| base.join(directory))
+        .filter(|path| std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_dir()))
+        .map(|path| path.to_string_lossy().into_owned())
+        .collect()
 }
 
 pub fn browser_import_max_bytes(kind: ffi::BrowserImportKind) -> usize {

@@ -27,6 +27,7 @@
 #include "myarc/arc_import.h"
 #include "myarc/browser_workspace_adapter.h"
 #include "myarc/control_prefs.h"
+#include "myarc/little_arc.h"
 #include "myarc/onboarding_prefs.h"
 #include "myarc/sidebar_tint.h"
 #include "myarc/test_buildflags.h"
@@ -529,11 +530,13 @@ void OnboardingController::OnAction(WelcomeView::Action action) {
       InstallCli();
       break;
     case WelcomeView::Action::kLearnMore:
-      if (BrowserWorkspaceAdapter* adapter = AdapterFor(profile_)) {
-        const auto opened = adapter->OpenInCurrentSpace(GURL(kCliUrl));
-        LOG_IF(ERROR, !opened.ok)
-            << "CLI page not opened: " << std::string(opened.error);
-      }
+      // A tab would load under the welcome, which covers the window, and take
+      // its focus. A Little Arc shows the page on its own; focus in the
+      // welcome goes back to a card button first, so I, C and Return work
+      // again once its window is active.
+      sheet_->FocusDefault();
+      LOG_IF(ERROR, !OpenLittleArc(*profile_, GURL(kCliUrl)))
+          << "CLI page not opened in a Little Arc.";
       break;
   }
 }

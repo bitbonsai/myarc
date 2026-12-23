@@ -39,8 +39,8 @@ namespace myarc {
 // and 0.4 s later the choice fades in under it: two glass cards, Import from
 // another browser (I) and Install CLI & MCP (C), and Let's go (Return) under
 // them. Import opens the unified import picker (import_picker.h) in place of
-// the column; Learn more opens myarc.dev/cli/ in a tab under the welcome,
-// which stays. Tab and Shift+Tab cycle the buttons and Esc closes the picker,
+// the column; Learn more opens myarc.dev/cli/ in a Little Arc, and the
+// welcome stays. Tab and Shift+Tab cycle the buttons and Esc closes the picker,
 // then the welcome. Under Reduce Motion nothing moves: Play() fades the logo,
 // the headline and the choice in over 150 ms, and the picker swaps with a
 // fade. Its other changes ease on myarc.dev's curve in 300 ms.
@@ -79,6 +79,9 @@ class WelcomeView : public views::AccessiblePaneView {
 
   // Opens the import picker in place of the column, as I does.
   void OpenPicker();
+
+  // Puts focus back on the default button, where I, C and Return work.
+  void FocusDefault();
 
   // Puts focus on the primary button, keeps Tab inside the window and says
   // what it shows.

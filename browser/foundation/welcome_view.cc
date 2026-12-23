@@ -1222,6 +1222,12 @@ gfx::Transform WelcomeView::MarkDocked() const {
   return gfx::Transform::MakeTranslation(0, mark_top_ - box);
 }
 
+void WelcomeView::FocusDefault() {
+  if (views::View* view = GetDefaultFocusableChild()) {
+    view->RequestFocus();
+  }
+}
+
 void WelcomeView::TakeFocus() {
   SetPaneFocusAndFocusDefault();
   GetViewAccessibility().AnnounceText(std::u16string(kHeadline));

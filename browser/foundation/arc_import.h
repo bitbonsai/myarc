@@ -16,8 +16,8 @@ class Profile;
 namespace myarc {
 
 // Settings' "Import from Arc" and the welcome screen's import button. Looks
-// for Arc's sidebar file (~/Library/Application Support/Arc/StorableSidebar.json)
-// off the UI sequence and opens its preview directly. Only when Arc isn't
+// for Arc's sidebar file (StorableSidebar.json in Arc's data directory for this
+// platform, from the import registry) off the UI sequence and opens its preview directly. Only when Arc isn't
 // found on this Mac does it offer a fallback dialog to choose an Arc export
 // or sidebar file manually. Arc's sidebar file can hold several Arc profiles:
 // the main one imports into `profile`, and each other one into the myArc

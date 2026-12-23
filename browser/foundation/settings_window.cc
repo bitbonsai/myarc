@@ -6158,7 +6158,7 @@ struct SettingSearchEntry {
   float scroll_hint;
 };
 
-constexpr std::array<SettingSearchEntry, 25> kSettingSearchIndex = {{
+constexpr auto kSettingSearchIndex = std::to_array<SettingSearchEntry>({
     {u"Default browser",
      u"Check or set myArc as your system default browser",
      u"General", u"default browser heart", SettingsWindow::Section::kGeneral,
@@ -6253,7 +6253,7 @@ constexpr std::array<SettingSearchEntry, 25> kSettingSearchIndex = {{
      u"Open chrome://settings or replay the animated onboarding tour",
      u"Advanced", u"chrome settings passwords history replay welcome tour",
      SettingsWindow::Section::kAdvanced, 1.0f},
-}};
+});
 
 bool SettingMatchesQuery(const SettingSearchEntry& entry,
                          const std::u16string& query_lower) {

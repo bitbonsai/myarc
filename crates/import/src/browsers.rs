@@ -85,7 +85,7 @@ impl BrowserKind {
                 &["Library/Application Support/BraveSoftware/Brave-Browser"]
             }
             (Self::Brave, Platform::Linux) => &[".config/BraveSoftware/Brave-Browser"],
-            (Self::Dia, Platform::MacOs) => &["Library/Application Support/Dia"],
+            (Self::Dia, Platform::MacOs) => &["Library/Application Support/Dia/User Data"],
             (Self::Dia, Platform::Linux) => &[".config/Dia"],
             (Self::Safari, Platform::MacOs) => &["Library/Safari"],
             (Self::Safari, Platform::Linux) => &[],
@@ -455,6 +455,11 @@ mod tests {
     #[test]
     fn registry_has_display_names_and_platform_paths() {
         assert_eq!(BrowserKind::ALL.len(), 8);
+        // Dia keeps Chromium's layout under `User Data`, like Local State.
+        assert_eq!(
+            BrowserKind::Dia.data_directories(Platform::MacOs),
+            &["Library/Application Support/Dia/User Data"]
+        );
         assert_eq!(BrowserKind::Safari.display_name(), "Safari");
         assert_eq!(BrowserKind::Firefox.display_name(), "Firefox");
         assert_eq!(
@@ -505,6 +510,11 @@ mod tests {
             b"[Profile0]\nPath=zen.default\n",
         );
         temp.mkdir("Library/Application Support/zen/zen.default");
+        temp.write(
+            "Library/Application Support/Dia/User Data/Local State",
+            br#"{"profile":{"info_cache":{"Default":{"name":"Dia Home"}}}}"#,
+        );
+        temp.mkdir("Library/Application Support/Dia/User Data/Default");
 
         let chrome = BrowserKind::Chrome.profile_hints(&temp.0, Platform::MacOs);
         assert_eq!(chrome.len(), 2);
@@ -514,6 +524,14 @@ mod tests {
         assert_eq!(chrome[1].label.as_deref(), Some("Work"));
         assert_eq!(chrome[0].target, HintTarget::Directory);
         assert!(chrome[0].path(&temp.0).is_dir());
+
+        let dia = BrowserKind::Dia.profile_hints(&temp.0, Platform::MacOs);
+        assert_eq!(dia.len(), 1);
+        assert_eq!(
+            dia[0].relative_path,
+            Path::new("Library/Application Support/Dia/User Data/Default")
+        );
+        assert_eq!(dia[0].label.as_deref(), Some("Dia Home"));
 
         let arc = BrowserKind::Arc.profile_hints(&temp.0, Platform::MacOs);
         assert_eq!(arc.len(), 1);
