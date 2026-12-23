@@ -46,6 +46,10 @@ GROUPS = [
                     {'id': 'linux-toolbar', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-toolbar.png'),
                      'caption': 'Ctrl+Shift+D moves navigation above the page and leaves more room for tabs.'},
             ]),
+            ('sidebar-on-right', 'Sidebar on Right', [
+                    {'id': 'macos-sidebar-right', 'ver': 'v1.1.0', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-sidebar-right.png'),
+                     'caption': 'Dock the sidebar on the right from Browser Layout; the setting is saved per Profile.'},
+            ]),
             ('light-mode', 'Light mode', [
                     {'id': 'macos-light', 'ver': 'v2026.12.03', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-light.png'),
                      'caption': 'Pinned folders, Favorites and Spaces in light appearance.'},
@@ -178,7 +182,7 @@ GROUPS = [
                      'caption': 'The same amber marker and port chips, with three local servers open at once.'},
             ]),
             ('browser-control-approval', 'Browser control approval', [
-                    {'id': 'macos-control-approval', 'ver': 'v2026.12.08', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-control-approval.png'),
+                    {'id': 'macos-control-approval', 'ver': 'v1.1.0', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-control-approval.png'),
                      'caption': 'The first tool to connect names itself and waits for your answer before it can open tabs or read pages.'},
                     {'id': 'linux-control-approval', 'ver': 'v2026.12.13', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-control-approval.png'),
                      'caption': 'The same approval prompt over the current page, naming the connecting CLI or MCP client before granting access.'},
@@ -189,7 +193,9 @@ GROUPS = [
                     {'id': 'linux-agent-space', 'ver': 'v2026.12.13', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-agent-space.png'),
                      'caption': 'Isolated tabs for the connected agent with the same crimson Stop button in the sidebar header.'},
             ]),
-            ('arc-import', 'Import from Arc', [
+            ('arc-import', 'Import from another browser', [
+                    {'id': 'macos-import-picker', 'ver': 'v1.1.0', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-import-picker.png'),
+                     'caption': 'Import Spaces, pinned tabs, and bookmarks from Arc, Chrome, Safari, Firefox, Brave, Zen, Dia, or HTML bookmarks.'},
                     {'id': 'linux-arc-import', 'ver': 'v2026.12.12', 'os': 'linux', 'crop': True, 'src': ('linux', 'linux-arc-import-crop.png'),
                      'caption': 'Preview Profiles, Spaces, folders and pinned tabs before importing. Importing again adds no duplicates.'},
             ]),
