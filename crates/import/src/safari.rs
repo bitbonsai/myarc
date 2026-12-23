@@ -124,7 +124,10 @@ pub fn parse_bookmarks(input: &[u8], space_name: Option<&str>) -> Result<Report,
                         &mut pins,
                         &mut groups,
                     ),
-                    RootKind::Menu | RootKind::Other => {
+                    RootKind::Other => {
+                        reader.open_folder(item, folder_children, 0, &mut pins, &mut groups);
+                    }
+                    RootKind::Menu => {
                         reader.read_children(folder_children, 0, &mut pins, &mut groups);
                     }
                     RootKind::Favorites => unreachable!("classified as Favorites above"),
@@ -1131,6 +1134,46 @@ mod tests {
         let report = parse_bookmarks(only_favorites, None).unwrap();
         assert_eq!(report.favorites.len(), 1);
         assert!(report.spaces.is_empty());
+    }
+
+    #[test]
+    fn top_level_other_folder_keeps_its_name_and_nested_children() {
+        let plist = br#"<plist><dict><key>Children</key><array>
+          <dict>
+            <key>Title</key><string>Imported Backlog</string>
+            <key>WebBookmarkType</key><string>WebBookmarkTypeList</string>
+            <key>Children</key><array>
+              <dict>
+                <key>URLString</key><string>https://example.test/top</string>
+                <key>URIDictionary</key><dict><key>title</key><string>Top</string></dict>
+              </dict>
+              <dict>
+                <key>Title</key><string>Nested</string>
+                <key>WebBookmarkType</key><string>WebBookmarkTypeList</string>
+                <key>Children</key><array>
+                  <dict>
+                    <key>URLString</key><string>https://example.test/nested</string>
+                    <key>URIDictionary</key><dict><key>title</key><string>Nested</string></dict>
+                  </dict>
+                </array>
+              </dict>
+            </array>
+          </dict>
+        </array></dict></plist>"#;
+        let report = parse_bookmarks(plist, None).unwrap();
+        assert_eq!(report.spaces.len(), 1);
+        let space = &report.spaces[0];
+        assert!(space.pins.is_empty());
+        assert_eq!(space.groups.len(), 1);
+        let backlog = &space.groups[0];
+        assert_eq!(backlog.label, "Imported Backlog");
+        assert_eq!(backlog.entries[0].url, "https://example.test/top");
+        assert_eq!(backlog.children.len(), 1);
+        assert_eq!(backlog.children[0].label, "Nested");
+        assert_eq!(
+            backlog.children[0].entries[0].url,
+            "https://example.test/nested"
+        );
     }
 
     #[test]

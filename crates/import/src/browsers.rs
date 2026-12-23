@@ -6,6 +6,7 @@
 //! Nothing here opens tabs, reads credentials, or follows symlinks.
 
 use std::fs;
+use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
 use crate::arc_markdown::Report;
@@ -357,10 +358,13 @@ fn is_real_dir(path: &Path) -> bool {
 
 fn read_regular_file(path: &Path, max: usize) -> Option<Vec<u8>> {
     let metadata = fs::symlink_metadata(path).ok()?;
-    if !metadata.file_type().is_file() || metadata.len() > max as u64 {
+    if !metadata.file_type().is_file() {
         return None;
     }
-    let bytes = fs::read(path).ok()?;
+    let file = fs::File::open(path).ok()?;
+    let limit = u64::try_from(max).ok()?.checked_add(1)?;
+    let mut bytes = Vec::new();
+    file.take(limit).read_to_end(&mut bytes).ok()?;
     (bytes.len() <= max).then_some(bytes)
 }
 
@@ -575,6 +579,18 @@ mod tests {
             BrowserKind::Zen.profile_hints(&temp.0, Platform::Linux)[0].relative_path,
             Path::new(".zen/zen.default")
         );
+    }
+
+    #[test]
+    fn bounded_file_read_rejects_files_over_limit() {
+        let temp = TempDir::new();
+        temp.write("bounded.bin", b"123456789");
+        let path = temp.0.join("bounded.bin");
+        assert_eq!(
+            read_regular_file(&path, 9).as_deref(),
+            Some(&b"123456789"[..])
+        );
+        assert!(read_regular_file(&path, 8).is_none());
     }
 
     #[test]
