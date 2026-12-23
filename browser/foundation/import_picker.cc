@@ -445,6 +445,9 @@ ImportPicker::ImportPicker(ImportCallback import,
   back_button_ = AddChildView(MakeButton(
       base::BindRepeating(&ImportPicker::HandleEscape, base::Unretained(this)),
       u"\u2190 Back", controls::Kind::kSecondary, controls::kRegular));
+  if (fixed_height_) {
+    back_button_->SetVisible(false);
+  }
   searching_ = AddChildView(MakeLabel(u"Looking for browsers on this computer\u2026",
                                       -1, gfx::Font::Weight::NORMAL,
                                       kInkMuted));
@@ -679,11 +682,13 @@ gfx::Size ImportPicker::CalculatePreferredSize(
 }
 
 void ImportPicker::Layout(PassKey) {
-  const int back_width = back_button_->GetPreferredSize().width();
-  back_button_->SetBounds(width() - kSidePadding - back_width, kHeaderTop,
-                          back_width, controls::kRegular.height);
-  const int text_width =
-      std::max(0, back_button_->x() - 12 - kSidePadding);
+  int text_width = width() - 2 * kSidePadding;
+  if (back_button_->GetVisible()) {
+    const int back_width = back_button_->GetPreferredSize().width();
+    back_button_->SetBounds(width() - kSidePadding - back_width, kHeaderTop,
+                            back_width, controls::kRegular.height);
+    text_width = std::max(0, back_button_->x() - 12 - kSidePadding);
+  }
   const int title_height = title_->GetPreferredSize().height();
   title_->SetBounds(kSidePadding, kHeaderTop, text_width, title_height);
   const int subtitle_height = subtitle_->GetPreferredSize().height();
@@ -710,21 +715,23 @@ void ImportPicker::Layout(PassKey) {
 }
 
 void ImportPicker::OnPaint(gfx::Canvas* canvas) {
+  // In standalone modal mode, ApplyBubbleGlass paints the single frosted sheet.
+  if (fixed_height_) {
+    return;
+  }
   // Its own dark glass, so it reads on the welcome's fields and over any
   // window theme.
   cc::PaintFlags flags;
   flags.setAntiAlias(true);
-  const float radius = fixed_height_ ? 12 : 20;
+  const float radius = 20;
   gfx::RectF shell(GetLocalBounds());
-  flags.setColor(SkColorSetARGB(fixed_height_ ? 0xF2 : 0xCC, 0x0F, 0x13, 0x1F));
+  flags.setColor(SkColorSetARGB(0xCC, 0x0F, 0x13, 0x1F));
   canvas->DrawRoundRect(shell, radius, flags);
-  if (!fixed_height_) {
-    shell.Inset(0.5f);
-    flags.setStyle(cc::PaintFlags::kStroke_Style);
-    flags.setStrokeWidth(1);
-    flags.setColor(SkColorSetA(SK_ColorWHITE, 0x26));
-    canvas->DrawRoundRect(shell, radius - 0.5f, flags);
-  }
+  shell.Inset(0.5f);
+  flags.setStyle(cc::PaintFlags::kStroke_Style);
+  flags.setStrokeWidth(1);
+  flags.setColor(SkColorSetA(SK_ColorWHITE, 0x26));
+  canvas->DrawRoundRect(shell, radius - 0.5f, flags);
 }
 
 bool ImportPicker::AcceleratorPressed(const ui::Accelerator& accelerator) {
@@ -799,6 +806,7 @@ void ShowImportPicker(Profile& profile, gfx::NativeWindow parent) {
                    .Build();
   auto host = views::BubbleDialogModelHost::CreateModal(
       std::move(model), ui::mojom::ModalType::kWindow);
+  host->set_fixed_width(kWidth);
   host->set_margins(gfx::Insets());
   if (parent_widget) {
     host->SetAnchorRect(parent_widget->GetWindowBoundsInScreen());
