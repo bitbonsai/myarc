@@ -4,6 +4,12 @@ HTML: https://myarc.dev/blog/
 
 December 2026
 
+## [The king is dead, long live the king](https://myarc.dev/blog/long-live-arc/)
+
+December 23, 2026
+
+Arc stopped working on December 22\. Arc was one of a kind, and myArc is my way of keeping its ideas alive in open source.
+
 ## [A Windows build of myArc in a day, on Linux](https://myarc.dev/blog/windows-in-a-day/)
 
 December 12, 2026
