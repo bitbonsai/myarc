@@ -148,13 +148,13 @@ def build_changelog_page(root, template, embed, entries, release=None):
     up_next = (
         '<section class="changelog-next" aria-labelledby="up-next-title">'
         '<div class="changelog-next-head">'
-        '<h2 id="up-next-title"><span class="changelog-next-pill">Up next</span> v1.1.0</h2>'
+        '<h2 id="up-next-title"><span class="changelog-next-pill">Up next</span> Roadmap</h2>'
         f'<a class="changelog-gh" href="{REPO}/blob/main/ROADMAP.md">Full roadmap →</a>'
         '</div>'
         '<ul>'
-        '<li><strong>Browser Layout &amp; Sidebar on Right:</strong> dock the sidebar on the left or right edge, switch address bar placement, and close duplicate or Today tabs from one layout menu.</li>'
-        '<li><strong>Universal browser import:</strong> one consolidated importer in Welcome onboarding and Settings for Arc, Chrome, Safari, Firefox, Brave, Zen, Dia, and HTML bookmarks.</li>'
-        '<li><strong>Opt-in CLI &amp; MCP card in Welcome:</strong> one-click CLI and agent skill install with docs link during first run.</li>'
+        '<li><strong>myArc for Windows:</strong> native Chromium 159 desktop build sharing the same Rust workspace core and local JSON format.</li>'
+        '<li><strong>One-click backup restore:</strong> import <code>myArc Backup.json</code> directly from the unified Import Picker to move setups across OSes.</li>'
+        '<li><strong>Optional built-in AI:</strong> strictly off by default, supporting local models and your own API keys with no silent cloud fallback.</li>'
         '</ul>'
         '</section>'
     )

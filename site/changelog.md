@@ -2,6 +2,13 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v1.1.0 (2026-12-23)
+
+- Added a unified Import from another browser picker in Welcome and `Settings > Advanced` for Arc, Chrome, Safari, Firefox, Brave, Zen, Dia, and HTML bookmarks.
+- Refreshed Welcome onboarding with glass cards for browser import and opt-in 1-click CLI & MCP install (`I`, `C`, `Enter`).
+- Added `Browser Layout` with `Sidebar on Left` / `Sidebar on Right`, `Close Duplicate Tabs`, and `Close All Today Tabs`.
+- Fixed Share with Agent renderer crashes, stale crash status, Profile refusals, pinned tab sharing, and stuck Favorite notification dots.
+
 ## v1.0.8 (2026-12-22)
 
 - Protected video (Netflix, Spotify Web Player, Disney+) now plays in-tab on macOS using Apple FairPlay via macOS WebKit, with a per-Profile WebKit store, scoped cookie handoff, and a toggle under `Settings > General`.
