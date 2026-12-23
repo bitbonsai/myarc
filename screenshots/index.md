@@ -6,10 +6,10 @@ Real captures from macOS, Linux, and iPadOS, grouped by feature so the platforms
 
 ## Contents
 
-- [Workspace & Themes](#workspace): [Dark mode](#dark-mode), [Show Toolbar](#toolbar), [Light mode](#light-mode), [Space themes](#space-themes)
+- [Workspace & Themes](#workspace): [Dark mode](#dark-mode), [Show Toolbar](#toolbar), [Sidebar on Right](#sidebar-on-right), [Light mode](#light-mode), [Space themes](#space-themes)
 - [Spaces & Profiles](#spaces-profiles): [Profiles](#profiles), [Space menu](#space-menu), [Space icons & emoji](#space-icons), [Library](#library)
 - [Navigation & Multitasking](#navigation): [Command Bar](#command-bar), [Favorite unread badges](#favorite-badges), [Peek](#peek), [Split View](#split-view), [Little Arc](#little-arc), [Mini Player](#mini-player), [Picture-in-Picture](#picture-in-picture), [Folders](#folders), [Multi-select](#multi-select)
-- [Boosts, RSS & Agents](#extras): [Boosts](#boosts), [RSS reader](#rss), [Local development](#local-development), [Browser control approval](#browser-control-approval), [Agent Space](#agent-space), [Import from Arc](#arc-import)
+- [Boosts, RSS & Agents](#extras): [Boosts](#boosts), [RSS reader](#rss), [Local development](#local-development), [Browser control approval](#browser-control-approval), [Agent Space](#agent-space), [Import from another browser](#arc-import)
 - [Settings & Shortcuts](#settings): [Shortcuts](#shortcuts), [Air Traffic Control](#air-traffic-control), [Site Search](#site-search)
 
 ## Workspace & Themes
@@ -26,6 +26,10 @@ Sidebar-first browsing in light and dark mode, with a color gradient per Space.
 
 - macOS: With the sidebar hidden, navigation and the address stay beside the window controls.
 - Linux: Ctrl+Shift+D moves navigation above the page and leaves more room for tabs.
+
+### Sidebar on Right
+
+- macOS: Dock the sidebar on the right from Browser Layout; the setting is saved per Profile.
 
 ### Light mode
 
@@ -140,8 +144,9 @@ Page customization, feed reading, Arc import and opt-in agent control, all built
 - macOS: A connected tool works in its own Space, with a crimson Stop beside the title that revokes access before the next request.
 - Linux: Isolated tabs for the connected agent with the same crimson Stop button in the sidebar header.
 
-### Import from Arc
+### Import from another browser
 
+- macOS: Import Spaces, pinned tabs, and bookmarks from Arc, Chrome, Safari, Firefox, Brave, Zen, Dia, or HTML bookmarks.
 - Linux (detail crop): Preview Profiles, Spaces, folders and pinned tabs before importing. Importing again adds no duplicates.
 
 ## Settings & Shortcuts
