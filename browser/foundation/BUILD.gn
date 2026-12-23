@@ -523,6 +523,7 @@ source_set("arc_import") {
     "arc_import.h",
     "bookmarks_export.cc",
     "bookmarks_export.h",
+    "import_browser_icons.h",
     "import_picker.cc",
     "import_picker.h",
   ]
@@ -531,6 +532,7 @@ source_set("arc_import") {
     "//base",
     "//ui/gfx",
     "//ui/gfx/animation",
+    "//ui/gfx/codec",
     "//ui/views",
   ]
   deps = [

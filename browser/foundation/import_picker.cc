@@ -4,6 +4,7 @@
 #include <memory>
 #include <utility>
 
+#include "base/containers/span.h"
 #include "base/functional/bind.h"
 #include "base/strings/strcat.h"
 #include "base/task/single_thread_task_runner.h"
@@ -12,6 +13,8 @@
 #include "chrome/browser/profiles/profile.h"
 #include "myarc/control_views.h"
 #include "myarc/glass_mac.h"
+#include "myarc/import_browser_icons.h"
+#include "third_party/skia/include/core/SkBitmap.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "ui/accessibility/ax_enums.mojom.h"
 #include "ui/base/accelerators/accelerator.h"
@@ -23,10 +26,13 @@
 #include "ui/gfx/animation/animation.h"
 #include "ui/gfx/animation/tween.h"
 #include "ui/gfx/canvas.h"
+#include "ui/gfx/codec/png_codec.h"
 #include "ui/gfx/font_list.h"
 #include "ui/gfx/geometry/cubic_bezier.h"
 #include "ui/gfx/geometry/insets.h"
 #include "ui/gfx/geometry/rect_f.h"
+#include "ui/gfx/image/image_skia.h"
+#include "ui/gfx/image/image_skia_rep.h"
 #include "ui/gfx/text_constants.h"
 #include "ui/gfx/text_utils.h"
 #include "ui/views/accessibility/view_accessibility.h"
@@ -53,8 +59,9 @@ constexpr int kWidth = 480;
 constexpr int kSidePadding = 22;
 constexpr int kBodyPadding = 14;
 constexpr int kHeaderTop = 20;
+constexpr int kModalHeaderTop = 6;
 constexpr int kHeaderBottom = 16;
-constexpr int kBottomPadding = 18;
+constexpr int kBottomPadding = 26;
 constexpr int kRowHeight = 58;
 constexpr int kRowGap = 6;
 constexpr int kDividerHeight = 13;
@@ -125,29 +132,49 @@ std::unique_ptr<views::LabelButton> MakeButton(
   return button;
 }
 
-struct Badge {
-  char16_t letter;
-  SkColor fill;
-};
-
-Badge BadgeFor(foundation::BrowserImportKind kind) {
+const gfx::ImageSkia& BrowserIconFor(foundation::BrowserImportKind kind) {
+  auto decode = [](base::span<const uint8_t> bytes) {
+    SkBitmap bmp = gfx::PNGCodec::Decode(bytes);
+    gfx::ImageSkia img;
+    if (!bmp.isNull()) {
+      img.AddRepresentation(gfx::ImageSkiaRep(bmp, 2.0f));
+    }
+    return new gfx::ImageSkia(std::move(img));
+  };
   switch (kind) {
-    case foundation::BrowserImportKind::Arc:
-      return {u'A', SkColorSetRGB(0x5A, 0x4A, 0xD6)};
-    case foundation::BrowserImportKind::Chrome:
-      return {u'C', SkColorSetRGB(0x1A, 0x73, 0xE8)};
-    case foundation::BrowserImportKind::Safari:
-      return {u'S', SkColorSetRGB(0x0E, 0xA5, 0xE9)};
-    case foundation::BrowserImportKind::Firefox:
-      return {u'F', SkColorSetRGB(0xE6, 0x60, 0x00)};
-    case foundation::BrowserImportKind::Brave:
-      return {u'B', SkColorSetRGB(0xFB, 0x54, 0x2B)};
-    case foundation::BrowserImportKind::Zen:
-      return {u'Z', SkColorSetRGB(0xF9, 0x73, 0x16)};
-    case foundation::BrowserImportKind::Dia:
-      return {u'D', SkColorSetRGB(0x27, 0x27, 0x2A)};
-    default:
-      return {u'\u2191', SkColorSetA(SK_ColorWHITE, 0x24)};
+    case foundation::BrowserImportKind::Arc: {
+      static const gfx::ImageSkia* icon = decode(import_icons::kArcIconPng);
+      return *icon;
+    }
+    case foundation::BrowserImportKind::Chrome: {
+      static const gfx::ImageSkia* icon = decode(import_icons::kChromeIconPng);
+      return *icon;
+    }
+    case foundation::BrowserImportKind::Safari: {
+      static const gfx::ImageSkia* icon = decode(import_icons::kSafariIconPng);
+      return *icon;
+    }
+    case foundation::BrowserImportKind::Firefox: {
+      static const gfx::ImageSkia* icon = decode(import_icons::kFirefoxIconPng);
+      return *icon;
+    }
+    case foundation::BrowserImportKind::Brave: {
+      static const gfx::ImageSkia* icon = decode(import_icons::kBraveIconPng);
+      return *icon;
+    }
+    case foundation::BrowserImportKind::Zen: {
+      static const gfx::ImageSkia* icon = decode(import_icons::kZenIconPng);
+      return *icon;
+    }
+    case foundation::BrowserImportKind::Dia: {
+      static const gfx::ImageSkia* icon = decode(import_icons::kDiaIconPng);
+      return *icon;
+    }
+    default: {
+      static const gfx::ImageSkia* icon =
+          decode(import_icons::kHtmlBookmarksIconPng);
+      return *icon;
+    }
   }
 }
 
@@ -218,7 +245,7 @@ class ImportPicker::Row : public views::Button {
  public:
   Row(PressedCallback callback, const ImportBrowser& browser)
       : views::Button(std::move(callback)),
-        badge_(BadgeFor(browser.kind)),
+        kind_(browser.kind),
         name_(browser.name),
         summary_(browser.summary) {
     SetFocusBehavior(FocusBehavior::ALWAYS);
@@ -254,12 +281,10 @@ class ImportPicker::Row : public views::Button {
       flags.setStyle(cc::PaintFlags::kFill_Style);
     }
     const gfx::Rect badge(12, (height() - 34) / 2, 34, 34);
-    flags.setColor(badge_.fill);
-    canvas->DrawRoundRect(gfx::RectF(badge), 9, flags);
-    canvas->DrawStringRectWithFlags(std::u16string(1, badge_.letter),
-                                    Font(1, gfx::Font::Weight::BOLD),
-                                    SK_ColorWHITE, badge,
-                                    gfx::Canvas::TEXT_ALIGN_CENTER);
+    const gfx::ImageSkia& icon = BrowserIconFor(kind_);
+    if (!icon.isNull()) {
+      canvas->DrawImageInt(icon, badge.x(), badge.y());
+    }
     // The right side: Change ▾ on the chosen row, a chevron otherwise.
     int right = width() - 12;
     if (chosen_) {
@@ -309,7 +334,7 @@ class ImportPicker::Row : public views::Button {
     }
   }
 
-  const Badge badge_;
+  const foundation::BrowserImportKind kind_;
   const std::u16string name_;
   const std::u16string summary_;
   bool chosen_ = false;
@@ -637,7 +662,8 @@ void ImportPicker::ApplyProgress(double value) {
 
 int ImportPicker::ContentHeight(double value) const {
   const int width = kWidth - 2 * kBodyPadding;
-  int height = kHeaderTop + title_->GetPreferredSize().height() + 4 +
+  const int header_top = fixed_height_ ? kModalHeaderTop : kHeaderTop;
+  int height = header_top + title_->GetPreferredSize().height() + 4 +
                subtitle_->GetPreferredSize().height() + kHeaderBottom;
   if (searching_->GetVisible()) {
     height += searching_->GetPreferredSize().height();
@@ -682,15 +708,16 @@ gfx::Size ImportPicker::CalculatePreferredSize(
 }
 
 void ImportPicker::Layout(PassKey) {
+  const int header_top = fixed_height_ ? kModalHeaderTop : kHeaderTop;
   int text_width = width() - 2 * kSidePadding;
   if (back_button_->GetVisible()) {
     const int back_width = back_button_->GetPreferredSize().width();
-    back_button_->SetBounds(width() - kSidePadding - back_width, kHeaderTop,
+    back_button_->SetBounds(width() - kSidePadding - back_width, header_top,
                             back_width, controls::kRegular.height);
     text_width = std::max(0, back_button_->x() - 12 - kSidePadding);
   }
   const int title_height = title_->GetPreferredSize().height();
-  title_->SetBounds(kSidePadding, kHeaderTop, text_width, title_height);
+  title_->SetBounds(kSidePadding, header_top, text_width, title_height);
   const int subtitle_height = subtitle_->GetPreferredSize().height();
   subtitle_->SetBounds(kSidePadding, title_->bounds().bottom() + 4,
                        text_width, subtitle_height);

@@ -455,11 +455,6 @@ void AnswerHello(rust::Box<foundation::ControlReply> reply) {
   CHECK_LT(next_prompt_id, std::numeric_limits<uint64_t>::max());
   auto prompt = std::make_unique<Prompt>(++next_prompt_id);
   prompt->label = ClientLabel(name);
-  const std::u16string version =
-      Label(std::string(foundation::control_hello_version(*reply)));
-  if (!version.empty()) {
-    prompt->label += u" " + version;
-  }
   prompt->name = std::move(name);
   prompt->hellos.push_back(std::move(reply));
   prompts.push_back(std::move(prompt));
