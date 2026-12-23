@@ -4165,10 +4165,15 @@ SidebarView::ItemPresentation SidebarView::Present(
   if (item.placement == foundation::PlacementKind::Favorite && GetWidget()) {
     if (auto* adapter = BrowserWorkspaceAdapter::ForWindow(
             GetWidget()->GetNativeWindow())) {
+      const GURL saved_url(std::string(item.canonical_url));
+      const bool viewing =
+          adapter->WindowActive() &&
+          (adapter->IsViewingUrlOrigin(presentation.current_url) ||
+           adapter->IsViewingUrlOrigin(saved_url));
       presentation.has_notification =
-          adapter->HasUnreadNotification(presentation.current_url) ||
-          adapter->HasUnreadNotification(
-              GURL(std::string(item.canonical_url)));
+          !viewing &&
+          (adapter->HasUnreadNotification(presentation.current_url) ||
+           adapter->HasUnreadNotification(saved_url));
       presentation.dom_unread_count = adapter->DomUnreadCount(item.id);
     }
   }

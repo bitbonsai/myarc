@@ -892,6 +892,9 @@ BrowserWorkspaceAdapter::BrowserWorkspaceAdapter(
         adapter->OnServiceChanged();
       },
       base::Unretained(this)));
+  active_subscription_ = browser.RegisterDidBecomeActive(base::BindRepeating(
+      &BrowserWorkspaceAdapter::OnWindowDidBecomeActive,
+      base::Unretained(this)));
   OnServiceChanged();
   if (!browser_shutdown::IsTryingToQuit())
     MaybeStartControlHost();
@@ -4890,6 +4893,51 @@ void BrowserWorkspaceAdapter::RefreshNotificationBadges() {
   OnServiceChanged();
 }
 
+void BrowserWorkspaceAdapter::OnWindowDidBecomeActive(BrowserWindowInterface*) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!tabs_) {
+    return;
+  }
+  ClearUnreadNotificationForContents(tabs_->GetActiveWebContents(),
+                                     /*notify=*/true);
+}
+
+void BrowserWorkspaceAdapter::ClearUnreadNotificationForContents(
+    content::WebContents* contents,
+    bool notify) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!contents) {
+    return;
+  }
+  auto& runtime = ForProfile(*profile_);
+  if (runtime.notified_origins.empty()) {
+    return;
+  }
+  bool erased = false;
+  const GURL& live_url = contents->GetLastCommittedURL();
+  if (live_url.SchemeIsHTTPOrHTTPS()) {
+    erased |= runtime.notified_origins.erase(url::Origin::Create(live_url)) > 0;
+  }
+  if (auto* binding = Binding::Get(*contents);
+      binding && binding->item() && service_) {
+    if (auto state = service_->ExportSnapshot()) {
+      if (const auto* row = FindItem(*state, binding->item())) {
+        const GURL saved(std::string(row->canonical_url));
+        if (saved.SchemeIsHTTPOrHTTPS()) {
+          erased |=
+              runtime.notified_origins.erase(url::Origin::Create(saved)) > 0;
+        }
+      }
+    }
+  }
+  if (erased && notify) {
+    const auto adapters = runtime.adapters;
+    for (const auto& adapter : adapters) {
+      adapter->RefreshNotificationBadges();
+    }
+  }
+}
+
 void BrowserWorkspaceAdapter::OnTabStripModelChanged(
     TabStripModel*,
     const TabStripModelChange& change,
@@ -4989,10 +5037,8 @@ void BrowserWorkspaceAdapter::OnTabStripModelChanged(
     }
   }
   if (selection.active_tab_changed() && selection.new_contents) {
-    const GURL& url = selection.new_contents->GetLastCommittedURL();
-    if (url.SchemeIsHTTPOrHTTPS()) {
-      ForProfile(*profile_).notified_origins.erase(url::Origin::Create(url));
-    }
+    ClearUnreadNotificationForContents(selection.new_contents,
+                                       /*notify=*/false);
   }
   base::AutoReset<bool> closing(&closing_in_progress_, deleting_tab);
   for (const auto& adapter : ForProfile(*profile_).adapters)

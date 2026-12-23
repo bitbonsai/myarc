@@ -512,6 +512,9 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
       const TabStripSelectionChange& selection) override;
   void OnTabChangedAt(tabs::TabInterface* tab, TabChangeType type) override;
   void OnTabPinnedStateChanged(tabs::TabInterface* tab, int index) override;
+  void OnWindowDidBecomeActive(BrowserWindowInterface* browser);
+  void ClearUnreadNotificationForContents(content::WebContents* contents,
+                                          bool notify);
   void OnTabStripModelDestroyed(TabStripModel* model) override;
   void OnSplitTabChanged(const SplitTabChange& change) override;
   // Records that this window showed `item`, unless a Ctrl+Tab cycle is on.
@@ -569,6 +572,7 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   std::string presented_error_;
   base::CallbackListSubscription service_subscription_;
   base::CallbackListSubscription site_icon_subscription_;
+  base::CallbackListSubscription active_subscription_;
   // By saved or archived canonical URL spec. An empty image marks a pending
   // lookup or a cache miss.
   std::map<std::string, gfx::Image, std::less<>> saved_icons_;
