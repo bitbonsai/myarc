@@ -1217,22 +1217,20 @@
                   <span class="demo-stop-pill" aria-label="Agent control active">Stop</span>
                 </div>
                 <ul class="demo-tabs" id="demo-tabs">
-                  <li><button type="button" class="demo-tab-btn is-folder" id="demo-folder-btn" aria-expanded="true"><span class="demo-ctx-lead"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>Reading</span><svg class="demo-folder-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></li>
-                  <li data-folder-child><button type="button" class="demo-tab-btn is-child" data-site="gh"><span class="demo-fav-badge gh">G</span>bitbonsai/myarc</button></li>
-                  <li data-folder-child><button type="button" class="demo-tab-btn is-child" data-site="cli"><span class="demo-fav-badge cli">&gt;</span>CLI &amp; MCP</button></li>
+                  <li><button type="button" class="demo-tab-btn is-folder" id="demo-folder-btn" aria-expanded="true"><span class="demo-ctx-lead"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg><span id="demo-folder-name">Reading</span></span><svg class="demo-folder-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></li>
+                  <li data-folder-child><button type="button" class="demo-tab-btn is-child" data-site="hn"><span class="demo-fav-badge hn">Y</span>Hacker News</button></li>
+                  <li data-folder-child><button type="button" class="demo-tab-btn is-child" data-site="xkcd"><span class="demo-fav-badge xkcd">X</span>xkcd: Standards</button></li>
                 </ul>
                 <div class="demo-divider" role="button" tabindex="0" aria-label="Clear Today tabs">↓ Clear</div>
                 <button type="button" class="demo-new-tab" id="demo-new-tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg>New Tab</button>
                 <ul class="demo-tabs" id="demo-today">
                   <li data-today-tab><button type="button" class="demo-tab-btn is-active" data-site="wiki"><span class="demo-fav-badge wiki">W</span>Tim Berners-Lee - Wikipedia</button></li>
-                  <li data-today-tab><button type="button" class="demo-tab-btn" data-site="hn"><span class="demo-fav-badge hn">Y</span>Hacker News</button></li>
                   <li data-today-tab><button type="button" class="demo-tab-btn" data-site="mw"><span class="demo-fav-badge mw"><img src="@@MW_FAVICON@@" alt=""></span>Mauricio Wolff</button></li>
-                  <li data-today-tab><button type="button" class="demo-tab-btn" data-site="xkcd"><span class="demo-fav-badge xkcd">X</span>xkcd: Standards</button></li>
-                  <li data-today-tab><button type="button" class="demo-tab-btn" data-site="checkout"><span class="demo-fav-badge local">$</span>Checkout<span class="demo-port-chip">:3000</span></button></li>
+                  <li data-today-tab><button type="button" class="demo-tab-btn" data-site="bonsai"><span class="demo-fav-badge wiki">W</span>Bonsai - Wikipedia</button></li>
                 </ul>
                 <div class="demo-split-pill" role="group" aria-label="Split View">
                   <button type="button" class="demo-split-half" data-demo-pane="left"><span class="demo-fav-badge wiki">W</span><span>Wikipedia</span></button>
-                  <button type="button" class="demo-split-half" data-demo-pane="right"><span class="demo-fav-badge cli">&gt;</span><span>Docs</span></button>
+                  <button type="button" class="demo-split-half" data-demo-pane="right"><span class="demo-fav-badge hn">Y</span><span>Hacker News</span></button>
                 </div>
                 <div class="demo-footer">
                   <div class="demo-space-switcher" role="group" aria-label="Spaces">
@@ -1571,9 +1569,15 @@
         const mcpHtml = '<div class="dev-page"><div class="dev-head"><h4>myarc mcp</h4><span class="dev-badge">Local Unix socket</span></div><div class="dev-term"><span class="dev-ok">$ myarc skill status</span><br>myarc-browser skill (embedded 10240 bytes, hash 0123456789abcdef)<br>  agents   installed (current)    /Users/you/.agents/skills/myarc-browser/SKILL.md<br>  claude   installed (current)    /Users/you/.claude/skills/myarc-browser/SKILL.md<br>  codex    not installed          /Users/you/.codex/skills/myarc-browser/SKILL.md<br>  gemini   not installed          /Users/you/.gemini/config/skills/myarc-browser/SKILL.md<br>  cursor   not installed          /Users/you/.cursor/skills/myarc-browser/SKILL.md</div></div>'
         const mwHtml = '<div class="mw-page"><div class="mw-inner"><img class="mw-logo" src="@@MW_LOGO@@" width="121" height="80" alt="MW Logo"><h4>Hi, I\'m <b>Mauricio Wolff</b></h4><p class="mw-sub"><span>I design AI products.</span> I also build them.</p><div class="mw-socials" aria-hidden="true"><span class="mw-soc"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v13a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 18.5v-13Zm3.5 2a1 1 0 1 0 0 2h9a1 1 0 1 0 0-2h-9Zm0 4a1 1 0 1 0 0 2h9a1 1 0 1 0 0-2h-9Zm0 4a1 1 0 1 0 0 2h6a1 1 0 1 0 0-2h-6Z"/></svg></span><span class="mw-soc"><svg viewBox="0 0 32 32" fill="currentColor"><path d="M16 0C7.16 0 0 7.16 0 16c0 7.08 4.58 13.06 10.94 15.18.8.14 1.1-.34 1.1-.76v-2.96c-4.02.74-5.06-.98-5.38-1.88-.18-.46-.96-1.88-1.64-2.26-.56-.3-1.36-1.04-.02-1.06 1.26-.02 2.16 1.16 2.46 1.64 1.44 2.42 3.74 1.74 4.66 1.32.14-1.04.56-1.74 1.02-2.14-3.56-.4-7.28-1.78-7.28-7.9 0-1.74.62-3.18 1.64-4.3-.16-.4-.72-2.04.16-4.24 0 0 1.34-.42 4.4 1.64 1.28-.36 2.64-.54 4-.54s2.72.18 4 .54c3.06-2.08 4.4-1.64 4.4-1.64.88 2.2.32 3.84.16 4.24 1.02 1.12 1.64 2.54 1.64 4.3 0 6.14-3.74 7.5-7.3 7.9.58.5 1.08 1.46 1.08 2.96v4.4c0 .42.3.92 1.1.76A16.01 16.01 0 0 0 32 16c0-8.84-7.16-16-16-16Z"/></svg></span><span class="mw-soc"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5.566 4.657A4.505 4.505 0 0 1 6.75 4.5h10.5c.41 0 .806.055 1.183.157A3 3 0 0 0 15.75 3h-7.5a3 3 0 0 0-2.684 1.657ZM2.25 12a3 3 0 0 1 3-3h13.5a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H5.25a3 3 0 0 1-3-3v-6ZM5.25 7.5c-.41 0-.806.055-1.184.157A3 3 0 0 1 6.75 6h10.5a3 3 0 0 1 2.683 1.657A4.505 4.505 0 0 0 18.75 7.5H5.25Z"/></svg></span><span class="mw-soc"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M24 14.715V24h-5.143v-8.665c0-2.175-.744-3.659-2.607-3.659-1.42 0-2.268 1-2.64 1.969-.134.347-.17.829-.17 1.311V24H8.294s.07-14.672 0-16.192h5.146v2.293c.684-1.105 1.903-2.674 4.637-2.674C21.46 7.427 24 9.742 24 14.715zM2.911 0C1.152 0 0 1.21 0 2.798c0 1.557 1.118 2.8 2.844 2.8h.034c1.795 0 2.91-1.246 2.91-2.8C5.756 1.21 4.674 0 2.912 0zM.305 24H5.45V7.808H.305V24z"/></svg></span><span class="mw-soc"><svg viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M4.5 3.75a3 3 0 0 0-3 3v10.5a3 3 0 0 0 3 3h15a3 3 0 0 0 3-3V6.75a3 3 0 0 0-3-3h-15Zm4.125 3a2.25 2.25 0 1 0 0 4.5 2.25 2.25 0 0 0 0-4.5Zm-3.873 8.703a4.126 4.126 0 0 1 7.746 0 .75.75 0 0 1-.351.92 7.47 7.47 0 0 1-3.522.877 7.47 7.47 0 0 1-3.522-.877.75.75 0 0 1-.351-.92ZM15 8.25a.75.75 0 0 0 0 1.5h3.75a.75.75 0 0 0 0-1.5H15Zm-.75 3.75a.75.75 0 0 1 .75-.75h3.75a.75.75 0 0 1 0 1.5H15a.75.75 0 0 1-.75-.75Zm.75 2.25a.75.75 0 0 0 0 1.5h3.75a.75.75 0 0 0 0-1.5H15Z" clip-rule="evenodd"/></svg></span></div></div><div class="mw-credit">Photo: Amsterdam summer clouds by me</div></div>'
         const xkcdHtml = '<div class="xkcd-page"><div class="xkcd-box xkcd-head"><div class="xkcd-links"><span>Archive</span><span>What If?</span><span>Blag</span><span>About</span></div><div class="xkcd-brand"><div class="xkcd-logo">xkcd</div><div class="xkcd-tagline">A webcomic of romance, sarcasm, math, and language.</div></div></div><div class="xkcd-box"><h4 class="xkcd-title">Standards</h4><div class="xkcd-nav"><span>|&lt;</span><span>&lt; Prev</span><span>Random</span><span>Next &gt;</span><span>&gt;|</span></div><img class="xkcd-comic" src="@@XKCD_STANDARDS@@" width="500" height="283" alt="xkcd #927: Standards — How standards proliferate: 14 competing standards become 15 competing standards." title="Fortunately, the charging one has been solved now that we\'ve all standardized on mini-USB. Or is it micro-USB? Shit."><div class="xkcd-nav"><span>|&lt;</span><span>&lt; Prev</span><span>Random</span><span>Next &gt;</span><span>&gt;|</span></div><div class="xkcd-foot">xkcd #927 by Randall Munroe (CC BY-NC 2.5) · https://xkcd.com/927/</div></div></div>'
+        const bonsaiHtml = '<div class="wp-site"><div class="wp-header"><span class="wp-menu" aria-hidden="true"><span></span><span></span><span></span></span><span class="wp-brand"><span class="wp-wordmark"><span class="wp-word">Wikipedia</span><span class="wp-tagline">The Free Encyclopedia</span></span></span><span class="wp-search"><span class="wp-search-input"><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M12.2 13.6a7 7 0 1 1 1.4-1.4l5.4 5.4-1.4 1.4ZM3 8a5 5 0 1 0 10 0A5 5 0 0 0 3 8"/></svg>Search Wikipedia</span><span class="wp-search-btn">Search</span></span><span class="wp-user"><span>Donate</span><span>Create account</span><span>Log in</span></span></div><div class="wp-page"><nav class="wp-toc"><div class="wp-toc-head"><strong>Contents</strong><span class="wp-toc-hide">hide</span></div><span class="is-current">(Top)</span><span>History</span><span>Cultivation</span><span class="is-sub">Pruning</span><span class="is-sub">Wiring</span><span>Aesthetics</span><span>Styles</span><span>References</span></nav><div class="wp-main"><div class="wp-titlebar"><h4>Bonsai</h4><span class="wp-langs"><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M20 18h-1.44a.6.6 0 0 1-.4-.12.8.8 0 0 1-.23-.31L17 15h-5l-1 2.54a.8.8 0 0 1-.22.3.6.6 0 0 1-.4.14H9l4.55-11.47h1.89ZM12.58 13.5h3.84l-1.48-3.84a12 12 0 0 1-.43-1.43q-.11.44-.23.81l-.2.63ZM9.67 11.5a11 11 0 0 1-3.06-1.6A12 12 0 0 0 9.11 5H11V3.5H6.5V2H5v1.5H.5V5h1.89a12 12 0 0 0 2.5 4.9 11 11 0 0 1-3.39 1.6l.6 1.38a12.5 12.5 0 0 0 3.79-1.99 12 12 0 0 0 3.31 1.84ZM3.97 5h5.06a10.5 10.5 0 0 1-2.53 4.03A10.5 10.5 0 0 1 3.97 5"/></svg>94 languages</span></div><div class="wp-tabs"><span><span class="is-active">Article</span><span>Talk</span></span><span><span class="is-active">Read</span><span>View source</span><span>View history</span></span></div><p class="wp-from">From Wikipedia, the free encyclopedia</p><p><strong>Bonsai</strong> (Japanese: 盆栽, lit. "tray planting")<span class="wp-ref">[1]</span> is the Japanese and East Asian art of growing and training miniature trees in containers, developed from the traditional Chinese art form of <span class="wp-link">penjing</span>.<span class="wp-ref">[2]</span></p><p>Unlike <span class="wp-link">houseplants</span>, bonsai trees are shaped over years through careful <span class="wp-link">pruning</span>, root reduction, potting, and wiring to produce a small tree that mimics the shape and scale of full-size trees in nature.<span class="wp-ref">[3]</span></p><h5>Aesthetics</h5><p>Traditional bonsai aesthetics emphasize <span class="wp-link">wabi-sabi</span>, asymmetry, balance, and visual age. The container and tree are chosen together so neither dominates the composition.</p></div></div></div>'
+        const designHtml = '<div class="dev-page"><div class="dev-head"><h4>Design System</h4><span class="dev-badge">myarc.dev/docs/design-system</span></div><p>Native macOS liquid-glass tokens shared between the desktop sidebar, Command Bar, and iPadOS.</p><div class="dev-term">kDarkGlassTint   = rgba(24, 24, 29, 0.50)<br>kLightGlassTint  = rgba(250, 250, 253, 0.83)<br>kSidebarWidth    = 220px<br>kLocalDevAccent  = #FF9F0A</div></div>'
+        const apiHtml = '<div class="dev-page"><div class="dev-head"><h4>localhost:8080/health</h4><span class="dev-badge">Local dev · :8080</span></div><p>Local development tabs get an amber port badge and an optional page outline so you never confuse localhost with production.</p><div class="dev-term"><span class="dev-ok">200 OK · GET /health · 2.4ms</span><br>{"status":"ok","db":"sqlite-wal","version":"1.0.8"}<br><span class="dev-ok">200 OK · GET /api/workspaces · 4.1ms</span></div></div>'
+        const consoleHtml = '<div class="dev-page"><div class="dev-head"><h4>Console &amp; Network</h4><span class="dev-badge">Isolated Agent Profile</span></div><p>Inspect failing requests and console errors directly from the terminal without opening DevTools.</p><div class="dev-term"><span class="dev-ok">$ myarc console --level error</span><br><span class="dev-err">[error] PAYMENT_TIMEOUT: gateway 504 (app.js:42)</span><br><span class="dev-ok">$ myarc network --errors-only</span><br><span class="dev-err">500 GET http://localhost:3000/api/pay (fetch, 11ms)</span></div></div>'
+        const snapshotHtml = '<div class="dev-page"><div class="dev-head"><h4>DOM Snapshot</h4><span class="dev-badge">myarc snapshot -i</span></div><p>Interactive accessibility snapshots return compact element refs so coding agents can click and type reliably.</p><div class="dev-term"><span class="dev-ok">$ myarc snapshot -i</span><br>@e1 textbox "Email" [value="test@example.com"]<br>@e2 button "Pay $29.00" [focused]<br>@e3 link "Cancel and return"</div></div>'
 
         const pages = {
           wiki: { label: 'Tim Berners-Lee - Wikipedia', short: 'Wikipedia', host: 'en.wikipedia.org', url: 'en.wikipedia.org/wiki/Tim_Berners-Lee', badge: 'wiki', ch: 'W', html: wikiHtml },
+          bonsai: { label: 'Bonsai - Wikipedia', short: 'Bonsai', host: 'en.wikipedia.org', url: 'en.wikipedia.org/wiki/Bonsai', badge: 'wiki', ch: 'W', html: bonsaiHtml },
           hn: { label: 'Hacker News', short: 'Hacker News', host: 'news.ycombinator.com', url: 'news.ycombinator.com', badge: 'hn', ch: 'Y', html: hnHtml },
           gh: { label: 'bitbonsai/myarc', short: 'GitHub', host: 'github.com', url: 'github.com/bitbonsai/myarc', badge: 'gh', ch: 'G', html: ghHtml },
           pr: { label: 'PR #418 · Viewport emulation', short: 'PR #418', host: 'github.com', url: 'github.com/bitbonsai/myarc/pull/418', badge: 'gh', ch: 'G', html: prHtml },
@@ -1583,19 +1587,23 @@
           checkout: { label: 'Checkout', short: 'Checkout', host: 'localhost:3000', url: 'localhost:3000/checkout', port: ':3000', badge: 'local', ch: '$', html: agentHtml },
           bench: { label: 'macOS Benchmarks', short: 'Bench', host: 'myarc.dev', url: 'myarc.dev/benchmarks/', badge: 'cli', ch: 'B', html: benchHtml },
           mcp: { label: 'myarc mcp', short: 'MCP', host: 'myarc mcp · stdio', url: 'myarc mcp · stdio', badge: 'cli', ch: 'M', html: mcpHtml },
+          design: { label: 'Design System', short: 'Design', host: 'myarc.dev', url: 'myarc.dev/docs/design-system/', badge: 'cli', ch: 'D', html: designHtml },
+          api: { label: 'Staging API', short: 'API', host: 'localhost:8080', url: 'localhost:8080/health', port: ':8080', badge: 'local', ch: 'A', html: apiHtml },
+          console: { label: 'Console & Network', short: 'Console', host: 'localhost:3000', url: 'localhost:3000/api/pay', port: ':3000', badge: 'local', ch: 'C', html: consoleHtml },
+          snapshot: { label: 'DOM Snapshot', short: 'Snapshot', host: 'myarc.dev', url: 'myarc.dev/docs/agents/', badge: 'cli', ch: 'S', html: snapshotHtml },
         }
         const spaces = {
-          everyday: { name: 'Personal', icon: 'saturn', theme: null, custom: { colors: ['#52489E', '#252048'], pos: [[.28, .28], [.72, .72]], active: 0, opacity: 48, grain: 0 }, tabs: ['gh', 'cli', 'wiki', 'hn', 'mw', 'xkcd', 'checkout'], defaultSite: 'wiki', p2Site: 'cli' },
-          work: { name: 'Work', icon: 'briefcase', theme: null, custom: { colors: ['#6DBAD9', '#5A4AD6'], pos: [[.24, .26], [.76, .74]], active: 0, opacity: 68, grain: 55 }, tabs: ['pr', 'gh', 'hn', 'mw', 'xkcd', 'cli', 'checkout'], defaultSite: 'pr', p2Site: 'bench' },
-          agent: { name: 'Agent', icon: 'bot', theme: null, tabs: ['checkout', 'gh', 'wiki', 'hn', 'mw', 'xkcd', 'cli'], defaultSite: 'checkout', p2Site: 'mcp' },
+          everyday: { name: 'Personal', icon: 'saturn', theme: null, custom: { colors: ['#52489E', '#252048'], pos: [[.28, .28], [.72, .72]], active: 0, opacity: 48, grain: 0 }, folder: 'Reading', pinned: ['hn', 'xkcd'], today: ['wiki', 'mw', 'bonsai'], defaultSite: 'wiki', split: ['wiki', 'hn'] },
+          work: { name: 'Work', icon: 'briefcase', theme: null, custom: { colors: ['#6DBAD9', '#5A4AD6'], pos: [[.24, .26], [.76, .74]], active: 0, opacity: 68, grain: 55 }, folder: 'myArc', pinned: ['gh', 'pr'], today: ['bench', 'design', 'api'], defaultSite: 'pr', split: ['pr', 'bench'] },
+          agent: { name: 'Agent', icon: 'bot', theme: null, folder: 'Playbooks', pinned: ['cli', 'mcp'], today: ['checkout', 'console', 'snapshot'], defaultSite: 'checkout', split: ['checkout', 'mcp'] },
         }
         let currentSpace = 'everyday'
         let focusedPane = 'left'
         let splitMenuPane = 'left'
         let cmdbarTarget = null
         let cmdbarSelected = 0
-        const paneSites = { left: 'wiki', right: 'cli' }
-        const splitSites = { left: 'wiki', right: 'cli' }
+        const paneSites = { left: 'wiki', right: 'hn' }
+        const splitSites = { left: 'wiki', right: 'hn' }
 
         const spaceIconPaths = {'star': 'M394 480 A16 16 0 0 1 384.61 477 L256 383.76 L127.39 477 A16 16 0 0 1 102.84 458.92 L153 310.35 L23 221.2 A16 16 0 0 1 32 192 L192.38 192 L240.78 43.05 A16 16 0 0 1 271.22 43.05 L319.62 192.05 L480 192.05 A16 16 0 0 1 489.05 221.25 L359 310.35 L409.13 458.88 A16 16 0 0 1 394 480',
           'heart': 'M256 448 A32 32 0 0 1 238 442.43 C159.41 389.08 125.38 352.5 106.61 329.63 C66.61 280.88 47.46 230.83 48 176.63 C48.63 114.52 98.46 64 159.08 64 C203.16 64 233.69 88.83 251.47 109.51 A6 6 0 0 0 260.53 109.51 C278.31 88.81 308.84 64 352.92 64 C413.54 64 463.37 114.52 464 176.64 C464.54 230.85 445.37 280.9 405.39 329.64 C386.62 352.51 352.59 389.09 274 442.44 A32 32 0 0 1 256 448',
@@ -1847,6 +1855,28 @@
             setActiveSidebar(siteKey)
           }
         }
+        const makeTabItem = (siteKey, isChild) => {
+          const page = pages[siteKey]
+          const li = document.createElement('li')
+          if (isChild) li.setAttribute('data-folder-child', '')
+          else li.setAttribute('data-today-tab', '')
+          const btn = document.createElement('button')
+          btn.type = 'button'
+          btn.className = isChild ? 'demo-tab-btn is-child' : 'demo-tab-btn'
+          btn.dataset.site = siteKey
+          btn.innerHTML = `<span class="demo-fav-badge ${page.badge}">${page.ch}</span>${page.label}` + (page.port ? `<span class="demo-port-chip">${page.port}</span>` : '')
+          bindTabButton(btn)
+          li.appendChild(btn)
+          return li
+        }
+        const renderSplitPill = () => {
+          const leftPage = pages[splitSites.left]
+          const rightPage = pages[splitSites.right]
+          const leftHalf = document.querySelector('.demo-split-half[data-demo-pane="left"]')
+          const rightHalf = document.querySelector('.demo-split-half[data-demo-pane="right"]')
+          if (leftHalf && leftPage) leftHalf.innerHTML = `<span class="demo-fav-badge ${leftPage.badge}">${leftPage.ch}</span><span>${leftPage.short}</span>`
+          if (rightHalf && rightPage) rightHalf.innerHTML = `<span class="demo-fav-badge ${rightPage.badge}">${rightPage.ch}</span><span>${rightPage.short}</span>`
+        }
         const setSpace = key => {
           const s = spaces[key]
           if (!s) return
@@ -1854,27 +1884,31 @@
           stage.dataset.space = key
           renderSpaceHeader()
           renderSpaceSwitcherIcons()
-          const btns = [...document.querySelectorAll('.demo-tab-btn[data-site]')]
-          s.tabs.forEach((siteKey, i) => {
-            const btn = btns[i]
-            if (!btn) return
-            const page = pages[siteKey]
-            btn.dataset.site = siteKey
-            btn.innerHTML = `<span class="demo-fav-badge ${page.badge}">${page.ch}</span>${page.label}` + (page.port ? `<span class="demo-port-chip">${page.port}</span>` : '')
-          })
+          const folderName = document.querySelector('#demo-folder-name')
+          if (folderName) folderName.textContent = s.folder
+          const fBtn = document.querySelector('#demo-folder-btn')
+          if (fBtn) fBtn.setAttribute('aria-expanded', 'true')
+          const pinnedList = document.querySelector('#demo-tabs')
+          for (const row of pinnedList.querySelectorAll('[data-folder-child]')) row.remove()
+          for (const siteKey of s.pinned) pinnedList.appendChild(makeTabItem(siteKey, true))
+          const todayList = document.querySelector('#demo-today')
+          todayList.innerHTML = ''
+          for (const siteKey of s.today) todayList.appendChild(makeTabItem(siteKey, false))
+          splitSites.left = s.split[0]
+          splitSites.right = s.split[1]
+          renderSplitPill()
           for (const btn of document.querySelectorAll('.demo-space-btn')) {
             btn.setAttribute('aria-pressed', btn.dataset.demoSpace === key ? 'true' : 'false')
           }
-          const defaultSite = s.defaultSite || s.tabs[0]
+          const defaultSite = s.defaultSite || s.today[0] || s.pinned[0]
           paneSites.left = defaultSite
-          paneSites.right = s.p2Site
+          paneSites.right = s.split[1]
           setSplit(false)
           renderPane('left', pages[paneSites.left])
           renderPane('right', pages[paneSites.right])
           setActiveSidebar(defaultSite)
           focusPane('left')
           applyTheme()
-          for (const row of document.querySelectorAll('[data-today-tab]')) row.hidden = false
         }
         const activateTabBtn = btn => {
           selectSidebarSite(btn.dataset.site, btn)
