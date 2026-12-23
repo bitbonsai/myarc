@@ -24,7 +24,7 @@ Sidebar-first browsing in light and dark mode, with a color gradient per Space.
 
 ### Show Toolbar
 
-- macOS: With the sidebar hidden, navigation and the address stay beside the window controls.
+- macOS: ⌘⇧D moves navigation, the address bar, and pinned extensions above the page.
 - Linux: Ctrl+Shift+D moves navigation above the page and leaves more room for tabs.
 
 ### Sidebar on Right
