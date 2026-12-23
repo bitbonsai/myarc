@@ -311,6 +311,12 @@ class SidebarView final : public views::View,
     virtual void NewFolderWithItems(const std::vector<uint64_t>& item_ids) = 0;
     // Groups Today tabs in the active Space into topic/site folders.
     virtual void TidyTodayTabs() {}
+    // The Space menu's Browser Layout and Today cleanup entries: runs, checks
+    // or enables the window's browser command `command_id`. Running is
+    // posted, so the menu's handlers have unwound.
+    virtual void RunBrowserCommand(int command_id) {}
+    virtual bool IsBrowserCommandChecked(int command_id) const;
+    virtual bool IsBrowserCommandEnabled(int command_id) const;
     // BC-003. Arc's back control on a Pin or Favorite that left its saved
     // URL: its page goes back there. Replace Pinned URL with Current saves
     // the page it shows instead. The parent reports errors.
@@ -809,6 +815,10 @@ class SidebarView final : public views::View,
   void ChooseCreateItem(int item);
   void ExecuteCommand(int command_id, int event_flags) override;
   bool IsCommandIdChecked(int command_id) const override;
+  bool GetAcceleratorForCommandId(int command_id,
+                                  ui::Accelerator* accelerator) const override;
+  // Adds the Today cleanup entries and the Browser Layout submenu.
+  void AddLayoutCommands();
   // Runs the Stop of the active control client after the caller unwinds.
   void StopControl();
   // Revokes session-only agent sharing for `item_id` after the badge click
@@ -1020,6 +1030,8 @@ class SidebarView final : public views::View,
   // A selection's Move to: every Profile's Spaces.
   std::unique_ptr<ui::SimpleMenuModel> space_menu_model_;
   std::unique_ptr<ui::SimpleMenuModel> export_space_menu_model_;
+  // The Space menu's Browser Layout submenu.
+  std::unique_ptr<ui::SimpleMenuModel> browser_layout_menu_model_;
   std::vector<uint64_t> menu_folder_ids_;
   // Move to's Spaces, and their Profile directory: empty for this Profile.
   std::vector<uint64_t> menu_space_ids_;

@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/browser_command_controller.cc b/chrome/browser/ui/browser_command_controller.cc
-index 9c46985bfe3665eca7790d4a3113e947ddeb2e66..09934137997ee1f7bd0211eaae9ea8f4bc32bcf4 100644
+index 9c46985bfe3665eca7790d4a3113e947ddeb2e66..44ea9955345f51fba1b38e51af0ad08c8333638b 100644
 --- a/chrome/browser/ui/browser_command_controller.cc
 +++ b/chrome/browser/ui/browser_command_controller.cc
 @@ -16,6 +16,8 @@
@@ -39,7 +39,7 @@ index 9c46985bfe3665eca7790d4a3113e947ddeb2e66..09934137997ee1f7bd0211eaae9ea8f4
  #include "ui/actions/actions.h"
  #include "ui/base/l10n/l10n_util.h"
  #include "ui/base/mojom/window_open_disposition.mojom.h"
-@@ -286,6 +299,254 @@ actions::ActionItem* FindAction(actions::ActionId action_id,
+@@ -286,6 +299,257 @@ actions::ActionItem* FindAction(actions::ActionId action_id,
    return actions::ActionManager::Get().FindAction(action_id, root_action_item);
  }
  
@@ -198,6 +198,9 @@ index 9c46985bfe3665eca7790d4a3113e947ddeb2e66..09934137997ee1f7bd0211eaae9ea8f4
 +    case IDC_MYARC_CLEAR_TODAY:
 +      adapter->ClearTodayTabs();
 +      return true;
++    case IDC_MYARC_CLOSE_DUPLICATE_TABS:
++      adapter->CloseDuplicateTodayTabs();
++      return true;
 +    case IDC_MYARC_RESET_SPACE_TABS:
 +      adapter->ResetSpaceTabs();
 +      return true;
@@ -294,7 +297,7 @@ index 9c46985bfe3665eca7790d4a3113e947ddeb2e66..09934137997ee1f7bd0211eaae9ea8f4
  #if BUILDFLAG(IS_CHROMEOS)
  bool IsLockedForOnTask(BrowserWindowInterface* browser) {
    if (features::IsUseUnifiedLockedStateControllerEnabled()) {
-@@ -522,6 +783,18 @@ bool BrowserCommandController::IsReservedCommandOrKey(
+@@ -522,6 +786,18 @@ bool BrowserCommandController::IsReservedCommandOrKey(
    }
  #endif
  
@@ -313,7 +316,7 @@ index 9c46985bfe3665eca7790d4a3113e947ddeb2e66..09934137997ee1f7bd0211eaae9ea8f4
    if (window()->IsFullscreen()) {
      // In fullscreen, all commands except for IDC_FULLSCREEN and IDC_EXIT should
      // be delivered to the web page. The intent to implement and ship can be
-@@ -557,9 +830,47 @@ bool BrowserCommandController::IsReservedCommandOrKey(
+@@ -557,9 +833,47 @@ bool BrowserCommandController::IsReservedCommandOrKey(
    }
  #endif
  
@@ -361,7 +364,7 @@ index 9c46985bfe3665eca7790d4a3113e947ddeb2e66..09934137997ee1f7bd0211eaae9ea8f4
  void BrowserCommandController::TabStateChanged() {
    UpdateCommandsForTabState();
    UpdateCommandsForWebContentsFocus();
-@@ -653,7 +964,27 @@ bool BrowserCommandController::SupportsCommand(int id) const {
+@@ -653,7 +967,27 @@ bool BrowserCommandController::SupportsCommand(int id) const {
  }
  
  bool BrowserCommandController::IsCommandEnabled(int id) const {
@@ -390,7 +393,7 @@ index 9c46985bfe3665eca7790d4a3113e947ddeb2e66..09934137997ee1f7bd0211eaae9ea8f4
  }
  
  bool BrowserCommandController::ExecuteCommandWithDispositionAndContext(
-@@ -661,6 +992,13 @@ bool BrowserCommandController::ExecuteCommandWithDispositionAndContext(
+@@ -661,6 +995,13 @@ bool BrowserCommandController::ExecuteCommandWithDispositionAndContext(
      ui::mojom::WindowOpenDisposition disposition,
      std::optional<actions::ActionInvocationContext> context,
      base::TimeTicks time_stamp) {
@@ -404,7 +407,7 @@ index 9c46985bfe3665eca7790d4a3113e947ddeb2e66..09934137997ee1f7bd0211eaae9ea8f4
    if (!SupportsCommand(id) || !IsCommandEnabled(id)) {
      return false;
    }
-@@ -673,7 +1011,21 @@ bool BrowserCommandController::ExecuteCommandWithDispositionAndContext(
+@@ -673,7 +1014,21 @@ bool BrowserCommandController::ExecuteCommandWithDispositionAndContext(
    // crashes, e.g. from Windows sending WM_COMMANDs at random times during
    // window construction.  This probably could use closer examination someday.
    if (browser_->tab_strip_model()->active_index() == TabStripModel::kNoTab) {
@@ -426,7 +429,7 @@ index 9c46985bfe3665eca7790d4a3113e947ddeb2e66..09934137997ee1f7bd0211eaae9ea8f4
    }
  
    DCHECK(IsCommandEnabled(id)) << "Invalid/disabled command " << id;
-@@ -686,6 +1038,9 @@ void BrowserCommandController::HandleCommandWithDisposition(
+@@ -686,6 +1041,9 @@ void BrowserCommandController::HandleCommandWithDisposition(
      int id,
      ui::mojom::WindowOpenDisposition disposition,
      base::TimeTicks time_stamp) {
@@ -436,7 +439,7 @@ index 9c46985bfe3665eca7790d4a3113e947ddeb2e66..09934137997ee1f7bd0211eaae9ea8f4
    DCHECK(IsCommandEnabled(id)) << "Invalid/disabled command " << id;
  
    // LINT.IfChange
-@@ -785,7 +1140,7 @@ void BrowserCommandController::HandleCommandWithDisposition(
+@@ -785,7 +1143,7 @@ void BrowserCommandController::HandleCommandWithDisposition(
        CloseWindow(browser_);
        break;
      case IDC_NEW_TAB: {
@@ -445,7 +448,7 @@ index 9c46985bfe3665eca7790d4a3113e947ddeb2e66..09934137997ee1f7bd0211eaae9ea8f4
        break;
      }
      case IDC_NEW_TAB_TO_RIGHT: {
-@@ -1337,6 +1692,9 @@ void BrowserCommandController::HandleCommandWithDisposition(
+@@ -1337,6 +1695,9 @@ void BrowserCommandController::HandleCommandWithDisposition(
      case IDC_SAFETY_HUB_MANAGE_EXTENSIONS:
        ShowExtensions(webui::GetBrowserForOpeningWebUi(browser_));
        break;
@@ -455,7 +458,7 @@ index 9c46985bfe3665eca7790d4a3113e947ddeb2e66..09934137997ee1f7bd0211eaae9ea8f4
      case IDC_EXTENSIONS_SUBMENU_MANAGE_EXTENSIONS:
        ShowExtensions(webui::GetBrowserForOpeningWebUi(browser_));
        break;
-@@ -1349,6 +1707,10 @@ void BrowserCommandController::HandleCommandWithDisposition(
+@@ -1349,6 +1710,10 @@ void BrowserCommandController::HandleCommandWithDisposition(
                            chrome::kPerformanceSubPage);
        break;
      case IDC_OPTIONS:
@@ -466,7 +469,7 @@ index 9c46985bfe3665eca7790d4a3113e947ddeb2e66..09934137997ee1f7bd0211eaae9ea8f4
        ShowSettings(webui::GetBrowserForOpeningWebUi(browser_));
        break;
      case IDC_EDIT_SEARCH_ENGINES:
-@@ -1718,6 +2080,9 @@ void BrowserCommandController::OnTabStripModelChanged(
+@@ -1718,6 +2083,9 @@ void BrowserCommandController::OnTabStripModelChanged(
      TabStripModel* tab_strip_model,
      const TabStripModelChange& change,
      const TabStripSelectionChange& selection) {
@@ -476,7 +479,7 @@ index 9c46985bfe3665eca7790d4a3113e947ddeb2e66..09934137997ee1f7bd0211eaae9ea8f4
    UpdateCommandsForTabStripStateChanged();
  }
  
-@@ -2194,6 +2559,94 @@ void BrowserCommandController::UpdateCommandsForIncognitoAvailability() {
+@@ -2194,6 +2562,100 @@ void BrowserCommandController::UpdateCommandsForIncognitoAvailability() {
  
    UpdateSharedCommandsForIncognitoAvailability(command_updater_.get(),
                                                 profile());
@@ -551,10 +554,16 @@ index 9c46985bfe3665eca7790d4a3113e947ddeb2e66..09934137997ee1f7bd0211eaae9ea8f4
 +                                         myarc_workspace);
 +  command_updater_->UpdateCommandEnabled(IDC_MYARC_OPEN_LIBRARY,
 +                                         myarc_workspace);
-+  command_updater_->UpdateCommandEnabled(
-+      IDC_MYARC_TOGGLE_TOOLBAR,
-+      myarc_workspace &&
-+          browser_->GetType() == BrowserWindowInterface::Type::TYPE_NORMAL);
++  for (const int layout_command :
++       {IDC_MYARC_TOGGLE_TOOLBAR, IDC_MYARC_ADDRESS_BAR_IN_SIDEBAR,
++        IDC_MYARC_SIDEBAR_LEFT, IDC_MYARC_SIDEBAR_RIGHT}) {
++    command_updater_->UpdateCommandEnabled(
++        layout_command,
++        myarc_workspace &&
++            browser_->GetType() == BrowserWindowInterface::Type::TYPE_NORMAL);
++  }
++  command_updater_->UpdateCommandEnabled(IDC_MYARC_CLOSE_DUPLICATE_TABS,
++                                         myarc_workspace);
 +  command_updater_->UpdateCommandEnabled(IDC_MYARC_COMMAND_BAR_ACTIONS,
 +                                         myarc_workspace);
 +  command_updater_->UpdateCommandEnabled(IDC_MYARC_VIEW_MEDIA, myarc_workspace);
@@ -571,7 +580,7 @@ index 9c46985bfe3665eca7790d4a3113e947ddeb2e66..09934137997ee1f7bd0211eaae9ea8f4
    // Update the new incognito window ActionItem enabled state. Note, this cannot
    // be done in UpdateSharedCommandsForIncognitoAvailability as the method is
    // static to also handle states for NSApplication where no browser window are
-@@ -2233,6 +2686,51 @@ void BrowserCommandController::UpdateCommandsForExtensionsMenu() {
+@@ -2233,6 +2695,51 @@ void BrowserCommandController::UpdateCommandsForExtensionsMenu() {
                                           /*state=*/true);
  }
  
@@ -623,7 +632,7 @@ index 9c46985bfe3665eca7790d4a3113e947ddeb2e66..09934137997ee1f7bd0211eaae9ea8f4
  void BrowserCommandController::UpdateCommandsForTabState() {
    // Keep commands disabled when in locked fullscreen so users cannot exit this
    // mode. Only update navigation ones when the webapp is locked for OnTask
-@@ -2259,6 +2757,36 @@ void BrowserCommandController::UpdateCommandsForTabState() {
+@@ -2259,6 +2766,36 @@ void BrowserCommandController::UpdateCommandsForTabState() {
    command_updater_->UpdateCommandEnabled(IDC_RELOAD_BYPASSING_CACHE,
                                           can_reload);
    command_updater_->UpdateCommandEnabled(IDC_RELOAD_CLEARING_CACHE, can_reload);
@@ -660,7 +669,7 @@ index 9c46985bfe3665eca7790d4a3113e947ddeb2e66..09934137997ee1f7bd0211eaae9ea8f4
    if (IsInLockedFullscreenMode(/*allow_ontask=*/false)) {
      // Skip other command updates.
      // NOTE: If new commands are being added, please add them after this
-@@ -3029,8 +3557,10 @@ void BrowserCommandController::UpdateActionsForSharingHubPolicy() {
+@@ -3029,8 +3566,10 @@ void BrowserCommandController::UpdateActionsForSharingHubPolicy() {
  }
  
  void BrowserCommandController::UpdateQRCodeGeneratorActionEnabledState() {
@@ -673,7 +682,7 @@ index 9c46985bfe3665eca7790d4a3113e947ddeb2e66..09934137997ee1f7bd0211eaae9ea8f4
    if (auto* qr_code_action_item =
            FindAction(kActionQrCodeGenerator, browser_)) {
      qr_code_action_item->SetEnabled(qr_code_generator_enabled);
-@@ -3044,7 +3574,8 @@ void BrowserCommandController::UpdateCommandAndActionEnabled(
+@@ -3044,7 +3583,8 @@ void BrowserCommandController::UpdateCommandAndActionEnabled(
    command_updater_->UpdateCommandEnabled(command_id, enabled);
    if (!features::ShouldUseActionsForBrowserCommands()) {
      if (auto* const action = FindAction(action_id, browser_)) {
@@ -683,7 +692,7 @@ index 9c46985bfe3665eca7790d4a3113e947ddeb2e66..09934137997ee1f7bd0211eaae9ea8f4
      }
    }
  }
-@@ -3065,10 +3596,12 @@ bool BrowserCommandController::IsInLockedFullscreenMode(
+@@ -3065,10 +3605,12 @@ bool BrowserCommandController::IsInLockedFullscreenMode(
  std::unique_ptr<CommandUpdater>
  BrowserCommandController::CreateCommandUpdater() {
    if (features::ShouldUseActionsForBrowserCommands()) {

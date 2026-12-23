@@ -19,6 +19,15 @@ namespace myarc {
 
 inline constexpr char kShowToolbarPref[] = "myarc.show_toolbar";
 
+// Local State string: which window edge the sidebar docks to, "left" (the
+// default) or "right".
+inline constexpr char kSidebarSidePref[] = "myarc.sidebar.side";
+inline constexpr char kSidebarSideLeft[] = "left";
+inline constexpr char kSidebarSideRight[] = "right";
+
+// True when `local_state` docks the sidebar on the right edge.
+bool IsSidebarOnRight(const PrefService* local_state);
+
 // Local State dictionary mapping stable shortcut action IDs to either:
 //   - {"key": int(ui::KeyboardCode), "modifiers": int(ui::EventFlags)}
 //   - null (explicitly unbound, shown as "---")

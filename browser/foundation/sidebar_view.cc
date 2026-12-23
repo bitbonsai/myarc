@@ -25,10 +25,12 @@
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/sequenced_task_runner.h"
 #include "cc/paint/paint_flags.h"
+#include "chrome/app/chrome_command_ids.h"
 #include "components/vector_icons/vector_icons.h"
 #include "myarc/app_activation.h"
 #include "myarc/bridge.rs.h"
 #include "myarc/browser_workspace_adapter.h"
+#include "myarc/command_ids.h"
 #include "myarc/control_views.h"
 #include "myarc/controls.h"
 #include "myarc/create_menu.h"
@@ -41,6 +43,7 @@
 #include "myarc/library_view.h"
 #include "myarc/local_page_marker.h"
 #include "myarc/shortcut_labels.h"
+#include "myarc/shortcut_prefs.h"
 #include "myarc/mini_player_view.h"
 #include "myarc/sidebar_tint.h"
 #include "myarc/space_icon_catalog.h"
@@ -760,6 +763,16 @@ enum ItemCommand {
   kLittleArcOpenInSpace,
   kLittleArcCopyUrl,
   kLittleArcClose,
+  // The Space menu's Today cleanup and Browser Layout entries, which run
+  // browser commands.
+  kCloseDuplicateTabs,
+  kCloseAllTodayTabs,
+  kBrowserLayout,
+  kSidebarOnLeft,
+  kSidebarOnRight,
+  kAddressBarInSidebar,
+  kAddressBarInToolbar,
+  kHideSidebar,
   // Move to Folder's entries: this plus the folder's index in folders_.
   kMoveToFolderFirst = 1000,
   // Move to Space's entries: this plus the space's index in menu_space_ids_.
@@ -770,6 +783,28 @@ enum ItemCommand {
   // Move folder into another folder: this plus the index in menu_folder_ids_.
   kMoveFolderToFirst = 4000
 };
+
+// The browser command a Space menu entry runs, or 0.
+int BrowserCommandFor(int command_id) {
+  switch (command_id) {
+    case kCloseDuplicateTabs:
+      return IDC_MYARC_CLOSE_DUPLICATE_TABS;
+    case kCloseAllTodayTabs:
+      return IDC_MYARC_CLEAR_TODAY;
+    case kSidebarOnLeft:
+      return IDC_MYARC_SIDEBAR_LEFT;
+    case kSidebarOnRight:
+      return IDC_MYARC_SIDEBAR_RIGHT;
+    case kAddressBarInSidebar:
+      return IDC_MYARC_ADDRESS_BAR_IN_SIDEBAR;
+    case kAddressBarInToolbar:
+      return IDC_MYARC_TOGGLE_TOOLBAR;
+    case kHideSidebar:
+      return IDC_TOGGLE_VERTICAL_TABS_COLLAPSE;
+    default:
+      return 0;
+  }
+}
 
 // Arc indents a folder's tabs under its name.
 constexpr int kFolderIndent = 14;
@@ -2282,6 +2317,9 @@ std::optional<bool> SidebarView::SelectionMutes(
 }
 
 bool SidebarView::IsCommandIdChecked(int command_id) const {
+  if (const int browser_command = BrowserCommandFor(command_id)) {
+    return delegate_->IsBrowserCommandChecked(browser_command);
+  }
   if (command_id == kUnreadDot)
     return menu_state_.badge_mode == UnreadBadgeMode::Dot;
   if (command_id == kUnreadCount)
@@ -2294,6 +2332,52 @@ bool SidebarView::IsCommandIdChecked(int command_id) const {
          menu_space_profiles_.size() == menu_space_ids_.size() &&
          menu_space_profiles_[space].empty() &&
          menu_space_ids_[space] == current_space_id_;
+}
+
+bool SidebarView::Delegate::IsBrowserCommandChecked(int command_id) const {
+  return false;
+}
+
+bool SidebarView::Delegate::IsBrowserCommandEnabled(int command_id) const {
+  return false;
+}
+
+bool SidebarView::GetAcceleratorForCommandId(
+    int command_id,
+    ui::Accelerator* accelerator) const {
+  const int browser_command = BrowserCommandFor(command_id);
+  if (!browser_command) {
+    return false;
+  }
+  const std::optional<ui::Accelerator> shortcut =
+      GetEffectiveShortcutForCommand(browser_command);
+  if (!shortcut) {
+    return false;
+  }
+  *accelerator = *shortcut;
+  return true;
+}
+
+void SidebarView::AddLayoutCommands() {
+  menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
+  menu_model_->AddItem(kCloseDuplicateTabs, u"Close Duplicate Tabs");
+  menu_model_->SetEnabledAt(
+      menu_model_->GetItemCount() - 1,
+      delegate_->IsBrowserCommandEnabled(IDC_MYARC_CLOSE_DUPLICATE_TABS));
+  menu_model_->AddItem(kCloseAllTodayTabs, u"Close All Today Tabs");
+  menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
+  browser_layout_menu_model_ = std::make_unique<ui::SimpleMenuModel>(this);
+  ui::SimpleMenuModel& layout = *browser_layout_menu_model_;
+  layout.AddRadioItem(kSidebarOnLeft, u"Sidebar on Left", /*group_id=*/1);
+  layout.AddRadioItem(kSidebarOnRight, u"Sidebar on Right", /*group_id=*/1);
+  layout.AddSeparator(ui::NORMAL_SEPARATOR);
+  layout.AddRadioItem(kAddressBarInSidebar, u"Address Bar in Sidebar",
+                      /*group_id=*/2);
+  layout.AddRadioItem(kAddressBarInToolbar, u"Address Bar in Toolbar",
+                      /*group_id=*/2);
+  layout.AddSeparator(ui::NORMAL_SEPARATOR);
+  layout.AddItem(kHideSidebar, u"Hide Sidebar");
+  menu_model_->AddSubMenu(kBrowserLayout, u"Browser Layout", &layout);
 }
 
 void SidebarView::AddSpaceCommands(bool folder) {
@@ -2309,6 +2393,7 @@ void SidebarView::AddSpaceCommands(bool folder) {
   if (folder) {
     menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
     menu_model_->AddItem(kNewFolder, u"New Folder");
+    AddLayoutCommands();
   }
   menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
   menu_model_->AddItem(kExportSpace, u"Export Space\u2026");
@@ -2846,6 +2931,13 @@ void SidebarView::ExecuteCommand(int command_id, int event_flags) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   if (command_id == kStopControl) {
     StopControl();
+    return;
+  }
+  if (const int browser_command = BrowserCommandFor(command_id)) {
+    menu_item_id_ = 0;
+    menu_folder_id_ = 0;
+    menu_space_id_ = 0;
+    delegate_->RunBrowserCommand(browser_command);
     return;
   }
   if (command_id == kLittleArcOpenInSpace || command_id == kLittleArcCopyUrl ||

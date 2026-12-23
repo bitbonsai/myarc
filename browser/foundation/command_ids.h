@@ -70,5 +70,11 @@
 #define IDC_MYARC_EXPAND_ALL_FOLDERS 35456
 // Screenshot capture (clipboard copy).
 #define IDC_MYARC_COPY_SCREENSHOT 35457
+// View > Browser Layout. Address Bar in Toolbar is IDC_MYARC_TOGGLE_TOOLBAR.
+#define IDC_MYARC_SIDEBAR_LEFT 35458
+#define IDC_MYARC_SIDEBAR_RIGHT 35459
+#define IDC_MYARC_ADDRESS_BAR_IN_SIDEBAR 35460
+// Closes later Today tabs that show the same URL as an earlier one.
+#define IDC_MYARC_CLOSE_DUPLICATE_TABS 35461
 
 #endif  // MYARC_COMMAND_IDS_H_

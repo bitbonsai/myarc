@@ -135,9 +135,31 @@ void UpdateViewMenu(NSMenu* main_menu) {
     RemoveItemWithTag(view_menu, tag);
   }
 
+  // Browser Layout replaces Show Toolbar and Chromium's Collapse Tabs.
   RemoveItemWithTag(view_menu, IDC_MYARC_TOGGLE_TOOLBAR);
-  [view_menu insertItem:MakeCommandItem(@"Show Toolbar", IDC_MYARC_TOGGLE_TOOLBAR)
-                atIndex:0];
+  RemoveItemWithTag(view_menu, IDC_TOGGLE_VERTICAL_TABS_COLLAPSE);
+  NSMenuItem* layout_item = [[NSMenuItem alloc] initWithTitle:@"Browser Layout"
+                                                       action:nil
+                                                keyEquivalent:@""];
+  NSMenu* layout_menu = [[NSMenu alloc] initWithTitle:@"Browser Layout"];
+  [layout_menu
+      addItem:MakeCommandItem(@"Sidebar on Left", IDC_MYARC_SIDEBAR_LEFT)];
+  [layout_menu
+      addItem:MakeCommandItem(@"Sidebar on Right", IDC_MYARC_SIDEBAR_RIGHT)];
+  [layout_menu addItem:[NSMenuItem separatorItem]];
+  [layout_menu addItem:MakeCommandItem(@"Address Bar in Sidebar",
+                                       IDC_MYARC_ADDRESS_BAR_IN_SIDEBAR)];
+  [layout_menu addItem:MakeCommandItem(@"Address Bar in Toolbar",
+                                       IDC_MYARC_TOGGLE_TOOLBAR, @"d",
+                                       NSEventModifierFlagCommand |
+                                           NSEventModifierFlagShift)];
+  [layout_menu addItem:[NSMenuItem separatorItem]];
+  [layout_menu addItem:MakeCommandItem(@"Hide Sidebar",
+                                       IDC_TOGGLE_VERTICAL_TABS_COLLAPSE, @"s",
+                                       NSEventModifierFlagCommand)];
+  layout_item.submenu = layout_menu;
+  [view_menu insertItem:layout_item atIndex:0];
+  [view_menu insertItem:[NSMenuItem separatorItem] atIndex:1];
 
   // Insert Split View actions right above Expand Current Split (which was
   // placed after the reload items by main_menu_builder.mm).
@@ -389,7 +411,10 @@ NSMenuItem* BuildTabsMenu() {
   [menu addItem:MakeCommandItem(@"Expand All Folders",
                                 IDC_MYARC_EXPAND_ALL_FOLDERS)];
   [menu addItem:[NSMenuItem separatorItem]];
-  [menu addItem:MakeCommandItem(@"Clear Today", IDC_MYARC_CLEAR_TODAY, @"k",
+  [menu addItem:MakeCommandItem(@"Close Duplicate Tabs",
+                                IDC_MYARC_CLOSE_DUPLICATE_TABS)];
+  [menu addItem:MakeCommandItem(@"Close All Today Tabs", IDC_MYARC_CLEAR_TODAY,
+                                @"k",
                                 NSEventModifierFlagCommand |
                                     NSEventModifierFlagShift)];
   [menu addItem:MakeCommandItem(@"Reset all tabs in this Space",

@@ -317,6 +317,10 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
                                                      bool reload = true);
   // Arc's Tabs > Clear Today: closes all temporary tabs in the current Space.
   foundation::MutationResult ClearTodayTabs();
+  // Closes Today tabs in the current Space that show the same page as an
+  // earlier one, keeping the first, or the active tab when it is a copy.
+  foundation::MutationResult CloseDuplicateTodayTabs();
+  bool HasDuplicateTodayTabs() const;
   foundation::MutationResult TidyTodayTabs();
   // Arc's Tabs > Reset all tabs in this Space: returns every navigated-away
   // Pin in the current Space to its saved URL.
@@ -466,6 +470,8 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   foundation::MutationResult OpenDormantPage(
       const foundation::ItemRecord& row,
       content::WebContents** page);
+  // The Today tabs CloseDuplicateTodayTabs would close.
+  std::vector<uint64_t> DuplicateTodayTabs() const;
   // For filing `items` into a folder: each Today tab's live page URL, or the
   // one a dormant tab remembers; empty for Pins.
   std::vector<std::string> FolderPageUrls(

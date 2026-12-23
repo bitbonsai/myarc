@@ -3184,3 +3184,7 @@ Open: live hover reversal, glass rendering and Reduce Motion checks on macOS and
 iPadOS t003: Xcode shell and local MyArcKit package wrap workspace, feeds, Boosts and Arc import through the existing XCFramework.
 Checks: macmini iPad Pro 13-inch (M5) Simulator, 9 tests passed, zero Swift concurrency warnings. Built app targets iPad only, minimum OS 17.0.
 Open: physical device signing and iCloud runtime checks.
+
+Browser Layout t003: `myarc.sidebar.side` docks the sidebar right, moving its resize handle, hover-peek edge and slide; macOS lights stay top-left above the page card. View > Browser Layout and the sidebar's Space menu offer Sidebar on Left/Right, Address Bar in Sidebar/Toolbar and Hide Sidebar; Tabs and the Space menu add Close Duplicate Tabs and Close All Today Tabs.
+Checks: gn check on touched targets, macOS release `chrome` build, export_patches --check, background left/right captures.
+Open: Linux build and capture, gallery screenshots, live resize-drag and hover-peek checks on the right edge.

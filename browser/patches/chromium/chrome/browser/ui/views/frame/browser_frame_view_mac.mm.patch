@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_frame_view_mac.mm b/chrome/browser/ui/views/frame/browser_frame_view_mac.mm
-index 8615eb60acaf1a7a9a23a08b505577c8eefb700b..8b6e31d3cf6632526b5ef72743788a6468e14834 100644
+index 8615eb60acaf1a7a9a23a08b505577c8eefb700b..25708bb8a466a34aca14c54b945892164015aeb2 100644
 --- a/chrome/browser/ui/views/frame/browser_frame_view_mac.mm
 +++ b/chrome/browser/ui/views/frame/browser_frame_view_mac.mm
 @@ -21,6 +21,7 @@
@@ -28,7 +28,7 @@ index 8615eb60acaf1a7a9a23a08b505577c8eefb700b..8b6e31d3cf6632526b5ef72743788a64
  #include "chrome/browser/ui/views/toolbar/toolbar_view.h"
  #include "chrome/browser/ui/views/web_apps/frame_toolbar/web_app_frame_toolbar_utils.h"
  #include "chrome/browser/ui/web_applications/app_browser_controller.h"
-@@ -69,6 +73,55 @@
+@@ -69,6 +73,59 @@
  
  namespace {
  
@@ -52,6 +52,10 @@ index 8615eb60acaf1a7a9a23a08b505577c8eefb700b..8b6e31d3cf6632526b5ef72743788a64
 +  // With the toolbar above the page, its leading exclusion owns the lights.
 +  if (browser_view->HasMyarcWorkspaceSidebar() && browser_view->toolbar() &&
 +      browser_view->toolbar()->parent() == browser_view->top_container()) {
++    return 1.0;
++  }
++  // A sidebar docked right leaves the lights over the page's top-left strip.
++  if (browser_view->IsMyarcSidebarDockedRight()) {
 +    return 1.0;
 +  }
 +  auto* const controller =
@@ -84,7 +88,7 @@ index 8615eb60acaf1a7a9a23a08b505577c8eefb700b..8b6e31d3cf6632526b5ef72743788a64
  FullscreenToolbarStyle GetUserPreferredToolbarStyle(bool always_show) {
    // In Kiosk mode, we don't show top Chrome UI.
    if (base::CommandLine::ForCurrentProcess()->HasSwitch(switches::kKioskMode)) {
-@@ -469,6 +522,11 @@ BrowserFrameViewMac::BoundsAndMargins
+@@ -469,6 +526,11 @@ BrowserFrameViewMac::BoundsAndMargins
  BrowserFrameViewMac::GetCaptionButtonBounds() const {
    BoundsAndMargins result;
  
@@ -96,7 +100,7 @@ index 8615eb60acaf1a7a9a23a08b505577c8eefb700b..8b6e31d3cf6632526b5ef72743788a64
    // In popups, the titlebar is system-drawn and the caption buttons aren't part
    // of the client area.
    if (GetBrowserView()->browser()->GetType() ==
-@@ -527,6 +585,20 @@ void BrowserFrameViewMac::OnPaint(gfx::Canvas* canvas) {
+@@ -527,6 +589,20 @@ void BrowserFrameViewMac::OnPaint(gfx::Canvas* canvas) {
  }
  
  void BrowserFrameViewMac::Layout(PassKey) {

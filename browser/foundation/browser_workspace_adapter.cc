@@ -3883,6 +3883,60 @@ foundation::MutationResult BrowserWorkspaceAdapter::ClearTodayTabs() {
   return Ok();
 }
 
+std::vector<uint64_t> BrowserWorkspaceAdapter::DuplicateTodayTabs() const {
+  std::vector<uint64_t> duplicates;
+  if (!ready()) {
+    return duplicates;
+  }
+  const auto sidebar = Sidebar();
+  std::vector<uint64_t> ids;
+  ids.reserve(sidebar.temporary.size());
+  for (const auto& item : sidebar.temporary) {
+    ids.push_back(item.id);
+  }
+  if (ids.size() < 2) {
+    return duplicates;
+  }
+  const std::vector<std::string> urls = FolderPageUrls(ids);
+  // Each URL keeps its first tab, unless the active tab is a later copy.
+  std::map<std::string_view, size_t> kept;
+  for (size_t i = 0; i < ids.size() && i < urls.size(); ++i) {
+    if (urls[i].empty()) {
+      continue;
+    }
+    const auto [it, inserted] = kept.try_emplace(urls[i], i);
+    if (inserted) {
+      continue;
+    }
+    if (ids[i] == sidebar.selected_item_id) {
+      duplicates.push_back(ids[it->second]);
+      it->second = i;
+    } else {
+      duplicates.push_back(ids[i]);
+    }
+  }
+  return duplicates;
+}
+
+bool BrowserWorkspaceAdapter::HasDuplicateTodayTabs() const {
+  return !DuplicateTodayTabs().empty();
+}
+
+foundation::MutationResult BrowserWorkspaceAdapter::CloseDuplicateTodayTabs() {
+  if (!ready()) {
+    return Fail(error());
+  }
+  const std::vector<uint64_t> ids = DuplicateTodayTabs();
+  if (ids.empty()) {
+    return Ok();
+  }
+  ShowRowAfterClosing(ids);
+  for (const uint64_t id : ids) {
+    CloseItem(id);
+  }
+  return Ok();
+}
+
 foundation::MutationResult BrowserWorkspaceAdapter::TidyTodayTabs() {
   if (!ready()) {
     return Fail(error());
