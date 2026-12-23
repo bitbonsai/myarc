@@ -147,13 +147,6 @@ void UpdateViewMenu(NSMenu* main_menu) {
   [layout_menu
       addItem:MakeCommandItem(@"Sidebar on Right", IDC_MYARC_SIDEBAR_RIGHT)];
   [layout_menu addItem:[NSMenuItem separatorItem]];
-  [layout_menu addItem:MakeCommandItem(@"Address Bar in Sidebar",
-                                       IDC_MYARC_ADDRESS_BAR_IN_SIDEBAR)];
-  [layout_menu addItem:MakeCommandItem(@"Address Bar in Toolbar",
-                                       IDC_MYARC_TOGGLE_TOOLBAR, @"d",
-                                       NSEventModifierFlagCommand |
-                                           NSEventModifierFlagShift)];
-  [layout_menu addItem:[NSMenuItem separatorItem]];
   [layout_menu addItem:MakeCommandItem(@"Hide Sidebar",
                                        IDC_TOGGLE_VERTICAL_TABS_COLLAPSE, @"s",
                                        NSEventModifierFlagCommand)];

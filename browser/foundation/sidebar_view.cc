@@ -2371,11 +2371,6 @@ void SidebarView::AddLayoutCommands() {
   layout.AddRadioItem(kSidebarOnLeft, u"Sidebar on Left", /*group_id=*/1);
   layout.AddRadioItem(kSidebarOnRight, u"Sidebar on Right", /*group_id=*/1);
   layout.AddSeparator(ui::NORMAL_SEPARATOR);
-  layout.AddRadioItem(kAddressBarInSidebar, u"Address Bar in Sidebar",
-                      /*group_id=*/2);
-  layout.AddRadioItem(kAddressBarInToolbar, u"Address Bar in Toolbar",
-                      /*group_id=*/2);
-  layout.AddSeparator(ui::NORMAL_SEPARATOR);
   layout.AddItem(kHideSidebar, u"Hide Sidebar");
   menu_model_->AddSubMenu(kBrowserLayout, u"Browser Layout", &layout);
 }

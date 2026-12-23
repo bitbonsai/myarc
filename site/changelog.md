@@ -2,6 +2,12 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v1.1.1 (2026-12-23)
+
+- Centered macOS traffic lights above the page card in Sidebar on Right mode (`17 DIP` top and bottom).
+- Removed the `BETA` badge from the macOS About dialog.
+- Removed the top-toolbar address bar option from `Browser Layout` while its layout and icon alignment are being reworked.
+
 ## v1.1.0 (2026-12-23)
 
 - Added a unified Import from another browser picker in Welcome and `Settings > Advanced` for Arc, Chrome, Safari, Firefox, Brave, Zen, Dia, and HTML bookmarks.
