@@ -30,6 +30,7 @@ __pycache__/
 .venv/
 .wrangler/
 site/blog/
+.rex/
 site/changelog/
 site/cli/
 site/download/
