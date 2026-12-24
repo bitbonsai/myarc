@@ -2,6 +2,11 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v1.1.2 (2026-12-24)
+
+- Restored `Address Bar in Toolbar` (`Cmd+Shift+D` / `Ctrl+Shift+D`) with a card-wide top pill holding navigation, address, Reading Mode, and pinned extensions on one shared midline.
+- Aligned the top toolbar cleanly across Sidebar on Left, Sidebar on Right, hidden sidebar, and narrow windows.
+
 ## v1.1.1 (2026-12-23)
 
 - Centered macOS traffic lights above the page card in Sidebar on Right mode (`17 DIP` top and bottom).
