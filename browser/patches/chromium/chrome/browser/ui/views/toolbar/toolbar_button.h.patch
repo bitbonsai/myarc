@@ -1,0 +1,22 @@
+diff --git a/chrome/browser/ui/views/toolbar/toolbar_button.h b/chrome/browser/ui/views/toolbar/toolbar_button.h
+index d07788186e8f89111ae22ad8348ab9ca9da17008..1ce5ca1dfa41f9dd7b7b2243619d66ddb84588b8 100644
+--- a/chrome/browser/ui/views/toolbar/toolbar_button.h
++++ b/chrome/browser/ui/views/toolbar/toolbar_button.h
+@@ -120,6 +120,9 @@ class ToolbarButton : public views::LabelButton,
+   // Returns the button's corner radius for `edge`.
+   virtual float GetCornerRadiusFor(ToolbarButton::Edge edge) const;
+ 
++  // Overrides the icon size, as in myArc's top toolbar pill.
++  void SetMyarcIconSize(std::optional<int> size);
++
+   // Gets/Sets |layout_insets_|, see comment there.
+   std::optional<gfx::Insets> GetLayoutInsets() const;
+   void SetLayoutInsets(const std::optional<gfx::Insets>& insets);
+@@ -357,6 +360,7 @@ class ToolbarButton : public views::LabelButton,
+   // |GetLayoutInsets(TOOLBAR_BUTTON)| is used instead which is not appropriate
+   // outside the toolbar.
+   std::optional<gfx::Insets> layout_insets_;
++  std::optional<int> myarc_icon_size_;
+ 
+   // Delta from regular toolbar-button insets. This is necessary for buttons
+   // that use smaller or larger icons than regular ToolbarButton instances.

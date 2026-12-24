@@ -1,0 +1,22 @@
+diff --git a/chrome/browser/ui/views/toolbar/toolbar_button.cc b/chrome/browser/ui/views/toolbar/toolbar_button.cc
+index 5b68946051efeac5e7cf3747b6312281b1f6cfb5..dbf8fc670cdd39b27e2e3937c0607d5a0d975c4a 100644
+--- a/chrome/browser/ui/views/toolbar/toolbar_button.cc
++++ b/chrome/browser/ui/views/toolbar/toolbar_button.cc
+@@ -282,7 +282,16 @@ std::optional<SkColor> ToolbarButton::GetBackgroundColor() const {
+ }
+ 
+ int ToolbarButton::GetIconSize() const {
+-  return GetLayoutConstant(LayoutConstant::kToolbarButtonIconSize);
++  return myarc_icon_size_.value_or(
++      GetLayoutConstant(LayoutConstant::kToolbarButtonIconSize));
++}
++
++void ToolbarButton::SetMyarcIconSize(std::optional<int> size) {
++  if (myarc_icon_size_ == size) {
++    return;
++  }
++  myarc_icon_size_ = size;
++  UpdateIcon();
+ }
+ 
+ bool ToolbarButton::ShouldPaintBorder() const {

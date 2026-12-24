@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/location_bar/location_bar_view.h b/chrome/browser/ui/views/location_bar/location_bar_view.h
-index c79755aa4707f6634a617df98bdfe52217641426..c72ea9d143ae3453f0aa4e4cac5a99e62f239190 100644
+index c79755aa4707f6634a617df98bdfe52217641426..d32b161a913e5884ae82fa67c15d74a07b47987d 100644
 --- a/chrome/browser/ui/views/location_bar/location_bar_view.h
 +++ b/chrome/browser/ui/views/location_bar/location_bar_view.h
 @@ -13,6 +13,7 @@
@@ -42,17 +42,20 @@ index c79755aa4707f6634a617df98bdfe52217641426..c72ea9d143ae3453f0aa4e4cac5a99e6
  
    // ContentSettingImageViewDelegate:
    bool ShouldHideContentSettingImage() override;
-@@ -293,6 +305,9 @@ class LocationBarView
+@@ -293,6 +305,12 @@ class LocationBarView
    void SetPermissionPromptShowing(bool showing) override;
    void UpdateFocusBehavior(bool toolbar_visible) override;
  
 +  // Uses a slightly smaller font when docked in myArc's compact top toolbar.
 +  void SetMyarcCompactFont(bool compact);
++  // In myArc's top toolbar the pill spans the page card: navigation buttons sit
++  // over its first `leading_inset` DIP, and pinned extensions always show.
++  void SetMyarcTopToolbar(bool top, int leading_inset);
 +
    // `browser_` returned here may be nullptr. There are two known cases.
    //
    // 1. simple_web_view_dialog, which is used to show captive portal page on
-@@ -306,6 +321,7 @@ class LocationBarView
+@@ -306,6 +324,7 @@ class LocationBarView
    // LocationIconView::Delegate:
    const LocationBarModel* GetLocationBarModel() const override;
    bool IsEditingOrEmpty() const override;
@@ -60,7 +63,7 @@ index c79755aa4707f6634a617df98bdfe52217641426..c72ea9d143ae3453f0aa4e4cac5a99e6
    void OnLocationIconGestureEvent(ui::GestureEvent* event) override;
    void OnLocationIconPressed(const ui::MouseEvent& event) override;
    void OnLocationIconDragged(const ui::MouseEvent& event) override;
-@@ -469,6 +485,7 @@ class LocationBarView
+@@ -469,6 +488,7 @@ class LocationBarView
    bool OnMousePressed(const ui::MouseEvent& event) override;
    bool OnMouseDragged(const ui::MouseEvent& event) override;
    void OnMouseReleased(const ui::MouseEvent& event) override;
@@ -68,7 +71,7 @@ index c79755aa4707f6634a617df98bdfe52217641426..c72ea9d143ae3453f0aa4e4cac5a99e6
    void OnMouseMoved(const ui::MouseEvent& event) override;
    void OnMouseExited(const ui::MouseEvent& event) override;
    void ShowContextMenu(const gfx::Point& p,
-@@ -483,6 +500,11 @@ class LocationBarView
+@@ -483,6 +503,11 @@ class LocationBarView
                             const gfx::Point& press_pt,
                             const gfx::Point& p) override;
  
@@ -80,7 +83,7 @@ index c79755aa4707f6634a617df98bdfe52217641426..c72ea9d143ae3453f0aa4e4cac5a99e6
    bool ShouldUsePopupOpenAppearance() const;
  
    bool ShouldHidePageActionIcons() const;
-@@ -603,6 +625,14 @@ class LocationBarView
+@@ -603,6 +628,14 @@ class LocationBarView
    // An icon to the left of the edit field: the HTTPS lock, blank page icon,
    // search icon, EV HTTPS bubble, etc.
    raw_ptr<LocationIconView> location_icon_view_ = nullptr;
@@ -95,11 +98,13 @@ index c79755aa4707f6634a617df98bdfe52217641426..c72ea9d143ae3453f0aa4e4cac5a99e6
  
    // Views to show inline autocompletion when an IME is active.  In this case,
    // we shouldn't change the text or selection inside the OmniboxView itself,
-@@ -690,6 +720,7 @@ class LocationBarView
+@@ -690,6 +723,9 @@ class LocationBarView
    // Caches the latest toolbar visibility state for re-evaluating focus
    // behavior.
    bool is_toolbar_visible_ = true;
 +  bool myarc_compact_font_ = false;
++  bool myarc_top_toolbar_ = false;
++  int myarc_leading_inset_ = 0;
  
    void OnMiddleClickPaste(base::TimeTicks event_timestamp, std::u16string text);
  

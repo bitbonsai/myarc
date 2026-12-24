@@ -1,6 +1,6 @@
 # Top Toolbar Polish (`Address Bar in Toolbar`)
 
-**Status:** Planned (temporarily removed from `Browser Layout` menu in `v1.1.1`, commit `540b2908`)
+**Status:** Implemented 2026-12-24 (t006, Chromium `ecd8fd025d`): pill spans the page card with navigation and pinned extensions inside, per the lead's revised design. Screenshots pending.
 **Goal:** Re-enable `Address Bar in Toolbar` (`Show Toolbar`, `Cmd+Shift+D` / `Ctrl+Shift+D`) only after its vertical alignment, page-card alignment, address pill proportions, and pinned extension icons meet macOS / Arc visual quality across all layout states.
 
 ## Problems Observed in `v1.1.0` / `v1.1.1`

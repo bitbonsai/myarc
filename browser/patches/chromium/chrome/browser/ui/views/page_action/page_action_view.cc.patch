@@ -1,8 +1,16 @@
 diff --git a/chrome/browser/ui/views/page_action/page_action_view.cc b/chrome/browser/ui/views/page_action/page_action_view.cc
-index c34fb8acb36fb5a11c1b14541ff1e07ac6c6a8d9..6d09039dff91ee5fc0c3352849fe67457ef86fc9 100644
+index c34fb8acb36fb5a11c1b14541ff1e07ac6c6a8d9..e44f1bcf33270ea5227ca22b8140793fcb4ab4fe 100644
 --- a/chrome/browser/ui/views/page_action/page_action_view.cc
 +++ b/chrome/browser/ui/views/page_action/page_action_view.cc
-@@ -81,7 +81,9 @@ PageActionView::PageActionView(actions::ActionItem* action_item,
+@@ -10,6 +10,7 @@
+ 
+ #include "base/callback_list.h"
+ #include "base/check.h"
++#include "base/command_line.h"
+ #include "base/functional/bind.h"
+ #include "base/memory/ptr_util.h"
+ #include "base/metrics/histogram_functions.h"
+@@ -81,7 +82,9 @@ PageActionView::PageActionView(actions::ActionItem* action_item,
    }
  
    image_container_view()->SetFlipCanvasOnPaintForRTLUI(true);
@@ -13,7 +21,21 @@ index c34fb8acb36fb5a11c1b14541ff1e07ac6c6a8d9..6d09039dff91ee5fc0c3352849fe6745
  
    SetVisible(false);
    label()->SetVisible(false);
-@@ -797,6 +799,15 @@ gfx::RoundedCornersF PageActionView::GetCornerRadii() const {
+@@ -273,6 +276,13 @@ void PageActionView::HandleSlideAndCrossfadeTransition(
+ 
+ void PageActionView::HandleSuggestionChipTransition(
+     const PageActionModelInterface& model) {
++  // myArc's URL pill shows page actions such as Reading mode as icons only.
++  if (base::CommandLine::ForCurrentProcess()->HasSwitch(
++          "myarc-visual-parity")) {
++    ResetSlideAnimation(/*show=*/false);
++    NotifyIsChipShowingChange();
++    return;
++  }
+   if (model.ShouldShowSuggestionChip()) {
+     if (model.GetShouldAnimateChipIn()) {
+       AnimateIn(/*string_id=*/std::nullopt);
+@@ -797,6 +807,15 @@ gfx::RoundedCornersF PageActionView::GetCornerRadii() const {
  }
  
  void PageActionView::UpdateBackground() {

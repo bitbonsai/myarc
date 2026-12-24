@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 0dabb7764594611945a317120e64a8cfa50f2751..2132aca7da1f055438dfce14fade49e0dd2c396a 100644
+index 0dabb7764594611945a317120e64a8cfa50f2751..80a684ab9ec68910f17cc6a004b7beefc64302af 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -10,8 +10,28 @@
@@ -268,7 +268,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..2132aca7da1f055438dfce14fade49e0
  
  #if BUILDFLAG(IS_CHROMEOS)
  #include "ash/constants/ash_switches.h"
-@@ -661,4693 +784,12407 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
+@@ -661,4693 +784,12408 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
    return dst->HitTestPoint(*point);
  }
  
@@ -10289,6 +10289,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..2132aca7da1f055438dfce14fade49e0
 +    RefreshMyarcWorkspaceSidebar();
 +    LoadMyarcDownloadHistory();
 +  }
++  toolbar_->SetMyarcTopToolbar(!in_sidebar && HasMyarcWorkspaceSidebar());
  }
  
 -void BrowserView::ReparentTopContainerForStartOfImmersive() {
@@ -16374,7 +16375,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..2132aca7da1f055438dfce14fade49e0
  
  bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
  #if BUILDFLAG(IS_MAC)
-@@ -5424,7 +13261,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
+@@ -5424,7 +13262,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
      // GetActiveWebContents can return null for example under Purify when
      // the animations are running slowly and this function is called on a timer
      // through LoadingAnimationCallback.
@@ -16384,7 +16385,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..2132aca7da1f055438dfce14fade49e0
    }
  }
  
-@@ -5554,6 +13392,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
+@@ -5554,6 +13393,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
  
  void BrowserView::UpdateUIForContents(WebContents* contents,
                                        bool should_layout_immediately) {
@@ -16395,7 +16396,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..2132aca7da1f055438dfce14fade49e0
    TRACE_EVENT0("ui", "BrowserView::UpdateUIForContents");
    bool needs_layout = MaybeShowBookmarkBar(contents);
  
-@@ -5770,6 +13612,11 @@ void BrowserView::LoadAccelerators() {
+@@ -5770,6 +13613,11 @@ void BrowserView::LoadAccelerators() {
    views::FocusManager* focus_manager = GetFocusManager();
    CHECK(focus_manager, base::NotFatalUntil::M162);
  
@@ -16407,7 +16408,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..2132aca7da1f055438dfce14fade49e0
    // Let's fill our own accelerator table.
    const bool is_app_mode = IsRunningInForcedAppMode();
  #if BUILDFLAG(IS_CHROMEOS)
-@@ -5806,6 +13653,9 @@ void BrowserView::LoadAccelerators() {
+@@ -5806,6 +13654,9 @@ void BrowserView::LoadAccelerators() {
  #endif
  
      ui::Accelerator accelerator(entry.keycode, entry.modifiers);
@@ -16417,7 +16418,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..2132aca7da1f055438dfce14fade49e0
      accelerator_table_[accelerator] = entry.command_id;
  
      // Also register with the focus manager.
-@@ -5813,6 +13663,42 @@ void BrowserView::LoadAccelerators() {
+@@ -5813,6 +13664,42 @@ void BrowserView::LoadAccelerators() {
          accelerator, ui::AcceleratorManager::kNormalPriority, this);
    }
  
