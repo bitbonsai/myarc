@@ -534,129 +534,129 @@ Pick your distro package below (x86\_64 \& ARM64). myArc notifies you in-app whe
 
 .pkg.tar.zst
 
-x86\_64[Download myarc-bin-1.1.2-1-x86\_64.pkg.tar.zst](https://github.com/bitbonsai/myarc/releases/download/v1.1.2/myarc-bin-1.1.2-1-x86_64.pkg.tar.zst)
+x86\_64[Download myarc-bin-1.1.3-1-x86\_64.pkg.tar.zst](https://github.com/bitbonsai/myarc/releases/download/v1.1.3/myarc-bin-1.1.3-1-x86_64.pkg.tar.zst)
 
 Install directly with pacman:
 
 ```
-sudo pacman -U https://github.com/bitbonsai/myarc/releases/download/v1.1.2/myarc-bin-1.1.2-1-x86_64.pkg.tar.zst
+sudo pacman -U https://github.com/bitbonsai/myarc/releases/download/v1.1.3/myarc-bin-1.1.3-1-x86_64.pkg.tar.zst
 ```
 
 Copy
 
 SHA-256 checksum
 
-SHA-256 `d721e3b74c7d1fb17f32bcb1d28eba8ec9d2be12a98440bf74fcc9e94d3590f3`
+SHA-256 `560588f5452ae01f61517d2310217daeb23909b847115fcc09b47890ae00ff3f`
 
-ARM64[Download myarc-bin-1.1.2-1-aarch64.pkg.tar.zst](https://github.com/bitbonsai/myarc/releases/download/v1.1.2/myarc-bin-1.1.2-1-aarch64.pkg.tar.zst)
+ARM64[Download myarc-bin-1.1.3-1-aarch64.pkg.tar.zst](https://github.com/bitbonsai/myarc/releases/download/v1.1.3/myarc-bin-1.1.3-1-aarch64.pkg.tar.zst)
 
 Install directly with pacman:
 
 ```
-sudo pacman -U https://github.com/bitbonsai/myarc/releases/download/v1.1.2/myarc-bin-1.1.2-1-aarch64.pkg.tar.zst
+sudo pacman -U https://github.com/bitbonsai/myarc/releases/download/v1.1.3/myarc-bin-1.1.3-1-aarch64.pkg.tar.zst
 ```
 
 Copy
 
 SHA-256 checksum
 
-SHA-256 `1c397ea74e42af8edfcfed4fac9906573772758372dedf078a79a4bddfb4ec3d`
+SHA-256 `723ef206f5466679b371417dea7ad2d67e5f8bddf1a82f5d1e53e170c2c190c0`
 
 ### Debian / Ubuntu
 
 .deb
 
-x86\_64[Download myArc-1.1.2-linux-amd64.deb](https://github.com/bitbonsai/myarc/releases/download/v1.1.2/myArc-1.1.2-linux-amd64.deb)
+x86\_64[Download myArc-1.1.3-linux-amd64.deb](https://github.com/bitbonsai/myarc/releases/download/v1.1.3/myArc-1.1.3-linux-amd64.deb)
 
 Install from the folder you saved it in:
 
 ```
-sudo apt install ./myArc-1.1.2-linux-amd64.deb
+sudo apt install ./myArc-1.1.3-linux-amd64.deb
 ```
 
 Copy
 
 SHA-256 checksum
 
-SHA-256 `29451c3d04ffa09f60bfce1dba289ae4c6d5552c09a430706be93af8b08150f6`
+SHA-256 `59101476f780736512ea15e357dd600f31c7efb9294ca080b3534ff3037574fc`
 
-ARM64[Download myArc-1.1.2-linux-arm64.deb](https://github.com/bitbonsai/myarc/releases/download/v1.1.2/myArc-1.1.2-linux-arm64.deb)
+ARM64[Download myArc-1.1.3-linux-arm64.deb](https://github.com/bitbonsai/myarc/releases/download/v1.1.3/myArc-1.1.3-linux-arm64.deb)
 
 Install from the folder you saved it in:
 
 ```
-sudo apt install ./myArc-1.1.2-linux-arm64.deb
+sudo apt install ./myArc-1.1.3-linux-arm64.deb
 ```
 
 Copy
 
 SHA-256 checksum
 
-SHA-256 `cad0eb55686afcf61d470a2db20664e535c7d893af80a2d0e1a8d2d222e931e0`
+SHA-256 `6ac25563ee828b54e026c6c9b331524f66a544a32b99c15df003322797656a5d`
 
 ### Fedora / openSUSE
 
 .rpm
 
-x86\_64[Download myArc-1.1.2-linux-x86\_64.rpm](https://github.com/bitbonsai/myarc/releases/download/v1.1.2/myArc-1.1.2-linux-x86_64.rpm)
+x86\_64[Download myArc-1.1.3-linux-x86\_64.rpm](https://github.com/bitbonsai/myarc/releases/download/v1.1.3/myArc-1.1.3-linux-x86_64.rpm)
 
 Install with dnf or zypper:
 
 ```
-sudo dnf install ./myArc-1.1.2-linux-x86_64.rpm
+sudo dnf install ./myArc-1.1.3-linux-x86_64.rpm
 ```
 
 Copy
 
 SHA-256 checksum
 
-SHA-256 `d5aab0d820a19169a59cf397a1fcae006513155cce7990dd5f3d28c2b2e84e63`
+SHA-256 `a0fc00d646340144feefa738fb63243d18de5a51bd69ebe960dddf91218c6803`
 
-ARM64[Download myArc-1.1.2-linux-aarch64.rpm](https://github.com/bitbonsai/myarc/releases/download/v1.1.2/myArc-1.1.2-linux-aarch64.rpm)
+ARM64[Download myArc-1.1.3-linux-aarch64.rpm](https://github.com/bitbonsai/myarc/releases/download/v1.1.3/myArc-1.1.3-linux-aarch64.rpm)
 
 Install with dnf or zypper:
 
 ```
-sudo dnf install ./myArc-1.1.2-linux-aarch64.rpm
+sudo dnf install ./myArc-1.1.3-linux-aarch64.rpm
 ```
 
 Copy
 
 SHA-256 checksum
 
-SHA-256 `3f911ab3f60a533df231f979b285a02988efb8c84609bf91955c480a74665675`
+SHA-256 `46ca727005bba34e63f458439c17dbc7a6cc85c987691119dadfb7be307048e6`
 
 ### Other Linux distros
 
 .tar.xz
 
-x86\_64[Download myArc-1.1.2-linux-x86\_64.tar.xz](https://github.com/bitbonsai/myarc/releases/download/v1.1.2/myArc-1.1.2-linux-x86_64.tar.xz)
+x86\_64[Download myArc-1.1.3-linux-x86\_64.tar.xz](https://github.com/bitbonsai/myarc/releases/download/v1.1.3/myArc-1.1.3-linux-x86_64.tar.xz)
 
 Extract and run:
 
 ```
-tar -xf myArc-1.1.2-linux-x86_64.tar.xz && ./myArc-1.1.2-linux-x86_64/myarc
+tar -xf myArc-1.1.3-linux-x86_64.tar.xz && ./myArc-1.1.3-linux-x86_64/myarc
 ```
 
 Copy
 
 SHA-256 checksum
 
-SHA-256 `a2643210182970d09e429826f7cddf8a8b37658746b0f6f35a1566f46bd62c99`
+SHA-256 `fb052abff33f2df8a06c2fd1bf08370f2760f875e008294c6f579d2e2c1eba2b`
 
-ARM64[Download myArc-1.1.2-linux-arm64.tar.xz](https://github.com/bitbonsai/myarc/releases/download/v1.1.2/myArc-1.1.2-linux-arm64.tar.xz)
+ARM64[Download myArc-1.1.3-linux-arm64.tar.xz](https://github.com/bitbonsai/myarc/releases/download/v1.1.3/myArc-1.1.3-linux-arm64.tar.xz)
 
 Extract and run:
 
 ```
-tar -xf myArc-1.1.2-linux-arm64.tar.xz && ./myArc-1.1.2-linux-arm64/myarc
+tar -xf myArc-1.1.3-linux-arm64.tar.xz && ./myArc-1.1.3-linux-arm64/myarc
 ```
 
 Copy
 
 SHA-256 checksum
 
-SHA-256 `7d6cb00d6f557ec4502d54a88bf07da251ce9b763a08ecbee5517630b129243b`
+SHA-256 `9f60f819a7bbc937d51bda8f20ea0af70282f169c40ebeefddacfc279082a8cd`
 
 - [Feedback and chat](https://app.slirc.org/#myarc-general)
 
