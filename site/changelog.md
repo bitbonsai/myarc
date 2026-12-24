@@ -2,6 +2,11 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v1.1.3 (2026-12-24)
+
+- Fixed vertical icon alignment inside the top-toolbar address pill so status chips (`File`, `Not Secure`) and nav buttons sit on one shared baseline.
+- Tightened the gap between the macOS traffic lights and the top-toolbar pill when the sidebar is on the right or hidden.
+
 ## v1.1.2 (2026-12-24)
 
 - Restored `Address Bar in Toolbar` (`Cmd+Shift+D` / `Ctrl+Shift+D`) with a card-wide top pill holding navigation, address, Reading Mode, and pinned extensions on one shared midline.

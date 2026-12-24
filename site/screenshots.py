@@ -41,7 +41,7 @@ GROUPS = [
                      'caption': 'Native SwiftUI sidebar, Favorites, pinned folders and Dusk gradient around a rounded WebKit page card.'},
             ]),
             ('toolbar', 'Show Toolbar', [
-                    {'id': 'macos-toolbar', 'ver': 'v1.1.2', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-toolbar.png'),
+                    {'id': 'macos-toolbar', 'ver': 'v1.1.3', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-toolbar.png'),
                      'caption': '⌘⇧D puts navigation, the address bar, and pinned extensions inside a card-wide top pill.'},
                     {'id': 'linux-toolbar', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-toolbar.png'),
                      'caption': 'Ctrl+Shift+D moves navigation above the page and leaves more room for tabs.'},
