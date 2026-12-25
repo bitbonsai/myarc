@@ -1182,8 +1182,8 @@
 <p>On <strong>macOS</strong> (DMG or Homebrew install):</p>
 <pre><code class="language-sh"><span class="tk-k">claude</span> mcp add <span class="tk-v">--scope</span> user myarc -- <span class="tk-s">"/Applications/myArc.app/Contents/Helpers/myarc"</span> mcp
 </code></pre>
-<p>On <strong>Linux</strong> (packages put <code>myarc</code> on <code>PATH</code>):</p>
-<pre><code class="language-sh"><span class="tk-k">claude</span> mcp add <span class="tk-v">--scope</span> user myarc -- myarc mcp
+<p>On <strong>Linux</strong>, use <code>/opt/myarc/helpers/myarc</code> for packages (<code>.deb</code>, <code>.rpm</code>, Arch), <code>&lt;extracted&gt;/helpers/myarc</code> for the <code>.tar.xz</code>, or <code>~/.local/bin/myarc</code> after <strong>Install CLI &amp; Agent Skill</strong>:</p>
+<pre><code class="language-sh"><span class="tk-k">claude</span> mcp add <span class="tk-v">--scope</span> user myarc -- /opt/myarc/helpers/myarc mcp
 </code></pre>
 <h2 id="add-myarc-to-other-mcp-clients">Add myArc to other MCP clients</h2>
 <p>Point any MCP client (Cursor, Codex, Windsurf, or custom stdio harnesses) at <code>myarc</code> with one argument, <code>mcp</code>:</p>
@@ -1196,7 +1196,7 @@
   }
 }
 </code></pre>
-<p>On Linux, set <code>&quot;command&quot;: &quot;myarc&quot;</code>.</p>
+<p>On Linux, set <code>&quot;command&quot;</code> to <code>/opt/myarc/helpers/myarc</code> (packages), <code>&lt;extracted&gt;/helpers/myarc</code> (tarball), or <code>~/.local/bin/myarc</code> (after <strong>Install CLI &amp; Agent Skill</strong>).</p>
 <h2 id="tool-naming">Tool naming</h2>
 <p>Every control command is exposed as an MCP tool with underscores in place of dots:</p>
 <ul>
@@ -1248,4 +1248,4 @@
 </svg>
  by <a href="https://github.com/bitbonsai">@bitbonsai</a> for Arc enthusiasts.</p>
       </div>
-    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.f1cc9ac3d3ea.js"></script><script defer src="../_assets/docs-search.e3d88b15a7cb.js"></script></body></html>
+    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.f1cc9ac3d3ea.js"></script><script defer src="../_assets/docs-search.70a17b24db33.js"></script></body></html>
