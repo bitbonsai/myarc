@@ -2,6 +2,12 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v1.1.5 (2026-12-25)
+
+- Followed the Omarchy system theme colour on Linux, and fixed the light-mode sidebar divider and header icon overlap.
+- Dispatched Linux `/usr/bin/myarc` CLI subcommands to `/opt/myarc/helpers/myarc`, and linked `~/.local/bin/myarc` from **Install CLI & Agent Skill** on Linux.
+- Documented unattended agent launch switches (`--myarc-enable-control`, `--myarc-auto-approve-control`, `--myarc-allow-control-eval`) and Linux CLI paths in `myarc --help`, the `myarc-browser` skill, and docs.
+
 ## v1.1.4 (2026-12-25)
 
 - Animated `View > Browser Layout` switches (`Sidebar on Left` / `Right` and `Address Bar in Sidebar` / `Toolbar`) on macOS and Linux, resizing the page at most once per switch and respecting Reduce Motion.
