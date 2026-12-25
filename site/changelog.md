@@ -2,6 +2,11 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v1.1.4 (2026-12-25)
+
+- Animated `View > Browser Layout` switches (`Sidebar on Left` / `Right` and `Address Bar in Sidebar` / `Toolbar`) on macOS and Linux, resizing the page at most once per switch and respecting Reduce Motion.
+- Kept Linux window controls steady during layout switches, cleared them in maximized right-sidebar windows, and preserved all four rounded page-card corners mid-animation.
+
 ## v1.1.3 (2026-12-24)
 
 - Fixed vertical icon alignment inside the top-toolbar address pill so status chips (`File`, `Not Secure`) and nav buttons sit on one shared baseline.
