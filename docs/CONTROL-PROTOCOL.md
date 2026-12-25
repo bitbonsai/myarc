@@ -54,19 +54,23 @@ Local stdio does not imply compatibility with every MCP host or ChatGPT on the w
 
 References: [MCP transports](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports) and [MCP tools](https://modelcontextprotocol.io/specification/2026-07-28/server/tools). These inform design, not a claim that interfaces have shipped.
 
-## Install from the app bundle
+## Install
 
-myArc carries `myarc` at `/Applications/myArc.app/Contents/Helpers/myarc`, signed with the app. Link it into your `PATH`:
+On macOS myArc carries `myarc` at `/Applications/myArc.app/Contents/Helpers/myarc`, signed with the app. On Linux packages (`.deb`, `.rpm`, Arch) install the browser under `/opt/myarc` and the CLI at `/opt/myarc/helpers/myarc`; the `.tar.xz` holds `myarc` (the browser launcher) and `helpers/myarc` at its root. `/usr/bin/myarc` in packages is the browser launcher; current builds forward CLI subcommands to `helpers/myarc`, but scripts should use the direct CLI path so they also work on 1.1.4. Settings > Advanced > Agent Control > Install (CLI & Agent Skill) links `~/.local/bin/myarc` to the CLI on macOS and Linux.
+
+Link the macOS binary into your `PATH`:
 
 ```sh
 sudo mkdir -p /usr/local/bin && sudo ln -sf "/Applications/myArc.app/Contents/Helpers/myarc" /usr/local/bin/myarc
 ```
 
-To give Claude Code the MCP server in every project, run:
+To give Claude Code the MCP server in every project, run on macOS:
 
 ```sh
 claude mcp add --scope user myarc -- "/Applications/myArc.app/Contents/Helpers/myarc" mcp
 ```
+
+On Linux use `/opt/myarc/helpers/myarc` for packages (or `<extracted>/helpers/myarc` for the tarball) in place of the app-bundle path.
 
 For the [skill](../skills/myarc-browser/SKILL.md), copy the `skills/myarc-browser` folder from this repository into `~/.claude/skills/`. The skill runs `myarc` through the link above. The CLI, the MCP server and the skill need "Allow agents to control myArc" turned on under Settings > Advanced, and the first command asks you in the myArc window to allow it (see Approval and Stop below).
 
@@ -91,7 +95,7 @@ Agents use the short commands, which send the same registry commands through the
 
 `run` exits 0 on success, 1 when the command returns an error, 2 on a usage error, 3 when it can't reach myArc and 4 when myArc refused control, for example because the user declined. On exit 3 the message names the cause, such as a missing endpoint (myArc isn't running or browser control is off), a stale one left by a process that has exited, a permission or ownership problem, a rejected token or a protocol version mismatch. On exit 4 it gives the reason and what to tell the user. The short commands use the same codes. `--json` prints the full response.
 
-`myarc mcp` serves the same registry as MCP tools over stdio, with dots in command IDs replaced by underscores (`space.create` becomes `space_create`). Tool calls reach the endpoint over one connection, which opens on the first call and reopens after it drops or sits idle. With no endpoint, each call returns a tool error that says why. `myarc mcp --local` keeps one in-memory workspace until the client disconnects instead. To add it to an MCP client, link the binary into your `PATH` as in Install from the app bundle, or put a built one there, and use this server entry:
+`myarc mcp` serves the same registry as MCP tools over stdio, with dots in command IDs replaced by underscores (`space.create` becomes `space_create`). Tool calls reach the endpoint over one connection, which opens on the first call and reopens after it drops or sits idle. With no endpoint, each call returns a tool error that says why. `myarc mcp --local` keeps one in-memory workspace until the client disconnects instead. To add it to an MCP client, link the binary into your `PATH` as in Install above, or put a built one there, and use this server entry:
 
 ```json
 {"command": "myarc", "args": ["mcp"]}
@@ -104,6 +108,24 @@ The browser serves the endpoint only while "Allow agents to control myArc" is on
 The first browser window starts the host after its Profile's workspace service exists. A dedicated background thread binds the endpoint in `$MYARC_CONTROL_DIR` or the default directory, and `myarc_control::ipc::Host` serves it. Each connection queues its request and waits for the answer on its own thread, so a slow page call holds up only its own connection. The UI thread takes requests one at a time in arrival order and runs `myarc_control::dispatch` against the browser's own workspace and then saves and notifies through the same path the sidebar's commands use, so the footer updates at once and the change survives a restart. A request with no answer after 10 seconds gets `timeout`, and the UI thread skips it if it hasn't started it yet. Quitting stops the host before the workspace's final save and removes `control.json` and the socket. A cancelled quit starts it again.
 
 Each Profile has its own workspace, and each numbers its tabs from 1. The host's first request runs in the most recently active normal window that isn't private, and the host then stays in that window's Profile until it stops. Later requests run in the most recently active window of that Profile, even when the user has since switched to a window of another Profile, and `space.select` and `selected` refer to that window. With no window of the Profile open, or while its workspace is still loading, the request gets `denied` with the reason.
+
+### Unattended launch flags
+
+These flags launch the browser, not the `myarc` CLI. `--myarc-enable-control` turns control on for that run, `--myarc-auto-approve-control` skips the Allow card for that run (resets on quit), and `--myarc-allow-control-eval` allows `page.eval` during that run; eval is still off by default. `myarc --help` prints them under Unattended runs.
+
+For a throwaway Linux headless browser:
+
+```sh
+export MYARC_CONTROL_DIR="$(mktemp -d)"
+chmod 700 "$MYARC_CONTROL_DIR"
+/usr/bin/myarc --headless=new --user-data-dir="$(mktemp -d)" \
+  --myarc-enable-control --myarc-auto-approve-control \
+  --myarc-skip-onboarding --no-first-run about:blank &
+# Wait for "$MYARC_CONTROL_DIR/control.json" to appear, then:
+/opt/myarc/helpers/myarc open http://localhost:3000
+```
+
+The control directory must be yours with mode 700. The browser creates a missing one with mode 700 and writes `control.json` (mode 600) there once the host starts. `--myarc-auto-approve-control` lets any client that can reach the control endpoint in without asking, so always give it a throwaway `--user-data-dir` profile, never the user's real profile.
 
 ### Approval and Stop
 

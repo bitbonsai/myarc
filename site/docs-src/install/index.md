@@ -42,7 +42,7 @@ Linux builds ship for `x86_64` and `arm64` on the [download page](https://myarc.
 - **Fedora / openSUSE:** `.rpm` (`sudo dnf install ./myArc-*.rpm`)
 - **Other distros:** `.tar.xz` tarball (extract and run `./myArc-*/myarc`)
 
-Each package puts both `myarc` (the browser) and the `myarc` CLI on your `PATH`, and myArc notifies you in-app when a new release is available.
+Packages put the browser under `/opt/myarc` (`/usr/bin/myarc` launches it) and the CLI at `/opt/myarc/helpers/myarc`. The `.tar.xz` keeps both at its root: `./myarc` is the browser and `./helpers/myarc` is the CLI. **Install CLI & Agent Skill** under `Settings > Advanced > Agent Control` links `~/.local/bin/myarc` to the CLI. myArc notifies you in-app when a new release is available.
 
 ## First launch
 

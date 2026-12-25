@@ -144,6 +144,8 @@ fn run_reports_a_stale_endpoint_with_exit_3() {
     assert_eq!(output.status.code(), Some(3));
     let text = String::from_utf8_lossy(&output.stderr);
     assert!(text.starts_with("myarc: endpoint is stale"), "{text}");
+    assert!(text.contains("myarc --help"), "{text}");
+    assert!(text.contains("Unattended runs"), "{text}");
 }
 
 #[test]

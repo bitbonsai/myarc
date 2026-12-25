@@ -221,6 +221,30 @@ fn help_mentions_local_and_the_dev_stub() {
     assert!(text.contains("serve-local"), "{text}");
     assert!(text.contains("Development stub"), "{text}");
     assert!(text.contains("myarc skill"), "{text}");
+    assert!(text.contains("Unattended runs:"), "{text}");
+    assert!(
+        text.contains("These flags launch the myArc browser, not the myarc CLI."),
+        "{text}"
+    );
+    for flag in [
+        "--myarc-enable-control",
+        "--myarc-auto-approve-control",
+        "--myarc-allow-control-eval",
+        "--myarc-skip-onboarding",
+    ] {
+        assert!(text.contains(flag), "{flag} missing: {text}");
+    }
+    assert!(text.contains("chmod 700 \"$MYARC_CONTROL_DIR\""), "{text}");
+    assert!(
+        text.contains("--user-data-dir=\"$(mktemp -d)\" \\\n"),
+        "{text}"
+    );
+    assert!(text.contains("$MYARC_CONTROL_DIR/control.json"), "{text}");
+    assert!(
+        text.contains("/opt/myarc/helpers/myarc open http://localhost:3000"),
+        "{text}"
+    );
+    assert!(text.contains("never the user's real profile"), "{text}");
 }
 
 #[test]
@@ -230,6 +254,13 @@ fn skill_prints_the_embedded_agent_guide() {
     let text = stdout(&output);
     assert!(text.contains("Driving myArc with the myarc CLI"), "{text}");
     assert!(text.contains("myarc screenshot"), "{text}");
+    assert!(text.contains("## Unattended runs"), "{text}");
+    assert!(text.contains("/opt/myarc/helpers/myarc"), "{text}");
+    assert!(
+        text.contains("`helpers/myarc` inside the extracted `.tar.xz`"),
+        "{text}"
+    );
+    assert!(text.contains("--myarc-auto-approve-control"), "{text}");
 
     let bad = myarc(&["skill", "extra"]);
     assert_eq!(bad.status.code(), Some(2));
@@ -248,6 +279,8 @@ fn run_without_a_browser_exits_3() {
         assert!(text.starts_with("myarc: myArc isn't running"), "{text}");
         assert!(text.contains("myarc-none-"), "{text}");
         assert!(text.contains("--local"), "{text}");
+        assert!(text.contains("myarc --help"), "{text}");
+        assert!(text.contains("Unattended runs"), "{text}");
     }
 }
 

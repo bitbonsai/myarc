@@ -467,7 +467,10 @@ fn short_commands_without_a_browser_exit_3() {
             .output()
             .unwrap();
         assert_eq!(output.status.code(), Some(3), "{args:?}");
-        assert!(stderr(&output).starts_with("myarc: myArc isn't running"));
+        let text = stderr(&output);
+        assert!(text.starts_with("myarc: myArc isn't running"), "{text}");
+        assert!(text.contains("myarc --help"), "{text}");
+        assert!(text.contains("Unattended runs"), "{text}");
     }
     assert!(!base.exists());
 }

@@ -18,7 +18,7 @@ use myarc_control::{Outcome, Request, Response, actions, parse_tab_handle};
 use serde_json::{Value, json};
 
 use crate::output::{self, Sink, Target, random_suffix};
-use crate::{EXIT_NOT_CONNECTED, call, connect, request_id, write_line};
+use crate::{EXIT_NOT_CONNECTED, UNATTENDED_HINT, call, connect, request_id, write_line};
 
 const ECHO_ENV: &str = "MYARC_ECHO_REQUESTS";
 const STATE_ENV: &str = "MYARC_CLI_STATE_PATH";
@@ -1108,6 +1108,7 @@ pub fn run(short: Short, overrides: Overrides, json_output: bool) -> ExitCode {
                     ipc::DIR_ENV
                 ),
             );
+            write_line(&mut io::stderr(), &format!("myarc: {UNATTENDED_HINT}"));
             return ExitCode::from(EXIT_NOT_CONNECTED);
         }
         Err(StatePathError::Unusable(message)) => {

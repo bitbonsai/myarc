@@ -10,13 +10,29 @@ description: Drive the myArc browser through the myarc CLI. Use when the user as
 ## Before you start
 
 - myArc must be running with browser control on. The user turns control on in myArc under `Settings > Advanced > Agent Control` ("Allow agents to control myArc").
-- myArc ships `myarc` at `/Applications/myArc.app/Contents/Helpers/myarc` on macOS (or `/usr/bin/myarc` on Linux). If `myarc` isn't on `PATH`, run `/Applications/myArc.app/Contents/Helpers/myarc` directly or link it with `mkdir -p ~/.local/bin && ln -sf "/Applications/myArc.app/Contents/Helpers/myarc" ~/.local/bin/myarc`.
+- myArc ships `myarc` at `/Applications/myArc.app/Contents/Helpers/myarc` on macOS. On Linux the CLI binary is `/opt/myarc/helpers/myarc` in packages (`.deb`, `.rpm`, Arch), `helpers/myarc` inside the extracted `.tar.xz`, or `~/.local/bin/myarc` after Settings > Advanced > Agent Control > Install CLI & Agent Skill. `/usr/bin/myarc` on Linux is the browser launcher, not the CLI. If `myarc` isn't on `PATH`, run the app's binary directly or link it with `mkdir -p ~/.local/bin && ln -sf "/Applications/myArc.app/Contents/Helpers/myarc" ~/.local/bin/myarc` on macOS.
 - Always check `myarc tabs` first when the user says they opened or shared a tab. Shared tabs from Personal/Work Spaces appear with `· shared (<Space>)` (for example `t1360 "Cloudflare" https://... · shared (Personal)`). Select one with `myarc use <id>` or pass `--tab <id>`. Never close a shared tab when finished.
 - The first command in a browser session waits, up to a minute, while myArc asks the user to allow `myarc`. Tell the user to look for the prompt in their myArc window.
-- Exit code 3 means myArc can't be reached or browser control is off. Don't retry. Tell the user to start myArc and turn on the switch, and pass on the cause from stderr.
+- Exit code 3 means myArc can't be reached or browser control is off. Don't retry. Tell the user to start myArc and turn on the switch, and pass on the cause from stderr. `myarc --help` (Unattended runs) lists the browser launch flags for unattended runs.
 - Exit code 4 means myArc refused control. After `denied: the user declined`, stop and ask the user before trying again, because the next try shows them the prompt again. After `denied: waiting for approval timed out`, nobody answered: ask the user to watch for the prompt, then retry once.
 - The user can stop you at any time with Stop on the Agent Space. A command that was waiting then answers `cancelled`, and the next one asks the user again. Treat a Stop as the user taking over: don't retry until they say so.
 - The Agent Space lives in its own Profile window. `myarc show` brings that window to the front with its sidebar showing, even when the sidebar was hidden. Use it before asking the user to sign in or to watch.
+
+## Unattended runs
+
+These flags launch the myArc browser, not the `myarc` CLI. For a throwaway Linux headless browser:
+
+```sh
+export MYARC_CONTROL_DIR="$(mktemp -d)"
+chmod 700 "$MYARC_CONTROL_DIR"
+/usr/bin/myarc --headless=new --user-data-dir="$(mktemp -d)" \
+  --myarc-enable-control --myarc-auto-approve-control \
+  --myarc-skip-onboarding --no-first-run about:blank &
+# Wait for "$MYARC_CONTROL_DIR/control.json" to appear, then:
+/opt/myarc/helpers/myarc open http://localhost:3000
+```
+
+`--myarc-enable-control` turns browser control on for that run. `--myarc-auto-approve-control` skips the Allow card for that run and resets on quit. `--myarc-allow-control-eval` also allows `myarc eval` for that run. `--myarc-auto-approve-control` lets any client that can reach the control endpoint connect without asking, so use a throwaway `--user-data-dir`, never the user's real profile. The control directory must be yours with mode 700; the browser creates a missing one with that mode.
 
 ## The loop
 

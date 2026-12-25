@@ -41,6 +41,9 @@ const MAX_PARAMS_BYTES: usize = mcp::MAX_LINE_BYTES;
 const EXIT_NOT_CONNECTED: u8 = 3;
 /// Exit code when myArc refused this client, such as when the user declined.
 const EXIT_DENIED: u8 = 4;
+/// Appended to exit-code-3 connection errors.
+pub(crate) const UNATTENDED_HINT: &str =
+    "see `myarc --help` (Unattended runs) for launching the browser with control on";
 
 const SKILL_GUIDE: &str = include_str!("../../../skills/myarc-browser/SKILL.md");
 
@@ -198,9 +201,42 @@ Development stub:
 The first time a tool connects in a browser session, myArc asks the user to
 allow it. The command waits up to 60 seconds for that answer.
 
+Unattended runs:
+  These flags launch the myArc browser, not the myarc CLI.
+  --myarc-enable-control       Turn on browser control for this run.
+  --myarc-auto-approve-control Skip the Allow card for this run (resets when
+                               myArc quits).
+  --myarc-allow-control-eval   Allow myarc eval for this run (still off by
+                               default).
+  --myarc-skip-onboarding --no-first-run
+                               Start without the welcome and first-run
+                               prompts.
+
+  For a throwaway Linux headless browser:
+    export MYARC_CONTROL_DIR=\"$(mktemp -d)\"
+    chmod 700 \"$MYARC_CONTROL_DIR\"
+    /usr/bin/myarc --headless=new --user-data-dir=\"$(mktemp -d)\" \\
+      --myarc-enable-control --myarc-auto-approve-control \\
+      --myarc-skip-onboarding --no-first-run about:blank &
+    # Wait for \"$MYARC_CONTROL_DIR/control.json\" to appear, then:
+    /opt/myarc/helpers/myarc open http://localhost:3000
+
+  In packages (.deb, .rpm, Arch) /usr/bin/myarc is the browser launcher
+  and the CLI is /opt/myarc/helpers/myarc. In the .tar.xz, ./myarc is the
+  browser launcher and helpers/myarc is the CLI. Install CLI & Agent
+  Skill links ~/.local/bin/myarc. On macOS the CLI is
+  /Applications/myArc.app/Contents/Helpers/myarc.
+
+  Warning: --myarc-auto-approve-control lets any client that can reach
+  the control endpoint connect without asking. Use a throwaway
+  --user-data-dir profile, never the user's real profile. The control
+  directory must be yours with mode 700; the browser creates a missing
+  one with that mode.
+
 Exit codes: 0 success, 1 the command returned an error, 2 usage error,
-3 myArc couldn't be reached (myarc import uses 3 for a running myArc),
-4 myArc refused control, for example because the user declined.
+3 myArc couldn't be reached (see Unattended runs above; myarc import uses
+3 for a running myArc), 4 myArc refused control, for example because the
+user declined.
 ";
 
 enum Cli {
@@ -633,6 +669,9 @@ struct NotConnected {
 impl NotConnected {
     fn report(self) -> ExitCode {
         write_line(&mut io::stderr(), &format!("myarc: {}", self.message));
+        if self.code == EXIT_NOT_CONNECTED {
+            write_line(&mut io::stderr(), &format!("myarc: {UNATTENDED_HINT}"));
+        }
         ExitCode::from(self.code)
     }
 }

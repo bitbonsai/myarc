@@ -24,7 +24,7 @@ Or start a new agent session and ask: *"Use myArc to read the title of example.c
 
 The fastest way on macOS is to open `Settings > Advanced > Agent Control` and click **Install** on **CLI & Agent Skill**, which links `~/.local/bin/myarc` and installs the `myarc-browser` skill in one click.
 
-If you installed myArc with Homebrew on macOS or a Linux package (`.pkg.tar.zst`, `.deb`, `.rpm`), `myarc` is already on your `PATH`.
+If you installed myArc with Homebrew on macOS, `myarc` is linked onto your `PATH`. On Linux packages the CLI is `/opt/myarc/helpers/myarc` (or `helpers/myarc` inside the extracted `.tar.xz`), or `~/.local/bin/myarc` after **Install CLI & Agent Skill**. `/usr/bin/myarc` is the browser launcher.
 
 To link the DMG binary manually without `sudo`:
 
@@ -85,7 +85,7 @@ myarc click -i @e4
 myarc screenshot /tmp/after-login.png
 ```
 
-For unattended local runs, launch myArc with `--myarc-auto-approve-control` (session-only; resets on restart) so scripts do not wait on the bottom-left approval card.
+For unattended local runs, launch the browser with `--myarc-enable-control --myarc-auto-approve-control` (session-only; resets on restart) so scripts do not wait on the bottom-left approval card. `--myarc-allow-control-eval` also enables `myarc eval` for that run. See `myarc --help` under Unattended runs for a throwaway Linux headless example. Never use `--myarc-auto-approve-control` with your real profile.
 
 ## Inspect console, network, and responsive viewports
 
