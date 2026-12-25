@@ -53,7 +53,7 @@ GROUPS = [
             ('light-mode', 'Light mode', [
                     {'id': 'macos-light', 'ver': 'v2026.12.03', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-light.png'),
                      'caption': 'Pinned folders, Favorites and Spaces in light appearance.'},
-                    {'id': 'linux-light', 'ver': 'v2026.12.13', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-light-wayland.png'),
+                    {'id': 'linux-light', 'ver': 'v1.1.5', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-light-wayland.png'),
                      'caption': 'A pale lavender Space gradient runs from the sidebar around the page card.'},
                     {'id': 'ipados-light', 'ver': 'Public TestFlight', 'os': 'ipados', 'crop': False, 'src': ('ipados', 'ipados-light.png'),
                      'caption': 'The same lavender-to-blue Space gradient frames the sidebar and page card in light appearance.'},

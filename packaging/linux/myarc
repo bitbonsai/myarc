@@ -3,7 +3,7 @@
 HERE=$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")" && pwd)
 if [ -x "$HERE/helpers/myarc" ] && [ "$#" -gt 0 ]; then
   case "$1" in
-    open|snapshot|text|click|dblclick|hover|focus|scrollintoview|fill|select|press|scroll|wait|screenshot|back|forward|reload|close|tabs|show|use|batch|eval|console|network|viewport|commands|run|mcp|skill|import|serve-local|-h|--help|-V|--version|-i|--interactive|--json|--all|--local|--dir|--tab|--revision|--state|--output|-o|--force|--quiet|--no-wait|--ephemeral|--close|--level|--clear|--keep|--errors-only|--scale|--offset|--limit)
+    open|snapshot|text|click|dblclick|hover|focus|scrollintoview|fill|select|press|scroll|wait|screenshot|back|forward|reload|close|tabs|show|use|batch|eval|console|network|viewport|commands|run|mcp|skill|import|serve-local|-h|--help|-V|--version|-i|--interactive|--json|--all|--local|--dir|--tab|--rev|--state-file|--output|-o|--force|-q|--quiet|--no-wait|--ephemeral|--close|--level|--clear|--keep|--errors-only|--scale|--offset|--limit)
       exec "$HERE/helpers/myarc" "$@"
       ;;
   esac

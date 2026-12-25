@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
-index 39f1b1c4311eabf5253579509d7f6810a2c0e652..098bc8e4239ab728d5554c372c4914f6decf195c 100644
+index 39f1b1c4311eabf5253579509d7f6810a2c0e652..863a64407c585681290220565584991b7509c7fe 100644
 --- a/chrome/browser/ui/views/frame/browser_view.h
 +++ b/chrome/browser/ui/views/frame/browser_view.h
 @@ -8,11 +8,14 @@
@@ -87,7 +87,7 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..098bc8e4239ab728d5554c372c4914f6
    std::optional<int> theme_background_y_offset() const {
      return theme_background_y_offset_;
    }
-@@ -317,6 +345,72 @@ class BrowserView : public BrowserWindow,
+@@ -317,6 +345,74 @@ class BrowserView : public BrowserWindow,
  
    ScrimView* window_scrim_view() { return window_scrim_view_; }
  
@@ -127,6 +127,8 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..098bc8e4239ab728d5554c372c4914f6
 +  // The macOS caption buttons' opacity while a Browser Layout switch shows or
 +  // hides them with a hidden sidebar.
 +  std::optional<double> GetMyarcCaptionButtonOpacity() const;
++  // The colour a desktop theme such as Omarchy's gives this window, if any.
++  std::optional<SkColor> GetMyarcDesktopColor() const;
 +  // True while the sidebar leaves one window edge for the other.
 +  bool IsMyarcSidebarChangingEdges() const;
 +  // myarc::SidebarView::Delegate, public for the macOS menu's validation.
@@ -160,7 +162,7 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..098bc8e4239ab728d5554c372c4914f6
    base::WeakPtr<BrowserView> GetAsWeakPtr() {
      return weak_ptr_factory_.GetWeakPtr();
    }
-@@ -1262,12 +1356,425 @@ class BrowserView : public BrowserWindow,
+@@ -1262,12 +1358,425 @@ class BrowserView : public BrowserWindow,
  
    // Anchor point for help bubbles and other dialogs that want to reliably
    // anchor outside the content area of the window.
@@ -586,7 +588,7 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..098bc8e4239ab728d5554c372c4914f6
  
    // A mapping between accelerators and command IDs.
    std::map<ui::Accelerator, int> accelerator_table_;
-@@ -1420,6 +1927,7 @@ class BrowserView : public BrowserWindow,
+@@ -1420,6 +1929,7 @@ class BrowserView : public BrowserWindow,
    base::EnumSet<TabStripAndWebAppViewsReparentedState>
        tab_strip_web_apps_reparented_state_;
  

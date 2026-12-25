@@ -1,5 +1,10 @@
 # Development log
 
+## 2026-12-25: Linux v1.1.5 fixes from review: Omarchy colour, web apps, CLI options
+- Change: `BrowserView::GetMyarcDesktopColor` now decides for both the window and its sidebar when the `BrowserThemeColor` policy applies: not in private windows or web apps. The window keeps the unthemed palette, so the colour no longer tints icons and menus. Little Arc's frame and the peeking sidebar repaint on a live change. `packaging/linux/myarc` sends `--rev`, `--state-file` and `-q` to the CLI; it listed `--revision` and `--state`, which don't exist.
+- Verified: Linux x64 build, live switching between five colours and none with and without a Space theme, open Little Arc windows, an installed web app, eight launcher calls, macOS build, and a second review. The Linux light gallery shot is new.
+- Limit: macOS v1.1.5 shipped before this, so its tag lacks these commits. The peeking sidebar was not captured. A web app's title bar still shows Dusk instead of the app's colour, as before.
+
 ## 2026-12-25: Follow Omarchy's theme colour, fade header icons, light divider, no toggle chip
 - Change: on Linux the `BrowserThemeColor` policy, which Omarchy sets on each theme change, now paints the sidebar and frame of Spaces with no theme of their own (`SpaceTheme::desktop`, `SetSidebarDesktopColor`), and the window goes light or dark with it (`BrowserWidget::GetColorProviderKey`); before, only the icons followed it, white on a light sidebar. The header's buttons fade before they reach the window buttons in a left/right switch, the divider above New Tab uses `space_dot`, and the sidebar toggle lost its permanent chip.
 - Verified: `bridge_check` with a new desktop colour case, macOS and Linux x64 `chrome` builds, live switching between five Omarchy colours and none on bb8 (exact pixels, themed Spaces unchanged), and layout switches in split view, full screen, private windows, several windows, with the command bar open and in quick succession on headless Sway.
