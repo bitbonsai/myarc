@@ -1,0 +1,34 @@
+diff --git a/chrome/browser/ui/views/frame/browser_widget.cc b/chrome/browser/ui/views/frame/browser_widget.cc
+index e99957329518a0cb5fd6b3dd15b94e046630b9d5..0777fbe2febb5786999bc8500b8790e16fa73ec2 100644
+--- a/chrome/browser/ui/views/frame/browser_widget.cc
++++ b/chrome/browser/ui/views/frame/browser_widget.cc
+@@ -40,6 +40,7 @@
+ #include "ui/base/mojom/window_show_state.mojom.h"
+ #include "ui/base/ui_base_features.h"
+ #include "ui/color/color_provider_key.h"
++#include "ui/gfx/color_utils.h"
+ #include "ui/views/controls/menu/menu_runner.h"
+ #include "ui/views/input_protection/widget_stationarity_monitor.h"
+ #include "ui/views/widget/native_widget.h"
+@@ -517,6 +518,21 @@ ui::ColorProviderKey BrowserWidget::GetColorProviderKey() const {
+   key = theme_service->GetColorProviderKey(key, profile);
+   key.custom_theme = GetCustomTheme();
+ 
++#if BUILDFLAG(IS_LINUX)
++  // Omarchy sets its theme's colour as the browser theme policy, and myArc
++  // paints its sidebar in it (BrowserView::OnThemeChanged). The window goes
++  // light or dark with that colour, so icons and text stay readable on it;
++  // Chromium's own theme for the colour would recolour them separately.
++  if (base::CommandLine::ForCurrentProcess()->HasSwitch(
++          "myarc-visual-parity") &&
++      !profile->IsOffTheRecord() && theme_service->UsingPolicyTheme()) {
++    key.custom_theme = nullptr;
++    key.color_mode = color_utils::IsDark(theme_service->GetPolicyThemeColor())
++                         ? ui::ColorProviderKey::ColorMode::kDark
++                         : ui::ColorProviderKey::ColorMode::kLight;
++  }
++#endif
++
+   // Re-apply Widget overrides because GetColorProviderKey might have
+   // overwritten them.
+   if (color_mode_override().has_value()) {

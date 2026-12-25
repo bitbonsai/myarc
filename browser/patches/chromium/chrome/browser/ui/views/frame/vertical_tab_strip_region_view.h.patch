@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
-index 6abb5907caa39b6bf53e74d1189420f88c2d2d12..f1f0d1ab37e8632fdd9ce5171e3b10af41e38d1e 100644
+index 6abb5907caa39b6bf53e74d1189420f88c2d2d12..378b35be5df7ac594041d3a60aa50d427f47c093 100644
 --- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
 +++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
 @@ -25,9 +25,11 @@
@@ -32,7 +32,7 @@ index 6abb5907caa39b6bf53e74d1189420f88c2d2d12..f1f0d1ab37e8632fdd9ce5171e3b10af
    METADATA_HEADER(VerticalTabStripRegionView, BaseTabStripRegionView)
  
   public:
-@@ -81,6 +85,25 @@ class VerticalTabStripRegionView final
+@@ -81,6 +85,29 @@ class VerticalTabStripRegionView final
      return bottom_button_container_;
    }
  
@@ -46,6 +46,10 @@ index 6abb5907caa39b6bf53e74d1189420f88c2d2d12..f1f0d1ab37e8632fdd9ce5171e3b10af
 +  bool myarc_docked_right() const { return myarc_docked_right_; }
 +  // The current frame of a Browser Layout switch, or unset between switches.
 +  void SetMyarcLayoutFrame(std::optional<myarc::LayoutFrame> frame);
++  // Fades the sidebar toggle from the next layout on, which owns its opacity.
++  void SetMyarcToggleOpacity(float opacity) {
++    myarc_toggle_opacity_ = opacity;
++  }
 +  const std::optional<myarc::LayoutFrame>& myarc_layout_frame() const {
 +    return myarc_layout_frame_;
 +  }
@@ -58,7 +62,7 @@ index 6abb5907caa39b6bf53e74d1189420f88c2d2d12..f1f0d1ab37e8632fdd9ce5171e3b10af
    bool IsPositionInWindowCaption(const gfx::Point& point) override;
  
    // These methods provide the toolbar height and exclusion width, before the
-@@ -110,6 +133,11 @@ class VerticalTabStripRegionView final
+@@ -110,6 +137,11 @@ class VerticalTabStripRegionView final
    void OnMouseMoved(const ui::MouseEvent& event) override;
    void OnMouseExited(const ui::MouseEvent& event) override;
  
@@ -70,7 +74,7 @@ index 6abb5907caa39b6bf53e74d1189420f88c2d2d12..f1f0d1ab37e8632fdd9ce5171e3b10af
    std::unique_ptr<ExpandOnHoverLock> GetExpandOnHoverLock(
        ExpandOnHoverLockType lock_type) override;
  
-@@ -181,6 +209,7 @@ class VerticalTabStripRegionView final
+@@ -181,6 +213,7 @@ class VerticalTabStripRegionView final
    bool HasOrganizerPanelView() const override;
  
    void HandleMouseExited();
@@ -78,7 +82,7 @@ index 6abb5907caa39b6bf53e74d1189420f88c2d2d12..f1f0d1ab37e8632fdd9ce5171e3b10af
  
    void AddTabStripView(std::unique_ptr<views::View> view) override;
    std::unique_ptr<views::View> RemoveTabStripView(views::View* view) override;
-@@ -193,6 +222,9 @@ class VerticalTabStripRegionView final
+@@ -193,6 +226,9 @@ class VerticalTabStripRegionView final
  
    // Get whether the collapse/expand animation is running.
    bool IsAnimatingSize() const;
@@ -88,7 +92,7 @@ index 6abb5907caa39b6bf53e74d1189420f88c2d2d12..f1f0d1ab37e8632fdd9ce5171e3b10af
  
    bool IsCollapseButtonHovered() const;
  
-@@ -203,6 +235,7 @@ class VerticalTabStripRegionView final
+@@ -203,6 +239,7 @@ class VerticalTabStripRegionView final
    // Returns whether the resize area should be visible.
    bool ShouldShowResizeArea() const;
  
@@ -96,7 +100,7 @@ index 6abb5907caa39b6bf53e74d1189420f88c2d2d12..f1f0d1ab37e8632fdd9ce5171e3b10af
    void OnExpandOnHoverEnabledChanged(bool enabled);
    void HandlePaintAsActiveChanged();
    void UpdateExpandOnHoverState(std::optional<bool> hovered = std::nullopt);
-@@ -227,6 +260,18 @@ class VerticalTabStripRegionView final
+@@ -227,6 +264,19 @@ class VerticalTabStripRegionView final
    raw_ptr<views::View> organizer_panel_view_ = nullptr;
    double organizer_panel_show_percent_ = 0.0;
  
@@ -104,6 +108,7 @@ index 6abb5907caa39b6bf53e74d1189420f88c2d2d12..f1f0d1ab37e8632fdd9ce5171e3b10af
 +  bool myarc_workspace_ready_ = false;
 +  bool myarc_docked_right_ = false;
 +  std::optional<myarc::LayoutFrame> myarc_layout_frame_;
++  float myarc_toggle_opacity_ = 1.0f;
 +  bool myarc_library_open_ = false;
 +  // Closing keeps the Library's layout until the sidebar swaps in its rows.
 +  bool myarc_library_leaving_ = false;
@@ -115,7 +120,7 @@ index 6abb5907caa39b6bf53e74d1189420f88c2d2d12..f1f0d1ab37e8632fdd9ce5171e3b10af
    raw_ptr<views::View> content_area_view_ = nullptr;
    raw_ptr<VerticalTabStripTopContainer> top_button_container_ = nullptr;
    raw_ptr<views::Separator> top_button_separator_ = nullptr;
-@@ -263,6 +308,9 @@ class VerticalTabStripRegionView final
+@@ -263,6 +313,9 @@ class VerticalTabStripRegionView final
  
    base::OneShotTimer expand_on_hover_timer_;
    bool is_expanded_on_hover_ = false;

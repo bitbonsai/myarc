@@ -1700,7 +1700,7 @@ class Hairline final : public views::Separator {
     const int r = std::floor(bounds.right() * dsf);
     const int b = std::ceil(bounds.bottom() * dsf);
     canvas->FillRect(gfx::Rect(x, b - 1, std::max(1, r - x), 1),
-                     GetForegroundColor());
+                     GetFills(GetColorProvider()).space_dot);
   }
 };
 

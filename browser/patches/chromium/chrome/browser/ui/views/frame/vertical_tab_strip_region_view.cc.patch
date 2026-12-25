@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
-index 6aab2644ff83c3301010734cc6d2797d8fbf671b..54581de5dd55e6224d876199770ece8c4c0b6ae9 100644
+index 6aab2644ff83c3301010734cc6d2797d8fbf671b..824bbe3a5e4bfdd85b0db801de93d095af6a292e 100644
 --- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
 +++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
 @@ -5,10 +5,12 @@
@@ -260,6 +260,15 @@ index 6aab2644ff83c3301010734cc6d2797d8fbf671b..54581de5dd55e6224d876199770ece8c
    // For any of the other children, absorb the click as non window caption.
    for (views::View* child : children()) {
      if (!child->GetVisible()) {
+@@ -381,7 +542,7 @@ void VerticalTabStripRegionView::SetTransitionButtonOpacity(float opacity) {
+   if (views::LabelButton* label_button =
+           top_button_container_->GetCollapseButton()) {
+     auto* button = static_cast<TopContainerButton*>(label_button);
+-    button->layer()->SetOpacity(opacity);
++    button->layer()->SetOpacity(opacity * myarc_toggle_opacity_);
+ 
+     if (opacity == 0.0f) {
+       button->ApplyPendingIcon();
 @@ -398,8 +559,124 @@ bool VerticalTabStripRegionView::WillWrapDueToOverflow(
    return top_button_container_->WillWrapDueToOverflow(available_width);
  }

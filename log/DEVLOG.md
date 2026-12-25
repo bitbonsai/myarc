@@ -1,5 +1,10 @@
 # Development log
 
+## 2026-12-25: Follow Omarchy's theme colour, fade header icons, light divider, no toggle chip
+- Change: on Linux the `BrowserThemeColor` policy, which Omarchy sets on each theme change, now paints the sidebar and frame of Spaces with no theme of their own (`SpaceTheme::desktop`, `SetSidebarDesktopColor`), and the window goes light or dark with it (`BrowserWidget::GetColorProviderKey`); before, only the icons followed it, white on a light sidebar. The header's buttons fade before they reach the window buttons in a left/right switch, the divider above New Tab uses `space_dot`, and the sidebar toggle lost its permanent chip.
+- Verified: `bridge_check` with a new desktop colour case, macOS and Linux x64 `chrome` builds, live switching between five Omarchy colours and none on bb8 (exact pixels, themed Spaces unchanged), and layout switches in split view, full screen, private windows, several windows, with the command bar open and in quick succession on headless Sway.
+- Limit: the toggle's hover highlight, a real Omarchy theme switch, macOS in those window states, fractional scale and Linux arm64 were not run.
+
 ## 2026-12-24: Card-wide top toolbar pill with navigation and extensions inside (t006)
 - Change: `Address Bar in Toolbar` is back in Browser Layout (macOS menu and sidebar menu). Its pill now spans the page card and holds back/forward/reload (16 DIP icons) and pinned extensions, with the card's 10 DIP corners. Lights, toggle, pill and icons share y=23 in a 46 DIP strip with no card inset, and Reading mode shows as an icon (Chromium `ecd8fd025d`). Nav icons were clipped because default toolbar insets stayed on in a 24 DIP button; sidebar-header buttons leaked because the header never laid out again at the same size.
 - Verified: locked `autoninja` of `chrome`, `gn check //myarc:{sidebar_view,main_menu}`, `export_patches.py --check` (244 patches), background captures of all four states (sidebar left, right, hidden, 900x700) in `/tmp/t006-verify/` with pixel measurements: lights, toggle, pill (9..37) and glyphs centered on y=23, card edge at 46, pill edges within 1 DIP of the card.

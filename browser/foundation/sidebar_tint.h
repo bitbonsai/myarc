@@ -42,6 +42,9 @@ struct SpaceTheme {
   // An Agent Space with no theme colour: GetSidebarTint draws its fixed
   // neutral gray stops instead of shading `color`.
   bool agent_default = false;
+  // The desktop theme's colour: painted as it is, whatever the appearance, so
+  // the window matches the rest of the desktop.
+  bool desktop = false;
   bool operator==(const SpaceTheme&) const = default;
 };
 
@@ -125,6 +128,11 @@ void SetSidebarTheme(views::Widget& widget,
                      std::optional<SpaceTheme> theme,
                      bool fade);
 std::optional<SpaceTheme> GetSidebarTheme(const views::Widget* widget);
+// The colour a desktop theme gives browsers, such as Omarchy's on Linux. It
+// stands in for Dusk and its light counterpart wherever a Space has no theme of
+// its own. Unset returns to those.
+void SetSidebarDesktopColor(views::Widget& widget,
+                            std::optional<SkColor> color);
 // Shows `shown` and holds theme changes back until ResumeSidebarTheme, which
 // then shows the latest theme set meanwhile. GetSidebarTheme returns `shown`
 // while held, so nothing that reads the theme (activation repaints the frame)

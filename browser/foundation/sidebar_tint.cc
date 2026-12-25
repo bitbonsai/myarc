@@ -37,6 +37,8 @@ struct SidebarThemeState {
   std::optional<SpaceTheme> pending;
   base::RepeatingCallback<void(bool)> observer;
   bool held = false;
+  // Shown while `theme` is unset.
+  std::optional<SkColor> desktop_color;
 };
 
 }  // namespace
@@ -99,6 +101,9 @@ SidebarTint GetSidebarTint(bool dark,
     }
     return SidebarTint{SkColorSetARGB(166, 227, 224, 242),
                        SkColorSetARGB(166, 240, 230, 240)};
+  }
+  if (theme->desktop) {
+    return {theme->color, theme->color};
   }
   if (theme->agent_default) {
     // Neutral graphite over the glass, a touch louder when solid; cool light
@@ -269,7 +274,26 @@ void ResumeSidebarTheme(views::Widget& widget, bool fade) {
 
 std::optional<SpaceTheme> GetSidebarTheme(const views::Widget* widget) {
   const SidebarThemeState* state = GetState(widget);
+  if (state && !state->theme && state->desktop_color) {
+    return SpaceTheme{
+        .color = *state->desktop_color, .opacity = 100, .desktop = true};
+  }
   return state ? state->theme : std::nullopt;
+}
+
+void SetSidebarDesktopColor(views::Widget& widget,
+                            std::optional<SkColor> color) {
+  SidebarThemeState* state = EnsureState(widget);
+  if (color) {
+    color = SkColorSetA(*color, SK_AlphaOPAQUE);
+  }
+  if (!state || state->desktop_color == color) {
+    return;
+  }
+  state->desktop_color = color;
+  if (state->observer && !state->theme) {
+    state->observer.Run(/*fade=*/false);
+  }
 }
 
 void SetSidebarThemeObserver(

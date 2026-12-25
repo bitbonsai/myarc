@@ -986,6 +986,18 @@ bool CheckAgentSpaceTint() {
     std::cerr << "Agent Space custom colour ignored\n";
     return false;
   }
+  // A desktop theme's colour paints as it is, in either appearance.
+  const std::optional<myarc::SpaceTheme> desktop = myarc::SpaceTheme{
+      .color = SkColorSetRGB(0x1E, 0x1E, 0x2E), .opacity = 100, .desktop = true};
+  for (const bool is_dark : {false, true}) {
+    for (const bool solid : {false, true}) {
+      if (!same(myarc::GetSidebarTint(is_dark, desktop, solid), desktop->color,
+                desktop->color)) {
+        std::cerr << "Desktop theme colour changed\n";
+        return false;
+      }
+    }
+  }
   return true;
 }
 
