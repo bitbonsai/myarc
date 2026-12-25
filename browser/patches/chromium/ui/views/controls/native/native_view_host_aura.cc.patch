@@ -1,0 +1,26 @@
+diff --git a/ui/views/controls/native/native_view_host_aura.cc b/ui/views/controls/native/native_view_host_aura.cc
+index 771cbec3ee0f0ba4408f5c8f34db27cf26fc9e74..981f6c8c3acd6ada5f485bd4eed3120e5a9beeeb 100644
+--- a/ui/views/controls/native/native_view_host_aura.cc
++++ b/ui/views/controls/native/native_view_host_aura.cc
+@@ -9,6 +9,7 @@
+ #include <utility>
+ 
+ #include "base/check.h"
++#include "base/command_line.h"
+ #include "base/i18n/rtl.h"
+ #include "base/memory/raw_ptr.h"
+ #include "build/build_config.h"
+@@ -308,7 +309,12 @@ void NativeViewHostAura::ApplyRoundedCorners() {
+   }
+ 
+   gfx::Rect actual_clip = GetActualClipRect();
+-  if (!actual_clip.IsEmpty()) {
++  // myArc clips its page card during Browser Layout and Hide Sidebar
++  // animations; cc rounds the effective clip rect, so keep all four radii
++  // (matching NativeViewHostMac) instead of squaring corners on clipped edges.
++  if (!actual_clip.IsEmpty() &&
++      !base::CommandLine::ForCurrentProcess()->HasSwitch(
++          "myarc-visual-parity")) {
+     const gfx::Size size = layer->size();
+     if (actual_clip.x() > 0 || actual_clip.y() > 0) {
+       radii.set_upper_left(0);

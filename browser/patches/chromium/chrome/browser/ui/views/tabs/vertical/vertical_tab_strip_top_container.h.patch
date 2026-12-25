@@ -1,8 +1,17 @@
 diff --git a/chrome/browser/ui/views/tabs/vertical/vertical_tab_strip_top_container.h b/chrome/browser/ui/views/tabs/vertical/vertical_tab_strip_top_container.h
-index a3e0df8e5f7af72b6bd6ed15725ebf505c933ffd..da512ff202dd6e4f0f2f1db9d5e1589a61ca70a4 100644
+index a3e0df8e5f7af72b6bd6ed15725ebf505c933ffd..503b3cc0f3fa918cae154fc0e7740266426265d7 100644
 --- a/chrome/browser/ui/views/tabs/vertical/vertical_tab_strip_top_container.h
 +++ b/chrome/browser/ui/views/tabs/vertical/vertical_tab_strip_top_container.h
-@@ -62,6 +62,10 @@ class VerticalTabStripTopContainer : public views::View,
+@@ -5,6 +5,8 @@
+ #ifndef CHROME_BROWSER_UI_VIEWS_TABS_VERTICAL_VERTICAL_TAB_STRIP_TOP_CONTAINER_H_
+ #define CHROME_BROWSER_UI_VIEWS_TABS_VERTICAL_VERTICAL_TAB_STRIP_TOP_CONTAINER_H_
+ 
++#include <optional>
++
+ #include "base/callback_list.h"
+ #include "base/timer/timer.h"
+ #include "ui/menus/simple_menu_model.h"
+@@ -62,6 +64,13 @@ class VerticalTabStripTopContainer : public views::View,
    // Creates a TopContainerButton (Collapse Button).
    views::LabelButton* AddChildButtonFor(actions::ActionId action_id);
  
@@ -10,15 +19,20 @@ index a3e0df8e5f7af72b6bd6ed15725ebf505c933ffd..da512ff202dd6e4f0f2f1db9d5e1589a
 +  std::unique_ptr<views::View> TakeMyarcSidebarToolbar();
 +  // Drops the URL pill's row from the sidebar header.
 +  void SetMyarcUrlPillHidden(bool hidden);
++  // Share of the URL pill's row to keep, from 0 to 1, while the toolbar moves
++  // into or out of the header. Unset, the row follows the toolbar.
++  void SetMyarcUrlRowShown(std::optional<double> shown);
    TabStripComboButton* GetComboButton();
    views::LabelButton* GetCollapseButton() { return collapse_button_; }
  
-@@ -105,6 +109,8 @@ class VerticalTabStripTopContainer : public views::View,
+@@ -105,6 +114,10 @@ class VerticalTabStripTopContainer : public views::View,
    raw_ptr<tabs::VerticalTabStripStateController> state_controller_ = nullptr;
    raw_ptr<actions::ActionItem> root_action_item_ = nullptr;
    raw_ptr<BrowserWindowInterface> browser_ = nullptr;
 +  raw_ptr<views::View> myarc_sidebar_toolbar_ = nullptr;
 +  bool myarc_url_pill_hidden_ = false;
++  std::optional<double> myarc_url_row_shown_;
++  int GetMyarcHeaderHeight() const;
    raw_ptr<TabStripComboButton> combo_button_ = nullptr;
    raw_ptr<views::LabelButton> collapse_button_ = nullptr;
  

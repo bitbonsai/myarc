@@ -1,16 +1,17 @@
 diff --git a/chrome/browser/ui/views/tabs/vertical/vertical_tab_strip_top_container.cc b/chrome/browser/ui/views/tabs/vertical/vertical_tab_strip_top_container.cc
-index a0f701fc3b0adf0d22ee7ca9408bf633b33495c2..52a2575ccd94f3c82de03dd093a992cea4eea65d 100644
+index a0f701fc3b0adf0d22ee7ca9408bf633b33495c2..a54dcaf7351d21d81e4a97df2d09d784d08f96cd 100644
 --- a/chrome/browser/ui/views/tabs/vertical/vertical_tab_strip_top_container.cc
 +++ b/chrome/browser/ui/views/tabs/vertical/vertical_tab_strip_top_container.cc
-@@ -4,6 +4,7 @@
+@@ -4,6 +4,8 @@
  
  #include "chrome/browser/ui/views/tabs/vertical/vertical_tab_strip_top_container.h"
  
 +#include "base/command_line.h"
++#include "base/numerics/safe_conversions.h"
  #include "base/time/time.h"
  #include "chrome/browser/profiles/profile.h"
  #include "chrome/browser/ui/actions/chrome_action_id.h"
-@@ -77,6 +78,27 @@ VerticalTabStripTopContainer::VerticalTabStripTopContainer(
+@@ -77,6 +79,48 @@ VerticalTabStripTopContainer::VerticalTabStripTopContainer(
  
  VerticalTabStripTopContainer::~VerticalTabStripTopContainer() = default;
  
@@ -35,10 +36,31 @@ index a0f701fc3b0adf0d22ee7ca9408bf633b33495c2..52a2575ccd94f3c82de03dd093a992ce
 +  }
 +}
 +
++void VerticalTabStripTopContainer::SetMyarcUrlRowShown(
++    std::optional<double> shown) {
++  if (myarc_url_row_shown_ != shown) {
++    myarc_url_row_shown_ = shown;
++    PreferredSizeChanged();
++  }
++}
++
++int VerticalTabStripTopContainer::GetMyarcHeaderHeight() const {
++  // The URL pill ends at 82, leaving Arc's 8 DIP gap to the Favorites.
++  // Without it the header ends under the navigation row.
++  constexpr int kNavigationHeight = 46;
++  constexpr int kUrlRowHeight = 36;
++  if (myarc_url_pill_hidden_) {
++    return kNavigationHeight;
++  }
++  return kNavigationHeight +
++         base::ClampRound(kUrlRowHeight * myarc_url_row_shown_.value_or(
++                                              myarc_sidebar_toolbar_ ? 1 : 0));
++}
++
  void VerticalTabStripTopContainer::Layout(PassKey) {
    LayoutSuperclass<views::View>(this);
    combo_button_->SetOrientation(combo_button_orientation_);
-@@ -114,6 +136,37 @@ void VerticalTabStripTopContainer::MaybeShowTabGroupsMovedIPH() {
+@@ -114,6 +158,36 @@ void VerticalTabStripTopContainer::MaybeShowTabGroupsMovedIPH() {
  views::ProposedLayout VerticalTabStripTopContainer::CalculateProposedLayout(
      const views::SizeBounds& size_bounds) const {
    views::ProposedLayout layout;
@@ -51,7 +73,8 @@ index a0f701fc3b0adf0d22ee7ca9408bf633b33495c2..52a2575ccd94f3c82de03dd093a992ce
 +       base::CommandLine::ForCurrentProcess()->HasSwitch(
 +           "myarc-workspace-sidebar"))) {
 +    layout.host_size =
-+        gfx::Size(size_bounds.width().value_or(parent()->width()), 46);
++        gfx::Size(size_bounds.width().value_or(parent()->width()),
++                  GetMyarcHeaderHeight());
 +    for (views::View* child : children()) {
 +      // Centred on the top toolbar's y=23 midline, with the traffic lights.
 +      layout.child_layouts.emplace_back(child, child == collapse_button_,
@@ -63,9 +86,7 @@ index a0f701fc3b0adf0d22ee7ca9408bf633b33495c2..52a2575ccd94f3c82de03dd093a992ce
 +    const int width = size_bounds.width().is_bounded()
 +                          ? size_bounds.width().value()
 +                          : parent()->width();
-+    // The URL pill ends at 82, leaving Arc's 8 DIP gap to the Favorites.
-+    // Without it the header ends under the navigation row.
-+    layout.host_size = gfx::Size(width, myarc_url_pill_hidden_ ? 46 : 82);
++    layout.host_size = gfx::Size(width, GetMyarcHeaderHeight());
 +    for (views::View* child : children()) {
 +      const bool toolbar = child == myarc_sidebar_toolbar_;
 +      layout.child_layouts.emplace_back(

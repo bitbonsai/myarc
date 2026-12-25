@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_frame_view_linux.cc b/chrome/browser/ui/views/frame/browser_frame_view_linux.cc
-index 474b8356afdbaf6bc5b059820893b8504751a90d..283717c67e04ab8f54bbedf309ccf84f4e7c580c 100644
+index 474b8356afdbaf6bc5b059820893b8504751a90d..5f713aaad842cbfaacb839fab88b985278cf23f8 100644
 --- a/chrome/browser/ui/views/frame/browser_frame_view_linux.cc
 +++ b/chrome/browser/ui/views/frame/browser_frame_view_linux.cc
 @@ -4,10 +4,12 @@
@@ -15,7 +15,17 @@ index 474b8356afdbaf6bc5b059820893b8504751a90d..283717c67e04ab8f54bbedf309ccf84f
  #include "ui/base/hit_test.h"
  #include "ui/base/metadata/metadata_impl_macros.h"
  #include "ui/gfx/geometry/insets_f.h"
-@@ -36,12 +38,41 @@ BrowserFrameViewLinux::BrowserFrameViewLinux(
+@@ -21,6 +23,9 @@
+ 
+ namespace {
+ 
++// myArc's close, minimize and maximize buttons, from the client area's origin.
++constexpr gfx::Rect kMyarcCaptionButtons(8, 8, 66, 32);
++
+ // The resize border at the top of the caption area. Only used when frame
+ // shadows are disabled. The value is chosen to match the left, right, and
+ // bottom resize borders.
+@@ -36,12 +41,52 @@ BrowserFrameViewLinux::BrowserFrameViewLinux(
    layout->set_view(this);
    if (auto* linux_ui = ui::LinuxUi::instance()) {
      window_button_order_observation_.Observe(linux_ui);
@@ -31,6 +41,19 @@ index 474b8356afdbaf6bc5b059820893b8504751a90d..283717c67e04ab8f54bbedf309ccf84f
 +         base::CommandLine::ForCurrentProcess()->HasSwitch("myarc-visual-parity");
 +}
 +
++bool BrowserFrameViewLinux::ShouldShowMyarcCaptionButtons() const {
++  if (!HasMyarcCaptionButtons() || IsFullscreen() ||
++      !GetBrowserView()->ShouldDrawVerticalTabStrip()) {
++    return false;
++  }
++  const auto* region = GetBrowserView()->tab_strip_view();
++  // They stay put while the sidebar passes through zero width on its way to the
++  // other edge.
++  return region && region->GetVisible() &&
++         (region->width() >= 77 ||
++          GetBrowserView()->IsMyarcSidebarChangingEdges());
++}
++
 +void BrowserFrameViewLinux::Layout(PassKey) {
 +  LayoutSuperclass<OpaqueBrowserFrameView>(this);
 +  if (!HasMyarcCaptionButtons() ||
@@ -40,11 +63,9 @@ index 474b8356afdbaf6bc5b059820893b8504751a90d..283717c67e04ab8f54bbedf309ccf84f
 +
 +  // The sidebar toolbar already reserves x=0..77 for macOS's traffic lights.
 +  // Reuse Chromium's real window buttons in that space, centred on y=24.
-+  const auto* region = GetBrowserView()->tab_strip_view();
-+  const bool visible = !IsFullscreen() && region && region->GetVisible() &&
-+                       region->width() >= 77;
-+  const int x = GetBoundsForClientView().x() + 8;
-+  const int y = GetBoundsForClientView().y() + 8;
++  const bool visible = ShouldShowMyarcCaptionButtons();
++  const int x = GetBoundsForClientView().x() + kMyarcCaptionButtons.x();
++  const int y = GetBoundsForClientView().y() + kMyarcCaptionButtons.y();
 +  close_button()->SetBounds(x, y, 22, 32);
 +  minimize_button()->SetBounds(x + 22, y, 22, 32);
 +  maximize_button()->SetBounds(x + 44, y, 22, 32);
@@ -58,7 +79,7 @@ index 474b8356afdbaf6bc5b059820893b8504751a90d..283717c67e04ab8f54bbedf309ccf84f
  gfx::Insets BrowserFrameViewLinux::RestoredMirroredFrameBorderInsets() const {
    return layout_->RestoredMirroredFrameBorderInsets();
  }
-@@ -97,8 +128,15 @@ bool BrowserFrameViewLinux::ShouldDrawRestoredFrameShadow() const {
+@@ -97,8 +142,15 @@ bool BrowserFrameViewLinux::ShouldDrawRestoredFrameShadow() const {
  
  void BrowserFrameViewLinux::OnWindowButtonOrderingChange() {
    auto* provider = views::WindowButtonOrderProvider::GetInstance();
@@ -76,7 +97,7 @@ index 474b8356afdbaf6bc5b059820893b8504751a90d..283717c67e04ab8f54bbedf309ccf84f
  
    // We can receive OnWindowButtonOrderingChange events before we've been added
    // to a Widget. We need a Widget because layout crashes due to dependencies
-@@ -146,6 +184,18 @@ BrowserLayoutParams BrowserFrameViewLinux::GetBrowserLayoutParams() const {
+@@ -146,6 +198,18 @@ BrowserLayoutParams BrowserFrameViewLinux::GetBrowserLayoutParams() const {
    BrowserLayoutParams params;
    params.visual_client_area = GetBoundsForClientView();
  
@@ -95,7 +116,7 @@ index 474b8356afdbaf6bc5b059820893b8504751a90d..283717c67e04ab8f54bbedf309ccf84f
    // Some opaque frames add small margins next to the caption buttons.
    const int caption_margin =
        layout_->GetWindowCaptionSpacing(views::FrameButton::kMinimize,
-@@ -190,17 +240,35 @@ BrowserLayoutParams BrowserFrameViewLinux::GetBrowserLayoutParams() const {
+@@ -190,17 +254,41 @@ BrowserLayoutParams BrowserFrameViewLinux::GetBrowserLayoutParams() const {
  }
  
  bool BrowserFrameViewLinux::CaptionButtonsOnLeadingEdge() const {
@@ -123,6 +144,12 @@ index 474b8356afdbaf6bc5b059820893b8504751a90d..283717c67e04ab8f54bbedf309ccf84f
 +      if (button->GetVisible()) {
 +        bounds.Union(button->bounds());
 +      }
++    }
++    if (bounds.IsEmpty() && ShouldShowMyarcCaptionButtons()) {
++      // The stock layout hides the buttons in a maximized window before the
++      // page is laid out, and Layout() shows them again after it.
++      bounds = kMyarcCaptionButtons +
++               GetBoundsForClientView().OffsetFromOrigin();
 +    }
 +    BoundsAndMargins result;
 +    result.bounds = gfx::RectF(bounds);

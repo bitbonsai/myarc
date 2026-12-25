@@ -1,8 +1,16 @@
 diff --git a/chrome/browser/ui/views/frame/browser_frame_view_mac.mm b/chrome/browser/ui/views/frame/browser_frame_view_mac.mm
-index 8615eb60acaf1a7a9a23a08b505577c8eefb700b..25708bb8a466a34aca14c54b945892164015aeb2 100644
+index 8615eb60acaf1a7a9a23a08b505577c8eefb700b..bedf1b75b5e10c56f29365f1cee2f8c8d136626a 100644
 --- a/chrome/browser/ui/views/frame/browser_frame_view_mac.mm
 +++ b/chrome/browser/ui/views/frame/browser_frame_view_mac.mm
-@@ -21,6 +21,7 @@
+@@ -5,6 +5,7 @@
+ #include "chrome/browser/ui/views/frame/browser_frame_view_mac.h"
+ 
+ #include <algorithm>
++#include <optional>
+ #include <vector>
+ 
+ #include "base/command_line.h"
+@@ -21,6 +22,7 @@
  #include "chrome/browser/themes/theme_properties.h"
  #include "chrome/browser/themes/theme_service.h"
  #include "chrome/browser/themes/theme_service_factory.h"
@@ -10,7 +18,7 @@ index 8615eb60acaf1a7a9a23a08b505577c8eefb700b..25708bb8a466a34aca14c54b94589216
  #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
  #include "chrome/browser/ui/cocoa/fullscreen/fullscreen_menubar_tracker.h"
  #include "chrome/browser/ui/cocoa/fullscreen/fullscreen_toolbar_controller.h"
-@@ -31,7 +32,9 @@
+@@ -31,7 +33,9 @@
  #include "chrome/browser/ui/immersive/immersive_mode_controller.h"
  #include "chrome/browser/ui/layout_constants.h"
  #include "chrome/browser/ui/tabs/tab_style.h"
@@ -20,7 +28,7 @@ index 8615eb60acaf1a7a9a23a08b505577c8eefb700b..25708bb8a466a34aca14c54b94589216
  #include "chrome/browser/ui/views/bookmarks/bookmark_bar_view.h"
  #include "chrome/browser/ui/views/frame/browser_native_widget.h"
  #include "chrome/browser/ui/views/frame/browser_view.h"
-@@ -40,6 +43,7 @@
+@@ -40,6 +44,7 @@
  #include "chrome/browser/ui/views/frame/glass_frame_service.h"
  #include "chrome/browser/ui/views/frame/tab_strip_region_view.h"
  #include "chrome/browser/ui/views/tabs/tab_strip.h"
@@ -28,7 +36,7 @@ index 8615eb60acaf1a7a9a23a08b505577c8eefb700b..25708bb8a466a34aca14c54b94589216
  #include "chrome/browser/ui/views/toolbar/toolbar_view.h"
  #include "chrome/browser/ui/views/web_apps/frame_toolbar/web_app_frame_toolbar_utils.h"
  #include "chrome/browser/ui/web_applications/app_browser_controller.h"
-@@ -69,6 +73,59 @@
+@@ -69,6 +74,63 @@
  
  namespace {
  
@@ -49,14 +57,17 @@ index 8615eb60acaf1a7a9a23a08b505577c8eefb700b..25708bb8a466a34aca14c54b94589216
 +// How much of the myArc sidebar is on screen: the slide while it hides or
 +// shows, the peek while it is hidden, 1 while it is pinned.
 +double GetMyarcSidebarVisibleFraction(BrowserView* browser_view) {
++  // A Browser Layout switch fades the lights that a hidden sidebar took away.
++  const std::optional<double> switching =
++      browser_view->GetMyarcCaptionButtonOpacity();
 +  // With the toolbar above the page, its leading exclusion owns the lights.
 +  if (browser_view->HasMyarcWorkspaceSidebar() && browser_view->toolbar() &&
 +      browser_view->toolbar()->parent() == browser_view->top_container()) {
-+    return 1.0;
++    return switching.value_or(1.0);
 +  }
 +  // A sidebar docked right leaves the lights over the page's top-left strip.
 +  if (browser_view->IsMyarcSidebarDockedRight()) {
-+    return 1.0;
++    return switching.value_or(1.0);
 +  }
 +  auto* const controller =
 +      tabs::VerticalTabStripStateController::From(browser_view->browser());
@@ -80,15 +91,16 @@ index 8615eb60acaf1a7a9a23a08b505577c8eefb700b..25708bb8a466a34aca14c54b94589216
 +          TabStripAnimations::kExpand) {
 +    return 1.0;
 +  }
-+  return std::clamp(std::max(value(TabStripAnimations::kTabStripWidth),
-+                             value(TabStripAnimations::kTabStripHoverWidth)),
++  return std::clamp(std::max({value(TabStripAnimations::kTabStripWidth),
++                              value(TabStripAnimations::kTabStripHoverWidth),
++                              switching.value_or(0.0)}),
 +                    0.0, 1.0);
 +}
 +
  FullscreenToolbarStyle GetUserPreferredToolbarStyle(bool always_show) {
    // In Kiosk mode, we don't show top Chrome UI.
    if (base::CommandLine::ForCurrentProcess()->HasSwitch(switches::kKioskMode)) {
-@@ -469,6 +526,11 @@ BrowserFrameViewMac::BoundsAndMargins
+@@ -469,6 +531,11 @@ BrowserFrameViewMac::BoundsAndMargins
  BrowserFrameViewMac::GetCaptionButtonBounds() const {
    BoundsAndMargins result;
  
@@ -100,7 +112,7 @@ index 8615eb60acaf1a7a9a23a08b505577c8eefb700b..25708bb8a466a34aca14c54b94589216
    // In popups, the titlebar is system-drawn and the caption buttons aren't part
    // of the client area.
    if (GetBrowserView()->browser()->GetType() ==
-@@ -527,6 +589,20 @@ void BrowserFrameViewMac::OnPaint(gfx::Canvas* canvas) {
+@@ -527,6 +594,20 @@ void BrowserFrameViewMac::OnPaint(gfx::Canvas* canvas) {
  }
  
  void BrowserFrameViewMac::Layout(PassKey) {

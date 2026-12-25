@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/views/toolbar/toolbar_view.h b/chrome/browser/ui/views/toolbar/toolbar_view.h
-index be2907861d483b48576a7c7e87f8c9cc59840afc..60ab357e1525767d827b8cfa18dbba6e323c1878 100644
+index be2907861d483b48576a7c7e87f8c9cc59840afc..7493fd23ee3a90937e1337c3d2521af3caa6ef91 100644
 --- a/chrome/browser/ui/views/toolbar/toolbar_view.h
 +++ b/chrome/browser/ui/views/toolbar/toolbar_view.h
-@@ -176,6 +176,18 @@ class ToolbarView : public views::AccessiblePaneView,
+@@ -176,6 +176,21 @@ class ToolbarView : public views::AccessiblePaneView,
    // Records user metrics based on hit test results within the toolbar view.
    void RecordHitTestMetrics(bool is_caption_area);
  
@@ -14,6 +14,9 @@ index be2907861d483b48576a7c7e87f8c9cc59840afc..60ab357e1525767d827b8cfa18dbba6e
 +  // Hides the sidebar header's URL pill, as Arc does while its Create a Space
 +  // panel shows.
 +  void SetMyarcUrlPillHidden(bool hidden);
++  // Fades navigation and the URL pill while the toolbar moves between the
++  // sidebar and the strip above the page. Unset, they show as usual.
++  void SetMyarcAddressBarOpacity(std::optional<float> opacity);
 +  // Moves pinned extension icons into or out of the URL pill.
 +  void SetMyarcExtensionsInPill(bool in_pill);
 +  void LayoutMyarcTopToolbar();
@@ -21,7 +24,7 @@ index be2907861d483b48576a7c7e87f8c9cc59840afc..60ab357e1525767d827b8cfa18dbba6e
    // Accessors.
    BrowserWindowInterface* browser() const { return browser_; }
    views::Button* GetChromeLabsButton() const;
-@@ -388,6 +400,9 @@ class ToolbarView : public views::AccessiblePaneView,
+@@ -388,6 +403,9 @@ class ToolbarView : public views::AccessiblePaneView,
    // Controls. Most of these can be null, e.g. in popup windows. Only
    // |location_bar_| is guaranteed to exist. These pointers are owned by the
    // view hierarchy.
@@ -31,7 +34,7 @@ index be2907861d483b48576a7c7e87f8c9cc59840afc..60ab357e1525767d827b8cfa18dbba6e
    raw_ptr<ToolbarButton> back_ = nullptr;
    raw_ptr<ToolbarButton> forward_ = nullptr;
    raw_ptr<ReloadButton> reload_ = nullptr;
-@@ -400,6 +415,10 @@ class ToolbarView : public views::AccessiblePaneView,
+@@ -400,6 +418,10 @@ class ToolbarView : public views::AccessiblePaneView,
    // An alias for `location_bar_view_` or `toolbar_webview_->GetLocationBar()`.
    raw_ptr<LocationBar> location_bar_ = nullptr;
    raw_ptr<ExtensionsToolbarDesktop> extensions_container_ = nullptr;
@@ -42,7 +45,7 @@ index be2907861d483b48576a7c7e87f8c9cc59840afc..60ab357e1525767d827b8cfa18dbba6e
    raw_ptr<ToolbarDivider> toolbar_divider_ = nullptr;
    raw_ptr<BatterySaverButton> battery_saver_button_ = nullptr;
    raw_ptr<PerformanceInterventionButton> performance_intervention_button_ =
-@@ -445,7 +464,8 @@ class ToolbarView : public views::AccessiblePaneView,
+@@ -445,7 +467,8 @@ class ToolbarView : public views::AccessiblePaneView,
    std::optional<ui::ScopedUnownedUserData<ToolbarButtonProvider>>
        scoped_unowned_user_data_;
  

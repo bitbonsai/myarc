@@ -1284,6 +1284,19 @@ source_set("content_card") {
   ]
 }
 
+# The View > Browser Layout switches' motion.
+source_set("layout_motion") {
+  sources = [
+    "layout_motion.cc",
+    "layout_motion.h",
+  ]
+  public_deps = [
+    "//base",
+    "//ui/gfx/animation",
+    "//ui/views",
+  ]
+}
+
 source_set("sidebar_tint") {
   sources = [
     "sidebar_tint.cc",
