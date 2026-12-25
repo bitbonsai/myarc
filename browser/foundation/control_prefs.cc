@@ -109,14 +109,15 @@ base::FilePath BundledMyarcCliPath() {
 #else
   base::FilePath exe;
   if (base::PathService::Get(base::FILE_EXE, &exe)) {
-    const base::FilePath sibling = exe.DirName().Append("myarc");
-    if (base::PathExists(sibling)) {
-      return sibling;
+    const base::FilePath bundled =
+        exe.DirName().Append("helpers").Append("myarc");
+    if (base::PathExists(bundled)) {
+      return bundled;
     }
   }
-  const base::FilePath sys("/usr/bin/myarc");
-  if (base::PathExists(sys)) {
-    return sys;
+  const base::FilePath opt_helper("/opt/myarc/helpers/myarc");
+  if (base::PathExists(opt_helper)) {
+    return opt_helper;
   }
   return base::FilePath();
 #endif
@@ -139,17 +140,19 @@ std::string InstallCliAndAgentSkill() {
     return "Bundled myarc CLI not found in this app build";
   }
 
-#if BUILDFLAG(IS_MAC)
+#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
   const base::FilePath home = HomeDirPath();
   if (!home.empty()) {
     const base::FilePath bin_dir = home.Append(".local/bin");
     if (base::CreateDirectory(bin_dir)) {
       const base::FilePath link = bin_dir.Append("myarc");
-      if (base::IsLink(link)) {
-        base::DeleteFile(link);
-      }
-      if (!base::PathExists(link)) {
-        base::CreateSymbolicLink(cli, link);
+      if (link != cli) {
+        if (base::IsLink(link)) {
+          base::DeleteFile(link);
+        }
+        if (!base::PathExists(link)) {
+          base::CreateSymbolicLink(cli, link);
+        }
       }
     }
   }

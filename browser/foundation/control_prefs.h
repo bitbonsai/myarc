@@ -73,7 +73,7 @@ void SetShowAgentOnAllow(PrefService* local_state, bool enabled);
 // True when ~/.agents/skills/myarc-browser/SKILL.md is present. May block.
 bool IsAgentSkillInstalled();
 
-// Links ~/.local/bin/myarc (macOS) and runs `<bundled myarc> skill install`.
+// Links ~/.local/bin/myarc (macOS and Linux) and runs `<bundled myarc> skill install`.
 // Returns an empty string on success or a human-readable error. May block.
 std::string InstallCliAndAgentSkill();
 
