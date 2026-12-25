@@ -4,6 +4,7 @@ Tracker for active work. Release evidence lives in docs/SCORECARD.md; ranked blo
 
 ## Active
 
+- Browser Layout switch animations: committed on `main` (`e6e07829`), verified on macOS, Linux Wayland, and X11 including rounded bottom corners mid-switch ([log/DEVLOG.md](../log/DEVLOG.md)).
 - [1.0 release plan](1.0-RELEASE.md): scope, blockers, verification gates, and deferred items to exit beta into `1.0` on macOS and Linux.
 - [macOS 15 fallback](2026-11-30-sequoia-fallback.md): shipped in `v2026.11.30.5` with minimum macOS 15; a tester on Sequoia still has to check it.
 - [Folder hover panel](2026-12-08-folder-hover.md): built and on `main`; the hover, keyboard, Linux and VoiceOver checks are still open.

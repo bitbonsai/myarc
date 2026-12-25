@@ -72,3 +72,7 @@ No proprietary source, brand assets, browsing screenshots, real profiles, export
 - `site/publish.py` pushes `gh-pages`, then fails if Pages build takes over 180 s (Actions stalled) or API call times out. Push already landed; rerun once Actions runs again.
 - Site film: CDN can cache bare MP4 for four hours. Verify live player and fallback use same `?v=` digest; compare served bytes with supplied export.
 - Browser checks: `<video>` fallback links stay hidden in Chrome. Exclude from transition checks. First captioned blog figure can contain video; `querySelector("img")` returns null before `getAnimations()`.
+- `bgcapture.swift burst` filters by app, so it records the user's installed myArc (same bundle ID) over the test window. Filter by window PID, as `shot` does. While a stream runs macOS covers the traffic lights with a sharing badge; stills don't. Run `shot` serially: parallel calls deadlock ScreenCaptureKit.
+- `bgcapture menu` returns success for View/window commands in a background app but does nothing (no key window). Use `--myarc-test-command=<id>:<ms>` (hooks build), and compare shots before trusting a baseline.
+- `--ui-slow-animations` slows `gfx::LinearAnimation` and layer animations 4x in release builds too; no hook needed for mid-animation frames.
+- `export_patches.py` reads the committed `myarc` branch, not the working tree. Commit in Chromium first. Linux builds with `myarc_version` below the live release show an update toast 15-30 s after launch; capture outside that window.
