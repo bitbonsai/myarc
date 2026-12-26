@@ -80,8 +80,8 @@ fail() {
 }
 
 verify_chromium_checkout() {
-  local src="$1" version="$2"
-  shift 2
+  local src="$1" version="$2" stamp="$3"
+  shift 3
   [ -d "$src" ] || fail "Chromium checkout missing: $src"
   local head myarc_head args_file
   head="$(git -C "$src" rev-parse HEAD 2>/dev/null)" || fail "Not a git checkout: $src"
@@ -91,9 +91,12 @@ verify_chromium_checkout() {
     fail "Chromium checkout has uncommitted tracked changes: $src"
   fi
   python3 "$ROOT/tools/export_patches.py" --check --src "$src"
+  local check_args=(--release --version "$version")
+  if [ "$stamp" = 1 ]; then
+    check_args+=(--stamp-version "$version")
+  fi
   for args_file in "$@"; do
-    python3 "$ROOT/tools/check_args_gn.py" "$args_file" \
-      --release --stamp-version "$version" --version "$version"
+    python3 "$ROOT/tools/check_args_gn.py" "$args_file" "${check_args[@]}"
   done
 }
 
@@ -109,7 +112,11 @@ cut_mac() {
   fi
 
   local chromium_src="${CHROMIUM_SRC:-$HOME/.cache/myarc-m0/chromium/src}"
-  verify_chromium_checkout "$chromium_src" "$VERSION" \
+  local stamp_args=1
+  if [ "$SKIP_BUILD" = 1 ]; then
+    stamp_args=0
+  fi
+  verify_chromium_checkout "$chromium_src" "$VERSION" "$stamp_args" \
     "$chromium_src/out/MyarcRelease/args.gn"
 
   if [ "$SKIP_BUILD" != "1" ]; then
@@ -222,10 +229,19 @@ if [ -n "$(git -C "$SRC" status --porcelain --untracked-files=no)" ]; then
   echo "Chromium checkout has uncommitted tracked changes: $SRC" >&2
   exit 1
 fi
+SRC_MYARC="$(readlink -f "$SRC/myarc")" || { echo "Cannot resolve $SRC/myarc" >&2; exit 1; }
+REPO_MYARC="$(readlink -f "$REPO/browser/foundation")" || { echo "Cannot resolve $REPO/browser/foundation" >&2; exit 1; }
+if [ "$SRC_MYARC" != "$REPO_MYARC" ]; then
+  echo "$SRC/myarc points to ${SRC_MYARC}, expected ${REPO_MYARC}" >&2
+  exit 1
+fi
 python3 "$REPO/tools/export_patches.py" --check --src "$SRC" >&2
+args_flags=(--release --version "$VERSION")
+if [ "$SKIP_BUILD" != "1" ]; then
+  args_flags+=(--stamp-version "$VERSION")
+fi
 for outdir in out/MyarcLinux out/MyarcLinuxArm64; do
-  python3 "$REPO/tools/check_args_gn.py" "$SRC/$outdir/args.gn" \
-    --release --stamp-version "$VERSION" --version "$VERSION" >&2
+  python3 "$REPO/tools/check_args_gn.py" "$SRC/$outdir/args.gn" "${args_flags[@]}" >&2
 done
 
 if [ "$SKIP_BUILD" != "1" ]; then

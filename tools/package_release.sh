@@ -19,7 +19,7 @@
 #        OUT=<output dir, default ~/.cache/myarc-m0/release/DATE>
 #        NOTARIZE=0|1 NOTARY_PROFILE=<keychain profile, default myarc-notary>
 #        ENTITLEMENTS=<dir with Chromium's entitlement plists>
-#        CHROMIUM_SRC=<checkout> ARGS_GN=<build args.gn>
+#        CHROMIUM_SRC=<checkout>
 #        ALLOW_STALE=1 (skip the stale build check)
 # Prints the DMG path, size, SHA-256 and the site/release.json values.
 set -euo pipefail
@@ -57,7 +57,7 @@ done
 case "$OUT" in "$ROOT"*) echo "OUT must be outside the repository" >&2; exit 1;; esac
 
 CHROMIUM_SRC=${CHROMIUM_SRC:-$HOME/.cache/myarc-m0/chromium/src}
-ARGS_GN=${ARGS_GN:-$(dirname "$APP_SRC")/args.gn}
+ARGS_GN=$(dirname "$APP_SRC")/args.gn
 python3 "$ROOT/tools/check_args_gn.py" "$ARGS_GN" --release --version "$VERSION"
 
 # Only package a checkout whose committed patches match the exported patches.
