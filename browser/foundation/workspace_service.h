@@ -105,7 +105,8 @@ class WorkspaceService final : public base::SupportsUserData::Data {
   using ICloudSyncCallback =
       base::OnceCallback<void(const ICloudSyncResult&)>;
 
-  // Whether this Profile opted into macOS iCloud Drive workspace sync.
+  // Whether this Profile opted into macOS iCloud Drive workspace sync. Always
+  // false while kICloudSyncAvailable is, which stops the syncs on load and save.
   bool IsICloudSyncEnabled() const;
   bool IsICloudSyncInFlight() const;
   const std::optional<ICloudSyncResult>& last_icloud_sync_result() const;

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -39,8 +40,8 @@
 #include "mojo/public/cpp/bindings/receiver.h"
 #include "mojo/public/cpp/bindings/remote.h"
 #include "mojo/public/cpp/system/data_pipe.h"
-#include "mojo/public/cpp/system/data_pipe_drainer.h"
 #include "mojo/public/cpp/system/data_pipe_producer.h"
+#include "mojo/public/cpp/system/simple_watcher.h"
 #include "mojo/public/cpp/system/string_data_source.h"
 #include "myarc/bridge.rs.h"
 #include "myarc/feed_prefs.h"
@@ -94,11 +95,180 @@ bool IsAttachmentDownload(const network::mojom::URLResponseHead& head) {
   return parsed.is_attachment();
 }
 
+// Sends a response too large for the feed viewer on unchanged: first the bytes
+// the throttle already read, then the rest as it arrives, no faster than the
+// page takes it. Owns itself, because a navigation drops its throttles once
+// the response starts, and goes away when the body ends or either side does.
+class OversizedResponseRelay final : public network::mojom::URLLoaderClient {
+ public:
+  OversizedResponseRelay(const OversizedResponseRelay&) = delete;
+  OversizedResponseRelay& operator=(const OversizedResponseRelay&) = delete;
+
+  // `status` is set when the upstream already reported its completion.
+  static void Start(
+      std::vector<uint8_t> prefix,
+      mojo::ScopedDataPipeConsumerHandle source,
+      mojo::ScopedDataPipeProducerHandle destination,
+      mojo::PendingRemote<network::mojom::URLLoader> upstream_loader,
+      mojo::PendingReceiver<network::mojom::URLLoaderClient> upstream_client,
+      mojo::Remote<network::mojom::URLLoaderClient> downstream,
+      std::optional<network::URLLoaderCompletionStatus> status) {
+    // Deletes itself in Pump(), MaybeComplete() or on a disconnect.
+    new OversizedResponseRelay(
+        std::move(prefix), std::move(source), std::move(destination),
+        std::move(upstream_loader), std::move(upstream_client),
+        std::move(downstream), std::move(status));
+  }
+
+  // network::mojom::URLLoaderClient (from the upstream loader):
+  void OnReceiveEarlyHints(network::mojom::EarlyHintsPtr early_hints) override {}
+  void OnReceiveResponse(
+      network::mojom::URLResponseHeadPtr head,
+      mojo::ScopedDataPipeConsumerHandle body,
+      std::optional<mojo_base::BigBuffer> cached_metadata) override {}
+  void OnReceiveRedirect(const net::RedirectInfo& redirect_info,
+                         network::mojom::URLResponseHeadPtr head) override {}
+  void OnUploadProgress(int64_t current_position,
+                        int64_t total_size,
+                        OnUploadProgressCallback callback) override {
+    std::move(callback).Run();
+  }
+  void OnTransferSizeUpdated(int32_t transfer_size_diff) override {
+    downstream_->OnTransferSizeUpdated(transfer_size_diff);
+  }
+  void OnComplete(const network::URLLoaderCompletionStatus& status) override {
+    status_ = status;
+    MaybeComplete();
+  }
+
+ private:
+  OversizedResponseRelay(
+      std::vector<uint8_t> prefix,
+      mojo::ScopedDataPipeConsumerHandle source,
+      mojo::ScopedDataPipeProducerHandle destination,
+      mojo::PendingRemote<network::mojom::URLLoader> upstream_loader,
+      mojo::PendingReceiver<network::mojom::URLLoaderClient> upstream_client,
+      mojo::Remote<network::mojom::URLLoaderClient> downstream,
+      std::optional<network::URLLoaderCompletionStatus> status)
+      : prefix_(std::move(prefix)),
+        source_(std::move(source)),
+        destination_(std::move(destination)),
+        upstream_loader_(std::move(upstream_loader)),
+        upstream_client_(this, std::move(upstream_client)),
+        downstream_(std::move(downstream)),
+        status_(std::move(status)),
+        source_watcher_(FROM_HERE, mojo::SimpleWatcher::ArmingPolicy::MANUAL),
+        destination_watcher_(FROM_HERE,
+                             mojo::SimpleWatcher::ArmingPolicy::MANUAL) {
+    // Unretained is safe: this owns the pipes and the watchers.
+    upstream_client_.set_disconnect_handler(
+        base::BindOnce(&OversizedResponseRelay::OnUpstreamDisconnect,
+                       base::Unretained(this)));
+    downstream_.set_disconnect_handler(base::BindOnce(
+        &OversizedResponseRelay::DeleteThis, base::Unretained(this)));
+    source_watcher_.Watch(
+        source_.get(),
+        MOJO_HANDLE_SIGNAL_READABLE | MOJO_HANDLE_SIGNAL_PEER_CLOSED,
+        base::BindRepeating(&OversizedResponseRelay::OnPipeReady,
+                            base::Unretained(this)));
+    destination_watcher_.Watch(
+        destination_.get(),
+        MOJO_HANDLE_SIGNAL_WRITABLE | MOJO_HANDLE_SIGNAL_PEER_CLOSED,
+        base::BindRepeating(&OversizedResponseRelay::OnPipeReady,
+                            base::Unretained(this)));
+    destination_watcher_.ArmOrNotify();
+  }
+
+  ~OversizedResponseRelay() override = default;
+
+  void DeleteThis() { delete this; }
+
+  void OnPipeReady(MojoResult) { Pump(); }
+
+  // Moves one chunk, then waits for its turn again, so a fast download doesn't
+  // hold up the sequence.
+  void Pump() {
+    const bool from_prefix = prefix_sent_ < prefix_.size();
+    base::span<const uint8_t> chunk;
+    if (from_prefix) {
+      chunk = base::span(prefix_).subspan(prefix_sent_);
+    } else {
+      const MojoResult read =
+          source_->BeginReadData(MOJO_BEGIN_READ_DATA_FLAG_NONE, chunk);
+      if (read == MOJO_RESULT_SHOULD_WAIT) {
+        source_watcher_.ArmOrNotify();
+        return;
+      }
+      if (read != MOJO_RESULT_OK) {
+        FinishBody();
+        return;
+      }
+    }
+    size_t written = 0;
+    const MojoResult write =
+        destination_->WriteData(chunk, MOJO_WRITE_DATA_FLAG_NONE, written);
+    if (write != MOJO_RESULT_OK) {
+      written = 0;
+    }
+    if (from_prefix) {
+      prefix_sent_ += written;
+      if (prefix_sent_ == prefix_.size()) {
+        prefix_ = {};
+        prefix_sent_ = 0;
+      }
+    } else {
+      source_->EndReadData(written);
+    }
+    if (write != MOJO_RESULT_OK && write != MOJO_RESULT_SHOULD_WAIT) {
+      DeleteThis();  // The page stopped reading.
+      return;
+    }
+    destination_watcher_.ArmOrNotify();
+  }
+
+  void FinishBody() {
+    source_watcher_.Cancel();
+    destination_watcher_.Cancel();
+    source_.reset();
+    destination_.reset();
+    MaybeComplete();
+  }
+
+  void OnUpstreamDisconnect() {
+    if (!status_) {
+      // Without a completion the body may be cut short, so don't call it OK.
+      status_ = network::URLLoaderCompletionStatus(net::ERR_FAILED);
+      MaybeComplete();
+    }
+  }
+
+  void MaybeComplete() {
+    if (source_.is_valid() || !status_) {
+      return;
+    }
+    downstream_->OnComplete(*status_);
+    DeleteThis();
+  }
+
+  std::vector<uint8_t> prefix_;
+  size_t prefix_sent_ = 0;
+  mojo::ScopedDataPipeConsumerHandle source_;
+  mojo::ScopedDataPipeProducerHandle destination_;
+  // Held so the upstream load isn't cancelled.
+  mojo::PendingRemote<network::mojom::URLLoader> upstream_loader_;
+  mojo::Receiver<network::mojom::URLLoaderClient> upstream_client_;
+  mojo::Remote<network::mojom::URLLoaderClient> downstream_;
+  std::optional<network::URLLoaderCompletionStatus> status_;
+  // Last, so they stop watching before the pipes close.
+  mojo::SimpleWatcher source_watcher_;
+  mojo::SimpleWatcher destination_watcher_;
+};
+
 // Intercepts a candidate feed response, buffers up to `feed_max_bytes()`,
 // delegates parsing/rendering to Rust, and streams either the rendered HTML
-// viewer or the untouched original bytes back to Blink.
+// viewer or the untouched original bytes back to Blink. A larger response goes
+// to OversizedResponseRelay unchanged.
 class FeedViewerURLLoaderThrottle final : public blink::URLLoaderThrottle,
-                                          public mojo::DataPipeDrainer::Client,
                                           public network::mojom::URLLoaderClient {
  public:
   explicit FeedViewerURLLoaderThrottle(
@@ -194,31 +364,18 @@ class FeedViewerURLLoaderThrottle final : public blink::URLLoaderThrottle,
     }
 
     *defer = true;
-    drainer_ = std::make_unique<mojo::DataPipeDrainer>(this,
-                                                       std::move(new_consumer));
+    upstream_body_ = std::move(new_consumer);
+    // Unretained is safe: this owns the watcher.
+    body_watcher_.Watch(
+        upstream_body_.get(),
+        MOJO_HANDLE_SIGNAL_READABLE | MOJO_HANDLE_SIGNAL_PEER_CLOSED,
+        base::BindRepeating(&FeedViewerURLLoaderThrottle::OnBodyReady,
+                            base::Unretained(this)));
+    body_watcher_.ArmOrNotify();
   }
 
   const char* NameForLoggingWillProcessResponse() override {
     return "MyarcFeedViewer";
-  }
-
-  // mojo::DataPipeDrainer::Client:
-  void OnDataAvailable(base::span<const uint8_t> data) override {
-    if (overflowed_) {
-      return;
-    }
-    if (buffer_.size() + data.size() > max_bytes_) {
-      overflowed_ = true;
-      buffer_.clear();
-      return;
-    }
-    buffer_.insert(buffer_.end(), data.begin(), data.end());
-  }
-
-  void OnDataComplete() override {
-    drainer_.reset();
-    drainer_done_ = true;
-    MaybeFinish();
   }
 
   // network::mojom::URLLoaderClient (from original upstream loader):
@@ -242,6 +399,49 @@ class FeedViewerURLLoaderThrottle final : public blink::URLLoaderThrottle,
   }
 
  private:
+  void OnBodyReady(MojoResult) {
+    base::span<const uint8_t> data;
+    const MojoResult result =
+        upstream_body_->BeginReadData(MOJO_BEGIN_READ_DATA_FLAG_NONE, data);
+    if (result == MOJO_RESULT_SHOULD_WAIT) {
+      body_watcher_.ArmOrNotify();
+      return;
+    }
+    if (result != MOJO_RESULT_OK) {
+      body_watcher_.Cancel();
+      upstream_body_.reset();
+      body_done_ = true;
+      MaybeFinish();
+      return;
+    }
+    if (buffer_.size() + data.size() > max_bytes_) {
+      // Too large for the viewer. Leave this chunk in the pipe for the relay.
+      upstream_body_->EndReadData(0);
+      PassThroughAndResume();
+      return;
+    }
+    buffer_.insert(buffer_.end(), data.begin(), data.end());
+    upstream_body_->EndReadData(data.size());
+    body_watcher_.ArmOrNotify();
+  }
+
+  // Hands the response to the relay with its head untouched, so the page gets
+  // what it would without the viewer.
+  void PassThroughAndResume() {
+    body_watcher_.Cancel();
+    std::optional<network::URLLoaderCompletionStatus> status;
+    if (upstream_complete_) {
+      status = upstream_status_;
+    }
+    OversizedResponseRelay::Start(
+        std::exchange(buffer_, {}), std::move(upstream_body_),
+        std::move(output_producer_), std::move(original_loader_),
+        original_client_receiver_.Unbind(), std::move(downstream_client_),
+        std::move(status));
+    response_head_ = nullptr;
+    delegate_->Resume();
+  }
+
   void OnUpstreamDisconnect() {
     if (!upstream_complete_) {
       upstream_complete_ = true;
@@ -250,7 +450,7 @@ class FeedViewerURLLoaderThrottle final : public blink::URLLoaderThrottle,
   }
 
   void MaybeFinish() {
-    if (!drainer_done_ || !upstream_complete_) {
+    if (!body_done_ || !upstream_complete_) {
       return;
     }
     FinishAndResume();
@@ -264,8 +464,7 @@ class FeedViewerURLLoaderThrottle final : public blink::URLLoaderThrottle,
     const std::string command_token =
         base::HexEncodeLower(crypto::RandBytesAsArray<16>());
 
-    if (!overflowed_ && upstream_status_.error_code == net::OK &&
-        !buffer_.empty()) {
+    if (upstream_status_.error_code == net::OK && !buffer_.empty()) {
       bool show_subscribe = false;
       bool is_subscribed = false;
       rust::Vec<rust::String> read_ids;
@@ -347,7 +546,7 @@ class FeedViewerURLLoaderThrottle final : public blink::URLLoaderThrottle,
               network::mojom::ContentSecurityPolicyType::kEnforce,
               network::mojom::ContentSecurityPolicySource::kHTTP,
               response_url_);
-    } else if (!overflowed_) {
+    } else {
       payload.assign(reinterpret_cast<const char*>(buffer_.data()),
                      buffer_.size());
     }
@@ -418,8 +617,7 @@ class FeedViewerURLLoaderThrottle final : public blink::URLLoaderThrottle,
   raw_ptr<network::mojom::URLResponseHead> response_head_ = nullptr;
   std::string original_mime_type_;
   size_t max_bytes_ = 0;
-  bool overflowed_ = false;
-  bool drainer_done_ = false;
+  bool body_done_ = false;
   bool upstream_complete_ = false;
   std::vector<uint8_t> buffer_;
   std::vector<std::pair<GURL, std::string>> feed_items_;
@@ -431,7 +629,10 @@ class FeedViewerURLLoaderThrottle final : public blink::URLLoaderThrottle,
       this};
   mojo::Remote<network::mojom::URLLoaderClient> downstream_client_;
   mojo::ScopedDataPipeProducerHandle output_producer_;
-  std::unique_ptr<mojo::DataPipeDrainer> drainer_;
+  mojo::ScopedDataPipeConsumerHandle upstream_body_;
+  // After the pipe, so it stops watching before the pipe closes.
+  mojo::SimpleWatcher body_watcher_{FROM_HERE,
+                                    mojo::SimpleWatcher::ArmingPolicy::MANUAL};
   base::WeakPtrFactory<FeedViewerURLLoaderThrottle> weak_factory_{this};
 };
 

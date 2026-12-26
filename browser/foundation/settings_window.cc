@@ -936,9 +936,13 @@ class ICloudSyncCard : public Panel {
 
     subtitle_ = AddLabel(
         this,
-        u"Mirrors Spaces, Favorites, and pinned tabs to your private iCloud "
-        u"Drive for Mac and iPadOS (Bonsai Browser). Cookies and logins stay "
-        u"on this device.",
+        kICloudSyncAvailable
+            ? u"Mirrors Spaces, Favorites, and pinned tabs to your private "
+              u"iCloud Drive for Mac and iPadOS (Bonsai Browser). Cookies and "
+              u"logins stay on this device."
+            : u"iCloud Sync is temporarily disabled while multi-Profile, "
+              u"two-phase sync is rebuilt. Your Spaces stay on this Mac; files "
+              u"already in iCloud Drive are left alone.",
         11, gfx::Font::Weight::NORMAL, kAdvancedRowSubtitle);
     subtitle_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
     subtitle_->SetMultiLine(true);
@@ -955,6 +959,9 @@ class ICloudSyncCard : public Panel {
 
     sync_now_ = AddChildView(std::make_unique<PillButton>(
         std::move(on_sync_now), u"Sync Now", controls::Kind::kSecondary));
+    // The note above says it all while sync is off, so drop the bottom row.
+    status_->SetVisible(kICloudSyncAvailable);
+    sync_now_->SetVisible(kICloudSyncAvailable);
   }
 
   Switch* toggle() const { return toggle_; }
@@ -972,6 +979,9 @@ class ICloudSyncCard : public Panel {
     const int title_h = title_->GetPreferredSize().height();
     const int sub_h = subtitle_->GetHeightForWidth(text_w);
     const int top_h = std::max(56, 10 + title_h + 3 + sub_h + 10);
+    if (!kICloudSyncAvailable) {
+      return top_h;
+    }
 
     const int status_w = BottomTextWidth(card_width);
     const int status_h = status_->GetHeightForWidth(status_w);
@@ -995,6 +1005,9 @@ class ICloudSyncCard : public Panel {
     toggle_->SetBounds(width() - kGeneralRowPad - toggle_size.width(),
                        (top_h - toggle_size.height()) / 2, toggle_size.width(),
                        toggle_size.height());
+    if (!kICloudSyncAvailable) {
+      return;
+    }
 
     divider_y_ = top_h;
     const int bottom_y = top_h + 1;
@@ -1433,6 +1446,12 @@ class GeneralPage : public views::View {
   }
 
   void UpdateICloudSync() {
+    if (!kICloudSyncAvailable) {
+      icloud_card_->toggle()->SetOn(false);
+      icloud_card_->toggle()->SetEnabled(false);
+      InvalidateLayout();
+      return;
+    }
     const PrefService::Preference* pref = ICloudPref();
     const bool available = pref && pref->GetValue()->is_bool();
     const bool enabled = available && pref->GetValue()->GetBool();
@@ -1467,7 +1486,8 @@ class GeneralPage : public views::View {
 
   void ToggleICloudSync() {
     const PrefService::Preference* pref = ICloudPref();
-    if (!pref || !pref->IsUserModifiable() || !pref->GetValue()->is_bool()) {
+    if (!kICloudSyncAvailable || !pref || !pref->IsUserModifiable() ||
+        !pref->GetValue()->is_bool()) {
       return;
     }
     const bool enable = !pref->GetValue()->GetBool();
@@ -1485,7 +1505,8 @@ class GeneralPage : public views::View {
 
   void SyncICloudNow() {
     const PrefService::Preference* pref = ICloudPref();
-    if (!pref || !pref->GetValue()->is_bool() || !pref->GetValue()->GetBool()) {
+    if (!kICloudSyncAvailable || !pref || !pref->GetValue()->is_bool() ||
+        !pref->GetValue()->GetBool()) {
       return;
     }
     StartICloudSync();
@@ -6184,7 +6205,7 @@ constexpr auto kSettingSearchIndex = std::to_array<SettingSearchEntry>({
      u"General", u"archive tabs clean clear tidy",
      SettingsWindow::Section::kGeneral, 0.0f},
     {u"Sync with iCloud Drive",
-     u"Mirror Spaces, Favorites, and pinned tabs across Mac and iPadOS",
+     u"Temporarily disabled while sync is rebuilt",
      u"General", u"icloud drive sync bonsai ipad companion merge",
      SettingsWindow::Section::kGeneral, 1.0f},
     {u"Profiles & Spaces",

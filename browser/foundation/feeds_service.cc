@@ -1,13 +1,17 @@
 #include "myarc/feeds_service.h"
 
+#include <algorithm>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 #include "base/files/file.h"
 #include "base/files/file_util.h"
 #include "base/files/important_file_writer.h"
 #include "base/functional/bind.h"
 #include "base/logging.h"
+#include "base/strings/string_util.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/task/task_traits.h"
 #include "base/task/thread_pool.h"
@@ -51,6 +55,11 @@ constexpr base::TimeDelta kFetchTimeout = base::Seconds(20);
 constexpr int kMaxRedirects = 3;
 constexpr size_t kMaxCachedFeeds = 64;
 constexpr size_t kMaxCachedFeedBytesTotal = 32 * 1024 * 1024;
+// The length the feed store cuts item IDs to (MAX_ID_BYTES in crates/feeds).
+constexpr size_t kMaxItemIdBytes = 512;
+// Item IDs held across all subscriptions. One feed has at most 500 IDs, so a
+// single feed always fits.
+constexpr size_t kMaxLatestItemIdBytesTotal = 4 * 1024 * 1024;
 
 struct ScopedSqliteDb {
   sqlite3* db = nullptr;
@@ -335,6 +344,16 @@ bool FeedsService::UnsubscribeByUrl(std::string_view feed_url) {
       cached_feeds_bytes_ -= it->second.body.size();
       cached_feeds_.erase(it);
     }
+    // The store matches URLs without their fragment, so one subscription can
+    // have entries under several spellings.
+    for (auto it = latest_item_ids_.begin(); it != latest_item_ids_.end();) {
+      if (IsSubscribed(it->first)) {
+        ++it;
+        continue;
+      }
+      latest_item_ids_bytes_ -= it->second.bytes;
+      it = latest_item_ids_.erase(it);
+    }
     if (!ephemeral_ && io_runner_ && !cache_db_path_.empty()) {
       io_runner_->PostTask(
           FROM_HERE, base::BindOnce(&DeleteFeedCacheBlocking, cache_db_path_,
@@ -354,7 +373,28 @@ const std::vector<std::string>* FeedsService::LatestItemIds(
     std::string_view feed_url) const {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   auto it = latest_item_ids_.find(feed_url);
-  return it == latest_item_ids_.end() ? nullptr : &it->second;
+  return it == latest_item_ids_.end() ? nullptr : &it->second.ids;
+}
+
+void FeedsService::SetLatestItemIds(const std::string& feed_url,
+                                    std::vector<std::string> ids) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  size_t bytes = feed_url.size();
+  for (const std::string& id : ids) {
+    bytes += sizeof(std::string) + id.size();
+  }
+  LatestIds& entry = latest_item_ids_[feed_url];
+  latest_item_ids_bytes_ += bytes - entry.bytes;
+  entry = {std::move(ids), bytes, ++latest_item_ids_sequence_};
+  while (latest_item_ids_bytes_ > kMaxLatestItemIdBytesTotal &&
+         latest_item_ids_.size() > 1) {
+    // The entry just stored has the highest sequence, so it is never dropped.
+    auto oldest = std::ranges::min_element(
+        latest_item_ids_, {},
+        [](const auto& item) { return item.second.sequence; });
+    latest_item_ids_bytes_ -= oldest->second.bytes;
+    latest_item_ids_.erase(oldest);
+  }
 }
 
 const FeedsService::CachedFeed* FeedsService::GetCachedFeed(
@@ -482,11 +522,18 @@ foundation::FeedFetchRecord FeedsService::RecordFetchInternal(
   foundation::FeedFetchRecord record =
       foundation::feed_store_record_fetch(*store_, url, slice, NowUnixSecs());
   if (record.ok) {
-    auto& ids = latest_item_ids_[url];
-    ids.clear();
-    for (const rust::String& id : record.item_ids) {
-      ids.emplace_back(id);
+    std::vector<std::string> ids;
+    ids.reserve(record.item_ids.size());
+    for (rust::String& id : record.item_ids) {
+      const std::string_view bounded = base::TruncateUTF8ToByteSize(
+          std::string_view(id.data(), id.size()), kMaxItemIdBytes);
+      ids.emplace_back(bounded);
+      // The viewer compares its IDs with these, so both need the same cut.
+      if (bounded.size() < id.size()) {
+        id = rust::String(ids.back());
+      }
     }
+    SetLatestItemIds(url, std::move(ids));
     SaveNow();
     *unread_changed = record.unread != before;
   }

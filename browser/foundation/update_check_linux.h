@@ -22,6 +22,11 @@ void MaybeCheckForUpdate(BrowserWindowInterface& browser);
 
 namespace update_detail {
 
+// Releases moved from dates (2026.12.08) to SemVer (1.0.3), so every SemVer
+// release is newer than every dated one. Same test as tools/package_release.sh:
+// a first component below 2000 is SemVer.
+inline constexpr uint32_t kFirstCalVerYear = 2000;
+
 // Reads "2026.12.02" or "2026.11.20.2" into up to eight numeric components.
 // False for an empty, over-long or non-numeric component.
 inline bool ParseDottedVersion(std::string_view text,
@@ -53,8 +58,8 @@ inline bool ParseDottedVersion(std::string_view text,
 
 }  // namespace update_detail
 
-// True when `candidate` ("2026.12.02") is a dotted numeric version that sorts
-// after `running`. A missing trailing component counts as zero, so 2026.12.2
+// True when `candidate` ("1.1.5" or "2026.12.02") is a dotted numeric version
+// that sorts after `running`. SemVer sorts after any dated version. A missing trailing component counts as zero, so 2026.12.2
 // and 2026.12.02 are the same version and 2026.12.02.1 is newer. Anything
 // non-numeric is never newer. Header-only so tools/check_update_toast.py can
 // compile and run it without Chromium.
@@ -69,6 +74,13 @@ inline bool IsNewerVersion(std::string_view candidate,
       !update_detail::ParseDottedVersion(running, &running_parts,
                                          &running_count)) {
     return false;
+  }
+  const bool candidate_semver =
+      candidate_parts[0] < update_detail::kFirstCalVerYear;
+  const bool running_semver =
+      running_parts[0] < update_detail::kFirstCalVerYear;
+  if (candidate_semver != running_semver) {
+    return candidate_semver;
   }
   const size_t count =
       candidate_count > running_count ? candidate_count : running_count;

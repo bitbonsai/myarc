@@ -1,5 +1,10 @@
 # Development log
 
+## 2026-12-26: iCloud Sync off for now, SemVer update order, oversized XML, feed ID and diagnostics bounds (t008)
+- Change: `kICloudSyncAvailable = false` stops iCloud Sync on load, on save and from Settings, which now says why; the Profile's choice is kept. The Linux update check ranks SemVer above dated versions, like `package_release.sh`. XML over 4 MB streams through `OversizedResponseRelay` instead of loading blank. `FeedsService` cuts item IDs to 512 bytes, holds 4 MiB of them in all and drops them on unsubscribe. Console and network fields are bounded when captured, and `--clear` empties the buffer only after the answer fits its frame. `feed_viewer` declares its `:glass` dep.
+- Verified: `check_update_toast.py` (30 version cases), `gn check` on the seven touched targets, locked `autoninja` of `chrome`, and a background run: 6 MB XML plain, slow and gzipped, a normal feed, an oversized `console --clear` that kept its entries, and the Settings card.
+- Limit: no Linux build. `page.network` with an oversized answer, feed ID eviction and a Profile that had sync on were not run. Linux builds with a dated version keep the old comparison, so they won't be offered a SemVer release.
+
 ## 2026-12-25: Linux v1.1.5 fixes from review: Omarchy colour, web apps, CLI options
 - Change: `BrowserView::GetMyarcDesktopColor` now decides for both the window and its sidebar when the `BrowserThemeColor` policy applies: not in private windows or web apps. The window keeps the unthemed palette, so the colour no longer tints icons and menus. Little Arc's frame and the peeking sidebar repaint on a live change. `packaging/linux/myarc` sends `--rev`, `--state-file` and `-q` to the CLI; it listed `--revision` and `--state`, which don't exist.
 - Verified: Linux x64 build, live switching between five colours and none with and without a Space theme, open Little Arc windows, an installed web app, eight launcher calls, macOS build, and a second review. The Linux light gallery shot is new.

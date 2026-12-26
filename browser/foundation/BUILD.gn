@@ -131,6 +131,7 @@ rust_static_library("bridge") {
     ":feeds",
     ":import",
     ":workspace",
+    "//third_party/rust/serde_json/v1:lib",
   ]
 }
 
@@ -171,6 +172,7 @@ source_set("feed_viewer") {
     ":bridge",
     ":feed_prefs",
     ":feeds_service",
+    ":glass",
     ":local_page_marker",
     "//chrome/browser/profiles:profile",
     "//chrome/common",

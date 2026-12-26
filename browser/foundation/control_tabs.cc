@@ -2021,6 +2021,10 @@ class EvalRunner final : public content::WebContentsObserver {
 
 constexpr size_t kMaxDiagnosticEntries = 200;
 constexpr size_t kMaxConsoleTextBytes = 2048;
+// A full buffer of plain text at these limits stays under the 1 MiB control
+// frame. Text that JSON escapes can still exceed it; the answer checks that.
+constexpr size_t kMaxDiagnosticUrlBytes = 2048;
+constexpr size_t kMaxNetworkMethodBytes = 16;
 
 GURL PageUrl(content::WebContents& page) {
   GURL url = page.GetLastCommittedURL();
@@ -2037,6 +2041,12 @@ std::string TruncateUtf8(std::string text, size_t max_bytes) {
   }
   text.resize(end);
   return text;
+}
+
+// Converts only as much of `text` as can survive the cut, since a page can log
+// a message of any size.
+std::string BoundedUtf8(std::u16string_view text, size_t max_bytes) {
+  return TruncateUtf8(base::UTF16ToUTF8(text.substr(0, max_bytes)), max_bytes);
 }
 
 std::string SanitizeNetworkUrl(const GURL& url) {
@@ -2277,8 +2287,8 @@ class ControlPageObserver final
     ConsoleItem item;
     item.origin_epoch = origin_epoch_;
     item.level = ConsoleLevelName(log_level);
-    item.text = TruncateUtf8(base::UTF16ToUTF8(message), kMaxConsoleTextBytes);
-    item.source = base::UTF16ToUTF8(source_id);
+    item.text = BoundedUtf8(message, kMaxConsoleTextBytes);
+    item.source = BoundedUtf8(source_id, kMaxDiagnosticUrlBytes);
     item.line = line_no > 0 ? static_cast<uint32_t>(line_no) : 0;
     item.timestamp_ms = NowEpochMs();
     console_.push_back(std::move(item));
@@ -2295,8 +2305,11 @@ class ControlPageObserver final
       return;
     }
     NetworkItem item;
-    item.method = info.method.empty() ? "GET" : info.method;
-    item.url = SanitizeNetworkUrl(target_url);
+    item.method = info.method.empty()
+                      ? "GET"
+                      : info.method.substr(0, kMaxNetworkMethodBytes);
+    item.url =
+        TruncateUtf8(SanitizeNetworkUrl(target_url), kMaxDiagnosticUrlBytes);
     item.status = info.http_status_code;
     item.net_error = info.net_error;
     item.error_text =
@@ -2339,7 +2352,7 @@ class ControlPageObserver final
     }
     NetworkItem item;
     item.method = navigation_handle->IsPost() ? "POST" : "GET";
-    item.url = SanitizeNetworkUrl(url);
+    item.url = TruncateUtf8(SanitizeNetworkUrl(url), kMaxDiagnosticUrlBytes);
     item.status = navigation_handle->GetResponseHeaders()
                       ? navigation_handle->GetResponseHeaders()->response_code()
                       : 0;
@@ -2355,6 +2368,8 @@ class ControlPageObserver final
     PushNetwork(std::move(item));
   }
 
+  // Reading leaves the buffer as it is, even when `clear` was asked for: call
+  // ClearConsole or ClearNetwork once the answer is known to fit its frame.
   foundation::ConsoleRecord ReadConsole(uint64_t item_id,
                                         content::WebContents& page,
                                         std::string_view level_filter,
@@ -2391,11 +2406,12 @@ class ControlPageObserver final
       out.timestamp_ms = entry->timestamp_ms;
       record.entries.push_back(std::move(out));
     }
-    if (clear) {
-      console_.clear();
-      console_dropped_ = 0;
-    }
     return record;
+  }
+
+  void ClearConsole() {
+    console_.clear();
+    console_dropped_ = 0;
   }
 
   foundation::NetworkRecord ReadNetwork(uint64_t item_id,
@@ -2433,11 +2449,12 @@ class ControlPageObserver final
       out.timestamp_ms = entry->timestamp_ms;
       record.entries.push_back(std::move(out));
     }
-    if (clear) {
-      network_.clear();
-      network_dropped_ = 0;
-    }
     return record;
+  }
+
+  void ClearNetwork() {
+    network_.clear();
+    network_dropped_ = 0;
   }
 
  private:
@@ -2815,8 +2832,11 @@ void RunTabAction(BrowserWorkspaceAdapter& target,
         record.title = base::UTF16ToUTF8(page->GetTitle());
         record.cleared = plan.diagnostic_clear;
       }
-      foundation::answer_console_request(*reply, TabStatus::Done, "",
-                                         std::move(record));
+      const bool sent = foundation::answer_console_request(
+          *reply, TabStatus::Done, "", std::move(record));
+      if (sent && observer && plan.diagnostic_clear) {
+        observer->ClearConsole();
+      }
       return;
     }
     case TabActionKind::Network: {
@@ -2832,8 +2852,11 @@ void RunTabAction(BrowserWorkspaceAdapter& target,
         record.title = base::UTF16ToUTF8(page->GetTitle());
         record.cleared = plan.diagnostic_clear;
       }
-      foundation::answer_network_request(*reply, TabStatus::Done, "",
-                                         std::move(record));
+      const bool sent = foundation::answer_network_request(
+          *reply, TabStatus::Done, "", std::move(record));
+      if (sent && observer && plan.diagnostic_clear) {
+        observer->ClearNetwork();
+      }
       return;
     }
     case TabActionKind::Viewport: {

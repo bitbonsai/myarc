@@ -37,6 +37,24 @@ VERSION_CASES = [
     # Leading zeros are the same version, not a newer one.
     ('2026.12.2', '2026.12.02', False),
     ('2026.9.01', '2026.10.01', False),
+    # SemVer replaced dates, so any SemVer release beats any dated one.
+    ('1.0.0', '2026.12.08', True),
+    ('1.1.5', '2026.11.20.2', True),
+    ('0.9.0', '2026.12.08', True),
+    ('1.1.5', '2027.01.01', True),
+    ('2026.12.08', '1.0.0', False),
+    ('2026.11.20.2', '1.1.5', False),
+    ('2027.01.01', '1.1.5', False),
+    # SemVer against SemVer compares each number, not the text.
+    ('1.1.5', '1.1.4', True),
+    ('1.1.4', '1.1.5', False),
+    ('1.1.5', '1.1.5', False),
+    ('1.1.10', '1.1.9', True),
+    ('1.10.0', '1.9.9', True),
+    ('2.0.0', '1.99.99', True),
+    ('1.1', '1.1.0', False),
+    ('1.1.5', '', False),
+    ('1.1.5-beta', '2026.12.08', False),
     # Malformed labels offer nothing instead of a downgrade.
     ('', '2026.12.02', False),
     ('2026.12.02', '', False),

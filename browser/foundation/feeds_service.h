@@ -70,7 +70,8 @@ class FeedsService final : public base::SupportsUserData::Data {
 
   // Unread items of the subscription at `feed_url`, or 0 when there is none.
   uint32_t UnreadCount(std::string_view feed_url) const;
-  // The item IDs the last fetch of `feed_url` found, or null before one.
+  // The item IDs the last fetch of `feed_url` found, each cut to the length the
+  // store keeps. Null before a fetch, or once newer feeds used up the budget.
   const std::vector<std::string>* LatestItemIds(
       std::string_view feed_url) const;
   // Most recent in-memory response body for a subscribed feed, or null.
@@ -112,6 +113,10 @@ class FeedsService final : public base::SupportsUserData::Data {
       std::string_view feed_url,
       base::span<const uint8_t> body,
       bool* unread_changed);
+  // Keeps `ids` as the latest of `feed_url`, dropping the feeds recorded
+  // longest ago while all of them exceed the byte budget.
+  void SetLatestItemIds(const std::string& feed_url,
+                        std::vector<std::string> ids);
   void OnCacheLoaded(std::vector<LoadedCacheRow> rows);
   // Queues every subscription for a background fetch.
   void PollAll();
@@ -134,8 +139,14 @@ class FeedsService final : public base::SupportsUserData::Data {
   base::OneShotTimer startup_poll_;
   base::RepeatingTimer poll_timer_;
   base::circular_deque<std::string> poll_queue_;
-  std::map<std::string, std::vector<std::string>, std::less<>>
-      latest_item_ids_;
+  struct LatestIds {
+    std::vector<std::string> ids;
+    size_t bytes = 0;
+    uint64_t sequence = 0;
+  };
+  std::map<std::string, LatestIds, std::less<>> latest_item_ids_;
+  size_t latest_item_ids_bytes_ = 0;
+  uint64_t latest_item_ids_sequence_ = 0;
   std::map<std::string, CachedFeed, std::less<>> cached_feeds_;
   size_t cached_feeds_bytes_ = 0;
   std::unique_ptr<network::SimpleURLLoader> loader_;

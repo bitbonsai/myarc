@@ -1545,20 +1545,23 @@ mod ffi {
             reason: &str,
             result: EvalRecord,
         );
-        // Answers page.console with captured console entries.
+        // Answers page.console with captured console entries. Returns whether
+        // the answer fit a frame and the client still waited for it; only then
+        // may the caller clear what it sent.
         fn answer_console_request(
             reply: &mut ControlReply,
             status: TabStatus,
             reason: &str,
             result: ConsoleRecord,
-        );
-        // Answers page.network with captured network request metadata.
+        ) -> bool;
+        // Answers page.network with captured network request metadata. Returns
+        // the same as answer_console_request.
         fn answer_network_request(
             reply: &mut ControlReply,
             status: TabStatus,
             reason: &str,
             result: NetworkRecord,
-        );
+        ) -> bool;
         // Answers page.viewport after applying or resetting the emulated viewport.
         fn answer_viewport_request(
             reply: &mut ControlReply,
@@ -5255,15 +5258,39 @@ pub fn control_eval_max_result_bytes() -> usize {
     control::MAX_EVAL_RESULT_BYTES
 }
 
+/// Sends a page.console or page.network answer if it fits one frame. A larger
+/// one becomes an error that says how to get a smaller answer. Returns whether
+/// the entries went out to a client that still waits.
+fn send_diagnostics(pending: control::ipc::Pending, response: control::Response) -> bool {
+    let limit = control::ipc::MAX_FRAME_BYTES;
+    let size = serde_json::to_vec(&response).map_or(usize::MAX, |body| body.len());
+    if size > limit {
+        let response = control::answer_outcome(
+            pending.request(),
+            control::Outcome::Invalid {
+                reason: format!(
+                    "The entries exceed the {limit}-byte frame limit, and none were cleared; \
+                     run it again with a smaller limit"
+                ),
+            },
+        );
+        pending.reply(response);
+        return false;
+    }
+    let waiting = !pending.abandoned();
+    pending.reply(response);
+    waiting
+}
+
 pub fn answer_console_request(
     reply: &mut ControlReply,
     status: ffi::TabStatus,
     reason: &str,
     result: ffi::ConsoleRecord,
-) {
+) -> bool {
     use control::{ConsoleData, ConsoleEntry, ConsoleResult};
     let Some(pending) = reply.pending.take() else {
-        return;
+        return false;
     };
     let outcome = if status == ffi::TabStatus::Done {
         ConsoleResult::Done(ConsoleData {
@@ -5290,7 +5317,7 @@ pub fn answer_console_request(
     let response = control::in_profile(&reply.profile, || {
         control::console_response(pending.request(), outcome)
     });
-    pending.reply(response);
+    send_diagnostics(pending, response)
 }
 
 pub fn answer_network_request(
@@ -5298,10 +5325,10 @@ pub fn answer_network_request(
     status: ffi::TabStatus,
     reason: &str,
     result: ffi::NetworkRecord,
-) {
+) -> bool {
     use control::{NetworkData, NetworkEntry, NetworkResult};
     let Some(pending) = reply.pending.take() else {
-        return;
+        return false;
     };
     let outcome = if status == ffi::TabStatus::Done {
         NetworkResult::Done(NetworkData {
@@ -5331,7 +5358,7 @@ pub fn answer_network_request(
     let response = control::in_profile(&reply.profile, || {
         control::network_response(pending.request(), outcome)
     });
-    pending.reply(response);
+    send_diagnostics(pending, response)
 }
 
 pub fn answer_viewport_request(

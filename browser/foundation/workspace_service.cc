@@ -1155,7 +1155,7 @@ WorkspaceService::ICloudSyncTaskOutput WorkspaceService::RunICloudSyncTask(
 
 bool WorkspaceService::IsICloudSyncEnabled() const {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  if (ephemeral_ || shutting_down_ || !profile_) {
+  if (!kICloudSyncAvailable || ephemeral_ || shutting_down_ || !profile_) {
     return false;
   }
   const PrefService* prefs = profile_->GetPrefs();
@@ -1193,6 +1193,15 @@ void WorkspaceService::ScheduleDebouncedICloudSync() {
 
 void WorkspaceService::SyncWithICloudNow(ICloudSyncCallback callback) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!kICloudSyncAvailable) {
+    if (callback) {
+      std::move(callback).Run({.ok = false,
+                               .changed = false,
+                               .summary = {},
+                               .error = "iCloud Sync is temporarily disabled."});
+    }
+    return;
+  }
   if (ephemeral_ || shutting_down_) {
     if (callback) {
       std::move(callback).Run(
