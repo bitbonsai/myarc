@@ -2039,8 +2039,9 @@ std::string TruncateUtf8(std::string text, size_t max_bytes) {
   while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80) {
     --end;
   }
-  text.resize(end);
-  return text;
+  // A copy, because resize() would keep the original's allocation alive in the
+  // buffers that hold the result.
+  return std::string(text, 0, end);
 }
 
 // Converts only as much of `text` as can survive the cut, since a page can log

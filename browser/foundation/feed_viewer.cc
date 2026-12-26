@@ -444,6 +444,8 @@ class FeedViewerURLLoaderThrottle final : public blink::URLLoaderThrottle,
 
   void OnUpstreamDisconnect() {
     if (!upstream_complete_) {
+      // Without a completion the body may be cut short, so don't call it OK.
+      upstream_status_ = network::URLLoaderCompletionStatus(net::ERR_FAILED);
       upstream_complete_ = true;
       MaybeFinish();
     }
