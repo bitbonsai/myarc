@@ -10,7 +10,7 @@ permissions:
 jobs:
   document-links:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -20,3 +20,16 @@ jobs:
         run: python3 tools/check_docs.py
       - name: Check the vendored blocker
         run: python3 tools/test_blocker_vendor.py
+      - name: Check the Linux update toast
+        run: python3 tools/check_update_toast.py
+      - name: Build site and run unit tests
+        run: |
+          python3 -m venv /tmp/site-venv
+          /tmp/site-venv/bin/pip install -q -r site/requirements.txt
+          PATH="/tmp/site-venv/bin:$PATH" python3 site/build.py
+          PATH="/tmp/site-venv/bin:$PATH" python3 -m unittest discover -s site -p "*_test.py"
+      - name: Check AUR metadata generation
+        run: |
+          bash tools/update_aur.sh --dry-run > /tmp/aur-dry-run.txt
+          grep -qx 'epoch=1' /tmp/aur-dry-run.txt
+          grep -qx $'\tepoch = 1' /tmp/aur-dry-run.txt

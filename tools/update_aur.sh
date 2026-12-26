@@ -48,6 +48,7 @@ pkgdesc = 'myArc browser: Spaces, Profiles and Boosts on Chromium'
 
 pkgbuild = f"""# Maintainer: bitbonsai <44185+bitbonsai@users.noreply.github.com>
 pkgname=myarc-bin
+epoch=1
 pkgver={version}
 pkgrel=1
 pkgdesc='{pkgdesc}'
@@ -85,6 +86,7 @@ srcinfo_lines = [
     f'\tpkgdesc = {pkgdesc}',
     f'\tpkgver = {version}',
     '\tpkgrel = 1',
+    '\tepoch = 1',
     '\turl = https://github.com/bitbonsai/myarc',
     '\tarch = x86_64',
     '\tarch = aarch64',
