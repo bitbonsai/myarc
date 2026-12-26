@@ -11,6 +11,7 @@ CHROMIUM_SRC=${CHROMIUM_SRC:-$(realpath "$BUILD_DIR/../..")}
 TAG=${TAG:-v$VERSION}
 [[ "$TAG" =~ ^[a-zA-Z0-9._-]+$ ]] || { echo 'Invalid TAG' >&2; exit 1; }
 OUT=$(realpath -m "${OUT:-$HOME/.cache/myarc-linux-release/$TAG}")
+python3 "$ROOT/tools/check_args_gn.py" "$BUILD_DIR/args.gn" --release --version "$VERSION"
 # Do not stage inside any checkout or copy over the build input.
 case "$OUT/" in "$ROOT/"*|"$CHROMIUM_SRC/"*) echo 'OUT must be outside the repositories' >&2; exit 1;; esac
 FORMATS=${FORMATS:-tar,deb}

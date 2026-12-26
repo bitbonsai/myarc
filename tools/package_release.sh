@@ -19,7 +19,8 @@
 #        OUT=<output dir, default ~/.cache/myarc-m0/release/DATE>
 #        NOTARIZE=0|1 NOTARY_PROFILE=<keychain profile, default myarc-notary>
 #        ENTITLEMENTS=<dir with Chromium's entitlement plists>
-#        CHROMIUM_SRC=<checkout> ALLOW_STALE=1 (skip the stale build check)
+#        CHROMIUM_SRC=<checkout>
+#        ALLOW_STALE=1 (skip the stale build check)
 # Prints the DMG path, size, SHA-256 and the site/release.json values.
 set -euo pipefail
 
@@ -55,9 +56,23 @@ for plist in app helper-renderer helper-gpu; do
 done
 case "$OUT" in "$ROOT"*) echo "OUT must be outside the repository" >&2; exit 1;; esac
 
+CHROMIUM_SRC=${CHROMIUM_SRC:-$HOME/.cache/myarc-m0/chromium/src}
+ARGS_GN=$(dirname "$APP_SRC")/args.gn
+python3 "$ROOT/tools/check_args_gn.py" "$ARGS_GN" --release --version "$VERSION"
+
+# Only package a checkout whose committed patches match the exported patches.
+[ -d "$CHROMIUM_SRC" ] || { echo "Chromium checkout missing: $CHROMIUM_SRC" >&2; exit 1; }
+HEAD_SHA="$(git -C "$CHROMIUM_SRC" rev-parse HEAD 2>/dev/null)" || { echo "Not a git checkout: $CHROMIUM_SRC" >&2; exit 1; }
+MYARC_SHA="$(git -C "$CHROMIUM_SRC" rev-parse --verify myarc 2>/dev/null)" || { echo "Chromium checkout has no myarc branch: $CHROMIUM_SRC" >&2; exit 1; }
+[ "$HEAD_SHA" = "$MYARC_SHA" ] || { echo "Chromium checkout HEAD ${HEAD_SHA} is not myarc branch ${MYARC_SHA}" >&2; exit 1; }
+if [ -n "$(git -C "$CHROMIUM_SRC" status --porcelain --untracked-files=no)" ]; then
+  echo "Chromium checkout has uncommitted tracked changes: $CHROMIUM_SRC" >&2
+  exit 1
+fi
+python3 "$ROOT/tools/export_patches.py" --check --src "$CHROMIUM_SRC" >/dev/null
+
 # A failed build leaves the previous app in place. Refuse a framework older than
 # the Chromium checkout's last commit. ALLOW_STALE=1 skips this check.
-CHROMIUM_SRC=${CHROMIUM_SRC:-$HOME/.cache/myarc-m0/chromium/src}
 if [ "${ALLOW_STALE:-0}" != 1 ] && git -C "$CHROMIUM_SRC" rev-parse -q --verify HEAD >/dev/null 2>&1; then
   FRAMEWORK=$(find "$APP_SRC/Contents/Frameworks" -maxdepth 4 -type f -name '* Framework' | head -1)
   BUILT=$(stat -f %m "$FRAMEWORK")

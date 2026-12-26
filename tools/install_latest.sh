@@ -73,7 +73,12 @@ ditto "$SRC_APP" "$TMP_DST"
 if [ -e "$DEST" ]; then
   mv "$DEST" "$OLD_DST"
 fi
-mv "$TMP_DST" "$DEST"
+if ! mv "$TMP_DST" "$DEST"; then
+  if [ -e "$OLD_DST" ]; then
+    mv "$OLD_DST" "$DEST" || echo "failed to restore previous install from $OLD_DST" >&2
+  fi
+  exit 1
+fi
 TMP_DST=""
 if [ -e "$OLD_DST" ]; then
   rm -rf "$OLD_DST"

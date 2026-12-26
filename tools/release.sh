@@ -8,6 +8,7 @@
 #     ALLOW_STALE=1  Pass through to tools/package_release.sh.
 #     NOTARIZE=0|1   Pass through to tools/package_release.sh (default: 1).
 #     BB8_HOST=bb8   SSH host for Linux builds/packaging.
+#     REUPLOAD_DMG=1 Allow overwriting an existing macOS release DMG and update Homebrew cask.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -73,14 +74,57 @@ site_check_and_commit() {
   fi
 }
 
+fail() {
+  echo "$*" >&2
+  exit 1
+}
+
+verify_chromium_checkout() {
+  local src="$1" version="$2" stamp="$3"
+  shift 3
+  [ -d "$src" ] || fail "Chromium checkout missing: $src"
+  local head myarc_head args_file
+  head="$(git -C "$src" rev-parse HEAD 2>/dev/null)" || fail "Not a git checkout: $src"
+  myarc_head="$(git -C "$src" rev-parse --verify myarc 2>/dev/null)" || fail "Chromium checkout has no myarc branch: $src"
+  [ "$head" = "$myarc_head" ] || fail "Chromium checkout HEAD ${head} is not myarc branch ${myarc_head}"
+  if [ -n "$(git -C "$src" status --porcelain --untracked-files=no)" ]; then
+    fail "Chromium checkout has uncommitted tracked changes: $src"
+  fi
+  python3 "$ROOT/tools/export_patches.py" --check --src "$src"
+  local check_args=(--release --version "$version")
+  if [ "$stamp" = 1 ]; then
+    check_args+=(--stamp-version "$version")
+  fi
+  for args_file in "$@"; do
+    python3 "$ROOT/tools/check_args_gn.py" "$args_file" "${check_args[@]}"
+  done
+}
+
 cut_mac() {
   echo "==> [mac] Building and packaging ${TAG}..."
+
+  local release_exists=0
+  if gh release view "$TAG" --repo bitbonsai/myarc >/dev/null 2>&1; then
+    release_exists=1
+    if [ "${REUPLOAD_DMG:-0}" != 1 ]; then
+      fail "GitHub release ${TAG} already exists. Refusing to overwrite its published DMG without updating the Homebrew cask. Bump VERSION, or set REUPLOAD_DMG=1 to overwrite it and update the cask."
+    fi
+  fi
+
+  local chromium_src="${CHROMIUM_SRC:-$HOME/.cache/myarc-m0/chromium/src}"
+  local stamp_args=1
+  if [ "$SKIP_BUILD" = 1 ]; then
+    stamp_args=0
+  fi
+  verify_chromium_checkout "$chromium_src" "$VERSION" "$stamp_args" \
+    "$chromium_src/out/MyarcRelease/args.gn"
+
   if [ "$SKIP_BUILD" != "1" ]; then
     /usr/bin/lockf -k /tmp/myarc-build.lock sh -c '
       export PATH="$HOME/.cache/myarc-m0/depot_tools:$PATH"
-      cd "$HOME/.cache/myarc-m0/chromium/src"
+      cd "$1"
       autoninja -C out/MyarcRelease chrome
-    '
+    ' sh "$chromium_src"
   fi
 
   local out_dir="$HOME/.cache/myarc-m0/release/$DATE"
@@ -89,6 +133,8 @@ cut_mac() {
   trap 'rm -f "$pkg_log"' RETURN
 
   VERSION="$VERSION" TAG="$TAG" DATE="$DATE" OUT="$out_dir" \
+    CHROMIUM_SRC="$chromium_src" \
+    APP_SRC="${APP_SRC:-$chromium_src/out/MyarcRelease/myArc.app}" \
     ALLOW_STALE="${ALLOW_STALE:-0}" NOTARIZE="${NOTARIZE:-1}" \
     bash "$ROOT/tools/package_release.sh" | tee "$pkg_log"
 
@@ -129,9 +175,10 @@ PY
     found { print }
   ' site/changelog.md | sed '/./,$!d')"
 
-  if gh release view "$TAG" --repo bitbonsai/myarc >/dev/null 2>&1; then
-    echo "==> [mac] Release ${TAG} already exists; uploading DMG with --clobber..."
+  if [ "$release_exists" = 1 ]; then
+    echo "==> [mac] Release ${TAG} already exists; uploading DMG with --clobber and updating the Homebrew cask..."
     gh release upload "$TAG" "$dmg_path" --repo bitbonsai/myarc --clobber
+    bash "$ROOT/tools/update_homebrew_cask.sh"
   else
     echo "==> [mac] Creating GitHub release ${TAG}..."
     gh release create "$TAG" "$dmg_path" \
@@ -165,28 +212,39 @@ SRC="$HOME/myarc-linux/src"
 OUT="$HOME/.cache/myarc-linux-release/$TAG"
 
 cd "$REPO"
-git fetch origin main >&2
-git checkout main >&2
-git reset --hard origin/main >&2
+git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG" >&2
+RELEASE_SHA="$(git rev-parse --verify "$TAG^{commit}")"
+echo "==> [linux] Pinned myarc checkout to ${TAG} (${RELEASE_SHA})" >&2
+git checkout --force --detach "$RELEASE_SHA" >&2
+git reset --hard "$RELEASE_SHA" >&2
+
+[ -d "$SRC" ] || { echo "Chromium checkout missing: $SRC" >&2; exit 1; }
+HEAD_SHA="$(git -C "$SRC" rev-parse HEAD 2>/dev/null)" || { echo "Not a git checkout: $SRC" >&2; exit 1; }
+MYARC_SHA="$(git -C "$SRC" rev-parse --verify myarc 2>/dev/null)" || { echo "Chromium checkout has no myarc branch: $SRC" >&2; exit 1; }
+if [ "$HEAD_SHA" != "$MYARC_SHA" ]; then
+  echo "Chromium checkout HEAD ${HEAD_SHA} is not myarc branch ${MYARC_SHA}" >&2
+  exit 1
+fi
+if [ -n "$(git -C "$SRC" status --porcelain --untracked-files=no)" ]; then
+  echo "Chromium checkout has uncommitted tracked changes: $SRC" >&2
+  exit 1
+fi
+SRC_MYARC="$(readlink -f "$SRC/myarc")" || { echo "Cannot resolve $SRC/myarc" >&2; exit 1; }
+REPO_MYARC="$(readlink -f "$REPO/browser/foundation")" || { echo "Cannot resolve $REPO/browser/foundation" >&2; exit 1; }
+if [ "$SRC_MYARC" != "$REPO_MYARC" ]; then
+  echo "$SRC/myarc points to ${SRC_MYARC}, expected ${REPO_MYARC}" >&2
+  exit 1
+fi
+python3 "$REPO/tools/export_patches.py" --check --src "$SRC" >&2
+args_flags=(--release --version "$VERSION")
+if [ "$SKIP_BUILD" != "1" ]; then
+  args_flags+=(--stamp-version "$VERSION")
+fi
+for outdir in out/MyarcLinux out/MyarcLinuxArm64; do
+  python3 "$REPO/tools/check_args_gn.py" "$SRC/$outdir/args.gn" "${args_flags[@]}" >&2
+done
 
 if [ "$SKIP_BUILD" != "1" ]; then
-  for outdir in out/MyarcLinux out/MyarcLinuxArm64; do
-    args_file="$SRC/$outdir/args.gn"
-    if [ -f "$args_file" ]; then
-      python3 - "$args_file" "$VERSION" <<'STAMP' >&2
-import pathlib, re, sys
-p = pathlib.Path(sys.argv[1])
-ver = sys.argv[2]
-text = p.read_text()
-line = f'myarc_version = "{ver}"'
-if re.search(r'^myarc_version\s*=', text, flags=re.M):
-    text = re.sub(r'^myarc_version\s*=.*$', line, text, flags=re.M)
-else:
-    text = text.rstrip('\n') + '\n' + line + '\n'
-p.write_text(text)
-STAMP
-    fi
-  done
   (cd "$SRC" && autoninja -C out/MyarcLinux chrome && autoninja -C out/MyarcLinuxArm64 chrome) >&2
   MYARC_VERSION="$VERSION" cargo build --release --locked -p myarc-cli >&2
   MYARC_VERSION="$VERSION" \

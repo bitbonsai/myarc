@@ -72,11 +72,11 @@ tar -xf /work/myArc.tar.xz --strip-components=1 -C %{buildroot}/opt/myarc
 ln -s /opt/myarc/myarc %{buildroot}/usr/bin/myarc
 install -m 644 /work/myarc.desktop %{buildroot}/usr/share/applications/myarc.desktop
 install -m 644 /work/myarc-little-arc.desktop %{buildroot}/usr/share/applications/myarc-little-arc.desktop
-if [ -f %{buildroot}/opt/myarc/share/icons/hicolor/256x256/apps/myarc.png ]; then
-  install -m 644 %{buildroot}/opt/myarc/share/icons/hicolor/256x256/apps/myarc.png %{buildroot}/usr/share/icons/hicolor/256x256/apps/myarc.png
-elif [ -f %{buildroot}/opt/myarc/product_logo_256.png ]; then
-  install -m 644 %{buildroot}/opt/myarc/product_logo_256.png %{buildroot}/usr/share/icons/hicolor/256x256/apps/myarc.png
+if [ ! -f %{buildroot}/opt/myarc/myarc.png ]; then
+  echo "Missing bundled myarc.png in Linux tarball" >&2
+  exit 1
 fi
+install -m 644 %{buildroot}/opt/myarc/myarc.png %{buildroot}/usr/share/icons/hicolor/256x256/apps/myarc.png
 
 %files
 /opt/myarc
