@@ -480,6 +480,49 @@ fn malformed_backup_folders_are_sanitized_before_preview() {
 }
 
 #[test]
+fn undo_recovers_a_backup_an_import_was_killed_while_setting_aside() {
+    let dir = Dir::new();
+    let mut before = myarc_workspace::Workspace::default().snapshot();
+    before.spaces[0].name = String::from("Handmade");
+    let encoded = myarc_workspace::json_codec::encode_workspace_json(&before);
+    // An import into a Profile whose workspace is gone died after moving the
+    // old backup aside and before renaming the new workspace into place.
+    let token = "0123456789abcdef-0123456789abcdef";
+    let staged = dir.write(&format!("{FILE_NAME}.import-{token}.new"), "{}");
+    let unpaired = dir.write(
+        &format!("{FILE_NAME}.pre-import.unpaired-{token}.bak"),
+        &encoded,
+    );
+    assert!(!dir.workspace().exists());
+    assert!(!pre_import_backup_path(&dir.workspace()).exists());
+
+    let (code, stdout, stderr) = dir.run(&["--undo", "--json"]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(json(&stdout)["restored"], true);
+    assert_eq!(dir.snapshot(), before);
+    assert!(!staged.exists());
+    assert!(!unpaired.exists());
+
+    let (code, _, stderr) = dir.run(&["--undo"]);
+    assert_eq!(code, 1);
+    assert!(stderr.contains("nothing to undo"), "{stderr}");
+}
+
+#[test]
+fn undo_without_a_workspace_or_profile_says_nothing_to_undo() {
+    let dir = Dir::new();
+    let (code, _, stderr) = dir.run(&["--undo"]);
+    assert_eq!(code, 1);
+    assert!(stderr.contains("nothing to undo"), "{stderr}");
+
+    fs::remove_dir_all(dir.profile()).unwrap();
+    let (code, _, stderr) = dir.run(&["--undo"]);
+    assert_eq!(code, 1);
+    assert!(stderr.contains("nothing to undo"), "{stderr}");
+    assert!(!dir.profile().exists());
+}
+
+#[test]
 fn another_import_holding_the_workspace_refuses_apply_and_undo() {
     let dir = Dir::new();
     let file = dir.write("b.html", BOOKMARKS);

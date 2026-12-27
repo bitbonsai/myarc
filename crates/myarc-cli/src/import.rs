@@ -950,11 +950,13 @@ fn process_alive(pid: u32) -> bool {
 fn undo(options: &Options) -> Result<(), Failure> {
     let target = target(options)?;
     refuse_running_browser(&target.user_data_dir)?;
-    if !target.workspace_file.exists()
-        && !myarc_workspace::json_codec::pre_import_backup_path(&target.workspace_file).exists()
+    // Only a missing Profile folder can be ruled out before locking. A killed
+    // import may have left neither a workspace nor a backup under its usual
+    // name, and taking the lock is what puts them back.
+    if matches!(fs::metadata(&target.profile), Err(error) if error.kind() == std::io::ErrorKind::NotFound)
     {
         return Err(Failure::Other(format!(
-            "nothing to undo: no workspace or pre-import backup in {}",
+            "nothing to undo: there is no Profile folder {}",
             target.profile.display()
         )));
     }
