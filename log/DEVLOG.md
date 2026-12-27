@@ -1,5 +1,10 @@
 # Development log
 
+## 2026-12-27: Linux GUI smoke script (t026)
+- Change: `tools/smoke_linux.sh` launches a packaged build with a throwaway profile on Hyprland, checks that CLI and app versions match, presses the main shortcuts, right-clicks the sidebar and runs the bundled CLI (dialogs and upload included) against a local page. It writes a summary and screenshots and exits non-zero on a failure. `docs/VERIFY.md` covers it.
+- Verified: `bash -n`, `shellcheck`, `check_docs.py`, and dry runs on macOS with stand-ins for Hyprland, the app and the CLI: a healthy run passed and ten planted faults each failed their check. Finding the version label was tried on the installed 1.1.6 binary on bb8.
+- Limit: not run on bb8 against the real app yet, so timings, pointer positions and the page measurements are untested there.
+
 ## 2026-12-27: Linux Library, Clear Today and Inspect Elements keys match Settings (t024)
 - Change: on Linux, Ctrl+Shift+L opens the Library (it toggled the sidebar, which keeps Ctrl+S), Ctrl+Shift+K clears Today tabs and Ctrl+Alt+C inspects elements, while Ctrl+Shift+C still copies the URL. Settings > Shortcuts now lists Ctrl+Alt+C for Inspect Elements. The site shows Ctrl+S for the sidebar on Linux instead of Ctrl+Shift+L, and the shortcuts page names the inspector keys.
 - Verified: `gn check` on `shortcut_prefs` and `shortcut_priority_check`, macOS release `chrome` build, Rust fmt, clippy and tests, `check_docs.py`, `export_patches.py --check`, `site/check.py` and `site/docs_test.py`.
