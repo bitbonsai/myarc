@@ -79,6 +79,7 @@ struct AirTrafficRule {
 struct AirTrafficConfig {
   AirTrafficTarget default_target;
   std::vector<AirTrafficRule> rules;
+  bool operator==(const AirTrafficConfig&) const = default;
 };
 
 void RegisterLittleArcPrefs(PrefRegistrySimple& registry);

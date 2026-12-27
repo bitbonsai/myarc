@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/auto_reset.h"
 #include "base/base_paths.h"
 #include "base/command_line.h"
 #include "base/functional/bind.h"
@@ -2904,6 +2905,16 @@ class AirTrafficControlOverlay : public views::View,
         ax::mojom::Role::kPopUpButton);
     default_btn_->GetViewAccessibility().SetHasPopup(
         ax::mojom::HasPopup::kMenu);
+
+    if (local_state_) {
+      registrar_.Init(local_state_);
+      const auto reload =
+          base::BindRepeating(&AirTrafficControlOverlay::ReloadIfChanged,
+                              base::Unretained(this));
+      registrar_.Add(kAirTrafficControlPref, reload);
+      // The default destination of a config that names none.
+      registrar_.Add(kLittleArcLinksPref, reload);
+    }
   }
 
   void Open() {
@@ -3069,7 +3080,49 @@ class AirTrafficControlOverlay : public views::View,
     raw_ptr<PillButton> target_btn = nullptr;
   };
 
-  void Save() { WriteAirTrafficConfig(local_state_, config_); }
+  void Save() {
+    base::AutoReset<bool> saving(&saving_, true);
+    WriteAirTrafficConfig(local_state_, config_);
+  }
+
+  // Shows what Folder Sync or another window wrote, so the next Save here
+  // doesn't undo it. Every edit here is saved at once, so none is lost.
+  void ReloadIfChanged() {
+    if (saving_ || !GetVisible()) {
+      return;
+    }
+    AirTrafficConfig config = ReadAirTrafficConfig(local_state_);
+    if (config == config_) {
+      return;
+    }
+    // An open menu points at a row that may have moved.
+    runner_.reset();
+    menu_mode_ = MenuMode::kNone;
+
+    // Typing goes on in the same rule, wherever it is now.
+    std::optional<size_t> focused;
+    gfx::Range selection;
+    for (size_t i = 0; i < row_views_.size() && i < config_.rules.size(); ++i) {
+      if (row_views_[i].pattern->HasFocus()) {
+        const AirTrafficRule& rule = config_.rules[i];
+        const auto it = std::ranges::find(config.rules, rule);
+        if (i < config.rules.size() && config.rules[i] == rule) {
+          focused = i;
+        } else if (it != config.rules.end()) {
+          focused = static_cast<size_t>(it - config.rules.begin());
+        }
+        selection = row_views_[i].pattern->GetSelectedRange();
+        break;
+      }
+    }
+    spaces_ = NonAgentSpaces(local_state_);
+    config_ = std::move(config);
+    RebuildRows();
+    if (focused) {
+      row_views_[*focused].pattern->RequestFocus();
+      row_views_[*focused].pattern->SetSelectedRange(selection);
+    }
+  }
 
   void UpdateDefaultButton() {
     const std::u16string text = TargetLabel(config_.default_target, spaces_);
@@ -3093,8 +3146,10 @@ class AirTrafficControlOverlay : public views::View,
     }
   }
 
-  void RemoveRoute(size_t index) {
-    if (index >= config_.rules.size()) {
+  // Posted, so the button isn't deleted under its own click. A reload in
+  // between may have moved `rule`, and then nothing is removed.
+  void RemoveRoute(size_t index, const AirTrafficRule& rule) {
+    if (index >= config_.rules.size() || config_.rules[index] != rule) {
       return;
     }
     config_.rules.erase(config_.rules.begin() + static_cast<ptrdiff_t>(index));
@@ -3148,10 +3203,14 @@ class AirTrafficControlOverlay : public views::View,
       rc.remove_btn = rc.container->AddChildView(std::make_unique<PillButton>(
           base::BindRepeating(
               [](base::WeakPtr<AirTrafficControlOverlay> self, size_t idx) {
+                if (!self || idx >= self->config_.rules.size()) {
+                  return;
+                }
+                const AirTrafficRule rule = self->config_.rules[idx];
                 base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
                     FROM_HERE,
                     base::BindOnce(&AirTrafficControlOverlay::RemoveRoute,
-                                   std::move(self), idx));
+                                   std::move(self), idx, rule));
               },
               weak_factory_.GetWeakPtr(), i),
           u"", controls::Kind::kQuiet, &kMinusCircleIcon));
@@ -3274,6 +3333,9 @@ class AirTrafficControlOverlay : public views::View,
 
   const raw_ptr<PrefService> local_state_;
   base::RepeatingClosure on_close_;
+  PrefChangeRegistrar registrar_;
+  // Holds while this view writes the prefs it watches.
+  bool saving_ = false;
   AirTrafficConfig config_;
   std::vector<IndexedSpace> spaces_;
   MenuMode menu_mode_ = MenuMode::kNone;
@@ -6118,6 +6180,13 @@ class SearchPage : public views::View,
         base::BindRepeating(&SearchPage::Save, base::Unretained(this)), u"Save",
         controls::Kind::kPrimary));
 
+    if (local_state_) {
+      registrar_.Init(local_state_);
+      const auto reload = base::BindRepeating(&SearchPage::ReloadIfChanged,
+                                              base::Unretained(this));
+      registrar_.Add(kSiteSearchEntriesPref, reload);
+      registrar_.Add(kSiteSearchCustomizedPref, reload);
+    }
     Refresh();
   }
 
@@ -6141,6 +6210,11 @@ class SearchPage : public views::View,
         (selected_ < 0 || selected_ >= static_cast<int>(entries_.size()))) {
       selected_ = entries_.empty() ? -1 : 0;
     }
+    RebuildRows();
+    PopulateFields();
+  }
+
+  void RebuildRows() {
     rows_->RemoveAllChildViews();
     for (size_t i = 0; i < entries_.size(); ++i) {
       const bool sel = !adding_ && static_cast<int>(i) == selected_;
@@ -6152,7 +6226,6 @@ class SearchPage : public views::View,
     rows_->SizeToPreferredSize();
     remove_->SetEnabled(!adding_ && selected_ >= 0 &&
                         selected_ < static_cast<int>(entries_.size()));
-    PopulateFields();
     InvalidateLayout();
     SchedulePaint();
   }
@@ -6257,6 +6330,58 @@ class SearchPage : public views::View,
   }
 
  private:
+  SiteSearchEntry FieldsEntry() const {
+    return {base::UTF16ToUTF8(name_->GetText()),
+            base::UTF16ToUTF8(shortcut_->GetText()),
+            base::UTF16ToUTF8(url_->GetText()), selected_color_};
+  }
+
+  // Shows what Folder Sync or another window wrote, so the next save here
+  // doesn't undo it. The selection follows its entry, and unsaved text stays.
+  void ReloadIfChanged() {
+    if (saving_) {
+      return;
+    }
+    std::vector<SiteSearchEntry> entries = GetSiteSearchEntries(local_state_);
+    if (entries == entries_) {
+      return;
+    }
+    const bool had_selection =
+        !adding_ && selected_ >= 0 &&
+        selected_ < static_cast<int>(entries_.size());
+    bool unsaved = adding_;
+    if (had_selection) {
+      const SiteSearchEntry old = entries_[static_cast<size_t>(selected_)];
+      unsaved = FieldsEntry() != old;
+      auto it = std::ranges::find(entries, old);
+      if (it == entries.end()) {
+        it = std::ranges::find(entries, old.shortcut,
+                               &SiteSearchEntry::shortcut);
+      }
+      if (it != entries.end()) {
+        selected_ = static_cast<int>(it - entries.begin());
+      } else if (unsaved) {
+        adding_ = true;
+        status_->SetEnabledColor(kCardText);
+        status_->SetText(u"This entry was removed. Save adds it back.");
+      } else {
+        selected_ = entries.empty() ? -1 : 0;
+      }
+    } else if (!adding_) {
+      selected_ = entries.empty() ? -1 : 0;
+    }
+    entries_ = std::move(entries);
+    RebuildRows();
+    if (!unsaved) {
+      PopulateFields();
+    }
+  }
+
+  void WriteEntries() {
+    base::AutoReset<bool> saving(&saving_, true);
+    SaveSiteSearchEntries(local_state_, entries_);
+  }
+
   void OpenEngineMenu() {
     if (engines_.empty() || !GetWidget()) {
       return;
@@ -6323,12 +6448,7 @@ class SearchPage : public views::View,
   }
 
   void Save() {
-    SiteSearchEntry entry{
-        base::UTF16ToUTF8(name_->GetText()),
-        base::UTF16ToUTF8(shortcut_->GetText()),
-        base::UTF16ToUTF8(url_->GetText()),
-        selected_color_,
-    };
+    SiteSearchEntry entry = FieldsEntry();
     const std::string err = ValidateSiteSearchEntry(entry);
     if (!err.empty()) {
       status_->SetEnabledColor(kErrorText);
@@ -6344,7 +6464,7 @@ class SearchPage : public views::View,
     } else {
       entries_[static_cast<size_t>(selected_)] = std::move(entry);
     }
-    SaveSiteSearchEntries(local_state_, entries_);
+    WriteEntries();
     status_->SetEnabledColor(kCardText);
     status_->SetText(u"Saved.");
     Refresh();
@@ -6359,14 +6479,17 @@ class SearchPage : public views::View,
     if (selected_ >= static_cast<int>(entries_.size())) {
       selected_ = static_cast<int>(entries_.size()) - 1;
     }
-    SaveSiteSearchEntries(local_state_, entries_);
+    WriteEntries();
     status_->SetEnabledColor(kCardText);
     status_->SetText(u"Removed.");
     Refresh();
   }
 
   void ResetDefaults() {
-    ResetSiteSearchEntries(local_state_);
+    {
+      base::AutoReset<bool> saving(&saving_, true);
+      ResetSiteSearchEntries(local_state_);
+    }
     adding_ = false;
     selected_ = 0;
     status_->SetEnabledColor(kCardText);
@@ -6382,6 +6505,9 @@ class SearchPage : public views::View,
   raw_ptr<Panel> default_panel_ = nullptr;
   raw_ptr<views::Label> default_title_ = nullptr;
   raw_ptr<PillButton> default_button_ = nullptr;
+  PrefChangeRegistrar registrar_;
+  // Holds while this page writes the prefs it watches.
+  bool saving_ = false;
   std::vector<SiteSearchEntry> entries_;
   int selected_ = 0;
   bool adding_ = false;

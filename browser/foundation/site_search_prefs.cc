@@ -95,8 +95,9 @@ void ResetSiteSearchEntries(PrefService* local_state) {
   if (!local_state) {
     return;
   }
-  local_state->ClearPref(kSiteSearchEntriesPref);
+  // The switch goes first, so observers never see an empty list in between.
   local_state->SetBoolean(kSiteSearchCustomizedPref, false);
+  local_state->ClearPref(kSiteSearchEntriesPref);
 }
 
 std::string ValidateSiteSearchEntry(const SiteSearchEntry& entry) {

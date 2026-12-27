@@ -22,6 +22,7 @@ struct SiteSearchEntry {
   std::string shortcut;
   std::string url_template;
   uint32_t color_rgb = 0x4148D7;
+  bool operator==(const SiteSearchEntry&) const = default;
 };
 
 void RegisterSiteSearchPrefs(PrefRegistrySimple& registry);
