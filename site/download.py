@@ -380,36 +380,40 @@ def linux_section(linux):
     if linux['aur_published']:
         arch += '<p class="dl-linux-note">Or install myarc-bin from the AUR:</p>' + _copy_block('yay -S myarc-bin')
     if linux.get('deb_url'):
+        deb_file = linux['deb_url'].rsplit('/', 1)[1]
         deb = _linux_asset(linux['deb_url'], linux['deb_sha256'],
-                           f'sudo apt install ./{linux["deb_url"].rsplit("/", 1)[1]}',
-                           'Install from the folder you saved it in:', 'x86_64')
+                           f'curl -fLO {linux["deb_url"]} && sudo apt install ./{deb_file}',
+                           'Download and install with apt:', 'x86_64')
         if linux.get('arm64_deb_url'):
+            arm_deb_file = linux['arm64_deb_url'].rsplit('/', 1)[1]
             deb += _linux_asset(linux['arm64_deb_url'], linux['arm64_deb_sha256'],
-                                f'sudo apt install ./{linux["arm64_deb_url"].rsplit("/", 1)[1]}',
-                                'Install from the folder you saved it in:', 'ARM64')
+                                f'curl -fLO {linux["arm64_deb_url"]} && sudo apt install ./{arm_deb_file}',
+                                'Download and install with apt:', 'ARM64')
     else:
         deb = '<p class="dl-linux-note">The .deb package is not published yet. Use the tarball below.</p>'
     tarball = linux['tarball_url']
     name = tarball.rsplit('/', 1)[1]
-    other = _linux_asset(tarball, linux['sha256'], f'tar -xf {name} && ./{name[:-len(".tar.xz")]}/myarc',
-                         'Extract and run:', 'x86_64')
+    other = _linux_asset(tarball, linux['sha256'],
+                         f'curl -fLO {tarball} && tar -xf {name} && ./{name[:-len(".tar.xz")]}/myarc',
+                         'Download, extract and run:', 'x86_64')
     if linux.get('arm64_tarball_url'):
-        arm_name = linux['arm64_tarball_url'].rsplit('/', 1)[1]
-        other += _linux_asset(linux['arm64_tarball_url'], linux['arm64_tarball_sha256'],
-                              f'tar -xf {arm_name} && ./{arm_name[:-len(".tar.xz")]}/myarc',
-                              'Extract and run:', 'ARM64')
+        arm_tarball = linux['arm64_tarball_url']
+        arm_name = arm_tarball.rsplit('/', 1)[1]
+        other += _linux_asset(arm_tarball, linux['arm64_tarball_sha256'],
+                              f'curl -fLO {arm_tarball} && tar -xf {arm_name} && ./{arm_name[:-len(".tar.xz")]}/myarc',
+                              'Download, extract and run:', 'ARM64')
     blocks = [('arch', 'Arch / Omarchy', 'Arch Linux / Omarchy', '.pkg.tar.zst', arch),
               ('deb', 'Debian / Ubuntu', 'Debian / Ubuntu', '.deb', deb)]
     if linux.get('rpm_url'):
         rpm_name = linux['rpm_url'].rsplit('/', 1)[1]
         rpm = _linux_asset(linux['rpm_url'], linux['rpm_sha256'],
-                           f'sudo dnf install ./{rpm_name}',
-                           'Install with dnf or zypper:', 'x86_64')
+                           f'curl -fLO {linux["rpm_url"]} && sudo dnf install ./{rpm_name}',
+                           'Download and install with dnf or zypper:', 'x86_64')
         if linux.get('arm64_rpm_url'):
             arm_rpm = linux['arm64_rpm_url'].rsplit('/', 1)[1]
             rpm += _linux_asset(linux['arm64_rpm_url'], linux['arm64_rpm_sha256'],
-                                f'sudo dnf install ./{arm_rpm}',
-                                'Install with dnf or zypper:', 'ARM64')
+                                f'curl -fLO {linux["arm64_rpm_url"]} && sudo dnf install ./{arm_rpm}',
+                                'Download and install with dnf or zypper:', 'ARM64')
         blocks.append(('rpm', 'Fedora / openSUSE', 'Fedora / openSUSE', '.rpm', rpm))
     blocks.append(('tar', 'Other distros', 'Other Linux distros', '.tar.xz', other))
     toc = _linux_toc([(slug, short) for slug, short, _, _, _ in blocks])

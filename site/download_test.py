@@ -130,7 +130,7 @@ class DownloadTests(unittest.TestCase):
         self.assertIn(f'href="{linux["deb_url"]}"', html)
         self.assertIn(f'href="{linux["tarball_url"]}"', html)
         self.assertIn(f'curl -fLO {linux["arch_pkg_url"]} && sudo pacman -U ./myarc-bin-2099.01.02-1-x86_64.pkg.tar.zst', unescape(html))
-        self.assertIn('sudo apt install ./myArc-2099.01.02-linux-amd64.deb', unescape(html))
+        self.assertIn(f'curl -fLO {linux["deb_url"]} && sudo apt install ./myArc-2099.01.02-linux-amd64.deb', unescape(html))
         for digest in (linux['sha256'], linux['arch_pkg_sha256'], linux['deb_sha256']):
             self.assertIn(digest, html)
         self.assertIn('notifies you in-app', html)
