@@ -19,7 +19,7 @@ Requires **iPadOS 17 or later**.
 
 ## Sync with desktop myArc
 
-iCloud Drive Sync is opt-in and configured per Profile. Both devices read and write `myarc-workspace-v1.json` in your private iCloud container and merge concurrent edits with a deterministic 3-way merge.
+iCloud Drive Sync is opt-in and configured per Profile. Each Profile uses its own file (`profiles/<uuid>/workspace.json`) in your private iCloud container and merges concurrent edits safely across devices.
 
 1. On macOS, open `Settings > General > iCloud Drive Sync` and turn on **Sync with iCloud Drive** for the Profile you want to share.
 2. On iPadOS, open `Settings` in Bonsai Browser, select the matching Profile, and turn on **Sync with iCloud Drive**.
