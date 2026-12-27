@@ -1181,7 +1181,7 @@
 <h2 id="quickstart">Quickstart</h2>
 <ol>
 <li><strong>Install myArc</strong> for macOS or Linux and open it once.</li>
-<li><strong>Enable Agent Control &amp; install the CLI:</strong> Open <code>Settings &gt; Advanced &gt; Agent Control</code>, turn on <strong>Allow agents to control myArc</strong>, and click <strong>Install</strong> on <strong>CLI &amp; Agent Skill</strong>. That links <code>~/.local/bin/myarc</code> and installs the <code>myarc-browser</code> skill for Claude Code, Codex, Cursor, and OpenCode.</li>
+<li><strong>Enable Agent Control &amp; install the CLI:</strong> Open <code>Settings &gt; Advanced &gt; Agent Control</code> and click <strong>Install</strong> on <strong>CLI, Agent Skill &amp; MCP</strong>. That turns on <strong>Allow agents to control myArc</strong>, links <code>~/.local/bin/myarc</code>, installs the <code>myarc-browser</code> skill, and registers <code>myarc mcp</code> with the coding agents it finds.</li>
 <li><strong>Verify and try a first task:</strong></li>
 </ol>
 <pre><code class="language-sh"><span class="tk-k">myarc</span> skill status
@@ -1189,8 +1189,8 @@
 </code></pre>
 <p>Or start a new agent session and ask: <em>&quot;Use myArc to read the title of example.com in an ephemeral tab, then close it.&quot;</em></p>
 <h2 id="install-the-command">Install the command</h2>
-<p>The fastest way on macOS is to open <code>Settings &gt; Advanced &gt; Agent Control</code> and click <strong>Install</strong> on <strong>CLI &amp; Agent Skill</strong>, which links <code>~/.local/bin/myarc</code> and installs the <code>myarc-browser</code> skill in one click.</p>
-<p>If you installed myArc with Homebrew on macOS, <code>myarc</code> is linked onto your <code>PATH</code>. On Linux packages the CLI is <code>/opt/myarc/helpers/myarc</code> (or <code>helpers/myarc</code> inside the extracted <code>.tar.xz</code>), or <code>~/.local/bin/myarc</code> after <strong>Install CLI &amp; Agent Skill</strong>. <code>/usr/bin/myarc</code> is the browser launcher.</p>
+<p>The fastest way on macOS is to open <code>Settings &gt; Advanced &gt; Agent Control</code> and click <strong>Install</strong> on <strong>CLI, Agent Skill &amp; MCP</strong>, which links <code>~/.local/bin/myarc</code>, installs the <code>myarc-browser</code> skill and registers <code>myarc mcp</code> in one click.</p>
+<p>If you installed myArc with Homebrew on macOS, <code>myarc</code> is linked onto your <code>PATH</code>. On Linux packages the CLI is <code>/opt/myarc/helpers/myarc</code> (or <code>helpers/myarc</code> inside the extracted <code>.tar.xz</code>), or <code>~/.local/bin/myarc</code> after installing <strong>CLI, Agent Skill &amp; MCP</strong> in Settings. <code>/usr/bin/myarc</code> launches the browser and passes CLI subcommands on to <code>/opt/myarc/helpers/myarc</code>.</p>
 <p>To link the DMG binary manually without <code>sudo</code>:</p>
 <pre><code class="language-sh"><span class="tk-k">mkdir</span> <span class="tk-v">-p</span> ~/.local/bin
 <span class="tk-k">ln</span> <span class="tk-v">-sf</span> <span class="tk-s">"/Applications/myArc.app/Contents/Helpers/myarc"</span> ~/.local/bin/myarc
@@ -1311,6 +1311,8 @@ link &quot;Docs&quot; [ref=e5] -&gt; /docs.html
 <span class="tk-k">myarc</span> use t12                       <span class="tk-c"># make another tab current</span>
 <span class="tk-k">myarc</span> show                          <span class="tk-c"># bring the Agent Space window forward</span>
 <span class="tk-k">myarc</span> skill [install | status]      <span class="tk-c"># print, install, or check freshness of the agent guide</span>
+<span class="tk-k">myarc</span> mcp install [<span class="tk-v">--dry-run</span>]       <span class="tk-c"># add the MCP server to the coding agents found</span>
+<span class="tk-k">myarc</span> mcp status [<span class="tk-v">--json</span>]           <span class="tk-c"># check each agent's MCP entry without changing it</span>
 </code></pre>
 <p>Common options:</p>
 <ul>
@@ -1403,4 +1405,4 @@ link &quot;Docs&quot; [ref=e5] -&gt; /docs.html
 </svg>
  by <a href="https://github.com/bitbonsai">@bitbonsai</a> for Arc enthusiasts.</p>
       </div>
-    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.f1cc9ac3d3ea.js"></script><script defer src="../_assets/docs-search.7097e110510b.js"></script></body></html>
+    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.f1cc9ac3d3ea.js"></script><script defer src="../_assets/docs-search.320a50c15787.js"></script></body></html>

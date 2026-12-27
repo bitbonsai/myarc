@@ -6,7 +6,28 @@ Connect myArc's built-in local MCP server (myarc mcp) to Claude Code, Cursor, or
 
 `myarc mcp` runs a local stdio Model Context Protocol (MCP) server inside the same `myarc` binary. Before connecting a client, turn on **Allow agents to control myArc** in `Settings > Advanced > Agent Control`.
 
-## Add myArc to Claude Code
+## Add myArc to every agent you have
+
+```
+myarc mcp install --dry-run   # show what would change
+myarc mcp install
+myarc mcp status
+```
+
+`myarc mcp install` looks for these agents and adds a `myarc` server that starts the `myarc` binary you ran:
+
+| Agent | Found by | Config file |
+| --- | --- | --- |
+| Claude Code | `~/.claude.json` | `~/.claude.json` |
+| Codex | `~/.codex/` | `~/.codex/config.toml` |
+| Cursor | `~/.cursor/` | `~/.cursor/mcp.json` |
+| Antigravity | `~/.gemini/antigravity/` | `~/.gemini/antigravity/mcp_config.json` |
+
+Your other servers and settings stay as they are, including an `env` you added to the `myarc` entry. A config file that doesn't parse, or a `myarc` entry that uses a URL instead of a command, is reported and left alone. Restart the agent afterwards to load the server.
+
+Agents that keep their config elsewhere, for example with `CLAUDE_CONFIG_DIR` or `CODEX_HOME`, need the manual steps below.
+
+## Add myArc to Claude Code by hand
 
 On **macOS** (DMG or Homebrew install):
 
@@ -14,7 +35,7 @@ On **macOS** (DMG or Homebrew install):
 claude mcp add --scope user myarc -- "/Applications/myArc.app/Contents/Helpers/myarc" mcp
 ```
 
-On **Linux**, use `/opt/myarc/helpers/myarc` for packages (`.deb`, `.rpm`, Arch), `<extracted>/helpers/myarc` for the `.tar.xz`, or `~/.local/bin/myarc` after **Install CLI \& Agent Skill**:
+On **Linux**, use `/opt/myarc/helpers/myarc` for packages (`.deb`, `.rpm`, Arch), `<extracted>/helpers/myarc` for the `.tar.xz`, or `~/.local/bin/myarc` after installing **CLI, Agent Skill \& MCP** in Settings:
 
 ```
 claude mcp add --scope user myarc -- /opt/myarc/helpers/myarc mcp
@@ -35,7 +56,7 @@ Point any MCP client (Cursor, Codex, Windsurf, or custom stdio harnesses) at `my
 }
 ```
 
-On Linux, set `"command"` to `/opt/myarc/helpers/myarc` (packages), `<extracted>/helpers/myarc` (tarball), or `~/.local/bin/myarc` (after **Install CLI \& Agent Skill**).
+On Linux, set `"command"` to `/opt/myarc/helpers/myarc` (packages), `<extracted>/helpers/myarc` (tarball), or `~/.local/bin/myarc` (after installing **CLI, Agent Skill \& MCP** in Settings).
 
 ## Tool naming
 

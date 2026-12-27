@@ -1182,11 +1182,18 @@
 <pre><code class="language-sh"><span class="tk-k">myarc</span> skill
 </code></pre>
 <h2 id="install-it-in-one-click-or-one-command">Install it in one click or one command</h2>
-<p>Open <code>Settings &gt; Advanced &gt; Agent Control</code> in myArc and click <strong>Install</strong> on <strong>CLI &amp; Agent Skill</strong> to link <code>~/.local/bin/myarc</code> and install the <code>myarc-browser</code> skill automatically. Once installed, myArc keeps the skill file up to date in the background after updates whenever Agent Control is enabled.</p>
-<p>Or run <code>myarc skill install</code> from a terminal to write the embedded <code>myarc-browser</code> skill directly to <code>~/.agents/skills/myarc-browser/SKILL.md</code> (and link <code>~/.claude/skills/myarc-browser</code> if <code>~/.claude/skills/</code> exists):</p>
+<p>Open <code>Settings &gt; Advanced &gt; Agent Control</code> in myArc and click <strong>Install</strong> on <strong>CLI, Agent Skill &amp; MCP</strong> to link <code>~/.local/bin/myarc</code>, install the <code>myarc-browser</code> skill and register <code>myarc mcp</code> automatically. This also turns on <strong>Allow agents to control myArc</strong>. Once installed, myArc keeps the skill file up to date in the background after updates whenever Agent Control is enabled.</p>
+<p>Or run <code>myarc skill install</code> from a terminal to write the embedded <code>myarc-browser</code> skill directly to <code>~/.agents/skills/myarc-browser/SKILL.md</code> and link it into the agents you have:</p>
+<ul>
+<li><code>~/.claude/skills/myarc-browser</code> if <code>~/.claude/skills/</code> exists</li>
+<li><code>~/.codex/skills/myarc-browser</code> if <code>~/.codex/</code> exists</li>
+<li><code>~/.gemini/config/skills/myarc-browser</code> if <code>~/.gemini/</code> exists</li>
+</ul>
 <pre><code class="language-sh"><span class="tk-k">myarc</span> skill install
+<span class="tk-k">myarc</span> skill status
 </code></pre>
-<p>Pass <code>--dir &lt;path&gt;</code> to install into a different skills directory. Re-run <code>myarc skill install</code> after updating myArc to keep your local copy in sync.</p>
+<p>A skill folder of your own at one of those paths is left alone.</p>
+<p>Pass <code>--dir &lt;path&gt;</code> to install into a different skills directory without the links. Re-run <code>myarc skill install</code> after updating myArc to keep your local copy in sync.</p>
 <p>You can also install the same skill via <a href="https://skills.sh/">skills.sh</a> without linking the CLI first:</p>
 <pre><code class="language-sh"><span class="tk-k">npx</span> skills add bitbonsai/myarc
 </code></pre>
@@ -1220,4 +1227,4 @@
 </svg>
  by <a href="https://github.com/bitbonsai">@bitbonsai</a> for Arc enthusiasts.</p>
       </div>
-    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.f1cc9ac3d3ea.js"></script><script defer src="../_assets/docs-search.7097e110510b.js"></script></body></html>
+    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.f1cc9ac3d3ea.js"></script><script defer src="../_assets/docs-search.320a50c15787.js"></script></body></html>
