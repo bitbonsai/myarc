@@ -2,6 +2,7 @@
 
 use crate::date::format_display_date;
 use crate::sanitize::{decode_entities, html_to_plain_text, sanitize_html};
+use crate::store::normalize_item_id;
 use crate::url::safe_http_url;
 use crate::xml::{XmlElement, parse_xml};
 use crate::{
@@ -162,8 +163,9 @@ fn parse_rss_item(item: &XmlElement, base_url: Option<&str>, index: usize) -> Fe
 
     let id = item
         .child_text("guid")
-        .map(|s| s.to_string())
-        .or_else(|| link.clone())
+        .map(normalize_item_id)
+        .filter(|id| !id.is_empty())
+        .or_else(|| link.as_deref().map(normalize_item_id))
         .unwrap_or_else(|| format!("rss-item-{index}"));
 
     let published = item
@@ -281,8 +283,9 @@ fn parse_atom_entry(entry: &XmlElement, base_url: Option<&str>, index: usize) ->
 
     let id = entry
         .child_text("id")
-        .map(|s| s.to_string())
-        .or_else(|| link.clone())
+        .map(normalize_item_id)
+        .filter(|id| !id.is_empty())
+        .or_else(|| link.as_deref().map(normalize_item_id))
         .unwrap_or_else(|| format!("atom-entry-{index}"));
 
     let published = entry

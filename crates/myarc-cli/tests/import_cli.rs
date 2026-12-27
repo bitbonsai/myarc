@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use myarc_workspace::json_codec::{FILE_NAME, decode_workspace_json, pre_import_backup_path};
+use myarc_workspace::json_codec::{
+    FILE_NAME, WorkspaceLock, decode_workspace_json, pre_import_backup_path,
+};
 use myarc_workspace::{Placement, WorkspaceSnapshot};
 
 const ARC_FIXTURE: &str = concat!(
@@ -475,6 +477,32 @@ fn malformed_backup_folders_are_sanitized_before_preview() {
     // Duplicate folder ID 1 dropped, duplicate pin placement dropped -> 2 folders, 1 pin.
     assert_eq!(out["counts"]["folders"]["new"], 2);
     assert_eq!(out["counts"]["pins"]["new"], 1);
+}
+
+#[test]
+fn another_import_holding_the_workspace_refuses_apply_and_undo() {
+    let dir = Dir::new();
+    let file = dir.write("b.html", BOOKMARKS);
+    let source = ["--from", "bookmarks", file.to_str().unwrap()];
+    let apply = [source.as_slice(), &["--apply"]].concat();
+    let (code, _, stderr) = dir.run(&apply);
+    assert_eq!(code, 0, "{stderr}");
+    let before = dir.snapshot();
+
+    let held = WorkspaceLock::acquire(&dir.workspace()).unwrap();
+    for args in [&apply[..], &["--undo"]] {
+        let (code, _, stderr) = dir.run(args);
+        assert_eq!(code, 1, "{stderr}");
+        assert!(stderr.contains("another myarc import"), "{stderr}");
+    }
+    assert_eq!(dir.snapshot(), before);
+    // A dry run only reads, so it still answers.
+    let (code, _, stderr) = dir.run(&source);
+    assert_eq!(code, 0, "{stderr}");
+
+    drop(held);
+    let (code, _, stderr) = dir.run(&apply);
+    assert_eq!(code, 0, "{stderr}");
 }
 
 #[cfg(unix)]

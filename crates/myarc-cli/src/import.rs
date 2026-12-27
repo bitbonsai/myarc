@@ -13,8 +13,10 @@
 //!
 //! A run is a dry run unless `--apply` is given, so the default answers what
 //! would change without writing anything. `--apply` and `--undo` refuse to
-//! run while the browser holds the user data directory's `SingletonLock`.
-//! Saving keeps the workspace from before the first import as
+//! run while the browser holds the user data directory's `SingletonLock`, and
+//! hold a lock of their own from reading the workspace to replacing it, so two
+//! runs cannot overwrite each other.
+//! Saving keeps the workspace from before the last import as
 //! `myarc-workspace-v1.json.pre-import.bak`, which `--undo` restores.
 
 use std::collections::BTreeMap;
@@ -26,8 +28,8 @@ use myarc_import::arc_markdown::{Entry, Group, Report, Scheme, Space};
 use myarc_import::arc_workspace::{self, Preview};
 use myarc_import::{arc_sidebar, backup_export, dia, netscape_bookmarks};
 use myarc_workspace::json_codec::{
-    FILE_NAME, decode_workspace_json, load_workspace_json, read_file_bounded,
-    restore_pre_import_backup, save_workspace_json,
+    CodecError, FILE_NAME, WorkspaceLock, decode_workspace_json, load_workspace_json,
+    read_file_bounded,
 };
 use myarc_workspace::{MAX_URL_BYTES, Placement, Workspace, WorkspaceSnapshot};
 use serde_json::{Value, json};
@@ -220,6 +222,12 @@ impl From<String> for Failure {
     }
 }
 
+impl From<CodecError> for Failure {
+    fn from(error: CodecError) -> Self {
+        Self::Other(error.to_string())
+    }
+}
+
 /// Paths one import resolves before it reads or writes anything.
 struct Target {
     profile: PathBuf,
@@ -302,12 +310,10 @@ fn read_bounded(path: &Path, max: usize, what: &str) -> Result<Vec<u8>, Failure>
             "cannot read {what} {}: file not found",
             path.display()
         ))),
-        Err(myarc_workspace::json_codec::CodecError::TooLarge { len, max }) => {
-            Err(Failure::Other(format!(
-                "{what} {} exceeds the {max} byte limit (read {len} bytes)",
-                path.display()
-            )))
-        }
+        Err(CodecError::TooLarge { len, max }) => Err(Failure::Other(format!(
+            "{what} {} exceeds the {max} byte limit (read {len} bytes)",
+            path.display()
+        ))),
         Err(error) => Err(Failure::Other(format!(
             "cannot read {what} {}: {error}",
             path.display()
@@ -385,8 +391,22 @@ impl Import {
             })
             .count();
 
-        let snapshot = load_workspace_json(&target.workspace_file)
-            .map_err(|error| Failure::Other(error.to_string()))?;
+        // Locked before the read, so nothing merged here can be stale by the
+        // time it is written. A dry run writes nothing, not even a lock file.
+        let mut lock = None;
+        let snapshot = if self.options.apply {
+            refuse_running_browser(&target)?;
+            fs::create_dir_all(&target.profile).map_err(|error| {
+                Failure::Other(format!(
+                    "cannot create Profile folder {}: {error}",
+                    target.profile.display()
+                ))
+            })?;
+            lock.insert(WorkspaceLock::acquire(&target.workspace_file)?)
+                .load()?
+        } else {
+            load_workspace_json(&target.workspace_file)?
+        };
         let fresh = snapshot.is_none();
         let mut workspace = match snapshot {
             Some(snapshot) => Workspace::from_snapshot(snapshot)
@@ -397,18 +417,7 @@ impl Import {
         let preview = arc_workspace::preview(&report, &canonical, &workspace)
             .map_err(|error| Failure::Other(error.to_string()))?;
 
-        if self.options.apply {
-            if let Some(message) = browser_running(&target.user_data_dir) {
-                return Err(Failure::BrowserRunning(message));
-            }
-            if fresh {
-                fs::create_dir_all(&target.profile).map_err(|error| {
-                    Failure::Other(format!(
-                        "cannot create Profile folder {}: {error}",
-                        target.profile.display()
-                    ))
-                })?;
-            }
+        if let Some(lock) = &mut lock {
             let applied = if fresh {
                 arc_workspace::apply_to_new_profile(&report, &canonical, &mut workspace)
             } else {
@@ -417,8 +426,9 @@ impl Import {
             applied.map_err(|error| Failure::Other(error.to_string()))?;
             let after_snapshot = workspace.snapshot();
             if fresh || after_snapshot != before_snapshot {
-                save_workspace_json(&target.workspace_file, &after_snapshot)
-                    .map_err(|error| Failure::Other(error.to_string()))?;
+                // The browser does not take the lock, so ask again.
+                refuse_running_browser(&target)?;
+                lock.save(&after_snapshot)?;
             }
         }
 
@@ -912,6 +922,13 @@ fn browser_running(user_data_dir: &Path) -> Option<String> {
     ))
 }
 
+fn refuse_running_browser(target: &Target) -> Result<(), Failure> {
+    match browser_running(&target.user_data_dir) {
+        Some(message) => Err(Failure::BrowserRunning(message)),
+        None => Ok(()),
+    }
+}
+
 fn process_alive(pid: u32) -> bool {
     match std::process::Command::new("kill")
         .args(["-0", &pid.to_string()])
@@ -929,9 +946,7 @@ fn process_alive(pid: u32) -> bool {
 
 fn undo(options: &Options) -> Result<(), Failure> {
     let target = target(options)?;
-    if let Some(message) = browser_running(&target.user_data_dir) {
-        return Err(Failure::BrowserRunning(message));
-    }
+    refuse_running_browser(&target)?;
     if !target.workspace_file.exists()
         && !myarc_workspace::json_codec::pre_import_backup_path(&target.workspace_file).exists()
     {
@@ -940,9 +955,9 @@ fn undo(options: &Options) -> Result<(), Failure> {
             target.profile.display()
         )));
     }
-    let restored = restore_pre_import_backup(&target.workspace_file)
-        .map_err(|error| Failure::Other(error.to_string()))?;
-    if !restored {
+    let mut lock = WorkspaceLock::acquire(&target.workspace_file)?;
+    refuse_running_browser(&target)?;
+    if !lock.undo()? {
         return Err(Failure::Other(format!(
             "nothing to undo: {} has no pre-import backup",
             target.workspace_file.display()

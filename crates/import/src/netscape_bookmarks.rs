@@ -97,6 +97,7 @@ pub fn parse(input: &[u8], space_name: Option<&str>) -> Result<Report, NetscapeE
         document_title: None,
         unrecognized: Vec::new(),
         omitted: std::collections::BTreeMap::new(),
+        unclosed: Vec::new(),
     };
     reader.read();
     let label = space_name
@@ -141,6 +142,9 @@ struct Reader<'a> {
     document_title: Option<String>,
     unrecognized: Vec<Unrecognized>,
     omitted: std::collections::BTreeMap<Omission, usize>,
+    /// Elements with no end tag in the rest of the file. The reader only moves
+    /// forward, so looking again would scan the same text for nothing.
+    unclosed: Vec<&'static str>,
 }
 
 impl<'a> Reader<'a> {
@@ -158,7 +162,7 @@ impl<'a> Reader<'a> {
         while let Some(offset) = bytes[self.pos..].iter().position(|byte| *byte == b'<') {
             let start = self.pos + offset;
             let Some(close) = bytes[start..].iter().position(|byte| *byte == b'>') else {
-                return;
+                break;
             };
             let end = start + close;
             let raw = &self.text[start + 1..end];
@@ -214,10 +218,11 @@ impl<'a> Reader<'a> {
     }
 
     /// The text up to the matching end tag, and the position after it.
-    fn element_text(&mut self, name: &str) -> (&'a str, usize) {
-        let closing = format!("</{name}");
-        let lower = self.text[self.pos..].to_ascii_lowercase();
-        match lower.find(&closing) {
+    fn element_text(&mut self, name: &'static str) -> (&'a str, usize) {
+        if self.unclosed.contains(&name) {
+            return ("", self.pos);
+        }
+        match find_ignore_ascii_case(&self.text[self.pos..], &format!("</{name}")) {
             Some(offset) => {
                 let end = self.pos + offset;
                 let text = &self.text[self.pos..end];
@@ -226,7 +231,10 @@ impl<'a> Reader<'a> {
                     .map_or(self.text.len(), |close| end + close + 1);
                 (text, after)
             }
-            None => ("", self.pos),
+            None => {
+                self.unclosed.push(name);
+                ("", self.pos)
+            }
         }
     }
 
@@ -305,6 +313,16 @@ impl<'a> Reader<'a> {
     }
 }
 
+/// Byte offset of the first `needle`, which must be ASCII, in `text`, whatever
+/// the case of its letters. A match is ASCII too, so both of its ends are
+/// character boundaries.
+fn find_ignore_ascii_case(text: &str, needle: &str) -> Option<usize> {
+    debug_assert!(needle.is_ascii() && !needle.is_empty());
+    text.as_bytes()
+        .windows(needle.len())
+        .position(|window| window.eq_ignore_ascii_case(needle.as_bytes()))
+}
+
 /// Splits `<tag attrs>` content into its name and the rest.
 fn split_tag(raw: &str) -> (&str, &str) {
     let end = raw
@@ -315,12 +333,10 @@ fn split_tag(raw: &str) -> (&str, &str) {
 
 /// The value of `name` in a tag's attributes, unquoted or in quotes.
 fn attribute(rest: &str, name: &str) -> Option<String> {
-    let lower = rest.to_ascii_lowercase();
     let mut from = 0;
-    while let Some(offset) = lower[from..].find(name) {
+    while let Some(offset) = find_ignore_ascii_case(&rest[from..], name) {
         let start = from + offset + name.len();
         let after = rest[start..].trim_start();
-        let after_offset = rest.len() - after.len();
         if !after.starts_with('=') {
             from = start;
             continue;
@@ -335,7 +351,6 @@ fn attribute(rest: &str, name: &str) -> Option<String> {
         let end = value
             .find(|ch: char| ch.is_whitespace() || ch == '>')
             .unwrap_or(value.len());
-        let _ = after_offset;
         return Some(decode_entities(&value[..end]));
     }
     None
@@ -347,13 +362,20 @@ fn clean_element(text: &str) -> String {
     collapsed.trim().to_owned()
 }
 
+/// Furthest a `;` may be from its `&`. Longer names are not decoded.
+const MAX_ENTITY_BYTES: usize = 10;
+
 fn decode_entities(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(start) = rest.find('&') {
         out.push_str(&rest[..start]);
         let after = &rest[start..];
-        let Some(end) = after.find(';').filter(|end| *end <= 10) else {
+        let end = after
+            .bytes()
+            .take(MAX_ENTITY_BYTES + 1)
+            .position(|byte| byte == b';');
+        let Some(end) = end else {
             out.push('&');
             rest = &after[1..];
             continue;
@@ -477,6 +499,54 @@ mod tests {
     fn entities_and_numeric_references_are_decoded() {
         assert_eq!(decode_entities("a &amp; b &#39;c&#x27;"), "a & b 'c'");
         assert_eq!(decode_entities("bare & ampersand"), "bare & ampersand");
+        // The longest reference that decodes, then one byte more.
+        assert_eq!(decode_entities("&#00000065;"), "A");
+        assert_eq!(decode_entities("&#000000065;"), "&#000000065;");
+        assert_eq!(decode_entities("&ééééé;&amp;"), "&ééééé;&");
+    }
+
+    #[test]
+    fn tags_match_in_any_case_next_to_non_ascii_text() {
+        let html = "<Dl><dT><h3>É İ</H3><DL><a hReF=\"https://example.test/é\">Ünï</A></dl></DL>";
+        let report = parse(html.as_bytes(), None).unwrap();
+        let group = &report.spaces[0].groups[0];
+        assert_eq!(group.label, "É İ");
+        assert_eq!(group.entries[0].url, "https://example.test/é");
+        assert_eq!(group.entries[0].title, "Ünï");
+    }
+
+    #[test]
+    fn a_file_cut_off_inside_a_tag_keeps_its_open_folders() {
+        let html = "<DL><H3>Kept</H3><DL><A HREF=\"https://example.test/\">A</A><DT";
+        let report = parse(html.as_bytes(), None).unwrap();
+        assert_eq!(report.spaces[0].groups[0].label, "Kept");
+        assert_eq!(report.spaces[0].groups[0].entries.len(), 1);
+    }
+
+    /// Each input took a scan of everything after it per tag or `&`. At these
+    /// sizes that is 10^11 bytes or more, far past the limit, while one pass
+    /// takes well under a second.
+    #[test]
+    fn hostile_files_parse_in_linear_time() {
+        let link = "<A HREF=\"https://example.test/\">x</A>";
+        for (shape, input) in [
+            ("links", link.repeat(100_000)),
+            ("unclosed links", "<a href=x>".repeat(400_000)),
+            ("unclosed names", "<h3><h1><title>".repeat(250_000)),
+            (
+                "bare ampersands",
+                format!("<a href=x>{}</a>", "&".repeat(4_000_000)),
+            ),
+            (
+                "attributes",
+                format!("<a {}>x</a>", "href ".repeat(800_000)),
+            ),
+        ] {
+            let started = std::time::Instant::now();
+            parse(input.as_bytes(), None).unwrap();
+            let elapsed = started.elapsed();
+            assert!(elapsed.as_secs() < 10, "{shape} took {elapsed:?}");
+        }
     }
 
     #[test]

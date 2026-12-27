@@ -14,22 +14,25 @@
 //! more than [`MAX_VALUES`] parsed values before building owned state, and it
 //! checks the workspace's own count and text limits while mapping.
 //!
-//! [`load_workspace_json`] and [`save_workspace_json`] move the file. A save
-//! writes a temporary sibling and renames it over the target, which is atomic
-//! within a directory, and keeps the file it replaces as
-//! `myarc-workspace-v1.json.pre-import.bak` the first time only, so `myarc
-//! import --undo` restores the state from before the first import. Both refuse
-//! a symlinked file or directory, including a path with a trailing slash,
-//! which POSIX APIs would otherwise follow into a directory.
+//! [`load_workspace_json`] reads the file. [`WorkspaceLock`] keeps other
+//! `myarc import` runs out from the read to the write. Its save writes a
+//! temporary sibling and renames it over the target, which is atomic within a
+//! directory, and keeps the file it replaces as
+//! `myarc-workspace-v1.json.pre-import.bak`, so `myarc import --undo` restores
+//! the state from before the last import. Both refuse a symlinked file or
+//! directory, including a path with a trailing slash, which POSIX APIs would
+//! otherwise follow into a directory.
 
+use std::collections::BTreeSet;
 use std::fmt;
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 use crate::archive::ArchiveInterval;
 use crate::folder::Folder;
 use crate::split::Split;
+use crate::store::{self, sibling};
 use crate::{
     ArchivedTab, FolderId, Item, ItemId, MAX_ARCHIVED_TABS, MAX_FOLDERS, MAX_ITEMS,
     MAX_SPACE_ICON_BYTES, MAX_SPACE_NAME_BYTES, MAX_SPACES, MAX_TITLE_BYTES, MAX_URL_BYTES,
@@ -44,9 +47,18 @@ pub const FILE_NAME: &str = "myarc-workspace-v1.json";
 /// import --undo` can restore the state from before the last import.
 pub const PRE_IMPORT_BACKUP_SUFFIX: &str = ".pre-import.bak";
 
-/// Suffix of the recovery copy [`restore_pre_import_backup`] saves from the
+/// Suffix of the recovery copy [`WorkspaceLock::undo`] saves from the
 /// workspace it replaced.
 pub const PRE_UNDO_BACKUP_SUFFIX: &str = ".pre-undo.bak";
+
+/// Suffix of an undo point whose workspace was gone when a new one was saved.
+const UNPAIRED_BACKUP_SUFFIX: &str = ".pre-import.unpaired.bak";
+
+const LOCK_SUFFIX: &str = ".lock";
+
+const STAGED_PREFIX: &str = ".import-";
+const STAGED_NEW_SUFFIX: &str = ".new";
+const STAGED_UNDO_SUFFIX: &str = ".bak";
 
 /// Largest workspace file accepted, the native decoder's bound.
 pub const MAX_FILE_BYTES: usize = 20 * 1024 * 1024;
@@ -73,6 +85,10 @@ pub enum CodecError {
     UnsupportedVersion(u32),
     /// The path or one of its directories is a symlink.
     Symlink(PathBuf),
+    /// Another process holds the lock at this path.
+    Locked(PathBuf),
+    /// The file changed after it was read, so writing would lose the change.
+    Changed(PathBuf),
     /// An I/O error while reading, writing or renaming the file.
     Io(String),
 }
@@ -95,6 +111,16 @@ impl fmt::Display for CodecError {
             Self::Symlink(path) => write!(
                 formatter,
                 "refusing {}: it is a symbolic link; replace it with a real file or directory",
+                path.display()
+            ),
+            Self::Locked(path) => write!(
+                formatter,
+                "another myarc import is using this workspace ({} is locked); run this again when it finishes",
+                path.display()
+            ),
+            Self::Changed(path) => write!(
+                formatter,
+                "{} changed while it was being updated, so nothing was written; run this again",
                 path.display()
             ),
             Self::Io(message) => formatter.write_str(message),
@@ -156,39 +182,26 @@ pub fn load_workspace_json(path: &Path) -> Result<Option<WorkspaceSnapshot>, Cod
     }
 }
 
-fn sibling(path: &Path, suffix: &str) -> PathBuf {
-    let mut name = path.as_os_str().to_os_string();
-    name.push(suffix);
-    PathBuf::from(name)
-}
-
-/// Where [`save_workspace_json`] keeps the file it replaced before the last save.
+/// Where a save through this module keeps the workspace it replaced.
 pub fn pre_import_backup_path(path: &Path) -> PathBuf {
     sibling(path, PRE_IMPORT_BACKUP_SUFFIX)
 }
 
-/// Where [`restore_pre_import_backup`] preserves the workspace it replaced.
+/// Where [`WorkspaceLock::undo`] preserves the workspace it replaced.
 pub fn pre_undo_backup_path(path: &Path) -> PathBuf {
     sibling(path, PRE_UNDO_BACKUP_SUFFIX)
 }
 
-/// Writes and syncs `bytes` to a temporary sibling file ready for atomic rename.
-fn stage_temp(path: &Path, bytes: &[u8]) -> Result<PathBuf, CodecError> {
-    let temp = sibling(path, ".import.tmp");
-    let written = File::create(&temp).and_then(|mut file| {
-        file.write_all(bytes)?;
-        file.sync_all()
-    });
-    if let Err(error) = written {
-        let _ = fs::remove_file(&temp);
-        return Err(io_error("cannot write", &temp, error));
-    }
-    Ok(temp)
+/// Where the lock that [`WorkspaceLock`] holds lives. The file stays after the
+/// lock is released, because removing it would let two writers lock two files.
+pub fn lock_path(path: &Path) -> PathBuf {
+    sibling(path, LOCK_SUFFIX)
 }
 
 /// Writes `bytes` to `path` in one atomic rename.
 fn replace_atomically(path: &Path, bytes: &[u8]) -> Result<(), CodecError> {
-    let temp = stage_temp(path, bytes)?;
+    let temp = store::write_temp(path, bytes, true)
+        .map_err(|error| io_error("cannot write", path, error))?;
     fs::rename(&temp, path)
         .inspect_err(|_| {
             let _ = fs::remove_file(&temp);
@@ -196,80 +209,294 @@ fn replace_atomically(path: &Path, bytes: &[u8]) -> Result<(), CodecError> {
         .map_err(|error| io_error("cannot replace", path, error))
 }
 
-/// Encodes `snapshot` and saves it at `path`, atomically, staging both the new
-/// workspace and the rotated pre-import backup before replacing either file.
-pub fn save_workspace_json(path: &Path, snapshot: &WorkspaceSnapshot) -> Result<(), CodecError> {
-    let path = check_not_symlink(path)?;
-    let backup = check_not_symlink(&pre_import_backup_path(&path))?;
-    let encoded = encode_workspace_json(snapshot);
-    let new_temp = stage_temp(&path, encoded.as_bytes())?;
-    let previous = match read_file_bounded(&path, MAX_FILE_BYTES) {
-        Ok(previous) => previous,
-        Err(error) => {
-            let _ = fs::remove_file(&new_temp);
-            return Err(error);
+/// Removes `path`, which may already be gone.
+fn remove_if_present(path: &Path) -> Result<(), CodecError> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => {
+            Err(io_error("cannot remove", path, error))
         }
-    };
-    let bak_temp = match previous {
-        Some(bytes) => match stage_temp(&backup, &bytes) {
-            Ok(temp) => Some(temp),
-            Err(error) => {
-                let _ = fs::remove_file(&new_temp);
-                return Err(error);
-            }
-        },
-        None => None,
-    };
-    // Replace the workspace first; only rotate .pre-import.bak after the new
-    // workspace is in place so a failed rename never destroys the prior undo point.
-    if let Err(error) = fs::rename(&new_temp, &path) {
-        let _ = fs::remove_file(&new_temp);
-        if let Some(bak_temp) = bak_temp {
-            let _ = fs::remove_file(&bak_temp);
-        }
-        return Err(io_error("cannot replace", &path, error));
+        _ => Ok(()),
     }
-    if let Some(bak_temp) = bak_temp {
-        if let Err(error) = fs::rename(&bak_temp, &backup) {
-            // Roll back the workspace so a failed backup rotation never leaves
-            // the new workspace live with a stale pre-import backup.
-            if let Err(rollback_error) = fs::rename(&bak_temp, &path) {
-                return Err(CodecError::Io(format!(
-                    "cannot replace {}: {error}; rollback of {} also failed ({rollback_error}); previous workspace preserved at {}",
-                    backup.display(),
-                    path.display(),
-                    bak_temp.display()
-                )));
-            }
-            return Err(io_error("cannot replace", &backup, error));
-        }
-    }
-    Ok(())
 }
 
-/// Validates and restores the pre-import backup over `path`, atomically,
-/// preserving the current workspace as `.pre-undo.bak` and consuming the
-/// pre-import backup so repeated undos cannot overwrite later work.
-/// Returns `false` when there is no backup to restore.
-pub fn restore_pre_import_backup(path: &Path) -> Result<bool, CodecError> {
+/// The two files one save stages, `<file>.import-<token>.new` and `.bak`. They
+/// tell a later run how far a killed save got: `.bak` is written after `.new`,
+/// and committing renames `.new` over the workspace. So a `.bak` next to its
+/// `.new` belongs to a save that never happened, and a `.bak` alone is the undo
+/// point of one that did.
+struct Staged {
+    new: PathBuf,
+    /// The replaced workspace, or `None` when there was none.
+    undo: Option<PathBuf>,
+}
+
+impl Staged {
+    /// Drops an uncommitted save. `.bak` goes first: alone it would read as
+    /// the undo point of a committed one.
+    fn discard(&self) -> Result<(), CodecError> {
+        if let Some(undo) = &self.undo {
+            remove_if_present(undo)?;
+        }
+        remove_if_present(&self.new)
+    }
+}
+
+/// Exclusive access to a Profile's workspace file for one read-merge-write or
+/// undo. Other `myarc import` runs are refused until it is dropped. The
+/// browser does not take this lock, so callers also check that it is closed,
+/// and every write first checks that the file is still the one that was read.
+#[derive(Debug)]
+pub struct WorkspaceLock {
+    path: PathBuf,
+    /// The file's bytes when last read or written here.
+    current: Option<Vec<u8>>,
+    _lock: File,
+}
+
+impl WorkspaceLock {
+    /// Locks the workspace file at `path`, finishes or drops a save that was
+    /// killed halfway, and reads the file. Fails with [`CodecError::Locked`]
+    /// when another process holds the lock, and on any other lock error.
+    pub fn acquire(path: &Path) -> Result<Self, CodecError> {
+        let path = check_not_symlink(path)?;
+        let lock_path = check_not_symlink(&lock_path(&path))?;
+        let mut options = OpenOptions::new();
+        options.read(true).write(true).create(true).truncate(false);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let lock = options
+            .open(&lock_path)
+            .map_err(|error| io_error("cannot open lock file", &lock_path, error))?;
+        match lock.try_lock() {
+            Ok(()) => {}
+            Err(TryLockError::WouldBlock) => return Err(CodecError::Locked(lock_path)),
+            Err(TryLockError::Error(error)) => {
+                return Err(io_error("cannot lock", &lock_path, error));
+            }
+        }
+        recover(&path)?;
+        let current = read_file_bounded(&path, MAX_FILE_BYTES)?;
+        Ok(Self {
+            path,
+            current,
+            _lock: lock,
+        })
+    }
+
+    /// Decodes the workspace, or `None` when the Profile has not saved one.
+    pub fn load(&self) -> Result<Option<WorkspaceSnapshot>, CodecError> {
+        self.current
+            .as_deref()
+            .map(decode_workspace_json)
+            .transpose()
+    }
+
+    /// Saves `snapshot` and keeps the workspace it replaces as the undo point.
+    /// A process killed at any step leaves the old workspace with the old undo
+    /// point or the new workspace with the new one, once the next `acquire`
+    /// has run.
+    pub fn save(&mut self, snapshot: &WorkspaceSnapshot) -> Result<(), CodecError> {
+        let backup = regular_or_missing(&pre_import_backup_path(&self.path))?;
+        let encoded = encode_workspace_json(snapshot).into_bytes();
+        let staged = self.stage(&encoded)?;
+        if let Err(error) = self.commit(&staged, &backup) {
+            // Whatever is left is dropped by the next `acquire`.
+            let _ = staged.discard();
+            return Err(error);
+        }
+        if let Some(undo) = &staged.undo {
+            if let Err(error) = fs::rename(undo, &backup) {
+                // Put the old workspace back rather than keep the new one
+                // without its undo point. If that fails too, the staged undo
+                // point stays and the next `acquire` moves it into place.
+                return Err(match fs::rename(undo, &self.path) {
+                    Ok(()) => io_error("cannot replace", &backup, error),
+                    Err(rollback) => CodecError::Io(format!(
+                        "cannot replace {}: {error}; rollback of {} also failed ({rollback}); previous workspace preserved at {}",
+                        backup.display(),
+                        self.path.display(),
+                        undo.display()
+                    )),
+                });
+            }
+        }
+        self.current = Some(encoded);
+        self.sync_dir()
+    }
+
+    /// Writes and flushes the new workspace and the undo point under names of
+    /// their own, touching nothing in use.
+    fn stage(&self, encoded: &[u8]) -> Result<Staged, CodecError> {
+        let token = store::unique_token();
+        let name = |suffix: &str| sibling(&self.path, &format!("{STAGED_PREFIX}{token}{suffix}"));
+        let mut staged = Staged {
+            new: name(STAGED_NEW_SUFFIX),
+            undo: None,
+        };
+        let write = |path: &Path, bytes: &[u8]| {
+            store::create_private(path)
+                .and_then(|mut file| {
+                    file.write_all(bytes)?;
+                    file.sync_all()
+                })
+                .map_err(|error| io_error("cannot write", path, error))
+        };
+        let mut result = write(&staged.new, encoded);
+        if let (Ok(()), Some(current)) = (&result, &self.current) {
+            let undo = name(STAGED_UNDO_SUFFIX);
+            result = write(&undo, current);
+            staged.undo = Some(undo);
+        }
+        if let Err(error) = result.and_then(|()| self.sync_dir()) {
+            let _ = staged.discard();
+            return Err(error);
+        }
+        Ok(staged)
+    }
+
+    /// Renames the staged workspace into place, which decides the save.
+    fn commit(&self, staged: &Staged, backup: &Path) -> Result<(), CodecError> {
+        self.check_unchanged()?;
+        // Nothing to go back to: an undo point from an earlier workspace must
+        // not be taken for this one's. It may be the only copy, so keep it.
+        let unpaired = sibling(&self.path, UNPAIRED_BACKUP_SUFFIX);
+        let moved = staged.undo.is_none() && backup.exists();
+        if moved {
+            fs::rename(backup, &unpaired)
+                .map_err(|error| io_error("cannot set aside", backup, error))?;
+        }
+        fs::rename(&staged.new, &self.path).map_err(|error| {
+            if moved {
+                let _ = fs::rename(&unpaired, backup);
+            }
+            io_error("cannot replace", &self.path, error)
+        })
+    }
+
+    /// Validates the undo point and renames it over the workspace, which
+    /// restores and consumes it in one step, so a repeated undo cannot
+    /// overwrite later work. The workspace it replaces is kept as
+    /// `.pre-undo.bak`. Returns `false` when there is nothing to restore.
+    pub fn undo(&mut self) -> Result<bool, CodecError> {
+        let backup = check_not_symlink(&pre_import_backup_path(&self.path))?;
+        let Some(bytes) = read_file_bounded(&backup, MAX_FILE_BYTES)? else {
+            return Ok(false);
+        };
+        let snapshot = decode_workspace_json(&bytes)?;
+        Workspace::from_snapshot(snapshot)
+            .map_err(|_| CodecError::Invalid("pre-import backup failed workspace validation"))?;
+        if let Some(current) = &self.current {
+            let pre_undo = check_not_symlink(&pre_undo_backup_path(&self.path))?;
+            replace_atomically(&pre_undo, current)?;
+            self.sync_dir()?;
+        }
+        self.check_unchanged()?;
+        fs::rename(&backup, &self.path)
+            .map_err(|error| io_error("cannot replace", &self.path, error))?;
+        self.current = Some(bytes);
+        self.sync_dir()?;
+        Ok(true)
+    }
+
+    /// Refuses to go on when a writer that ignores the lock changed the file.
+    /// Compares the bytes, which unlike the modification time cannot miss a
+    /// change within the clock's resolution.
+    fn check_unchanged(&self) -> Result<(), CodecError> {
+        check_not_symlink(&self.path)?;
+        if read_file_bounded(&self.path, MAX_FILE_BYTES)? == self.current {
+            Ok(())
+        } else {
+            Err(CodecError::Changed(self.path.clone()))
+        }
+    }
+
+    fn sync_dir(&self) -> Result<(), CodecError> {
+        store::sync_dir(&self.path)
+            .map_err(|error| io_error("cannot flush the folder of", &self.path, error))
+    }
+}
+
+/// Refuses `path` when something other than a regular file is there, before
+/// anything is renamed.
+fn regular_or_missing(path: &Path) -> Result<PathBuf, CodecError> {
     let path = check_not_symlink(path)?;
-    let backup = check_not_symlink(&pre_import_backup_path(&path))?;
-    let Some(bytes) = read_file_bounded(&backup, MAX_FILE_BYTES)? else {
-        return Ok(false);
+    match fs::symlink_metadata(&path) {
+        Ok(metadata) if !metadata.is_file() => Err(CodecError::Io(format!(
+            "cannot replace {}: it is not a regular file",
+            path.display()
+        ))),
+        Err(error) if error.kind() != io::ErrorKind::NotFound => {
+            Err(io_error("cannot read", &path, error))
+        }
+        _ => Ok(path),
+    }
+}
+
+/// Finishes or drops saves of `path` that were killed halfway, as [`Staged`]
+/// describes. Only call it with the lock held.
+fn recover(path: &Path) -> Result<(), CodecError> {
+    let Some(prefix) = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .map(|name| format!("{name}{STAGED_PREFIX}"))
+    else {
+        return Ok(());
     };
-    let snapshot = decode_workspace_json(&bytes)?;
-    Workspace::from_snapshot(snapshot)
-        .map_err(|_| CodecError::Invalid("pre-import backup failed workspace validation"))?;
-    if let Some(current) = read_file_bounded(&path, MAX_FILE_BYTES)? {
-        let pre_undo = check_not_symlink(&pre_undo_backup_path(&path))?;
-        replace_atomically(&pre_undo, &current)?;
+    let dir = store::parent_dir(path);
+    let list_error = |error| io_error("cannot list", dir, error);
+    let mut unfinished = BTreeSet::new();
+    let mut undo_points = BTreeSet::new();
+    for entry in fs::read_dir(dir).map_err(list_error)? {
+        let entry = entry.map_err(list_error)?;
+        let name = entry.file_name();
+        let Some(rest) = name.to_str().and_then(|name| name.strip_prefix(&prefix)) else {
+            continue;
+        };
+        if let Some(token) = rest.strip_suffix(STAGED_NEW_SUFFIX) {
+            unfinished.insert(token.to_owned());
+        } else if let Some(token) = rest.strip_suffix(STAGED_UNDO_SUFFIX) {
+            undo_points.insert(token.to_owned());
+        }
     }
-    replace_atomically(&path, &bytes)?;
-    match fs::remove_file(&backup) {
-        Ok(()) => Ok(true),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(true),
-        Err(error) => Err(io_error("cannot remove", &backup, error)),
+    if unfinished.is_empty() && undo_points.is_empty() {
+        return Ok(());
     }
+    let staged =
+        |token: &str, suffix: &str| sibling(path, &format!("{STAGED_PREFIX}{token}{suffix}"));
+    let flush = || {
+        store::sync_dir(path).map_err(|error| io_error("cannot flush the folder of", path, error))
+    };
+    // Tokens sort by time, so the newest undo point ends up in place.
+    for token in &undo_points {
+        let undo = staged(token, STAGED_UNDO_SUFFIX);
+        if unfinished.contains(token) {
+            remove_if_present(&undo)?;
+        } else {
+            let backup = regular_or_missing(&pre_import_backup_path(path))?;
+            fs::rename(&undo, &backup)
+                .map_err(|error| io_error("cannot replace", &backup, error))?;
+        }
+    }
+    flush()?;
+    for token in &unfinished {
+        remove_if_present(&staged(token, STAGED_NEW_SUFFIX))?;
+    }
+    flush()
+}
+
+/// Locks `path`, then saves `snapshot` over whatever is there, keeping it as
+/// the undo point. To merge into the current workspace, hold a
+/// [`WorkspaceLock`] from the read to the save instead.
+pub fn save_workspace_json(path: &Path, snapshot: &WorkspaceSnapshot) -> Result<(), CodecError> {
+    WorkspaceLock::acquire(path)?.save(snapshot)
+}
+
+/// Locks `path`, then restores its undo point; see [`WorkspaceLock::undo`].
+pub fn restore_pre_import_backup(path: &Path) -> Result<bool, CodecError> {
+    WorkspaceLock::acquire(path)?.undo()
 }
 
 /// Encodes `snapshot` in the native file's shape: compact JSON, IDs as decimal
@@ -1497,7 +1724,7 @@ mod tests {
         let backup = pre_import_backup_path(&path);
         let original = encode_workspace_json(&Workspace::default().snapshot()).into_bytes();
         fs::write(&backup, &original).unwrap();
-        // Make `path` a non-empty directory so renaming `new_temp` over `path` fails.
+        // Make `path` a non-empty directory so it cannot be replaced by a file.
         fs::create_dir(&path).unwrap();
         fs::write(path.join("blocker"), b"x").unwrap();
         assert!(save_workspace_json(&path, &Workspace::default().snapshot()).is_err());
@@ -1506,21 +1733,199 @@ mod tests {
     }
 
     #[test]
-    fn failed_backup_rename_rolls_back_workspace() {
+    fn an_unusable_backup_path_leaves_the_workspace_unchanged() {
         let dir = dir("backup-rename-fail");
         let path = dir.join(FILE_NAME);
         let backup = pre_import_backup_path(&path);
         let initial = Workspace::default().snapshot();
         let initial_bytes = encode_workspace_json(&initial).into_bytes();
         fs::write(&path, &initial_bytes).unwrap();
-        // Make `backup` a non-empty directory so renaming `bak_temp` over `backup` fails.
+        // A non-empty directory at `backup` cannot be replaced by a file.
         fs::create_dir(&backup).unwrap();
         fs::write(backup.join("blocker"), b"x").unwrap();
         let mut next = initial.clone();
         next.spaces[0].name = String::from("ShouldRollback");
         assert!(save_workspace_json(&path, &next).is_err());
-        // Workspace must be rolled back to `initial_bytes`.
         assert_eq!(fs::read(&path).unwrap(), initial_bytes);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn renamed(name: &str) -> WorkspaceSnapshot {
+        let mut snapshot = Workspace::default().snapshot();
+        snapshot.spaces[0].name = String::from(name);
+        snapshot
+    }
+
+    fn name_in(path: &Path) -> String {
+        let snapshot = load_workspace_json(path).unwrap().unwrap();
+        snapshot.spaces[0].name.clone()
+    }
+
+    fn staged_files(dir: &Path) -> usize {
+        fs::read_dir(dir)
+            .unwrap()
+            .filter(|entry| {
+                let name = entry.as_ref().unwrap().file_name();
+                let name = name.to_str().unwrap();
+                name.contains(STAGED_PREFIX) || name.ends_with(".tmp")
+            })
+            .count()
+    }
+
+    #[test]
+    fn a_second_writer_is_refused_while_the_lock_is_held() {
+        let dir = dir("lock");
+        let path = dir.join(FILE_NAME);
+        save_workspace_json(&path, &renamed("One")).unwrap();
+        let held = WorkspaceLock::acquire(&path).unwrap();
+        assert!(matches!(
+            save_workspace_json(&path, &renamed("Two")),
+            Err(CodecError::Locked(_))
+        ));
+        assert!(matches!(
+            restore_pre_import_backup(&path),
+            Err(CodecError::Locked(_))
+        ));
+        assert_eq!(name_in(&path), "One");
+        drop(held);
+        save_workspace_json(&path, &renamed("Two")).unwrap();
+        assert_eq!(name_in(&path), "Two");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn racing_read_modify_writes_lose_no_update() {
+        let dir = dir("race");
+        let path = dir.join(FILE_NAME);
+        save_workspace_json(&path, &renamed("")).unwrap();
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| {
+                    let mut done = 0;
+                    while done < 5 {
+                        let mut lock = match WorkspaceLock::acquire(&path) {
+                            Ok(lock) => lock,
+                            Err(CodecError::Locked(_)) => {
+                                std::thread::yield_now();
+                                continue;
+                            }
+                            Err(error) => panic!("{error}"),
+                        };
+                        let mut snapshot = lock.load().unwrap().unwrap();
+                        snapshot.spaces[0].name.push('x');
+                        lock.save(&snapshot).unwrap();
+                        done += 1;
+                    }
+                });
+            }
+        });
+        assert_eq!(name_in(&path), "x".repeat(20));
+        assert_eq!(staged_files(&dir), 0);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_lock_that_cannot_be_opened_fails_closed() {
+        let dir = dir("lock-error");
+        let path = dir.join(FILE_NAME);
+        fs::create_dir(lock_path(&path)).unwrap();
+        assert!(matches!(
+            save_workspace_json(&path, &renamed("One")),
+            Err(CodecError::Io(_))
+        ));
+        assert!(!path.exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_change_by_a_writer_without_the_lock_is_not_overwritten() {
+        let dir = dir("changed");
+        let path = dir.join(FILE_NAME);
+        save_workspace_json(&path, &renamed("One")).unwrap();
+        save_workspace_json(&path, &renamed("Two")).unwrap();
+        let mut lock = WorkspaceLock::acquire(&path).unwrap();
+        let theirs = encode_workspace_json(&renamed("Theirs"));
+        fs::write(&path, &theirs).unwrap();
+        assert!(matches!(
+            lock.save(&renamed("Ours")),
+            Err(CodecError::Changed(_))
+        ));
+        assert!(matches!(lock.undo(), Err(CodecError::Changed(_))));
+        assert_eq!(name_in(&path), "Theirs");
+        assert_eq!(name_in(&pre_import_backup_path(&path)), "One");
+        assert_eq!(staged_files(&dir), 0);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_crash_before_the_commit_keeps_the_workspace_and_its_undo_point() {
+        let dir = dir("crash-before");
+        let path = dir.join(FILE_NAME);
+        save_workspace_json(&path, &renamed("One")).unwrap();
+        save_workspace_json(&path, &renamed("Two")).unwrap();
+        let lock = WorkspaceLock::acquire(&path).unwrap();
+        lock.stage(encode_workspace_json(&renamed("Three")).as_bytes())
+            .unwrap();
+        drop(lock);
+        assert_eq!(staged_files(&dir), 2);
+        // The browser saves before anyone runs the CLI again.
+        fs::write(&path, encode_workspace_json(&renamed("Edited"))).unwrap();
+        assert!(restore_pre_import_backup(&path).unwrap());
+        assert_eq!(name_in(&path), "One");
+        assert_eq!(name_in(&pre_undo_backup_path(&path)), "Edited");
+        assert_eq!(staged_files(&dir), 0);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_crash_after_the_commit_still_undoes_that_import() {
+        let dir = dir("crash-after");
+        let path = dir.join(FILE_NAME);
+        save_workspace_json(&path, &renamed("One")).unwrap();
+        save_workspace_json(&path, &renamed("Two")).unwrap();
+        let lock = WorkspaceLock::acquire(&path).unwrap();
+        let staged = lock
+            .stage(encode_workspace_json(&renamed("Three")).as_bytes())
+            .unwrap();
+        let backup = pre_import_backup_path(&path);
+        lock.commit(&staged, &backup).unwrap();
+        drop(lock);
+        // The new workspace is live and the backup in place is a stale one.
+        assert_eq!(name_in(&path), "Three");
+        assert_eq!(name_in(&backup), "One");
+        assert!(restore_pre_import_backup(&path).unwrap());
+        assert_eq!(name_in(&path), "Two");
+        assert!(!restore_pre_import_backup(&path).unwrap());
+        assert_eq!(staged_files(&dir), 0);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_crash_before_an_undo_commits_can_be_retried() {
+        let dir = dir("crash-undo");
+        let path = dir.join(FILE_NAME);
+        save_workspace_json(&path, &renamed("One")).unwrap();
+        save_workspace_json(&path, &renamed("Two")).unwrap();
+        // Killed after writing the recovery copy, before the rename.
+        fs::copy(&path, pre_undo_backup_path(&path)).unwrap();
+        assert!(restore_pre_import_backup(&path).unwrap());
+        assert_eq!(name_in(&path), "One");
+        assert_eq!(name_in(&pre_undo_backup_path(&path)), "Two");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_new_workspace_is_not_paired_with_an_older_ones_backup() {
+        let dir = dir("unpaired");
+        let path = dir.join(FILE_NAME);
+        save_workspace_json(&path, &renamed("One")).unwrap();
+        save_workspace_json(&path, &renamed("Two")).unwrap();
+        fs::remove_file(&path).unwrap();
+        save_workspace_json(&path, &renamed("Fresh")).unwrap();
+        assert!(!restore_pre_import_backup(&path).unwrap());
+        assert_eq!(name_in(&path), "Fresh");
+        // The older copy could be the user's last, so it is kept.
+        assert_eq!(name_in(&sibling(&path, UNPAIRED_BACKUP_SUFFIX)), "One");
         let _ = fs::remove_dir_all(&dir);
     }
 

@@ -2,9 +2,14 @@
 name = "myarc-workspace"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.89"
 license = "MIT"
 publish = false
 
 [dev-dependencies]
 serde_json = "1"
+
+[lints.clippy]
+# Style lints for newer syntax that a raised rust-version switched on.
+collapsible_if = "allow"
+manual_is_multiple_of = "allow"

@@ -6,7 +6,7 @@
 //!   text, `#B1BCC9` secondary, `#8FB1FF` links/focus
 
 use crate::sanitize::escape_html;
-use crate::store::{MAX_ID_BYTES, truncate_utf8};
+use crate::store::normalize_item_id;
 use crate::url::display_host;
 use crate::{Feed, FeedKind};
 
@@ -210,9 +210,12 @@ pub fn render_viewer_html(feed: &Feed, raw_source: &str, options: &RenderOptions
     } else {
         out.push_str("<ol class=\"item-list\">\n");
         for item in &feed.items {
-            let item_id = truncate_utf8(&item.id, MAX_ID_BYTES);
-            let read = options.read_ids.iter().any(|r| r == item_id);
-            let read_attrs = format!(" data-id=\"{}\" data-read=\"{read}\"", escape_html(item_id));
+            let item_id = normalize_item_id(&item.id);
+            let read = options.read_ids.contains(&item_id);
+            let read_attrs = format!(
+                " data-id=\"{}\" data-read=\"{read}\"",
+                escape_html(&item_id)
+            );
             if let Some(link) = &item.link {
                 out.push_str("<li class=\"item item-clickable\" data-href=\"");
                 out.push_str(&escape_html(link));
