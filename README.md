@@ -5,31 +5,15 @@
 <h1 align="center">myArc, forever yours.</h1>
 
 <p align="center">
-  <a href="https://myarc.dev/download/"><b>Download 1.0</b></a> · <a href="https://myarc.dev/screenshots/">Screenshots</a> · <a href="https://myarc.dev/docs/">Docs</a> · <a href="https://myarc.dev">Website</a> · <a href="https://myarc.dev/blog/">Blog</a> · <a href="https://www.reddit.com/r/myArcBrowser/">Reddit</a>
+  <a href="https://myarc.dev/download/"><b>Download</b></a> · <a href="https://myarc.dev/screenshots/">Screenshots</a> · <a href="https://myarc.dev/docs/">Docs</a> · <a href="https://myarc.dev">Website</a> · <a href="https://myarc.dev/blog/">Blog</a> · <a href="https://app.slirc.org/#myarc-general">Slirc</a> · <a href="https://www.reddit.com/r/myArcBrowser/">Reddit</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/bitbonsai/myarc/stargazers"><img src="https://img.shields.io/github/stars/bitbonsai/myarc?style=flat&color=034bf4" alt="GitHub stars"></a>
   <a href="https://github.com/bitbonsai/myarc/releases/latest"><img src="https://img.shields.io/github/v/release/bitbonsai/myarc?label=release&color=034bf4" alt="Latest release"></a>
   <a href="https://github.com/bitbonsai/myarc/releases"><img src="https://img.shields.io/github/downloads/bitbonsai/myarc/total?style=flat&color=034bf4" alt="Downloads"></a>
-  <img src="https://img.shields.io/badge/Chromium-159-4285F4?logo=googlechrome&logoColor=white" alt="Chromium 159">
-  <img src="https://img.shields.io/badge/Rust-core-DEA584?logo=rust&logoColor=black" alt="Rust core">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/Open%20Source-GPL--3.0-2ea44f" alt="Open Source GPL-3.0"></a>
-</p>
-
-<p align="center">
   <img src="https://img.shields.io/badge/macOS-15%2B%20(arm64)-000000?logo=apple&logoColor=white" alt="macOS 15+ (arm64)">
   <img src="https://img.shields.io/badge/Linux-x64%20%2F%20arm64-FCC624?logo=linux&logoColor=black" alt="Linux x64 and arm64">
-  <a href="https://myarc.dev/ipad/"><img src="https://img.shields.io/badge/iPadOS-Public%20TestFlight-5E94FF?style=flat&logo=apple&logoColor=white" alt="iPadOS Public TestFlight"></a>
-  <a href="https://github.com/bitbonsai/homebrew-tap"><img src="https://img.shields.io/badge/Homebrew-bitbonsai%2Ftap%2Fmyarc-FBB040?style=flat&logo=homebrew&logoColor=black" alt="Homebrew"></a>
-  <a href="https://myarc.dev/docs/agents/"><img src="https://img.shields.io/badge/MCP-CLI%20%26%20Agent%20Control-6E56CF?style=flat" alt="CLI and MCP"></a>
-</p>
-
-<p align="center">
-  <a href="https://myarc.dev"><img src="https://img.shields.io/badge/Website-myarc.dev-034bf4?style=flat" alt="Website myarc.dev"></a>
-  <a href="https://myarc.dev/docs/"><img src="https://img.shields.io/badge/Docs-myarc.dev%2Fdocs-034bf4?style=flat" alt="User docs"></a>
-  <a href="https://app.slirc.org/#myarc-general"><img src="design/brand/assets/slirc-badge.svg" alt="Slirc #myarc-general"></a>
-  <a href="https://www.reddit.com/r/myArcBrowser/"><img src="https://img.shields.io/badge/Reddit-r%2FmyArcBrowser-FF4500?style=flat&logo=reddit&logoColor=white" alt="r/myArcBrowser on Reddit"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/GPL--3.0-2ea44f" alt="GPL-3.0"></a>
 </p>
 
 <p align="center">
@@ -63,15 +47,15 @@ brew install --cask bitbonsai/tap/myarc
 What works today:
 
 - Chromium 159 with official PGO/ThinLTO builds, extensions, and built-in ad and tracker blocking (uBlock Origin Lite)
-- A sidebar with Favorites, pinned tabs, nested folders, Archive Restore, and temporary tabs, next to a rounded page card you can drag from any tinted border
-- Spaces with a 2D gradient Theme Picker (angle, opacity, grain, presets), spread across Profiles that keep logins apart
+- A sidebar with Favorites, pinned tabs, nested folders, Archive Restore, and temporary tabs, plus animated `View > Browser Layout` switching (left/right sidebar and sidebar/toolbar address bar)
+- Spaces with a 2D gradient Theme Picker (angle, opacity, grain, presets, and Omarchy system theme colour on Linux), spread across Profiles that keep logins apart
 - Peek, Little Arc, two-tab Split View (side by side or stacked), and Site Controls (Reading Mode, Copy Screenshot, Boost toggles, per-site cache/cookie clear)
 - Boosts that restyle any site with your own CSS
 - RSS feeds cached locally in SQLite so subscribed feeds open right away, even after a restart
 - One-click import from Arc (`StorableSidebar.json`), Dia (live profiles and pinned tabs on macOS, bookmarks on Linux), and Chrome/Safari/Firefox, plus `myarc import` CLI and Space export
 - The command bar (Cmd+L / Cmd+T), [custom keyboard shortcuts](https://myarc.dev/docs/shortcuts/) with per-shortcut website priority, and two-finger sidebar swipe between Spaces
 - Sidebar Mini Player and automatic Picture-in-Picture when switching tabs
-- Opt-in Widevine DRM on Linux and a native Open in Safari handoff on macOS
+- Protected video playback: in-tab FairPlay DRM on macOS (Netflix, Spotify, Disney+), opt-in Widevine DRM on Linux, and native Open in Safari handoff on macOS
 - Opt-in CLI (`myarc`) and MCP (`myarc mcp`) browser control in a separate Agent Space, with single-tab Share with Agent and opt-in JS `eval`
 - Opt-in macOS iCloud Drive Sync per Profile (`Settings > General > iCloud Drive Sync`, 3-way merge, no myArc account)
 - A native Settings window (Cmd+,) and an animated welcome

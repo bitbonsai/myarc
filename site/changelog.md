@@ -2,6 +2,13 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v1.1.6 (2026-12-27)
+
+- Rebuilt macOS iCloud Drive Sync with one mirror file per Profile and a two-phase merge so edits during sync and concurrent devices never drop tabs or mix Profiles.
+- Sped up everyday UI interactions: sidebar rows and Media Library thumbnails now update in place instead of rebuilding the full list, and dark-sidebar favicon contrast is cached.
+- Web app title bars on Linux now show the app's own theme colour, and unfocused light-coloured web app icons stay legible in dark mode on macOS and Linux.
+- Fixed Linux `2026.x` to `1.x` update alerts, AUR `epoch=1`, RPM app icon bundling, portable Linux tarball CLI auto-launch, >4 MB XML page loads, and crash-safe workspace saves and CLI `import --undo`.
+
 ## v1.1.5 (2026-12-25)
 
 - Followed the Omarchy system theme colour on Linux, and fixed the light-mode sidebar divider and header icon overlap.
