@@ -22,6 +22,10 @@ jobs:
         run: python3 tools/test_blocker_vendor.py
       - name: Check the Linux update toast
         run: python3 tools/check_update_toast.py
+      - name: Test the Linux parity checker
+        run: python3 tools/test_check_linux_parity.py
+      - name: Check Linux shortcuts and desktop files
+        run: python3 tools/check_linux_parity.py
       - name: Build site and run unit tests
         run: |
           python3 -m venv /tmp/site-venv
