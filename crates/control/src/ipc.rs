@@ -48,6 +48,10 @@ use crate::{MAX_REQUEST_ID_BYTES, Outcome, PROTOCOL_VERSION, Request, Response, 
 pub const DIR_ENV: &str = "MYARC_CONTROL_DIR";
 /// Endpoint file the server writes in the control directory.
 pub const ENDPOINT_FILE: &str = "control.json";
+/// Empty file a client leaves in the control directory when it finds no live
+/// endpoint. A running browser with control off removes it and tells the user.
+/// It grants nothing and its contents are never read.
+pub const HINT_FILE: &str = "connect-hint";
 /// Unix socket the server listens on in the control directory.
 pub const SOCKET_FILE: &str = "control.sock";
 /// Lock file that serializes startup and cleanup in the control directory.
@@ -1456,6 +1460,24 @@ fn read_endpoint(path: &Path) -> io::Result<EndpointFile> {
             "control.json is not a valid endpoint file",
         )
     })
+}
+
+/// Leaves [`HINT_FILE`] in `dir`, best effort. Never creates `dir`, which the
+/// browser makes, and writes nothing unless it is private to this user.
+pub fn leave_hint(dir: &Path) {
+    if check_private_dir(dir).is_ok() {
+        // create_new follows no symlink, and a hint already there is enough.
+        let _ = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(dir.join(HINT_FILE));
+    }
+}
+
+/// Removes the hint in `dir`. False when there was none.
+pub fn take_hint(dir: &Path) -> bool {
+    fs::remove_file(dir.join(HINT_FILE)).is_ok()
 }
 
 /// Why [`Client::connect`] failed. The messages say what to do next.

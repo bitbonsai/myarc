@@ -1,5 +1,10 @@
 # Development log
 
+## 2026-12-27: One setup for the CLI, skill and MCP, and a toast when Agent Control is off (t020)
+- Change: the Welcome's second card is a checked Set up CLI & MCP checkbox (C). Let's go then runs the CLI link, `myarc skill install` and `myarc mcp install` in the background and turns Agent Control on; Esc or an unchecked box does neither, and a replay starts unchecked if the user had turned Agent Control off. Settings has one CLI, Agent Skill & MCP row that does the same. When `myarc` finds no endpoint it leaves an empty `connect-hint` file, and a running myArc with control off shows a toast with Open Settings, at most every 10 minutes.
+- Verified: `gn check` on five targets, macOS release `chrome` build, Rust fmt, clippy and tests, onboarding state tests, `check_docs.py`, and a background run of the toast, Open Settings and a silent retry.
+- Limit: the new Welcome card was only compiled, not seen or pressed; the installer was not run from the app; no Linux build.
+
 ## 2026-12-27: Shorter agent skill, skill links for Codex and Gemini, `myarc mcp install` (t019)
 - Change: `skills/myarc-browser/SKILL.md` is down from 167 lines to about 110, lists `myarc text` and says `/usr/bin/myarc` passes CLI subcommands on. `myarc skill install` also links into `~/.codex/skills` and `~/.gemini/config/skills`. New `myarc mcp install [--dry-run]` and `myarc mcp status [--json]` (`mcp_install.rs`) set only `command` and `args` of the `myarc` entry in the Claude Code, Codex, Cursor and Antigravity configs, through a temporary file and a rename. TOML edits use the new `toml_edit` dependency.
 - Verified: `cargo fmt`, `clippy` and `test`, `check_docs.py`, and the built binary against a throwaway `HOME`.

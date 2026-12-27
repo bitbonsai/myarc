@@ -56,7 +56,7 @@ References: [MCP transports](https://modelcontextprotocol.io/specification/2026-
 
 ## Install
 
-On macOS myArc carries `myarc` at `/Applications/myArc.app/Contents/Helpers/myarc`, signed with the app. On Linux packages (`.deb`, `.rpm`, Arch) install the browser under `/opt/myarc` and the CLI at `/opt/myarc/helpers/myarc`; the `.tar.xz` holds `myarc` (the browser launcher) and `helpers/myarc` at its root. `/usr/bin/myarc` in packages is the browser launcher; current builds forward CLI subcommands to `helpers/myarc`, but scripts should use the direct CLI path so they also work on 1.1.4. Settings > Advanced > Agent Control > Install (CLI & Agent Skill) links `~/.local/bin/myarc` to the CLI on macOS and Linux.
+On macOS myArc carries `myarc` at `/Applications/myArc.app/Contents/Helpers/myarc`, signed with the app. On Linux packages (`.deb`, `.rpm`, Arch) install the browser under `/opt/myarc` and the CLI at `/opt/myarc/helpers/myarc`; the `.tar.xz` holds `myarc` (the browser launcher) and `helpers/myarc` at its root. `/usr/bin/myarc` in packages is the browser launcher; current builds forward CLI subcommands to `helpers/myarc`, but scripts should use the direct CLI path so they also work on 1.1.4. Settings > Advanced > Agent Control > Install (CLI, Agent Skill & MCP) links `~/.local/bin/myarc` to the CLI on macOS and Linux, installs the skill, registers `myarc mcp` with detected tools and turns Agent Control on. The Welcome screen's Set up CLI & MCP checkbox does the same on Let's go.
 
 Link the macOS binary into your `PATH`:
 
@@ -104,6 +104,8 @@ Agents use the short commands, which send the same registry commands through the
 ## Browser host
 
 The browser serves the endpoint only while "Allow agents to control myArc" is on, a switch under Browser control in Settings > Advanced. It is off by default and saved in Local State as `myarc.control.enabled`, so one setting covers every Profile. Turning it on starts the host at once. Turning it off stops it, answers waiting requests with `cancelled` and removes `control.json` and the socket. While it is off the browser writes nothing to the control directory. `--myarc-enable-control` is a developer override that turns control on for that run, and the switch then shows on and can't be changed.
+
+When `myarc` finds no live endpoint, it leaves an empty `connect-hint` file (mode 600) in the control directory, only if that directory exists and is private. A running myArc with Agent Control off removes the file and shows a toast with an Open Settings button, at most once every 10 minutes. The hint never turns control on and its contents are never read.
 
 The first browser window starts the host after its Profile's workspace service exists. A dedicated background thread binds the endpoint in `$MYARC_CONTROL_DIR` or the default directory, and `myarc_control::ipc::Host` serves it. Each connection queues its request and waits for the answer on its own thread, so a slow page call holds up only its own connection. The UI thread takes requests one at a time in arrival order and runs `myarc_control::dispatch` against the browser's own workspace and then saves and notifies through the same path the sidebar's commands use, so the footer updates at once and the change survives a restart. A request with no answer after 10 seconds gets `timeout`, and the UI thread skips it if it hasn't started it yet. Quitting stops the host before the workspace's final save and removes `control.json` and the socket. A cancelled quit starts it again.
 

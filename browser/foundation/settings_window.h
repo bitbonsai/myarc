@@ -125,6 +125,9 @@ class SettingsWindow {
   // when none of `profile` is open.
   static bool ActivateOpen(const Profile* profile, bool inactive);
 
+  // Moves the open Settings window, if any, to Advanced > Agent Control.
+  static void ShowAgentControlInOpen();
+
   // Opens this window on `section`. `inactive` keeps it from taking focus, for
   // background captures; it never takes focus while the app is in the
   // background.

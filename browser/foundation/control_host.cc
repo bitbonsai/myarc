@@ -21,6 +21,7 @@
 #include "base/command_line.h"
 #include "base/environment.h"
 #include "base/files/file_path.h"
+#include "base/files/file_path_watcher.h"
 #include "base/files/file_util.h"
 #if BUILDFLAG(IS_POSIX)
 #include "base/files/scoped_file.h"
@@ -33,6 +34,7 @@
 #include "base/no_destructor.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
+#include "base/task/sequenced_task_runner.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/task/thread_pool.h"
 #include "base/threading/scoped_blocking_call.h"
@@ -44,6 +46,7 @@
 #include "chrome/browser/profiles/profile_attributes_entry.h"
 #include "chrome/browser/profiles/profile_attributes_storage.h"
 #include "chrome/browser/profiles/profile_manager.h"
+#include "chrome/browser/ui/browser_commands.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
 #include "chrome/common/pref_names.h"
@@ -53,8 +56,12 @@
 #include "content/public/browser/browser_thread.h"
 #include "myarc/agent_profile.h"
 #include "myarc/browser_workspace_adapter.h"
+#include "myarc/command_ids.h"
 #include "myarc/control_prompt.h"
+#include "myarc/onboarding_prefs.h"
+#include "myarc/settings_window.h"
 #include "myarc/test_buildflags.h"
+#include "myarc/toast.h"
 #include "myarc/workspace_service.h"
 #include "ui/base/base_window.h"
 #include "ui/views/widget/widget.h"
@@ -503,8 +510,90 @@ void ServeControl(uint64_t epoch,
   }
 }
 
+constexpr char kControlOffToastId[] = "agent_control_off";
+constexpr base::TimeDelta kControlOffToastFor = base::Seconds(8);
+// Agents retry, so the toast shows at most this often.
+constexpr base::TimeDelta kControlOffToastEvery = base::Minutes(10);
+
+void OpenAgentControlSettings(base::WeakPtr<BrowserWindowInterface> browser) {
+  if (!browser) {
+    return;
+  }
+  // The open Settings window may belong to another window of this Profile.
+  if (!SettingsWindow::ActivateOpen(browser->GetProfile()->GetOriginalProfile(),
+                                    /*inactive=*/false)) {
+    chrome::ExecuteCommand(browser.get(), IDC_MYARC_HELP_RESTORE_DATA);
+  }
+  SettingsWindow::ShowAgentControlInOpen();
+}
+
+// UI thread. A client found no endpoint. Only tells the user: control stays
+// off until they turn it on themselves.
+void OnControlHint() {
+  PrefService* local_state = g_browser_process->local_state();
+  if (!local_state || IsControlEnabled(local_state) ||
+      browser_shutdown::IsTryingToQuit()) {
+    return;
+  }
+  // The welcome covers the window and offers the same setup.
+  const auto tour = ReadOnboardingTour(*local_state);
+  if (tour && std::string(tour->state) != "complete") {
+    return;
+  }
+  static base::TimeTicks last_shown;
+  const base::TimeTicks now = base::TimeTicks::Now();
+  if (!last_shown.is_null() && now - last_shown < kControlOffToastEvery) {
+    return;
+  }
+  BrowserWindowInterface* user = UserWindow();
+  views::Widget* widget =
+      user ? views::Widget::GetWidgetForNativeWindow(
+                 user->GetWindow()->GetNativeWindow())
+           : nullptr;
+  if (!widget) {
+    return;
+  }
+  last_shown = now;
+  ToastSpec spec;
+  spec.id = kControlOffToastId;
+  spec.title = u"An agent tried to connect to myArc";
+  spec.subtitle = u"Agent Control is turned off.";
+  spec.primary_label = u"Open Settings";
+  spec.on_primary =
+      base::BindOnce(&OpenAgentControlSettings, user->GetWeakPtr());
+  spec.show_close = true;
+  spec.duration = kControlOffToastFor;
+  ShowToast(widget, std::move(spec));
+}
+
+// Background sequence: watches for the empty file `myarc` leaves in the
+// control directory when it finds no endpoint, for as long as myArc runs.
+void WatchControlHint(scoped_refptr<base::SingleThreadTaskRunner> ui) {
+  const std::string path(foundation::control_hint_path());
+  if (path.empty()) {
+    return;
+  }
+  // Never destroyed: its sequence may not run again at shutdown.
+  static base::NoDestructor<base::FilePathWatcher> watcher;
+  const bool watching = watcher->Watch(
+      base::FilePath(path), base::FilePathWatcher::Type::kNonRecursive,
+      base::BindRepeating(
+          [](scoped_refptr<base::SingleThreadTaskRunner> ui,
+             const base::FilePath&, bool error) {
+            // Removing the file reports a change too, with nothing to take.
+            if (!error && foundation::take_control_hint()) {
+              ui->PostTask(FROM_HERE, base::BindOnce(&OnControlHint));
+            }
+          },
+          std::move(ui)));
+  LOG_IF(WARNING, !watching) << "Not watching for refused control clients";
+  // One left while myArc wasn't running says nothing about now.
+  foundation::take_control_hint();
+}
+
 void OnControlPrefChanged() {
   if (IsControlEnabled(g_browser_process->local_state())) {
+    DismissToastById(kControlOffToastId);
     if (!browser_shutdown::IsTryingToQuit()) {
       MaybeStartControlHost();
     }
@@ -612,6 +701,17 @@ void MaybeStartControlHost() {
     Registrar().Init(local_state);
     Registrar().Add(kControlEnabledPref,
                     base::BindRepeating(&OnControlPrefChanged));
+    // Automated launches leave the default directory's hint to the user's own
+    // myArc.
+    if (!GuardedLaunch() ||
+        base::Environment::Create()->HasVar("MYARC_CONTROL_DIR")) {
+      base::ThreadPool::CreateSequencedTaskRunner(
+          {base::MayBlock(), base::TaskPriority::USER_VISIBLE,
+           base::TaskShutdownBehavior::CONTINUE_ON_SHUTDOWN})
+          ->PostTask(FROM_HERE,
+                     base::BindOnce(&WatchControlHint,
+                                    content::GetUIThreadTaskRunner({})));
+    }
 #if BUILDFLAG(MYARC_TEST_HOOKS)
     StartTestHooks();
 #endif

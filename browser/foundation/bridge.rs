@@ -1657,6 +1657,12 @@ mod ffi {
         fn refuse_control_request(reply: &mut ControlReply, reason: &str);
         // UI thread: stops serving and removes the endpoint before returning.
         fn stop_control_host();
+        // Background thread: makes the control directory if needed and
+        // returns the path of the empty file a client leaves there when it
+        // finds no endpoint. Empty when the directory isn't private.
+        fn control_hint_path() -> String;
+        // Background thread: removes that file. False when there was none.
+        fn take_control_hint() -> bool;
 
         // The href of the best non-SVG `<link rel="icon">` in the head of
         // untrusted `html`, unresolved, or empty. Reads at most
@@ -5817,6 +5823,22 @@ pub fn stop_control_host() {
     if let Some(host) = host {
         host.stop();
     }
+}
+
+pub fn control_hint_path() -> String {
+    control::ipc::default_dir()
+        .filter(|dir| control::ipc::ensure_private_dir(dir).is_ok())
+        .and_then(|dir| {
+            dir.join(control::ipc::HINT_FILE)
+                .into_os_string()
+                .into_string()
+                .ok()
+        })
+        .unwrap_or_default()
+}
+
+pub fn take_control_hint() -> bool {
+    control::ipc::default_dir().is_some_and(|dir| control::ipc::take_hint(&dir))
 }
 
 fn boost_color_mode_to_ffi(mode: boosts::ColorMode) -> ffi::BoostColorMode {

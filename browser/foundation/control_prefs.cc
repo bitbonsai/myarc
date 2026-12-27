@@ -7,9 +7,12 @@
 #include "base/command_line.h"
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
+#include "base/logging.h"
+#include "base/no_destructor.h"
 #include "base/path_service.h"
 #include "base/process/launch.h"
 #include "base/strings/string_util.h"
+#include "base/synchronization/lock.h"
 #include "build/build_config.h"
 #include "components/prefs/pref_registry_simple.h"
 #include "components/prefs/pref_service.h"
@@ -30,6 +33,19 @@ void RegisterControlPrefs(PrefRegistrySimple& registry) {
   registry.RegisterBooleanPref(kControlEnabledPref, false);
   registry.RegisterBooleanPref(kControlEvalEnabledPref, false);
   registry.RegisterBooleanPref(kControlShowAgentOnAllowPref, true);
+}
+
+void EnableControl(PrefService* local_state) {
+  if (local_state && local_state->FindPreference(kControlEnabledPref)) {
+    local_state->SetBoolean(kControlEnabledPref, true);
+  }
+}
+
+bool WasControlTurnedOff(const PrefService* local_state) {
+  const PrefService::Preference* pref =
+      local_state ? local_state->FindPreference(kControlEnabledPref) : nullptr;
+  return pref && !pref->IsDefaultValue() &&
+         !local_state->GetBoolean(kControlEnabledPref);
 }
 
 bool IsControlForcedOn() {
@@ -86,6 +102,13 @@ void SetShowAgentOnAllow(PrefService* local_state, bool enabled) {
 
 namespace {
 
+// Turning control on refreshes the skill while an install may still run, and
+// both replace the same link and files.
+base::Lock& InstallLock() {
+  static base::NoDestructor<base::Lock> lock;
+  return *lock;
+}
+
 base::FilePath HomeDirPath() {
   if (const char* home = std::getenv("HOME"); home && *home) {
     return base::FilePath(home);
@@ -135,6 +158,7 @@ bool IsAgentSkillInstalled() {
 }
 
 std::string InstallCliAndAgentSkill() {
+  base::AutoLock lock(InstallLock());
   const base::FilePath cli = BundledMyarcCliPath();
   if (cli.empty()) {
     return "Bundled myarc CLI not found in this app build";
@@ -167,6 +191,24 @@ std::string InstallCliAndAgentSkill() {
     return trimmed.empty() ? "myarc skill install failed" : trimmed;
   }
   return std::string();
+}
+
+AgentSetupResult InstallCliSkillAndMcp() {
+  AgentSetupResult result;
+  result.error = InstallCliAndAgentSkill();
+  const base::FilePath cli = BundledMyarcCliPath();
+  if (cli.empty()) {
+    return result;
+  }
+  base::CommandLine cmd(cli);
+  cmd.AppendArg("mcp");
+  cmd.AppendArg("install");
+  std::string output;
+  result.mcp_ok = base::GetAppOutputAndError(cmd, &output);
+  LOG_IF(WARNING, !result.mcp_ok)
+      << "myarc mcp install didn't register with every tool; run it in a "
+         "terminal for details";
+  return result;
 }
 
 void RefreshAgentSkillIfInstalled() {

@@ -726,8 +726,13 @@ fn connect() -> Result<Client, NotConnected> {
             ipc::DIR_ENV
         )));
     };
+    // A myArc running with Agent Control off can then point the user to it.
+    let no_endpoint = |message| {
+        ipc::leave_hint(&dir);
+        unreachable(message)
+    };
     let map_error = |error: ConnectError| match error {
-        ConnectError::NotRunning { .. } | ConnectError::Stale { .. } => unreachable(format!(
+        ConnectError::NotRunning { .. } | ConnectError::Stale { .. } => no_endpoint(format!(
             "{error}, or pass --local to use an in-memory workspace"
         )),
         ConnectError::Denied { reason } => NotConnected {
@@ -742,7 +747,7 @@ fn connect() -> Result<Client, NotConnected> {
             if should_auto_launch() =>
         {
             if !is_control_enabled_in_local_state(&dir) {
-                return Err(unreachable(format!(
+                return Err(no_endpoint(format!(
                     "myArc is not running and browser control is off ({error}); \
                      turn on Allow agents to control myArc in Settings > Advanced > Agent Control"
                 )));
@@ -759,7 +764,7 @@ fn connect() -> Result<Client, NotConnected> {
                     Err(other) => return Err(map_error(other)),
                 }
             }
-            Err(unreachable(format!(
+            Err(no_endpoint(format!(
                 "launched myArc, but browser control did not come up within 12s ({error}); \
                  turn on Allow agents to control myArc in Settings > Advanced > Agent Control"
             )))

@@ -39,6 +39,15 @@ inline constexpr char kControlShowAgentOnAllowPref[] =
 
 void RegisterControlPrefs(PrefRegistrySimple& registry);
 
+// Turns on "Allow agents to control myArc". Only for a user's own request:
+// Let's go with Set up CLI & MCP checked, or Install in Settings. `local_state`
+// may be null.
+void EnableControl(PrefService* local_state);
+
+// True when the user turned the switch off themselves, rather than never
+// having touched it. `local_state` may be null.
+bool WasControlTurnedOff(const PrefService* local_state);
+
 // True when --myarc-enable-control was passed.
 bool IsControlForcedOn();
 
@@ -76,6 +85,21 @@ bool IsAgentSkillInstalled();
 // Links ~/.local/bin/myarc (macOS and Linux) and runs `<bundled myarc> skill install`.
 // Returns an empty string on success or a human-readable error. May block.
 std::string InstallCliAndAgentSkill();
+
+// What InstallCliSkillAndMcp() did.
+struct AgentSetupResult {
+  // Why the CLI or the skill wasn't installed; empty on success.
+  std::string error;
+  // False when `myarc mcp install` couldn't register with every detected
+  // tool, for example one whose myarc entry isn't stdio. Finding no tool at
+  // all is fine.
+  bool mcp_ok = true;
+};
+
+// InstallCliAndAgentSkill(), then `<bundled myarc> mcp install`, which
+// registers `myarc mcp` with the tools it finds. A tool that can't be
+// registered never fails the rest. May block.
+AgentSetupResult InstallCliSkillAndMcp();
 
 // If the user has already installed ~/.agents/skills/myarc-browser/SKILL.md,
 // refreshes it with this build's embedded skill so updates stay in sync.

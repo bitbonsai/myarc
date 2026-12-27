@@ -119,8 +119,6 @@ class OnboardingController final : public views::ViewObserver {
   // The picker's Import button: imports from `kind` through the record's
   // import step.
   void ImportFrom(foundation::BrowserImportKind kind);
-  // The CLI card's Install: the installer Settings > Advanced uses.
-  void InstallCli();
   void OnReportClosed();
   // The welcome fades away while the rows settle, then FinishReveal feeds
   // `reveal_done`.

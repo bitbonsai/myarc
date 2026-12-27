@@ -20,7 +20,6 @@ namespace views {
 class ImageView;
 class Label;
 class LabelButton;
-class StyledLabel;
 }  // namespace views
 
 namespace myarc {
@@ -37,10 +36,9 @@ namespace myarc {
 // above the headline and the choice, where it stays. At 4.3 s
 // "myArc, forever yours." slides in from the left while its blur clears,
 // and 0.4 s later the choice fades in under it: two glass cards, Import from
-// another browser (I) and Install CLI & MCP (C), and Let's go (Return) under
-// them. Import opens the unified import picker (import_picker.h) in place of
-// the column; Learn more opens myarc.dev/cli/ in a Little Arc, and the
-// welcome stays. Tab and Shift+Tab cycle the buttons and Esc closes the picker,
+// another browser (I) and the Set up CLI & MCP checkbox (C), checked at first,
+// and Let's go (Return) under them. Import opens the unified import picker
+// (import_picker.h) in place of the column. Tab and Shift+Tab cycle the buttons and Esc closes the picker,
 // then the welcome. Under Reduce Motion nothing moves: Play() fades the logo,
 // the headline and the choice in over 150 ms, and the picker swaps with a
 // fade. Its other changes ease on myarc.dev's curve in 300 ms.
@@ -56,8 +54,8 @@ class WelcomeView : public views::AccessiblePaneView {
  public:
   enum class Action {
     kStartBrowsing,
-    kInstallCli,
-    kLearnMore,
+    // The checkbox flipped; cli_checked() has its new state.
+    kToggleCli,
     kSkipTour,
   };
   using ActionCallback = base::RepeatingCallback<void(Action)>;
@@ -72,16 +70,12 @@ class WelcomeView : public views::AccessiblePaneView {
   // Shows or hides the Import card; hidden once something was imported.
   void SetImportOffered(bool offered);
 
-  // The CLI card's button while the installer runs, then its result: an
-  // empty `error` flips it to Installed ✓ and shows the try-it prompt.
-  void SetCliInstalling();
-  void SetCliInstalled(const std::string& error);
+  // The Set up CLI & MCP checkbox.
+  bool cli_checked() const;
+  void SetCliChecked(bool checked);
 
   // Opens the import picker in place of the column, as I does.
   void OpenPicker();
-
-  // Puts focus back on the default button, where I, C and Return work.
-  void FocusDefault();
 
   // Puts focus on the primary button, keeps Tab inside the window and says
   // what it shows.
@@ -127,11 +121,12 @@ class WelcomeView : public views::AccessiblePaneView {
 
  private:
   void Press(Action action);
+  void ToggleCli();
   void ClosePicker();
   // Swaps the column and the picker on the site's ease.
   void ShowPicker(bool show);
   bool PickerOpen() const;
-  // The cards, the try-it prompt and Let's go, laid out in `choice_`'s
+  // The cards and Let's go, laid out in `choice_`'s
   // width; returns their height.
   int LayoutChoice(int width, bool apply);
   // Starts the fields' drift once the view has a size and is playing.
@@ -152,16 +147,13 @@ class WelcomeView : public views::AccessiblePaneView {
   raw_ptr<views::ImageView> mark_ = nullptr;
   raw_ptr<views::Label> headline_ = nullptr;
   raw_ptr<views::Label> headline_blur_ = nullptr;
-  // The cards, the try-it prompt and Let's go, which fade as one.
+  // The cards and Let's go, which fade as one.
   raw_ptr<views::View> choice_ = nullptr;
   raw_ptr<views::View> import_card_ = nullptr;
   raw_ptr<views::View> cli_card_ = nullptr;
-  raw_ptr<views::View> try_prompt_ = nullptr;
   raw_ptr<views::Label> import_title_ = nullptr;
   raw_ptr<views::Label> import_subtitle_ = nullptr;
-  raw_ptr<views::Label> cli_title_ = nullptr;
   raw_ptr<views::LabelButton> import_ = nullptr;
-  raw_ptr<views::LabelButton> cli_ = nullptr;
   raw_ptr<views::LabelButton> start_ = nullptr;
   raw_ptr<ImportPicker> picker_ = nullptr;
   const ImportPicker::ImportCallback import_callback_;

@@ -11,8 +11,8 @@ Browser control is off by default. Until you turn it on in `Settings > Advanced 
 
 ## Quickstart (30 seconds)
 
-1. Open `Settings > Advanced > Agent Control` and turn on **Allow agents to control myArc**.
-2. Click **Install** on **CLI & Agent Skill** right below it (this links `~/.local/bin/myarc` and installs the `myarc-browser` skill for Claude Code, Codex, Antigravity, and Pi; or run `myarc skill install` / `npx skills add bitbonsai/myarc`).
+1. Open `Settings > Advanced > Agent Control`.
+2. Click **Install** on **CLI, Agent Skill & MCP**. This turns on **Allow agents to control myArc**, links `~/.local/bin/myarc`, installs the `myarc-browser` skill, and registers `myarc mcp` with Claude Code, Codex, Cursor, and Antigravity when they are present. **Set up CLI & MCP** on the Welcome screen does the same when you press **Let’s go** (or run `myarc skill install` / `npx skills add bitbonsai/myarc`).
 3. Ask your coding agent to open a page in myArc, then click **Allow** on the card at the bottom left of the window.
 
 ## The Agent Space and Agent Profile

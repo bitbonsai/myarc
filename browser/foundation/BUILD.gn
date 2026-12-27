@@ -663,9 +663,11 @@ source_set("browser_workspace_adapter") {
   deps = [
     ":agent_profile",
     ":arc_import",
+    ":command_ids",
     ":control_prompt",
     ":feed_viewer",
     ":feeds_service",
+    ":onboarding_prefs",
     ":screenshot",
     ":settings_window",
     ":tab_switcher",
@@ -959,7 +961,6 @@ source_set("onboarding") {
     ":browser_workspace_adapter",
     ":control_prefs",
     ":icons",
-    ":little_arc",
     ":toast",
     ":glass",
     ":onboarding_prefs",
@@ -976,7 +977,6 @@ source_set("onboarding") {
     "//skia",
     "//ui/accessibility",
     "//ui/base",
-    "//ui/base/clipboard",
     "//ui/color",
     "//ui/compositor",
     "//ui/display",
@@ -986,6 +986,7 @@ source_set("onboarding") {
     "//ui/gfx/codec",
     "//ui/gfx/geometry",
     "//ui/views/controls/webview",
+    "//url",
   ]
 }
 

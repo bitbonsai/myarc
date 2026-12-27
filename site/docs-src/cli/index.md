@@ -10,7 +10,7 @@ The bundled `myarc` CLI drives tabs in myArc over a local Unix socket. Turn on *
 ## Quickstart
 
 1. **Install myArc** for macOS or Linux and open it once.
-2. **Enable Agent Control & install the CLI:** Open `Settings > Advanced > Agent Control`, turn on **Allow agents to control myArc**, and click **Install** on **CLI & Agent Skill**. That links `~/.local/bin/myarc` and installs the `myarc-browser` skill for Claude Code, Codex, Cursor, and OpenCode.
+2. **Enable Agent Control & install the CLI:** Open `Settings > Advanced > Agent Control` and click **Install** on **CLI, Agent Skill & MCP**. That turns on **Allow agents to control myArc**, links `~/.local/bin/myarc`, installs the `myarc-browser` skill, and registers `myarc mcp` with the coding agents it finds.
 3. **Verify and try a first task:**
 
 ```sh
@@ -22,9 +22,9 @@ Or start a new agent session and ask: *"Use myArc to read the title of example.c
 
 ## Install the command
 
-The fastest way on macOS is to open `Settings > Advanced > Agent Control` and click **Install** on **CLI & Agent Skill**, which links `~/.local/bin/myarc` and installs the `myarc-browser` skill in one click.
+The fastest way on macOS is to open `Settings > Advanced > Agent Control` and click **Install** on **CLI, Agent Skill & MCP**, which links `~/.local/bin/myarc`, installs the `myarc-browser` skill and registers `myarc mcp` in one click.
 
-If you installed myArc with Homebrew on macOS, `myarc` is linked onto your `PATH`. On Linux packages the CLI is `/opt/myarc/helpers/myarc` (or `helpers/myarc` inside the extracted `.tar.xz`), or `~/.local/bin/myarc` after **Install CLI & Agent Skill**. `/usr/bin/myarc` launches the browser and passes CLI subcommands on to `/opt/myarc/helpers/myarc`.
+If you installed myArc with Homebrew on macOS, `myarc` is linked onto your `PATH`. On Linux packages the CLI is `/opt/myarc/helpers/myarc` (or `helpers/myarc` inside the extracted `.tar.xz`), or `~/.local/bin/myarc` after installing **CLI, Agent Skill & MCP** in Settings. `/usr/bin/myarc` launches the browser and passes CLI subcommands on to `/opt/myarc/helpers/myarc`.
 
 To link the DMG binary manually without `sudo`:
 

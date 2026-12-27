@@ -15,7 +15,7 @@ myarc skill
 
 ## Install it in one click or one command
 
-Open `Settings > Advanced > Agent Control` in myArc and click **Install** on **CLI & Agent Skill** to link `~/.local/bin/myarc` and install the `myarc-browser` skill automatically. Once installed, myArc keeps the skill file up to date in the background after updates whenever Agent Control is enabled.
+Open `Settings > Advanced > Agent Control` in myArc and click **Install** on **CLI, Agent Skill & MCP** to link `~/.local/bin/myarc`, install the `myarc-browser` skill and register `myarc mcp` automatically. This also turns on **Allow agents to control myArc**. Once installed, myArc keeps the skill file up to date in the background after updates whenever Agent Control is enabled.
 
 Or run `myarc skill install` from a terminal to write the embedded `myarc-browser` skill directly to `~/.agents/skills/myarc-browser/SKILL.md` and link it into the agents you have:
 

@@ -2094,9 +2094,9 @@ class AdvancedPage : public views::View, public BoostsService::Observer {
         u"Install");
     skill_button_ = skill_button.get();
     control_group_->AddRow(
-        u"CLI & Agent Skill",
-        u"Link myarc and install the myarc-browser skill for Claude Code, "
-        u"Codex, Antigravity and Pi",
+        u"CLI, Agent Skill & MCP",
+        u"Link myarc, install the skill, and register myarc mcp for detected "
+        u"tools",
         std::move(skill_button));
 
     control_help_ = AddLabel(
@@ -2150,6 +2150,14 @@ class AdvancedPage : public views::View, public BoostsService::Observer {
     const int max_y = std::max(0, content_->height() - scroll_->height());
     scroll_->ScrollToOffset(
         gfx::PointF(0.0f, std::clamp(fraction, 0.0f, 1.0f) * max_y));
+    UpdateScrollFade();
+  }
+
+  // Puts the Agent Control section at the top, or as near as the page allows.
+  void ScrollToAgentControl() {
+    const int max_y = std::max(0, content_->height() - scroll_->height());
+    scroll_->ScrollToOffset(
+        gfx::PointF(0.0f, std::min(control_title_->y(), max_y)));
     UpdateScrollFade();
   }
 
@@ -2289,25 +2297,33 @@ class AdvancedPage : public views::View, public BoostsService::Observer {
     if (skill_button_) {
       skill_button_->SetEnabled(false);
     }
-    skill_status_ = u"Installing CLI & agent skill…";
+    skill_status_ = u"Installing CLI, agent skill & MCP…";
+    // Installing is asking for agents to work, so their switch goes on too.
+    EnableControl(local_state_);
     UpdateControl();
     base::ThreadPool::PostTaskAndReplyWithResult(
         FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
-        base::BindOnce(&InstallCliAndAgentSkill),
+        base::BindOnce(&InstallCliSkillAndMcp),
         base::BindOnce(&AdvancedPage::OnSkillInstalled,
                        weak_factory_.GetWeakPtr()));
   }
 
-  void OnSkillInstalled(std::string error) {
+  void OnSkillInstalled(AgentSetupResult result) {
     if (skill_button_) {
       skill_button_->SetEnabled(true);
-      if (error.empty()) {
+      if (result.error.empty()) {
         skill_button_->SetText(u"Reinstall");
       }
     }
-    skill_status_ = error.empty()
-                        ? u"Agent skill: Installed to ~/.agents/skills"
-                        : base::UTF8ToUTF16("Skill install failed: " + error);
+    if (!result.error.empty()) {
+      skill_status_ = base::UTF8ToUTF16("Install failed: " + result.error);
+    } else if (!result.mcp_ok) {
+      skill_status_ =
+          u"CLI & agent skill: Installed · MCP: run myarc mcp install to see "
+          u"which tool was skipped";
+    } else {
+      skill_status_ = u"CLI, agent skill & MCP: Installed";
+    }
     UpdateControl();
   }
 
@@ -6221,9 +6237,9 @@ constexpr auto kSettingSearchIndex = std::to_array<SettingSearchEntry>({
      u"Enable the local CLI and MCP control server in the Agent Space",
      u"Advanced", u"agent control cli mcp automation bot",
      SettingsWindow::Section::kAdvanced, 0.0f},
-    {u"CLI & Agent Skill installer",
-     u"Link ~/.local/bin/myarc and install the myarc-browser agent skill",
-     u"Advanced", u"cli skill install claude codex pi antigravity",
+    {u"CLI, Agent Skill & MCP installer",
+     u"Link myarc, install the agent skill, and register myarc mcp",
+     u"Advanced", u"cli skill mcp install claude codex cursor pi antigravity",
      SettingsWindow::Section::kAdvanced, 0.0f},
     {u"JavaScript evaluation for agents",
      u"Opt in to running myarc eval / MCP page_eval in the Agent Space",
@@ -6770,6 +6786,8 @@ class SettingsView : public views::View {
     }
   }
 
+  void ScrollToAgentControl() { advanced_->ScrollToAgentControl(); }
+
   void OpenAirTrafficControl() {
     if (atc_overlay_) {
       atc_overlay_->Open();
@@ -7020,6 +7038,18 @@ bool SettingsWindow::ActivateOpen(const Profile* profile, bool inactive) {
     g_open->widget_->Show();
   }
   return true;
+}
+
+// static
+void SettingsWindow::ShowAgentControlInOpen() {
+  if (!g_open || !g_open->widget_) {
+    return;
+  }
+  g_open->Show(Section::kAdvanced, /*inactive=*/false);
+  // The page has no height to scroll until its first layout.
+  g_open->widget_->LayoutRootViewIfNecessary();
+  static_cast<SettingsView*>(g_open->delegate_->GetContentsView())
+      ->ScrollToAgentControl();
 }
 
 void SettingsWindow::Show(Section section, bool inactive) {

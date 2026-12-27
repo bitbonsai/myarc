@@ -190,6 +190,43 @@ fn mcp_session_goes_over_ipc() {
 }
 
 #[test]
+fn no_endpoint_leaves_a_hint_only_in_a_private_directory() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = std::env::temp_dir().join(format!("mct-hint-{}", std::process::id()));
+    let hint = dir.join("connect-hint");
+    let run = || {
+        Command::new(env!("CARGO_BIN_EXE_myarc"))
+            .args(["run", "space.list"])
+            .env("MYARC_CONTROL_DIR", &dir)
+            .output()
+            .unwrap()
+            .status
+            .code()
+    };
+    assert_eq!(run(), Some(3));
+    assert!(!dir.exists(), "the CLI must not create the directory");
+
+    std::fs::create_dir(&dir).unwrap();
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(run(), Some(3));
+    assert!(!hint.exists());
+
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+    // A retry finds the first hint still there.
+    for _ in 0..2 {
+        assert_eq!(run(), Some(3));
+        let meta = std::fs::symlink_metadata(&hint).unwrap();
+        assert!(meta.is_file());
+        assert_eq!(meta.len(), 0);
+        assert_eq!(meta.permissions().mode() & 0o777, 0o600);
+    }
+    assert!(myarc_control::ipc::take_hint(&dir));
+    assert!(!myarc_control::ipc::take_hint(&dir));
+    std::fs::remove_dir(&dir).unwrap();
+}
+
+#[test]
 fn mcp_without_a_browser_answers_tool_errors() {
     let missing = std::env::temp_dir().join(format!("mct-none-{}", std::process::id()));
     let mut child = Command::new(env!("CARGO_BIN_EXE_myarc"))

@@ -36,7 +36,7 @@ On **macOS** (DMG or Homebrew install):
 claude mcp add --scope user myarc -- "/Applications/myArc.app/Contents/Helpers/myarc" mcp
 ```
 
-On **Linux**, use `/opt/myarc/helpers/myarc` for packages (`.deb`, `.rpm`, Arch), `<extracted>/helpers/myarc` for the `.tar.xz`, or `~/.local/bin/myarc` after **Install CLI & Agent Skill**:
+On **Linux**, use `/opt/myarc/helpers/myarc` for packages (`.deb`, `.rpm`, Arch), `<extracted>/helpers/myarc` for the `.tar.xz`, or `~/.local/bin/myarc` after installing **CLI, Agent Skill & MCP** in Settings:
 
 ```sh
 claude mcp add --scope user myarc -- /opt/myarc/helpers/myarc mcp
@@ -57,7 +57,7 @@ Point any MCP client (Cursor, Codex, Windsurf, or custom stdio harnesses) at `my
 }
 ```
 
-On Linux, set `"command"` to `/opt/myarc/helpers/myarc` (packages), `<extracted>/helpers/myarc` (tarball), or `~/.local/bin/myarc` (after **Install CLI & Agent Skill**).
+On Linux, set `"command"` to `/opt/myarc/helpers/myarc` (packages), `<extracted>/helpers/myarc` (tarball), or `~/.local/bin/myarc` (after installing **CLI, Agent Skill & MCP** in Settings).
 
 ## Tool naming
 

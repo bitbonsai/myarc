@@ -24,10 +24,9 @@
 #include "myarc/welcome_palette.h"
 #include "myarc/welcome_ribbon.h"
 #include "myarc/welcome_timeline.h"
-#include "ui/base/clipboard/clipboard_buffer.h"
-#include "ui/base/clipboard/scoped_clipboard_writer.h"
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "third_party/skia/include/core/SkColor.h"
+#include "third_party/skia/include/core/SkPathBuilder.h"
 #include "ui/accessibility/ax_enums.mojom.h"
 #include "ui/base/accelerators/accelerator.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
@@ -57,12 +56,12 @@
 #include "ui/views/animation/animation_builder.h"
 #include "ui/views/background.h"
 #include "ui/views/border.h"
+#include "ui/views/controls/button/button.h"
 #include "ui/views/controls/button/label_button.h"
 #include "ui/views/controls/focus_ring.h"
 #include "ui/views/controls/highlight_path_generator.h"
 #include "ui/views/controls/image_view.h"
 #include "ui/views/controls/label.h"
-#include "ui/views/controls/styled_label.h"
 #include "ui/views/controls/textfield/textfield.h"
 #include "ui/views/controls/webview/webview.h"
 #include "ui/views/focus/focus_manager.h"
@@ -88,13 +87,9 @@ constexpr char16_t kStart[] = u"Let\u2019s go";
 constexpr char16_t kImportTitle[] = u"Import from another browser";
 constexpr char16_t kImportSubtitle[] =
     u"Arc, Chrome, Safari, Firefox, Brave, Zen, Dia, or HTML bookmarks";
-constexpr char16_t kCliTitle[] = u"Install CLI & MCP";
+constexpr char16_t kCliTitle[] = u"Set up CLI & MCP";
 constexpr char16_t kCliSubtitle[] =
-    u"Isolated Agent Space for Claude Code, Codex & Cursor. ";
-constexpr char16_t kLearnMore[] = u"Learn more \u2192";
-constexpr char16_t kTryPrompt[] =
-    u"Use myArc to read the title of example.com in an ephemeral tab, then "
-    u"close it.";
+    u"For Claude Code, Codex, Cursor & Antigravity";
 
 // The logo's full display size; short windows shrink it to fit.
 constexpr int kMarkSize = 120;
@@ -111,9 +106,9 @@ constexpr int kCardGap = 14;
 constexpr int kStartGap = 28;
 constexpr int kCardButtonHeight = 36;
 constexpr int kCardButtonRadius = 9;
+constexpr int kCardRadius = 15;
 constexpr SkColor kInkDim = SkColorSetARGB(0xB8, 0xF5, 0xF2, 0xEC);
-constexpr SkColor kLink = SkColorSetRGB(0x82, 0xB4, 0xFF);
-constexpr SkColor kGreen = SkColorSetRGB(0x34, 0xD3, 0x99);
+constexpr SkColor kCheckFill = SkColorSetRGB(0x0A, 0x84, 0xFF);
 constexpr SkColor kDoneInk = SkColorSetRGB(0xA7, 0xF3, 0xD0);
 constexpr SkColor kDoneFill = SkColorSetARGB(0x29, 0x34, 0xD3, 0x99);
 // The picker's swap with the column.
@@ -137,7 +132,6 @@ constexpr base::TimeDelta kBlurIn = base::Milliseconds(300);
 constexpr int kEaseLegs = 10;
 
 constexpr base::TimeDelta kReducedFade = base::Milliseconds(150);
-constexpr base::TimeDelta kCopiedFor = base::Milliseconds(1400);
 constexpr base::TimeDelta kThemeFade = base::Milliseconds(350);
 constexpr base::TimeDelta kExit = base::Milliseconds(350);
 constexpr float kExitSlide = 64;
@@ -207,6 +201,44 @@ gfx::Transform MarkAt(float up, float turn) {
   return transform;
 }
 
+// Keeps Return and Tab working from arrival, without drawing a harsh focus
+// ring until the user actually traverses with the keyboard.
+void RingOnlyOnTraversal(views::View& view) {
+  if (views::FocusRing* ring = views::FocusRing::Get(&view)) {
+    ring->SetHasFocusPredicate(base::BindRepeating([](const views::View* v) {
+      const views::FocusManager* manager = v->GetFocusManager();
+      return v->HasFocus() && manager &&
+             manager->focus_change_reason() ==
+                 views::FocusManager::FocusChangeReason::kFocusTraversal;
+    }));
+  }
+}
+
+// A key's badge: `key`, or the Return arrow for 0.
+void PaintKeycap(gfx::Canvas* canvas,
+                 const gfx::Rect& badge,
+                 char16_t key,
+                 SkColor ink) {
+  cc::PaintFlags flags;
+  flags.setAntiAlias(true);
+  flags.setColor(SkColorSetA(SK_ColorWHITE, 0x14));
+  canvas->DrawRoundRect(gfx::RectF(badge), 4, flags);
+  flags.setStyle(cc::PaintFlags::kStroke_Style);
+  flags.setStrokeWidth(1);
+  flags.setColor(SkColorSetA(SK_ColorWHITE, 0x26));
+  gfx::RectF rim(badge);
+  rim.Inset(0.5f);
+  canvas->DrawRoundRect(rim, 3.5f, flags);
+  if (key) {
+    canvas->DrawStringRectWithFlags(std::u16string(1, key),
+                                    Font(0, gfx::Font::Weight::MEDIUM), ink,
+                                    badge, gfx::Canvas::TEXT_ALIGN_CENTER);
+  } else {
+    canvas->DrawImageInt(gfx::CreateVectorIcon(kCornerDownLeftIcon, 14, ink),
+                         badge.x() + (badge.width() - 14) / 2, badge.y() + 3);
+  }
+}
+
 // macOS views buttons ignore Return and take focus only with Full Keyboard
 // Access; the welcome needs both.
 class SheetButton : public views::LabelButton {
@@ -223,16 +255,7 @@ class SheetButton : public views::LabelButton {
     // first launch from the Finder.
     SetAppearDisabledInInactiveWidget(false);
     views::InstallRoundRectHighlightPathGenerator(this, gfx::Insets(), radius);
-    // Keep Return and Tab working from arrival, without drawing a harsh focus
-    // ring until the user actually traverses with the keyboard.
-    if (views::FocusRing* ring = views::FocusRing::Get(this)) {
-      ring->SetHasFocusPredicate(base::BindRepeating([](const views::View* v) {
-        const views::FocusManager* manager = v->GetFocusManager();
-        return v->HasFocus() && manager &&
-               manager->focus_change_reason() ==
-                   views::FocusManager::FocusChangeReason::kFocusTraversal;
-      }));
-    }
+    RingOnlyOnTraversal(*this);
   }
 
   bool OnKeyPressed(const ui::KeyEvent& event) override {
@@ -271,26 +294,8 @@ class SheetButton : public views::LabelButton {
     }
     const gfx::Rect badge(label()->bounds().right() + 8,
                           (height() - 20) / 2, KeycapWidth(), 20);
-    cc::PaintFlags flags;
-    flags.setAntiAlias(true);
-    flags.setColor(SkColorSetA(SK_ColorWHITE, 0x14));
-    canvas->DrawRoundRect(gfx::RectF(badge), 4, flags);
-    flags.setStyle(cc::PaintFlags::kStroke_Style);
-    flags.setStrokeWidth(1);
-    flags.setColor(SkColorSetA(SK_ColorWHITE, 0x26));
-    gfx::RectF rim(badge);
-    rim.Inset(0.5f);
-    canvas->DrawRoundRect(rim, 3.5f, flags);
-    const SkColor ink = SkColorSetA(SK_ColorWHITE, GetEnabled() ? 0xBF : 0x66);
-    if (key_) {
-      canvas->DrawStringRectWithFlags(std::u16string(1, key_),
-          Font(0, gfx::Font::Weight::MEDIUM), ink, badge,
-          gfx::Canvas::TEXT_ALIGN_CENTER);
-    } else {
-      canvas->DrawImageInt(gfx::CreateVectorIcon(kCornerDownLeftIcon, 14, ink),
-                           badge.x() + (badge.width() - 14) / 2,
-                           badge.y() + 3);
-    }
+    PaintKeycap(canvas, badge, key_,
+                SkColorSetA(SK_ColorWHITE, GetEnabled() ? 0xBF : 0x66));
   }
 
   // Keeps Return from reaching the window's accelerators first.
@@ -331,6 +336,20 @@ std::unique_ptr<views::Label> CardLabel(const std::u16string& text,
   label->SetEnabledColor(color);
   label->SetHorizontalAlignment(gfx::ALIGN_LEFT);
   return label;
+}
+
+// A card's glass and rim.
+void PaintCard(gfx::Canvas* canvas, const gfx::Rect& bounds, bool hovered) {
+  cc::PaintFlags flags;
+  flags.setAntiAlias(true);
+  gfx::RectF card(bounds);
+  flags.setColor(SkColorSetA(SK_ColorWHITE, hovered ? 0x1D : 0x13));
+  canvas->DrawRoundRect(card, kCardRadius, flags);
+  card.Inset(0.5f);
+  flags.setStyle(cc::PaintFlags::kStroke_Style);
+  flags.setStrokeWidth(1);
+  flags.setColor(SkColorSetA(SK_ColorWHITE, hovered ? 0x38 : 0x24));
+  canvas->DrawRoundRect(card, kCardRadius - 0.5f, flags);
 }
 
 // A glass card: its icon, title and subtitle, and its button at the right.
@@ -380,17 +399,9 @@ class Card : public views::View {
   }
 
   void OnPaint(gfx::Canvas* canvas) override {
+    PaintCard(canvas, GetLocalBounds(), hovered_);
     cc::PaintFlags flags;
     flags.setAntiAlias(true);
-    gfx::RectF card(GetLocalBounds());
-    flags.setColor(SkColorSetA(SK_ColorWHITE, hovered_ ? 0x1D : 0x13));
-    canvas->DrawRoundRect(card, 15, flags);
-    card.Inset(0.5f);
-    flags.setStyle(cc::PaintFlags::kStroke_Style);
-    flags.setStrokeWidth(1);
-    flags.setColor(SkColorSetA(SK_ColorWHITE, hovered_ ? 0x38 : 0x24));
-    canvas->DrawRoundRect(card, 14.5f, flags);
-    flags.setStyle(cc::PaintFlags::kFill_Style);
     const gfx::Rect icon(18, (height() - 40) / 2, 40, 40);
     flags.setColor(SkColorSetA(SK_ColorWHITE, 0x17));
     canvas->DrawRoundRect(gfx::RectF(icon), 11, flags);
@@ -419,92 +430,131 @@ class Card : public views::View {
 BEGIN_METADATA(Card)
 END_METADATA
 
-// Shown once the CLI is installed: the prompt to try first, with Copy.
-class TryPrompt : public views::View {
-  METADATA_HEADER(TryPrompt, views::View)
+// The Set up CLI & MCP card: one checkbox, so a click anywhere flips it.
+class ToggleCard : public views::Button {
+  METADATA_HEADER(ToggleCard, views::Button)
 
  public:
-  TryPrompt() {
-#if BUILDFLAG(IS_MAC)
-    const std::u16string head = u"Installed ~/.local/bin/myarc + agent skill";
-#else
-    const std::u16string head = u"Installed the myarc CLI + agent skill";
-#endif
-    head_ = AddChildView(
-        CardLabel(head, -2, gfx::Font::Weight::SEMIBOLD, kGreen));
-    prompt_ = AddChildView(CardLabel(
-        base::StrCat({u"\u201C", kTryPrompt, u"\u201D"}), -1,
-        gfx::Font::Weight::NORMAL, kInkDim));
-    prompt_->SetMultiLine(true);
-    copy_ = AddChildView(std::make_unique<views::LabelButton>(
-        base::BindRepeating(&TryPrompt::Copy, base::Unretained(this)),
-        u"Copy prompt"));
-    copy_->SetFocusBehavior(FocusBehavior::ALWAYS);
-    copy_->SetAppearDisabledInInactiveWidget(false);
-    copy_->SetHorizontalAlignment(gfx::ALIGN_CENTER);
-    copy_->SetBackground(controls::CreateButtonBackground(
-        controls::Kind::kSecondary, controls::ButtonSize{22, 6.f, 9, 11},
-        /*dark=*/true));
-    copy_->SetEnabledTextColors(kInk);
-    copy_->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 9)));
-    views::InstallRoundRectHighlightPathGenerator(copy_, gfx::Insets(), 6);
-    SetButtonFont(*copy_, Font(-2, gfx::Font::Weight::NORMAL));
+  ToggleCard(PressedCallback callback,
+             WelcomeView& welcome,
+             const std::u16string& title,
+             const std::u16string& subtitle,
+             char16_t key)
+      : views::Button(std::move(callback)), welcome_(&welcome), key_(key) {
+    SetFocusBehavior(FocusBehavior::ALWAYS);
+    GetViewAccessibility().SetRole(ax::mojom::Role::kCheckBox);
+    GetViewAccessibility().SetName(title);
+    GetViewAccessibility().SetDescription(subtitle);
+    title_ = AddChildView(
+        CardLabel(title, 1, gfx::Font::Weight::SEMIBOLD, SK_ColorWHITE));
+    subtitle_ = AddChildView(
+        CardLabel(subtitle, -1, gfx::Font::Weight::NORMAL, kInkDim));
+    subtitle_->SetMultiLine(true);
+    for (views::Label* label : {title_.get(), subtitle_.get()}) {
+      label->SetCanProcessEventsWithinSubtree(false);
+      label->GetViewAccessibility().SetIsIgnored(true);
+    }
+    views::InstallRoundRectHighlightPathGenerator(this, gfx::Insets(),
+                                                  kCardRadius);
+    RingOnlyOnTraversal(*this);
+    SetChecked(true);
+  }
+
+  bool checked() const { return checked_; }
+  void SetChecked(bool checked) {
+    checked_ = checked;
+    GetViewAccessibility().SetCheckedState(
+        checked ? ax::mojom::CheckedState::kTrue
+                : ax::mojom::CheckedState::kFalse);
+    SchedulePaint();
   }
 
   int HeightFor(int width) const {
-    return 12 + 22 + 6 + prompt_->GetHeightForWidth(std::max(0, width - 32)) +
-           12;
+    const int body = title_->GetPreferredSize().height() + 4 +
+                     subtitle_->GetHeightForWidth(TextWidth(width));
+    return std::max(40, body) + 32;
   }
 
   gfx::Size CalculatePreferredSize(
       const views::SizeBounds& available_size) const override {
-    return gfx::Size(kColumnWidth, HeightFor(kColumnWidth));
+    const int width = available_size.width().is_bounded()
+                          ? available_size.width().value()
+                          : kColumnWidth;
+    return gfx::Size(width, HeightFor(width));
   }
 
   void Layout(PassKey) override {
-    const int copy = copy_->GetPreferredSize().width();
-    copy_->SetBounds(width() - 16 - copy, 12, copy, 22);
-    head_->SetBounds(16, 12, std::max(0, copy_->x() - 24), 22);
-    prompt_->SetBounds(16, 12 + 22 + 6, std::max(0, width() - 32),
-                       prompt_->GetHeightForWidth(std::max(0, width() - 32)));
+    const int text = TextWidth(width());
+    const int title = title_->GetPreferredSize().height();
+    const int subtitle = subtitle_->GetHeightForWidth(text);
+    const int top = (height() - (title + 4 + subtitle)) / 2;
+    title_->SetBounds(kTextLeft, top, text, title);
+    subtitle_->SetBounds(kTextLeft, top + title + 4, text, subtitle);
   }
 
-  void OnPaint(gfx::Canvas* canvas) override {
+  void PaintButtonContents(gfx::Canvas* canvas) override {
+    const bool hot = GetState() == STATE_HOVERED || GetState() == STATE_PRESSED;
+    PaintCard(canvas, GetLocalBounds(), hot);
+    // In the Import card's icon column, level with the title line.
+    const gfx::RectF box(18 + (40 - kBox) / 2.f,
+                         title_->bounds().CenterPoint().y() - kBox / 2.f, kBox,
+                         kBox);
     cc::PaintFlags flags;
     flags.setAntiAlias(true);
-    gfx::RectF box(GetLocalBounds());
-    flags.setColor(SkColorSetARGB(0x8F, 0x0A, 0x0E, 0x18));
-    canvas->DrawRoundRect(box, 12, flags);
-    box.Inset(0.5f);
+    flags.setColor(checked_ ? kCheckFill : SkColorSetA(SK_ColorWHITE, 0x12));
+    canvas->DrawRoundRect(box, 6, flags);
     flags.setStyle(cc::PaintFlags::kStroke_Style);
-    flags.setStrokeWidth(1);
-    flags.setColor(SkColorSetA(SK_ColorWHITE, 0x1F));
-    canvas->DrawRoundRect(box, 11.5f, flags);
+    if (checked_) {
+      flags.setColor(SK_ColorWHITE);
+      flags.setStrokeWidth(2.2f);
+      flags.setStrokeCap(cc::PaintFlags::kRound_Cap);
+      flags.setStrokeJoin(cc::PaintFlags::kRound_Join);
+      canvas->DrawPath(SkPathBuilder()
+                           .moveTo(box.x() + 5.8f, box.y() + 11.4f)
+                           .lineTo(box.x() + 9.4f, box.y() + 15.f)
+                           .lineTo(box.x() + 16.4f, box.y() + 7.4f)
+                           .detach(),
+                       flags);
+    } else {
+      gfx::RectF rim = box;
+      rim.Inset(0.5f);
+      flags.setStrokeWidth(1);
+      flags.setColor(SkColorSetA(SK_ColorWHITE, hot ? 0x80 : 0x59));
+      canvas->DrawRoundRect(rim, 5.5f, flags);
+    }
+    PaintKeycap(canvas,
+                gfx::Rect(width() - 18 - 12 - kKeycap, (height() - kKeycap) / 2,
+                          kKeycap, kKeycap),
+                key_, SkColorSetA(SK_ColorWHITE, 0xBF));
+  }
+
+  // views::View:
+  bool OnKeyPressed(const ui::KeyEvent& event) override {
+    return welcome_->OnKeyPressed(event) || views::Button::OnKeyPressed(event);
+  }
+  // Keeps Return, which is Let's go, from the window's accelerators.
+  bool SkipDefaultKeyEventProcessing(const ui::KeyEvent& event) override {
+    return event.key_code() == ui::VKEY_RETURN ||
+           views::Button::SkipDefaultKeyEventProcessing(event);
   }
 
  private:
-  void Copy() {
-    ui::ScopedClipboardWriter(ui::ClipboardBuffer::kCopyPaste)
-        .WriteText(kTryPrompt);
-    copy_->SetText(u"Copied \u2713");
-    copy_->GetViewAccessibility().AnnounceText(u"Prompt copied");
-    InvalidateLayout();
-    copied_timer_.Start(FROM_HERE, kCopiedFor,
-                        base::BindOnce(
-                            [](TryPrompt* prompt) {
-                              prompt->copy_->SetText(u"Copy prompt");
-                              prompt->InvalidateLayout();
-                            },
-                            base::Unretained(this)));
+  static constexpr int kBox = 22;
+  static constexpr int kKeycap = 20;
+  static constexpr int kTextLeft = 18 + 40 + 16;
+
+  static int TextWidth(int width) {
+    return std::max(0, width - kTextLeft - 16 - kKeycap - 12 - 18);
   }
 
-  raw_ptr<views::Label> head_ = nullptr;
-  raw_ptr<views::Label> prompt_ = nullptr;
-  raw_ptr<views::LabelButton> copy_ = nullptr;
-  base::OneShotTimer copied_timer_;
+  const raw_ptr<WelcomeView> welcome_;
+  const char16_t key_;
+  bool checked_ = false;
+  raw_ptr<views::Label> title_ = nullptr;
+  raw_ptr<views::Label> subtitle_ = nullptr;
 };
 
-BEGIN_METADATA(TryPrompt)
+BEGIN_METADATA(ToggleCard)
 END_METADATA
 
 // Card and Let's go buttons: `kind`'s fill, or the done state's green.
@@ -747,37 +797,9 @@ WelcomeView::WelcomeView(ActionCallback action,
       std::move(import_button)));
   import_card_->SetVisible(false);
 
-  auto cli = std::make_unique<SheetButton>(
-      base::BindRepeating(pressed, base::Unretained(this),
-                          Action::kInstallCli),
-      u"Install", kCardButtonRadius, *this, u'C');
-  cli_ = cli.get();
-  StyleButton(*cli_, controls::Kind::kSecondary, kCardButton);
-  auto cli_title =
-      CardLabel(kCliTitle, 1, gfx::Font::Weight::SEMIBOLD, SK_ColorWHITE);
-  cli_title_ = cli_title.get();
-  // Learn more opens a tab under the welcome, which stays.
-  auto cli_subtitle = std::make_unique<views::StyledLabel>();
-  cli_subtitle->SetText(base::StrCat({kCliSubtitle, kLearnMore}));
-  cli_subtitle->SetDisplayedOnBackgroundColor(SkColorSetRGB(0x1A, 0x22, 0x30));
-  const size_t link_at = std::u16string_view(kCliSubtitle).size();
-  views::StyledLabel::RangeStyleInfo text_style;
-  text_style.override_color = kInkDim;
-  text_style.custom_font = Font(-1, gfx::Font::Weight::NORMAL);
-  cli_subtitle->AddStyleRange(gfx::Range(0, link_at), text_style);
-  views::StyledLabel::RangeStyleInfo link_style =
-      views::StyledLabel::RangeStyleInfo::CreateForLink(base::BindRepeating(
-          pressed, base::Unretained(this), Action::kLearnMore));
-  link_style.override_color = kLink;
-  link_style.custom_font = Font(-1, gfx::Font::Weight::MEDIUM);
-  cli_subtitle->AddStyleRange(
-      gfx::Range(link_at, link_at + std::u16string_view(kLearnMore).size()),
-      link_style);
-  cli_card_ = choice_->AddChildView(std::make_unique<Card>(
-      u">_", std::move(cli_title), std::move(cli_subtitle), std::move(cli)));
-
-  try_prompt_ = choice_->AddChildView(std::make_unique<TryPrompt>());
-  try_prompt_->SetVisible(false);
+  cli_card_ = choice_->AddChildView(std::make_unique<ToggleCard>(
+      base::BindRepeating(&WelcomeView::ToggleCli, base::Unretained(this)),
+      *this, kCliTitle, kCliSubtitle, u'C'));
 
   start_ = choice_->AddChildView(std::make_unique<SheetButton>(
       base::BindRepeating(pressed, base::Unretained(this),
@@ -787,7 +809,7 @@ WelcomeView::WelcomeView(ActionCallback action,
   StyleButton(*start_, controls::Kind::kSecondary, kStartButton);
   start_->SetEnabledTextColors(kInk);
   for (views::LabelButton* button :
-       {import_.get(), cli_.get(), start_.get()}) {
+       {import_.get(), start_.get()}) {
     button->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 14)));
     SetButtonFont(*button, Font(button == start_ ? 1 : 0,
                                 gfx::Font::Weight::SEMIBOLD));
@@ -973,29 +995,20 @@ void WelcomeView::SetImportOffered(bool offered) {
   InvalidateLayout();
 }
 
-void WelcomeView::SetCliInstalling() {
-  cli_->SetText(u"Installing\u2026");
-  cli_->SetEnabled(false);
-  InvalidateLayout();
+bool WelcomeView::cli_checked() const {
+  return views::AsViewClass<ToggleCard>(cli_card_.get())->checked();
 }
 
-void WelcomeView::SetCliInstalled(const std::string& error) {
-  if (!error.empty()) {
-    cli_->SetText(u"Retry");
-    cli_->SetEnabled(true);
-    cli_->GetViewAccessibility().AnnounceText(
-        base::UTF8ToUTF16("Install failed: " + error));
-    InvalidateLayout();
+void WelcomeView::SetCliChecked(bool checked) {
+  views::AsViewClass<ToggleCard>(cli_card_.get())->SetChecked(checked);
+}
+
+void WelcomeView::ToggleCli() {
+  if (exiting_) {
     return;
   }
-  const bool had_focus = cli_->HasFocus();
-  StyleDone(*cli_, u"Installed \u2713");
-  cli_title_->SetText(u"CLI & MCP installed \u2713");
-  try_prompt_->SetVisible(true);
-  InvalidateLayout();
-  if (had_focus) {
-    GetDefaultFocusableChild()->RequestFocus();
-  }
+  SetCliChecked(!cli_checked());
+  Press(Action::kToggleCli);
 }
 
 bool WelcomeView::PickerOpen() const {
@@ -1192,17 +1205,12 @@ int WelcomeView::LayoutChoice(int width, bool apply) {
     if (!card->GetVisible()) {
       continue;
     }
-    const int height = views::AsViewClass<Card>(card)->HeightFor(width);
+    const int height =
+        card == cli_card_
+            ? views::AsViewClass<ToggleCard>(card)->HeightFor(width)
+            : views::AsViewClass<Card>(card)->HeightFor(width);
     if (apply) {
       card->SetBounds(0, y, width, height);
-    }
-    y += height + kCardGap;
-  }
-  if (try_prompt_->GetVisible()) {
-    const int height =
-        views::AsViewClass<TryPrompt>(try_prompt_.get())->HeightFor(width);
-    if (apply) {
-      try_prompt_->SetBounds(0, y, width, height);
     }
     y += height + kCardGap;
   }
@@ -1220,12 +1228,6 @@ gfx::Transform WelcomeView::MarkDocked() const {
   const int display_size = mark_->width() * kMarkSize / mark_view_size_;
   const int box = mark_->y() + (mark_->height() - display_size) / 2;
   return gfx::Transform::MakeTranslation(0, mark_top_ - box);
-}
-
-void WelcomeView::FocusDefault() {
-  if (views::View* view = GetDefaultFocusableChild()) {
-    view->RequestFocus();
-  }
 }
 
 void WelcomeView::TakeFocus() {
@@ -1253,10 +1255,8 @@ views::View* WelcomeView::GetDefaultFocusableChild() {
   if (PickerOpen()) {
     return picker_;
   }
-  for (views::LabelButton* button : {import_.get(), cli_.get()}) {
-    if (!imported_ && button->parent()->GetVisible() && button->GetEnabled()) {
-      return button;
-    }
+  if (!imported_ && import_card_->GetVisible()) {
+    return import_;
   }
   return start_;
 }
@@ -1274,8 +1274,10 @@ bool WelcomeView::OnKeyPressed(const ui::KeyEvent& event) {
       button = import_;
       break;
     case ui::VKEY_C:
-      button = cli_;
-      break;
+      if (!event.is_repeat()) {
+        ToggleCli();
+      }
+      return true;
     case ui::VKEY_RETURN:
       button = start_;
       break;
@@ -1292,7 +1294,7 @@ bool WelcomeView::OnKeyPressed(const ui::KeyEvent& event) {
   if (button == import_) {
     OpenPicker();
   } else {
-    Press(button == cli_ ? Action::kInstallCli : Action::kStartBrowsing);
+    Press(Action::kStartBrowsing);
   }
   return true;
 }

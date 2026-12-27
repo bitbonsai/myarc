@@ -27,7 +27,6 @@
 #include "myarc/arc_import.h"
 #include "myarc/browser_workspace_adapter.h"
 #include "myarc/control_prefs.h"
-#include "myarc/little_arc.h"
 #include "myarc/onboarding_prefs.h"
 #include "myarc/sidebar_tint.h"
 #include "myarc/test_buildflags.h"
@@ -45,6 +44,7 @@
 #include "ui/views/focus/focus_manager.h"
 #include "ui/views/view.h"
 #include "ui/views/widget/widget.h"
+#include "url/gurl.h"
 
 namespace myarc {
 
@@ -52,8 +52,6 @@ namespace {
 
 // The quick start page the welcome's end opens on a fresh workspace.
 constexpr char kQuickStartUrl[] = "https://myarc.dev/welcome/";
-// The CLI card's Learn more.
-constexpr char kCliUrl[] = "https://myarc.dev/cli/";
 
 using EventKind = foundation::OnboardingEventKind;
 
@@ -143,6 +141,22 @@ gfx::Rect WelcomeFrame(const gfx::Rect& work) {
   gfx::Rect frame = work;
   frame.ClampToCenteredSize(gfx::Size(width, width * 10 / 16));
   return frame;
+}
+
+// Let's go with Set up CLI & MCP checked: the same installer and switch as
+// Settings > Advanced > Agent Control. The install runs in the background, so
+// the reveal never waits for it.
+void SetUpCliAndMcp(PrefService& local_state) {
+  EnableControl(&local_state);
+  base::ThreadPool::PostTaskAndReplyWithResult(
+      FROM_HERE,
+      {base::MayBlock(), base::TaskPriority::USER_VISIBLE,
+       base::TaskShutdownBehavior::CONTINUE_ON_SHUTDOWN},
+      base::BindOnce(&InstallCliSkillAndMcp),
+      base::BindOnce([](AgentSetupResult result) {
+        LOG_IF(ERROR, !result.error.empty())
+            << "CLI install failed: " << result.error;
+      }));
 }
 
 }  // namespace
@@ -341,17 +355,10 @@ void OnboardingController::ShowWelcome(bool offers_import) {
           weak_factory_.GetWeakPtr())));
   OnViewBoundsChanged(area_);
   sheet_->SetImportOffered(offers_import);
-  // An installed CLI shows as done, with its try-it prompt.
-  base::ThreadPool::PostTaskAndReplyWithResult(
-      FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
-      base::BindOnce(&IsAgentSkillInstalled),
-      base::BindOnce(
-          [](base::WeakPtr<OnboardingController> controller, bool installed) {
-            if (controller && controller->sheet_ && installed) {
-              controller->sheet_->SetCliInstalled(std::string());
-            }
-          },
-          weak_factory_.GetWeakPtr()));
+  // Checked unless the user turned Agent Control off before a replay.
+  if (PrefService* local_state = LocalState()) {
+    sheet_->SetCliChecked(!WasControlTurnedOff(local_state));
+  }
   // New-window setup can still replace the frame in this task, especially
   // after closing the last window. Size and play once that setup finishes.
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
@@ -512,6 +519,9 @@ void OnboardingController::OnAction(WelcomeView::Action action) {
 #if BUILDFLAG(IS_MAC)
   sound_.reset();
 #endif  // BUILDFLAG(IS_MAC)
+  // Read first: the reveal may close the welcome.
+  const bool set_up_cli =
+      action == WelcomeView::Action::kStartBrowsing && sheet_->cli_checked();
   switch (action) {
     case WelcomeView::Action::kStartBrowsing:
     case WelcomeView::Action::kSkipTour:
@@ -526,18 +536,11 @@ void OnboardingController::OnAction(WelcomeView::Action action) {
                          ? EventKind::SkipTour
                          : EventKind::StartBrowsing)));
       break;
-    case WelcomeView::Action::kInstallCli:
-      InstallCli();
+    case WelcomeView::Action::kToggleCli:
       break;
-    case WelcomeView::Action::kLearnMore:
-      // A tab would load under the welcome, which covers the window, and take
-      // its focus. A Little Arc shows the page on its own; focus in the
-      // welcome goes back to a card button first, so I, C and Return work
-      // again once its window is active.
-      sheet_->FocusDefault();
-      LOG_IF(ERROR, !OpenLittleArc(*profile_, GURL(kCliUrl)))
-          << "CLI page not opened in a Little Arc.";
-      break;
+  }
+  if (set_up_cli) {
+    SetUpCliAndMcp(*local_state);
   }
 }
 
@@ -710,27 +713,6 @@ void OnboardingController::ImportFrom(foundation::BrowserImportKind kind) {
   Run(Feed(*local_state, Event(EventKind::ImportStarted)));
 }
 
-void OnboardingController::InstallCli() {
-  if (!sheet_) {
-    return;
-  }
-  sheet_->SetCliInstalling();
-  // The same installer as Settings > Advanced > Agent Control. Agent Control
-  // itself stays off until the user turns it on.
-  base::ThreadPool::PostTaskAndReplyWithResult(
-      FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
-      base::BindOnce(&InstallCliAndAgentSkill),
-      base::BindOnce(
-          [](base::WeakPtr<OnboardingController> controller,
-             std::string error) {
-            LOG_IF(ERROR, !error.empty()) << "CLI install failed: " << error;
-            if (controller && controller->sheet_) {
-              controller->sheet_->SetCliInstalled(error);
-            }
-          },
-          weak_factory_.GetWeakPtr()));
-}
-
 foundation::OnboardingTransition OnboardingController::Feed(
     PrefService& local_state,
     const foundation::OnboardingEvent& event) {
@@ -832,6 +814,10 @@ void OnboardingController::PressForTest() {
   const std::string event =
       base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
           kMyarcTestOnboardingEvent);
+  // A capture must not change this machine's CLI link, skill or MCP configs.
+  if (sheet_) {
+    sheet_->SetCliChecked(false);
+  }
   if (event == "skip_tour") {
     OnAction(WelcomeView::Action::kSkipTour);
   } else if (event == "start_browsing") {
