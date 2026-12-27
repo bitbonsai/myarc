@@ -1,5 +1,10 @@
 # Development log
 
+## 2026-12-27: Linux GUI smoke script (t026)
+- Change: `tools/smoke_linux.sh` launches a packaged build with a throwaway profile on Hyprland, checks that CLI and app versions match, presses the main shortcuts, right-clicks the sidebar and runs the bundled CLI (dialogs and upload included) against a local page. It writes a summary and screenshots and exits non-zero on a failure. `docs/VERIFY.md` covers it.
+- Verified: `bash -n`, `shellcheck`, `check_docs.py`, and dry runs on macOS with stand-ins for Hyprland, the app and the CLI: a healthy run passed and ten planted faults each failed their check. Finding the version label was tried on the installed 1.1.6 binary on bb8.
+- Limit: not run on bb8 against the real app yet, so timings, pointer positions and the page measurements are untested there.
+
 ## 2026-12-27: Held dialogs and uploads stop with the command or consent behind them (t023b)
 - Change: turning Agent Control off, or no longer sharing a tab, dismisses a held dialog at once on every window's page of a shared tab and, for control off, on all Agent Space tabs. An upload whose run already ended (navigation, timeout, dialog) no longer hands the page its files, and the URL is checked again just before it would. `myarc wait` prints the dialog that ended it, and a batch keeps the note about interrupted typing.
 - Verified: `gn check` on `browser_workspace_adapter` and `control`, macOS release `chrome` build, Rust fmt, clippy and tests with a new `myarc wait` one, `check_docs.py` and `export_patches.py --check`.

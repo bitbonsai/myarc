@@ -26,6 +26,21 @@ A clean session seed goes stale after later URL or selection exercises. Re-prove
 
 `python3 tools/check_onboarding.py` checks prototype interactions, focus and recordings. It needs agent-browser, Chrome and ffprobe, and closes agent-browser and Chrome for Testing helpers when done. Read the [study instructions](../design/onboarding/README.md) first.
 
+## Linux GUI smoke check
+
+Run `tools/smoke_linux.sh` on `bb8` against an installed or unpacked Linux build. It works in the live Hyprland session, so unlock the screen and leave the keyboard and mouse alone for the minute or so it runs. It uses a throwaway profile and control directory, its own workspace and no network beyond a local test page.
+
+```sh
+tools/smoke_linux.sh                                  # /opt/myarc
+APP=/path/to/unpacked/myArc tools/smoke_linux.sh -o /tmp/smoke
+```
+
+- It stops at once when the bundled CLI and the app carry different versions.
+- Through Hyprland it checks Ctrl+S, Ctrl+Shift+B, Ctrl+Shift+C, Ctrl+Shift+K, Ctrl+Shift+L, Ctrl+, and a right-click on the sidebar.
+- Through the CLI it checks `open`, `snapshot`, `click`, `eval`, `dialog`, `upload` and `screenshot`.
+
+It prints the output directory, which holds `summary.txt`, screenshots, `cli.log` and `app.log`, and exits non-zero when a check fails. Look at the screenshots too: the Library and sidebar menu checks only prove that the area changed.
+
 ## Release evidence
 
 Standalone and study checks do not validate production browsing, import or security. Native and browser CI is not available yet. See [docs/SCORECARD.md](SCORECARD.md) for the evidence still required for release.
