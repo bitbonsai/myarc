@@ -51,8 +51,9 @@ pub const PRE_IMPORT_BACKUP_SUFFIX: &str = ".pre-import.bak";
 /// workspace it replaced.
 pub const PRE_UNDO_BACKUP_SUFFIX: &str = ".pre-undo.bak";
 
-/// Suffix of an undo point whose workspace was gone when a new one was saved.
-const UNPAIRED_BACKUP_SUFFIX: &str = ".pre-import.unpaired.bak";
+/// Starts the suffix of an undo point whose workspace was gone when a new one
+/// was saved. The save's token follows, so each keeps a file of its own.
+const UNPAIRED_PREFIX: &str = ".pre-import.unpaired-";
 
 const LOCK_SUFFIX: &str = ".lock";
 
@@ -219,26 +220,57 @@ fn remove_if_present(path: &Path) -> Result<(), CodecError> {
     }
 }
 
-/// The two files one save stages, `<file>.import-<token>.new` and `.bak`. They
-/// tell a later run how far a killed save got: `.bak` is written after `.new`,
-/// and committing renames `.new` over the workspace. So a `.bak` next to its
-/// `.new` belongs to a save that never happened, and a `.bak` alone is the undo
-/// point of one that did.
+/// The files of one save, named by its token. They tell a later run how far a
+/// killed save got: `.new` is written first, and committing renames it over the
+/// workspace. While `.new` exists the save never happened, so its `.bak` is
+/// dropped and a backup it moved to `.unpaired-<token>.bak` goes back. Without
+/// `.new` the save did happen: `.bak` is its undo point, and an unpaired backup
+/// stays where it is.
 struct Staged {
+    path: PathBuf,
     new: PathBuf,
-    /// The replaced workspace, or `None` when there was none.
-    undo: Option<PathBuf>,
+    /// The replaced workspace. Not written when there was none.
+    undo: PathBuf,
+    /// Where an undo point goes whose workspace was gone before this save.
+    unpaired: PathBuf,
 }
 
 impl Staged {
-    /// Drops an uncommitted save. `.bak` goes first: alone it would read as
-    /// the undo point of a committed one.
-    fn discard(&self) -> Result<(), CodecError> {
-        if let Some(undo) = &self.undo {
-            remove_if_present(undo)?;
+    fn named(path: &Path, token: &str) -> Self {
+        let staged = |suffix| sibling(path, &format!("{STAGED_PREFIX}{token}{suffix}"));
+        Self {
+            path: path.to_owned(),
+            new: staged(STAGED_NEW_SUFFIX),
+            undo: staged(STAGED_UNDO_SUFFIX),
+            unpaired: sibling(path, &format!("{UNPAIRED_PREFIX}{token}.bak")),
         }
+    }
+
+    /// Drops an uncommitted save. `.new` goes last, once everything else is on
+    /// the disk, because it is what marks the save as uncommitted.
+    fn discard(&self) -> Result<(), CodecError> {
+        remove_if_present(&self.undo)?;
+        let backup = pre_import_backup_path(&self.path);
+        if exists(&self.unpaired)? && !exists(&backup)? {
+            fs::rename(&self.unpaired, &backup)
+                .map_err(|error| io_error("cannot restore", &backup, error))?;
+        }
+        sync_dir(&self.path)?;
         remove_if_present(&self.new)
     }
+}
+
+/// Whether anything is at `path`, a symlink included.
+fn exists(path: &Path) -> Result<bool, CodecError> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(io_error("cannot read", path, error)),
+    }
+}
+
+fn sync_dir(path: &Path) -> Result<(), CodecError> {
+    store::sync_dir(path).map_err(|error| io_error("cannot flush the folder of", path, error))
 }
 
 /// Exclusive access to a Profile's workspace file for one read-merge-write or
@@ -307,7 +339,8 @@ impl WorkspaceLock {
             let _ = staged.discard();
             return Err(error);
         }
-        if let Some(undo) = &staged.undo {
+        if self.current.is_some() {
+            let undo = &staged.undo;
             if let Err(error) = fs::rename(undo, &backup) {
                 // Put the old workspace back rather than keep the new one
                 // without its undo point. If that fails too, the staged undo
@@ -324,18 +357,13 @@ impl WorkspaceLock {
             }
         }
         self.current = Some(encoded);
-        self.sync_dir()
+        sync_dir(&self.path)
     }
 
     /// Writes and flushes the new workspace and the undo point under names of
     /// their own, touching nothing in use.
     fn stage(&self, encoded: &[u8]) -> Result<Staged, CodecError> {
-        let token = store::unique_token();
-        let name = |suffix: &str| sibling(&self.path, &format!("{STAGED_PREFIX}{token}{suffix}"));
-        let mut staged = Staged {
-            new: name(STAGED_NEW_SUFFIX),
-            undo: None,
-        };
+        let staged = Staged::named(&self.path, &store::unique_token());
         let write = |path: &Path, bytes: &[u8]| {
             store::create_private(path)
                 .and_then(|mut file| {
@@ -346,11 +374,9 @@ impl WorkspaceLock {
         };
         let mut result = write(&staged.new, encoded);
         if let (Ok(()), Some(current)) = (&result, &self.current) {
-            let undo = name(STAGED_UNDO_SUFFIX);
-            result = write(&undo, current);
-            staged.undo = Some(undo);
+            result = write(&staged.undo, current);
         }
-        if let Err(error) = result.and_then(|()| self.sync_dir()) {
+        if let Err(error) = result.and_then(|()| sync_dir(&self.path)) {
             let _ = staged.discard();
             return Err(error);
         }
@@ -362,18 +388,14 @@ impl WorkspaceLock {
         self.check_unchanged()?;
         // Nothing to go back to: an undo point from an earlier workspace must
         // not be taken for this one's. It may be the only copy, so keep it.
-        let unpaired = sibling(&self.path, UNPAIRED_BACKUP_SUFFIX);
-        let moved = staged.undo.is_none() && backup.exists();
-        if moved {
-            fs::rename(backup, &unpaired)
+        // Until the next rename, `discard` puts it back.
+        if self.current.is_none() && exists(backup)? {
+            fs::rename(backup, &staged.unpaired)
                 .map_err(|error| io_error("cannot set aside", backup, error))?;
+            sync_dir(&self.path)?;
         }
-        fs::rename(&staged.new, &self.path).map_err(|error| {
-            if moved {
-                let _ = fs::rename(&unpaired, backup);
-            }
-            io_error("cannot replace", &self.path, error)
-        })
+        fs::rename(&staged.new, &self.path)
+            .map_err(|error| io_error("cannot replace", &self.path, error))
     }
 
     /// Validates the undo point and renames it over the workspace, which
@@ -391,13 +413,13 @@ impl WorkspaceLock {
         if let Some(current) = &self.current {
             let pre_undo = check_not_symlink(&pre_undo_backup_path(&self.path))?;
             replace_atomically(&pre_undo, current)?;
-            self.sync_dir()?;
+            sync_dir(&self.path)?;
         }
         self.check_unchanged()?;
         fs::rename(&backup, &self.path)
             .map_err(|error| io_error("cannot replace", &self.path, error))?;
         self.current = Some(bytes);
-        self.sync_dir()?;
+        sync_dir(&self.path)?;
         Ok(true)
     }
 
@@ -411,11 +433,6 @@ impl WorkspaceLock {
         } else {
             Err(CodecError::Changed(self.path.clone()))
         }
-    }
-
-    fn sync_dir(&self) -> Result<(), CodecError> {
-        store::sync_dir(&self.path)
-            .map_err(|error| io_error("cannot flush the folder of", &self.path, error))
     }
 }
 
@@ -455,36 +472,30 @@ fn recover(path: &Path) -> Result<(), CodecError> {
         let Some(rest) = name.to_str().and_then(|name| name.strip_prefix(&prefix)) else {
             continue;
         };
-        if let Some(token) = rest.strip_suffix(STAGED_NEW_SUFFIX) {
+        // Anything without a token of ours is someone else's file.
+        let token = |suffix| {
+            rest.strip_suffix(suffix)
+                .filter(|text| store::is_token(text))
+        };
+        if let Some(token) = token(STAGED_NEW_SUFFIX) {
             unfinished.insert(token.to_owned());
-        } else if let Some(token) = rest.strip_suffix(STAGED_UNDO_SUFFIX) {
+        } else if let Some(token) = token(STAGED_UNDO_SUFFIX) {
             undo_points.insert(token.to_owned());
         }
     }
     if unfinished.is_empty() && undo_points.is_empty() {
         return Ok(());
     }
-    let staged =
-        |token: &str, suffix: &str| sibling(path, &format!("{STAGED_PREFIX}{token}{suffix}"));
-    let flush = || {
-        store::sync_dir(path).map_err(|error| io_error("cannot flush the folder of", path, error))
-    };
-    // Tokens sort by time, so the newest undo point ends up in place.
-    for token in &undo_points {
-        let undo = staged(token, STAGED_UNDO_SUFFIX);
-        if unfinished.contains(token) {
-            remove_if_present(&undo)?;
-        } else {
-            let backup = regular_or_missing(&pre_import_backup_path(path))?;
-            fs::rename(&undo, &backup)
-                .map_err(|error| io_error("cannot replace", &backup, error))?;
-        }
-    }
-    flush()?;
     for token in &unfinished {
-        remove_if_present(&staged(token, STAGED_NEW_SUFFIX))?;
+        Staged::named(path, token).discard()?;
     }
-    flush()
+    // Tokens sort by time, so the newest undo point ends up in place.
+    for token in undo_points.difference(&unfinished) {
+        let backup = regular_or_missing(&pre_import_backup_path(path))?;
+        fs::rename(Staged::named(path, token).undo, &backup)
+            .map_err(|error| io_error("cannot replace", &backup, error))?;
+    }
+    sync_dir(path)
 }
 
 /// Locks `path`, then saves `snapshot` over whatever is there, keeping it as
@@ -1925,7 +1936,104 @@ mod tests {
         assert!(!restore_pre_import_backup(&path).unwrap());
         assert_eq!(name_in(&path), "Fresh");
         // The older copy could be the user's last, so it is kept.
-        assert_eq!(name_in(&sibling(&path, UNPAIRED_BACKUP_SUFFIX)), "One");
+        assert_eq!(unpaired_names(&dir), ["One"]);
+
+        // A second one does not overwrite the first.
+        save_workspace_json(&path, &renamed("Later")).unwrap();
+        fs::remove_file(&path).unwrap();
+        save_workspace_json(&path, &renamed("Fresher")).unwrap();
+        assert_eq!(unpaired_names(&dir), ["One", "Fresh"]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// The Space names in the unpaired backups, oldest first.
+    fn unpaired_names(dir: &Path) -> Vec<String> {
+        let mut paths: Vec<PathBuf> = fs::read_dir(dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.to_str().unwrap().contains(UNPAIRED_PREFIX))
+            .collect();
+        paths.sort();
+        paths.iter().map(|path| name_in(path)).collect()
+    }
+
+    #[test]
+    fn a_crash_after_setting_an_unpaired_backup_aside_puts_it_back() {
+        let dir = dir("crash-unpaired");
+        let path = dir.join(FILE_NAME);
+        let backup = pre_import_backup_path(&path);
+        save_workspace_json(&path, &renamed("One")).unwrap();
+        save_workspace_json(&path, &renamed("Two")).unwrap();
+        fs::remove_file(&path).unwrap();
+        let lock = WorkspaceLock::acquire(&path).unwrap();
+        let staged = lock
+            .stage(encode_workspace_json(&renamed("Fresh")).as_bytes())
+            .unwrap();
+        // Killed between the two renames of `commit`.
+        fs::rename(&backup, &staged.unpaired).unwrap();
+        drop(lock);
+        assert!(restore_pre_import_backup(&path).unwrap());
+        assert_eq!(name_in(&path), "One");
+        assert!(unpaired_names(&dir).is_empty());
+        assert_eq!(staged_files(&dir), 0);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_failed_commit_puts_an_unpaired_backup_back() {
+        let dir = dir("rollback-unpaired");
+        let path = dir.join(FILE_NAME);
+        let backup = pre_import_backup_path(&path);
+        fs::write(&backup, encode_workspace_json(&renamed("One"))).unwrap();
+        let lock = WorkspaceLock::acquire(&path).unwrap();
+        let staged = lock.stage(b"{}").unwrap();
+        // Without the staged file the last rename fails.
+        fs::remove_file(&staged.new).unwrap();
+        assert!(lock.commit(&staged, &backup).is_err());
+        assert!(!backup.exists());
+        staged.discard().unwrap();
+        assert_eq!(name_in(&backup), "One");
+        assert!(unpaired_names(&dir).is_empty());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn recovery_leaves_files_without_a_token_alone() {
+        let dir = dir("foreign");
+        let path = dir.join(FILE_NAME);
+        save_workspace_json(&path, &renamed("One")).unwrap();
+        save_workspace_json(&path, &renamed("Two")).unwrap();
+        let token = store::unique_token();
+        let foreign: Vec<PathBuf> = [
+            String::from("notes.bak"),
+            String::from("notes.new"),
+            String::from(".bak"),
+            String::from(".new"),
+            format!("{token}0.bak"),
+            format!("{}.new", &token[1..]),
+            format!("{}.bak", token.replace('-', "_")),
+            format!("{}g.bak", &token[..token.len() - 1]),
+        ]
+        .iter()
+        .map(|rest| sibling(&path, &format!("{STAGED_PREFIX}{rest}")))
+        .collect();
+        for file in &foreign {
+            fs::write(file, encode_workspace_json(&renamed("Foreign"))).unwrap();
+        }
+        // Pairs match by token: this commit's undo point is adopted although
+        // another save's `.new` is there.
+        let committed = Staged::named(&path, &store::unique_token());
+        fs::write(&committed.undo, encode_workspace_json(&renamed("Mine"))).unwrap();
+        let killed = Staged::named(&path, &store::unique_token());
+        fs::write(&killed.new, b"{").unwrap();
+        fs::write(&killed.undo, encode_workspace_json(&renamed("Killed"))).unwrap();
+
+        assert!(restore_pre_import_backup(&path).unwrap());
+        assert_eq!(name_in(&path), "Mine");
+        for file in &foreign {
+            assert_eq!(name_in(file), "Foreign", "{}", file.display());
+        }
+        assert_eq!(staged_files(&dir), foreign.len());
         let _ = fs::remove_dir_all(&dir);
     }
 

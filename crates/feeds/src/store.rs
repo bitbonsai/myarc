@@ -551,7 +551,7 @@ fn decode_subscription(entry: &JVal) -> Result<Subscription, StoreError> {
             .map_err(|_| StoreError::InvalidSnapshot("unread_count is out of range"))?,
         seen_ids: obj.get_id_list("seen_ids", MAX_SEEN_IDS_PER_FEED)?,
         read_ids: obj.get_id_list("read_ids", MAX_READ_IDS_PER_FEED)?,
-        unread_only: obj.get_bool("unread_only"),
+        unread_only: obj.get_bool("unread_only")?.unwrap_or(false),
         feed_url,
     })
 }
@@ -638,9 +638,12 @@ impl JObj {
             Some(_) => Err(WRONG_TYPE),
         }
     }
-    /// Only for view settings: anything but `true` reads as off.
-    fn get_bool(&self, key: &str) -> bool {
-        matches!(self.get(key), Some(JVal::Bool(true)))
+    fn get_bool(&self, key: &str) -> Result<Option<bool>, StoreError> {
+        match self.get(key) {
+            None => Ok(None),
+            Some(JVal::Bool(value)) => Ok(Some(*value)),
+            Some(_) => Err(WRONG_TYPE),
+        }
     }
     fn get_str(&self, key: &str) -> Result<Option<&str>, StoreError> {
         match self.get(key) {
@@ -657,10 +660,11 @@ impl JObj {
         }
     }
     fn get_id_list(&self, key: &str, cap: usize) -> Result<Vec<String>, StoreError> {
-        self.get_array(key)?
-            .unwrap_or_default()
-            .iter()
-            .take(cap)
+        let ids = self.get_array(key)?.unwrap_or_default();
+        if ids.len() > cap {
+            return Err(StoreError::LimitExceeded("item ids"));
+        }
+        ids.iter()
             .map(|v| match v {
                 JVal::Str(s) => Ok(normalize_item_id(s)),
                 _ => Err(WRONG_TYPE),
@@ -977,11 +981,48 @@ mod tests {
     }
 
     #[test]
-    fn a_snapshot_without_or_with_a_bad_unread_only_reads_false() {
+    fn a_missing_unread_only_reads_false_and_a_bad_one_is_refused() {
         let old = br#"{"version":1,"next_id":2,"subscriptions":[{"id":1,"feed_url":"https://a.test/f","title":"A","space_id":1}]}"#;
         assert!(!FeedStore::decode_snapshot(old).unwrap().subscriptions()[0].unread_only);
-        let bad = br#"{"version":1,"next_id":2,"subscriptions":[{"id":1,"feed_url":"https://a.test/f","title":"A","space_id":1,"unread_only":"yes"}]}"#;
-        assert!(!FeedStore::decode_snapshot(bad).unwrap().subscriptions()[0].unread_only);
+        for (value, read) in [
+            ("true", Some(true)),
+            ("false", Some(false)),
+            ("\"yes\"", None),
+            ("1", None),
+            ("null", None),
+            ("[]", None),
+        ] {
+            let entry =
+                format!(r#"{{"id":1,"feed_url":"https://a.test/f","unread_only":{value}}}"#);
+            assert_eq!(
+                decode_entries(&entry).map(|store| store.subscriptions()[0].unread_only),
+                read.ok_or(WRONG_TYPE),
+                "{value}"
+            );
+        }
+    }
+
+    #[test]
+    fn item_ids_past_the_limit_are_refused_not_cut() {
+        for (key, cap) in [
+            ("seen_ids", MAX_SEEN_IDS_PER_FEED),
+            ("read_ids", MAX_READ_IDS_PER_FEED),
+        ] {
+            let entry = |ids: Vec<String>| {
+                let ids = ids.join(",");
+                format!(r#"{{"id":1,"feed_url":"https://a.test/f","{key}":[{ids}]}}"#)
+            };
+            let ids = |count: usize| (0..count).map(|n| format!("\"p{n}\"")).collect::<Vec<_>>();
+            assert!(decode_entries(&entry(ids(cap))).is_ok());
+            assert_eq!(
+                decode_entries(&entry(ids(cap + 1))),
+                Err(StoreError::LimitExceeded("item ids"))
+            );
+            // The last entry is checked like the first.
+            let mut bad = ids(cap);
+            bad[cap - 1] = String::from("7");
+            assert_eq!(decode_entries(&entry(bad)), Err(WRONG_TYPE));
+        }
     }
 
     const ENTRY: &str = r#"{"id":1,"feed_url":"https://a.test/f","title":"A"}"#;

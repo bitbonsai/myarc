@@ -395,7 +395,7 @@ impl Import {
         // time it is written. A dry run writes nothing, not even a lock file.
         let mut lock = None;
         let snapshot = if self.options.apply {
-            refuse_running_browser(&target)?;
+            refuse_running_browser(&target.user_data_dir)?;
             fs::create_dir_all(&target.profile).map_err(|error| {
                 Failure::Other(format!(
                     "cannot create Profile folder {}: {error}",
@@ -427,7 +427,7 @@ impl Import {
             let after_snapshot = workspace.snapshot();
             if fresh || after_snapshot != before_snapshot {
                 // The browser does not take the lock, so ask again.
-                refuse_running_browser(&target)?;
+                refuse_running_browser(&target.user_data_dir)?;
                 lock.save(&after_snapshot)?;
             }
         }
@@ -898,10 +898,20 @@ fn canonical_urls(report: &Report, allow_bookmarklets: bool) -> Vec<Option<Strin
         .collect()
 }
 
-/// Why a write must wait, when the browser holds the user data directory.
-fn browser_running(user_data_dir: &Path) -> Option<String> {
+/// Fails while the browser holds the user data directory, or when that cannot
+/// be told: only a missing lock means the browser is closed.
+fn refuse_running_browser(user_data_dir: &Path) -> Result<(), Failure> {
     let lock = user_data_dir.join("SingletonLock");
-    let metadata = fs::symlink_metadata(&lock).ok()?;
+    let metadata = match fs::symlink_metadata(&lock) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => {
+            return Err(Failure::Other(format!(
+                "cannot tell whether myArc is running, so nothing was written: cannot read {}: {error}",
+                lock.display()
+            )));
+        }
+    };
     if metadata.file_type().is_symlink() {
         if let Ok(target) = fs::read_link(&lock) {
             if let Some(pid) = target
@@ -911,22 +921,15 @@ fn browser_running(user_data_dir: &Path) -> Option<String> {
             {
                 if !process_alive(pid) {
                     // The lock outlived a crash; writing is safe.
-                    return None;
+                    return Ok(());
                 }
             }
         }
     }
-    Some(format!(
+    Err(Failure::BrowserRunning(format!(
         "myArc appears to be running ({}) - quit it, then run this again; the workspace file is not written while it is open",
         lock.display()
-    ))
-}
-
-fn refuse_running_browser(target: &Target) -> Result<(), Failure> {
-    match browser_running(&target.user_data_dir) {
-        Some(message) => Err(Failure::BrowserRunning(message)),
-        None => Ok(()),
-    }
+    )))
 }
 
 fn process_alive(pid: u32) -> bool {
@@ -946,7 +949,7 @@ fn process_alive(pid: u32) -> bool {
 
 fn undo(options: &Options) -> Result<(), Failure> {
     let target = target(options)?;
-    refuse_running_browser(&target)?;
+    refuse_running_browser(&target.user_data_dir)?;
     if !target.workspace_file.exists()
         && !myarc_workspace::json_codec::pre_import_backup_path(&target.workspace_file).exists()
     {
@@ -956,7 +959,7 @@ fn undo(options: &Options) -> Result<(), Failure> {
         )));
     }
     let mut lock = WorkspaceLock::acquire(&target.workspace_file)?;
-    refuse_running_browser(&target)?;
+    refuse_running_browser(&target.user_data_dir)?;
     if !lock.undo()? {
         return Err(Failure::Other(format!(
             "nothing to undo: {} has no pre-import backup",
@@ -1167,6 +1170,24 @@ mod tests {
             myarc,
             "an existing myArc workspace wins over the legacy directory"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn only_a_missing_singleton_lock_means_the_browser_is_closed() {
+        let dir = TempDir::new();
+        assert!(refuse_running_browser(&dir.0).is_ok());
+        assert!(refuse_running_browser(&dir.0.join("missing")).is_ok());
+        // A file where the directory belongs fails with something other than
+        // "not found", as a permission error does.
+        let file = dir.0.join("file");
+        fs::write(&file, b"x").expect("write file");
+        match refuse_running_browser(&file) {
+            Err(Failure::Other(message)) => {
+                assert!(message.contains("cannot tell whether myArc is running"));
+            }
+            _ => panic!("an unreadable lock must refuse the write"),
+        }
     }
 
     #[test]

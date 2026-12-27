@@ -63,11 +63,12 @@ pub(crate) fn unique_token() -> String {
     format!("{nanos:016x}-{random:016x}")
 }
 
-fn is_token(text: &str) -> bool {
+/// Whether `text` has the exact shape [`unique_token`] writes.
+pub(crate) fn is_token(text: &str) -> bool {
     text.len() == TOKEN_LEN
         && text.bytes().enumerate().all(|(index, byte)| match index {
             16 => byte == b'-',
-            _ => byte.is_ascii_hexdigit(),
+            _ => matches!(byte, b'0'..=b'9' | b'a'..=b'f'),
         })
 }
 
