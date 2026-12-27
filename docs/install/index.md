@@ -35,7 +35,7 @@ Homebrew puts `myArc.app` in Applications and links the `myarc` CLI onto your `P
 
 Linux builds ship for `x86_64` and `arm64` on the [download page](https://myarc.dev/download/#linux) in four formats:
 
-- **Arch / Omarchy:** `.pkg.tar.zst` (`sudo pacman -U <url>`)
+- **Arch / Omarchy:** `.pkg.tar.zst` (`curl -fLO <url> && sudo pacman -U ./myarc-bin-*.pkg.tar.zst`)
 - **Debian / Ubuntu:** `.deb` (`sudo apt install ./myArc-*.deb`)
 - **Fedora / openSUSE:** `.rpm` (`sudo dnf install ./myArc-*.rpm`)
 - **Other distros:** `.tar.xz` tarball (extract and run `./myArc-*/myarc`)

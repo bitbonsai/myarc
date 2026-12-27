@@ -75,10 +75,10 @@ Pick your distro package below (x86\_64 \& ARM64). myArc notifies you in-app whe
 
 x86\_64[Download myarc-bin-1.1.7-1-x86\_64.pkg.tar.zst](https://github.com/bitbonsai/myarc/releases/download/v1.1.7/myarc-bin-1.1.7-1-x86_64.pkg.tar.zst)
 
-Install directly with pacman:
+Download and install with pacman:
 
 ```
-sudo pacman -U https://github.com/bitbonsai/myarc/releases/download/v1.1.7/myarc-bin-1.1.7-1-x86_64.pkg.tar.zst
+curl -fLO https://github.com/bitbonsai/myarc/releases/download/v1.1.7/myarc-bin-1.1.7-1-x86_64.pkg.tar.zst && sudo pacman -U ./myarc-bin-1.1.7-1-x86_64.pkg.tar.zst
 ```
 
 Copy
@@ -89,10 +89,10 @@ SHA-256 `3a2f7863feb95ce72b87e7607a714293a0bd8664e6b141a0534fa3dae3b1c75e`
 
 ARM64[Download myarc-bin-1.1.7-1-aarch64.pkg.tar.zst](https://github.com/bitbonsai/myarc/releases/download/v1.1.7/myarc-bin-1.1.7-1-aarch64.pkg.tar.zst)
 
-Install directly with pacman:
+Download and install with pacman:
 
 ```
-sudo pacman -U https://github.com/bitbonsai/myarc/releases/download/v1.1.7/myarc-bin-1.1.7-1-aarch64.pkg.tar.zst
+curl -fLO https://github.com/bitbonsai/myarc/releases/download/v1.1.7/myarc-bin-1.1.7-1-aarch64.pkg.tar.zst && sudo pacman -U ./myarc-bin-1.1.7-1-aarch64.pkg.tar.zst
 ```
 
 Copy

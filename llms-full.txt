@@ -536,10 +536,10 @@ Pick your distro package below (x86\_64 \& ARM64). myArc notifies you in-app whe
 
 x86\_64[Download myarc-bin-1.1.7-1-x86\_64.pkg.tar.zst](https://github.com/bitbonsai/myarc/releases/download/v1.1.7/myarc-bin-1.1.7-1-x86_64.pkg.tar.zst)
 
-Install directly with pacman:
+Download and install with pacman:
 
 ```
-sudo pacman -U https://github.com/bitbonsai/myarc/releases/download/v1.1.7/myarc-bin-1.1.7-1-x86_64.pkg.tar.zst
+curl -fLO https://github.com/bitbonsai/myarc/releases/download/v1.1.7/myarc-bin-1.1.7-1-x86_64.pkg.tar.zst && sudo pacman -U ./myarc-bin-1.1.7-1-x86_64.pkg.tar.zst
 ```
 
 Copy
@@ -550,10 +550,10 @@ SHA-256 `3a2f7863feb95ce72b87e7607a714293a0bd8664e6b141a0534fa3dae3b1c75e`
 
 ARM64[Download myarc-bin-1.1.7-1-aarch64.pkg.tar.zst](https://github.com/bitbonsai/myarc/releases/download/v1.1.7/myarc-bin-1.1.7-1-aarch64.pkg.tar.zst)
 
-Install directly with pacman:
+Download and install with pacman:
 
 ```
-sudo pacman -U https://github.com/bitbonsai/myarc/releases/download/v1.1.7/myarc-bin-1.1.7-1-aarch64.pkg.tar.zst
+curl -fLO https://github.com/bitbonsai/myarc/releases/download/v1.1.7/myarc-bin-1.1.7-1-aarch64.pkg.tar.zst && sudo pacman -U ./myarc-bin-1.1.7-1-aarch64.pkg.tar.zst
 ```
 
 Copy
@@ -1637,7 +1637,7 @@ Homebrew puts `myArc.app` in Applications and links the `myarc` CLI onto your `P
 
 Linux builds ship for `x86_64` and `arm64` on the [download page](https://myarc.dev/download/#linux) in four formats:
 
-- **Arch / Omarchy:** `.pkg.tar.zst` (`sudo pacman -U <url>`)
+- **Arch / Omarchy:** `.pkg.tar.zst` (`curl -fLO <url> && sudo pacman -U ./myarc-bin-*.pkg.tar.zst`)
 - **Debian / Ubuntu:** `.deb` (`sudo apt install ./myArc-*.deb`)
 - **Fedora / openSUSE:** `.rpm` (`sudo dnf install ./myArc-*.rpm`)
 - **Other distros:** `.tar.xz` tarball (extract and run `./myArc-*/myarc`)
