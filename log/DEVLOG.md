@@ -1,5 +1,10 @@
 # Development log
 
+## 2026-12-27: Agents answer JavaScript dialogs and upload files (t023)
+- Change: `myarc dialog accept [text]` / `dialog dismiss` (`page.dialog`) answers an alert, confirm or prompt, and `myarc upload @eN <path>...` (`page.upload`) puts 1 to 20 regular files into a file input without a picker, in the Agent Space and on shared tabs. Answers about a tab carry its open dialog, and commands that need a page stopped at one answer at once. A small patch to Chromium's `TabModalDialogManager` holds confirm and prompt in background tabs for up to 2 minutes while Agent Control is on, where Chromium would cancel them.
+- Verified: `gn check` on the touched targets, macOS release `chrome` build, Rust fmt, clippy and tests, `check_docs.py`, `export_patches.py --check`, and 41 live CLI and MCP checks in a background Agent Space on a throwaway profile.
+- Limit: no Linux build; shared tabs, a dialog in the front tab and the 2-minute dismissal were not run live. A file input hidden with `display: none` has no ref, so it can't be a target.
+
 ## 2026-12-27: One setup for the CLI, skill and MCP, and a toast when Agent Control is off (t020)
 - Change: the Welcome's second card is a checked Set up CLI & MCP checkbox (C). Let's go then runs the CLI link, `myarc skill install` and `myarc mcp install` in the background and turns Agent Control on; Esc or an unchecked box does neither, and a replay starts unchecked if the user had turned Agent Control off. Settings has one CLI, Agent Skill & MCP row that does the same. When `myarc` finds no endpoint it leaves an empty `connect-hint` file, and a running myArc with control off shows a toast with Open Settings, at most every 10 minutes.
 - Verified: `gn check` on five targets, macOS release `chrome` build, Rust fmt, clippy and tests, onboarding state tests, `check_docs.py`, and a background run of the toast, Open Settings and a silent retry.

@@ -71,8 +71,12 @@ Every control command is exposed as an MCP tool with underscores in place of dot
 - `page.network` → `page_network` (200-entry metadata-only buffer; `errors_only`, `limit`, `clear`)
 - `page.viewport` → `page_viewport` (`width`, `height`, `scale`, `mobile`, or `reset: true`)
 - `page.click` → `page_click`
+- `page.upload` → `page_upload` (`paths`: 1 to 20 absolute paths of local files for a file input)
+- `page.dialog` → `page_dialog` (`action`: `accept` or `dismiss`, plus `text` for a prompt)
 - `page.batch` → `page_batch` (accepts optional `ephemeral: true` to close the tab after running)
 - `page.eval` → `page_eval` (requires **Allow JavaScript evaluation in Agent Space** in `Settings > Advanced > Agent Control`)
+
+When a page opens an `alert`, `confirm`, or `prompt`, tool results include `dialog` with its `type` and `message`. With `blocking: true` the page waits until the agent calls `page_dialog`.
 
 `myarc import` is intentionally CLI-only and is not exposed as an MCP tool.
 

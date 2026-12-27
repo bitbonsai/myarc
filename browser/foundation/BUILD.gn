@@ -42,6 +42,7 @@ rust_static_library("control") {
   crate_root = "control/src/lib.rs"
   sources = [
     "control/src/actions.rs",
+    "control/src/dialog.rs",
     "control/src/ipc.rs",
     "control/src/lib.rs",
     "control/src/snapshot.rs",
@@ -703,6 +704,7 @@ source_set("browser_workspace_adapter") {
     "//components/history/core/browser",
     "//components/history/core/common",
     "//components/input",
+    "//components/javascript_dialogs",
     "//components/keyed_service/core",
     "//components/performance_manager",
     "//components/prefs",

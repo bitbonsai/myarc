@@ -68,6 +68,12 @@ Short commands act on the current tab with the last outline's refs:
   myarc select <ref> <value>  Pick an option by value or visible text
   myarc press <key> [<ref>]   Send Enter, Tab, Escape or another key
   myarc scroll <dir> [<ref>]  Scroll up, down, left or right
+  myarc upload <ref> <file>...
+                              Put local files into a file input without a
+                              file picker (at most 20 regular files)
+  myarc dialog accept [<text>] | dismiss
+                              Answer the page's open alert, confirm or prompt;
+                              <text> goes into a prompt
   myarc batch '<json>'        Run up to 16 actions on the current refs in
                               one request (--ephemeral / --close closes the tab
                               after the batch, even on error), such as
@@ -97,6 +103,9 @@ Short commands act on the current tab with the last outline's refs:
   the outline out and keeps the revision usable, so a script can chain
   actions on one snapshot and take one outline at the end.
   -i keeps only interactive refs and their context on any outline command.
+  A page that opens an alert, confirm or prompt prints a line such as
+  dialog confirm \"Delete it?\" · page waiting. Answer it with myarc dialog;
+  until then the page is stopped and has no outline.
   --no-wait skips waiting for load after open, back, forward or reload.
   --offset <bytes> and --limit <bytes> read a later window of text, at most
   524288 bytes at a time.

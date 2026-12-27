@@ -16,7 +16,9 @@
 //! `page.hover`, `page.focus`, `page.scroll_into_view`, `page.fill`,
 //! `page.select` and `page.press` become [`TabAction::Act`], which
 //! [`actions`] checks against the latest snapshot and answers with a new
-//! one. `page.text` becomes [`TabAction::Text`], which reads the page's whole
+//! one. `page.upload` is such an action too: it puts local files into a file
+//! input. `page.dialog` becomes [`TabAction::Dialog`], which answers the page's
+//! open [`dialog`]. `page.text` becomes [`TabAction::Text`], which reads the page's whole
 //! text or one node's text without the outline's name limit and answers with
 //! [`text`]. Commands not built yet are
 //! listed in the registry with `implemented: false` and answer `Unsupported`.
@@ -35,6 +37,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub mod actions;
+pub mod dialog;
 #[cfg(unix)]
 pub mod ipc;
 pub mod snapshot;
@@ -326,6 +329,14 @@ pub enum TabAction {
         errors_only: bool,
         limit: usize,
         clear: bool,
+    },
+    /// Answer the JavaScript dialog the tab has open, with [`tab_response`]
+    /// carrying the tab as it was while the dialog was open.
+    Dialog {
+        item: ItemId,
+        accept: bool,
+        /// What to type into a prompt; its default text when `None`.
+        text: Option<String>,
     },
     /// Override or reset the emulated viewport of a tab without resizing the
     /// host browser window, answering with [`viewport_response`].
@@ -724,9 +735,39 @@ fn tab_action(
         | "page.fill"
         | "page.select"
         | "page.press"
+        | "page.upload"
         | "page.scroll" => page_action(workspace, command, params, shared)
             .map(|(shared_tag, action)| (shared_tag, TabAction::Act(action))),
         "page.batch" => page_batch(workspace, params, shared),
+        "page.dialog" => {
+            let params = Params::parse(params, &["tab", "action", "text"]).map_err(invalid)?;
+            let (shared_tag, item) = resolve_tab(workspace, &params, shared, true)?;
+            let accept = match params.string("action").map_err(invalid)? {
+                "accept" => true,
+                "dismiss" => false,
+                other => {
+                    return Err(invalid(format!(
+                        "Parameter action {:?} must be \"accept\" or \"dismiss\"",
+                        bounded(other)
+                    )));
+                }
+            };
+            let text = if params.get("text").is_ok() {
+                if !accept {
+                    return Err(invalid(String::from(
+                        "Parameter text only goes with action accept",
+                    )));
+                }
+                let text = params
+                    .text("text", dialog::MAX_DIALOG_TEXT_BYTES)
+                    .map_err(invalid)?;
+                dialog::check_dialog_text(text).map_err(invalid)?;
+                Some(text.to_owned())
+            } else {
+                None
+            };
+            Ok((shared_tag, TabAction::Dialog { item, accept, text }))
+        }
         "page.eval" => {
             let params = Params::parse(params, &["tab", "script"]).map_err(invalid)?;
             let (shared_tag, item) = resolve_tab(workspace, &params, shared, true)?;
@@ -1014,6 +1055,7 @@ fn page_action(
         "page.select" => &["tab", "revision", "ref", "value", "quiet"],
         "page.press" => &["tab", "revision", "ref", "key", "quiet"],
         "page.scroll" => &["tab", "revision", "ref", "direction", "quiet"],
+        "page.upload" => &["tab", "revision", "ref", "paths", "quiet"],
         _ => &["tab", "revision", "ref", "quiet"],
     };
     let params = Params::parse(params, extra).map_err(invalid)?;
@@ -1043,6 +1085,10 @@ fn page_action(
         }
         "page.select" => ActKind::Select {
             value: params.string("value").map_err(invalid)?.to_owned(),
+        },
+        "page.upload" => ActKind::Upload {
+            paths: actions::parse_upload_paths(params.get("paths").map_err(invalid)?)
+                .map_err(invalid)?,
         },
         "page.dblclick" => ActKind::DoubleClick,
         "page.hover" => ActKind::Hover,
@@ -1569,6 +1615,8 @@ pub struct TabState {
     pub shared: bool,
     pub space: String,
     pub profile_tag: Option<String>,
+    /// The JavaScript dialog the page has open, if any.
+    pub dialog: Option<dialog::PageDialog>,
 }
 
 /// How the browser finished a [`TabAction`].
@@ -1587,12 +1635,24 @@ pub enum TabResult {
 /// The answer to a tab command from how the browser finished it. Data is
 /// `{"tabs": [...]}` for `tabs.list` and `{"tab": {...}}` otherwise, with
 /// `"closed": true` added for `tab.close`. Each tab has `handle`, `url`,
-/// `title`, `loading`, `can_go_back` and `can_go_forward`; URLs and titles
-/// are cut to their workspace limits.
+/// `title`, `loading`, `can_go_back` and `can_go_forward`, plus `dialog` while
+/// one is open; URLs and titles are cut to their workspace limits.
+/// `page.dialog` answers `{tab, url, title, action, dialog}` with the dialog it
+/// answered.
 pub fn tab_response(req: &Request, result: TabResult) -> Response {
     let data = |tabs: Vec<TabState>| {
         if req.command == "tabs.list" {
             return json!({ "tabs": tabs.iter().map(tab_json).collect::<Vec<_>>() });
+        }
+        if req.command == "page.dialog" {
+            let tab = tabs.into_iter().next().unwrap_or_default();
+            return json!({
+                "tab": tab_handle(tab.item),
+                "url": truncate(&tab.url, MAX_URL_LENGTH),
+                "title": truncate(&tab.title, MAX_TITLE_BYTES),
+                "action": req.params["action"].clone(),
+                "dialog": tab.dialog.as_ref().map(dialog::dialog_json),
+            });
         }
         let mut data = json!({ "tab": tabs.first().map(tab_json) });
         if req.command == "tab.close" {
@@ -1939,6 +1999,9 @@ fn tab_json(tab: &TabState) -> Value {
             String::from("space"),
             Value::String(truncate(&tab.space, myarc_workspace::MAX_SPACE_NAME_BYTES).to_owned()),
         );
+    }
+    if let Some(open) = &tab.dialog {
+        map.insert(String::from("dialog"), dialog::dialog_json(open));
     }
     Value::Object(map)
 }
@@ -2767,6 +2830,42 @@ fn build_registry() -> Vec<CommandSpec> {
                     "quiet": quiet_param(),
                 }),
                 &["tab", "revision", "direction"],
+            ),
+            true,
+        ),
+        spec(
+            "page.upload",
+            Interaction,
+            "Put local files into a file input (<input type=\"file\">) of the latest page.snapshot without opening a file picker, and answer with a new snapshot. Upload only files the user asked for",
+            schema(
+                json!({
+                    "tab": tab_param(),
+                    "revision": revision(),
+                    "ref": element_ref(),
+                    "paths": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": actions::MAX_UPLOAD_FILES,
+                        "items": { "type": "string", "maxLength": actions::MAX_UPLOAD_PATH_BYTES },
+                        "description": "Absolute paths of existing regular files, replacing the input's files; more than one needs an input that takes multiple files",
+                    },
+                    "quiet": quiet_param(),
+                }),
+                &["tab", "revision", "ref", "paths"],
+            ),
+            true,
+        ),
+        spec(
+            "page.dialog",
+            Interaction,
+            "Accept or dismiss the alert, confirm or prompt a tab has open, which other answers report as dialog",
+            schema(
+                json!({
+                    "tab": tab_param(),
+                    "action": { "type": "string", "enum": ["accept", "dismiss"] },
+                    "text": text("What to type into a prompt before accepting it; its default text when left out", dialog::MAX_DIALOG_TEXT_BYTES),
+                }),
+                &["tab", "action"],
             ),
             true,
         ),

@@ -70,6 +70,32 @@ myarc batch '[{"action":"fill","ref":"@e1","text":"me@example.test"},{"action":"
 
 `open`, `back`, `forward`, and `reload` wait up to 10 seconds for the page to finish loading (`--no-wait` skips the wait). After a navigation, references reset to `e1`. Only `http` and `https` pages open, and `click` scrolls its target into view first.
 
+## Upload files and answer dialogs
+
+`myarc upload` puts local files into a file input without opening a file picker:
+
+```sh
+myarc upload @e5 ./report.pdf
+myarc upload @e6 photo-1.jpg photo-2.jpg   # the input must allow several files
+```
+
+It takes up to 20 regular files. Folders are refused, and a file input the page hides completely has no reference to target.
+
+When a page opens an `alert`, `confirm`, or `prompt`, the output shows it, and the page waits for your answer:
+
+```text
+ok click e4 · rev 1.5
+dialog confirm "Delete it?" · page waiting · run myarc dialog accept or myarc dialog dismiss
+```
+
+```sh
+myarc dialog accept            # OK
+myarc dialog accept "Ada"      # type into a prompt, then OK
+myarc dialog dismiss           # Cancel
+```
+
+Both print the new outline. A dialog in a background tab is dismissed after 2 minutes without an answer.
+
 ## Script an E2E flow
 
 You can save a repeatable E2E flow as a plain shell script using `set -e` and `-q` between steps:
@@ -192,6 +218,8 @@ myarc fill [-i] @e1 "text"          # replace a text field's value
 myarc select [-i] @e3 "Pro"         # pick an option by value or visible text
 myarc press [-i] Enter [@e1]        # send Enter, Tab, Escape, an arrow or one character
 myarc scroll [-i] down [@e4]        # up, down, left or right
+myarc upload [-i] @e5 <path>...     # put local files into a file input
+myarc dialog accept [text] | dismiss   # answer the page's alert, confirm or prompt
 myarc wait [<ms>]                   # wait for loading to finish (default 10000 ms)
 myarc screenshot [<path>]           # save a PNG or JPEG screenshot to disk
 myarc console [--level error|warn|all] [--limit N] [--clear] [--keep]
@@ -237,7 +265,7 @@ Supported commands:
 
 - **Spaces:** `space.list`, `space.create`, `space.select`, `space.rename`, `space.ensure_agent`, `space.show_agent`.
 - **Tabs (Agent Space):** `tabs.list`, `tab.open`, `tab.activate`, `tab.close`, `tab.navigate`, `tab.back`, `tab.forward`, `tab.reload`.
-- **Pages:** `page.snapshot`, `page.text`, `page.screenshot`, `page.console`, `page.network`, `page.viewport`, `page.eval` (opt-in), `page.click`, `page.dblclick`, `page.hover`, `page.focus`, `page.scroll_into_view`, `page.fill`, `page.select`, `page.press`, `page.scroll`, `page.wait`, `page.batch`.
+- **Pages:** `page.snapshot`, `page.text`, `page.screenshot`, `page.console`, `page.network`, `page.viewport`, `page.eval` (opt-in), `page.click`, `page.dblclick`, `page.hover`, `page.focus`, `page.scroll_into_view`, `page.fill`, `page.select`, `page.press`, `page.scroll`, `page.upload`, `page.dialog`, `page.wait`, `page.batch`.
 
 `myarc commands --all` shows the full registry. `--local` runs against a fresh in-memory workspace instead of the browser.
 

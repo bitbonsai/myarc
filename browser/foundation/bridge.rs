@@ -660,6 +660,9 @@ mod ffi {
         // page.network: read captured network request metadata and answer with
         // answer_network_request.
         Network,
+        // page.dialog: accept or dismiss the page's open dialog and answer
+        // with answer_tab_request, carrying the tab as it was before.
+        Dialog,
         // page.viewport: override or reset the tab's emulated viewport and
         // answer with answer_viewport_request.
         Viewport,
@@ -704,6 +707,11 @@ mod ffi {
         console_keep: bool,
         // Only return failed requests for page.network.
         network_errors_only: bool,
+        // Parameters for page.dialog. Without `dialog_has_text` a prompt
+        // keeps its own text.
+        dialog_accept: bool,
+        dialog_has_text: bool,
+        dialog_text: String,
         // Parameters for page.viewport.
         viewport_reset: bool,
         viewport_width: u32,
@@ -739,6 +747,12 @@ mod ffi {
         shared: bool,
         space: String,
         profile_dir: String,
+        // The page's open JavaScript dialog: "alert", "confirm" or "prompt",
+        // empty for none. `dialog_blocking` says the page's script waits.
+        dialog: String,
+        dialog_message: String,
+        dialog_default: String,
+        dialog_blocking: bool,
     }
 
     struct ScreenshotRecord {
@@ -843,6 +857,7 @@ mod ffi {
         DoubleClick,
         Focus,
         ScrollIntoView,
+        Upload,
     }
 
     // A key press on a US layout. `key` and `code` are DOM key and code
@@ -858,7 +873,8 @@ mod ffi {
 
     // An interaction command the core accepted against the latest snapshot.
     // `node` is the element's DOMNodeId, or 0 for page.press without ref.
-    // `text` is set for Fill, `value` for Select and `key` for Press. With
+    // `text` is set for Fill, `value` for Select, `paths` for Upload and `key`
+    // for Press. With
     // `focus_first`, page.press clicks the text field before the key. `quiet`
     // leaves the outline out of the answer, and `last` says this was the
     // last action of a page.batch.
@@ -869,6 +885,7 @@ mod ffi {
         focus_first: bool,
         text: String,
         value: String,
+        paths: Vec<String>,
         key: KeyRecord,
         quiet: bool,
         last: bool,
@@ -897,6 +914,9 @@ mod ffi {
         // Nothing ran before the time limit, such as while reading a
         // select's options.
         TimedOut,
+        // The page opened a dialog that holds it, so there is no snapshot.
+        // The tab's state carries the dialog.
+        Dialog,
     }
 
     struct ActionLimits {
@@ -1655,6 +1675,9 @@ mod ffi {
         // Answers denied without running the request, or refuses a hello
         // with denied and `reason`.
         fn refuse_control_request(reply: &mut ControlReply, reason: &str);
+        // Answers a command that needs the page while the blocking dialog in
+        // `tab` holds it, naming the dialog.
+        fn refuse_for_dialog(reply: &mut ControlReply, tab: TabStateRecord);
         // UI thread: stops serving and removes the endpoint before returning.
         fn stop_control_host();
         // Background thread: makes the control directory if needed and
@@ -4986,6 +5009,9 @@ pub fn answer_control_request(
         diagnostic_clear: false,
         console_keep: false,
         network_errors_only: false,
+        dialog_accept: false,
+        dialog_has_text: false,
+        dialog_text: String::new(),
         viewport_reset: false,
         viewport_width: 0,
         viewport_height: 0,
@@ -5135,6 +5161,12 @@ pub fn answer_control_request(
             plan.diagnostic_clear = clear;
             (Kind::Network, item)
         }
+        TabAction::Dialog { item, accept, text } => {
+            plan.dialog_accept = accept;
+            plan.dialog_has_text = text.is_some();
+            plan.dialog_text = text.unwrap_or_default();
+            (Kind::Dialog, item)
+        }
         TabAction::Viewport {
             item,
             reset,
@@ -5184,6 +5216,19 @@ pub fn answer_tab_request(
 }
 
 fn tab_state(tab: ffi::TabStateRecord) -> control::TabState {
+    use control::dialog::DialogKind;
+    let dialog = match tab.dialog.as_str() {
+        "alert" => Some(DialogKind::Alert),
+        "confirm" => Some(DialogKind::Confirm),
+        "prompt" => Some(DialogKind::Prompt),
+        _ => None,
+    }
+    .map(|kind| control::dialog::PageDialog {
+        kind,
+        message: tab.dialog_message,
+        default_text: tab.dialog_default,
+        blocking: tab.dialog_blocking,
+    });
     let profile_tag = if tab.shared {
         Some(control::profile_tag(&tab.profile_dir))
     } else {
@@ -5199,6 +5244,7 @@ fn tab_state(tab: ffi::TabStateRecord) -> control::TabState {
         shared: tab.shared,
         space: tab.space,
         profile_tag,
+        dialog,
     }
 }
 
@@ -5208,6 +5254,7 @@ fn failure(status: ffi::TabStatus, reason: String) -> control::Outcome {
         Status::Denied => control::Outcome::Denied { reason },
         Status::Stale => control::Outcome::Stale { reason },
         Status::TimedOut => control::Outcome::Timeout,
+        Status::NotCommitted => control::Outcome::OutcomeUnknown { reason, data: None },
         _ => control::Outcome::Invalid { reason },
     }
 }
@@ -5559,6 +5606,7 @@ pub fn begin_batch_action(reply: &mut ControlReply, document: u64) -> ffi::Actio
                 focus_first: false,
                 text: String::new(),
                 value: String::new(),
+                paths: Vec::new(),
                 key: key_record(control::actions::KeySpec::default()),
                 quiet: true,
                 last: true,
@@ -5575,6 +5623,7 @@ pub fn begin_batch_action(reply: &mut ControlReply, document: u64) -> ffi::Actio
             focus_first: false,
             text: String::new(),
             value: String::new(),
+            paths: Vec::new(),
             key: key_record(control::actions::KeySpec::default()),
             quiet: true,
             last: true,
@@ -5598,6 +5647,7 @@ fn begin_action(reply: &mut ControlReply, document: u64) -> ffi::ActionStart {
         focus_first: false,
         text: String::new(),
         value: String::new(),
+        paths: Vec::new(),
         key: key_record(control::actions::KeySpec::default()),
         quiet: false,
         last: false,
@@ -5638,6 +5688,10 @@ fn begin_action(reply: &mut ControlReply, document: u64) -> ffi::ActionStart {
                 ActKind::Scroll { direction } => {
                     start.text = direction.as_str().to_owned();
                     ffi::PageActKind::Scroll
+                }
+                ActKind::Upload { paths } => {
+                    start.paths = paths.clone();
+                    ffi::PageActKind::Upload
                 }
             };
         }
@@ -5729,6 +5783,11 @@ pub fn answer_action_request(
         Status::Refused => ActionResult::Refused(control::Outcome::Invalid { reason }),
         Status::Stale => ActionResult::Refused(control::Outcome::Stale { reason }),
         Status::TimedOut => ActionResult::Refused(control::Outcome::Timeout),
+        Status::Dialog => ActionResult::Dialog {
+            tab: tab_state(tab),
+            navigated,
+            note: reason,
+        },
         _ => ActionResult::Unknown {
             reason,
             tab: tab_state(tab),
@@ -5798,6 +5857,20 @@ pub fn control_snapshot_timeout_ms() -> u64 {
 
 pub fn control_snapshot_max_nodes() -> usize {
     control::snapshot::MAX_SNAPSHOT_NODES
+}
+
+pub fn refuse_for_dialog(reply: &mut ControlReply, tab: ffi::TabStateRecord) {
+    let Some(pending) = reply.pending.take() else {
+        return;
+    };
+    let outcome = match tab_state(tab).dialog {
+        Some(open) => control::dialog::blocked(&open),
+        None => control::Outcome::Invalid {
+            reason: String::from("The page's dialog closed; run the command again"),
+        },
+    };
+    let response = control::answer_outcome(pending.request(), outcome);
+    pending.reply(response);
 }
 
 pub fn refuse_control_request(reply: &mut ControlReply, reason: &str) {

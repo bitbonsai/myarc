@@ -924,6 +924,14 @@ fn shared_tab_allows_page_commands_and_denies_unshared_sibling() {
             "page.eval",
             json!({ "tab": shared_handle, "script": "document.title" }),
         ),
+        (
+            "page.upload",
+            json!({ "tab": shared_handle, "revision": "1.1", "ref": "e2", "paths": ["/tmp/a"] }),
+        ),
+        (
+            "page.dialog",
+            json!({ "tab": shared_handle, "action": "accept" }),
+        ),
     ];
     for (command, params) in allowed_cases {
         match route_with_shared(
@@ -942,6 +950,7 @@ fn shared_tab_allows_page_commands_and_denies_unshared_sibling() {
                     | TabAction::Screenshot { item }
                     | TabAction::Wait { item, .. }
                     | TabAction::Batch { item, .. }
+                    | TabAction::Dialog { item, .. }
                     | TabAction::Eval { item, .. } => item,
                     TabAction::Text(query) => query.item,
                     TabAction::Act(act) => act.item,
@@ -1357,4 +1366,140 @@ fn tab_pin_requires_a_remembered_url() {
             space_id: workspace.agent_space_of(DEFAULT_PROFILE_ID).unwrap()
         }
     );
+}
+
+#[test]
+fn upload_and_dialog_are_scoped_and_validated() {
+    use myarc_control::actions::{ActKind, MAX_UPLOAD_FILES, PageAction};
+    use myarc_control::dialog::MAX_DIALOG_TEXT_BYTES;
+    let (mut workspace, agent_tab, user_tab) = seeded();
+    let upload = |tab: u64, paths: Value| json!({ "tab": tab_handle(tab), "revision": "1.1", "ref": "e2", "paths": paths });
+    assert_eq!(
+        action(
+            &mut workspace,
+            "page.upload",
+            upload(agent_tab, json!(["/tmp/a", "/tmp/b"]))
+        ),
+        TabAction::Act(PageAction {
+            item: agent_tab,
+            revision: String::from("1.1"),
+            element: Some(String::from("e2")),
+            kind: ActKind::Upload {
+                paths: vec![String::from("/tmp/a"), String::from("/tmp/b")],
+            },
+            quiet: false,
+        })
+    );
+    assert!(matches!(
+        refused(
+            &mut workspace,
+            "page.upload",
+            upload(user_tab, json!(["/tmp/a"]))
+        ),
+        Outcome::Denied { .. }
+    ));
+    for paths in [
+        json!([]),
+        json!("/tmp/a"),
+        json!([1]),
+        json!([""]),
+        json!(["relative.txt"]),
+        json!(["/tmp/a\u{0}b"]),
+        json!([format!("/{}", "a".repeat(5000))]),
+        json!(vec!["/tmp/a"; MAX_UPLOAD_FILES + 1]),
+    ] {
+        match refused(
+            &mut workspace,
+            "page.upload",
+            upload(agent_tab, paths.clone()),
+        ) {
+            Outcome::Invalid { .. } => {}
+            other => panic!("{paths} should be invalid: {other:?}"),
+        }
+    }
+
+    let dialog = |tab: u64, extra: Value| {
+        let mut params = json!({ "tab": tab_handle(tab) });
+        for (key, value) in extra.as_object().unwrap() {
+            params[key] = value.clone();
+        }
+        params
+    };
+    assert_eq!(
+        action(
+            &mut workspace,
+            "page.dialog",
+            dialog(agent_tab, json!({ "action": "accept", "text": "Ada" }))
+        ),
+        TabAction::Dialog {
+            item: agent_tab,
+            accept: true,
+            text: Some(String::from("Ada")),
+        }
+    );
+    assert_eq!(
+        action(
+            &mut workspace,
+            "page.dialog",
+            dialog(agent_tab, json!({ "action": "dismiss" }))
+        ),
+        TabAction::Dialog {
+            item: agent_tab,
+            accept: false,
+            text: None,
+        }
+    );
+    assert!(matches!(
+        refused(
+            &mut workspace,
+            "page.dialog",
+            dialog(user_tab, json!({ "action": "accept" }))
+        ),
+        Outcome::Denied { .. }
+    ));
+    for extra in [
+        json!({}),
+        json!({ "action": "ok" }),
+        json!({ "action": "dismiss", "text": "Ada" }),
+        json!({ "action": "accept", "text": "two\nlines" }),
+        json!({ "action": "accept", "text": "a".repeat(MAX_DIALOG_TEXT_BYTES + 1) }),
+    ] {
+        match refused(
+            &mut workspace,
+            "page.dialog",
+            dialog(agent_tab, extra.clone()),
+        ) {
+            Outcome::Invalid { .. } => {}
+            other => panic!("{extra} should be invalid: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn an_open_dialog_travels_with_the_tab_state() {
+    use myarc_control::dialog::{DialogKind, PageDialog};
+    let state = TabState {
+        item: 4,
+        dialog: Some(PageDialog {
+            kind: DialogKind::Confirm,
+            message: String::from("Delete it?"),
+            default_text: String::new(),
+            blocking: true,
+        }),
+        ..TabState::default()
+    };
+    let expected = json!({ "type": "confirm", "message": "Delete it?", "blocking": true });
+    let answer = |command: &str| {
+        let response = tab_response(
+            &request(command, json!({ "tab": "t4", "action": "accept" })),
+            TabResult::Done(vec![state.clone()]),
+        );
+        serde_json::to_value(response).unwrap()["data"].clone()
+    };
+    assert_eq!(answer("tabs.list")["tabs"][0]["dialog"], expected);
+    assert_eq!(answer("page.wait")["tab"]["dialog"], expected);
+    let answered = answer("page.dialog");
+    assert_eq!(answered["tab"], "t4");
+    assert_eq!(answered["action"], "accept");
+    assert_eq!(answered["dialog"], expected);
 }

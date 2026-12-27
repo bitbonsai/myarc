@@ -1,0 +1,87 @@
+diff --git a/components/javascript_dialogs/tab_modal_dialog_manager.h b/components/javascript_dialogs/tab_modal_dialog_manager.h
+index f588de09f3bec0bb6aba6bc23110a0864aacf4f0..3b431b22ef5cde834878e426b38730ebf2295c54 100644
+--- a/components/javascript_dialogs/tab_modal_dialog_manager.h
++++ b/components/javascript_dialogs/tab_modal_dialog_manager.h
+@@ -6,10 +6,13 @@
+ #define COMPONENTS_JAVASCRIPT_DIALOGS_TAB_MODAL_DIALOG_MANAGER_H_
+ 
+ #include <memory>
++#include <optional>
++#include <string>
+ 
+ #include "base/functional/callback_forward.h"
+ #include "base/memory/sanitized_object.h"
+ #include "base/memory/weak_ptr.h"
++#include "base/timer/timer.h"
+ #include "build/build_config.h"
+ #include "components/javascript_dialogs/tab_modal_dialog_manager_delegate.h"
+ #include "components/javascript_dialogs/tab_modal_dialog_view.h"
+@@ -105,6 +108,33 @@ class TabModalDialogManager
+   void CloseDialogWithReason(DismissalCause reason);
+   bool HasDialogOrPendingDialog() const;
+ 
++  // myArc: browser control answers dialogs for an agent, whose tab is usually
++  // not foremost. While a client allows it, confirm() and prompt() in such a
++  // tab wait for an answer instead of being suppressed, for at most
++  // `kMaxHoldTime`, and open as usual if the tab comes to the front first.
++  class AutomationClient {
++   public:
++    // Whether dialogs may be held for an answer now.
++    virtual bool CanHoldDialogs() = 0;
++    // A dialog opened and the renderer is blocked on it.
++    virtual void OnDialogBlocking() = 0;
++
++   protected:
++    virtual ~AutomationClient() = default;
++  };
++  struct OpenDialog {
++    content::JavaScriptDialogType type;
++    std::u16string message;
++    std::u16string default_prompt;
++    // False for an alert() whose renderer was let go already.
++    bool blocking;
++  };
++  static constexpr base::TimeDelta kMaxHoldTime = base::Minutes(2);
++  // Null stops holding dialogs and dismisses one held out of sight.
++  void SetAutomationClient(base::WeakPtr<AutomationClient> client);
++  // The dialog shown or pending on this tab, if any.
++  std::optional<OpenDialog> GetOpenDialog() const;
++
+   void SetDialogShownCallbackForTesting(base::OnceClosure callback);
+   bool IsShowingDialogForTesting() const;
+   const std::u16string& GetDialogTitleForTesting() const {
+@@ -151,6 +181,11 @@ class TabModalDialogManager
+   // Handles the case when the user switches away from a tab.
+   void HandleTabSwitchAway(DismissalCause cause);
+ 
++  // myArc: whether a user can see a dialog of this tab now.
++  bool IsInSight();
++  // myArc: dismisses a dialog that blocks the renderer where no user sees it.
++  void DismissHeldDialog();
++
+   // This closes any open dialog. It is safe to call if there is no currently
+   // open dialog.
+   void CloseDialog(DismissalCause cause,
+@@ -179,7 +214,8 @@ class TabModalDialogManager
+   //   free up the renderer.)
+   // confirm() and prompt() dialogs:
+   //   Both |dialog_| and |dialog_callback_| are not null. |pending_dialog_| is
+-  //   null, as only alert() dialogs can be in a pending state.
++  //   null, as only alert() dialogs can be in a pending state. myArc: with an
++  //   AutomationClient they can be pending too, with |dialog_callback_| kept.
+ 
+   // The dialog being displayed on the observed WebContents, if any. At any
+   // given time at most one of |dialog_| and |pending_dialog_| can be non-null.
+@@ -196,6 +232,12 @@ class TabModalDialogManager
+   content::JavaScriptDialogType dialog_type_ =
+       content::JavaScriptDialogType::JAVASCRIPT_DIALOG_TYPE_ALERT;
+ 
++  // myArc: what GetOpenDialog() reports of the current dialog.
++  std::u16string message_text_;
++  std::u16string default_prompt_text_;
++  base::WeakPtr<AutomationClient> automation_client_;
++  base::OneShotTimer hold_timer_;
++
+   // A closure to be fired when a dialog is shown. For testing only.
+   base::OnceClosure dialog_shown_;
+ 

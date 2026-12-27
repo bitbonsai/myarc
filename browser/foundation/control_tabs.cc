@@ -1,5 +1,9 @@
 #include "myarc/control_tabs.h"
 
+#include <errno.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
 #include <algorithm>
 #include <cstdint>
 #include <deque>
@@ -11,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/callback_list.h"
 #include "base/containers/span.h"
 #include "base/feature_list.h"
 #include "base/functional/bind.h"
@@ -22,13 +27,16 @@
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
+#include "base/posix/safe_strerror.h"
 #include "base/process/kill.h"
 #include "base/strings/strcat.h"
+#include "base/strings/string_util.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/to_string.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/task/thread_pool.h"
+#include "base/threading/scoped_blocking_call.h"
 #include "base/time/time.h"
 #include "base/timer/timer.h"
 #include "base/values.h"
@@ -40,12 +48,14 @@
 #include "components/actor/core/task_id.h"
 #include "components/actor/public/mojom/actor_types.mojom.h"
 #include "components/input/native_web_keyboard_event.h"
+#include "components/javascript_dialogs/tab_modal_dialog_manager.h"
 #include "components/prefs/pref_service.h"
 #include "components/viz/common/frame_sinks/copy_output_result.h"
 #include "content/public/browser/browser_thread.h"
 #include "content/public/browser/devtools_agent_host.h"
 #include "content/public/browser/devtools_agent_host_client.h"
 #include "content/public/browser/document_user_data.h"
+#include "content/public/browser/javascript_dialog_manager.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_entry.h"
 #include "content/public/browser/navigation_handle.h"
@@ -93,6 +103,81 @@ namespace {
 using foundation::TabActionKind;
 using foundation::TabStatus;
 
+using DialogManager = javascript_dialogs::TabModalDialogManager;
+
+// The JavaScript dialog `page` has open, shown or waiting to show, if any.
+std::optional<DialogManager::OpenDialog> OpenDialogOf(
+    content::WebContents& page) {
+  auto* manager = DialogManager::FromWebContents(&page);
+  return manager ? manager->GetOpenDialog() : std::nullopt;
+}
+
+// Whether the page's script is stopped at a dialog, so nothing that needs the
+// renderer can answer.
+bool IsHeldByDialog(content::WebContents& page) {
+  const auto dialog = OpenDialogOf(page);
+  return dialog && dialog->blocking;
+}
+
+const char* DialogName(content::JavaScriptDialogType type) {
+  switch (type) {
+    case content::JAVASCRIPT_DIALOG_TYPE_ALERT:
+      return "alert";
+    case content::JAVASCRIPT_DIALOG_TYPE_CONFIRM:
+      return "confirm";
+    case content::JAVASCRIPT_DIALOG_TYPE_PROMPT:
+      return "prompt";
+  }
+}
+
+// Has a tab's dialog manager keep confirm() and prompt() open for the agent
+// while control is on, and tells the commands running on the tab when a
+// dialog stops its page. Attached with the console & network observer.
+class DialogWatch final : public content::WebContentsUserData<DialogWatch>,
+                          public DialogManager::AutomationClient {
+ public:
+  ~DialogWatch() override = default;
+
+  void Attach() {
+    if (auto* manager = DialogManager::FromWebContents(&GetWebContents())) {
+      manager->SetAutomationClient(weak_factory_.GetWeakPtr());
+    }
+  }
+
+  base::CallbackListSubscription Add(base::RepeatingClosure callback) {
+    return callbacks_.Add(std::move(callback));
+  }
+
+  // DialogManager::AutomationClient:
+  bool CanHoldDialogs() override {
+    return g_browser_process &&
+           IsControlEnabled(g_browser_process->local_state());
+  }
+  void OnDialogBlocking() override { callbacks_.Notify(); }
+
+ private:
+  friend class content::WebContentsUserData<DialogWatch>;
+
+  explicit DialogWatch(content::WebContents* contents)
+      : content::WebContentsUserData<DialogWatch>(*contents) {}
+
+  base::RepeatingClosureList callbacks_;
+  base::WeakPtrFactory<DialogWatch> weak_factory_{this};
+
+  WEB_CONTENTS_USER_DATA_KEY_DECL();
+};
+
+WEB_CONTENTS_USER_DATA_KEY_IMPL(DialogWatch);
+
+// Runs `callback` when a dialog stops `page`, until the subscription goes.
+// It runs while the dialog opens, so it must not destroy the page.
+base::CallbackListSubscription WatchDialogs(content::WebContents& page,
+                                            base::RepeatingClosure callback) {
+  auto* watch = DialogWatch::FromWebContents(&page);
+  return watch ? watch->Add(std::move(callback))
+               : base::CallbackListSubscription();
+}
+
 foundation::TabStateRecord StateOf(uint64_t item, content::WebContents& page) {
   foundation::TabStateRecord state{};
   state.item = item;
@@ -106,6 +191,12 @@ foundation::TabStateRecord StateOf(uint64_t item, content::WebContents& page) {
   auto& controller = page.GetController();
   state.can_go_back = controller.CanGoBack();
   state.can_go_forward = controller.CanGoForward();
+  if (const auto dialog = OpenDialogOf(page)) {
+    state.dialog = DialogName(dialog->type);
+    state.dialog_message = base::UTF16ToUTF8(dialog->message);
+    state.dialog_default = base::UTF16ToUTF8(dialog->default_prompt);
+    state.dialog_blocking = dialog->blocking;
+  }
   return state;
 }
 
@@ -377,6 +468,12 @@ class SnapshotTaker final : public content::WebContentsObserver {
                                 TabStatus::TimedOut,
                                 "The page did not answer within the snapshot "
                                 "time limit"));
+    // A page stopped at a dialog can't answer; its state says so instead.
+    dialogs_ = WatchDialogs(
+        *web_contents(),
+        base::BindRepeating(&SnapshotTaker::Finish, base::Unretained(this),
+                            TabStatus::TimedOut,
+                            "The page opened a dialog during the snapshot"));
     // The renderer gets most of the time limit, so a slow page still answers
     // with what it had.
     web_contents()->RequestAXTreeSnapshot(
@@ -434,6 +531,7 @@ class SnapshotTaker final : public content::WebContentsObserver {
 
   CollectedCallback done_callback_;
   Collected collected_;
+  base::CallbackListSubscription dialogs_;
   bool done_ = false;
   base::OneShotTimer timer_;
   base::WeakPtrFactory<SnapshotTaker> weak_factory_{this};
@@ -484,6 +582,12 @@ void AnswerSnapshot(base::WeakPtr<content::WebContents> page,
       return;
     }
     tab = StateOf(item, *page);
+    if (tab.dialog_blocking) {
+      // The core answers with the dialog in place of an outline.
+      foundation::answer_snapshot_request(*reply, TabStatus::Done, {},
+                                          std::move(tab), 0, 0, 0, false, {});
+      return;
+    }
   }
   foundation::answer_snapshot_request(
       *reply, collected.status,
@@ -508,6 +612,10 @@ void AnswerText(base::WeakPtr<content::WebContents> page,
       return;
     }
     tab = StateOf(item, *page);
+    if (tab.dialog_blocking) {
+      foundation::refuse_for_dialog(*reply, std::move(tab));
+      return;
+    }
   }
   foundation::answer_text_request(
       *reply, collected.status,
@@ -652,6 +760,164 @@ bool SelectOptionsOf(const blink::mojom::AIPageContent& content,
   return false;
 }
 
+// Why one of `paths` can't be uploaded, or empty when all are regular files
+// myArc can read. Follows symlinks. Runs on a thread that may block.
+std::string UploadRefusal(const std::vector<std::string>& paths) {
+  base::ScopedBlockingCall blocking(FROM_HERE, base::BlockingType::MAY_BLOCK);
+  for (const std::string& path : paths) {
+    struct stat info;
+    if (stat(path.c_str(), &info) != 0) {
+      return base::StrCat(
+          {"Can't upload ", path, ": ", base::safe_strerror(errno)});
+    }
+    if (!S_ISREG(info.st_mode)) {
+      return base::StrCat({"Can't upload ", path, ": not a regular file"});
+    }
+    if (access(path.c_str(), R_OK) != 0) {
+      return base::StrCat(
+          {"Can't upload ", path, ": ", base::safe_strerror(errno)});
+    }
+  }
+  return {};
+}
+
+// Puts files into a file input through DOM.setFileInputFiles, Chromium's own
+// way to choose files without a picker: it lets the page's renderer read just
+// these files and fires the input and change events a choice in the picker
+// does. Looks at the element first, so no other element's page gets the
+// files. Runs in the browser without a debugging port. Detaches when
+// destroyed; `done` must not destroy it.
+class FileInputSetter final : public content::DevToolsAgentHostClient {
+ public:
+  // `setting` runs just before the page gets the files.
+  FileInputSetter(int32_t node,
+                  std::vector<std::string> paths,
+                  base::OnceClosure setting,
+                  base::OnceCallback<void(std::string)> done)
+      : node_(node),
+        paths_(std::move(paths)),
+        setting_(std::move(setting)),
+        done_(std::move(done)) {}
+
+  ~FileInputSetter() override {
+    if (host_) {
+      host_->DetachClient(this);
+    }
+  }
+
+  void Start(content::WebContents& page) {
+    host_ = content::DevToolsAgentHost::GetOrCreateFor(&page);
+    if (!host_ || !host_->AttachClient(this)) {
+      host_.reset();
+      Finish("myArc could not reach the page's file input");
+      return;
+    }
+    Send(kDescribe, "DOM.describeNode", base::DictValue());
+  }
+
+ private:
+  static constexpr int kDescribe = 1;
+  static constexpr int kSetFiles = 2;
+
+  void Send(int id, std::string_view method, base::DictValue params) {
+    params.Set("backendNodeId", node_);
+    base::DictValue message;
+    message.Set("id", id);
+    message.Set("method", method);
+    message.Set("params", std::move(params));
+    std::string payload;
+    base::JSONWriter::Write(message, &payload);
+    host_->DispatchProtocolMessage(this, base::as_byte_span(payload));
+  }
+
+  void DispatchProtocolMessage(content::DevToolsAgentHost* host,
+                               base::span<const uint8_t> message) override {
+    const std::optional<base::DictValue> parsed = base::JSONReader::ReadDict(
+        std::string_view(reinterpret_cast<const char*>(message.data()),
+                         message.size()),
+        base::JSON_PARSE_RFC);
+    const std::optional<int> id =
+        parsed ? parsed->FindInt("id") : std::nullopt;
+    if (!id || done_.is_null()) {
+      return;
+    }
+    if (parsed->FindDict("error")) {
+      Finish("The page did not take the files; take a new page.snapshot");
+      return;
+    }
+    if (*id == kSetFiles) {
+      Finish({});
+      return;
+    }
+    if (*id != kDescribe) {
+      return;
+    }
+    const base::DictValue* node = parsed->FindDictByDottedPath("result.node");
+    if (std::string refusal = NodeRefusal(node); !refusal.empty()) {
+      Finish(std::move(refusal));
+      return;
+    }
+    base::ListValue files;
+    for (const std::string& path : paths_) {
+      files.Append(path);
+    }
+    base::DictValue params;
+    params.Set("files", std::move(files));
+    std::move(setting_).Run();
+    Send(kSetFiles, "DOM.setFileInputFiles", std::move(params));
+  }
+
+  void AgentHostClosed(content::DevToolsAgentHost* host) override {
+    host_.reset();
+    Finish("The tab closed during the upload");
+  }
+
+  // Why the element can't take the files, or empty when it can.
+  std::string NodeRefusal(const base::DictValue* node) const {
+    const std::string* name = node ? node->FindString("nodeName") : nullptr;
+    // Name and value by turns.
+    const base::ListValue* attributes =
+        node ? node->FindList("attributes") : nullptr;
+    bool file = false;
+    bool multiple = false;
+    bool directory = false;
+    for (size_t i = 0; attributes && i + 1 < attributes->size(); i += 2) {
+      const std::string* key = (*attributes)[i].GetIfString();
+      const std::string* value = (*attributes)[i + 1].GetIfString();
+      if (!key || !value) {
+        continue;
+      }
+      file |= *key == "type" && base::EqualsCaseInsensitiveASCII(*value, "file");
+      multiple |= *key == "multiple";
+      directory |= *key == "webkitdirectory";
+    }
+    if (!name || !base::EqualsCaseInsensitiveASCII(*name, "input") || !file) {
+      return "The element is not a file input; page.upload needs the ref of an "
+             "<input type=\"file\">";
+    }
+    if (directory) {
+      return "The file input takes a folder, which page.upload can't choose";
+    }
+    if (paths_.size() > 1 && !multiple) {
+      return "The file input takes one file; upload a single path";
+    }
+    return {};
+  }
+
+  void Finish(std::string refusal) {
+    if (!done_.is_null()) {
+      std::move(done_).Run(std::move(refusal));
+    }
+  }
+
+  const int32_t node_;
+  const std::vector<std::string> paths_;
+  base::OnceClosure setting_;
+  // Gets why the files weren't set, or an empty string.
+  base::OnceCallback<void(std::string)> done_;
+  scoped_refptr<content::DevToolsAgentHost> host_;
+};
+
 // How long a control command keeps the page's renderer awake after it. Chrome
 // throttles timers, animation frames and input in a hidden window, which
 // makes a burst of commands in a background tab slow; a warm count avoids
@@ -750,8 +1016,9 @@ void TouchStayAwake(content::WebContents& page) {
 // main frame: they scroll the element into view, check it is still there,
 // enabled and not covered, and send real input events. page.focus has no
 // actor tool, so after that check it focuses the element through
-// ChromeRenderFrame::FocusNode. Owns itself and deletes itself after
-// answering.
+// ChromeRenderFrame::FocusNode, and page.upload sets files with
+// FileInputSetter. A dialog that stops the page ends the wait: the answer
+// then carries the dialog. Owns itself and deletes itself after answering.
 //
 // The agent's tab is usually in the background. While the action runs it
 // counts as captured, as Chrome's own actor does, so the renderer treats the
@@ -815,6 +1082,9 @@ class ActionRun final : public content::WebContentsObserver {
     timer_.Start(FROM_HERE, base::Milliseconds(limits_.action_wait_ms),
                  base::BindOnce(&ActionRun::OnActionTimeout,
                                 base::Unretained(this)));
+    dialogs_ = WatchDialogs(*web_contents(),
+                            base::BindRepeating(&ActionRun::OnDialog,
+                                                base::Unretained(this)));
     using Kind = foundation::PageActKind;
     switch (start_.kind) {
       case Kind::Click:
@@ -854,6 +1124,9 @@ class ActionRun final : public content::WebContentsObserver {
       }
       case Kind::Select:
         ReadSelectOptions(*frame);
+        return;
+      case Kind::Upload:
+        CheckFiles();
         return;
       case Kind::Press:
         if (start_.focus_first) {
@@ -1008,8 +1281,73 @@ class ActionRun final : public content::WebContentsObserver {
     Settle();
   }
 
+  void CheckFiles() {
+    nothing_ran_ = true;
+    std::vector<std::string> paths;
+    for (const rust::String& path : start_.paths) {
+      paths.emplace_back(path);
+    }
+    base::ThreadPool::PostTaskAndReplyWithResult(
+        FROM_HERE,
+        {base::MayBlock(), base::TaskPriority::USER_VISIBLE,
+         base::TaskShutdownBehavior::CONTINUE_ON_SHUTDOWN},
+        base::BindOnce(&UploadRefusal, paths),
+        base::BindOnce(&ActionRun::OnFilesChecked, weak_factory_.GetWeakPtr(),
+                       paths));
+  }
+
+  void OnFilesChecked(std::vector<std::string> paths, std::string refusal) {
+    if (done_) {
+      return;
+    }
+    if (refusal.empty()) {
+      refusal = PageRefusal(*web_contents());
+    }
+    if (!refusal.empty()) {
+      Finish(foundation::ActionStatus::Refused, std::move(refusal));
+      return;
+    }
+    file_setter_ = std::make_unique<FileInputSetter>(
+        start_.node, std::move(paths),
+        base::BindOnce(&ActionRun::OnSettingFiles, base::Unretained(this)),
+        base::BindOnce(&ActionRun::OnFilesSet, base::Unretained(this)));
+    file_setter_->Start(*web_contents());
+  }
+
+  void OnSettingFiles() { nothing_ran_ = false; }
+
+  void OnFilesSet(std::string refusal) {
+    if (phase_ != Phase::kActing || done_) {
+      return;
+    }
+    if (!refusal.empty()) {
+      Finish(nothing_ran_ ? foundation::ActionStatus::Refused
+                          : foundation::ActionStatus::Unknown,
+             std::move(refusal));
+      return;
+    }
+    Acted();
+  }
+
+  // The page stopped at a dialog, most likely one the action opened, and
+  // nothing more can happen until it is answered.
+  void OnDialog() {
+    if (nothing_ran_) {
+      Finish(foundation::ActionStatus::Refused,
+             "The page opened a dialog before the action ran; answer it with "
+             "page.dialog first");
+      return;
+    }
+    const bool typing = phase_ == Phase::kActing &&
+                        start_.kind == foundation::PageActKind::Fill;
+    Finish(foundation::ActionStatus::Dialog,
+           typing ? "The dialog interrupted the typing; check the field after "
+                    "answering it"
+                  : "");
+  }
+
   void ReadSelectOptions(content::RenderFrameHost& frame) {
-    reading_options_ = true;
+    nothing_ran_ = true;
     frame.GetRemoteInterfaces()->GetInterface(
         agent_.BindNewPipeAndPassReceiver());
     agent_.set_disconnect_handler(
@@ -1027,7 +1365,7 @@ class ActionRun final : public content::WebContentsObserver {
 
   void OnPageContent(blink::mojom::AIPageContentPtr content) {
     agent_.reset();
-    reading_options_ = false;
+    nothing_ran_ = false;
     if (done_) {
       return;
     }
@@ -1052,7 +1390,7 @@ class ActionRun final : public content::WebContentsObserver {
   }
 
   void OnActionTimeout() {
-    if (reading_options_) {
+    if (nothing_ran_) {
       // Nothing ran yet, so the snapshot's references stay usable.
       Finish(foundation::ActionStatus::TimedOut, {});
       return;
@@ -1280,6 +1618,12 @@ class ActionRun final : public content::WebContentsObserver {
       if (!handle->IsSameDocument()) {
         new_document_ = true;
         loaded_ = !web_contents()->IsLoading();
+        if (nothing_ran_ && start_.kind == foundation::PageActKind::Upload) {
+          Finish(foundation::ActionStatus::Stale,
+                 "The page navigated before the upload; run page.snapshot "
+                 "again");
+          return;
+        }
       }
     }
     if (!handle->IsSameDocument()) {
@@ -1371,8 +1715,11 @@ class ActionRun final : public content::WebContentsObserver {
   bool settled_ = true;
   bool done_ = false;
   bool probing_ = false;
-  // page.select is reading the select's options; nothing ran yet.
-  bool reading_options_ = false;
+  // page.select is reading the select's options, or page.upload is checking
+  // the files and the element; the page hasn't changed yet.
+  bool nothing_ran_ = false;
+  std::unique_ptr<FileInputSetter> file_setter_;
+  base::CallbackListSubscription dialogs_;
   // The latest quiet-window snapshot.
   std::optional<Collected> probe_;
   base::OneShotTimer timer_;
@@ -1415,6 +1762,9 @@ class BatchRun final : public content::WebContentsObserver {
       return;
     }
     document_ = DocumentOf(*page);
+    dialogs_ = WatchDialogs(
+        *page,
+        base::BindRepeating(&BatchRun::OnDialog, base::Unretained(this)));
     timer_.Start(FROM_HERE, base::Milliseconds(limits_.settle_cap_ms),
                  base::BindOnce(&BatchRun::OnTimeout, base::Unretained(this)));
     Next();
@@ -1454,6 +1804,10 @@ class BatchRun final : public content::WebContentsObserver {
     if (done_) {
       return;
     }
+    if (status == foundation::ActionStatus::Dialog) {
+      FinishAtDialog();
+      return;
+    }
     if (status != foundation::ActionStatus::Done) {
       Finish(status,
              base::StrCat({"Action ", base::NumberToString(step_), ": ",
@@ -1482,6 +1836,21 @@ class BatchRun final : public content::WebContentsObserver {
       return;
     }
     Next();
+  }
+
+  // A running action reports the dialog itself, through OnStep.
+  void OnDialog() {
+    if (!child_) {
+      FinishAtDialog();
+    }
+  }
+
+  void FinishAtDialog() {
+    Finish(foundation::ActionStatus::Dialog,
+           last_ ? std::string()
+                 : base::StrCat({"The dialog opened at action ",
+                                 base::NumberToString(step_),
+                                 "; the actions after it did not run"}));
   }
 
   // Answers with a snapshot after the last action, or with the state alone
@@ -1614,6 +1983,7 @@ class BatchRun final : public content::WebContentsObserver {
   bool waiting_ = false;
   bool answering_ = false;
   bool done_ = false;
+  base::CallbackListSubscription dialogs_;
   base::OneShotTimer timer_;
   base::WeakPtrFactory<BatchRun> weak_factory_{this};
 };
@@ -1740,10 +2110,14 @@ class LoadWait final : public content::WebContentsObserver {
         reply_(std::move(reply)) {}
 
   void Start(base::TimeDelta timeout) {
-    if (!web_contents()->IsLoading()) {
+    // A page stopped at a dialog won't load further; its state says why.
+    if (!web_contents()->IsLoading() || IsHeldByDialog(*web_contents())) {
       FinishLoaded();
       return;
     }
+    dialogs_ = WatchDialogs(*web_contents(),
+                            base::BindRepeating(&LoadWait::OnDialog,
+                                                weak_factory_.GetWeakPtr()));
     if (timeout.is_zero()) {
       FinishError(TabStatus::TimedOut, "The tab is still loading");
       return;
@@ -1761,6 +2135,13 @@ class LoadWait final : public content::WebContentsObserver {
   }
 
  private:
+  // The dialog is still opening, so answer once it is.
+  void OnDialog() {
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE,
+        base::BindOnce(&LoadWait::FinishLoaded, weak_factory_.GetWeakPtr()));
+  }
+
   void FinishLoaded() {
     if (finished_) {
       return;
@@ -1793,7 +2174,9 @@ class LoadWait final : public content::WebContentsObserver {
   const uint64_t item_;
   rust::Box<foundation::ControlReply> reply_;
   base::OneShotTimer timer_;
+  base::CallbackListSubscription dialogs_;
   bool finished_ = false;
+  base::WeakPtrFactory<LoadWait> weak_factory_{this};
 };
 
 constexpr char kEvalDisabledReason[] =
@@ -1868,6 +2251,12 @@ class EvalRunner final : public content::WebContentsObserver {
                  base::BindOnce(&EvalRunner::FinishError,
                                 base::Unretained(this), TabStatus::TimedOut,
                                 "JavaScript evaluation timed out"));
+    dialogs_ = WatchDialogs(
+        *web_contents(),
+        base::BindRepeating(&EvalRunner::FinishError, base::Unretained(this),
+                            TabStatus::NotCommitted,
+                            "A dialog stopped the script, so its result is "
+                            "lost; answer it with page.dialog first"));
     RunAttempt(/*as_statements=*/false);
   }
 
@@ -2015,6 +2404,7 @@ class EvalRunner final : public content::WebContentsObserver {
   rust::Box<foundation::ControlReply> reply_;
   base::ScopedClosureRunner awake_;
   base::OneShotTimer timer_;
+  base::CallbackListSubscription dialogs_;
   bool finished_ = false;
   base::WeakPtrFactory<EvalRunner> weak_factory_{this};
 };
@@ -2529,11 +2919,17 @@ WEB_CONTENTS_USER_DATA_KEY_IMPL(ControlPageObserver);
 void EnsureControlPageObserver(content::WebContents& page) {
   DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
   ControlPageObserver::CreateForWebContents(&page);
+  DialogWatch::CreateForWebContents(&page);
+  DialogWatch::FromWebContents(&page)->Attach();
 }
 
 void RemoveControlPageObserver(content::WebContents& page) {
   DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
   page.RemoveUserData(ControlPageObserver::UserDataKey());
+  if (auto* manager = DialogManager::FromWebContents(&page)) {
+    manager->SetAutomationClient(nullptr);
+  }
+  page.RemoveUserData(DialogWatch::UserDataKey());
 }
 
 void RunTabAction(BrowserWorkspaceAdapter& target,
@@ -2552,6 +2948,7 @@ void RunTabAction(BrowserWorkspaceAdapter& target,
       case TabActionKind::Console:
       case TabActionKind::Network:
       case TabActionKind::Viewport:
+      case TabActionKind::Dialog:
       // Only after the page crashed; checked below once the page is found.
       case TabActionKind::Reload:
         break;
@@ -2651,6 +3048,7 @@ void RunTabAction(BrowserWorkspaceAdapter& target,
     case TabActionKind::Console:
     case TabActionKind::Network:
     case TabActionKind::Viewport:
+    case TabActionKind::Dialog:
       if (const std::string refusal = PageRefusal(*page); !refusal.empty()) {
         foundation::refuse_control_request(
             *reply, rust::Str(refusal.data(), refusal.size()));
@@ -2666,6 +3064,24 @@ void RunTabAction(BrowserWorkspaceAdapter& target,
   // unattended one fills and settles at once.
   TouchStayAwake(*page);
   EnsureControlPageObserver(*page);
+  if (IsHeldByDialog(*page)) {
+    // The renderer can't answer these until the dialog closes.
+    switch (plan.action) {
+      case TabActionKind::Snapshot:
+        AnswerSnapshot(page->GetWeakPtr(), plan.item, std::move(reply), {});
+        return;
+      case TabActionKind::Text:
+      case TabActionKind::Screenshot:
+      case TabActionKind::Act:
+      case TabActionKind::Batch:
+      case TabActionKind::Eval:
+      case TabActionKind::Viewport:
+        foundation::refuse_for_dialog(*reply, StateOf(plan.item, *page));
+        return;
+      default:
+        break;
+    }
+  }
   const bool watched =
       (plan.shared ? (owner && owner->WindowActive()) : target.WindowActive()) &&
       page->GetVisibility() == content::Visibility::VISIBLE;
@@ -2858,6 +3274,31 @@ void RunTabAction(BrowserWorkspaceAdapter& target,
       if (sent && observer && plan.diagnostic_clear) {
         observer->ClearNetwork();
       }
+      return;
+    }
+    case TabActionKind::Dialog: {
+      const auto dialog = OpenDialogOf(*page);
+      if (!dialog) {
+        Answer(*reply, TabStatus::Invalid,
+               "The page has no open dialog; take page.snapshot");
+        return;
+      }
+      if (plan.dialog_has_text &&
+          dialog->type != content::JAVASCRIPT_DIALOG_TYPE_PROMPT) {
+        Answer(*reply, TabStatus::Invalid,
+               base::StrCat({"Only a prompt takes text, and the open dialog is "
+                             "of type ",
+                             DialogName(dialog->type)}));
+        return;
+      }
+      // Report the dialog that was answered; the page may open another.
+      rust::Vec<foundation::TabStateRecord> tabs;
+      tabs.push_back(StateOf(plan.item, *page));
+      const std::u16string text =
+          base::UTF8ToUTF16(std::string(plan.dialog_text));
+      DialogManager::FromWebContents(page)->HandleJavaScriptDialog(
+          page, plan.dialog_accept, plan.dialog_has_text ? &text : nullptr);
+      Answer(*reply, TabStatus::Done, {}, std::move(tabs));
       return;
     }
     case TabActionKind::Viewport: {

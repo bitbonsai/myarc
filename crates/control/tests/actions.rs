@@ -2,7 +2,10 @@ use myarc_control::actions::{
     ActKind, ActionResult, MAX_CHANGES, MAX_FILL_BYTES, NAMED_KEYS, PageAction, SelectOption,
     action_response, changes, choose_option, parse_key, prepare,
 };
-use myarc_control::snapshot::{AxNode, SnapshotPage, SnapshotStore, Taken};
+use myarc_control::dialog::{DialogKind, PageDialog, blocked};
+use myarc_control::snapshot::{
+    AxNode, SnapshotPage, SnapshotResult, SnapshotStore, Taken, snapshot_response,
+};
 use myarc_control::{ControlService, Outcome, Request, Routed, TabAction, TabState, route};
 use myarc_workspace::{DEFAULT_PROFILE_ID, DEFAULT_SPACE_ID, DEFAULT_WINDOW_ID, Workspace};
 use serde_json::{Value, json};
@@ -878,4 +881,76 @@ fn interaction_commands_are_unsupported_without_a_browser() {
 #[test]
 fn taken_default_is_empty() {
     assert!(Taken::default().refs.is_empty());
+}
+
+fn held_tab() -> TabState {
+    TabState {
+        item: 4,
+        url: PAGE.to_owned(),
+        dialog: Some(PageDialog {
+            kind: DialogKind::Prompt,
+            message: String::from("Name?"),
+            default_text: String::from("Bob"),
+            blocking: true,
+        }),
+        ..TabState::default()
+    }
+}
+
+#[test]
+fn a_dialog_keeps_the_revision_and_refs() {
+    let (mut store, revision) = stored();
+    let prepared = prepare(&mut store, 7, &act(&revision, Some("e2"), ActKind::Click)).unwrap();
+    let response = action_response(
+        &request("page.click", json!({ "tab": "t4", "revision": revision })),
+        ActionResult::Dialog {
+            tab: held_tab(),
+            navigated: false,
+            note: String::new(),
+        },
+        prepared.taken,
+        &mut store,
+    );
+    let value = serde_json::to_value(&response).unwrap();
+    assert_eq!(value["status"], "success");
+    let data = &value["data"];
+    assert_eq!(data["revision"], revision.as_str());
+    assert_eq!(
+        data["dialog"],
+        json!({ "type": "prompt", "message": "Name?", "default_text": "Bob", "blocking": true })
+    );
+    assert!(data.get("snapshot").is_none());
+    assert!(data.get("note").is_none());
+    assert_eq!(store.resolve(7, &revision, "e1"), Ok(10));
+}
+
+#[test]
+fn a_held_page_snapshots_to_its_dialog_alone() {
+    let (mut store, revision) = stored();
+    let mut held = page(7, Vec::new(), 0);
+    held.tab = held_tab();
+    let response = snapshot_response(
+        &request("page.snapshot", json!({ "tab": "t4" })),
+        SnapshotResult::Done(held),
+        &mut store,
+    );
+    let value = serde_json::to_value(&response).unwrap();
+    assert_eq!(value["status"], "success");
+    assert_eq!(value["data"]["text"], "");
+    assert_eq!(value["data"]["dialog"]["message"], "Name?");
+    assert!(value["data"].get("revision").is_none());
+    // The refs from before the dialog still work after it.
+    assert_eq!(store.resolve(7, &revision, "e1"), Ok(10));
+}
+
+#[test]
+fn a_blocked_command_quotes_the_dialog() {
+    let mut dialog = held_tab().dialog.unwrap();
+    dialog.message = format!("a\"\n{}", "é".repeat(4000));
+    let Outcome::Invalid { reason } = blocked(&dialog) else {
+        panic!("a held page refuses commands");
+    };
+    assert!(reason.contains("a prompt dialog \"a\\\"\\n"), "{reason}");
+    assert!(reason.contains("page.dialog"), "{reason}");
+    assert!(reason.len() < 500, "{reason}");
 }

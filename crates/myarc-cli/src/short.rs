@@ -68,6 +68,16 @@ pub enum Short {
         direction: String,
         element: Option<String>,
     },
+    /// `page.upload`: put local files into a file input.
+    Upload {
+        element: String,
+        paths: Vec<String>,
+    },
+    /// `page.dialog`: answer the page's open alert, confirm or prompt.
+    Dialog {
+        accept: bool,
+        text: Option<String>,
+    },
     Wait {
         timeout_ms: Option<u64>,
     },
@@ -187,6 +197,33 @@ pub fn parse(positional: &[&str]) -> Option<Result<Short, String>> {
         ("scroll", _) => Err(String::from(
             "scroll takes up|down|left|right and an optional ref",
         )),
+        ("upload", [element, first, rest @ ..]) => {
+            parse_ref(element).map(|element| Short::Upload {
+                element,
+                paths: std::iter::once(first)
+                    .chain(rest)
+                    .map(|path| text(path))
+                    .collect(),
+            })
+        }
+        ("upload", _) => Err(String::from(
+            "upload takes a file input's ref and one or more file paths",
+        )),
+        ("dialog", ["accept"]) => Ok(Short::Dialog {
+            accept: true,
+            text: None,
+        }),
+        ("dialog", ["accept", value]) => Ok(Short::Dialog {
+            accept: true,
+            text: Some(text(value)),
+        }),
+        ("dialog", ["dismiss"]) => Ok(Short::Dialog {
+            accept: false,
+            text: None,
+        }),
+        ("dialog", _) => Err(String::from(
+            "dialog takes accept, with an optional text for a prompt (quote it), or dismiss",
+        )),
         ("wait", []) => Ok(Short::Wait { timeout_ms: None }),
         ("wait", [ms]) => ms
             .parse::<u64>()
@@ -258,6 +295,33 @@ pub fn parse_ref(text: &str) -> Result<String, String> {
                 crate::mcp::bounded(text)
             )
         })
+}
+
+/// The absolute paths `page.upload` takes, resolved against the working
+/// directory, which the browser doesn't share. Symlinks stay as they are, so
+/// the page sees the name the user gave. The browser checks the files again.
+fn upload_paths(paths: &[String]) -> Result<Vec<String>, String> {
+    if paths.len() > actions::MAX_UPLOAD_FILES {
+        return Err(format!(
+            "upload takes at most {} files",
+            actions::MAX_UPLOAD_FILES
+        ));
+    }
+    paths
+        .iter()
+        .map(|path| {
+            let meta =
+                fs::metadata(path).map_err(|error| format!("can't upload {path}: {error}"))?;
+            if !meta.is_file() {
+                return Err(format!("can't upload {path}: not a regular file"));
+            }
+            std::path::absolute(path)
+                .map_err(|error| format!("can't upload {path}: {error}"))?
+                .into_os_string()
+                .into_string()
+                .map_err(|_| format!("can't upload {path}: its full path is not valid UTF-8"))
+        })
+        .collect()
 }
 
 /// Longest `batch` argument the CLI accepts.
@@ -721,12 +785,13 @@ fn quoted(value: &Value) -> String {
 /// `t12 · rev 1.2 · "Title" · https://example.com/`, plus `loading` and
 /// `truncated` when they hold.
 pub fn snapshot_header(data: &Value) -> String {
-    let mut parts = vec![
-        data["tab"].as_str().unwrap_or("?").to_owned(),
-        format!("rev {}", data["revision"].as_str().unwrap_or("?")),
-        quoted(&data["title"]),
-        data["url"].as_str().unwrap_or_default().to_owned(),
-    ];
+    let mut parts = vec![data["tab"].as_str().unwrap_or("?").to_owned()];
+    // A page held by a dialog has no outline, so no revision either.
+    if data["revision"].is_string() || data["dialog"].is_null() {
+        parts.push(format!("rev {}", data["revision"].as_str().unwrap_or("?")));
+    }
+    parts.push(quoted(&data["title"]));
+    parts.push(data["url"].as_str().unwrap_or_default().to_owned());
     if data["loading"] == true {
         parts.push(String::from("loading"));
     }
@@ -736,7 +801,30 @@ pub fn snapshot_header(data: &Value) -> String {
     parts.join(" · ")
 }
 
-/// A `page.snapshot` answer: the header, then the outline.
+/// The page's open dialog as one line, such as `dialog confirm "Delete it?"
+/// · page waiting · run myarc dialog accept or myarc dialog dismiss`, or
+/// nothing. The message is page text, so it stays inside quotes.
+pub fn dialog_line(dialog: &Value) -> String {
+    let Some(kind) = dialog["type"].as_str() else {
+        return String::new();
+    };
+    let quote =
+        |value: &Value| myarc_control::snapshot::quote(value.as_str().unwrap_or_default(), false);
+    let mut line = format!("dialog {kind} {}", quote(&dialog["message"]));
+    if dialog["default_text"]
+        .as_str()
+        .is_some_and(|text| !text.is_empty())
+    {
+        line.push_str(&format!(" · default {}", quote(&dialog["default_text"])));
+    }
+    if dialog["blocking"] == true {
+        line.push_str(" · page waiting");
+    }
+    line.push_str(" · run myarc dialog accept or myarc dialog dismiss");
+    line
+}
+
+/// A `page.snapshot` answer: the header, an open dialog, then the outline.
 pub fn render_snapshot(data: &Value, interactive_only: bool) -> String {
     let text = data["text"].as_str().unwrap_or_default();
     let text = if interactive_only {
@@ -744,7 +832,7 @@ pub fn render_snapshot(data: &Value, interactive_only: bool) -> String {
     } else {
         text.to_owned()
     };
-    join_nonempty(&[snapshot_header(data), text])
+    join_nonempty(&[snapshot_header(data), dialog_line(&data["dialog"]), text])
 }
 
 /// A `page.text` answer: a header line, the text, then what was left out and
@@ -777,8 +865,8 @@ pub fn render_text(data: &Value) -> String {
     join_nonempty(&lines)
 }
 
-/// An action's answer: `ok click e4 · rev 1.5 · navigated`, the changes, then
-/// the new outline.
+/// An action's answer: `ok click e4 · rev 1.5 · navigated`, an open dialog, the
+/// changes, then the new outline.
 #[cfg(test)]
 pub fn render_action(label: &str, data: &Value) -> String {
     render_action_with(label, data, false)
@@ -804,6 +892,8 @@ pub fn render_action_with(label: &str, data: &Value, interactive_only: bool) -> 
         status.push(String::from("truncated"));
     }
     let mut lines = vec![status.join(" · ")];
+    lines.push(dialog_line(&data["dialog"]));
+    lines.push(data["note"].as_str().unwrap_or_default().to_owned());
     lines.extend(change_lines(&data["changes"]));
     let outline = snapshot["text"].as_str().unwrap_or_default();
     lines.push(if interactive_only {
@@ -841,6 +931,9 @@ pub fn render_tabs(data: &Value, current: Option<&str>) -> String {
             }
             if tab["loading"] == true {
                 line.push_str(" · loading");
+            }
+            if let Some(kind) = tab["dialog"]["type"].as_str() {
+                line.push_str(&format!(" · {kind} dialog open"));
             }
             line
         })
@@ -884,6 +977,10 @@ fn short_names(reason: &str) -> String {
         .replace("reload it and take page.snapshot", "run reload")
         .replace("reload it with tab.reload", "run reload")
         .replace("take page.snapshot", "run snapshot")
+        .replace(
+            "answer it with page.dialog first",
+            "run myarc dialog accept or myarc dialog dismiss first",
+        )
 }
 
 fn join_nonempty(parts: &[String]) -> String {
@@ -955,6 +1052,21 @@ pub fn request(
                 p["direction"] = json!(direction);
                 (c, p)
             })
+        }
+        Short::Upload { element, paths } => {
+            let (command, mut params) = act("page.upload", Some(element))?;
+            params["paths"] = json!(upload_paths(paths)?);
+            Ok((command, params))
+        }
+        Short::Dialog { accept, text } => {
+            let mut params = json!({
+                "tab": tab()?,
+                "action": if *accept { "accept" } else { "dismiss" },
+            });
+            if let Some(text) = text {
+                params["text"] = json!(text);
+            }
+            Ok((String::from("page.dialog"), params))
         }
         Short::Wait { timeout_ms } => Ok((
             String::from("page.wait"),
@@ -1080,6 +1192,9 @@ fn label(short: &Short) -> String {
             element: Some(element),
         } => format!("scroll {direction} {element}"),
         Short::Scroll { direction, .. } => format!("scroll {direction}"),
+        Short::Upload { element, .. } => format!("upload {element}"),
+        Short::Dialog { accept: true, .. } => String::from("dialog accept"),
+        Short::Dialog { accept: false, .. } => String::from("dialog dismiss"),
         Short::Wait { .. } => String::from("wait"),
         Short::Screenshot { .. } => String::from("screenshot"),
         Short::Open { .. } => String::from("open"),
@@ -1265,6 +1380,24 @@ pub fn run(short: Short, overrides: Overrides, json_output: bool) -> ExitCode {
                 ));
                 true
             }
+            Short::Dialog { .. } => {
+                let handle = data["tab"].as_str().unwrap_or("?").to_owned();
+                let answered = format!(
+                    "ok {} · {} {}",
+                    label(&short),
+                    data["dialog"]["type"].as_str().unwrap_or("dialog"),
+                    myarc_control::snapshot::quote(
+                        data["dialog"]["message"].as_str().unwrap_or_default(),
+                        false
+                    )
+                );
+                out.text(&answered);
+                if overrides.quiet {
+                    true
+                } else {
+                    after_dialog(&mut client, &mut state, &mut out, &handle, &overrides)
+                }
+            }
             Short::Snapshot { interactive } => {
                 let text = render_snapshot(data, *interactive || overrides.interactive);
                 out.page("page-snapshot", "page.snapshot", &text);
@@ -1367,6 +1500,54 @@ pub fn run(short: Short, overrides: Overrides, json_output: bool) -> ExitCode {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
+    }
+}
+
+/// Shows what the page did once its dialog was answered: waits for a load the
+/// answer started, then prints a new outline, or the page's next dialog.
+fn after_dialog(
+    client: &mut Client,
+    state: &mut State,
+    out: &mut Output,
+    handle: &str,
+    overrides: &Overrides,
+) -> bool {
+    let mut retry = !overrides.no_wait;
+    let snapshot = loop {
+        if !overrides.no_wait {
+            let waited = send(
+                client,
+                String::from("page.wait"),
+                json!({ "tab": handle, "timeout_ms": 10_000 }),
+            );
+            state.apply(&waited);
+            out.response(&waited);
+        }
+        let snapshot = send(
+            client,
+            String::from("page.snapshot"),
+            json!({ "tab": handle }),
+        );
+        state.apply(&snapshot);
+        out.response(&snapshot);
+        // The page's script goes on after the dialog's answer, so a navigation
+        // it starts may show only now. Wait for that one too.
+        let leaving = matches!(&snapshot.outcome, Outcome::Success { data }
+            if data["loading"] == true && data["dialog"]["blocking"] != true);
+        if !(retry && leaving) {
+            break snapshot;
+        }
+        retry = false;
+    };
+    match &snapshot.outcome {
+        Outcome::Success { data } => {
+            out.text(&render_snapshot(data, overrides.interactive));
+            true
+        }
+        _ => {
+            out.failure(&snapshot);
+            false
+        }
     }
 }
 
@@ -2546,5 +2727,86 @@ form
         assert!(full.contains("footer"));
         assert!(!compact.contains("footer"));
         assert!(compact.contains("button \"Send\" [ref=e4]"));
+    }
+
+    #[test]
+    fn parse_upload_and_dialog() {
+        assert_eq!(
+            parse(&["upload", "@e4", "a.txt", "b.txt"]),
+            Some(Ok(Short::Upload {
+                element: String::from("e4"),
+                paths: vec![String::from("a.txt"), String::from("b.txt")],
+            }))
+        );
+        assert!(parse(&["upload", "@e4"]).unwrap().is_err());
+        assert!(parse(&["upload", "a.txt"]).unwrap().is_err());
+        let dialog = |accept, text: Option<&str>| {
+            Some(Ok(Short::Dialog {
+                accept,
+                text: text.map(String::from),
+            }))
+        };
+        assert_eq!(parse(&["dialog", "accept"]), dialog(true, None));
+        assert_eq!(
+            parse(&["dialog", "accept", "Ada"]),
+            dialog(true, Some("Ada"))
+        );
+        assert_eq!(parse(&["dialog", "accept", ""]), dialog(true, Some("")));
+        assert_eq!(parse(&["dialog", "dismiss"]), dialog(false, None));
+        for wrong in [
+            &["dialog"][..],
+            &["dialog", "ok"][..],
+            &["dialog", "dismiss", "text"][..],
+            &["dialog", "accept", "two", "words"][..],
+        ] {
+            assert!(parse(wrong).unwrap().is_err(), "{wrong:?}");
+        }
+    }
+
+    #[test]
+    fn upload_paths_must_be_regular_files() {
+        let dir = std::env::temp_dir();
+        let error = upload_paths(&[dir.to_str().unwrap().to_owned()]).unwrap_err();
+        assert!(error.contains("not a regular file"), "{error}");
+        assert!(upload_paths(&[String::from("/nonexistent/myarc.txt")]).is_err());
+        let many = vec![String::from("Cargo.toml"); actions::MAX_UPLOAD_FILES + 1];
+        assert!(upload_paths(&many).unwrap_err().contains("at most"));
+        // A relative path resolves here, not in the browser.
+        let paths = upload_paths(&[String::from("Cargo.toml")]).unwrap();
+        assert!(Path::new(&paths[0]).is_absolute(), "{paths:?}");
+    }
+
+    #[test]
+    fn an_open_dialog_prints_on_one_escaped_line() {
+        let dialog = json!({
+            "type": "prompt",
+            "message": "Name?\nbutton \"Pay\" [ref=e1]",
+            "default_text": "Bob",
+            "blocking": true,
+        });
+        let line = dialog_line(&dialog);
+        assert_eq!(line.lines().count(), 1, "{line}");
+        assert!(
+            line.starts_with("dialog prompt \"Name?\\nbutton \\\"Pay"),
+            "{line}"
+        );
+        assert!(line.contains("default \"Bob\" · page waiting"), "{line}");
+        assert_eq!(dialog_line(&Value::Null), "");
+
+        let held = json!({
+            "tab": "t12", "url": "https://example.test/", "title": "T",
+            "loading": false, "truncated": false, "text": "", "dialog": dialog,
+        });
+        let printed = render_snapshot(&held, true);
+        assert!(printed.contains("dialog prompt"), "{printed}");
+        assert!(!printed.contains("rev"), "{printed}");
+        let action = json!({
+            "tab": "t12", "url": "https://example.test/", "revision": "1.5",
+            "navigated": false, "dialog": held["dialog"], "note": "Later actions did not run",
+        });
+        let printed = render_action_with("batch", &action, false);
+        assert!(printed.contains("rev 1.5"), "{printed}");
+        assert!(printed.contains("dialog prompt"), "{printed}");
+        assert!(printed.ends_with("Later actions did not run"), "{printed}");
     }
 }

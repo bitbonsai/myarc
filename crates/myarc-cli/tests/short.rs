@@ -266,6 +266,22 @@ fn short_commands_build_registry_requests() {
             json!({ "command": "page.press", "params": { "tab": "t12", "revision": "1.5", "key": "Enter", "ref": "e1" } }),
         ),
         (
+            &["upload", "@e4", "/bin/sh"][..],
+            json!({ "command": "page.upload", "params": { "tab": "t12", "revision": "1.5", "ref": "e4", "paths": ["/bin/sh"] } }),
+        ),
+        (
+            &["dialog", "accept"][..],
+            json!({ "command": "page.dialog", "params": { "tab": "t12", "action": "accept" } }),
+        ),
+        (
+            &["dialog", "accept", "Ada Lovelace"][..],
+            json!({ "command": "page.dialog", "params": { "tab": "t12", "action": "accept", "text": "Ada Lovelace" } }),
+        ),
+        (
+            &["dialog", "dismiss"][..],
+            json!({ "command": "page.dialog", "params": { "tab": "t12", "action": "dismiss" } }),
+        ),
+        (
             &["back"][..],
             json!({ "command": "tab.back", "params": { "tab": "t12" } }),
         ),
@@ -429,6 +445,10 @@ fn usage_errors_send_nothing() {
         &["focus"][..],
         &["scrollintoview", "ref=e4"][..],
         &["click", "@e4", "extra"][..],
+        &["upload", "@e4"][..],
+        &["dialog"][..],
+        &["dialog", "maybe"][..],
+        &["dialog", "dismiss", "text"][..],
         &["use", "12"][..],
         &["snapshot", "--tab", "x"][..],
         &["snapshot", "--rev", "latest"][..],

@@ -16,6 +16,7 @@
 
 use serde_json::{Value, json};
 
+use crate::dialog::dialog_json;
 use crate::snapshot::{
     RefTarget, SnapshotPage, SnapshotStore, Taken, collapse, quote, record_page,
 };
@@ -39,6 +40,11 @@ pub const MAX_SELECT_OPTIONS: usize = 1_000;
 /// Most actions one `page.batch` runs; each one is a round trip through the
 /// renderer's actor tools, so the batch stays inside the reply timeout.
 pub const MAX_BATCH_ACTIONS: usize = 16;
+
+/// Most files one `page.upload` puts into a file input.
+pub const MAX_UPLOAD_FILES: usize = 20;
+/// Longest path `page.upload` takes.
+pub const MAX_UPLOAD_PATH_BYTES: usize = 4096;
 
 /// Direction for `page.scroll`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,6 +91,7 @@ pub enum ActKind {
     Select { value: String },
     Press { key: KeySpec },
     Scroll { direction: ScrollDirection },
+    Upload { paths: Vec<String> },
 }
 
 /// An interaction command that passed its parameter checks.
@@ -260,6 +267,42 @@ pub fn check_fill_text(text: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Checks the `paths` of `page.upload`: 1 to [`MAX_UPLOAD_FILES`] absolute
+/// paths. The browser checks that each one is a regular file it can read.
+pub fn parse_upload_paths(paths: &Value) -> Result<Vec<String>, String> {
+    let list = paths
+        .as_array()
+        .ok_or_else(|| String::from("Parameter paths must be an array of file paths"))?;
+    if list.is_empty() {
+        return Err(String::from("Parameter paths needs at least one file"));
+    }
+    if list.len() > MAX_UPLOAD_FILES {
+        return Err(format!(
+            "Parameter paths exceeds {MAX_UPLOAD_FILES} files; upload fewer at once"
+        ));
+    }
+    list.iter()
+        .map(|path| {
+            let path = path
+                .as_str()
+                .ok_or_else(|| String::from("Parameter paths must hold only strings"))?;
+            if path.len() > MAX_UPLOAD_PATH_BYTES {
+                return Err(format!("A path exceeds {MAX_UPLOAD_PATH_BYTES} bytes"));
+            }
+            if path.contains('\0') {
+                return Err(String::from("A path contains a NUL character"));
+            }
+            if !path.starts_with('/') {
+                return Err(format!(
+                    "Path {:?} must be absolute, such as /tmp/report.pdf",
+                    bounded(path)
+                ));
+            }
+            Ok(path.to_owned())
+        })
+        .collect()
+}
+
 /// Checks a revision parameter's shape, such as `3.2`.
 pub fn check_revision(revision: &str) -> Result<(), String> {
     let valid = revision.len() <= 41
@@ -351,10 +394,12 @@ pub fn prepare(
             )));
         }
         match &action.kind {
-            ActKind::Click | ActKind::DoubleClick if target.disabled => {
+            ActKind::Click | ActKind::DoubleClick | ActKind::Upload { .. } if target.disabled => {
                 return Err(invalid(String::from("is disabled")));
             }
-            ActKind::Click | ActKind::DoubleClick => {}
+            // The browser asks the page whether an upload's target is a file
+            // input, since the accessibility tree shows it as a button.
+            ActKind::Click | ActKind::DoubleClick | ActKind::Upload { .. } => {}
             // Moving the pointer, focusing or scrolling a disabled element
             // has no side effect, so they don't check its state.
             ActKind::Hover | ActKind::Focus | ActKind::ScrollIntoView => {}
@@ -470,6 +515,15 @@ pub enum ActionResult {
         revision: String,
         navigated: bool,
     },
+    /// The action ran and the page opened a dialog that now holds it, so
+    /// there is no snapshot. The references go back to the store, since the
+    /// page can't change until the dialog is answered. `note` may say what
+    /// didn't run, such as the rest of a batch.
+    Dialog {
+        tab: TabState,
+        navigated: bool,
+        note: String,
+    },
     /// The page refused the action before anything happened, such as a
     /// disabled or hidden element. The references go back to the store.
     Refused(Outcome),
@@ -486,7 +540,9 @@ pub enum ActionResult {
 /// settled, snapshot, changes}`, where `snapshot` has the shape of
 /// `page.snapshot`'s answer and `changes` lists the references added,
 /// removed or changed since the snapshot the action used; see [`changes`].
-/// The new revision replaces the old one, one step after it.
+/// The new revision replaces the old one, one step after it. While the page
+/// has a dialog open the answer adds `dialog`; one that holds the page leaves
+/// out `settled`, `snapshot` and `changes` and keeps the old revision.
 pub fn action_response(
     req: &Request,
     result: ActionResult,
@@ -514,6 +570,7 @@ pub fn action_response(
                 data["changes"] = changes(&taken.refs, &targets, lines);
             }
             data["snapshot"] = snapshot;
+            add_dialog(&mut data, &page.tab);
             answer(req, Outcome::Success { data })
         }
         ActionResult::Quiet {
@@ -532,6 +589,28 @@ pub fn action_response(
             if !navigated && check_revision(&revision).is_ok() {
                 data["revision"] = json!(revision);
             }
+            add_dialog(&mut data, &tab);
+            answer(req, Outcome::Success { data })
+        }
+        ActionResult::Dialog {
+            tab,
+            navigated,
+            note,
+        } => {
+            store.put_back(taken);
+            let mut data = json!({
+                "tab": tab_handle(tab.item),
+                "url": truncate(&tab.url, crate::MAX_URL_LENGTH),
+                "navigated": navigated,
+            });
+            let revision = req.params["revision"].as_str().unwrap_or_default();
+            if !navigated && check_revision(revision).is_ok() {
+                data["revision"] = json!(revision);
+            }
+            if !note.is_empty() {
+                data["note"] = json!(note);
+            }
+            add_dialog(&mut data, &tab);
             answer(req, Outcome::Success { data })
         }
         ActionResult::Refused(outcome) => {
@@ -553,6 +632,13 @@ pub fn action_response(
                 })),
             },
         ),
+    }
+}
+
+/// Adds the dialog `tab` has open, if any, as `dialog`.
+pub(crate) fn add_dialog(data: &mut Value, tab: &TabState) {
+    if let Some(open) = &tab.dialog {
+        data["dialog"] = dialog_json(open);
     }
 }
 

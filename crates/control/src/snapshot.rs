@@ -1183,7 +1183,8 @@ pub enum SnapshotResult {
 /// The answer to `page.snapshot`: `{tab, url, title, revision, loading,
 /// truncated, text}`, plus `cut` naming what was left out when `truncated`.
 /// Records the references in `store`; the revision moves on only when the
-/// outline changed.
+/// outline changed. An open dialog adds `dialog`; one that holds the page
+/// leaves `text` empty and `revision` out, since no outline can be read.
 pub fn snapshot_response(
     req: &Request,
     result: SnapshotResult,
@@ -1193,7 +1194,20 @@ pub fn snapshot_response(
         SnapshotResult::Done(page) => page,
         SnapshotResult::Failed(outcome) => return answer(req, outcome),
     };
-    let (data, _) = record_page(&page, store);
+    if page.tab.dialog.as_ref().is_some_and(|open| open.blocking) {
+        let mut data = json!({
+            "tab": tab_handle(page.tab.item),
+            "url": truncate(&page.tab.url, crate::MAX_URL_LENGTH),
+            "title": truncate(&page.tab.title, MAX_TITLE_BYTES),
+            "loading": page.tab.loading,
+            "truncated": false,
+            "text": "",
+        });
+        crate::actions::add_dialog(&mut data, &page.tab);
+        return answer(req, Outcome::Success { data });
+    }
+    let (mut data, _) = record_page(&page, store);
+    crate::actions::add_dialog(&mut data, &page.tab);
     answer(req, Outcome::Success { data })
 }
 

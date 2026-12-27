@@ -466,6 +466,7 @@ fn spool_response(
         "offset",
         "truncated",
         "next_offset",
+        "dialog",
     ] {
         if let Some(value) = data.get(key) {
             summary.insert(key.to_owned(), value.clone());
