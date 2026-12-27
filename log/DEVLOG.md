@@ -1,5 +1,10 @@
 # Development log
 
+## 2026-12-27: iCloud Sync back on, one file per Profile, two-phase (t013)
+- Change: each Profile mirrors to `profiles/<uuid>/workspace.json`, with the UUID in its prefs. `icloud_mirror::prepare` only reads; `WorkspaceService` drops its plan after a local edit, else installs and saves it, and only then `commit` writes the mirror and the base. A mirror another device changed gets a 2-way union. Windows and the open clock stay local. A restored backup forgets the base. `kICloudSyncAvailable` is gone and Settings says what the file holds.
+- Verified: `cargo fmt`, `clippy` and `test`, `check_docs.py`, and a syntax-only compile of `workspace_service.cc`, `settings_window.cc` and `icloud_sync_prefs.cc`.
+- Limit: no Chromium build or live iCloud run. The UUID is random and nothing shares it, so separately set-up Macs and Bonsai Browser don't meet in one file; the site docs still say they do. A union brings back what another device deleted or renamed.
+
 ## 2026-12-27: Web app title bars show the app's colour on Linux
 - Change: on Linux, `BrowserView`'s backdrop now paints a web app's own frame colour instead of the Space gradient, which covered it. A web app's inactive toolbar icons fade from its caption colour (`AppBrowserController::AddColorMixers`); Chromium's own choice follows light or dark mode, so they vanished on a light app in dark mode. The icon change also applies on macOS.
 - Verified: Linux x64 and macOS `chrome` builds, and web apps on headless Sway, focused and unfocused: red, yellow and navy theme colours, and none, with and without a `BrowserThemeColor` policy.

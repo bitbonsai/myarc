@@ -307,7 +307,10 @@ source_set("workspace_service") {
     "//url",
   ]
   if (is_mac) {
-    deps += [ ":icloud_sync_prefs" ]
+    deps += [
+      ":icloud_sync_prefs",
+      "//chrome/common:non_code_constants",
+    ]
   }
 }
 

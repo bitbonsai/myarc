@@ -105,14 +105,13 @@ class WorkspaceService final : public base::SupportsUserData::Data {
   using ICloudSyncCallback =
       base::OnceCallback<void(const ICloudSyncResult&)>;
 
-  // Whether this Profile opted into macOS iCloud Drive workspace sync. Always
-  // false while kICloudSyncAvailable is, which stops the syncs on load and save.
+  // Whether this Profile opted into macOS iCloud Drive workspace sync.
   bool IsICloudSyncEnabled() const;
   bool IsICloudSyncInFlight() const;
   const std::optional<ICloudSyncResult>& last_icloud_sync_result() const;
-  // Runs one iCloud Drive mirror sync pass off the UI thread. When remote
-  // changes were pulled or merged, reloads the workspace and notifies
-  // observers so live browser windows refresh.
+  // Runs one iCloud Drive sync: merges off the UI thread, installs and saves
+  // the result here unless the workspace changed meanwhile, and only then
+  // writes iCloud Drive. Notifies observers when it installed changes.
   void SyncWithICloudNow(ICloudSyncCallback callback = base::NullCallback());
   void CancelScheduledICloudSync();
 #endif
@@ -414,13 +413,20 @@ class WorkspaceService final : public base::SupportsUserData::Data {
   void Sync();
   void OnSynced();
 #if BUILDFLAG(IS_MAC)
-  struct ICloudSyncTaskOutput;
-  static ICloudSyncTaskOutput RunICloudSyncTask(
-      const base::FilePath& profile_path,
-      const base::FilePath& metadata_path);
+  struct ICloudPrepared;
+  static ICloudPrepared PrepareICloudSync(const std::string& profile_path,
+                                          const std::string& sync_id,
+                                          bool default_profile);
+  // This Profile's kICloudSyncId, made on first use.
+  std::string ICloudSyncId();
   void ScheduleDebouncedICloudSync();
   void StartICloudSyncTask();
-  void OnICloudSynced(uint64_t started_gen, ICloudSyncTaskOutput output);
+  void OnICloudPrepared(uint64_t started_gen,
+                        std::string sync_id,
+                        ICloudPrepared prepared);
+  void OnICloudCommitted(ICloudSyncResult result,
+                         foundation::ICloudSyncCommit commit);
+  void FinishICloudSync(const ICloudSyncResult& result);
   void CompleteICloudSyncCallbacks(const ICloudSyncResult& result);
 #endif
 

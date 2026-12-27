@@ -416,6 +416,8 @@ impl WorkspaceLock {
             sync_dir(&self.path)?;
         }
         self.check_unchanged()?;
+        // The older workspace must not read as deletions on the next sync.
+        crate::icloud_mirror::forget_base(store::parent_dir(&self.path));
         fs::rename(&backup, &self.path)
             .map_err(|error| io_error("cannot replace", &self.path, error))?;
         self.current = Some(bytes);
@@ -1714,7 +1716,10 @@ mod tests {
             after_first
         );
         let before_undo = fs::read(&path).unwrap();
+        let icloud_base = dir.join(crate::icloud_mirror::BASE_FILE_NAME);
+        fs::write(&icloud_base, b"base").unwrap();
         assert!(restore_pre_import_backup(&path).unwrap());
+        assert!(!icloud_base.exists(), "the next iCloud sync is a union");
         assert_eq!(fs::read(&path).unwrap(), after_first);
         // Current workspace was preserved for recovery and backup was consumed.
         assert_eq!(fs::read(pre_undo_backup_path(&path)).unwrap(), before_undo);

@@ -104,11 +104,21 @@ mod ffi {
         folders_reused: usize,
     }
 
-    // Result of mirroring the Profile's workspace file with iCloud Drive.
-    struct ICloudSyncOutcome {
+    // What prepare_icloud_sync worked out, for commit_icloud_sync. `local` is
+    // the merged workspace file to install first, empty when the mirror adds
+    // nothing. `observed` is what the mirror held, empty when missing.
+    struct ICloudSyncPlan {
         ok: bool,
-        changed: bool,
         summary: String,
+        error: String,
+        local: Vec<u8>,
+        mirror: Vec<u8>,
+        observed: Vec<u8>,
+    }
+
+    // Not `written` with no error: the mirror changed meanwhile, so sync again.
+    struct ICloudSyncCommit {
+        written: bool,
         error: String,
     }
 
@@ -1104,10 +1114,23 @@ mod ffi {
         // Moves a file that failed to decode out of the way and returns where
         // it went, or an empty string when it could not.
         fn set_aside_workspace_file(path: &str) -> String;
-        // Mirrors `profile_dir/myarc-workspace-v1.json` with the macOS iCloud
-        // Drive container (crates/workspace/src/icloud_mirror.rs). Blocking:
-        // run off the UI thread.
-        fn sync_icloud_mirror(profile_dir: &str) -> ICloudSyncOutcome;
+        // The two phases of macOS iCloud Drive sync for the Profile whose
+        // mirror is `sync_id` (crates/workspace/src/icloud_mirror.rs). Prepare
+        // only reads; commit once the plan's `local` is saved. Both block: run
+        // them off the UI thread.
+        fn prepare_icloud_sync(
+            profile_dir: &str,
+            sync_id: &str,
+            default_profile: bool,
+        ) -> ICloudSyncPlan;
+        fn commit_icloud_sync(
+            profile_dir: &str,
+            sync_id: &str,
+            plan: &ICloudSyncPlan,
+        ) -> ICloudSyncCommit;
+        // Call after loading an older workspace from its backup, so the next
+        // iCloud sync deletes nothing.
+        fn forget_icloud_base(profile_dir: &str);
         fn create_space(workspace: &mut Workspace, name: &str) -> MutationResult;
         // Create a Space panel: like create_space, with an icon unless
         // `icon_kind` is Unset, in which case `icon` must be empty, and a
@@ -3283,46 +3306,81 @@ pub fn set_aside_workspace_file(path: &str) -> String {
         .unwrap_or_default()
 }
 
-pub fn sync_icloud_mirror(profile_dir: &str) -> ffi::ICloudSyncOutcome {
-    let Some(mirror_dir) = workspace::icloud_mirror::default_icloud_documents_dir() else {
-        return ffi::ICloudSyncOutcome {
-            ok: false,
-            changed: false,
-            summary: String::new(),
-            error: String::from("iCloud Drive container not available on this platform."),
-        };
-    };
-    match workspace::icloud_mirror::sync_workspace_mirror(
-        std::path::Path::new(profile_dir),
-        &mirror_dir,
-    ) {
-        Ok(result) => {
-            let (changed, summary) = match result.direction {
-                workspace::icloud_mirror::MirrorSyncDirection::NoOp => (false, "Up to date"),
-                workspace::icloud_mirror::MirrorSyncDirection::PushedLocal => {
-                    (false, "Pushed local workspace to iCloud Drive")
-                }
-                workspace::icloud_mirror::MirrorSyncDirection::PulledRemote => {
-                    (true, "Pulled updates from iCloud Drive")
-                }
-                workspace::icloud_mirror::MirrorSyncDirection::Merged => {
-                    (true, "Merged local and iCloud Drive changes")
-                }
+const NO_ICLOUD: &str = "iCloud Drive is not available on this platform.";
+
+pub fn prepare_icloud_sync(
+    profile_dir: &str,
+    sync_id: &str,
+    default_profile: bool,
+) -> ffi::ICloudSyncPlan {
+    let result = workspace::icloud_mirror::default_icloud_documents_dir()
+        .ok_or_else(|| String::from(NO_ICLOUD))
+        .and_then(|documents| {
+            workspace::icloud_mirror::prepare(
+                std::path::Path::new(profile_dir),
+                &documents,
+                sync_id,
+                default_profile,
+            )
+            .map_err(|error| error.to_string())
+        });
+    match result {
+        Ok(plan) => {
+            let summary = match (plan.local.is_some(), plan.mirror != plan.observed) {
+                (false, false) => "Up to date",
+                (false, true) => "Saved to iCloud Drive",
+                (true, false) => "Loaded changes from iCloud Drive",
+                (true, true) => "Merged local and iCloud Drive changes",
             };
-            ffi::ICloudSyncOutcome {
+            ffi::ICloudSyncPlan {
                 ok: true,
-                changed,
                 summary: String::from(summary),
                 error: String::new(),
+                local: plan.local.unwrap_or_default(),
+                mirror: plan.mirror,
+                observed: plan.observed,
             }
         }
-        Err(error) => ffi::ICloudSyncOutcome {
+        Err(error) => ffi::ICloudSyncPlan {
             ok: false,
-            changed: false,
             summary: String::new(),
-            error: error.to_string(),
+            error,
+            local: Vec::new(),
+            mirror: Vec::new(),
+            observed: Vec::new(),
         },
     }
+}
+
+pub fn commit_icloud_sync(
+    profile_dir: &str,
+    sync_id: &str,
+    plan: &ffi::ICloudSyncPlan,
+) -> ffi::ICloudSyncCommit {
+    let Some(documents) = workspace::icloud_mirror::default_icloud_documents_dir() else {
+        return ffi::ICloudSyncCommit {
+            written: false,
+            error: String::from(NO_ICLOUD),
+        };
+    };
+    let plan = workspace::icloud_mirror::SyncPlan {
+        local: None, // Installed by now.
+        mirror: plan.mirror.clone(),
+        observed: plan.observed.clone(),
+    };
+    let dir = std::path::Path::new(profile_dir);
+    let result = workspace::icloud_mirror::commit(dir, &documents, sync_id, &plan);
+    ffi::ICloudSyncCommit {
+        written: matches!(result, Ok(true)),
+        error: result
+            .err()
+            .map(|error| error.to_string())
+            .unwrap_or_default(),
+    }
+}
+
+pub fn forget_icloud_base(profile_dir: &str) {
+    workspace::icloud_mirror::forget_base(std::path::Path::new(profile_dir));
 }
 
 pub fn bridge_limits() -> ffi::BridgeLimits {
