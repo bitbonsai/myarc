@@ -68,8 +68,8 @@ site_check_and_commit() {
   "$PYTHON" site/check_seo.py
   python3 tools/check_docs.py
   git add site/release.json site/index.html site/sitemap.xml
-  if ! git diff --cached --quiet; then
-    git commit -m "$msg"
+  if ! git diff --cached --quiet -- site/release.json site/index.html site/sitemap.xml; then
+    git commit -m "$msg" -- site/release.json site/index.html site/sitemap.xml
     git push origin main
   fi
 }
@@ -212,11 +212,14 @@ SRC="$HOME/myarc-linux/src"
 OUT="$HOME/.cache/myarc-linux-release/$TAG"
 
 cd "$REPO"
+if [ -n "$(git status --porcelain)" ]; then
+  echo "myarc checkout has uncommitted changes: $REPO" >&2
+  exit 1
+fi
 git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG" >&2
 RELEASE_SHA="$(git rev-parse --verify "$TAG^{commit}")"
 echo "==> [linux] Pinned myarc checkout to ${TAG} (${RELEASE_SHA})" >&2
-git checkout --force --detach "$RELEASE_SHA" >&2
-git reset --hard "$RELEASE_SHA" >&2
+git checkout --detach "$RELEASE_SHA" >&2
 
 [ -d "$SRC" ] || { echo "Chromium checkout missing: $SRC" >&2; exit 1; }
 HEAD_SHA="$(git -C "$SRC" rev-parse HEAD 2>/dev/null)" || { echo "Not a git checkout: $SRC" >&2; exit 1; }
