@@ -15,10 +15,12 @@
 #include "base/command_line.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
+#include "base/hash/hash.h"
 #include "base/location.h"
 #include "base/logging.h"
 #include "base/numerics/safe_conversions.h"
 #include "base/scoped_observation.h"
+#include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
@@ -111,6 +113,7 @@
 #include "ui/views/controls/textfield/textfield.h"
 #include "ui/views/focus/focus_manager.h"
 #include "ui/views/layout/box_layout.h"
+#include "ui/views/layout/fill_layout.h"
 #include "ui/views/paint_info.h"
 #include "ui/views/style/typography.h"
 #include "ui/views/view_class_properties.h"
@@ -724,6 +727,12 @@ enum ItemCommand {
   kUnsubscribeFeed,
   kMarkFeedRead,
   kMarkFolderRead,
+  // A feed row's Live Folder and reader, and a post's own menu.
+  kToggleFeedPosts,
+  kOpenFeedReader,
+  kFeedEntryOpen,
+  kFeedEntryCopyLink,
+  kFeedEntryToggleRead,
   kClose,
   kStopControl,
   kCopyLink,
@@ -834,6 +843,20 @@ bool IsTransferableProfileUrl(const std::u16string& url) {
   const GURL parsed(url);
   return parsed.is_valid() && parsed.SchemeIsHTTPOrHTTPS();
 }
+
+// Cmd+Option-click (Ctrl+Alt on Linux), which opens a row in a Little Arc.
+bool IsLittleArcClick(const ui::Event& event) {
+  constexpr int kModifiers = ui::EF_COMMAND_DOWN | ui::EF_CONTROL_DOWN |
+                             ui::EF_ALT_DOWN | ui::EF_SHIFT_DOWN |
+                             ui::EF_ALTGR_DOWN;
+  return event.IsMouseEvent() &&
+         event.AsMouseEvent()->IsOnlyLeftMouseButton() &&
+         (event.flags() & kModifiers) ==
+             (ui::EF_PLATFORM_ACCELERATOR | ui::EF_ALT_DOWN);
+}
+
+// A post's row in a Live Folder, a little shorter than a tab's.
+constexpr int kFeedEntryHeight = 30;
 // The disclosure arrow at a folder row's right end.
 constexpr int kChevronSize = 12;
 constexpr int kChevronInset = 10;
@@ -984,6 +1007,11 @@ class ItemRow final : public views::View, public views::FocusChangeListener {
   void WillClearFocusManager() override {
     focus_observation_.Reset();
     views::View::WillClearFocusManager();
+  }
+
+  // Adds a feed's disclosure arrow, which stays at the row's right end.
+  void SetDisclosure(std::unique_ptr<views::View> disclosure) {
+    AddChildView(std::move(disclosure));
   }
 
   void SetPreview(SidebarPreviewPopover& preview, uint64_t id) {
@@ -1342,6 +1370,64 @@ class FolderRow final : public views::View {
 };
 
 BEGIN_METADATA(FolderRow)
+END_METADATA
+
+// A post's row in a Live Folder: its button fills the row, which paints the
+// hover fill and, while the post is unread, a dot where other rows have their
+// icon.
+class FeedEntryRow final : public views::View {
+  METADATA_HEADER(FeedEntryRow, views::View)
+
+ public:
+  FeedEntryRow(std::unique_ptr<views::MdTextButton> open, bool unread)
+      : unread_(unread) {
+    views::InkDrop::Get(open.get())
+        ->SetMode(views::InkDropHost::InkDropMode::OFF);
+    SetLayoutManager(std::make_unique<views::FillLayout>());
+    AddChildView(std::move(open));
+    SetNotifyEnterExitOnChild(true);
+  }
+
+  void OnMouseEntered(const ui::MouseEvent& event) override {
+    hovered_ = true;
+    UpdateFill();
+  }
+
+  void OnMouseExited(const ui::MouseEvent& event) override {
+    hovered_ = false;
+    UpdateFill();
+  }
+
+  void OnThemeChanged() override {
+    views::View::OnThemeChanged();
+    UpdateFill();
+  }
+
+  // The button above is transparent, so the dot shows through it.
+  void OnPaint(gfx::Canvas* canvas) override {
+    views::View::OnPaint(canvas);
+    if (!unread_) {
+      return;
+    }
+    cc::PaintFlags flags;
+    flags.setAntiAlias(true);
+    flags.setColor(kControlAccent);
+    canvas->DrawCircle(gfx::PointF(kRowIconCenter, height() / 2.0f),
+                       FolderRow::kUnreadDotRadius, flags);
+  }
+
+ private:
+  void UpdateFill() {
+    SetBackground(hovered_ ? views::CreateRoundedRectBackground(
+                                 GetFills(GetColorProvider()).tile, 10)
+                           : nullptr);
+  }
+
+  const bool unread_;
+  bool hovered_ = false;
+};
+
+BEGIN_METADATA(FeedEntryRow)
 END_METADATA
 
 // Hands every event under the sidebar to its row drag before the target sees
@@ -1975,6 +2061,28 @@ void SidebarView::ShowContextMenuForViewImpl(
     RunMenu(point, source_type);
     return;
   }
+  if (target != focus_targets_.end() &&
+      target->action == FocusAction::kFeedEntry) {
+    const auto entry = feed_entries_.find(target->id);
+    if (entry == feed_entries_.end()) {
+      return;
+    }
+    menu_item_id_ = 0;
+    menu_folder_id_ = 0;
+    menu_space_id_ = 0;
+    menu_feed_entry_ = entry->second;
+    menu_runner_.reset();
+    menu_model_ = std::make_unique<ui::SimpleMenuModel>(this);
+    folder_menu_model_.reset();
+    menu_model_->AddItem(kFeedEntryOpen, u"Open in New Tab");
+    menu_model_->AddItem(kFeedEntryCopyLink, u"Copy Link");
+    menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
+    menu_model_->AddItem(kFeedEntryToggleRead, menu_feed_entry_->entry.unread
+                                                   ? u"Mark as Read"
+                                                   : u"Mark as Unread");
+    RunMenu(point, source_type);
+    return;
+  }
   if (target == focus_targets_.end() || !target->item_menu) {
     return;
   }
@@ -2015,6 +2123,13 @@ void SidebarView::ShowContextMenuForViewImpl(
         GetColorProvider()
             ? GetColorProvider()->GetColor(ui::kColorMenuItemForeground)
             : gfx::kPlaceholderColor;
+    if (menu_state_.feed_open) {
+      menu_model_->AddItem(kToggleFeedPosts, *menu_state_.feed_open
+                                                 ? u"Hide Posts"
+                                                 : u"Show Posts");
+      menu_model_->AddItem(kOpenFeedReader, u"Open Reader");
+      menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
+    }
     menu_model_->AddItemWithIcon(
         kMarkFeedRead, u"Mark as Read",
         ui::ImageModel::FromImageSkia(
@@ -2515,6 +2630,7 @@ void SidebarView::DropRows() {
   focus_targets_.clear();
   unread_feed_items_.clear();
   unread_feed_folders_.clear();
+  feed_entries_.clear();
   footer_targets_.clear();
   player_ = nullptr;
   footer_region_ = nullptr;
@@ -3089,6 +3205,24 @@ void SidebarView::ExecuteCommand(int command_id, int event_flags) {
         .WriteText(menu_state_.url);
     return;
   }
+  if (command_id == kFeedEntryOpen || command_id == kFeedEntryCopyLink ||
+      command_id == kFeedEntryToggleRead) {
+    const std::optional<FeedEntryRef> post =
+        std::exchange(menu_feed_entry_, std::nullopt);
+    if (!post) {
+      return;
+    }
+    if (command_id == kFeedEntryOpen) {
+      delegate_->OpenFeedEntry(post->item_id, post->entry.id, post->entry.url);
+    } else if (command_id == kFeedEntryCopyLink) {
+      ui::ScopedClipboardWriter(ui::ClipboardBuffer::kCopyPaste)
+          .WriteText(base::UTF8ToUTF16(post->entry.url.spec()));
+    } else {
+      delegate_->SetFeedEntryRead(post->item_id, post->entry.id,
+                                  post->entry.unread);
+    }
+    return;
+  }
   const uint64_t id = std::exchange(menu_item_id_, 0);
   if (!id) {
     return;
@@ -3128,6 +3262,12 @@ void SidebarView::ExecuteCommand(int command_id, int event_flags) {
       return;
     case kMarkFeedRead:
       delegate_->MarkFeedItemRead(id);
+      return;
+    case kToggleFeedPosts:
+      delegate_->SetFeedOpen(id, !menu_state_.feed_open.value_or(false));
+      return;
+    case kOpenFeedReader:
+      delegate_->ActivateItem(id);
       return;
     case kClose:
       delegate_->CloseLiveItem(id);
@@ -3540,7 +3680,8 @@ void SidebarView::OnRowDragEvent(ui::Event& event) {
       }
       // Drag a Favorite, Pin, Today tab or folder.
       for (const DropZone& zone : drop_zones_) {
-        if ((zone.item || zone.is_folder_row) && zone.view->Contains(target)) {
+        const views::View* handle = zone.handle ? zone.handle : zone.view;
+        if ((zone.item || zone.is_folder_row) && handle->Contains(target)) {
           row_drag_ = RowDrag{
               .item = zone.item ? zone.item : zone.folder,
               .split = zone.split_right != 0,
@@ -4427,7 +4568,8 @@ std::unique_ptr<views::View> SidebarView::MakeItem(
       saved && presentation.navigated_away,
       presentation.audible,
       presentation.muted,
-      tile ? std::optional(item.unread_badge_mode) : std::nullopt};
+      tile ? std::optional(item.unread_badge_mode) : std::nullopt,
+      presentation.feed_open};
   TrackFocus(activate.get(), FocusAction::kActivate, item.id, menu_state);
   if (tile) {
     activate->SetHorizontalAlignment(gfx::ALIGN_CENTER);
@@ -4503,9 +4645,45 @@ std::unique_ptr<views::View> SidebarView::MakeItem(
     unsub->SetTooltipText(unsub_name);
     unsub->GetViewAccessibility().SetName(unsub_name);
     TrackFocus(unsub.get(), FocusAction::kClose, item.id, menu_state);
-    return add_row(std::make_unique<ItemRow>(
+    auto row = std::make_unique<ItemRow>(
         std::move(activate), std::move(unsub), selected, back_icon,
-        std::move(port_chip), std::move(badge), std::move(shared_badge)));
+        std::move(port_chip), std::move(badge), std::move(shared_badge));
+    // A split's two panes leave no room for the arrow; its menu has Show
+    // Posts.
+    if (presentation.feed_open && !in_split) {
+      const bool open = *presentation.feed_open;
+      // Posted, since the change rebuilds the rows under the pressed button.
+      auto toggle = IconButton(
+          base::BindRepeating(
+              [](base::WeakPtr<SidebarView> sidebar, uint64_t id, bool open) {
+                base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+                    FROM_HERE,
+                    base::BindOnce(
+                        [](base::WeakPtr<SidebarView> sidebar, uint64_t id,
+                           bool open) {
+                          if (sidebar) {
+                            sidebar->delegate_->SetFeedOpen(id, open);
+                          }
+                        },
+                        sidebar, id, open));
+              },
+              weak_factory_.GetWeakPtr(), item.id, !open),
+          open ? &kChevronDownIcon : &kChevronRightIcon, kChevronSize);
+      views::InstallRoundRectHighlightPathGenerator(toggle.get(),
+                                                    gfx::Insets(4), 6);
+      const std::u16string toggle_name =
+          (open ? u"Hide posts: " : u"Show posts: ") + presentation.title;
+      toggle->SetTooltipText(toggle_name);
+      toggle->GetViewAccessibility().SetName(toggle_name);
+      if (open) {
+        toggle->GetViewAccessibility().SetIsExpanded();
+      } else {
+        toggle->GetViewAccessibility().SetIsCollapsed();
+      }
+      TrackFocus(toggle.get(), FocusAction::kFeedToggle, item.id, menu_state);
+      row->SetDisclosure(std::move(toggle));
+    }
+    return add_row(std::move(row));
   }
   if (item.placement != foundation::PlacementKind::Temporary &&
       !presentation.is_live) {
@@ -4545,6 +4723,90 @@ std::unique_ptr<views::View> SidebarView::MakeSplit(
       MakeItem(right, false, right.id == selected, folder_of(right),
                /*in_split=*/true),
       left.id == selected || right.id == selected);
+}
+
+std::unique_ptr<views::View> SidebarView::MakeLiveFolder(
+    std::unique_ptr<views::View> row,
+    uint64_t item_id,
+    const std::vector<FeedEntryPresentation>& entries) {
+  auto folder = Box(Orientation::kVertical, 0);
+  folder->AddChildView(std::move(row));
+  if (entries.empty()) {
+    auto* label =
+        folder->AddChildView(std::make_unique<views::Label>(u"No posts yet"));
+    label->SetSubpixelRenderingEnabled(false);
+    label->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    label->SetEnabledColor(ui::kColorSysOnSurfaceSubtle);
+    label->SetBorder(views::CreateEmptyBorder(
+        gfx::Insets::TLBR(6, kFolderIndent + kRowTextStart, 6, 8)));
+    return folder;
+  }
+  for (const FeedEntryPresentation& entry : entries) {
+    const uint64_t key = base::FastHash(
+        base::StrCat({base::NumberToString(item_id), ":", entry.id}));
+    feed_entries_[key] = {.item_id = item_id, .entry = entry};
+    auto open = Button(
+        base::BindRepeating(
+            [](base::WeakPtr<SidebarView> sidebar, uint64_t key,
+               const ui::Event& event) {
+              if (sidebar) {
+                sidebar->ClickFeedEntry(key, event);
+              }
+            },
+            weak_factory_.GetWeakPtr(), key),
+        entry.title);
+    open->SetMinSize(gfx::Size(0, kFeedEntryHeight));
+    open->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    open->SetCustomPadding(gfx::Insets::TLBR(4, kRowTextStart, 4, 8));
+    open->SetEnabledTextColors(entry.unread ? ui::kColorSysOnSurface
+                                            : ui::kColorSysOnSurfaceSubtle);
+    open->SetTooltipText(entry.title);
+    open->GetViewAccessibility().SetName(
+        entry.unread ? entry.title + u", unread" : entry.title);
+    TrackFocus(open.get(), FocusAction::kFeedEntry, key);
+    open->set_context_menu_controller(this);
+    open->GetViewAccessibility().SetHasPopup(ax::mojom::HasPopup::kMenu);
+    auto* post = folder->AddChildView(
+        std::make_unique<FeedEntryRow>(std::move(open), entry.unread));
+    post->SetProperty(views::kMarginsKey,
+                      gfx::Insets::TLBR(0, kFolderIndent, 0, 0));
+  }
+  return folder;
+}
+
+void SidebarView::ClickFeedEntry(uint64_t key, const ui::Event& event) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  const auto it = feed_entries_.find(key);
+  if (it == feed_entries_.end()) {
+    return;
+  }
+  const FeedEntryRef post = it->second;
+  if (IsLittleArcClick(event) &&
+      delegate_->OpenItemInLittleArc(post.entry.url)) {
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(
+                       [](base::WeakPtr<SidebarView> sidebar, uint64_t item,
+                          const std::string& entry) {
+                         if (sidebar) {
+                           sidebar->delegate_->SetFeedEntryRead(item, entry,
+                                                                true);
+                         }
+                       },
+                       weak_factory_.GetWeakPtr(), post.item_id,
+                       post.entry.id));
+    return;
+  }
+  base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE,
+      base::BindOnce(
+          [](base::WeakPtr<SidebarView> sidebar, uint64_t item,
+             const std::string& entry, const GURL& url) {
+            if (sidebar) {
+              sidebar->delegate_->OpenFeedEntry(item, entry, url);
+            }
+          },
+          weak_factory_.GetWeakPtr(), post.item_id, post.entry.id,
+          post.entry.url));
 }
 
 std::unique_ptr<views::View> SidebarView::MakeFolder(
@@ -5055,7 +5317,8 @@ bool SidebarView::TryUpdateInPlace(const RowsInputs& prev,
     if (pp.is_live != np.is_live || pp.navigated_away != np.navigated_away ||
         pp.current_url != np.current_url || pp.audible != np.audible ||
         pp.muted != np.muted ||
-        pp.shared_with_agent != np.shared_with_agent) {
+        pp.shared_with_agent != np.shared_with_agent ||
+        pp.feed_open != np.feed_open || pp.feed_entries != np.feed_entries) {
       return false;
     }
     // Changing RSS unread zero/non-zero state may flip the parent folder dot.
@@ -5346,6 +5609,7 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
   focus_targets_.clear();
   unread_feed_items_.clear();
   unread_feed_folders_.clear();
+  feed_entries_.clear();
   drop_zones_.clear();
   selectable_rows_.clear();
   // A selection belongs to one Space's rows.
@@ -5688,6 +5952,24 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
                            .parent_folder = folder.parent_id,
                            .next_folder = next_sibling});
     const bool show_items = ancestors_open && folder.open;
+    // Adds a feed's row, and beneath it the posts of its open Live Folder. A
+    // row that shows only because it is selected leaves them out.
+    const auto add_feed_row = [&](std::unique_ptr<views::View> row,
+                                  const foundation::ItemRecord& item,
+                                  DropZone zone) {
+      if (show_items && !model.pins_collapsed && IsRssFolderId(folder.id)) {
+        const ItemPresentation feed = Present(item);
+        if (feed.feed_open.value_or(false)) {
+          zone.handle = row.get();
+          row = MakeLiveFolder(std::move(row), item.id, feed.feed_entries);
+        }
+      }
+      row->SetProperty(
+          views::kMarginsKey,
+          gfx::Insets::TLBR(0, (visual_depth + 1) * kFolderIndent, 0, 0));
+      zone.view = rows->AddChildView(std::move(row));
+      drop_zones_.push_back(std::move(zone));
+    };
     for (size_t i = 0; i < folder.items.size(); ++i) {
       const uint64_t id = folder.items[i];
       const auto item = std::ranges::find(model.pins, id,
@@ -5716,13 +5998,10 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
         if (left && right) {
           auto split_row = MakeSplit(*left, *right, model.selected_item_id,
                                      folder.id);
-          split_row->SetProperty(
-              views::kMarginsKey,
-              gfx::Insets::TLBR(0, (visual_depth + 1) * kFolderIndent, 0, 0));
           // The row moves within its folder like the feed's own row.
-          drop_zones_.push_back(
-              {.view = rows->AddChildView(std::move(split_row)),
-               .kind = foundation::DropTargetKind::Folder,
+          add_feed_row(
+              std::move(split_row), *item,
+              {.kind = foundation::DropTargetKind::Folder,
                .folder = folder.id,
                .item = id,
                .next = i + 1 < folder.items.size() ? folder.items[i + 1] : 0,
@@ -5730,13 +6009,9 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
           continue;
         }
       }
-      auto row = MakeItem(*item, false, selected, folder.id);
-      row->SetProperty(
-          views::kMarginsKey,
-          gfx::Insets::TLBR(0, (visual_depth + 1) * kFolderIndent, 0, 0));
-      drop_zones_.push_back(
-          {.view = rows->AddChildView(std::move(row)),
-           .kind = foundation::DropTargetKind::Folder,
+      add_feed_row(
+          MakeItem(*item, false, selected, folder.id), *item,
+          {.kind = foundation::DropTargetKind::Folder,
            .folder = folder.id,
            .item = id,
            .next = i + 1 < folder.items.size() ? folder.items[i + 1] : 0,
@@ -6939,12 +7214,7 @@ void SidebarView::ClickItem(uint64_t id,
                             bool tile,
                             const ui::Event& event) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  constexpr int kModifiers = ui::EF_COMMAND_DOWN | ui::EF_CONTROL_DOWN |
-                             ui::EF_ALT_DOWN | ui::EF_SHIFT_DOWN |
-                             ui::EF_ALTGR_DOWN;
-  if (event.IsMouseEvent() && event.AsMouseEvent()->IsOnlyLeftMouseButton() &&
-      (event.flags() & kModifiers) ==
-          (ui::EF_PLATFORM_ACCELERATOR | ui::EF_ALT_DOWN)) {
+  if (IsLittleArcClick(event)) {
     const auto* row = RowMenuState(id);
     if (row && delegate_->OpenItemInLittleArc(GURL(row->url))) {
       return;

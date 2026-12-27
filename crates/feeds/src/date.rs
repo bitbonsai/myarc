@@ -12,12 +12,19 @@ pub fn format_display_date(raw: &str) -> Option<String> {
     if trimmed.is_empty() {
         return None;
     }
-    if let Some((y, m, d)) = parse_iso8601_date(trimmed).or_else(|| parse_rfc2822_date(trimmed)) {
+    if let Some((y, m, d)) = parse_day(trimmed) {
         let month_name = MONTHS[(m - 1) as usize];
         return Some(format!("{d} {month_name} {y}"));
     }
     let clean: String = trimmed.chars().take(48).collect();
     Some(clean)
+}
+
+/// The calendar day of a feed date as `(year, month, day)`, which sorts oldest
+/// first. None when the format is unrecognized.
+pub(crate) fn parse_day(raw: &str) -> Option<(u16, u8, u8)> {
+    let trimmed = raw.trim();
+    parse_iso8601_date(trimmed).or_else(|| parse_rfc2822_date(trimmed))
 }
 
 /// Parses `YYYY-MM-DD...` (ISO 8601 / RFC 3339).

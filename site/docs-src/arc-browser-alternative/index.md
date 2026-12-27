@@ -19,7 +19,7 @@ You can change [keyboard shortcuts](../shortcuts/) in `Settings > Shortcuts` and
 
 The sidebar Mini Player controls background audio and video. Automatic Picture-in-Picture keeps a video visible when you switch tabs; turn it off in `Settings > General`.
 
-Boosts let you restyle a site with colors, fonts, element zapping, and custom CSS. Subscribed RSS feeds live in the sidebar and open articles beside the feed list. The RSS viewer menu has Mark all as read, and new posts show an in-page refresh pill. Downloads, Media, Archived Tabs, and Boosts sit together in the Library drawer.
+Boosts let you restyle a site with colors, fonts, element zapping, and custom CSS. Subscribed RSS feeds live in the sidebar as [Live Folders](../spaces-and-profiles/#live-folders) that list their latest posts, and the reader opens articles beside the feed list. The RSS viewer menu has Mark all as read, and new posts show an in-page refresh pill. Downloads, Media, Archived Tabs, and Boosts sit together in the Library drawer.
 
 Because myArc compiles Chromium directly, Chrome Web Store extensions (Manifest V3) and native messaging work, including 1Password with Touch ID on macOS.
 

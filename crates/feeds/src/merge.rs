@@ -228,6 +228,12 @@ fn merge_subscription(
             remote.unread_only,
             report,
         ),
+        expanded: pick(
+            base.map(|base| base.expanded),
+            local.expanded,
+            remote.expanded,
+            report,
+        ),
     };
     recount_unread(&mut sub);
     sub
@@ -251,6 +257,7 @@ mod tests {
             seen_ids: seen.iter().map(|id| id.to_string()).collect(),
             read_ids: read.iter().map(|id| id.to_string()).collect(),
             unread_only: false,
+            expanded: false,
         };
         recount_unread(&mut sub);
         sub
@@ -344,6 +351,7 @@ mod tests {
         local_a.unread_only = true;
         let mut remote_a = sub(A, 1, &[], &[]);
         remote_a.space_id = 3;
+        remote_a.expanded = true;
         let outcome = merge_feed_stores(
             Some(&base),
             &store(vec![local_a.clone()]),
@@ -351,6 +359,7 @@ mod tests {
         );
         let merged = &outcome.store.subscriptions()[0];
         assert!(merged.unread_only);
+        assert!(merged.expanded);
         assert_eq!(merged.space_id, 3);
         assert_eq!(outcome.report.conflicts_resolved, 0);
 

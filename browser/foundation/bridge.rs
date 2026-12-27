@@ -174,6 +174,14 @@ mod ffi {
         unread_only: bool,
     }
 
+    // A post in a feed's Live Folder.
+    struct FeedLiveEntry {
+        id: String,
+        title: String,
+        link: String,
+        unread: bool,
+    }
+
     // Sidebar rows selected together, top to bottom, and the row a
     // Shift-click range starts from (0 for none).
     struct RowSelection {
@@ -2166,6 +2174,17 @@ mod ffi {
             item_id: &str,
         ) -> bool;
         fn feed_store_mark_all_read_url(store: &mut FeedStore, feed_url: &str) -> bool;
+        // The subscription's own spelling of `feed_url`, or empty without one.
+        fn feed_store_subscription_url(store: &FeedStore, feed_url: &str) -> String;
+        fn feed_store_is_expanded(store: &FeedStore, feed_url: &str) -> bool;
+        fn feed_store_set_expanded(store: &mut FeedStore, feed_url: &str, expanded: bool) -> bool;
+        fn feed_store_is_item_read(store: &FeedStore, feed_url: &str, item_id: &str) -> bool;
+        // The latest posts of a fetched `body`, for the feed's Live Folder.
+        fn feed_store_live_entries(
+            store: &FeedStore,
+            feed_url: &str,
+            body: &[u8],
+        ) -> Vec<FeedLiveEntry>;
         fn feed_store_set_unread_only(
             store: &mut FeedStore,
             feed_url: &str,
@@ -6724,4 +6743,45 @@ pub fn feed_store_set_unread_only(
 
 pub fn feed_store_mark_all_read_url(store: &mut FeedStore, feed_url: &str) -> bool {
     store.0.mark_all_read_by_url(feed_url)
+}
+
+pub fn feed_store_subscription_url(store: &FeedStore, feed_url: &str) -> String {
+    store
+        .0
+        .find_by_url(feed_url)
+        .map(|sub| sub.feed_url.clone())
+        .unwrap_or_default()
+}
+
+pub fn feed_store_is_expanded(store: &FeedStore, feed_url: &str) -> bool {
+    store.0.expanded_by_url(feed_url)
+}
+
+pub fn feed_store_set_expanded(store: &mut FeedStore, feed_url: &str, expanded: bool) -> bool {
+    store.0.set_expanded_by_url(feed_url, expanded)
+}
+
+pub fn feed_store_is_item_read(store: &FeedStore, feed_url: &str, item_id: &str) -> bool {
+    store.0.is_item_read(feed_url, item_id)
+}
+
+pub fn feed_store_live_entries(
+    store: &FeedStore,
+    feed_url: &str,
+    body: &[u8],
+) -> Vec<ffi::FeedLiveEntry> {
+    let Ok(feed) = feeds::parse_feed(body, Some(feed_url)) else {
+        return Vec::new();
+    };
+    store
+        .0
+        .live_entries(feed_url, &feed)
+        .into_iter()
+        .map(|entry| ffi::FeedLiveEntry {
+            id: entry.id,
+            title: entry.title,
+            link: entry.link,
+            unread: entry.unread,
+        })
+        .collect()
 }

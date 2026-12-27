@@ -486,13 +486,11 @@ class FeedViewerURLLoaderThrottle final : public blink::URLLoaderThrottle,
             if (is_subscribed) {
               // Updates the sidebar's unread counts for this subscription.
               foundation::FeedFetchRecord record =
-                  feeds_service.RecordFetch(response_url_.spec(), buffer_);
-              if (record.ok) {
-                feeds_service.CacheFeedBody(
-                    response_url_.spec(), original_mime_type_,
-                    std::string(reinterpret_cast<const char*>(buffer_.data()),
-                                buffer_.size()));
-              }
+                  feeds_service.RecordAndCacheFetch(
+                      response_url_.spec(), original_mime_type_,
+                      std::string(
+                          reinterpret_cast<const char*>(buffer_.data()),
+                          buffer_.size()));
               read_ids = std::move(record.read_ids);
               unread_only = record.unread_only;
               for (size_t i = 0; record.ok && i < record.item_ids.size(); ++i) {

@@ -12,6 +12,7 @@
 #include "base/functional/bind.h"
 #include "base/logging.h"
 #include "base/strings/string_util.h"
+#include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/task/task_traits.h"
 #include "base/task/thread_pool.h"
@@ -337,6 +338,7 @@ bool FeedsService::UnsubscribeByUrl(std::string_view feed_url) {
   if (load_failed_) {
     return false;
   }
+  live_entries_.erase(SubscriptionUrl(feed_url));
   const bool removed =
       foundation::feed_store_unsubscribe_url(*store_, std::string(feed_url));
   if (removed) {
@@ -425,6 +427,7 @@ void FeedsService::CacheFeedBody(std::string_view feed_url,
     cached_feeds_bytes_ -= existing->second.body.size();
     cached_feeds_.erase(existing);
   }
+  live_entries_.erase(SubscriptionUrl(feed_url));
   while (!cached_feeds_.empty() &&
          (cached_feeds_.size() >= kMaxCachedFeeds ||
           cached_feeds_bytes_ + body.size() > kMaxCachedFeedBytesTotal)) {
@@ -455,6 +458,7 @@ void FeedsService::OnCacheLoaded(std::vector<LoadedCacheRow> rows) {
   }
   const uint64_t now_unix = NowUnixSecs();
   const base::TimeTicks now_ticks = base::TimeTicks::Now();
+  bool expanded = false;
   for (auto& row : rows) {
     if (!IsSubscribed(row.url) || cached_feeds_.contains(row.url) ||
         row.body.empty()) {
@@ -471,6 +475,10 @@ void FeedsService::OnCacheLoaded(std::vector<LoadedCacheRow> rows) {
     const base::TimeTicks fetched_at =
         now_ticks - base::Seconds(static_cast<int64_t>(age_secs));
     cached_feeds_bytes_ += row.body.size();
+    if (IsExpanded(row.url)) {
+      live_entries_.erase(SubscriptionUrl(row.url));
+      expanded = true;
+    }
     cached_feeds_.emplace(
         std::move(row.url),
         CachedFeed{std::move(row.body),
@@ -478,6 +486,88 @@ void FeedsService::OnCacheLoaded(std::vector<LoadedCacheRow> rows) {
                                          : std::move(row.mime_type),
                    fetched_at});
   }
+  // The sidebar drew its Live Folders before their posts were read.
+  if (expanded) {
+    NotifyUnreadChanged();
+  }
+}
+
+std::string FeedsService::SubscriptionUrl(std::string_view feed_url) const {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  return std::string(foundation::feed_store_subscription_url(
+      *store_, std::string(feed_url)));
+}
+
+bool FeedsService::IsExpanded(std::string_view feed_url) const {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  return foundation::feed_store_is_expanded(*store_, std::string(feed_url));
+}
+
+void FeedsService::SetExpanded(std::string_view feed_url, bool expanded) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (load_failed_ || !foundation::feed_store_set_expanded(
+                          *store_, std::string(feed_url), expanded)) {
+    return;
+  }
+  const std::string url = SubscriptionUrl(feed_url);
+  if (!expanded) {
+    live_entries_.erase(url);
+  } else if (!GetCachedFeed(url) && !GetCachedFeed(feed_url)) {
+    RefreshFeed(url);
+  }
+  SaveNow();
+  NotifyUnreadChanged();
+}
+
+std::vector<FeedsService::LiveEntry> FeedsService::LiveEntries(
+    std::string_view feed_url) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!IsExpanded(feed_url)) {
+    return {};
+  }
+  const std::string url = SubscriptionUrl(feed_url);
+  if (auto it = live_entries_.find(url); it != live_entries_.end()) {
+    return it->second;
+  }
+  const CachedFeed* cached = GetCachedFeed(url);
+  if (!cached) {
+    cached = GetCachedFeed(feed_url);
+  }
+  if (!cached) {
+    return {};
+  }
+  std::vector<LiveEntry> entries;
+  for (const foundation::FeedLiveEntry& entry :
+       foundation::feed_store_live_entries(
+           *store_, url,
+           rust::Slice<const uint8_t>(
+               reinterpret_cast<const uint8_t*>(cached->body.data()),
+               cached->body.size()))) {
+    GURL link{std::string(entry.link)};
+    if (link.is_valid() && link.SchemeIsHTTPOrHTTPS()) {
+      entries.push_back({.id = std::string(entry.id),
+                         .title = base::UTF8ToUTF16(std::string(entry.title)),
+                         .url = std::move(link),
+                         .unread = entry.unread});
+    }
+  }
+  return live_entries_.emplace(url, std::move(entries)).first->second;
+}
+
+bool FeedsService::UpdateLiveUnread(std::string_view feed_url) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  const auto it = live_entries_.find(SubscriptionUrl(feed_url));
+  if (it == live_entries_.end()) {
+    return false;
+  }
+  bool changed = false;
+  for (LiveEntry& entry : it->second) {
+    const bool unread =
+        !foundation::feed_store_is_item_read(*store_, it->first, entry.id);
+    changed |= entry.unread != unread;
+    entry.unread = unread;
+  }
+  return changed;
 }
 
 void FeedsService::RefreshFeed(std::string_view feed_url) {
@@ -501,6 +591,27 @@ foundation::FeedFetchRecord FeedsService::RecordFetch(
   bool changed = false;
   foundation::FeedFetchRecord record =
       RecordFetchInternal(feed_url, body, &changed);
+  if (changed) {
+    NotifyUnreadChanged();
+  }
+  return record;
+}
+
+foundation::FeedFetchRecord FeedsService::RecordAndCacheFetch(
+    std::string_view feed_url,
+    std::string_view mime_type,
+    std::string body) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  const std::vector<LiveEntry> before = LiveEntries(feed_url);
+  bool changed = false;
+  foundation::FeedFetchRecord record =
+      RecordFetchInternal(feed_url, base::as_byte_span(body), &changed);
+  if (record.ok) {
+    CacheFeedBody(feed_url, mime_type, std::move(body));
+    // A retitled post keeps its ID and the unread count, but shows in the
+    // Live Folder.
+    changed |= LiveEntries(feed_url) != before;
+  }
   if (changed) {
     NotifyUnreadChanged();
   }
@@ -553,7 +664,9 @@ bool FeedsService::MarkItemRead(std::string_view feed_url,
     return false;
   }
   SaveNow();
-  if (foundation::feed_store_unread_count(*store_, url) != before) {
+  const bool live_changed = UpdateLiveUnread(url);
+  if (live_changed ||
+      foundation::feed_store_unread_count(*store_, url) != before) {
     NotifyUnreadChanged();
   }
   return true;
@@ -569,7 +682,9 @@ bool FeedsService::MarkItemUnread(std::string_view feed_url,
     return false;
   }
   SaveNow();
-  if (foundation::feed_store_unread_count(*store_, url) != before) {
+  const bool live_changed = UpdateLiveUnread(url);
+  if (live_changed ||
+      foundation::feed_store_unread_count(*store_, url) != before) {
     NotifyUnreadChanged();
   }
   return true;
@@ -593,6 +708,7 @@ bool FeedsService::MarkAllRead(const std::vector<std::string>& feed_urls) {
   bool changed = false;
   for (const std::string& url : feed_urls) {
     changed |= foundation::feed_store_mark_all_read_url(*store_, url);
+    changed |= UpdateLiveUnread(url);
   }
   if (changed) {
     SaveNow();
@@ -687,17 +803,7 @@ void FeedsService::OnFetched(std::string feed_url,
       // Unchanged body: bump freshness without rewriting SQLite or notifying.
       existing->second.fetched_at = base::TimeTicks::Now();
     } else {
-      bool changed = false;
-      auto record = RecordFetchInternal(feed_url, base::as_byte_span(*body),
-                                        &changed);
-      if (record.ok) {
-        // Update the cache before notifying observers so any reload reads the
-        // fresh body rather than the stale cached one.
-        CacheFeedBody(feed_url, mime_type, std::move(*body));
-      }
-      if (changed) {
-        NotifyUnreadChanged();
-      }
+      RecordAndCacheFetch(feed_url, mime_type, std::move(*body));
     }
   }
   FetchNext();

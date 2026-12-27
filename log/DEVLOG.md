@@ -1,5 +1,10 @@
 # Development log
 
+## 2026-12-27: Live Folders list a feed's latest posts in the sidebar (t028)
+- Change: an arrow on each subscribed feed's row opens it as a Live Folder with its 20 latest linked posts and a dot on unread ones. A click opens the post in a tab, or shows the Today tab that already has it, and marks it read; the feed's name and Open Reader in its menu still open the reader. The open state is `expanded` in `myarc-feeds-v1.json` and merges in sync. `FeedsService::RecordAndCacheFetch` caches a body before observers hear about it, also for feeds the reader fetches.
+- Verified: Rust fmt, clippy and tests, `gn check` on the touched targets, macOS release `chrome` build, `bridge_check`, `check_docs.py`, `check_linux_parity.py`, `export_patches.py --check`, and a background run on a throwaway profile with a local feed: first fetch, open, click, second click without a second tab, close, reader.
+- Limit: no Linux build. Dragging an open Live Folder, the right-click menus, a feed split and a later refresh with new posts were not run live. Gallery screenshots on both platforms are still needed.
+
 ## 2026-12-27: Linux GUI smoke script (t026)
 - Change: `tools/smoke_linux.sh` launches a packaged build with a throwaway profile on Hyprland, checks that CLI and app versions match, presses the main shortcuts, right-clicks the sidebar and runs the bundled CLI (dialogs and upload included) against a local page. It writes a summary and screenshots and exits non-zero on a failure. `docs/VERIFY.md` covers it.
 - Verified: `bash -n`, `shellcheck`, `check_docs.py`, and dry runs on macOS with stand-ins for Hyprland, the app and the CLI: a healthy run passed and ten planted faults each failed their check. Finding the version label was tried on the installed 1.1.6 binary on bb8.

@@ -22,6 +22,7 @@
 #include "base/timer/timer.h"
 #include "myarc/bridge.rs.h"
 #include "third_party/rust/cxx/v1/cxx.h"
+#include "url/gurl.h"
 
 class Profile;
 namespace base {
@@ -53,6 +54,15 @@ class FeedsService final : public base::SupportsUserData::Data {
     uint64_t fetched_at_unix = 0;
   };
 
+  // A post in a feed's Live Folder, the posts under its sidebar row.
+  struct LiveEntry {
+    std::string id;
+    std::u16string title;
+    GURL url;
+    bool unread = false;
+    bool operator==(const LiveEntry&) const = default;
+  };
+
   static FeedsService& ForProfile(Profile& profile);
   ~FeedsService() override;
 
@@ -82,7 +92,20 @@ class FeedsService final : public base::SupportsUserData::Data {
                      std::string body);
   // Queues a non-blocking background refresh for a single subscribed feed.
   void RefreshFeed(std::string_view feed_url);
-  // Records the fetched `body` of a subscribed feed. Not ok when the feed
+  // Whether the sidebar lists the feed's latest posts under its row, kept per
+  // feed. Opening a feed with nothing cached fetches it. Observers hear about
+  // a change.
+  bool IsExpanded(std::string_view feed_url) const;
+  void SetExpanded(std::string_view feed_url, bool expanded);
+  // The latest posts of an expanded feed, from its cached body. Empty for any
+  // other feed, and before its first fetch.
+  std::vector<LiveEntry> LiveEntries(std::string_view feed_url);
+  // Records a body just fetched and caches it before observers hear about it,
+  // so what they read is the new one. Not ok as for RecordFetch.
+  foundation::FeedFetchRecord RecordAndCacheFetch(std::string_view feed_url,
+                                                  std::string_view mime_type,
+                                                  std::string body);
+  // Records the cached `body` of a subscribed feed. Not ok when the feed
   // isn't subscribed or doesn't parse.
   foundation::FeedFetchRecord RecordFetch(std::string_view feed_url,
                                           base::span<const uint8_t> body);
@@ -120,6 +143,11 @@ class FeedsService final : public base::SupportsUserData::Data {
   void SetLatestItemIds(const std::string& feed_url,
                         std::vector<std::string> ids);
   void OnCacheLoaded(std::vector<LoadedCacheRow> rows);
+  // The subscription's own spelling of `feed_url`, which keys live_entries_.
+  std::string SubscriptionUrl(std::string_view feed_url) const;
+  // Brings the feed's parsed posts up to date with the read state. Returns
+  // whether any changed.
+  bool UpdateLiveUnread(std::string_view feed_url);
   // Queues every subscription for a background fetch.
   void PollAll();
   // Starts the next queued fetch unless one is running.
@@ -151,6 +179,9 @@ class FeedsService final : public base::SupportsUserData::Data {
   uint64_t latest_item_ids_sequence_ = 0;
   std::map<std::string, CachedFeed, std::less<>> cached_feeds_;
   size_t cached_feeds_bytes_ = 0;
+  // Parsed posts of expanded feeds, filled on demand and dropped with a new
+  // body.
+  std::map<std::string, std::vector<LiveEntry>, std::less<>> live_entries_;
   std::unique_ptr<network::SimpleURLLoader> loader_;
   base::WeakPtrFactory<FeedsService> weak_factory_{this};
 

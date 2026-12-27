@@ -2,6 +2,7 @@
 #define MYARC_SIDEBAR_VIEW_H_
 
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -89,6 +90,15 @@ class SidebarView final : public views::View,
   // (and Retry when the parent supports one), or nothing for a closing window.
   enum class Unavailable { kLoading, kLoadFailed, kClosing };
 
+  // A post under a feed's row while its Live Folder is open.
+  struct FeedEntryPresentation {
+    std::string id;  // The feed's own ID for the post.
+    std::u16string title;
+    GURL url;
+    bool unread = false;
+    bool operator==(const FeedEntryPresentation&) const = default;
+  };
+
   struct ItemPresentation {
     std::u16string title;
     ui::ImageModel icon;  // Parent supplies a favicon, preferably 16 or 20 DIP.
@@ -100,6 +110,10 @@ class SidebarView final : public views::View,
     bool navigated_away = false;
     // Unread items of the feed a row in the RSS folder subscribes to.
     uint32_t unread_count = 0;
+    // Whether a subscribed feed's Live Folder is open, or nullopt for any
+    // other row, and its latest posts while it is.
+    std::optional<bool> feed_open;
+    std::vector<FeedEntryPresentation> feed_entries;
     // Live Favorite title before applying a saved name or navigation prefix.
     std::u16string favorite_title;
     // Unread Web Notification from this Favorite's origin while in background.
@@ -248,6 +262,15 @@ class SidebarView final : public views::View,
     // folder `folder_id`.
     virtual void MarkFeedItemRead(uint64_t item_id) {}
     virtual void MarkFeedFolderRead(uint64_t folder_id) {}
+    // Opens or closes the Live Folder of the feed row `item_id`.
+    virtual void SetFeedOpen(uint64_t item_id, bool open) {}
+    // Opens a post of the feed row `item_id` in a tab and marks it read.
+    virtual void OpenFeedEntry(uint64_t item_id,
+                               const std::string& entry_id,
+                               const GURL& url) {}
+    virtual void SetFeedEntryRead(uint64_t item_id,
+                                  const std::string& entry_id,
+                                  bool read) {}
     // Folders of the current Space's Pins. The parent names a new folder
     // and lets the user rename it, confirms a delete, and reports errors.
     // Nonzero `parent_folder_id` creates a subfolder inside that folder.
@@ -596,6 +619,10 @@ class SidebarView final : public views::View,
     kRename,
     // A folder row; the id is the folder.
     kFolder,
+    // A feed row's disclosure arrow; the id is the feed's item.
+    kFeedToggle,
+    // A post in a Live Folder; the id is a key of feed_entries_.
+    kFeedEntry,
     kNewTab,
     kTidyToday,
     kClearToday,
@@ -625,6 +652,8 @@ class SidebarView final : public views::View,
     bool audible = false;
     bool muted = false;
     std::optional<foundation::UnreadBadgeMode> badge_mode;
+    // Whether a feed's Live Folder is open, or nullopt without one.
+    std::optional<bool> feed_open;
     bool operator==(const ItemMenuState&) const = default;
   };
   struct FocusTarget {
@@ -656,6 +685,9 @@ class SidebarView final : public views::View,
     bool is_folder_row = false;
     uint64_t parent_folder = 0;
     uint64_t next_folder = 0;
+    // The part of `view` that starts a drag, or null for all of it. The posts
+    // of an open Live Folder move with their feed's row but don't drag it.
+    raw_ptr<views::View> handle = nullptr;
   };
   // Where a drag would land now, and the line or outline that shows it, in
   // this view's coordinates.
@@ -858,6 +890,14 @@ class SidebarView final : public views::View,
                                          const foundation::ItemRecord& right,
                                          uint64_t selected,
                                          uint64_t folder = 0);
+  // `row` with the posts of its open Live Folder beneath it.
+  std::unique_ptr<views::View> MakeLiveFolder(
+      std::unique_ptr<views::View> row,
+      uint64_t item_id,
+      const std::vector<FeedEntryPresentation>& entries);
+  // A post's click. Opens it once the click has unwound, since that rebuilds
+  // the rows.
+  void ClickFeedEntry(uint64_t key, const ui::Event& event);
   // A folder's row, which opens or closes it. `unread` dots an RSS folder
   // whose subscriptions have unread items.
   std::unique_ptr<views::View> MakeFolder(
@@ -992,6 +1032,15 @@ class SidebarView final : public views::View,
   // Feed rows and RSS folders on screen with unread items, for Mark as Read.
   std::set<uint64_t> unread_feed_items_;
   std::set<uint64_t> unread_feed_folders_;
+  // The posts on screen, by a hash of the feed's item and the post's ID, so
+  // focus finds a post again after the rows rebuild.
+  struct FeedEntryRef {
+    uint64_t item_id = 0;
+    FeedEntryPresentation entry;
+  };
+  std::map<uint64_t, FeedEntryRef> feed_entries_;
+  // The post whose menu is open, as it was when the menu opened.
+  std::optional<FeedEntryRef> menu_feed_entry_;
   std::vector<FolderEntry> folders_;
   std::vector<SpaceEntry> spaces_;
   std::vector<OtherSpaceEntry> other_spaces_;

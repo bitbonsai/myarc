@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
+use crate::date::parse_day;
 use crate::url::safe_http_url;
 use crate::{Feed, MAX_TITLE_BYTES};
 
@@ -14,6 +15,8 @@ pub const MAX_READ_IDS_PER_FEED: usize = 500;
 pub const MAX_STORE_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_ID_BYTES: usize = 512;
 pub const MAX_HEADER_BYTES: usize = 256;
+/// The most posts a Live Folder lists.
+pub const MAX_LIVE_ENTRIES: usize = 20;
 
 pub type SubscriptionId = u64;
 
@@ -53,6 +56,17 @@ pub struct Subscription {
     pub read_ids: Vec<String>,
     /// The viewer lists only unread posts of this feed.
     pub unread_only: bool,
+    /// The sidebar lists this feed's latest posts under its row.
+    pub expanded: bool,
+}
+
+/// A post as a Live Folder lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LiveEntry {
+    pub id: String,
+    pub title: String,
+    pub link: String,
+    pub unread: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -178,6 +192,67 @@ impl FeedStore {
         changed
     }
 
+    /// Whether the sidebar lists the posts of the subscription at `feed_url`.
+    pub fn expanded_by_url(&self, feed_url: &str) -> bool {
+        self.find_by_url(feed_url).is_some_and(|s| s.expanded)
+    }
+
+    /// Sets whether the sidebar lists the feed's posts. Returns whether it
+    /// changed, so callers can skip a write.
+    pub fn set_expanded_by_url(&mut self, feed_url: &str, expanded: bool) -> bool {
+        let Some(index) = self.position_by_url(feed_url) else {
+            return false;
+        };
+        let sub = &mut self.subscriptions[index];
+        let changed = sub.expanded != expanded;
+        sub.expanded = expanded;
+        changed
+    }
+
+    /// Whether `item_id` of the subscription at `feed_url` was read.
+    pub fn is_item_read(&self, feed_url: &str, item_id: &str) -> bool {
+        let id = normalize_item_id(item_id);
+        self.find_by_url(feed_url)
+            .is_some_and(|s| s.read_ids.contains(&id))
+    }
+
+    /// The latest posts of `feed` for the Live Folder of the subscription at
+    /// `feed_url`, at most [`MAX_LIVE_ENTRIES`] and newest day first. A feed
+    /// with an undated post keeps its own order. Posts without a link are
+    /// left out, since there is no page to open.
+    pub fn live_entries(&self, feed_url: &str, feed: &Feed) -> Vec<LiveEntry> {
+        let Some(sub) = self.find_by_url(feed_url) else {
+            return Vec::new();
+        };
+        let mut posts: Vec<_> = feed
+            .items
+            .iter()
+            .filter_map(|item| {
+                let link = item.link.as_deref()?;
+                let day = item.published.as_deref().and_then(parse_day);
+                Some((day, link, item))
+            })
+            .collect();
+        if posts.iter().all(|(day, ..)| day.is_some()) {
+            // Stable, so posts of one day keep the feed's order.
+            posts.sort_by_key(|(day, ..)| std::cmp::Reverse(*day));
+        }
+        let mut ids = BTreeSet::new();
+        posts
+            .into_iter()
+            .filter_map(|(_, link, item)| {
+                let id = normalize_item_id(&item.id);
+                ids.insert(id.clone()).then(|| LiveEntry {
+                    unread: !sub.read_ids.contains(&id),
+                    id,
+                    title: item.title.split_whitespace().collect::<Vec<_>>().join(" "),
+                    link: link.to_string(),
+                })
+            })
+            .take(MAX_LIVE_ENTRIES)
+            .collect()
+    }
+
     pub fn is_subscribed(&self, feed_url: &str) -> bool {
         self.find_by_url(feed_url).is_some()
     }
@@ -220,6 +295,7 @@ impl FeedStore {
             seen_ids: Vec::new(),
             read_ids: Vec::new(),
             unread_only: false,
+            expanded: false,
         });
         self.enforce_byte_budget();
         if self.encode_snapshot().len() > MAX_STORE_BYTES {
@@ -440,6 +516,9 @@ impl FeedStore {
             if sub.unread_only {
                 out.push_str(",\"unread_only\":true");
             }
+            if sub.expanded {
+                out.push_str(",\"expanded\":true");
+            }
             out.push_str(",\"unread_count\":");
             out.push_str(&sub.unread_count.to_string());
             out.push_str(",\"seen_ids\":[");
@@ -552,6 +631,7 @@ fn decode_subscription(entry: &JVal) -> Result<Subscription, StoreError> {
         seen_ids: obj.get_id_list("seen_ids", MAX_SEEN_IDS_PER_FEED)?,
         read_ids: obj.get_id_list("read_ids", MAX_READ_IDS_PER_FEED)?,
         unread_only: obj.get_bool("unread_only")?.unwrap_or(false),
+        expanded: obj.get_bool("expanded")?.unwrap_or(false),
         feed_url,
     })
 }
@@ -978,6 +1058,85 @@ mod tests {
 
         assert!(store.set_unread_only_by_url("https://example.test/rss.xml", false));
         assert!(!store.encode_snapshot().contains("unread_only"));
+    }
+
+    #[test]
+    fn expanded_is_per_feed_persisted_and_off_by_default() {
+        const URL: &str = "https://example.test/rss.xml";
+        let mut store = FeedStore::new();
+        store.subscribe(URL, "Blog", None, 1, 1000).unwrap();
+        assert!(!store.expanded_by_url(URL));
+        assert!(!store.encode_snapshot().contains("expanded"));
+        assert!(store.set_expanded_by_url("https://example.test/rss.xml#top", true));
+        assert!(!store.set_expanded_by_url(URL, true));
+        assert!(!store.set_expanded_by_url("https://nope.test/rss.xml", true));
+
+        let decoded = FeedStore::decode_snapshot(store.encode_snapshot().as_bytes()).unwrap();
+        assert_eq!(decoded, store);
+        assert!(decoded.expanded_by_url(URL));
+        assert_eq!(
+            decode_entries(r#"{"id":1,"feed_url":"https://a.test/f","expanded":1}"#).err(),
+            Some(WRONG_TYPE)
+        );
+    }
+
+    #[test]
+    fn live_entries_are_the_newest_linked_posts_with_their_read_state() {
+        const URL: &str = "https://example.test/rss.xml";
+        let mut store = FeedStore::new();
+        store.subscribe(URL, "Blog", None, 1, 1000).unwrap();
+        let rss = br#"<rss version="2.0"><channel><title>Blog</title>
+            <item><guid>old</guid><title>Old</title><link>https://example.test/old</link><pubDate>Sun, 20 Dec 2026 00:00:00 GMT</pubDate></item>
+            <item><guid>new</guid><title>New
+              post</title><link>https://example.test/new</link><pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate></item>
+            <item><guid>new</guid><title>Copy</title><link>https://example.test/copy</link><pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate></item>
+            <item><guid isPermaLink="false">none</guid><title>No link</title><pubDate>Sat, 26 Dec 2026 00:00:00 GMT</pubDate></item>
+            </channel></rss>"#;
+        let feed = parse_feed(rss, Some(URL)).unwrap();
+        store.record_fetch_by_url(URL, &feed, 2000);
+        assert!(store.mark_item_read(URL, "old"));
+        assert!(store.is_item_read(URL, " old "));
+        assert!(!store.is_item_read(URL, "new"));
+        let entry = |id: &str, title: &str, unread| LiveEntry {
+            id: id.to_string(),
+            title: title.to_string(),
+            link: format!("https://example.test/{id}"),
+            unread,
+        };
+        assert_eq!(
+            store.live_entries("https://example.test/rss.xml#top", &feed),
+            [entry("new", "New post", true), entry("old", "Old", false)]
+        );
+        assert!(
+            store
+                .live_entries("https://nope.test/rss.xml", &feed)
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn live_entries_are_capped_and_undated_feeds_keep_their_order() {
+        const URL: &str = "https://example.test/rss.xml";
+        let mut store = FeedStore::new();
+        store.subscribe(URL, "Blog", None, 1, 1000).unwrap();
+        let mut rss = String::from("<rss version=\"2.0\"><channel><title>Blog</title>");
+        for i in 0..MAX_LIVE_ENTRIES + 5 {
+            // Only the last post has a date, which must not move it up.
+            let date = if i == MAX_LIVE_ENTRIES + 4 {
+                "<pubDate>Fri, 25 Dec 2026 00:00:00 GMT</pubDate>"
+            } else {
+                ""
+            };
+            rss.push_str(&format!(
+                "<item><title>P{i}</title><link>https://example.test/{i}</link>{date}</item>"
+            ));
+        }
+        rss.push_str("</channel></rss>");
+        let feed = parse_feed(rss.as_bytes(), Some(URL)).unwrap();
+        let entries = store.live_entries(URL, &feed);
+        assert_eq!(entries.len(), MAX_LIVE_ENTRIES);
+        assert_eq!(entries[0].title, "P0");
+        assert_eq!(entries[MAX_LIVE_ENTRIES - 1].title, "P19");
     }
 
     #[test]

@@ -57,6 +57,16 @@ Closing a pinned tab or a Favorite keeps its tile. The page closes, and clicking
 
 A folder groups pinned tabs inside a Space, and folders nest up to 9 levels deep. To make one, choose New Folder from the + menu at the bottom of the sidebar, right-click the Space name or empty space in the sidebar, or type "new folder" in the command bar. Right-click a folder to add a subfolder, rename or delete it, and click it to open or close it. To file a tab or folder, drag it onto a folder or right-click it and choose Move to. Remove from Folder takes a tab out again.
 
+## Live Folders
+
+Every feed you subscribe to sits in the Space's RSS folder. Click the arrow at the right end of a feed's row to open it as a Live Folder, which lists its 20 latest posts with a blue dot on the unread ones.
+
+- To read a post, click it. It opens in a tab and is marked as read.
+- To copy a post's link or mark it as read or unread, right-click it.
+- To see the whole feed in the reader, click the feed's name, or right-click it and choose Open Reader.
+
+Feeds refresh shortly after myArc starts and then every 15 minutes. An open Live Folder stays open after a restart.
+
 ## Temporary tabs
 
 Every other tab is a temporary tab. Temporary tabs sit in a list below the Space name and the New Tab row. They come back after you quit and reopen myArc. When two or more Today tabs are open, click Tidy beside Clear on the divider to group matching tabs into folders locally without AI.

@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
-index 39f1b1c4311eabf5253579509d7f6810a2c0e652..cd608d61daaaefbcb5550917cfde0614a3b1b4e5 100644
+index 39f1b1c4311eabf5253579509d7f6810a2c0e652..b062f8e4ccb63e4c0b31a2ab986eaecbf902676b 100644
 --- a/chrome/browser/ui/views/frame/browser_view.h
 +++ b/chrome/browser/ui/views/frame/browser_view.h
 @@ -8,11 +8,14 @@
@@ -171,7 +171,7 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..cd608d61daaaefbcb5550917cfde0614
    base::WeakPtr<BrowserView> GetAsWeakPtr() {
      return weak_ptr_factory_.GetWeakPtr();
    }
-@@ -1262,12 +1363,425 @@ class BrowserView : public BrowserWindow,
+@@ -1262,12 +1363,434 @@ class BrowserView : public BrowserWindow,
  
    // Anchor point for help bubbles and other dialogs that want to reliably
    // anchor outside the content area of the window.
@@ -188,6 +188,15 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..cd608d61daaaefbcb5550917cfde0614
 +  void UnsubscribeFeedItem(uint64_t item) override;
 +  void MarkFeedItemRead(uint64_t item) override;
 +  void MarkFeedFolderRead(uint64_t folder) override;
++  void SetFeedOpen(uint64_t item, bool open) override;
++  void OpenFeedEntry(uint64_t item,
++                     const std::string& entry,
++                     const GURL& url) override;
++  void SetFeedEntryRead(uint64_t item,
++                        const std::string& entry,
++                        bool read) override;
++  // The saved URL of the Pin `item` in the Space on screen, or empty.
++  std::string MyarcPinUrl(uint64_t item) const;
 +  void CreateFolder(uint64_t parent_folder_id = 0) override;
 +  void RenameFolder(uint64_t folder) override;
 +  void DeleteFolder(uint64_t folder) override;
@@ -597,7 +606,7 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..cd608d61daaaefbcb5550917cfde0614
  
    // A mapping between accelerators and command IDs.
    std::map<ui::Accelerator, int> accelerator_table_;
-@@ -1420,6 +1934,7 @@ class BrowserView : public BrowserWindow,
+@@ -1420,6 +1943,7 @@ class BrowserView : public BrowserWindow,
    base::EnumSet<TabStripAndWebAppViewsReparentedState>
        tab_strip_web_apps_reparented_state_;
  

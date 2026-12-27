@@ -180,6 +180,44 @@ bool CheckFeedStoreLoadFailures() {
          feed_store_is_subscribed(*store, "https://example.test/rss");
 }
 
+// A Live Folder's posts, their read state and its open state cross the bridge.
+bool CheckFeedLiveEntries() {
+  using namespace myarc::foundation;
+  const std::string url = "https://example.test/rss";
+  auto store = feed_store_new();
+  if (!feed_store_subscribe(*store, url, "Blog", "", 1, 1).ok ||
+      feed_store_is_expanded(*store, url) ||
+      !feed_store_set_expanded(*store, url, true) ||
+      !feed_store_is_expanded(*store, url)) {
+    return false;
+  }
+  const std::string body =
+      "<rss version=\"2.0\"><channel><title>Blog</title>"
+      "<item><guid>a</guid><title>A</title>"
+      "<link>https://example.test/a</link></item>"
+      "<item><guid>b</guid><title>B</title>"
+      "<link>https://example.test/b</link></item></channel></rss>";
+  const auto entries = [&](const std::string& bytes) {
+    return feed_store_live_entries(
+        *store, url,
+        rust::Slice<const uint8_t>(
+            reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size()));
+  };
+  if (!feed_store_mark_item_read(*store, url, "a")) {
+    return false;
+  }
+  const auto posts = entries(body);
+  return posts.size() == 2 && std::string(posts[0].id) == "a" &&
+         !posts[0].unread && posts[1].unread &&
+         std::string(posts[1].link) == "https://example.test/b" &&
+         feed_store_is_item_read(*store, url, "a") &&
+         !feed_store_is_item_read(*store, url, "b") &&
+         std::string(feed_store_subscription_url(*store, url + "#top")) ==
+             url &&
+         feed_store_subscription_url(*store, "https://no.test/").empty() &&
+         entries("<html>").empty();
+}
+
 bool CheckFeedViewerPolicy() {
   using namespace network::mojom;
   const auto policies = network::ParseContentSecurityPolicies(
@@ -2405,8 +2443,10 @@ int main(int argc, char** argv) {
     std::cerr << "Dia bridge preview/apply checks failed\n";
     return 71;
   }
-  if (!CheckFeedStoreLoadFailures() || !CheckFeedViewerPolicy()) {
-    std::cerr << "Feed store preservation or viewer sandbox checks failed\n";
+  if (!CheckFeedStoreLoadFailures() || !CheckFeedLiveEntries() ||
+      !CheckFeedViewerPolicy()) {
+    std::cerr << "Feed store preservation, Live Folder or viewer sandbox "
+                 "checks failed\n";
     return 70;
   }
   auto workspace = myarc::foundation::new_workspace();

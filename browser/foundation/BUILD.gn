@@ -146,6 +146,7 @@ source_set("feeds_service") {
   public_deps = [
     ":bridge",
     "//base",
+    "//url",
   ]
   deps = [
     ":toast",
