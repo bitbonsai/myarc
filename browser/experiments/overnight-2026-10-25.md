@@ -43,7 +43,7 @@ python3 tools/launch_native_preview.py
 
 1. Cmd+T → `https://example.com` → Enter. Cmd+L → `https://example.org` → Enter. Current tab should navigate; hovering a result should retain typing focus. Escape cancels.
 2. Create/switch to Empty: neutral header/current input, prior page hidden. Return to the populated Space and select its row.
-3. Try Favorite save, Close live page (keep Favorite), tile reopen and explicit Remove. Saved identity should persist until deliberate removal. Follow the [full five-minute checklist](../../tests/fixtures/browser/README.md#native-preview-five-minute-manual-smoke).
+3. Try Favorite save, Close live page (keep Favorite), tile reopen and explicit Remove. Saved identity should persist until deliberate removal. See the [browser fixture checks](../../tests/fixtures/browser/README.md).
 4. Cmd+S hides/restores sidebar; edge hover should overlay the page. Numeric viewport/exact timing and full accessibility were not measured in the latest no-debug run.
 
 Keep important data in the normal browser. Cmd+Q only the preview; verify its printed PID/helpers exited before moving that one marked directory to Trash. Profiles/logs/captures stay private. Launcher deletes nothing automatically.

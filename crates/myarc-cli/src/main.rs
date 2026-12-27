@@ -778,6 +778,25 @@ fn enclosing_app_bundle(exe: &Path) -> Option<PathBuf> {
     (bundle.extension().and_then(|ext| ext.to_str()) == Some("app")).then(|| bundle.to_path_buf())
 }
 
+#[cfg(any(not(target_os = "macos"), test))]
+fn launch_candidates_for(exe: Option<&Path>) -> Vec<PathBuf> {
+    let mut candidates = Vec::new();
+    if let Some(exe) = exe {
+        if let Some(candidate) = exe
+            .parent()
+            .and_then(Path::parent)
+            .map(|root| root.join("myarc"))
+        {
+            if candidate != exe {
+                candidates.push(candidate);
+            }
+        }
+    }
+    candidates.push(PathBuf::from("/opt/myarc/myarc"));
+    candidates.push(PathBuf::from("myarc-browser"));
+    candidates
+}
+
 fn launch_myarc() -> bool {
     #[cfg(target_os = "macos")]
     {
@@ -800,7 +819,8 @@ fn launch_myarc() -> bool {
     }
     #[cfg(not(target_os = "macos"))]
     {
-        for candidate in ["/opt/myarc/myarc", "myarc-browser"] {
+        let exe = std::env::current_exe().ok();
+        for candidate in launch_candidates_for(exe.as_deref()) {
             if Command::new(candidate)
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
@@ -1351,6 +1371,33 @@ mod tests {
         assert_eq!(
             enclosing_app_bundle(Path::new("/usr/local/bin/myarc")),
             None
+        );
+    }
+
+    #[test]
+    fn linux_launch_prefers_myarc_next_to_helpers() {
+        assert_eq!(
+            launch_candidates_for(Some(Path::new("/tmp/myArc/helpers/myarc"))),
+            vec![
+                PathBuf::from("/tmp/myArc/myarc"),
+                PathBuf::from("/opt/myarc/myarc"),
+                PathBuf::from("myarc-browser"),
+            ]
+        );
+        assert_eq!(
+            launch_candidates_for(Some(Path::new("/usr/local/bin/myarc"))),
+            vec![
+                PathBuf::from("/usr/local/myarc"),
+                PathBuf::from("/opt/myarc/myarc"),
+                PathBuf::from("myarc-browser"),
+            ]
+        );
+        assert_eq!(
+            launch_candidates_for(None),
+            vec![
+                PathBuf::from("/opt/myarc/myarc"),
+                PathBuf::from("myarc-browser"),
+            ]
         );
     }
 }

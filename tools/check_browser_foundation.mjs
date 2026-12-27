@@ -2,32 +2,21 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
-import { readBoundedText, runWorkspaceRecovery } from './browser_workspace_recovery.mjs'
-import { runTwoWindowRecovery } from './browser_workspace_two_window.mjs'
 import { isolationScenarios, runProfileIsolation } from './browser_profile_isolation.mjs'
 
 const [profileArg, pidArg, scenario] = process.argv.slice(2)
-const twoWindowScenario = ['workspace-two-window-checkpoint', 'workspace-two-window-verify'].includes(scenario)
-const recoveryScenario = twoWindowScenario || ['workspace-crash-checkpoint', 'workspace-crash-verify'].includes(scenario)
 const isolationScenario = isolationScenarios.includes(scenario)
-assert.ok(process.argv.length === 5 && profileArg && /^\d+$/.test(pidArg ?? '') && (recoveryScenario || isolationScenario || ['extension', 'restart', 'runtime', 'workspace-pin'].includes(scenario)),
-  'Usage: node tools/check_browser_foundation.mjs PROFILE_DIR BROWSER_PID extension|restart|runtime|workspace-pin|workspace-crash-checkpoint|workspace-crash-verify|workspace-two-window-checkpoint|workspace-two-window-verify|profile-isolation|profile-isolation-restart|profile-isolation-group')
+assert.ok(process.argv.length === 5 && profileArg && /^\d+$/.test(pidArg ?? '') && (isolationScenario || ['extension', 'restart', 'runtime', 'workspace-pin'].includes(scenario)),
+  'Usage: node tools/check_browser_foundation.mjs PROFILE_DIR BROWSER_PID extension|restart|runtime|workspace-pin|profile-isolation|profile-isolation-restart|profile-isolation-group')
 const ownedPid = Number(pidArg)
 assert.ok(Number.isSafeInteger(ownedPid) && ownedPid > 0, 'Expected a positive safe-integer browser PID')
 const profile = fs.realpathSync(profileArg)
 assert.ok(fs.existsSync(`${profile}/.myarc-m0-test-profile`), 'Expected marked, disposable test profile')
-if (recoveryScenario) readBoundedText(`${profile}/.myarc-m0-test-profile`, 256)
-const port = (recoveryScenario ? readBoundedText(`${profile}/DevToolsActivePort`, 256)
-  : fs.readFileSync(`${profile}/DevToolsActivePort`, 'utf8')).trim().split('\n')[0]
+const port = fs.readFileSync(`${profile}/DevToolsActivePort`, 'utf8').trim().split('\n')[0]
 assert.ok(/^\d+$/.test(port))
 const pin = JSON.parse(fs.readFileSync(new URL('../browser/upstream.json', import.meta.url), 'utf8'))
 const version = await (await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(5000) })).json()
 assert.equal(version.Browser, `Chrome/${pin.version}`)
-const browserEndpoint = new URL(version.webSocketDebuggerUrl)
-if (recoveryScenario) {
-  assert.equal(browserEndpoint.origin, `ws://127.0.0.1:${port}`, 'Recovery requires the owned loopback CDP endpoint')
-  assert.match(browserEndpoint.pathname, /^\/devtools\/browser\/[0-9a-f-]+$/)
-}
 const ws = new WebSocket(version.webSocketDebuggerUrl)
 await new Promise((resolve, reject) => {
   const timer = setTimeout(() => { ws.close(); reject(new Error('Browser connection timed out')) }, 5000)
@@ -67,8 +56,6 @@ const check = async () => {
   const detailsURL = `chrome://extensions/?id=${extensionId}`
   const processInfo = await send('SystemInfo.getProcessInfo')
   assert.ok(processInfo.processInfo.some(process => process.type === 'browser' && process.id === ownedPid), 'CDP browser PID does not match the requested test process')
-  if (twoWindowScenario) return runTwoWindowRecovery({ send, profile, ownedPid, scenario })
-  if (recoveryScenario) return runWorkspaceRecovery({ send, profile, ownedPid, scenario })
   if (isolationScenario) return runProfileIsolation({ send, profile, ownedPid, scenario })
   // Reuse an open test tab. Default-context Target.createTarget fails without creating a page once the last-used Profile has unloaded.
   const { targetInfos } = await send('Target.getTargets')

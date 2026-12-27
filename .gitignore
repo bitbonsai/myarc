@@ -6,6 +6,7 @@ exports/
 !design/brand/exports/
 design/brand/exports/*
 !design/brand/exports/*.png
+design/brand/myarc-brand-kit.zip
 profiles/
 # Chromium's profiles/ sources, patched upstream files rather than user data.
 !browser/patches/chromium/chrome/browser/profiles/
