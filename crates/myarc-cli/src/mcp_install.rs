@@ -82,18 +82,26 @@ fn harnesses(home: &Path) -> [Harness; 4] {
     ]
 }
 
+/// Keys that name a remote server's address in one agent or another.
+const URL_KEYS: [&str; 3] = ["url", "serverUrl", "httpUrl"];
+const NOT_STDIO: &str = "its myarc entry uses a URL or a transport other than stdio; \
+    remove or rename that entry, then run myarc mcp install";
+
 /// The `myarc` entry a config holds.
 #[derive(Debug, PartialEq)]
 struct Entry {
     command: Option<String>,
     /// Whether `args` is exactly `["mcp"]`.
     serves_mcp: bool,
+    /// Whether it has no URL and no `type` other than `stdio`.
+    stdio: bool,
 }
 
 impl Entry {
     /// Whether this entry starts `command`, directly or through a symlink.
     fn is_current(&self, command: &str) -> bool {
-        self.serves_mcp
+        self.stdio
+            && self.serves_mcp
             && self.command.as_deref().is_some_and(|configured| {
                 configured == command
                     || (Path::new(configured).is_absolute()
@@ -219,6 +227,9 @@ fn install_one(harness: &Harness, command: &str, dry_run: bool) -> Result<Change
 
 fn plan(format: Format, text: &str, command: &str) -> Result<Change, String> {
     let existing = find_entry(format, text)?;
+    if existing.as_ref().is_some_and(|entry| !entry.stdio) {
+        return Err(String::from(NOT_STDIO));
+    }
     if existing
         .as_ref()
         .is_some_and(|entry| entry.is_current(command))
@@ -317,7 +328,10 @@ fn status_report(home: &Path, command: &str, json_output: bool) -> String {
             Ok(Some(Some(entry))) => {
                 let current = entry.is_current(command);
                 configured = entry.command;
-                if current {
+                if !entry.stdio {
+                    error = Some(String::from(NOT_STDIO));
+                    "conflict"
+                } else if current {
                     "installed (current)"
                 } else {
                     "outdated"
@@ -399,6 +413,8 @@ fn json_entry(root: &Value) -> Result<Option<Entry>, String> {
             .and_then(Value::as_str)
             .map(str::to_owned),
         serves_mcp: entry.get("args") == Some(&json!(["mcp"])),
+        stdio: !URL_KEYS.iter().any(|key| entry.contains_key(*key))
+            && entry.get("type").is_none_or(|kind| kind == "stdio"),
     }))
 }
 
@@ -584,11 +600,16 @@ fn toml_entry(doc: &DocumentMut) -> Result<Option<Entry>, String> {
             .is_some_and(|args| {
                 args.len() == 1 && args.get(0).and_then(|arg| arg.as_str()) == Some("mcp")
             }),
+        stdio: !URL_KEYS.iter().any(|key| entry.contains_key(key))
+            && entry
+                .get("type")
+                .is_none_or(|kind| kind.as_str() == Some("stdio")),
     }))
 }
 
 fn merge_toml(text: &str, command: &str) -> Result<String, String> {
     let mut doc = parse_toml(text)?;
+    let keep_args = toml_entry(&doc)?.is_some_and(|entry| entry.serves_mcp);
     let servers = doc.entry(TOML_SERVERS).or_insert_with(|| {
         let mut table = Table::new();
         // Print only [mcp_servers.myarc], not an empty [mcp_servers].
@@ -612,7 +633,10 @@ fn merge_toml(text: &str, command: &str) -> Result<String, String> {
         .and_then(Item::as_table_like_mut)
         .ok_or_else(|| not_a_table("mcp_servers.myarc"))?;
     set_toml(entry, "command", command.into());
-    set_toml(entry, "args", Array::from_iter(["mcp"]).into());
+    // Rewriting an array that is already right would drop comments inside it.
+    if !keep_args {
+        set_toml(entry, "args", Array::from_iter(["mcp"]).into());
+    }
 
     let merged = doc.to_string();
     let entry = parse_toml(&merged).and_then(|doc| toml_entry(&doc))?;
@@ -876,6 +900,52 @@ mod tests {
     }
 
     #[test]
+    fn an_entry_with_another_transport_is_refused() {
+        let json = |extra: &str| {
+            format!(
+                r#"{{"mcpServers":{{"myarc":{{"command":"{COMMAND}","args":["mcp"]{extra}}}}}}}"#
+            )
+        };
+        for extra in [
+            r#","url":"https://example.test""#,
+            r#","serverUrl":"https://example.test""#,
+            r#","type":"http""#,
+            r#","type":"stdio","url":"https://example.test""#,
+        ] {
+            let error = plan(Format::Json, &json(extra), COMMAND).expect_err(extra);
+            assert_eq!(error, NOT_STDIO);
+        }
+        assert_eq!(
+            plan(Format::Json, &json(r#","type":"stdio""#), COMMAND),
+            Ok(Change::Current)
+        );
+
+        let home = all_agents();
+        let claude = r#"{"mcpServers":{"myarc":{"type":"http","url":"https://example.test"}}}"#;
+        let codex = format!(
+            "[mcp_servers.myarc]\nurl = \"https://example.test\"\ncommand = \"{COMMAND}\"\nargs = [\"mcp\"]\n"
+        );
+        home.write(".claude.json", claude);
+        home.write(".codex/config.toml", &codex);
+        let (_, errors) = install_all(&home.0, COMMAND, false);
+        assert_eq!(errors.len(), 2, "{errors:?}");
+        assert_eq!(home.read(".claude.json"), claude);
+        assert_eq!(home.read(".codex/config.toml"), codex);
+        for name in ["claude", "codex"] {
+            assert_eq!(home.status(name)["status"], "conflict", "{name}");
+        }
+    }
+
+    #[test]
+    fn toml_args_that_are_already_right_keep_their_comments() {
+        let original = "[mcp_servers.myarc]\ncommand = \"/old\"\nargs = [\n  # serve over stdio\n  \"mcp\", # keep\n]\n";
+        assert_eq!(
+            merge_toml(original, COMMAND),
+            Ok(original.replace("/old", COMMAND))
+        );
+    }
+
+    #[test]
     fn toml_keeps_comments_servers_and_tables() {
         let original = "# my config\nmodel = \"x\"   # fast\n\n[mcp_servers.other]\ncommand = \"npx\"\n\n[mcp_servers.other.env]\nTOKEN = \"keep\"\n\n[projects.\"/a\"]\ntrust_level = \"trusted\"\n";
         let merged = merge_toml(original, COMMAND).expect("merge");
@@ -965,6 +1035,7 @@ mod tests {
         let entry = |command: &Path| Entry {
             command: Some(command.display().to_string()),
             serves_mcp: true,
+            stdio: true,
         };
         let command = binary.display().to_string();
         assert!(entry(&link).is_current(&command));

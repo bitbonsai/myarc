@@ -8,8 +8,8 @@ description: Drive the myArc browser through the myarc CLI. Use when the user as
 `myarc` sends commands to the running myArc. You work in the Agent Space (a separate Profile window myArc keeps for agents) plus any single tab the user shares with you via **Share with Agent**. All other user tabs stay out of reach.
 
 ```sh
-myarc open -i <url> && myarc screenshot /tmp/shot.png   # open a page, read its outline, save a screenshot
-myarc open -i --ephemeral <url>                         # one-shot lookup: print the outline, close the tab
+myarc open -i <url> && myarc screenshot   # print the outline, save a screenshot to a private file
+myarc open -i --ephemeral <url>           # one-shot lookup: print the outline, close the tab
 ```
 
 ## Before you start

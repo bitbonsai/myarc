@@ -24,7 +24,7 @@ myarc mcp status
 | Cursor | `~/.cursor/` | `~/.cursor/mcp.json` |
 | Antigravity | `~/.gemini/antigravity/` | `~/.gemini/antigravity/mcp_config.json` |
 
-Your other servers and settings stay as they are, including an `env` you added to the `myarc` entry. A config file that doesn't parse is reported and left alone. Restart the agent afterwards to load the server.
+Your other servers and settings stay as they are, including an `env` you added to the `myarc` entry. A config file that doesn't parse, or a `myarc` entry that uses a URL instead of a command, is reported and left alone. Restart the agent afterwards to load the server.
 
 Agents that keep their config elsewhere, for example with `CLAUDE_CONFIG_DIR` or `CODEX_HOME`, need the manual steps below.
 
