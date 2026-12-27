@@ -1475,9 +1475,10 @@ pub fn leave_hint(dir: &Path) {
     }
 }
 
-/// Removes the hint in `dir`. False when there was none.
+/// Removes the hint in `dir`. False when there was none, or when `dir` is no
+/// longer private to this user, such as after a symlink replaced it.
 pub fn take_hint(dir: &Path) -> bool {
-    fs::remove_file(dir.join(HINT_FILE)).is_ok()
+    check_private_dir(dir).is_ok() && fs::remove_file(dir.join(HINT_FILE)).is_ok()
 }
 
 /// Why [`Client::connect`] failed. The messages say what to do next.

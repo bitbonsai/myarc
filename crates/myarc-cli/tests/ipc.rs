@@ -221,6 +221,12 @@ fn no_endpoint_leaves_a_hint_only_in_a_private_directory() {
         assert_eq!(meta.len(), 0);
         assert_eq!(meta.permissions().mode() & 0o777, 0o600);
     }
+    // A symlink in the directory's place never redirects the removal.
+    let link = dir.with_extension("link");
+    std::os::unix::fs::symlink(&dir, &link).unwrap();
+    assert!(!myarc_control::ipc::take_hint(&link));
+    assert!(hint.exists());
+    std::fs::remove_file(&link).unwrap();
     assert!(myarc_control::ipc::take_hint(&dir));
     assert!(!myarc_control::ipc::take_hint(&dir));
     std::fs::remove_dir(&dir).unwrap();

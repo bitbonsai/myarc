@@ -164,19 +164,21 @@ std::string InstallCliAndAgentSkill() {
     return "Bundled myarc CLI not found in this app build";
   }
 
+  // A failed link still installs the skill, and is reported after it.
+  std::string link_error;
 #if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
   const base::FilePath home = HomeDirPath();
   if (!home.empty()) {
     const base::FilePath bin_dir = home.Append(".local/bin");
-    if (base::CreateDirectory(bin_dir)) {
-      const base::FilePath link = bin_dir.Append("myarc");
-      if (link != cli) {
-        if (base::IsLink(link)) {
-          base::DeleteFile(link);
-        }
-        if (!base::PathExists(link)) {
-          base::CreateSymbolicLink(cli, link);
-        }
+    const base::FilePath link = bin_dir.Append("myarc");
+    if (!base::CreateDirectory(bin_dir)) {
+      link_error = "Couldn't create ~/.local/bin";
+    } else if (link != cli) {
+      if (base::IsLink(link) && !base::DeleteFile(link)) {
+        link_error = "Couldn't replace the ~/.local/bin/myarc link";
+      } else if (!base::PathExists(link) &&
+                 !base::CreateSymbolicLink(cli, link)) {
+        link_error = "Couldn't create the ~/.local/bin/myarc link";
       }
     }
   }
@@ -190,7 +192,7 @@ std::string InstallCliAndAgentSkill() {
     std::string trimmed(base::TrimWhitespaceASCII(output, base::TRIM_ALL));
     return trimmed.empty() ? "myarc skill install failed" : trimmed;
   }
-  return std::string();
+  return link_error;
 }
 
 AgentSetupResult InstallCliSkillAndMcp() {
