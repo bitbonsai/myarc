@@ -54,6 +54,8 @@ Requires:       libXrandr
 Requires:       libXfixes
 Requires:       libxshmfence
 Requires:       libva
+Requires:       xdg-utils
+Recommends:     xdg-desktop-portal
 
 AutoReqProv:    no
 

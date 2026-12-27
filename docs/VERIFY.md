@@ -28,7 +28,7 @@ A clean session seed goes stale after later URL or selection exercises. Re-prove
 
 ## Linux GUI smoke check
 
-Run `tools/smoke_linux.sh` on `bb8` against an installed or unpacked Linux build. It works in the live Hyprland session, so unlock the screen and leave the keyboard and mouse alone for the minute or so it runs. It uses a throwaway profile and control directory, its own workspace and no network beyond a local test page.
+Run `tools/smoke_linux.sh` on `bb8` against an installed or unpacked Linux build. It works in the live Hyprland session, so unlock the screen and leave the keyboard and mouse alone for the two minutes or so it runs. It uses a throwaway profile and control directory, its own workspace and no network beyond a local test page.
 
 ```sh
 tools/smoke_linux.sh                                  # /opt/myarc
@@ -37,9 +37,21 @@ APP=/path/to/unpacked/myArc tools/smoke_linux.sh -o /tmp/smoke
 
 - It stops at once when the bundled CLI and the app carry different versions.
 - Through Hyprland it checks Ctrl+S, Ctrl+Shift+B, Ctrl+Shift+C, Ctrl+Shift+K, Ctrl+Shift+L, Ctrl+, and a right-click on the sidebar.
+- It opens two Today tabs, quits with Ctrl+Q, launches again without URLs and expects both tabs back. A SIGTERM restart keeps tabs that Ctrl+Q loses, so it does not stand in for this check.
+- It types one character in Boost > Code and expects the browser to stay up and save it. To open the editor it gives Edit Boost a Ctrl+Alt+B shortcut in the throwaway profile. After a crash it relaunches, so the CLI checks still run.
 - Through the CLI it checks `open`, `snapshot`, `click`, `eval`, `dialog`, `upload` and `screenshot`.
 
 It prints the output directory, which holds `summary.txt`, screenshots, `cli.log` and `app.log`, and exits non-zero when a check fails. Look at the screenshots too: the Library and sidebar menu checks only prove that the area changed.
+
+## DRM playback on macOS
+
+The in-tab macOS WebKit view plays FairPlay streams that Chromium can't. No script covers it, because it needs a paid account, so record each manual check here.
+
+| Date | Service | Where | Result | Checked by |
+|---|---|---|---|---|
+| 2026-12-27 | Netflix | macOS, in-tab WebKit view | Live playback, video and audio both clean | Mauricio |
+
+Spotify, Disney+ and other services have no recorded check yet. To repeat one, open a title, choose **Play in myArc** in the DRM dialog, and confirm that both picture and sound play.
 
 ## Release evidence
 

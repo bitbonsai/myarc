@@ -11,7 +11,8 @@ depends=('gtk3' 'nss' 'alsa-lib' 'libcups' 'libdrm' 'mesa' 'libxkbcommon'
          'libxkbcommon-x11' 'pango' 'cairo' 'expat' 'libxcomposite'
          'libxdamage' 'libxrandr' 'libxfixes' 'libxext' 'libx11' 'libxcb'
          'libxshmfence' 'libpipewire' 'libsecret' 'harfbuzz' 'fontconfig'
-         'dbus' 'libva')
+         'dbus' 'libva' 'xdg-utils')
+optdepends=('xdg-desktop-portal: screen sharing and global shortcuts (also needs a backend for your desktop)')
 provides=('myarc')
 conflicts=('myarc')
 options=('!strip' '!debug')

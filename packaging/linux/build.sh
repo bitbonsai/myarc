@@ -133,7 +133,8 @@ Package: myarc-bin
 Version: $DEB_VERSION
 Architecture: $DEB_ARCH
 Maintainer: bitbonsai <44185+bitbonsai@users.noreply.github.com>
-Depends: libgtk-3-0, libnss3, libasound2t64 | libasound2 (>= 1.0.16), libcups2, libdrm2, libgbm1, libxkbcommon0, libxkbcommon-x11-0, libpango-1.0-0, libcairo2, libexpat1, libxcomposite1, libxdamage1, libxrandr2, libxfixes3, libxext6, libx11-6, libxcb1, libxshmfence1, libsecret-1-0, libharfbuzz0b, libfontconfig1, libdbus-1-3, libva2
+Depends: libgtk-3-0, libnss3, libasound2t64 | libasound2 (>= 1.0.16), libcups2, libdrm2, libgbm1, libxkbcommon0, libxkbcommon-x11-0, libpango-1.0-0, libcairo2, libexpat1, libxcomposite1, libxdamage1, libxrandr2, libxfixes3, libxext6, libx11-6, libxcb1, libxshmfence1, libsecret-1-0, libharfbuzz0b, libfontconfig1, libdbus-1-3, libva2, xdg-utils
+Recommends: xdg-desktop-portal
 Provides: myarc
 Conflicts: myarc
 Section: web
@@ -152,7 +153,13 @@ EOF
       mkdir -p "$APPDIR/opt/myarc"
       cp -a "$BUNDLE/." "$APPDIR/opt/myarc/"
       cp "$BUNDLE/myarc.png" "$APPDIR/myarc.png"
-      sed 's@env CHROME_DESKTOP=myarc.desktop /usr/bin/myarc@myarc@g' "$BUNDLE/myarc.desktop" > "$APPDIR/myarc.desktop"
+      sed 's@/usr/bin/myarc@myarc@g' "$BUNDLE/myarc.desktop" > "$APPDIR/myarc.desktop"
+      # An AppImage installs nothing in /usr/bin, so a leftover path would start
+      # a missing file or another installed myArc.
+      if grep -n '/usr/bin/' "$APPDIR/myarc.desktop" >&2; then
+        echo 'AppImage desktop entry still points at /usr/bin' >&2
+        exit 1
+      fi
       printf '#!/bin/sh\nHERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)\nexec "$HERE/opt/myarc/myarc" "$@"\n' > "$APPDIR/AppRun"
       chmod 755 "$APPDIR/AppRun"
       ARCH="$ARCH" "$APPIMAGETOOL" --appimage-extract-and-run "$APPDIR" "$OUT/$NAME.AppImage"

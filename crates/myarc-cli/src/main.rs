@@ -862,12 +862,17 @@ fn launch_myarc() -> bool {
     }
     #[cfg(not(target_os = "macos"))]
     {
+        use std::os::unix::process::CommandExt;
+
         let exe = std::env::current_exe().ok();
         for candidate in launch_candidates_for(exe.as_deref()) {
             if Command::new(candidate)
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
+                // Its own process group, so Ctrl+C in this terminal stops
+                // only the CLI and not the browser.
+                .process_group(0)
                 .spawn()
                 .is_ok()
             {
@@ -944,7 +949,7 @@ fn serve_local(dir: Option<PathBuf>) -> ExitCode {
         }
     };
     // This line tells scripts the endpoint is ready.
-    print(&format!(
+    let _ = print(&format!(
         "myarc serve-local: serving an in-memory workspace at {}",
         dir.display()
     ));
