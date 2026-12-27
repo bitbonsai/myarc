@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/containers/lru_cache.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
 #include "base/no_destructor.h"
@@ -355,6 +356,40 @@ SkBitmap InvertBitmapLightness(const SkBitmap& source) {
   return out;
 }
 
+// The bitmap generation ID and scale of each of an icon's representations, and
+// the background it sits on.
+using FaviconContrastKey =
+    std::pair<std::vector<std::pair<uint32_t, float>>, SkColor>;
+// Lifted icons, or a null image for icons that are readable as they are.
+using FaviconContrastCache =
+    base::LRUCache<FaviconContrastKey, gfx::ImageSkia>;
+
+// UI sequence only, like the icons it holds.
+FaviconContrastCache& GetFaviconContrastCache() {
+  static base::NoDestructor<FaviconContrastCache> cache(256);
+  return *cache;
+}
+
+// The lifted icon, or a null image if none of `reps` needs it.
+gfx::ImageSkia LiftFavicon(const std::vector<gfx::ImageSkiaRep>& reps,
+                           SkColor background) {
+  gfx::ImageSkia lifted;
+  if (std::ranges::none_of(reps, [background](const gfx::ImageSkiaRep& rep) {
+        return NeedsLightnessInvert(rep.GetBitmap(), background);
+      })) {
+    return lifted;
+  }
+  for (const gfx::ImageSkiaRep& rep : reps) {
+    const SkBitmap& bitmap = rep.GetBitmap();
+    if (bitmap.drawsNothing()) {
+      continue;
+    }
+    lifted.AddRepresentation(
+        gfx::ImageSkiaRep(InvertBitmapLightness(bitmap), rep.scale()));
+  }
+  return lifted;
+}
+
 gfx::ImageSkia AdaptFaviconSkia(gfx::ImageSkia source,
                                 std::optional<SpaceTheme> theme,
                                 const ui::ColorProvider* provider) {
@@ -370,23 +405,19 @@ gfx::ImageSkia AdaptFaviconSkia(gfx::ImageSkia source,
   if (reps.empty()) {
     return source;
   }
-  const bool needs_invert =
-      std::ranges::any_of(reps, [background](const gfx::ImageSkiaRep& rep) {
-        return NeedsLightnessInvert(rep.GetBitmap(), background);
-      });
-  if (!needs_invert) {
-    return source;
-  }
-  gfx::ImageSkia lifted;
+  FaviconContrastKey key;
+  key.second = background;
+  key.first.reserve(reps.size());
   for (const gfx::ImageSkiaRep& rep : reps) {
-    const SkBitmap& bitmap = rep.GetBitmap();
-    if (bitmap.drawsNothing()) {
-      continue;
-    }
-    lifted.AddRepresentation(
-        gfx::ImageSkiaRep(InvertBitmapLightness(bitmap), rep.scale()));
+    key.first.emplace_back(rep.GetBitmap().getGenerationID(), rep.scale());
   }
-  return lifted.isNull() ? source : lifted;
+  // Redraws ask again for the same icons; scan each one's pixels once.
+  FaviconContrastCache& cache = GetFaviconContrastCache();
+  auto cached = cache.Get(key);
+  if (cached == cache.end()) {
+    cached = cache.Put(std::move(key), LiftFavicon(reps, background));
+  }
+  return cached->second.isNull() ? source : cached->second;
 }
 
 }  // namespace

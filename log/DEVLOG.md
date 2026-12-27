@@ -1,5 +1,10 @@
 # Development log
 
+## 2026-12-27: Fewer sidebar and Media rebuilds, favicon cache, rolling feeds (t017)
+- Change: `TryUpdateInPlace` ignores saved titles and `last_viewed_secs` on Pins and Today tabs too, and selection rebuilds only when either selected item is in a closed folder (or Pins are collapsed). A decoded Media thumbnail repaints its own tile instead of rebuilding the grid. `EnsureFaviconContrast` keeps its last 256 results by bitmap and background. A feed fetch with new item IDs notifies even when the unread count is equal. Four uncalled `arc_import` functions are gone.
+- Verified: locked `autoninja` of `chrome` and `gn check` on `sidebar_view`, `sidebar_tint`, `feeds_service` and `arc_import`.
+- Limit: compile-checked only; the app was not launched, nothing was measured, and there was no Linux build.
+
 ## 2026-12-27: iCloud Sync back on, one file per Profile, two-phase (t013)
 - Change: each Profile mirrors to `profiles/<uuid>/workspace.json`, with the UUID in its prefs. `icloud_mirror::prepare` only reads; `WorkspaceService` drops its plan after a local edit, else installs and saves it, and only then `commit` writes the mirror and the base. A mirror another device changed gets a 2-way union. Windows and the open clock stay local. A restored backup forgets the base. `kICloudSyncAvailable` is gone and Settings says what the file holds.
 - Verified: `cargo fmt`, `clippy` and `test`, `check_docs.py`, and a syntax-only compile of `workspace_service.cc`, `settings_window.cc` and `icloud_sync_prefs.cc`.

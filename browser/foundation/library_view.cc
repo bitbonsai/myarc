@@ -884,6 +884,11 @@ class MediaTile : public views::Button {
   uint64_t media_id() const { return item_.id; }
   const std::u16string& filename() const { return item_.filename; }
 
+  void SetThumbnail(const ui::ImageModel& thumbnail) {
+    item_.thumbnail = thumbnail;
+    SchedulePaint();
+  }
+
   void OnMouseEntered(const ui::MouseEvent& event) override {
     views::Button::OnMouseEntered(event);
     on_hover_.Run(this, item_.filename, true);
@@ -1038,13 +1043,30 @@ class MediaTile : public views::Button {
  private:
   const HoverCallback on_hover_;
   const DragCallback on_drag_;
-  const SidebarView::MediaItemPresentation item_;
+  SidebarView::MediaItemPresentation item_;
   std::optional<gfx::Point> drag_origin_;
   bool drag_started_ = false;
 };
 
 BEGIN_METADATA(MediaTile)
 END_METADATA
+
+// Whether two items differ at most in their thumbnail.
+bool SameMediaFile(const SidebarView::MediaItemPresentation& a,
+                   const SidebarView::MediaItemPresentation& b) {
+  return a.id == b.id && a.filename == b.filename && a.path == b.path &&
+         a.modified == b.modified && a.is_video == b.is_video;
+}
+
+// Each refresh wraps the cached thumbnail in a new gfx::Image, which compares
+// by wrapper, so compare the pixels' storage instead.
+bool SameThumbnail(const ui::ImageModel& a, const ui::ImageModel& b) {
+  if (!a.IsImage() || !b.IsImage()) {
+    return a == b;
+  }
+  return a.GetImage().AsImageSkia().BackedBySameObjectAs(
+      b.GetImage().AsImageSkia());
+}
 
 }  // namespace
 
@@ -1276,7 +1298,10 @@ void LibraryView::RefreshMedia() {
   auto items = enabled ? delegate_->GetMediaItems()
                        : std::vector<SidebarView::MediaItemPresentation>();
   if (enabled == media_enabled_ && denied == media_permission_denied_ &&
-      items == media_) {
+      std::ranges::equal(items, media_, SameMediaFile)) {
+    // Thumbnails arrive one at a time. Rebuilding the grid for each would drop
+    // the hovered tile and its filename pill.
+    UpdateMediaThumbnails(std::move(items));
     return;
   }
   media_enabled_ = enabled;
@@ -1286,6 +1311,32 @@ void LibraryView::RefreshMedia() {
     search_->SetEnabled(media_enabled_);
   }
   UpdateList(/*keep_scroll=*/true);
+}
+
+void LibraryView::UpdateMediaThumbnails(
+    std::vector<SidebarView::MediaItemPresentation> items) {
+  for (size_t i = 0; i < items.size(); ++i) {
+    const auto& item = items[i];
+    if (SameThumbnail(item.thumbnail, media_[i].thumbnail)) {
+      continue;
+    }
+    // A search can leave the item out of the grid.
+    if (const auto shown =
+            std::ranges::find(visible_media_, item.id,
+                              &SidebarView::MediaItemPresentation::id);
+        shown != visible_media_.end()) {
+      shown->thumbnail = item.thumbnail;
+    }
+    for (const auto& [key, view] : keyed_views_) {
+      if (key != item.id) {
+        continue;
+      }
+      if (auto* tile = views::AsViewClass<MediaTile>(view.get())) {
+        tile->SetThumbnail(item.thumbnail);
+      }
+    }
+  }
+  media_ = std::move(items);
 }
 
 void LibraryView::ShowExitTooltipNow() {

@@ -95,7 +95,8 @@ class FeedsService final : public base::SupportsUserData::Data {
   // Marks every subscription in `feed_urls` read. Returns whether any
   // unread count changed.
   bool MarkAllRead(const std::vector<std::string>& feed_urls);
-  // Runs `callback` after any unread count changes.
+  // Runs `callback` after any unread count changes, or a fetch finds other
+  // items than the last one did.
   base::CallbackListSubscription AddUnreadObserver(
       base::RepeatingClosure callback);
 
@@ -109,10 +110,11 @@ class FeedsService final : public base::SupportsUserData::Data {
   void SaveNow();
   void OnSaved(uint64_t generation, bool ok);
   void NotifyUnreadChanged();
+  // Sets `changed` when observers need to hear about this fetch.
   foundation::FeedFetchRecord RecordFetchInternal(
       std::string_view feed_url,
       base::span<const uint8_t> body,
-      bool* unread_changed);
+      bool* changed);
   // Keeps `ids` as the latest of `feed_url`, dropping the feeds recorded
   // longest ago while all of them exceed the byte budget.
   void SetLatestItemIds(const std::string& feed_url,

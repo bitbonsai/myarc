@@ -15,18 +15,7 @@ class Profile;
 
 namespace myarc {
 
-// Settings' "Import from Arc" and the welcome screen's import button. Looks
-// for Arc's sidebar file (StorableSidebar.json in Arc's data directory for this
-// platform, from the import registry) off the UI sequence and opens its preview directly. Only when Arc isn't
-// found on this Mac does it offer a fallback dialog to choose an Arc export
-// or sidebar file manually. Arc's sidebar file can hold several Arc profiles:
-// the main one imports into `profile`, and each other one into the myArc
-// Profile named after Arc's profile (or "Arc <its directory>"), which Import
-// creates when missing. The preview names each mapping and loads or creates no
-// Profile; it reads an unloaded Profile's workspace file without changing it.
-// Import writes the Profiles' workspaces, then shows a report of every kind of
-// entry it left out or changed, with counts; Cancel changes nothing. Opens no
-// tabs and fetches nothing. UI sequence only.
+// What an import did, for its `done` callback.
 //
 // `done`, when given, runs once the import is over: committed when Import
 // wrote something, and not committed when the dialog, picker or preview was
@@ -48,18 +37,6 @@ struct ArcImportOutcome {
   std::u16string source;
 };
 using ArcImportDone = base::OnceCallback<void(const ArcImportOutcome&)>;
-void ImportFromArc(Profile& profile,
-                   gfx::NativeWindow parent,
-                   ArcImportDone done = ArcImportDone(),
-                   base::OnceClosure report_closed = base::OnceClosure());
-
-// Imports only the last-used Dia profile's bookmarks, using the same preview,
-// canonical URL checks, idempotent apply and completion callbacks as Arc.
-// Local State and Bookmarks reads are bounded and refuse symbolic links.
-void ImportFromDia(Profile& profile,
-                   gfx::NativeWindow parent,
-                   ArcImportDone done = ArcImportDone(),
-                   base::OnceClosure report_closed = base::OnceClosure());
 
 // A browser found on this computer, for the unified import picker
 // (import_picker.h), with what its bookmarks hold.
@@ -81,29 +58,26 @@ void DetectImportBrowsers(
     base::OnceCallback<void(std::vector<ImportBrowser>)> callback);
 
 // The picker's Import button: reads `kind`'s bookmarks (or, for HTML
-// bookmarks, a file the user picks) and applies them through the same
-// canonical URL checks and idempotent, all-or-nothing workspace apply as
-// ImportFromArc, without a second preview: the picker showed it. Arc's other
-// profiles import into their own Profiles, as with ImportFromArc; every other
-// browser's profiles import as Spaces of `profile`. Then the report shows.
-// `done` and `report_closed` run as ImportFromArc's do.
+// bookmarks, a file the user picks) and applies them through canonical URL
+// checks and an idempotent, all-or-nothing workspace apply, without a second
+// preview: the picker showed it. Arc's sidebar file can hold several Arc
+// profiles: the main one imports into `profile`, and each other one into the
+// myArc Profile named after Arc's profile (or "Arc <its directory>"), which
+// Import creates when missing. Every other browser's profiles import as Spaces
+// of `profile`. Then a report shows every kind of entry it left out or changed,
+// with counts. If Arc's file is gone, a dialog offers to choose an Arc export
+// or sidebar file instead. Opens no tabs and fetches nothing. UI sequence only.
+// ArcImportOutcome describes `done` and `report_closed`.
 void ImportFromBrowser(Profile& profile,
                        gfx::NativeWindow parent,
                        foundation::BrowserImportKind kind,
                        ArcImportDone done = ArcImportDone(),
                        base::OnceClosure report_closed = base::OnceClosure());
 
-// Checks off the UI sequence whether Arc's sidebar file exists on this Mac,
-// without reading it, and runs `callback` on the UI sequence.
-void HasArcData(base::OnceCallback<void(bool)> callback);
-
-// Checks for Dia's User Data directory without reading any profile data.
-void HasDiaData(base::OnceCallback<void(bool)> callback);
-
 // For background captures: skips auto-detection and the file picker, reads
 // `path` and shows the preview without taking focus. A non-null `confirmed`
 // presses Import after a short delay and gets the export's first Space, or 0
-// when nothing was imported. `done` runs as ImportFromArc's does.
+// when nothing was imported. `done` runs as ImportFromBrowser's does.
 void ImportArcFileForCapture(
     Profile& profile,
     gfx::NativeWindow parent,

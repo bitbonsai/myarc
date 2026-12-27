@@ -2035,42 +2035,6 @@ void ImportFromBrowser(Profile& profile,
   }
 }
 
-void ImportFromArc(Profile& profile,
-                   gfx::NativeWindow parent,
-                   ArcImportDone done,
-                   base::OnceClosure report_closed) {
-  base::ThreadPool::PostTaskAndReplyWithResult(
-      FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_BLOCKING},
-      base::BindOnce(&ArcSidebarFile),
-      base::BindOnce(&OnArcDataFound, profile.GetWeakPtr(), parent,
-                     MakeOutcome(std::move(done), std::move(report_closed))));
-}
-
-void ImportFromDia(Profile& profile,
-                   gfx::NativeWindow parent,
-                   ArcImportDone done,
-                   base::OnceClosure report_closed) {
-  StartDiaImport(profile.GetWeakPtr(), parent, /*inactive=*/false,
-                 MakeOutcome(std::move(done), std::move(report_closed)),
-                 Confirmed(), /*bookmarks_only=*/false);
-}
-
-void HasArcData(base::OnceCallback<void(bool)> callback) {
-  base::ThreadPool::PostTaskAndReplyWithResult(
-      FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_BLOCKING},
-      base::BindOnce([] { return !ArcSidebarFile().empty(); }),
-      std::move(callback));
-}
-
-void HasDiaData(base::OnceCallback<void(bool)> callback) {
-  base::ThreadPool::PostTaskAndReplyWithResult(
-      FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_BLOCKING},
-      base::BindOnce([] {
-        return !DataDir(foundation::BrowserImportKind::Dia).empty();
-      }),
-      std::move(callback));
-}
-
 void ImportArcFileForCapture(Profile& profile,
                              gfx::NativeWindow parent,
                              const base::FilePath& path,

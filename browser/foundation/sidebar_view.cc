@@ -4951,6 +4951,44 @@ void SidebarView::SetUnavailable(Unavailable state, StorageRetry retry) {
   }
 }
 
+namespace {
+
+// Whether both lists draw the same rows. Saved titles change at load
+// completion and `last_viewed_secs` on every tab view. The rows don't draw the
+// clock, and presentations carry the titles, including when a custom name
+// hides the page title.
+template <typename Items>
+bool SameRows(const Items& a, const Items& b) {
+  return std::ranges::equal(a, b, [](const auto& x, const auto& y) {
+    return x.id == y.id && x.placement == y.placement &&
+           x.owner_id == y.owner_id && x.has_url == y.has_url &&
+           x.canonical_url == y.canonical_url && x.name == y.name &&
+           x.unread_badge_mode == y.unread_badge_mode;
+  });
+}
+
+// Whether `item_id` is in a closed folder, or in one with a closed ancestor.
+// Such a row shows only while selected.
+bool InClosedFolder(const foundation::SidebarResult& model, uint64_t item_id) {
+  auto folder = std::ranges::find_if(
+      model.folders, [item_id](const foundation::FolderRecord& folder) {
+        return std::ranges::contains(folder.items, item_id);
+      });
+  // Bounded, in case the parents form a cycle.
+  for (size_t guard = 0;
+       folder != model.folders.end() && guard <= model.folders.size();
+       ++guard) {
+    if (!folder->open) {
+      return true;
+    }
+    folder = std::ranges::find(model.folders, folder->parent_id,
+                               &foundation::FolderRecord::id);
+  }
+  return false;
+}
+
+}  // namespace
+
 bool SidebarView::TryUpdateInPlace(const RowsInputs& prev,
                                    const RowsInputs& next) {
   if (!rows_scroll_ || pending_space_picker_ || space_slide_.is_animating() ||
@@ -4972,36 +5010,20 @@ bool SidebarView::TryUpdateInPlace(const RowsInputs& prev,
       pm.pins_collapsed != nm.pins_collapsed ||
       !std::ranges::equal(pm.splits, nm.splits) ||
       !std::ranges::equal(pm.folders, nm.folders) ||
-      // Saved titles can change at load completion. Presentations handle
-      // those changes, including when a custom name hides the page title.
-      !std::ranges::equal(pm.favorites, nm.favorites,
-                          [](const auto& a, const auto& b) {
-                            return a.id == b.id && a.placement == b.placement &&
-                                   a.owner_id == b.owner_id &&
-                                   a.has_url == b.has_url &&
-                                   a.canonical_url == b.canonical_url &&
-                                   a.name == b.name &&
-                                   a.unread_badge_mode == b.unread_badge_mode &&
-                                   a.last_viewed_secs == b.last_viewed_secs;
-                          }) ||
-      !std::ranges::equal(pm.pins, nm.pins) ||
-      !std::ranges::equal(pm.temporary, nm.temporary)) {
+      !SameRows(pm.favorites, nm.favorites) || !SameRows(pm.pins, nm.pins) ||
+      !SameRows(pm.temporary, nm.temporary)) {
     return false;
   }
   if (prev.presentations.size() != next.presentations.size()) {
     return false;
   }
-  // If pins are collapsed or folders are closed, changing selection can hide
-  // or reveal rows, so let the full rebuild handle it.
-  if (pm.selected_item_id != nm.selected_item_id) {
-    if (nm.pins_collapsed) {
-      return false;
-    }
-    for (const auto& folder : nm.folders) {
-      if (!folder.open) {
-        return false;
-      }
-    }
+  // While pins are collapsed, or when either selected item is in a closed
+  // folder, changing selection can hide or reveal rows, so let the full rebuild
+  // handle it.
+  if (pm.selected_item_id != nm.selected_item_id &&
+      (nm.pins_collapsed || InClosedFolder(pm, pm.selected_item_id) ||
+       InClosedFolder(nm, nm.selected_item_id))) {
+    return false;
   }
   // Collect all items in the exact order of `presentations`.
   std::vector<const foundation::ItemRecord*> items;

@@ -498,10 +498,10 @@ void FeedsService::RefreshFeed(std::string_view feed_url) {
 foundation::FeedFetchRecord FeedsService::RecordFetch(
     std::string_view feed_url,
     base::span<const uint8_t> body) {
-  bool unread_changed = false;
+  bool changed = false;
   foundation::FeedFetchRecord record =
-      RecordFetchInternal(feed_url, body, &unread_changed);
-  if (unread_changed) {
+      RecordFetchInternal(feed_url, body, &changed);
+  if (changed) {
     NotifyUnreadChanged();
   }
   return record;
@@ -510,9 +510,9 @@ foundation::FeedFetchRecord FeedsService::RecordFetch(
 foundation::FeedFetchRecord FeedsService::RecordFetchInternal(
     std::string_view feed_url,
     base::span<const uint8_t> body,
-    bool* unread_changed) {
+    bool* changed) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  *unread_changed = false;
+  *changed = false;
   if (load_failed_) {
     return {};
   }
@@ -533,9 +533,12 @@ foundation::FeedFetchRecord FeedsService::RecordFetchInternal(
         id = rust::String(ids.back());
       }
     }
+    // A rolling feed can swap one unread item for another, which leaves the
+    // count alone but gives an open viewer something new to show.
+    const std::vector<std::string>* latest = LatestItemIds(url);
+    *changed = record.unread != before || !latest || *latest != ids;
     SetLatestItemIds(url, std::move(ids));
     SaveNow();
-    *unread_changed = record.unread != before;
   }
   return record;
 }
@@ -684,15 +687,15 @@ void FeedsService::OnFetched(std::string feed_url,
       // Unchanged body: bump freshness without rewriting SQLite or notifying.
       existing->second.fetched_at = base::TimeTicks::Now();
     } else {
-      bool unread_changed = false;
+      bool changed = false;
       auto record = RecordFetchInternal(feed_url, base::as_byte_span(*body),
-                                        &unread_changed);
+                                        &changed);
       if (record.ok) {
         // Update the cache before notifying observers so any reload reads the
         // fresh body rather than the stale cached one.
         CacheFeedBody(feed_url, mime_type, std::move(*body));
       }
-      if (unread_changed) {
+      if (changed) {
         NotifyUnreadChanged();
       }
     }

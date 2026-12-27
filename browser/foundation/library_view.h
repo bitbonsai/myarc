@@ -99,6 +99,10 @@ class LibraryView final : public views::View,
   // Fills the Downloads, Boosts, or Archived Tabs list from cached entries.
   // `keep_scroll` keeps the list's scroll offset across the rebuild.
   void UpdateList(bool keep_scroll);
+  // Repaints the tiles whose thumbnail changed. `items` are `media_`'s files in
+  // the same order.
+  void UpdateMediaThumbnails(
+      std::vector<SidebarView::MediaItemPresentation> items);
   void AddArchiveRows(views::View& rows);
   void AddBoostRows(views::View& rows);
   void BuildMediaOptIn();
