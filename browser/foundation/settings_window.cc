@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/base_paths.h"
 #include "base/command_line.h"
 #include "base/functional/bind.h"
 #include "base/location.h"
@@ -17,6 +18,7 @@
 #include "base/memory/raw_ptr_exclusion.h"
 #include "base/memory/raw_ref.h"
 #include "base/memory/scoped_refptr.h"
+#include "base/path_service.h"
 #include "base/scoped_observation.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_split.h"
@@ -29,7 +31,9 @@
 #include "cc/paint/paint_flags.h"
 #include "cc/paint/paint_shader.h"
 #include "chrome/browser/browser_process.h"
+#include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/shell_integration.h"
+#include "chrome/browser/ui/select_file_policy/chrome_select_file_policy.h"
 #include "chrome/common/chrome_paths.h"
 #include "chrome/common/pref_names.h"
 #include "components/prefs/pref_change_registrar.h"
@@ -38,9 +42,11 @@
 #include "myarc/import_picker.h"
 #include "myarc/auto_pip_prefs.h"
 #include "myarc/boosts_service.h"
+#include "myarc/bridge.rs.h"
 #include "myarc/control_prefs.h"
 #include "myarc/control_views.h"
 #include "myarc/glass_mac.h"
+#include "myarc/icloud_sync_prefs.h"
 #include "myarc/little_arc_prefs.h"
 #include "myarc/agent_profile.h"
 #include "myarc/profile_settings_helper.h"
@@ -51,22 +57,14 @@
 #include "myarc/test_buildflags.h"
 #include "myarc/webkit_playback_prefs.h"
 #include "myarc/widevine_prefs.h"
-#include "third_party/widevine/cdm/buildflags.h"
-
-#if BUILDFLAG(IS_MAC)
-#include "chrome/browser/profiles/profile.h"
-#include "myarc/icloud_sync_prefs.h"
 #include "myarc/workspace_service.h"
-#endif
+#include "third_party/widevine/cdm/buildflags.h"
 
 #if BUILDFLAG(IS_LINUX)
 #include <stdlib.h>
 
-#include "base/base_paths.h"
 #include "base/environment.h"
 #include "base/files/file_path.h"
-#include "base/files/file_util.h"
-#include "base/path_service.h"
 #include "base/process/launch.h"
 #include "chrome/common/channel_info.h"
 #include "skia/ext/image_operations.h"
@@ -109,6 +107,8 @@
 #include "ui/gfx/scoped_canvas.h"
 #include "ui/gfx/vector_icon_types.h"
 #include "ui/menus/simple_menu_model.h"
+#include "ui/shell_dialogs/select_file_dialog.h"
+#include "ui/shell_dialogs/selected_file_info.h"
 #include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/background.h"
 #include "ui/views/border.h"
@@ -412,7 +412,8 @@ MYARC_ICON(kMinusCircleIcon, kMinusCirclePath);
 
 // Measured from Arc's dark Settings window at 2x (DIP), with room for the
 // global search bar right below the tab strip.
-constexpr gfx::Size kWindowSize(684, 666);
+// Taller than Arc's 666 so Folder Sync fits under General's switches.
+constexpr gfx::Size kWindowSize(684, 730);
 constexpr int kTitleBarHeight = 30;
 constexpr int kTabTop = 32;
 constexpr int kTabHeight = 48;
@@ -456,6 +457,8 @@ constexpr int kBrandBottom = 40;
 constexpr int kBrandPad = 16;
 constexpr int kBrandIconSize = 44;
 constexpr float kBrandRadius = 10;
+
+constexpr char16_t kFolderSyncLabel[] = u"Sync with a folder";
 
 constexpr SkColor kWindowFill = SkColorSetRGB(0x22, 0x22, 0x23);
 // Frosted dark glass tint over behind-window NSVisualEffectView, calibrated
@@ -922,38 +925,40 @@ class GeneralRowGroup : public Panel {
 BEGIN_METADATA(GeneralRowGroup)
 END_METADATA
 
-#if BUILDFLAG(IS_MAC)
-// Grouped card for General > iCloud Drive Sync: top row holds the switch,
-// title and description; bottom row holds the quiet status label and Sync Now
-// button, separated by a hairline.
-class ICloudSyncCard : public Panel {
-  METADATA_HEADER(ICloudSyncCard, Panel)
+// Grouped card for General > Folder Sync: the top row holds the switch, title
+// and description; the bottom row the folder over the quiet status, with the
+// Choose Folder and Sync Now buttons, below a hairline.
+class FolderSyncCard : public Panel {
+  METADATA_HEADER(FolderSyncCard, Panel)
 
  public:
-  ICloudSyncCard(base::RepeatingClosure on_toggle,
+  FolderSyncCard(base::RepeatingClosure on_toggle,
+                 base::RepeatingClosure on_choose,
                  base::RepeatingClosure on_sync_now)
       : Panel(kCardFill,
               kCardStroke,
               kCardRadius,
               kCardGlassFill,
               kCardGlassStroke) {
-    title_ = AddLabel(this, u"Sync with iCloud Drive", 13,
-                      gfx::Font::Weight::NORMAL, kCardText);
+    title_ = AddLabel(this, kFolderSyncLabel, 13, gfx::Font::Weight::NORMAL,
+                      kCardText);
     title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
 
     subtitle_ = AddLabel(
         this,
-        u"Keeps this Profile\u2019s Spaces, folders, Favorites, pinned tabs, "
-        u"Today tabs and Archived Tabs in its own file in your private iCloud "
-        u"Drive. Open windows, cookies and logins stay on this Mac. Bonsai "
-        u"Browser on iPad and Macs set up separately don\u2019t use this file "
-        u"yet.",
+        u"Shares this Profile\u2019s Spaces and tabs, and your settings, with "
+        u"your other devices. Cookies, logins and open windows stay here.",
         11, gfx::Font::Weight::NORMAL, kAdvancedRowSubtitle);
     subtitle_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
     subtitle_->SetMultiLine(true);
 
     toggle_ = AddChildView(std::make_unique<Switch>(
-        std::move(on_toggle), u"Sync with iCloud Drive", /*dark=*/true));
+        std::move(on_toggle), kFolderSyncLabel, /*dark=*/true));
+
+    folder_ = AddLabel(this, std::u16string(), 12, gfx::Font::Weight::NORMAL,
+                       kCardText);
+    folder_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    folder_->SetElideBehavior(gfx::ELIDE_MIDDLE);
 
     status_ = AddLabel(this, u"Off", 11, gfx::Font::Weight::NORMAL,
                        kBrandQuiet);
@@ -962,14 +967,28 @@ class ICloudSyncCard : public Panel {
     status_->SetMaxLines(2);
     status_->GetViewAccessibility().SetRole(ax::mojom::Role::kStatus);
 
+    choose_ = AddChildView(std::make_unique<PillButton>(
+        std::move(on_choose), u"Choose Folder\u2026",
+        controls::Kind::kSecondary));
     sync_now_ = AddChildView(std::make_unique<PillButton>(
         std::move(on_sync_now), u"Sync Now", controls::Kind::kSecondary));
   }
 
   Switch* toggle() const { return toggle_; }
+  PillButton* choose() const { return choose_; }
   PillButton* sync_now() const { return sync_now_; }
 
-  void SetStatus(const std::u16string& text, bool is_error) {
+  void SetFolder(const std::u16string& text) {
+    folder_->SetText(text);
+    folder_->SetTooltipText(text);
+    InvalidateLayout();
+  }
+
+  void SetStatus(std::u16string text, bool is_error) {
+    // The core's errors start in lower case.
+    if (!text.empty()) {
+      text[0] = base::ToUpperASCII(text[0]);
+    }
     status_->SetEnabledColor(is_error ? kErrorText : kBrandQuiet);
     status_->SetText(text);
     status_->SetTooltipText(text);
@@ -977,28 +996,19 @@ class ICloudSyncCard : public Panel {
   }
 
   int CardHeightForWidth(int card_width) const {
-    const int text_w = TopTextWidth(card_width);
-    const int title_h = title_->GetPreferredSize().height();
-    const int sub_h = subtitle_->GetHeightForWidth(text_w);
-    const int top_h = std::max(56, 10 + title_h + 3 + sub_h + 10);
-
-    const int status_w = BottomTextWidth(card_width);
-    const int status_h = status_->GetHeightForWidth(status_w);
-    const int btn_h = sync_now_->GetPreferredSize().height();
-    const int bottom_h = std::max(btn_h + 14, status_h + 14);
-    return top_h + 1 + bottom_h;
+    return TopHeight(card_width) + 1 + BottomHeight(card_width);
   }
 
   void Layout(PassKey) override {
     const int text_w = TopTextWidth(width());
     const int title_h = title_->GetPreferredSize().height();
     const int sub_h = subtitle_->GetHeightForWidth(text_w);
-    const int top_h = std::max(56, 10 + title_h + 3 + sub_h + 10);
+    const int top_h = TopHeight(width());
 
-    const int top_text_y = (top_h - title_h - 3 - sub_h) / 2;
+    const int top_text_y = (top_h - title_h - kTextGap - sub_h) / 2;
     title_->SetBounds(kGeneralRowPad, top_text_y, text_w, title_h);
-    subtitle_->SetBounds(kGeneralRowPad, top_text_y + title_h + 3, text_w,
-                         sub_h);
+    subtitle_->SetBounds(kGeneralRowPad, top_text_y + title_h + kTextGap,
+                         text_w, sub_h);
 
     const gfx::Size toggle_size = toggle_->GetPreferredSize();
     toggle_->SetBounds(width() - kGeneralRowPad - toggle_size.width(),
@@ -1008,16 +1018,22 @@ class ICloudSyncCard : public Panel {
     divider_y_ = top_h;
     const int bottom_y = top_h + 1;
     const int bottom_h = std::max(0, height() - bottom_y);
-
-    const gfx::Size btn_size = sync_now_->GetPreferredSize();
-    sync_now_->SetBounds(width() - kGeneralRowPad - btn_size.width(),
-                         bottom_y + (bottom_h - btn_size.height()) / 2,
-                         btn_size.width(), btn_size.height());
+    int right = width() - kGeneralRowPad;
+    for (PillButton* button : {sync_now_.get(), choose_.get()}) {
+      const gfx::Size size = button->GetPreferredSize();
+      button->SetBounds(right - size.width(),
+                        bottom_y + (bottom_h - size.height()) / 2, size.width(),
+                        size.height());
+      right -= size.width() + kButtonGap;
+    }
 
     const int status_w = BottomTextWidth(width());
-    const int status_h =
-        std::max(0, std::min(bottom_h - 8, status_->GetHeightForWidth(status_w)));
-    status_->SetBounds(kGeneralRowPad, bottom_y + (bottom_h - status_h) / 2,
+    const int folder_h = folder_->GetPreferredSize().height();
+    const int status_h = status_->GetHeightForWidth(status_w);
+    const int bottom_text_y =
+        bottom_y + (bottom_h - folder_h - kTextGap - status_h) / 2;
+    folder_->SetBounds(kGeneralRowPad, bottom_text_y, status_w, folder_h);
+    status_->SetBounds(kGeneralRowPad, bottom_text_y + folder_h + kTextGap,
                        status_w, status_h);
   }
 
@@ -1030,27 +1046,69 @@ class ICloudSyncCard : public Panel {
   }
 
  private:
+  static constexpr int kTextGap = 3;
+  static constexpr int kButtonGap = 6;
+
   int TopTextWidth(int card_width) const {
     const int toggle_w = toggle_->GetPreferredSize().width();
     return std::max(80, card_width - 2 * kGeneralRowPad - toggle_w - 14);
   }
 
+  int TopHeight(int card_width) const {
+    return 8 + title_->GetPreferredSize().height() + kTextGap +
+           subtitle_->GetHeightForWidth(TopTextWidth(card_width)) + 8;
+  }
+
   int BottomTextWidth(int card_width) const {
-    const int btn_w = sync_now_->GetPreferredSize().width();
-    return std::max(80, card_width - 2 * kGeneralRowPad - btn_w - 12);
+    const int buttons_w = choose_->GetPreferredSize().width() + kButtonGap +
+                          sync_now_->GetPreferredSize().width();
+    return std::max(80, card_width - 2 * kGeneralRowPad - buttons_w - 12);
+  }
+
+  int BottomHeight(int card_width) const {
+    const int text_h =
+        folder_->GetPreferredSize().height() + kTextGap +
+        status_->GetHeightForWidth(BottomTextWidth(card_width));
+    return std::max(sync_now_->GetPreferredSize().height(), text_h) + 14;
   }
 
   raw_ptr<views::Label> title_ = nullptr;
   raw_ptr<views::Label> subtitle_ = nullptr;
   raw_ptr<Switch> toggle_ = nullptr;
+  raw_ptr<views::Label> folder_ = nullptr;
   raw_ptr<views::Label> status_ = nullptr;
+  raw_ptr<PillButton> choose_ = nullptr;
   raw_ptr<PillButton> sync_now_ = nullptr;
   int divider_y_ = 0;
 };
 
-BEGIN_METADATA(ICloudSyncCard)
+BEGIN_METADATA(FolderSyncCard)
 END_METADATA
+
+// `folder` for display, with the home directory as "~". iCloud Drive reads as
+// it does in Finder.
+std::u16string SyncFolderLabel(const base::FilePath& folder) {
+  if (folder.empty()) {
+#if BUILDFLAG(IS_MAC)
+    return u"iCloud Drive (default)";
+#else
+    return u"No folder chosen";
 #endif
+  }
+  const base::FilePath home =
+      base::PathService::CheckedGet(base::DIR_HOME);
+  base::FilePath relative;
+#if BUILDFLAG(IS_MAC)
+  const base::FilePath drive =
+      home.Append("Library/Mobile Documents/com~apple~CloudDocs");
+  if (drive.AppendRelativePath(folder, &relative)) {
+    return u"iCloud Drive/" + relative.AsUTF16Unsafe();
+  }
+#endif
+  relative = base::FilePath("~");
+  return home.AppendRelativePath(folder, &relative) ? relative.AsUTF16Unsafe()
+                                                    : folder.AsUTF16Unsafe();
+}
 
 #if BUILDFLAG(IS_LINUX)
 // The packaged 256 px ribbon icon at the brand card's size for 1x, 2x and 3x
@@ -1119,7 +1177,8 @@ shell_integration::DefaultWebClientState DefaultBrowserWithoutDesktop(
 // General: Arc's default-browser banner, backed by Chromium's worker, its
 // auto-update and quit warning switches, Profile Settings row, and a card
 // about myArc.
-class GeneralPage : public views::View {
+class GeneralPage : public views::View,
+                    public ui::SelectFileDialog::Listener {
   METADATA_HEADER(GeneralPage, views::View)
 
  public:
@@ -1127,14 +1186,7 @@ class GeneralPage : public views::View {
               PrefService* local_state,
               base::RepeatingClosure show_profiles,
               base::RepeatingClosure open_site)
-      :
-#if BUILDFLAG(IS_MAC)
-        profile_(profile),
-#endif
-        local_state_(local_state) {
-#if !BUILDFLAG(IS_MAC)
-    (void)profile;
-#endif
+      : profile_(profile), local_state_(local_state) {
     banner_ = AddChildView(std::make_unique<Panel>(
         kBannerFill, std::nullopt, kBannerRadius, kBannerGlassFill,
         kBannerGlassStroke));
@@ -1255,24 +1307,29 @@ class GeneralPage : public views::View {
             std::move(show_profiles), u"Profile Settings…",
             controls::Kind::kSecondary));
 
-#if BUILDFLAG(IS_MAC)
-    icloud_title_ = AddLabel(this, u"iCloud Drive Sync", 12,
-                             gfx::Font::Weight::SEMIBOLD, kAdvancedSectionText);
-    icloud_title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-    icloud_card_ = AddChildView(std::make_unique<ICloudSyncCard>(
-        base::BindRepeating(&GeneralPage::ToggleICloudSync,
+    sync_title_ = AddLabel(this, u"Folder Sync", 12,
+                           gfx::Font::Weight::SEMIBOLD, kAdvancedSectionText);
+    sync_title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    sync_card_ = AddChildView(std::make_unique<FolderSyncCard>(
+        base::BindRepeating(&GeneralPage::ToggleFolderSync,
                             base::Unretained(this)),
-        base::BindRepeating(&GeneralPage::SyncICloudNow,
+        base::BindRepeating(&GeneralPage::ChooseSyncFolder,
+                            base::Unretained(this)),
+        base::BindRepeating(&GeneralPage::SyncFolderNow,
                             base::Unretained(this))));
-    if (profile_ && profile_->GetPrefs() &&
-        profile_->GetPrefs()->FindPreference(kICloudSyncEnabled)) {
+    registrar_.Add(kSyncFolderPref,
+                   base::BindRepeating(&GeneralPage::UpdateFolderSync,
+                                       base::Unretained(this)));
+    if (FolderSyncPref()) {
       profile_registrar_.Init(profile_->GetPrefs());
       profile_registrar_.Add(
           kICloudSyncEnabled,
-          base::BindRepeating(&GeneralPage::UpdateICloudSync,
+          base::BindRepeating(&GeneralPage::UpdateFolderSync,
                               base::Unretained(this)));
     }
-    UpdateICloudSync();
+    UpdateFolderSync();
+
+#if BUILDFLAG(IS_MAC)
     if (PrefService* prefs = WebKitPrefs()) {
       if (!profile_registrar_.prefs()) {
         profile_registrar_.Init(prefs);
@@ -1325,13 +1382,44 @@ class GeneralPage : public views::View {
     Refresh();
   }
 
+  ~GeneralPage() override {
+    if (folder_dialog_) {
+      folder_dialog_->ListenerDestroyed();
+    }
+  }
+
+  // ui::SelectFileDialog::Listener:
+  void FileSelected(const ui::SelectedFileInfo& file, int index) override {
+    folder_dialog_.reset();
+    const base::FilePath folder = base::FilePath::FromUTF8Unsafe(
+        std::string(foundation::normalize_sync_folder(
+            rust::String::lossy(file.path().AsUTF8Unsafe()))));
+    const bool enable = std::exchange(enable_after_choosing_, false);
+    // Checked first, so a refused folder leaves the one in use alone.
+    base::ThreadPool::PostTaskAndReplyWithResult(
+        FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
+        base::BindOnce(
+            [](const base::FilePath& folder) {
+              return std::string(foundation::check_sync_folder(
+                  rust::String::lossy(folder.AsUTF8Unsafe())));
+            },
+            folder),
+        base::BindOnce(&GeneralPage::OnSyncFolderChecked,
+                       weak_factory_.GetWeakPtr(), folder, enable));
+  }
+  void FileSelectionCanceled() override {
+    folder_dialog_.reset();
+    enable_after_choosing_ = false;
+    UpdateFolderSync();
+  }
+
   void Refresh() {
     RunDefaultBrowser(/*set=*/false);
     UpdateAutoPip();
+    UpdateFolderSync();
 #if BUILDFLAG(IS_MAC)
     UpdateAutoUpdate();
     UpdateQuitWarning();
-    UpdateICloudSync();
     UpdateWebKitPlayback();
 #endif
 #if BUILDFLAG(IS_LINUX) && BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)
@@ -1365,20 +1453,13 @@ class GeneralPage : public views::View {
 #endif
     profile_panel_->SetBounds(kGeneralMargin, next_y, panel_width,
                               kProfileRowHeight);
-#if BUILDFLAG(IS_MAC)
-    const int icloud_title_y = profile_panel_->bounds().bottom() + 16;
-    const int icloud_title_h = icloud_title_->GetPreferredSize().height();
-    icloud_title_->SetBounds(kGeneralMargin + 4, icloud_title_y,
-                             panel_width - 8, icloud_title_h);
-    const int icloud_card_y = icloud_title_y + icloud_title_h + 6;
-    const int max_card_h =
-        std::max(0, (height() - kBrandBottom - kBrandHeight - 12) -
-                        icloud_card_y);
-    const int icloud_card_h =
-        std::min(icloud_card_->CardHeightForWidth(panel_width), max_card_h);
-    icloud_card_->SetBounds(kGeneralMargin, icloud_card_y, panel_width,
-                            icloud_card_h);
-#endif
+    const int sync_title_y = profile_panel_->bounds().bottom() + 14;
+    const int sync_title_h = sync_title_->GetPreferredSize().height();
+    sync_title_->SetBounds(kGeneralMargin + 4, sync_title_y, panel_width - 8,
+                           sync_title_h);
+    sync_card_->SetBounds(kGeneralMargin, sync_title_y + sync_title_h + 6,
+                          panel_width,
+                          sync_card_->CardHeightForWidth(panel_width));
     brand_->SetBounds(kGeneralMargin, height() - kBrandBottom - kBrandHeight,
                       panel_width, kBrandHeight);
   }
@@ -1495,95 +1576,150 @@ class GeneralPage : public views::View {
                        weak_factory_.GetWeakPtr(), site));
   }
 
-  const PrefService::Preference* ICloudPref() const {
+#endif
+
+  // This Profile's switch, or null where a Profile can't sync.
+  const PrefService::Preference* FolderSyncPref() const {
     if (!profile_ || profile_->IsOffTheRecord() || profile_->IsGuestSession() ||
-        profile_->IsSystemProfile()) {
+        profile_->IsSystemProfile() ||
+        IsAgentProfileDir(profile_->GetBaseName().AsUTF8Unsafe())) {
       return nullptr;
     }
     PrefService* prefs = profile_->GetPrefs();
-    return prefs ? prefs->FindPreference(kICloudSyncEnabled) : nullptr;
+    const PrefService::Preference* pref =
+        prefs ? prefs->FindPreference(kICloudSyncEnabled) : nullptr;
+    return pref && pref->GetValue()->is_bool() ? pref : nullptr;
   }
 
-  void UpdateICloudSync() {
-    const PrefService::Preference* pref = ICloudPref();
-    const bool available = pref && pref->GetValue()->is_bool();
-    const bool enabled = available && pref->GetValue()->GetBool();
+  void UpdateFolderSync() {
+    const PrefService::Preference* pref = FolderSyncPref();
+    const bool enabled = pref && pref->GetValue()->GetBool();
     WorkspaceService* service =
-        available ? &WorkspaceService::ForProfile(*profile_) : nullptr;
+        pref ? &WorkspaceService::ForProfile(*profile_) : nullptr;
     const bool in_flight =
-        icloud_syncing_ || (service && service->IsICloudSyncInFlight());
+        syncing_ || (service && service->IsFolderSyncInFlight());
 
-    icloud_card_->toggle()->SetOn(enabled);
-    icloud_card_->toggle()->SetEnabled(available && pref->IsUserModifiable());
-    icloud_card_->sync_now()->SetEnabled(enabled && !in_flight);
+    sync_card_->toggle()->SetOn(enabled);
+    sync_card_->toggle()->SetEnabled(pref && pref->IsUserModifiable());
+    sync_card_->choose()->SetEnabled(pref && !in_flight);
+    sync_card_->sync_now()->SetEnabled(enabled && !in_flight);
+    sync_card_->SetFolder(
+        SyncFolderLabel(local_state_->GetFilePath(kSyncFolderPref)));
 
-    if (!available) {
-      icloud_card_->SetStatus(u"Unavailable in this Profile.",
-                              /*is_error=*/false);
+    if (!pref) {
+      sync_card_->SetStatus(u"Unavailable in this Profile.",
+                            /*is_error=*/false);
     } else if (in_flight) {
-      icloud_card_->SetStatus(u"Syncing\u2026", /*is_error=*/false);
-    } else if (!icloud_status_text_.empty()) {
-      icloud_card_->SetStatus(icloud_status_text_, icloud_status_error_);
-    } else if (enabled && service && service->last_icloud_sync_result()) {
-      const auto& last = *service->last_icloud_sync_result();
-      icloud_card_->SetStatus(
-          base::UTF8ToUTF16(last.ok ? last.summary : last.error),
-          /*is_error=*/!last.ok);
-    } else if (enabled) {
-      icloud_card_->SetStatus(u"Enabled for this Profile.", /*is_error=*/false);
+      sync_card_->SetStatus(u"Syncing\u2026", /*is_error=*/false);
+    } else if (!sync_status_.empty()) {
+      sync_card_->SetStatus(sync_status_, sync_failed_);
+    } else if (enabled && service->last_folder_sync_result()) {
+      const auto& last = *service->last_folder_sync_result();
+      sync_card_->SetStatus(base::UTF8ToUTF16(last.ok ? last.summary
+                                                      : last.error),
+                            /*is_error=*/!last.ok);
     } else {
-      icloud_card_->SetStatus(u"Off", /*is_error=*/false);
+      sync_card_->SetStatus(enabled ? u"On for this Profile." : u"Off",
+                            /*is_error=*/false);
     }
     InvalidateLayout();
   }
 
-  void ToggleICloudSync() {
-    const PrefService::Preference* pref = ICloudPref();
-    if (!pref || !pref->IsUserModifiable() || !pref->GetValue()->is_bool()) {
+  void ToggleFolderSync() {
+    const PrefService::Preference* pref = FolderSyncPref();
+    if (!pref || !pref->IsUserModifiable()) {
       return;
     }
-    const bool enable = !pref->GetValue()->GetBool();
-    profile_->GetPrefs()->SetBoolean(kICloudSyncEnabled, enable);
-    if (enable) {
-      StartICloudSync();
-    } else {
-      icloud_syncing_ = false;
-      icloud_status_text_.clear();
-      icloud_status_error_ = false;
-      WorkspaceService::ForProfile(*profile_).CancelScheduledICloudSync();
-      UpdateICloudSync();
-    }
-  }
-
-  void SyncICloudNow() {
-    const PrefService::Preference* pref = ICloudPref();
-    if (!pref || !pref->GetValue()->is_bool() || !pref->GetValue()->GetBool()) {
+    if (pref->GetValue()->GetBool()) {
+      profile_->GetPrefs()->SetBoolean(kICloudSyncEnabled, false);
+      syncing_ = false;
+      sync_status_.clear();
+      sync_failed_ = false;
+      WorkspaceService::ForProfile(*profile_).CancelScheduledFolderSync();
+      UpdateFolderSync();
       return;
     }
-    StartICloudSync();
-  }
-
-  void StartICloudSync() {
-    if (!profile_ || icloud_syncing_) {
+#if !BUILDFLAG(IS_MAC)
+    // Only macOS has a default folder.
+    if (local_state_->GetFilePath(kSyncFolderPref).empty()) {
+      ChooseSyncFolder();
+      enable_after_choosing_ = folder_dialog_ != nullptr;
       return;
     }
-    icloud_syncing_ = true;
-    icloud_status_error_ = false;
-    icloud_status_text_ = u"Syncing\u2026";
-    UpdateICloudSync();
-    WorkspaceService::ForProfile(*profile_).SyncWithICloudNow(
-        base::BindOnce(&GeneralPage::OnICloudSyncFinished,
-                       weak_factory_.GetWeakPtr()));
-  }
-
-  void OnICloudSyncFinished(const WorkspaceService::ICloudSyncResult& result) {
-    icloud_syncing_ = false;
-    icloud_status_error_ = !result.ok;
-    icloud_status_text_ =
-        base::UTF8ToUTF16(result.ok ? result.summary : result.error);
-    UpdateICloudSync();
-  }
 #endif
+    EnableFolderSync();
+  }
+
+  void EnableFolderSync() {
+    profile_->GetPrefs()->SetBoolean(kICloudSyncEnabled, true);
+    WorkspaceService::ForProfile(*profile_).RelinkFolderSync();
+    StartFolderSync();
+  }
+
+  void ChooseSyncFolder() {
+    if (folder_dialog_ || !FolderSyncPref()) {
+      return;
+    }
+    folder_dialog_ = ui::SelectFileDialog::Create(
+        this, std::make_unique<ChromeSelectFilePolicy>(nullptr));
+    const base::FilePath current = local_state_->GetFilePath(kSyncFolderPref);
+    folder_dialog_->SelectFile(
+        ui::SelectFileDialog::SELECT_FOLDER, u"Choose Sync Folder",
+        current.empty() ? base::PathService::CheckedGet(base::DIR_HOME)
+                        : current, nullptr, 0,
+        base::FilePath::StringType(),
+        GetWidget() ? GetWidget()->GetNativeWindow() : gfx::NativeWindow());
+  }
+
+  void OnSyncFolderChecked(const base::FilePath& folder,
+                           bool enable,
+                           const std::string& error) {
+    const PrefService::Preference* pref = FolderSyncPref();
+    if (!pref) {
+      return;
+    }
+    if (!error.empty()) {
+      sync_failed_ = true;
+      sync_status_ = base::UTF8ToUTF16(error);
+      UpdateFolderSync();
+      return;
+    }
+    sync_failed_ = false;
+    sync_status_.clear();
+    // Every Profile that syncs moves to the new folder by itself.
+    local_state_->SetFilePath(kSyncFolderPref, folder);
+    if (enable && pref->IsUserModifiable()) {
+      EnableFolderSync();
+    } else if (pref->GetValue()->GetBool()) {
+      StartFolderSync();
+    }
+  }
+
+  void SyncFolderNow() {
+    const PrefService::Preference* pref = FolderSyncPref();
+    if (pref && pref->GetValue()->GetBool()) {
+      StartFolderSync();
+    }
+  }
+
+  void StartFolderSync() {
+    if (syncing_) {
+      return;
+    }
+    syncing_ = true;
+    sync_failed_ = false;
+    sync_status_.clear();
+    UpdateFolderSync();
+    WorkspaceService::ForProfile(*profile_).SyncFolderNow(base::BindOnce(
+        &GeneralPage::OnFolderSyncFinished, weak_factory_.GetWeakPtr()));
+  }
+
+  void OnFolderSyncFinished(const WorkspaceService::FolderSyncResult& result) {
+    syncing_ = false;
+    sync_failed_ = !result.ok;
+    sync_status_ = base::UTF8ToUTF16(result.ok ? result.summary : result.error);
+    UpdateFolderSync();
+  }
 
 #if BUILDFLAG(IS_LINUX) && BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)
   void UpdateWidevine() {
@@ -1712,18 +1848,21 @@ class GeneralPage : public views::View {
     InvalidateLayout();
   }
 
-#if BUILDFLAG(IS_MAC)
   const raw_ptr<Profile> profile_;
   PrefChangeRegistrar profile_registrar_;
+  raw_ptr<views::Label> sync_title_ = nullptr;
+  raw_ptr<FolderSyncCard> sync_card_ = nullptr;
+  scoped_refptr<ui::SelectFileDialog> folder_dialog_;
+  // The switch opened the dialog, so picking a folder turns sync on.
+  bool enable_after_choosing_ = false;
+  bool syncing_ = false;
+  bool sync_failed_ = false;
+  std::u16string sync_status_;
+#if BUILDFLAG(IS_MAC)
   raw_ptr<Switch> webkit_switch_ = nullptr;
   raw_ptr<views::View> webkit_sites_row_ = nullptr;
-  raw_ptr<views::Label> icloud_title_ = nullptr;
-  raw_ptr<ICloudSyncCard> icloud_card_ = nullptr;
   raw_ptr<Switch> auto_update_switch_ = nullptr;
   raw_ptr<Switch> quit_switch_ = nullptr;
-  bool icloud_syncing_ = false;
-  bool icloud_status_error_ = false;
-  std::u16string icloud_status_text_;
 #endif
   const raw_ptr<PrefService> local_state_;
   PrefChangeRegistrar registrar_;
@@ -6327,12 +6466,11 @@ constexpr auto kSettingSearchIndex = std::to_array<SettingSearchEntry>({
      u"Automatically archive inactive Today tabs after a set interval",
      u"General", u"archive tabs clean clear tidy",
      SettingsWindow::Section::kGeneral, 0.0f},
-#if BUILDFLAG(IS_MAC)
-    {u"Sync with iCloud Drive",
-     u"Keep this Profile\u2019s Spaces and tabs in your iCloud Drive",
-     u"General", u"icloud drive sync bonsai ipad companion merge",
+    {kFolderSyncLabel,
+     u"Share this Profile\u2019s Spaces and your settings with other devices",
+     u"General",
+     u"icloud drive syncthing dropbox nextcloud devices merge settings",
      SettingsWindow::Section::kGeneral, 1.0f},
-#endif
     {u"Profiles & Spaces",
      u"Create, rename, and isolate cookies, logins, and extensions per Profile",
      u"Profiles", u"profiles spaces cookies logins extensions isolate",

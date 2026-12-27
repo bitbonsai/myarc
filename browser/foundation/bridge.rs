@@ -104,22 +104,55 @@ mod ffi {
         folders_reused: usize,
     }
 
-    // What prepare_icloud_sync worked out, for commit_icloud_sync. `local` is
+    // What prepare_folder_sync worked out, for commit_folder_sync. `local` is
     // the merged workspace file to install first, empty when the mirror adds
     // nothing. `observed` is what the mirror held, empty when missing.
-    struct ICloudSyncPlan {
+    struct FolderSyncPlan {
         ok: bool,
         summary: String,
         error: String,
         local: Vec<u8>,
         mirror: Vec<u8>,
         observed: Vec<u8>,
+        base: Vec<u8>,
     }
 
     // Not `written` with no error: the mirror changed meanwhile, so sync again.
-    struct ICloudSyncCommit {
+    struct FolderSyncCommit {
         written: bool,
         error: String,
+    }
+
+    // The sync ID to use, or why none could be picked.
+    struct FolderSyncLink {
+        id: String,
+        error: String,
+    }
+
+    // A Space on this device, for the routing rules that name one.
+    struct SyncSpaceRef {
+        profile_dir: String,
+        profile_name: String,
+        space_id: u64,
+        space_name: String,
+    }
+
+    // Whose settings file: the app's when `sync_id` is empty, else that
+    // Profile's. `base_dir` keeps the last sync, outside the synced folder.
+    struct SettingsSyncTarget {
+        folder: String,
+        base_dir: String,
+        sync_id: String,
+        profile_name: String,
+    }
+
+    // `local` is a JSON object of the settings to change here, empty when none.
+    struct SettingsSyncPlan {
+        ok: bool,
+        error: String,
+        local: String,
+        mirror: Vec<u8>,
+        observed: Vec<u8>,
     }
 
     struct FeedRenderResult {
@@ -1134,23 +1167,55 @@ mod ffi {
         // Moves a file that failed to decode out of the way and returns where
         // it went, or an empty string when it could not.
         fn set_aside_workspace_file(path: &str) -> String;
-        // The two phases of macOS iCloud Drive sync for the Profile whose
-        // mirror is `sync_id` (crates/workspace/src/icloud_mirror.rs). Prepare
-        // only reads; commit once the plan's `local` is saved. Both block: run
-        // them off the UI thread.
-        fn prepare_icloud_sync(
+        // Folder Sync (crates/workspace/src/sync_folder.rs). The folder used
+        // until the user picks one, empty where there is no default.
+        fn default_sync_folder() -> String;
+        // The folder to use when the user picks `path`.
+        fn normalize_sync_folder(path: &str) -> String;
+        // Why `folder` can't be synced with; empty when it can.
+        fn check_sync_folder(folder: &str) -> String;
+        // Picks the Profile's sync ID (crates/workspace/src/settings_sync.rs).
+        // Blocks.
+        fn link_sync_profile(
+            folder: &str,
+            current: &str,
+            fresh: &str,
+            profile_name: &str,
+            taken: &Vec<String>,
+            relink: bool,
+        ) -> FolderSyncLink;
+        // The two phases of a workspace sync for the Profile whose mirror is
+        // `sync_id` (crates/workspace/src/icloud_mirror.rs). Prepare only
+        // reads; commit once the plan's `local` is saved. Both block: run them
+        // off the UI thread.
+        fn prepare_folder_sync(
             profile_dir: &str,
+            folder: &str,
             sync_id: &str,
             default_profile: bool,
-        ) -> ICloudSyncPlan;
-        fn commit_icloud_sync(
+        ) -> FolderSyncPlan;
+        fn commit_folder_sync(
             profile_dir: &str,
+            folder: &str,
             sync_id: &str,
-            plan: &ICloudSyncPlan,
-        ) -> ICloudSyncCommit;
+            plan: &FolderSyncPlan,
+        ) -> FolderSyncCommit;
+        // The same for settings. `local` is this device's settings as JSON;
+        // for commit, as they are once the plan's changes are applied.
+        fn prepare_settings_sync(
+            target: &SettingsSyncTarget,
+            local: &str,
+            spaces: &Vec<SyncSpaceRef>,
+        ) -> SettingsSyncPlan;
+        fn commit_settings_sync(
+            target: &SettingsSyncTarget,
+            local: &str,
+            spaces: &Vec<SyncSpaceRef>,
+            plan: &SettingsSyncPlan,
+        ) -> FolderSyncCommit;
         // Call after loading an older workspace from its backup, so the next
-        // iCloud sync deletes nothing.
-        fn forget_icloud_base(profile_dir: &str);
+        // sync deletes nothing.
+        fn forget_sync_base(profile_dir: &str);
         fn create_space(workspace: &mut Workspace, name: &str) -> MutationResult;
         // Create a Space panel: like create_space, with an icon unless
         // `icon_kind` is Unset, in which case `icon` must be empty, and a
@@ -3335,71 +3400,99 @@ pub fn set_aside_workspace_file(path: &str) -> String {
         .unwrap_or_default()
 }
 
-const NO_ICLOUD: &str = "iCloud Drive is not available on this platform.";
+pub fn default_sync_folder() -> String {
+    workspace::sync_folder::default_folder()
+        .and_then(|folder| folder.into_os_string().into_string().ok())
+        .unwrap_or_default()
+}
 
-pub fn prepare_icloud_sync(
+pub fn normalize_sync_folder(path: &str) -> String {
+    workspace::sync_folder::normalize(std::path::Path::new(path))
+        .to_string_lossy()
+        .into_owned()
+}
+
+pub fn check_sync_folder(folder: &str) -> String {
+    workspace::sync_folder::check(std::path::Path::new(folder))
+        .err()
+        .map(|error| error.to_string())
+        .unwrap_or_default()
+}
+
+pub fn link_sync_profile(
+    folder: &str,
+    current: &str,
+    fresh: &str,
+    profile_name: &str,
+    taken: &Vec<String>,
+    relink: bool,
+) -> ffi::FolderSyncLink {
+    let folder = std::path::Path::new(folder);
+    match workspace::settings_sync::link_profile(
+        folder,
+        current,
+        fresh,
+        profile_name,
+        taken,
+        relink,
+    ) {
+        Ok(id) => ffi::FolderSyncLink {
+            id,
+            error: String::new(),
+        },
+        Err(error) => ffi::FolderSyncLink {
+            id: String::new(),
+            error: error.to_string(),
+        },
+    }
+}
+
+pub fn prepare_folder_sync(
     profile_dir: &str,
+    folder: &str,
     sync_id: &str,
     default_profile: bool,
-) -> ffi::ICloudSyncPlan {
-    let result = workspace::icloud_mirror::default_icloud_documents_dir()
-        .ok_or_else(|| String::from(NO_ICLOUD))
-        .and_then(|documents| {
-            workspace::icloud_mirror::prepare(
-                std::path::Path::new(profile_dir),
-                &documents,
-                sync_id,
-                default_profile,
-            )
-            .map_err(|error| error.to_string())
-        });
+) -> ffi::FolderSyncPlan {
+    let result = workspace::icloud_mirror::prepare(
+        std::path::Path::new(profile_dir),
+        std::path::Path::new(folder),
+        sync_id,
+        default_profile,
+    );
     match result {
         Ok(plan) => {
             let summary = match (plan.local.is_some(), plan.mirror != plan.observed) {
                 (false, false) => "Up to date",
-                (false, true) => "Saved to iCloud Drive",
-                (true, false) => "Loaded changes from iCloud Drive",
-                (true, true) => "Merged local and iCloud Drive changes",
+                (false, true) => "Saved to the sync folder",
+                (true, false) => "Loaded changes from the sync folder",
+                (true, true) => "Merged changes from both sides",
             };
-            ffi::ICloudSyncPlan {
+            ffi::FolderSyncPlan {
                 ok: true,
                 summary: String::from(summary),
                 error: String::new(),
                 local: plan.local.unwrap_or_default(),
                 mirror: plan.mirror,
                 observed: plan.observed,
+                base: plan.base,
             }
         }
-        Err(error) => ffi::ICloudSyncPlan {
+        Err(error) => ffi::FolderSyncPlan {
             ok: false,
             summary: String::new(),
-            error,
+            error: error.to_string(),
             local: Vec::new(),
             mirror: Vec::new(),
             observed: Vec::new(),
+            base: Vec::new(),
         },
     }
 }
 
-pub fn commit_icloud_sync(
-    profile_dir: &str,
-    sync_id: &str,
-    plan: &ffi::ICloudSyncPlan,
-) -> ffi::ICloudSyncCommit {
-    let Some(documents) = workspace::icloud_mirror::default_icloud_documents_dir() else {
-        return ffi::ICloudSyncCommit {
-            written: false,
-            error: String::from(NO_ICLOUD),
-        };
-    };
-    let plan = workspace::icloud_mirror::SyncPlan {
-        local: None, // Installed by now.
-        mirror: plan.mirror.clone(),
-        observed: plan.observed.clone(),
-    };
-    let dir = std::path::Path::new(profile_dir);
-    let result = workspace::icloud_mirror::commit(dir, &documents, sync_id, &plan);
-    ffi::ICloudSyncCommit {
+fn sync_commit(
+    result: Result<bool, workspace::icloud_mirror::MirrorSyncError>,
+) -> ffi::FolderSyncCommit {
+    ffi::FolderSyncCommit {
         written: matches!(result, Ok(true)),
         error: result
             .err()
@@ -3408,7 +3501,101 @@ pub fn commit_icloud_sync(
     }
 }
 
-pub fn forget_icloud_base(profile_dir: &str) {
+pub fn commit_folder_sync(
+    profile_dir: &str,
+    folder: &str,
+    sync_id: &str,
+    plan: &ffi::FolderSyncPlan,
+) -> ffi::FolderSyncCommit {
+    let plan = workspace::icloud_mirror::SyncPlan {
+        local: None, // Installed by now.
+        mirror: plan.mirror.clone(),
+        observed: plan.observed.clone(),
+        base: plan.base.clone(),
+    };
+    sync_commit(workspace::icloud_mirror::commit(
+        std::path::Path::new(profile_dir),
+        std::path::Path::new(folder),
+        sync_id,
+        &plan,
+    ))
+}
+
+fn settings_scope(target: &ffi::SettingsSyncTarget) -> workspace::settings_sync::Scope<'_> {
+    if target.sync_id.is_empty() {
+        workspace::settings_sync::Scope::App
+    } else {
+        workspace::settings_sync::Scope::Profile {
+            sync_id: &target.sync_id,
+            name: &target.profile_name,
+        }
+    }
+}
+
+fn sync_spaces(spaces: &[ffi::SyncSpaceRef]) -> Vec<workspace::settings_sync::SpaceRef> {
+    spaces
+        .iter()
+        .map(|space| workspace::settings_sync::SpaceRef {
+            profile_dir: space.profile_dir.clone(),
+            profile_name: space.profile_name.clone(),
+            space_id: space.space_id,
+            space_name: space.space_name.clone(),
+        })
+        .collect()
+}
+
+pub fn prepare_settings_sync(
+    target: &ffi::SettingsSyncTarget,
+    local: &str,
+    spaces: &Vec<ffi::SyncSpaceRef>,
+) -> ffi::SettingsSyncPlan {
+    let result = workspace::settings_sync::prepare(
+        settings_scope(target),
+        std::path::Path::new(&target.folder),
+        std::path::Path::new(&target.base_dir),
+        local,
+        &sync_spaces(spaces),
+    );
+    match result {
+        Ok(plan) => ffi::SettingsSyncPlan {
+            ok: true,
+            error: String::new(),
+            local: plan.local.unwrap_or_default(),
+            mirror: plan.mirror,
+            observed: plan.observed,
+        },
+        Err(error) => ffi::SettingsSyncPlan {
+            ok: false,
+            error: error.to_string(),
+            local: String::new(),
+            mirror: Vec::new(),
+            observed: Vec::new(),
+        },
+    }
+}
+
+pub fn commit_settings_sync(
+    target: &ffi::SettingsSyncTarget,
+    local: &str,
+    spaces: &Vec<ffi::SyncSpaceRef>,
+    plan: &ffi::SettingsSyncPlan,
+) -> ffi::FolderSyncCommit {
+    let plan = workspace::settings_sync::SettingsPlan {
+        local: None, // Applied by now.
+        mirror: plan.mirror.clone(),
+        observed: plan.observed.clone(),
+    };
+    sync_commit(workspace::settings_sync::commit(
+        settings_scope(target),
+        std::path::Path::new(&target.folder),
+        std::path::Path::new(&target.base_dir),
+        local,
+        &sync_spaces(spaces),
+        &plan,
+    ))
+}
+
+pub fn forget_sync_base(profile_dir: &str) {
     workspace::icloud_mirror::forget_base(std::path::Path::new(profile_dir));
 }
 

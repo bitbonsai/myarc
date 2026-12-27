@@ -11,22 +11,22 @@
 #include "base/callback_list.h"
 #include "base/containers/span.h"
 #include "base/files/file_path.h"
-#include "base/memory/scoped_refptr.h"
-#include "base/memory/weak_ptr.h"
-#include "base/sequence_checker.h"
-#include "base/supports_user_data.h"
-#include "base/time/time.h"
-#include "build/build_config.h"
-#include "myarc/bridge.rs.h"
-
-#if BUILDFLAG(IS_MAC)
 #include "base/functional/callback.h"
 #include "base/functional/callback_helpers.h"
 #include "base/memory/raw_ptr.h"
+#include "base/memory/scoped_refptr.h"
+#include "base/memory/weak_ptr.h"
+#include "base/scoped_observation.h"
+#include "base/sequence_checker.h"
+#include "base/supports_user_data.h"
+#include "base/threading/sequence_bound.h"
+#include "base/time/time.h"
 #include "base/timer/timer.h"
-#endif
+#include "chrome/browser/profiles/profile.h"
+#include "chrome/browser/profiles/profile_observer.h"
+#include "components/prefs/pref_change_registrar.h"
+#include "myarc/bridge.rs.h"
 
-class Profile;
 namespace base {
 class SequencedTaskRunner;
 }
@@ -62,7 +62,8 @@ bool CanonicalizeUrls(foundation::StateSnapshot& snapshot);
 // not independent workspaces; callers must stop using the service before
 // Profile dies. Native window/tab pointers and session IDs stay in the browser
 // projection layer.
-class WorkspaceService final : public base::SupportsUserData::Data {
+class WorkspaceService final : public base::SupportsUserData::Data,
+                               public ProfileObserver {
  public:
   enum class StorageState {
     kLoading,
@@ -92,29 +93,33 @@ class WorkspaceService final : public base::SupportsUserData::Data {
   // Saves a change not saved yet, such as one a write error held back.
   void FlushForShutdown();
   // Monotonic counter incremented whenever the workspace is reloaded from disk
-  // after an external merge (such as macOS iCloud Drive sync).
+  // after an external merge (such as Folder Sync).
   uint64_t reload_generation() const;
 
-#if BUILDFLAG(IS_MAC)
-  struct ICloudSyncResult {
+  struct FolderSyncResult {
     bool ok = false;
     bool changed = false;
     std::string summary;
     std::string error;
   };
-  using ICloudSyncCallback =
-      base::OnceCallback<void(const ICloudSyncResult&)>;
+  using FolderSyncCallback =
+      base::OnceCallback<void(const FolderSyncResult&)>;
 
-  // Whether this Profile opted into macOS iCloud Drive workspace sync.
-  bool IsICloudSyncEnabled() const;
-  bool IsICloudSyncInFlight() const;
-  const std::optional<ICloudSyncResult>& last_icloud_sync_result() const;
-  // Runs one iCloud Drive sync: merges off the UI thread, installs and saves
-  // the result here unless the workspace changed meanwhile, and only then
-  // writes iCloud Drive. Notifies observers when it installed changes.
-  void SyncWithICloudNow(ICloudSyncCallback callback = base::NullCallback());
-  void CancelScheduledICloudSync();
-#endif
+  // Whether this Profile opted into Folder Sync.
+  bool IsFolderSyncEnabled() const;
+  bool IsFolderSyncInFlight() const;
+  const std::optional<FolderSyncResult>& last_folder_sync_result() const;
+  // Syncs the workspace, then the settings, with the folder in
+  // kSyncFolderPref: merges off the UI thread, installs and saves the result
+  // here unless something changed meanwhile, and only then writes the folder.
+  // Notifies observers when it installed changes to the workspace. Runs again
+  // by itself after a change here or in the folder.
+  void SyncFolderNow(FolderSyncCallback callback = base::NullCallback());
+  // Makes the next sync look for this Profile's mirror by name again. Call it
+  // when the user turns sync on.
+  void RelinkFolderSync();
+  // Stops syncing and watching until the next SyncFolderNow.
+  void CancelScheduledFolderSync();
 
   // Holds back saves and change notifications while it lives, then saves
   // once and notifies once, so a task making many changes writes the file
@@ -398,6 +403,10 @@ class WorkspaceService final : public base::SupportsUserData::Data {
 
  private:
   explicit WorkspaceService(Profile& profile);
+
+  // ProfileObserver:
+  void OnProfileWillBeDestroyed(Profile* profile) override;
+
   bool CanMutate() const;
   foundation::MutationResult Changed(foundation::MutationResult result);
   // Changed, then rewrites this Profile's entry in the Spaces index.
@@ -412,31 +421,42 @@ class WorkspaceService final : public base::SupportsUserData::Data {
   void EndBatch();
   void Sync();
   void OnSynced();
-#if BUILDFLAG(IS_MAC)
-  struct ICloudPrepared;
-  static ICloudPrepared PrepareICloudSync(const std::string& profile_path,
-                                          const std::string& sync_id,
-                                          bool default_profile);
-  // This Profile's kICloudSyncId, made on first use.
-  std::string ICloudSyncId();
-  void ScheduleDebouncedICloudSync();
-  void StartICloudSyncTask();
-  void OnICloudPrepared(uint64_t started_gen,
-                        std::string sync_id,
-                        ICloudPrepared prepared);
-  void OnICloudCommitted(ICloudSyncResult result,
-                         foundation::ICloudSyncCommit commit);
-  void FinishICloudSync(const ICloudSyncResult& result);
-  void CompleteICloudSyncCallbacks(const ICloudSyncResult& result);
-#endif
+  // Folder Sync, in the order a sync runs. Each reply runs on the UI thread.
+  struct FolderSyncRequest;
+  struct FolderPrepared;
+  struct SettingsRequest;
+  struct SettingsPrepared;
+  class FolderWatcher;
+  static FolderPrepared PrepareFolderSync(FolderSyncRequest request);
+  static SettingsPrepared PrepareSettingsSync(SettingsRequest request);
+  static foundation::FolderSyncCommit CommitSettingsSync(
+      SettingsRequest request,
+      SettingsPrepared prepared);
+  void ScheduleFolderSync();
+  void StartFolderSyncTask();
+  void OnFolderPrepared(uint64_t started_gen, FolderPrepared prepared);
+  void OnFolderCommitted(FolderSyncResult result,
+                         foundation::FolderSyncCommit commit);
+  // Settings as they are now, for the folder and ID the workspace just used.
+  SettingsRequest MakeSettingsRequest() const;
+  void OnSettingsPrepared(FolderSyncResult result,
+                          SettingsRequest request,
+                          SettingsPrepared prepared);
+  void OnSettingsCommitted(FolderSyncResult result,
+                           foundation::FolderSyncCommit commit);
+  void FinishFolderSync(const FolderSyncResult& result);
+  void CompleteFolderSyncCallbacks(const FolderSyncResult& result);
+  // Watches the synced prefs and files, once a sync has settled on a folder.
+  void WatchFolderSync();
+  void OnSyncedPrefChanged();
+  void OnSyncFolderPrefChanged();
 
   // Copies only, destructor/background work never dereference the dead Profile.
   const bool ephemeral_;
-#if BUILDFLAG(IS_MAC)
-  // Only read while `!ephemeral_ && !shutting_down_` on the UI sequence.
-  const raw_ptr<Profile> profile_;
+  // Only read while `!ephemeral_ && !shutting_down_` on the UI sequence. Null
+  // once the Profile is about to go.
+  raw_ptr<Profile> profile_;
   bool shutting_down_ = false;
-#endif
   // The Profile's directory name, its key in the Spaces index.
   const std::string profile_dir_;
   const base::FilePath metadata_path_;
@@ -455,16 +475,25 @@ class WorkspaceService final : public base::SupportsUserData::Data {
   // A flush to the disk runs; another follows it when a save came meanwhile.
   bool sync_in_flight_ = false;
   bool sync_again_ = false;
-#if BUILDFLAG(IS_MAC)
   bool file_exists_ = false;
   uint64_t save_generation_ = 0;
-  bool icloud_sync_in_flight_ = false;
-  bool icloud_sync_again_ = false;
-  base::OneShotTimer icloud_sync_timer_;
-  std::optional<ICloudSyncResult> last_icloud_sync_result_;
-  std::vector<ICloudSyncCallback> icloud_sync_callbacks_;
-  std::vector<ICloudSyncCallback> icloud_sync_pending_callbacks_;
-#endif
+  bool folder_sync_in_flight_ = false;
+  bool folder_sync_again_ = false;
+  bool relink_ = false;
+  // Holds while a sync's own changes go into prefs.
+  bool applying_settings_ = false;
+  base::OneShotTimer folder_sync_timer_;
+  // What the last successful prepare used, and what the watcher watches.
+  std::string synced_folder_;
+  std::string synced_id_;
+  std::string watched_;
+  base::SequenceBound<FolderWatcher> folder_watcher_;
+  PrefChangeRegistrar local_state_registrar_;
+  PrefChangeRegistrar profile_registrar_;
+  base::ScopedObservation<Profile, ProfileObserver> profile_observation_{this};
+  std::optional<FolderSyncResult> last_folder_sync_result_;
+  std::vector<FolderSyncCallback> folder_sync_callbacks_;
+  std::vector<FolderSyncCallback> folder_sync_pending_callbacks_;
   // When the last Auto Archive pass advanced the clock; null before the first.
   base::TimeTicks last_pass_;
   base::RepeatingClosureList changed_;

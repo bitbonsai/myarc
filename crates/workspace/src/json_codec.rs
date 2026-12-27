@@ -1031,9 +1031,9 @@ fn read_folder(value: &Value) -> Option<Folder> {
     })
 }
 
-type Object = Vec<(String, Value)>;
+pub(crate) type Object = Vec<(String, Value)>;
 
-fn object_get<'a>(object: &'a Object, key: &str) -> Option<&'a Value> {
+pub(crate) fn object_get<'a>(object: &'a Object, key: &str) -> Option<&'a Value> {
     object
         .iter()
         .find(|(name, _)| name == key)
@@ -1050,8 +1050,8 @@ impl ObjectExt for Object {
     }
 }
 
-#[derive(Debug, PartialEq)]
-enum Value {
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Value {
     Null,
     Bool(bool),
     Number(f64),
@@ -1061,7 +1061,7 @@ enum Value {
 }
 
 impl Value {
-    fn as_u64(&self) -> Option<u64> {
+    pub(crate) fn as_u64(&self) -> Option<u64> {
         match *self {
             Self::Number(number)
                 if number >= 0.0 && number.fract() == 0.0 && number <= u64::MAX as f64 =>
@@ -1072,31 +1072,70 @@ impl Value {
         }
     }
 
-    fn as_bool(&self) -> Option<bool> {
+    pub(crate) fn as_bool(&self) -> Option<bool> {
         match *self {
             Self::Bool(value) => Some(value),
             _ => None,
         }
     }
 
-    fn as_str(&self) -> Option<&str> {
+    pub(crate) fn as_str(&self) -> Option<&str> {
         match self {
             Self::String(value) => Some(value),
             _ => None,
         }
     }
 
-    fn as_array(&self) -> Option<&[Value]> {
+    pub(crate) fn as_array(&self) -> Option<&[Value]> {
         match self {
             Self::Array(values) => Some(values),
             _ => None,
         }
     }
 
-    fn as_object(&self) -> Option<&Object> {
+    pub(crate) fn as_object(&self) -> Option<&Object> {
         match self {
             Self::Object(object) => Some(object),
             _ => None,
+        }
+    }
+}
+
+/// Parses `text` into a tree within the depth and value bounds. The caller
+/// bounds the length first.
+pub(crate) fn parse_value(text: &str) -> Result<Value, CodecError> {
+    Parser::new(text).parse_document()
+}
+
+/// Appends `value` as compact JSON.
+pub(crate) fn push_value(out: &mut String, value: &Value) {
+    match value {
+        Value::Null => out.push_str("null"),
+        Value::Bool(value) => out.push_str(if *value { "true" } else { "false" }),
+        // `f64` displays without an exponent, which is a valid JSON number.
+        Value::Number(number) => out.push_str(&number.to_string()),
+        Value::String(text) => push_json_string(out, text),
+        Value::Array(values) => {
+            out.push('[');
+            for (index, value) in values.iter().enumerate() {
+                if index > 0 {
+                    out.push(',');
+                }
+                push_value(out, value);
+            }
+            out.push(']');
+        }
+        Value::Object(object) => {
+            out.push('{');
+            for (index, (key, value)) in object.iter().enumerate() {
+                if index > 0 {
+                    out.push(',');
+                }
+                push_json_string(out, key);
+                out.push(':');
+                push_value(out, value);
+            }
+            out.push('}');
         }
     }
 }

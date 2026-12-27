@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/browser_ui_prefs.cc b/chrome/browser/ui/browser_ui_prefs.cc
-index d2264ce903105d12d76e111befbc55e8ce4428c9..799e2f260dae57aa73fea2c3ffc6031d28671cd9 100644
+index d2264ce903105d12d76e111befbc55e8ce4428c9..d9d48d59ed7ab2058003230bbc984d9453d74ab6 100644
 --- a/chrome/browser/ui/browser_ui_prefs.cc
 +++ b/chrome/browser/ui/browser_ui_prefs.cc
 @@ -22,6 +22,18 @@
@@ -21,7 +21,7 @@ index d2264ce903105d12d76e111befbc55e8ce4428c9..799e2f260dae57aa73fea2c3ffc6031d
  #include "third_party/blink/public/common/peerconnection/webrtc_ip_handling_policy.h"
  
  #if BUILDFLAG(IS_WIN) && BUILDFLAG(GOOGLE_CHROME_BRANDING)
-@@ -34,6 +46,20 @@
+@@ -34,6 +46,22 @@
  
  void RegisterBrowserPrefs(PrefRegistrySimple* registry) {
    registry->RegisterBooleanPref(prefs::kAllowFileSelectionDialogs, true);
@@ -33,6 +33,8 @@ index d2264ce903105d12d76e111befbc55e8ce4428c9..799e2f260dae57aa73fea2c3ffc6031d
 +  // myArc: the Settings switch that sends links from other apps to Little
 +  // Arc.
 +  myarc::RegisterLittleArcPrefs(*registry);
++  // myArc: the folder that Folder Sync shares with other devices.
++  myarc::RegisterFolderSyncPrefs(*registry);
 +  // myArc: custom keyboard shortcut overrides from Settings > Shortcuts.
 +  myarc::RegisterShortcutPrefs(*registry);
 +  // myArc: the welcome record, one per install.
@@ -42,7 +44,7 @@ index d2264ce903105d12d76e111befbc55e8ce4428c9..799e2f260dae57aa73fea2c3ffc6031d
  
  #if !BUILDFLAG(IS_ANDROID)
    registry->RegisterIntegerPref(prefs::kRelaunchNotification, 0);
-@@ -122,6 +148,18 @@ void RegisterBrowserUserPrefs(user_prefs::PrefRegistrySyncable* registry) {
+@@ -122,6 +150,18 @@ void RegisterBrowserUserPrefs(user_prefs::PrefRegistrySyncable* registry) {
    registry->RegisterIntegerPref(prefs::kSessionRestoreInfoBarTimesShown, 0);
  #endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN)
  
@@ -61,7 +63,7 @@ index d2264ce903105d12d76e111befbc55e8ce4428c9..799e2f260dae57aa73fea2c3ffc6031d
    registry->RegisterBooleanPref(prefs::kHomePageIsNewTabPage, true,
                                  pref_registration_flags);
    registry->RegisterBooleanPref(prefs::kShowHomeButton, false,
-@@ -164,7 +202,9 @@ void RegisterBrowserUserPrefs(user_prefs::PrefRegistrySyncable* registry) {
+@@ -164,7 +204,9 @@ void RegisterBrowserUserPrefs(user_prefs::PrefRegistrySyncable* registry) {
    registry->RegisterStringPref(prefs::kWebRTCUDPPortRange, std::string());
    registry->RegisterBooleanPref(prefs::kWebRtcEventLogCollectionAllowed, false);
    registry->RegisterListPref(prefs::kWebRtcLocalIpsAllowedUrls);

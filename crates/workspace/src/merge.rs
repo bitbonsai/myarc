@@ -94,7 +94,7 @@ pub fn merge_snapshots(
 
     let mut report = MergeReport::default();
     let mut ids = Allocator::new(base, &local, &remote);
-    let remote = remap_remote(base, &local, &remote, &mut ids, &mut report)?;
+    let remote = remap_remote(base, &local, &remote, &mut ids, &mut report, false)?;
     let mut picker = Picker::default();
     let snapshot = merge_remapped(base, &local, &remote, &mut ids, &mut picker);
     report.conflicts_resolved = picker.conflicts;
@@ -102,6 +102,87 @@ pub fn merge_snapshots(
     // The final gate: what `from_snapshot` accepts is what the browser loads.
     let snapshot = Workspace::from_snapshot(snapshot)?.snapshot();
     Ok(MergeOutcome { snapshot, report })
+}
+
+/// A copy of `remote` with the IDs of `base` for every entity they share, for a
+/// `remote` whose writer descends from `base` but numbers entities its own way.
+/// Merge the copy against `base`, or against [`shared_with`] when `remote` may
+/// not have seen `base`.
+///
+/// Entities match by content as on a first sync. An entity edited since still
+/// matches by something telling: a Space by the URL of a Pin it still holds, and
+/// a folder or item that kept its ID by a Pin or its URL. One that changed past that reads as
+/// deleted and added again, which loses nothing.
+pub fn align(
+    base: &WorkspaceSnapshot,
+    remote: &WorkspaceSnapshot,
+) -> Result<WorkspaceSnapshot, WorkspaceError> {
+    check_header(base)?;
+    check_header(remote)?;
+    let base = Workspace::from_snapshot(base.clone())?.snapshot();
+    let remote = Workspace::from_snapshot(remote.clone())?.snapshot();
+    let mut ids = Allocator::new(None, &base, &remote);
+    let mut report = MergeReport::default();
+    let mut aligned = remap_remote(None, &base, &remote, &mut ids, &mut report, true)?;
+    aligned.windows = remote.windows;
+    for window in &mut aligned.windows {
+        window.space_id = aligned.spaces[0].id;
+        window.selected_item_id = None;
+    }
+    aligned.next_space_id = ids.space;
+    aligned.next_folder_id = ids.folder;
+    aligned.next_item_id = ids.item;
+    Ok(aligned)
+}
+
+/// What `base` holds that `remote` holds too. As the base of a merge, it keeps
+/// whatever `remote` lacks, for a `remote` that may never have seen it.
+pub fn shared_with(base: &WorkspaceSnapshot, remote: &WorkspaceSnapshot) -> WorkspaceSnapshot {
+    let spaces: BTreeSet<SpaceId> = remote.spaces.iter().map(|space| space.id).collect();
+    let folders = index_by(&remote.folders, |folder| folder.id);
+    let items: BTreeSet<ItemId> = remote.items.iter().map(|item| item.id).collect();
+    let archived: BTreeSet<ItemId> = remote.archived.iter().map(|tab| tab.id).collect();
+    let mut shared = base.clone();
+    shared.spaces.retain(|space| spaces.contains(&space.id));
+    shared.items.retain(|item| items.contains(&item.id));
+    shared.archived.retain(|tab| archived.contains(&tab.id));
+    shared.splits.retain(|split| remote.splits.contains(split));
+    shared.folders.retain_mut(|folder| {
+        let Some(theirs) = folders.get(&folder.id) else {
+            return false;
+        };
+        folder.items.retain(|item| theirs.items.contains(item));
+        true
+    });
+    shared
+}
+
+/// Whether two snapshots with aligned IDs hold the same, in any order. Windows,
+/// clocks and counters don't count.
+pub fn same_content(a: &WorkspaceSnapshot, b: &WorkspaceSnapshot) -> bool {
+    fn plain(snapshot: &WorkspaceSnapshot) -> WorkspaceSnapshot {
+        let mut plain = snapshot.clone();
+        plain.windows.clear();
+        plain.open_secs = 0;
+        for next in [
+            &mut plain.next_space_id,
+            &mut plain.next_item_id,
+            &mut plain.next_window_id,
+            &mut plain.next_folder_id,
+        ] {
+            *next = 0;
+        }
+        plain.spaces.sort_by_key(|space| space.id);
+        plain.items.sort_by_key(|item| item.id);
+        plain.archived.sort_by_key(|tab| tab.id);
+        plain.folders.sort_by_key(|folder| folder.id);
+        plain.splits.sort_by_key(|split| (split.left, split.right));
+        for folder in &mut plain.folders {
+            folder.items.sort_unstable();
+        }
+        plain
+    }
+    plain(a) == plain(b)
 }
 
 fn check_header(snapshot: &WorkspaceSnapshot) -> Result<(), WorkspaceError> {
@@ -308,6 +389,11 @@ impl<K: Ord + Clone> Candidates<K> {
         same
     }
 
+    /// The local entity with the same ID, whatever its key.
+    fn claim_id(&mut self, id: u64) -> bool {
+        self.keys.contains_key(&id) && self.taken.insert(id)
+    }
+
     /// The first unclaimed local entity with this key.
     fn claim(&mut self, key: &K, accept: impl Fn(u64) -> bool) -> Option<u64> {
         let id = self
@@ -363,12 +449,16 @@ fn folder_key(space_id: SpaceId, parent_id: Option<FolderId>, name: &str) -> Fol
 /// unless both hold Pins and share none, and archived tabs by URL and Space. A
 /// matched remote entity takes the local ID; every other remote ID that a
 /// local entity uses gets a fresh ID.
+///
+/// With `edited`, for [`align`], an entity that kept its ID also matches after
+/// an edit.
 fn remap_remote(
     base: Option<&WorkspaceSnapshot>,
     local: &WorkspaceSnapshot,
     remote: &WorkspaceSnapshot,
     ids: &mut Allocator,
     report: &mut MergeReport,
+    edited: bool,
 ) -> Result<WorkspaceSnapshot, WorkspaceError> {
     let mut remap = Remap::default();
     // Content matching is for first syncs only; see `merge_snapshots`.
@@ -403,6 +493,45 @@ fn remap_remote(
             resolved.insert(space.id);
         }
     }
+    if edited {
+        for space in &fresh_spaces {
+            if !resolved.contains(&space.id)
+                && let Some(local_id) = candidates.claim(&space_key(space), |_| true)
+            {
+                remap.spaces.insert(space.id, local_id);
+                resolved.insert(space.id);
+            }
+        }
+        // A renamed Space still holds a Pin it held before.
+        let pins = |snapshot: &WorkspaceSnapshot| {
+            let mut pins: BTreeMap<SpaceId, BTreeSet<String>> = BTreeMap::new();
+            for item in &snapshot.items {
+                if let (Placement::Pin { space_id }, Some(url)) =
+                    (item.placement, &item.canonical_url)
+                {
+                    pins.entry(space_id).or_default().insert(url.clone());
+                }
+            }
+            pins
+        };
+        let (ours, theirs) = (pins(local), pins(remote));
+        for space in &fresh_spaces {
+            let Some(theirs) = theirs.get(&space.id) else {
+                continue;
+            };
+            if resolved.contains(&space.id) {
+                continue;
+            }
+            let shares = |id: &SpaceId| ours.get(id).is_some_and(|ours| !ours.is_disjoint(theirs));
+            let same = std::iter::once(space.id)
+                .chain(local.spaces.iter().map(|space| space.id))
+                .find(|id| shares(id) && candidates.claim_id(*id));
+            if let Some(local_id) = same {
+                remap.spaces.insert(space.id, local_id);
+                resolved.insert(space.id);
+            }
+        }
+    }
     for space in &fresh_spaces {
         if resolved.contains(&space.id) {
             continue;
@@ -435,6 +564,23 @@ fn remap_remote(
             .is_some_and(|key| candidates.claim_same(item.id, key, |_| true))
         {
             resolved.insert(item.id);
+        }
+    }
+    if edited {
+        // A renamed or moved item still has its URL.
+        let urls: BTreeMap<ItemId, &str> = local
+            .items
+            .iter()
+            .filter_map(|item| Some((item.id, item.canonical_url.as_deref()?)))
+            .collect();
+        for (item, _) in &fresh_items {
+            if !resolved.contains(&item.id)
+                && item.canonical_url.is_some()
+                && urls.get(&item.id).copied() == item.canonical_url.as_deref()
+                && candidates.claim_id(item.id)
+            {
+                resolved.insert(item.id);
+            }
         }
     }
     for (item, key) in &fresh_items {
@@ -535,6 +681,17 @@ fn remap_remote(
         for (folder, key, items) in &keyed {
             if candidates.claim_same(folder.id, key, |id| shares(items, id)) {
                 resolved.insert(folder.id);
+            }
+        }
+        if edited {
+            // A renamed or moved folder still holds a Pin it held before.
+            for (folder, _, items) in &keyed {
+                let kept = local_contents
+                    .get(&folder.id)
+                    .is_some_and(|ours| !ours.is_disjoint(items));
+                if !resolved.contains(&folder.id) && kept && candidates.claim_id(folder.id) {
+                    resolved.insert(folder.id);
+                }
             }
         }
         for (folder, key, items) in &keyed {

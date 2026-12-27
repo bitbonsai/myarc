@@ -20,9 +20,9 @@ Requires **iPadOS 17 or later**.
 
 ## Sync with desktop myArc
 
-iCloud Drive Sync is opt-in and configured per Profile. Each Profile uses its own file (`profiles/<uuid>/workspace.json`) in your private iCloud container and merges concurrent edits safely across devices.
+Syncing is opt-in and set per Profile. Each Profile uses its own file (`profiles/<uuid>/workspace.json`) in your private iCloud container and merges concurrent edits safely across devices.
 
-1. On macOS, open `Settings > General > iCloud Drive Sync` and turn on **Sync with iCloud Drive** for the Profile you want to share.
+1. On macOS, open `Settings > General > Folder Sync`. If the folder shown isn't `~/Library/Mobile Documents/iCloud~dev~myarc~browser/Documents`, click Choose Folder…, press `Cmd+Shift+G` and paste that path. Then turn on **Sync with a folder** for the Profile you want to share.
 2. On iPadOS, open `Settings` in Bonsai Browser, select the matching Profile, and turn on **Sync with iCloud Drive**.
 3. Wait a few seconds for the first merge. Changes to Spaces, Favorites, folders, and pinned tabs sync automatically after that.
 

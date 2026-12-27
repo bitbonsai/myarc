@@ -41,9 +41,11 @@ pub mod folder;
 pub mod icloud_mirror;
 pub mod json_codec;
 pub mod merge;
+pub mod settings_sync;
 pub mod site_search;
 pub mod split;
 pub mod store;
+pub mod sync_folder;
 pub mod tidy;
 pub mod url_clean;
 

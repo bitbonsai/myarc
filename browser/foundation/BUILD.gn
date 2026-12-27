@@ -25,10 +25,12 @@ rust_static_library("workspace") {
     "workspace/src/onboarding.rs",
     "workspace/src/peek.rs",
     "workspace/src/selection.rs",
+    "workspace/src/settings_sync.rs",
     "workspace/src/site_icon.rs",
     "workspace/src/site_search.rs",
     "workspace/src/split.rs",
     "workspace/src/store.rs",
+    "workspace/src/sync_folder.rs",
     "workspace/src/tab_ops.rs",
     "workspace/src/title_badge.rs",
     "workspace/src/tidy.rs",
@@ -201,7 +203,7 @@ source_set("feed_prefs") {
   ]
 }
 
-# Per-Profile opt-in pref for macOS iCloud Drive workspace sync.
+# Folder Sync's folder, and each Profile's opt-in and sync ID.
 source_set("icloud_sync_prefs") {
   sources = [
     "icloud_sync_prefs.cc",
@@ -210,6 +212,43 @@ source_set("icloud_sync_prefs") {
   deps = [
     "//components/pref_registry",
     "//components/prefs",
+  ]
+}
+
+# The prefs Folder Sync shares between devices, as JSON for the merge core.
+source_set("settings_sync") {
+  sources = [
+    "settings_sync.cc",
+    "settings_sync.h",
+  ]
+  public_deps = [ "//base" ]
+  deps = [
+    ":auto_pip_prefs",
+    ":feed_prefs",
+    ":icloud_sync_prefs",
+    ":little_arc_prefs",
+    ":media_prefs",
+    ":shortcut_prefs",
+    "//chrome/common:constants",
+    "//components/prefs",
+  ]
+}
+
+executable("settings_sync_check") {
+  testonly = true
+  sources = [ "settings_sync_check.cc" ]
+  deps = [
+    ":auto_pip_prefs",
+    ":bridge",
+    ":control_prefs",
+    ":icloud_sync_prefs",
+    ":little_arc_prefs",
+    ":settings_sync",
+    ":shortcut_prefs",
+    "//base",
+    "//chrome/common:constants",
+    "//components/prefs",
+    "//components/prefs:test_support",
   ]
 }
 
@@ -299,20 +338,17 @@ source_set("workspace_service") {
   ]
   deps = [
     ":agent_profile",
+    ":icloud_sync_prefs",
     ":onboarding_prefs",
+    ":settings_sync",
     ":spaces_index",
     "//chrome/browser:browser_process",
     "//chrome/browser/profiles:profile",
+    "//chrome/common:non_code_constants",
     "//components/prefs",
     "//content/public/browser",
     "//url",
   ]
-  if (is_mac) {
-    deps += [
-      ":icloud_sync_prefs",
-      "//chrome/common:non_code_constants",
-    ]
-  }
 }
 
 source_set("boosts_service") {
@@ -1516,15 +1552,18 @@ source_set("settings_window") {
     ":agent_profile",
     ":auto_pip_prefs",
     ":boosts_service",
+    ":bridge",
     ":command_ids",
     ":controls",
     ":control_prefs",
+    ":icloud_sync_prefs",
     ":little_arc_prefs",
     ":shortcut_prefs",
     ":spaces_index",
     ":test_buildflags",
     ":webkit_playback_prefs",
     ":widevine_prefs",
+    ":workspace_service",
     "//cc/paint",
     "//chrome/browser:browser_process",
     "//chrome/browser:shell_integration",
@@ -1575,9 +1614,7 @@ source_set("settings_window") {
       "settings_window_mac.mm",
     ]
     deps += [
-      ":icloud_sync_prefs",
       ":updater",
-      ":workspace_service",
       "//components/remote_cocoa/common:mojo",
     ]
     frameworks = [ "Cocoa.framework" ]

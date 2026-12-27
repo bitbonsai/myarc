@@ -1,7 +1,9 @@
-//! Opt-in iCloud Drive mirror of a Profile's workspace for desktop.
+//! Opt-in mirror of a Profile's workspace in the sync folder, for desktop.
 //!
-//! Each Profile mirrors to its own `profiles/<sync id>/workspace.json` in the
-//! container's Documents folder, so two Profiles never share a file. The mirror
+//! The folder is iCloud Drive by default on macOS and any folder the user picks
+//! on macOS and Linux ([`crate::sync_folder`]). Each Profile mirrors to its own
+//! `profiles/<sync id>/workspace.json` there, so two Profiles never share a
+//! file. [`crate::settings_sync`] keeps settings next to it. The mirror
 //! holds only what makes sense elsewhere: no windows, and no readings of this
 //! device's browser-open clock.
 //!
@@ -12,34 +14,36 @@
 //!    installs and saves [`SyncPlan::local`], then calls [`commit`], which
 //!    writes the mirror and then the base.
 //!
-//! The base, [`BASE_FILE_NAME`], holds the exact bytes this device last left in
-//! the mirror. Comparing it with the mirror shows whether another device wrote
-//! since, with no separate hash to keep in step. Only an unchanged mirror gets
-//! a 3-way merge, which lets local deletions through. Any other mirror gets a
-//! 2-way union, which deletes nothing.
+//! The base, [`BASE_FILE_NAME`], holds the workspace as last synced, with this
+//! device's IDs, and the hash of the mirror it matched. Every mirror lists the
+//! hashes of the mirrors its content was merged from. That tells a deletion
+//! from ignorance: when the list has the base's mirror, whatever the mirror
+//! lacks was deleted there, and a 3-way merge deletes it here unless it was
+//! edited. Otherwise its writer never saw that mirror, as when a sync client
+//! kept one of two concurrent writes, and what it lacks is kept.
 //!
 //! The mirror is untrusted input: symlinks are refused, reads are bounded, and
 //! a file that fails to decode or merge is an actionable [`MirrorSyncError`]
 //! before anything is written. A file iCloud has evicted is reported, never
 //! treated as missing. Writes are staged, flushed and renamed into place.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fmt;
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use crate::json_codec::{self, CodecError, FILE_NAME};
-use crate::merge::merge_snapshots;
-use crate::{Workspace, WorkspaceSnapshot, store};
+use crate::json_codec::{self, CodecError, FILE_NAME, Value, object_get};
+use crate::merge::{align, merge_snapshots, same_content, shared_with};
+use crate::{Workspace, WorkspaceError, WorkspaceSnapshot, store, sync_folder};
 
-/// The iPadOS app's CloudKit / iCloud Drive container.
-pub const ICLOUD_CONTAINER_ID: &str = "iCloud.dev.myarc.browser";
-
-/// The bytes this device last left in the mirror, kept in the local Profile
-/// directory. Not the name used with the single shared mirror, whose base says
+/// The workspace as last synced, kept in the local Profile directory. Not the name used with the single shared mirror, whose base says
 /// nothing about a per-Profile file.
 pub const BASE_FILE_NAME: &str = "myarc-workspace-v1.icloud-profile-base.json";
+
+/// Holds one directory per mirrored Profile.
+pub(crate) const PROFILES_DIR: &str = "profiles";
 
 /// A Profile's mirrored file, inside `profiles/<sync id>`.
 pub const MIRROR_FILE_NAME: &str = "workspace.json";
@@ -47,26 +51,6 @@ pub const MIRROR_FILE_NAME: &str = "workspace.json";
 /// Largest mirrored file accepted, matching iPadOS
 /// `SyncConflictResolver.byteLimit`.
 pub const MAX_MIRROR_BYTES: usize = 20 * 1024 * 1024;
-
-/// The iCloud Drive Documents folder of [`ICLOUD_CONTAINER_ID`], or `None`
-/// off macOS or when `HOME` is unset. The folder may not exist yet.
-pub fn default_icloud_documents_dir() -> Option<PathBuf> {
-    #[cfg(target_os = "macos")]
-    {
-        let home = std::env::var_os("HOME").filter(|home| !home.is_empty())?;
-        Some(
-            PathBuf::from(home)
-                .join("Library")
-                .join("Mobile Documents")
-                .join(ICLOUD_CONTAINER_ID.replace('.', "~"))
-                .join("Documents"),
-        )
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        None
-    }
-}
 
 /// What [`prepare`] worked out. Nothing is written until the caller acts on it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -78,7 +62,17 @@ pub struct SyncPlan {
     pub mirror: Vec<u8>,
     /// What the mirror held when read; empty when it was missing.
     pub observed: Vec<u8>,
+    /// What the base file should hold.
+    pub base: Vec<u8>,
 }
+
+/// Lists, in a mirror, the hashes of the mirrors its content came from.
+const PARENTS_KEY: &str = "sync_parents";
+/// Names, in the base, the hash of the mirror it matched.
+const MIRROR_KEY: &str = "sync_mirror";
+/// Most hashes a mirror lists. A device that falls further behind keeps what
+/// others deleted in the meantime.
+const MAX_PARENTS: usize = 64;
 
 #[derive(Debug)]
 pub enum MirrorSyncError {
@@ -90,8 +84,16 @@ pub enum MirrorSyncError {
     Symlink(PathBuf),
     /// A file is larger than the limit and was not read.
     TooLarge { path: PathBuf, max: usize },
-    /// A file is not a workspace this build can read.
+    /// A file is not a workspace or settings file this build can read.
     Invalid { path: PathBuf, reason: String },
+    /// A newer build wrote the file, so this one must not replace it.
+    Newer(PathBuf),
+    /// Merging would keep more entries than fit.
+    Full(&'static str),
+    /// The sync folder is gone, as on a drive that is not mounted.
+    FolderMissing(PathBuf),
+    /// The sync folder's path is not absolute.
+    FolderNotAbsolute(PathBuf),
     /// The Profile's sync ID is not a lowercase UUID.
     InvalidSyncId,
     /// The two snapshots cannot be merged.
@@ -122,21 +124,38 @@ impl fmt::Display for MirrorSyncError {
             ),
             Self::TooLarge { path, max } => write!(
                 f,
-                "{} is larger than {max} bytes; the local workspace was left untouched; move the file aside to sync again",
+                "{} is larger than {max} bytes; nothing on this device was changed; move the file aside to sync again",
                 path.display()
             ),
             Self::Invalid { path, reason } => write!(
                 f,
-                "{} is not a readable workspace ({reason}); the local workspace was left untouched; move the file aside to sync again",
+                "{} is not readable ({reason}); nothing on this device was changed; move the file aside to sync again",
                 path.display()
             ),
             Self::InvalidSyncId => write!(
                 f,
-                "this Profile's iCloud sync ID is not valid; turn iCloud Sync off and on again"
+                "this Profile's sync ID is not valid; turn Folder Sync off and on again"
+            ),
+            Self::Newer(path) => write!(
+                f,
+                "a newer myArc wrote {}; update myArc on this device to sync again",
+                path.display()
+            ),
+            Self::Full(what) => write!(
+                f,
+                "this device and the sync folder together have too many {what}; remove some here, then sync again"
+            ),
+            Self::FolderMissing(_) => f.write_str(
+                "the sync folder is missing; reconnect its drive or choose another folder",
+            ),
+            Self::FolderNotAbsolute(path) => write!(
+                f,
+                "the sync folder {} is not a full path; choose the folder again",
+                path.display()
             ),
             Self::Merge(reason) => write!(
                 f,
-                "cannot merge the iCloud workspace ({reason}); the local workspace was left untouched"
+                "cannot merge the synced workspace ({reason}); the local workspace was left untouched"
             ),
             Self::ICloudUnavailable(_) => write!(
                 f,
@@ -149,14 +168,14 @@ impl fmt::Display for MirrorSyncError {
 
 impl std::error::Error for MirrorSyncError {}
 
-fn io_error(path: &Path, action: &str, error: io::Error) -> MirrorSyncError {
+pub(crate) fn io_error(path: &Path, action: &str, error: io::Error) -> MirrorSyncError {
     MirrorSyncError::Io {
         path: path.to_path_buf(),
         message: format!("cannot {action}: {error}"),
     }
 }
 
-fn codec_error(path: &Path, error: CodecError) -> MirrorSyncError {
+pub(crate) fn codec_error(path: &Path, error: CodecError) -> MirrorSyncError {
     match error {
         CodecError::TooLarge { max, .. } => MirrorSyncError::TooLarge {
             path: path.to_path_buf(),
@@ -175,14 +194,14 @@ fn codec_error(path: &Path, error: CodecError) -> MirrorSyncError {
 }
 
 /// Refuses a symlink at `path` without following it.
-fn refuse_symlink(path: &Path) -> Result<(), MirrorSyncError> {
+pub(crate) fn refuse_symlink(path: &Path) -> Result<(), MirrorSyncError> {
     json_codec::check_not_symlink(path)
         .map(|_| ())
         .map_err(|error| codec_error(path, error))
 }
 
 /// Reads a regular file of at most `max` bytes; `None` when missing.
-fn read_untrusted(path: &Path, max: usize) -> Result<Option<Vec<u8>>, MirrorSyncError> {
+pub(crate) fn read_untrusted(path: &Path, max: usize) -> Result<Option<Vec<u8>>, MirrorSyncError> {
     refuse_symlink(path)?;
     match fs::symlink_metadata(path) {
         Ok(metadata) if !metadata.is_file() => {
@@ -216,8 +235,8 @@ fn decode(path: &Path, bytes: &[u8]) -> Result<WorkspaceSnapshot, MirrorSyncErro
 }
 
 /// Replaces `path` with `bytes` in one atomic rename after syncing a temporary
-/// sibling to disk. The temporary name is hidden so iCloud Drive does not upload it.
-fn write_atomically(path: &Path, bytes: &[u8]) -> Result<(), MirrorSyncError> {
+/// sibling to disk. The temporary name is hidden so a sync client does not upload it.
+pub(crate) fn write_atomically(path: &Path, bytes: &[u8]) -> Result<(), MirrorSyncError> {
     refuse_symlink(path)?;
     let dir = path.parent().unwrap_or_else(|| Path::new("."));
     let mut temp_name = OsString::from(".");
@@ -253,31 +272,49 @@ pub fn forget_base(local_dir: &Path) {
     let _ = fs::remove_file(local_dir.join(BASE_FILE_NAME));
 }
 
-/// The Profile's mirrored file. The ID comes from an editable preference and
-/// names a directory, so anything but a lowercase UUID is refused.
-fn mirror_path(documents_dir: &Path, sync_id: &str) -> Result<PathBuf, MirrorSyncError> {
-    let valid = sync_id.len() == 36
-        && sync_id
-            .bytes()
-            .enumerate()
-            .all(|(index, byte)| match index {
-                8 | 13 | 18 | 23 => byte == b'-',
-                _ => matches!(byte, b'0'..=b'9' | b'a'..=b'f'),
-            });
-    if !valid {
+/// Whether `id` is a lowercase UUID.
+pub(crate) fn is_sync_id(id: &str) -> bool {
+    id.len() == 36
+        && id.bytes().enumerate().all(|(index, byte)| match index {
+            8 | 13 | 18 | 23 => byte == b'-',
+            _ => matches!(byte, b'0'..=b'9' | b'a'..=b'f'),
+        })
+}
+
+/// `file` in the Profile's mirrored directory. The ID comes from an editable
+/// preference and names a directory, so anything but a lowercase UUID is
+/// refused.
+pub(crate) fn profile_file(
+    folder: &Path,
+    sync_id: &str,
+    file: &str,
+) -> Result<PathBuf, MirrorSyncError> {
+    if !is_sync_id(sync_id) {
         return Err(MirrorSyncError::InvalidSyncId);
     }
-    let profiles = documents_dir.join("profiles");
+    let profiles = folder.join(PROFILES_DIR);
     let dir = profiles.join(sync_id);
-    for dir in [documents_dir, &profiles, &dir] {
+    for dir in [folder, &profiles, &dir] {
         refuse_symlink(dir)?;
     }
-    Ok(dir.join(MIRROR_FILE_NAME))
+    Ok(dir.join(file))
+}
+
+/// Creates the directory that holds the mirrored file at `path`.
+pub(crate) fn create_mirror_dir(path: &Path) -> Result<(), MirrorSyncError> {
+    let dir = store::parent_dir(path);
+    fs::create_dir_all(dir).map_err(|error| {
+        if error.kind() == io::ErrorKind::PermissionDenied && sync_folder::is_icloud(dir) {
+            MirrorSyncError::ICloudUnavailable(dir.to_path_buf())
+        } else {
+            io_error(dir, "create", error)
+        }
+    })
 }
 
 /// Reads a mirrored file, or `None` when there is none in iCloud either.
-fn read_mirror(path: &Path) -> Result<Option<Vec<u8>>, MirrorSyncError> {
-    let bytes = read_untrusted(path, MAX_MIRROR_BYTES)?;
+pub(crate) fn read_mirror(path: &Path, max: usize) -> Result<Option<Vec<u8>>, MirrorSyncError> {
+    let bytes = read_untrusted(path, max)?;
     if bytes.is_none() {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         let placeholder = path.with_file_name(format!(".{name}.icloud"));
@@ -302,46 +339,172 @@ fn shared(snapshot: &WorkspaceSnapshot) -> WorkspaceSnapshot {
     shared
 }
 
+/// FNV-1a, which tells versions of one file apart. It guards nothing: whoever
+/// can write a chosen hash into the folder can write the workspace too.
+fn hash(bytes: &[u8]) -> String {
+    let hash = bytes.iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3)
+    });
+    format!("{hash:016x}")
+}
+
+/// Encodes a workspace with one more field, which readers ignore.
+fn encode_with(snapshot: &WorkspaceSnapshot, key: &str, value: &Value) -> Vec<u8> {
+    let mut json = json_codec::encode_workspace_json(snapshot);
+    json.pop();
+    json.push_str(&format!(",\"{key}\":"));
+    json_codec::push_value(&mut json, value);
+    json.push('}');
+    json.into_bytes()
+}
+
+/// A top-level field of a file that already decoded as a workspace.
+fn extra_field(bytes: &[u8], key: &str) -> Option<Value> {
+    let root = json_codec::parse_value(std::str::from_utf8(bytes).ok()?).ok()?;
+    object_get(root.as_object()?, key).cloned()
+}
+
+/// The last sync, with this device's IDs.
+struct Base {
+    snapshot: WorkspaceSnapshot,
+    /// The hash of the mirror it matched.
+    mirror: String,
+}
+
+/// Reads the base. An unreadable one only loses the history, which makes the
+/// sync a union.
+fn read_base(path: &Path) -> Option<Base> {
+    let bytes = read_untrusted(path, MAX_MIRROR_BYTES).ok().flatten()?;
+    let snapshot = decode(path, &bytes).ok()?;
+    let mirror = match extra_field(&bytes, MIRROR_KEY) {
+        Some(value) => value.as_str()?.to_owned(),
+        // Older builds kept a copy of the mirror itself.
+        None => hash(&bytes),
+    };
+    Some(Base { snapshot, mirror })
+}
+
+/// Merges the mirror's workspace into `local`. `parents` are the hashes the
+/// mirror lists.
+fn merge(
+    base: Option<&Base>,
+    local: &WorkspaceSnapshot,
+    remote: &WorkspaceSnapshot,
+    remote_hash: &str,
+    parents: &[String],
+) -> Result<WorkspaceSnapshot, WorkspaceError> {
+    let Some(base) = base else {
+        return Ok(merge_snapshots(None, local, remote)?.snapshot);
+    };
+    // The base has no view times, so none may read as an edit here.
+    let mut plain = local.clone();
+    for item in &mut plain.items {
+        item.last_viewed_secs = 0;
+    }
+    let mut merged = if base.mirror == remote_hash {
+        merge_snapshots(Some(&base.snapshot), &plain, &base.snapshot)?
+    } else {
+        let remote = align(&base.snapshot, remote)?;
+        if parents.contains(&base.mirror) {
+            merge_snapshots(Some(&base.snapshot), &plain, &remote)?
+        } else {
+            let known = shared_with(&base.snapshot, &remote);
+            merge_snapshots(Some(&known), &plain, &remote)?
+        }
+    }
+    .snapshot;
+    let viewed: BTreeMap<_, _> = local
+        .items
+        .iter()
+        .map(|item| (item.id, item.last_viewed_secs))
+        .collect();
+    for item in &mut merged.items {
+        item.last_viewed_secs = viewed.get(&item.id).copied().unwrap_or(0);
+    }
+    Ok(merged)
+}
+
 /// Phase 1: works out a sync of `local_dir`'s workspace file with the mirror of
 /// `sync_id`, writing nothing. With `seed_legacy` (the default Profile), a first
 /// sync that finds no mirror merges the single file older builds and iPadOS
-/// keep in `documents_dir`.
+/// keep in `folder`.
 pub fn prepare(
     local_dir: &Path,
-    documents_dir: &Path,
+    folder: &Path,
     sync_id: &str,
     seed_legacy: bool,
 ) -> Result<SyncPlan, MirrorSyncError> {
+    sync_folder::check(folder)?;
     let local_path = local_dir.join(FILE_NAME);
-    let base_path = local_dir.join(BASE_FILE_NAME);
-    let mut remote_path = mirror_path(documents_dir, sync_id)?;
+    let mut remote_path = profile_file(folder, sync_id, MIRROR_FILE_NAME)?;
     let local_bytes = read_untrusted(&local_path, json_codec::MAX_FILE_BYTES)?
         .ok_or_else(|| MirrorSyncError::LocalMissing(local_path.clone()))?;
     let local = decode(&local_path, &local_bytes)?;
-    // An unreadable base only loses the history, which makes this a union.
-    let base_bytes = read_untrusted(&base_path, MAX_MIRROR_BYTES).ok().flatten();
+    let base = read_base(&local_dir.join(BASE_FILE_NAME));
 
-    let mut remote_bytes = read_mirror(&remote_path)?;
+    let mut remote_bytes = read_mirror(&remote_path, MAX_MIRROR_BYTES)?;
     let observed = remote_bytes.clone().unwrap_or_default();
-    if remote_bytes.is_none() && base_bytes.is_none() && seed_legacy {
-        remote_path = documents_dir.join(FILE_NAME);
-        remote_bytes = read_mirror(&remote_path)?;
+    if remote_bytes.is_none() && base.is_none() && seed_legacy {
+        remote_path = folder.join(FILE_NAME);
+        remote_bytes = read_mirror(&remote_path, MAX_MIRROR_BYTES)?;
     }
-    let Some(remote_bytes) = remote_bytes else {
-        return Ok(SyncPlan {
-            local: None,
-            mirror: json_codec::encode_workspace_json(&shared(&local)).into_bytes(),
-            observed,
-        });
-    };
 
-    let remote = shared(&decode(&remote_path, &remote_bytes)?);
-    let base = (base_bytes.as_ref() == Some(&remote_bytes)).then_some(&remote);
-    let merged = merge_snapshots(base, &local, &remote)
-        .map_err(|error| MirrorSyncError::Merge(error.to_string()))?
-        .snapshot;
+    let mut parents: Vec<String> = Vec::new();
+    let mut unchanged = false;
+    let merged = match &remote_bytes {
+        None => local.clone(),
+        Some(bytes) => {
+            let remote = shared(&decode(&remote_path, bytes)?);
+            let remote_hash = hash(bytes);
+            let listed: Vec<String> = extra_field(bytes, PARENTS_KEY)
+                .as_ref()
+                .and_then(Value::as_array)
+                .unwrap_or_default()
+                .iter()
+                .filter_map(Value::as_str)
+                .take(MAX_PARENTS)
+                .map(str::to_owned)
+                .collect();
+            let failed = |error: WorkspaceError| MirrorSyncError::Merge(error.to_string());
+            let merged =
+                merge(base.as_ref(), &local, &remote, &remote_hash, &listed).map_err(failed)?;
+            unchanged = !observed.is_empty()
+                && match &base {
+                    Some(base) if base.mirror == remote_hash => {
+                        json_codec::encode_workspace_json(&shared(&merged))
+                            == json_codec::encode_workspace_json(&base.snapshot)
+                    }
+                    // Another device's IDs and order are no reason to write.
+                    _ => {
+                        let ours = shared(&merged);
+                        same_content(&ours, &align(&ours, &remote).map_err(failed)?)
+                    }
+                };
+            parents.push(remote_hash);
+            parents.extend(base.iter().map(|base| base.mirror.clone()));
+            parents.extend(listed);
+            merged
+        }
+    };
+    if remote_bytes.is_none() {
+        parents.extend(base.iter().map(|base| base.mirror.clone()));
+    }
+    let mut seen = BTreeSet::new();
+    parents.retain(|parent| seen.insert(parent.clone()));
+    parents.truncate(MAX_PARENTS);
+
+    let mirror = if unchanged {
+        observed.clone()
+    } else {
+        let parents = parents.into_iter().map(Value::String).collect();
+        encode_with(&shared(&merged), PARENTS_KEY, &Value::Array(parents))
+    };
+    let base = encode_with(&shared(&merged), MIRROR_KEY, &Value::String(hash(&mirror)));
     let merged_bytes = json_codec::encode_workspace_json(&merged).into_bytes();
-    if merged_bytes.len() > json_codec::MAX_FILE_BYTES {
+    if [&merged_bytes, &mirror, &base]
+        .iter()
+        .any(|bytes| bytes.len() > json_codec::MAX_FILE_BYTES)
+    {
         return Err(MirrorSyncError::Merge(format!(
             "the merged workspace is larger than {} bytes",
             json_codec::MAX_FILE_BYTES
@@ -353,10 +516,12 @@ pub fn prepare(
     let loaded = Workspace::from_snapshot(local)
         .map_err(|error| MirrorSyncError::Merge(error.to_string()))?
         .snapshot();
+    let changed = remote_bytes.is_some() && merged != loaded;
     Ok(SyncPlan {
-        local: (merged != loaded).then_some(merged_bytes),
-        mirror: json_codec::encode_workspace_json(&shared(&merged)).into_bytes(),
+        local: changed.then_some(merged_bytes),
+        mirror,
         observed,
+        base,
     })
 }
 
@@ -366,29 +531,23 @@ pub fn prepare(
 /// mirror changed since [`prepare`]; sync again then.
 pub fn commit(
     local_dir: &Path,
-    documents_dir: &Path,
+    folder: &Path,
     sync_id: &str,
     plan: &SyncPlan,
 ) -> Result<bool, MirrorSyncError> {
-    let path = mirror_path(documents_dir, sync_id)?;
-    if read_mirror(&path)?.unwrap_or_default() != plan.observed {
+    sync_folder::check(folder)?;
+    let path = profile_file(folder, sync_id, MIRROR_FILE_NAME)?;
+    if read_mirror(&path, MAX_MIRROR_BYTES)?.unwrap_or_default() != plan.observed {
         return Ok(false);
     }
     if plan.mirror != plan.observed {
-        let dir = store::parent_dir(&path);
-        fs::create_dir_all(dir).map_err(|error| {
-            if error.kind() == io::ErrorKind::PermissionDenied {
-                MirrorSyncError::ICloudUnavailable(dir.to_path_buf())
-            } else {
-                io_error(dir, "create", error)
-            }
-        })?;
+        create_mirror_dir(&path)?;
         write_atomically(&path, &plan.mirror)?;
     }
     let base_path = local_dir.join(BASE_FILE_NAME);
     let base = read_untrusted(&base_path, MAX_MIRROR_BYTES).ok().flatten();
-    if base.as_ref() != Some(&plan.mirror) {
-        write_atomically(&base_path, &plan.mirror)?;
+    if base.as_ref() != Some(&plan.base) {
+        write_atomically(&base_path, &plan.base)?;
     }
     Ok(true)
 }
@@ -496,6 +655,7 @@ mod tests {
     const START: &str = "https://start.test/";
     const A: &str = "https://a.test/";
     const B: &str = "https://b.test/";
+    const C: &str = "https://c.test/";
 
     #[test]
     fn a_first_sync_pushes_and_then_settles() {
@@ -503,7 +663,9 @@ mod tests {
         save_pins(&dirs.a, &[START]);
         assert_eq!(dirs.sync(&dirs.a).local, None);
         let mirror = fs::read(dirs.mirror(ID)).unwrap();
-        assert_eq!(fs::read(dirs.a.join(BASE_FILE_NAME)).unwrap(), mirror);
+        let base = fs::read(dirs.a.join(BASE_FILE_NAME)).unwrap();
+        let matched = extra_field(&base, MIRROR_KEY);
+        assert_eq!(matched, Some(Value::String(hash(&mirror))));
         // No temporary file is left for iCloud to upload.
         let dir = dirs.mirror(ID).parent().unwrap().to_path_buf();
         assert_eq!(fs::read_dir(dir).unwrap().count(), 1);
@@ -566,6 +728,184 @@ mod tests {
         save(&dirs.mirror(ID), &with_pins(&[START]));
         dirs.sync(&dirs.a);
         assert_eq!(urls(&dirs.a.join(FILE_NAME)), [A, B, START]);
+    }
+
+    /// Two devices that both start with content of their own, so their IDs for
+    /// the same Pin differ.
+    fn two_settled_devices() -> Dirs {
+        let dirs = Dirs::new();
+        save_pins(&dirs.a, &[START, A, C]);
+        save_pins(&dirs.b, &[C, START]);
+        dirs.sync(&dirs.a);
+        dirs.sync(&dirs.b);
+        dirs.sync(&dirs.a);
+        assert_eq!(urls(&dirs.b.join(FILE_NAME)), [A, C, START]);
+        dirs
+    }
+
+    fn settle(dirs: &Dirs) {
+        for dir in [&dirs.b, &dirs.a, &dirs.b, &dirs.a] {
+            dirs.sync(dir);
+        }
+        for dir in [&dirs.a, &dirs.b] {
+            let plan = dirs.sync(dir);
+            assert_eq!(plan.local, None);
+            assert_eq!(plan.mirror, plan.observed, "devices keep rewriting");
+        }
+    }
+
+    #[test]
+    fn a_rename_and_a_deletion_reach_the_other_device() {
+        let dirs = two_settled_devices();
+        for (from, to, space, gone) in
+            [(&dirs.a, &dirs.b, "Work", A), (&dirs.b, &dirs.a, "Play", C)]
+        {
+            let mut edited = load(&from.join(FILE_NAME));
+            edited.spaces[0].name = String::from(space);
+            edited
+                .items
+                .retain(|item| item.canonical_url.as_deref() != Some(gone));
+            edited.items[0].name = format!("Pin in {space}");
+            save(&from.join(FILE_NAME), &edited);
+            dirs.sync(from);
+            dirs.sync(to);
+            settle(&dirs);
+            for dir in [from, to] {
+                let workspace = load(&dir.join(FILE_NAME));
+                let names: Vec<_> = workspace.spaces.iter().map(|s| s.name.as_str()).collect();
+                assert_eq!(names, [space]);
+                assert!(!urls(&dir.join(FILE_NAME)).contains(&gone.to_string()));
+                let renamed = format!("Pin in {space}");
+                assert_eq!(
+                    workspace.items.iter().filter(|i| i.name == renamed).count(),
+                    1
+                );
+            }
+        }
+        assert_eq!(urls(&dirs.a.join(FILE_NAME)), [START]);
+    }
+
+    #[test]
+    fn a_viewed_tab_closed_elsewhere_closes_here() {
+        let dirs = two_settled_devices();
+        let mut viewed = load(&dirs.b.join(FILE_NAME));
+        for item in &mut viewed.items {
+            item.last_viewed_secs = 50;
+        }
+        viewed.open_secs = 60;
+        save(&dirs.b.join(FILE_NAME), &viewed);
+        save_pins(&dirs.a, &[START]);
+        dirs.sync(&dirs.a);
+        dirs.sync(&dirs.b);
+        let left = load(&dirs.b.join(FILE_NAME)).items;
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].last_viewed_secs, 50);
+    }
+
+    #[test]
+    fn an_edit_here_survives_a_deletion_elsewhere() {
+        let dirs = two_settled_devices();
+        let mut edited = load(&dirs.b.join(FILE_NAME));
+        for item in &mut edited.items {
+            item.name = String::from("Mine");
+        }
+        save(&dirs.b.join(FILE_NAME), &edited);
+        save_pins(&dirs.a, &[START]);
+        dirs.sync(&dirs.a);
+        settle(&dirs);
+        assert_eq!(urls(&dirs.a.join(FILE_NAME)), [A, C, START]);
+    }
+
+    #[test]
+    fn a_write_that_never_saw_ours_deletes_nothing() {
+        let dirs = two_settled_devices();
+        let stale = fs::read(dirs.mirror(ID)).unwrap();
+        save_pins(&dirs.a, &[START, A, C, B]);
+        dirs.sync(&dirs.a);
+        // The sync client drops this device's write and keeps the other's,
+        // which was made from the older mirror.
+        fs::write(dirs.mirror(ID), &stale).unwrap();
+        let mut renamed = load(&dirs.b.join(FILE_NAME));
+        renamed.spaces[0].name = String::from("Work");
+        save(&dirs.b.join(FILE_NAME), &renamed);
+        dirs.sync(&dirs.b);
+        settle(&dirs);
+        for dir in [&dirs.a, &dirs.b] {
+            assert_eq!(urls(&dir.join(FILE_NAME)), [A, B, C, START]);
+            let spaces = load(&dir.join(FILE_NAME)).spaces;
+            assert_eq!(spaces.len(), 1);
+            assert_eq!(spaces[0].name, "Work");
+        }
+    }
+
+    #[test]
+    fn three_devices_editing_at_random_stop_writing() {
+        for seed in 1..=8_u64 {
+            let dirs = Dirs::new();
+            let c = dirs.root.join("c");
+            fs::create_dir_all(&c).unwrap();
+            let devices = [&dirs.a, &dirs.b, &c];
+            save_pins(&dirs.a, &[START, A]);
+            save_pins(&dirs.b, &[B, START]);
+            save_pins(&c, &[C]);
+            let mut state = seed;
+            let mut random = |max: u64| {
+                state = state
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(1);
+                (state >> 33) % max
+            };
+            for step in 0..25 {
+                let device = devices[random(3) as usize];
+                let path = device.join(FILE_NAME);
+                let mut edited = load(&path);
+                let pick = random(edited.items.len().max(1) as u64) as usize;
+                match random(5) {
+                    0 if !edited.items.is_empty() => {
+                        edited.items.remove(pick);
+                    }
+                    1 if !edited.items.is_empty() => {
+                        edited.items[pick].name = format!("name {step}");
+                    }
+                    2 => edited.spaces[0].name = format!("Space {step}"),
+                    3 => {
+                        let space_id = edited.spaces[0].id;
+                        let url = format!("https://new-{step}.test/");
+                        add(&mut edited, Placement::Pin { space_id }, &url, 0);
+                    }
+                    _ => {}
+                }
+                save(&path, &edited);
+                dirs.sync(devices[random(3) as usize]);
+            }
+            for _ in 0..4 {
+                devices.iter().for_each(|device| {
+                    dirs.sync(device);
+                });
+            }
+            let mirrored = urls(&dirs.mirror(ID));
+            for device in devices {
+                let plan = dirs.sync(device);
+                assert_eq!(plan.mirror, plan.observed, "seed {seed} keeps rewriting");
+                assert_eq!(urls(&device.join(FILE_NAME)), mirrored, "seed {seed}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_base_from_an_older_build_still_counts() {
+        let dirs = Dirs::new();
+        save_pins(&dirs.a, &[START, A]);
+        // It was a copy of the mirror, which listed no parents.
+        let old = json_codec::encode_workspace_json(&shared(&with_pins(&[START, A])));
+        fs::create_dir_all(dirs.mirror(ID).parent().unwrap()).unwrap();
+        fs::write(dirs.mirror(ID), &old).unwrap();
+        fs::write(dirs.a.join(BASE_FILE_NAME), &old).unwrap();
+        let mut edited = load(&dirs.a.join(FILE_NAME));
+        edited.items.truncate(1);
+        save(&dirs.a.join(FILE_NAME), &edited);
+        assert_eq!(dirs.sync(&dirs.a).local, None);
+        assert_eq!(urls(&dirs.mirror(ID)), [START]);
     }
 
     #[test]
@@ -694,12 +1034,5 @@ mod tests {
         assert!(matches!(result, Err(MirrorSyncError::Symlink(_))));
         let left = fs::read(outside.join(MIRROR_FILE_NAME)).unwrap();
         assert_eq!(left, b"not mine");
-    }
-
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn the_default_dir_is_the_containers_documents_folder() {
-        let dir = default_icloud_documents_dir().expect("HOME is set");
-        assert!(dir.ends_with("Library/Mobile Documents/iCloud~dev~myarc~browser/Documents"));
     }
 }

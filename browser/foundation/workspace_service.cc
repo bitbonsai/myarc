@@ -7,8 +7,10 @@
 #include <unordered_set>
 #include <utility>
 
+#include "base/auto_reset.h"
 #include "base/containers/span.h"
 #include "base/files/file.h"
+#include "base/files/file_path_watcher.h"
 #include "base/functional/bind.h"
 #include "base/json/json_reader.h"
 #include "base/json/string_escape.h"
@@ -16,27 +18,26 @@
 #include "base/logging.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
+#include "base/task/bind_post_task.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/task/thread_pool.h"
 #include "base/threading/sequence_local_storage_slot.h"
 #include "base/time/time.h"
 #include "base/timer/elapsed_timer.h"
+#include "base/uuid.h"
 #include "base/values.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/profiles/profile.h"
+#include "chrome/common/chrome_constants.h"
+#include "components/prefs/pref_service.h"
 #include "content/public/browser/browser_thread.h"
 #include "myarc/agent_profile.h"
+#include "myarc/icloud_sync_prefs.h"
 #include "myarc/onboarding_prefs.h"
+#include "myarc/settings_sync.h"
 #include "myarc/spaces_index.h"
 #include "url/gurl.h"
 #include "url/url_constants.h"
-
-#if BUILDFLAG(IS_MAC)
-#include "base/uuid.h"
-#include "chrome/common/chrome_constants.h"
-#include "components/prefs/pref_service.h"
-#include "myarc/icloud_sync_prefs.h"
-#endif
 
 namespace myarc {
 namespace {
@@ -50,9 +51,7 @@ constexpr size_t kMaxMetadataBytes = 20 * 1024 * 1024;
 constexpr size_t kMaxJsonDepth = 8;
 // Auto Archive's default "Archive tabs after", which files leave unwritten.
 constexpr uint64_t kDefaultArchiveIntervalSecs = 12 * 60 * 60;
-#if BUILDFLAG(IS_MAC)
-constexpr base::TimeDelta kICloudSyncDebounce = base::Seconds(5);
-#endif
+constexpr base::TimeDelta kFolderSyncDebounce = base::Seconds(5);
 
 scoped_refptr<base::SequencedTaskRunner> WorkspaceIoRunner() {
   DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
@@ -750,7 +749,7 @@ MetadataResult ReadWorkspaceMetadata(const base::FilePath& path) {
                  << "file as " << aside << ".";
   }
   const std::string dir = path.DirName().AsUTF8Unsafe();
-  foundation::forget_icloud_base(PathStr(dir));
+  foundation::forget_sync_base(PathStr(dir));
   from_backup.from_backup = true;
   return from_backup;
 }
@@ -776,9 +775,7 @@ WorkspaceService& WorkspaceService::ForProfile(Profile& profile) {
 WorkspaceService::WorkspaceService(Profile& profile)
     : ephemeral_(profile.IsOffTheRecord() || profile.IsGuestSession() ||
                  profile.IsSystemProfile()),
-#if BUILDFLAG(IS_MAC)
       profile_(ephemeral_ ? nullptr : &profile),
-#endif
       profile_dir_(profile.GetBaseName().AsUTF8Unsafe()),
       metadata_path_(ephemeral_ ? base::FilePath()
                                 : profile.GetPath().AppendASCII(
@@ -788,16 +785,28 @@ WorkspaceService::WorkspaceService(Profile& profile)
       storage_state_(ephemeral_ ? StorageState::kEphemeral
                                 : StorageState::kLoading) {
   DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
+  if (profile_) {
+    profile_observation_.Observe(profile_);
+  }
 }
 
 WorkspaceService::~WorkspaceService() {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-#if BUILDFLAG(IS_MAC)
   shutting_down_ = true;
-  icloud_sync_timer_.Stop();
-#endif
   // Managed Profiles die in StartTearDown, before ThreadPool::Shutdown.
   FlushForShutdown();
+}
+
+void WorkspaceService::OnProfileWillBeDestroyed(Profile* profile) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  // This service outlives the Profile's prefs. Saving still works.
+  shutting_down_ = true;
+  folder_sync_timer_.Stop();
+  local_state_registrar_.Reset();
+  profile_registrar_.Reset();
+  folder_watcher_.Reset();
+  profile_observation_.Reset();
+  profile_ = nullptr;
 }
 
 uint64_t WorkspaceService::reload_generation() const {
@@ -879,9 +888,7 @@ void WorkspaceService::OnLoaded(internal::MetadataResult result) {
       result.error = std::string(restored.error) +
                      ". Metadata preserved. Recover file and retry loading.";
     } else {
-#if BUILDFLAG(IS_MAC)
       file_exists_ = true;
-#endif
       if (foundation::prune_archived_tabs(*workspace_, NowSecs()).id) {
         // Entries that expired while the browser was closed leave the file too.
         dirty_ = true;
@@ -964,11 +971,9 @@ void WorkspaceService::OnLoaded(internal::MetadataResult result) {
     }
     std::move(done).Run();
   }
-#if BUILDFLAG(IS_MAC)
-  if (weak && CanMutate() && IsICloudSyncEnabled()) {
-    SyncWithICloudNow();
+  if (weak && CanMutate() && IsFolderSyncEnabled()) {
+    SyncFolderNow();
   }
-#endif
 }
 
 foundation::MutationResult WorkspaceService::Changed(
@@ -1101,11 +1106,9 @@ bool WorkspaceService::Save() {
   storage_state_ = StorageState::kWritten;
   storage_error_.clear();
   Sync();
-#if BUILDFLAG(IS_MAC)
   file_exists_ = true;
   ++save_generation_;
-  ScheduleDebouncedICloudSync();
-#endif
+  ScheduleFolderSync();
   return true;
 }
 
@@ -1133,21 +1136,96 @@ void WorkspaceService::OnSynced() {
   }
 }
 
-#if BUILDFLAG(IS_MAC)
-struct WorkspaceService::ICloudPrepared {
-  foundation::ICloudSyncPlan plan;
+struct WorkspaceService::FolderSyncRequest {
+  std::string profile_path;
+  // Empty for the default.
+  std::string folder;
+  bool default_profile = false;
+  // For foundation::link_sync_profile.
+  std::string current_id;
+  std::string fresh_id;
+  std::string profile_name;
+  std::vector<std::string> other_ids;
+  bool relink = false;
+};
+
+struct WorkspaceService::FolderPrepared {
+  std::string folder;
+  std::string sync_id;
+  foundation::FolderSyncPlan plan;
   // The decoded `plan.local`, when there is one.
   internal::MetadataResult merged;
 };
 
+struct WorkspaceService::SettingsRequest {
+  foundation::SettingsSyncTarget app;
+  foundation::SettingsSyncTarget profile;
+  std::string app_json;
+  std::string profile_json;
+  rust::Vec<foundation::SyncSpaceRef> spaces;
+};
+
+struct WorkspaceService::SettingsPrepared {
+  foundation::SettingsSyncPlan app;
+  foundation::SettingsSyncPlan profile;
+};
+
+// Reports changes to the synced files. Lives on a sequence that may block.
+class WorkspaceService::FolderWatcher {
+ public:
+  FolderWatcher(std::vector<base::FilePath> paths,
+                base::RepeatingClosure changed) {
+    for (const base::FilePath& path : paths) {
+      auto watcher = std::make_unique<base::FilePathWatcher>();
+      // Without a watch, as on some network drives, changes from other
+      // devices arrive with the next sync.
+      if (watcher->Watch(path, base::FilePathWatcher::Type::kNonRecursive,
+                         base::BindRepeating(
+                             [](const base::RepeatingClosure& changed,
+                                const base::FilePath&, bool error) {
+                               if (!error) {
+                                 changed.Run();
+                               }
+                             },
+                             changed))) {
+        watchers_.push_back(std::move(watcher));
+      } else {
+        LOG(WARNING) << "Folder Sync can't watch " << path;
+      }
+    }
+  }
+
+ private:
+  std::vector<std::unique_ptr<base::FilePathWatcher>> watchers_;
+};
+
 // static
-WorkspaceService::ICloudPrepared WorkspaceService::PrepareICloudSync(
-    const std::string& profile_path,
-    const std::string& sync_id,
-    bool default_profile) {
-  ICloudPrepared out;
-  out.plan = foundation::prepare_icloud_sync(
-      PathStr(profile_path), PathStr(sync_id), default_profile);
+WorkspaceService::FolderPrepared WorkspaceService::PrepareFolderSync(
+    FolderSyncRequest request) {
+  FolderPrepared out;
+  out.folder = request.folder.empty()
+                   ? std::string(foundation::default_sync_folder())
+                   : std::move(request.folder);
+  if (out.folder.empty()) {
+    out.plan.error = "Choose a sync folder first.";
+    return out;
+  }
+  rust::Vec<rust::String> taken;
+  for (const std::string& id : request.other_ids) {
+    taken.push_back(rust::String::lossy(id));
+  }
+  foundation::FolderSyncLink link = foundation::link_sync_profile(
+      PathStr(out.folder), PathStr(request.current_id),
+      PathStr(request.fresh_id), PathStr(request.profile_name), taken,
+      request.relink);
+  if (!link.error.empty()) {
+    out.plan.error = std::move(link.error);
+    return out;
+  }
+  out.sync_id = std::string(link.id);
+  out.plan = foundation::prepare_folder_sync(
+      PathStr(request.profile_path), PathStr(out.folder), PathStr(out.sync_id),
+      request.default_profile);
   if (!out.plan.local.empty()) {
     out.merged = internal::DecodeWorkspaceMetadata(
         std::string_view(reinterpret_cast<const char*>(out.plan.local.data()),
@@ -1156,18 +1234,7 @@ WorkspaceService::ICloudPrepared WorkspaceService::PrepareICloudSync(
   return out;
 }
 
-std::string WorkspaceService::ICloudSyncId() {
-  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  PrefService& prefs = *profile_->GetPrefs();
-  std::string id = prefs.GetString(kICloudSyncId);
-  if (!base::Uuid::ParseLowercase(id).is_valid()) {
-    id = base::Uuid::GenerateRandomV4().AsLowercaseString();
-    prefs.SetString(kICloudSyncId, id);
-  }
-  return id;
-}
-
-bool WorkspaceService::IsICloudSyncEnabled() const {
+bool WorkspaceService::IsFolderSyncEnabled() const {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   if (ephemeral_ || shutting_down_ || !profile_) {
     return false;
@@ -1177,35 +1244,42 @@ bool WorkspaceService::IsICloudSyncEnabled() const {
          prefs->GetBoolean(kICloudSyncEnabled);
 }
 
-bool WorkspaceService::IsICloudSyncInFlight() const {
+bool WorkspaceService::IsFolderSyncInFlight() const {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  return icloud_sync_in_flight_;
+  return folder_sync_in_flight_;
 }
 
-const std::optional<WorkspaceService::ICloudSyncResult>&
-WorkspaceService::last_icloud_sync_result() const {
+const std::optional<WorkspaceService::FolderSyncResult>&
+WorkspaceService::last_folder_sync_result() const {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  return last_icloud_sync_result_;
+  return last_folder_sync_result_;
 }
 
-void WorkspaceService::CancelScheduledICloudSync() {
+void WorkspaceService::RelinkFolderSync() {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  icloud_sync_timer_.Stop();
-  icloud_sync_again_ = false;
+  relink_ = true;
 }
 
-void WorkspaceService::ScheduleDebouncedICloudSync() {
+void WorkspaceService::CancelScheduledFolderSync() {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  if (ephemeral_ || shutting_down_ || !IsICloudSyncEnabled()) {
+  folder_sync_timer_.Stop();
+  folder_sync_again_ = false;
+  folder_watcher_.Reset();
+  watched_.clear();
+}
+
+void WorkspaceService::ScheduleFolderSync() {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (ephemeral_ || shutting_down_ || !IsFolderSyncEnabled()) {
     return;
   }
-  icloud_sync_timer_.Start(
-      FROM_HERE, kICloudSyncDebounce,
-      base::BindOnce(&WorkspaceService::SyncWithICloudNow,
+  folder_sync_timer_.Start(
+      FROM_HERE, kFolderSyncDebounce,
+      base::BindOnce(&WorkspaceService::SyncFolderNow,
                      weak_factory_.GetWeakPtr(), base::NullCallback()));
 }
 
-void WorkspaceService::SyncWithICloudNow(ICloudSyncCallback callback) {
+void WorkspaceService::SyncFolderNow(FolderSyncCallback callback) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   if (ephemeral_ || shutting_down_) {
     if (callback) {
@@ -1213,12 +1287,12 @@ void WorkspaceService::SyncWithICloudNow(ICloudSyncCallback callback) {
           {.ok = false,
            .changed = false,
            .summary = {},
-           .error = "iCloud Drive sync is unavailable for this Profile."});
+           .error = "Folder Sync is unavailable for this Profile."});
     }
     return;
   }
   if (storage_state_ == StorageState::kLoading) {
-    WhenLoaded(base::BindOnce(&WorkspaceService::SyncWithICloudNow,
+    WhenLoaded(base::BindOnce(&WorkspaceService::SyncFolderNow,
                               weak_factory_.GetWeakPtr(),
                               std::move(callback)));
     return;
@@ -1234,25 +1308,25 @@ void WorkspaceService::SyncWithICloudNow(ICloudSyncCallback callback) {
     }
     return;
   }
-  if (icloud_sync_in_flight_) {
+  if (folder_sync_in_flight_) {
     if (callback) {
-      icloud_sync_pending_callbacks_.push_back(std::move(callback));
+      folder_sync_pending_callbacks_.push_back(std::move(callback));
     }
-    icloud_sync_again_ = true;
+    folder_sync_again_ = true;
     return;
   }
   if (callback) {
-    icloud_sync_callbacks_.push_back(std::move(callback));
+    folder_sync_callbacks_.push_back(std::move(callback));
   }
-  StartICloudSyncTask();
+  StartFolderSyncTask();
 }
 
-void WorkspaceService::StartICloudSyncTask() {
+void WorkspaceService::StartFolderSyncTask() {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   if (dirty_ || !file_exists_) {
     dirty_ = true;
     if (!Save()) {
-      CompleteICloudSyncCallbacks(
+      CompleteFolderSyncCallbacks(
           {.ok = false,
            .changed = false,
            .summary = {},
@@ -1262,49 +1336,88 @@ void WorkspaceService::StartICloudSyncTask() {
       return;
     }
   }
-  icloud_sync_timer_.Stop();
-  icloud_sync_in_flight_ = true;
-  const uint64_t started_gen = save_generation_;
-  const std::string sync_id = ICloudSyncId();
+  folder_sync_timer_.Stop();
+  const PrefService* local_state =
+      g_browser_process ? g_browser_process->local_state() : nullptr;
+  const PrefService& prefs = *profile_->GetPrefs();
+  FolderSyncRequest request;
+  request.profile_path = metadata_path_.DirName().AsUTF8Unsafe();
+  request.default_profile = profile_dir_ == chrome::kInitialProfile;
+  request.current_id = prefs.GetString(kICloudSyncId);
+  request.fresh_id = base::Uuid::GenerateRandomV4().AsLowercaseString();
+  if (local_state) {
+    request.folder = local_state->GetFilePath(kSyncFolderPref).AsUTF8Unsafe();
+    request.profile_name = SyncedProfileName(*local_state, profile_dir_);
+    request.other_ids = OtherProfileSyncIds(*local_state, profile_dir_);
+  }
+  // A Profile that synced before folders could be picked has no linked folder,
+  // and keeps the mirror it has.
+  const std::string linked = prefs.GetString(kSyncLinkedFolderPref);
+  request.relink =
+      relink_ || (!linked.empty() && !request.folder.empty() &&
+                  linked != request.folder);
+  folder_sync_in_flight_ = true;
   if (!io_runner_->PostTaskAndReplyWithResult(
           FROM_HERE,
-          base::BindOnce(&WorkspaceService::PrepareICloudSync,
-                         metadata_path_.DirName().AsUTF8Unsafe(), sync_id,
-                         profile_dir_ == chrome::kInitialProfile),
-          base::BindOnce(&WorkspaceService::OnICloudPrepared,
-                         weak_factory_.GetWeakPtr(), started_gen, sync_id))) {
-    icloud_sync_in_flight_ = false;
-    CompleteICloudSyncCallbacks(
+          base::BindOnce(&WorkspaceService::PrepareFolderSync,
+                         std::move(request)),
+          base::BindOnce(&WorkspaceService::OnFolderPrepared,
+                         weak_factory_.GetWeakPtr(), save_generation_))) {
+    folder_sync_in_flight_ = false;
+    CompleteFolderSyncCallbacks(
         {.ok = false,
          .changed = false,
          .summary = {},
-         .error = "iCloud Drive sync could not be scheduled."});
+         .error = "Folder Sync could not be scheduled."});
   }
 }
 
-void WorkspaceService::OnICloudPrepared(uint64_t started_gen,
-                                        std::string sync_id,
-                                        ICloudPrepared prepared) {
+void WorkspaceService::OnFolderPrepared(uint64_t started_gen,
+                                        FolderPrepared prepared) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  ICloudSyncResult result{.ok = prepared.plan.ok,
+  FolderSyncResult result{.ok = prepared.plan.ok,
                           .changed = false,
                           .summary = std::string(prepared.plan.summary),
                           .error = std::string(prepared.plan.error)};
   if (!result.ok) {
-    FinishICloudSync(result);
+    FinishFolderSync(result);
     return;
   }
-  if (!IsICloudSyncEnabled()) {
-    // Turned off meanwhile, so nothing more goes to iCloud Drive.
+  if (!IsFolderSyncEnabled()) {
+    // Turned off meanwhile, so nothing more goes to the folder.
     result.summary = "Off";
-    FinishICloudSync(result);
+    FinishFolderSync(result);
     return;
   }
+  PrefService* local_state =
+      g_browser_process ? g_browser_process->local_state() : nullptr;
+  if (local_state) {
+    const base::FilePath picked = local_state->GetFilePath(kSyncFolderPref);
+    if (picked.empty()) {
+      // Settle on the default, so it can't change under a synced Profile.
+      base::AutoReset<bool> applying(&applying_settings_, true);
+      local_state->SetFilePath(kSyncFolderPref,
+                               base::FilePath::FromUTF8Unsafe(prepared.folder));
+    } else if (picked.AsUTF8Unsafe() != prepared.folder) {
+      // Another folder was picked meanwhile.
+      ScheduleFolderSync();
+      result.summary = "Folder changed; syncing again shortly";
+      FinishFolderSync(result);
+      return;
+    }
+    RememberProfileSyncId(*local_state, profile_dir_, prepared.sync_id);
+  }
+  relink_ = false;
+  profile_->GetPrefs()->SetString(kICloudSyncId, prepared.sync_id);
+  profile_->GetPrefs()->SetString(kSyncLinkedFolderPref, prepared.folder);
+  synced_folder_ = prepared.folder;
+  synced_id_ = prepared.sync_id;
+  WatchFolderSync();
   if (dirty_ || save_generation_ != started_gen) {
     // The plan lacks a local edit made since. Drop it; nothing was written.
-    ScheduleDebouncedICloudSync();
+    ScheduleFolderSync();
     result.summary = "Local changes pending; syncing again shortly";
-    FinishICloudSync(result);
+    FinishFolderSync(result);
     return;
   }
   if (!prepared.plan.local.empty()) {
@@ -1319,7 +1432,7 @@ void WorkspaceService::OnICloudPrepared(uint64_t started_gen,
     }
     if (!result.ok) {
       result.error = "Synced workspace could not be loaded: " + result.error;
-      FinishICloudSync(result);
+      FinishFolderSync(result);
       return;
     }
     result.changed = true;
@@ -1327,25 +1440,24 @@ void WorkspaceService::OnICloudPrepared(uint64_t started_gen,
     foundation::prune_archived_tabs(*workspace_, NowSecs());
     dirty_ = true;
     if (!Save()) {
-      // iCloud Drive must not get ahead of the local file.
+      // The folder must not get ahead of the local file.
       result.ok = false;
       result.error = storage_error_;
     }
   }
   if (result.ok) {
-    // Off the UI thread, since iCloud Drive can be slow. An edit from here on
+    // Off the UI thread, since the folder can be slow. An edit from here on
     // is newer than the base this writes, so the next sync picks it up.
     io_runner_->PostTaskAndReplyWithResult(
         FROM_HERE,
         base::BindOnce(
-            [](const std::string& dir, const std::string& id,
-               const foundation::ICloudSyncPlan& plan) {
-              return foundation::commit_icloud_sync(PathStr(dir), PathStr(id),
-                                                    plan);
+            [](const std::string& dir, const FolderPrepared& prepared) {
+              return foundation::commit_folder_sync(
+                  PathStr(dir), PathStr(prepared.folder),
+                  PathStr(prepared.sync_id), prepared.plan);
             },
-            metadata_path_.DirName().AsUTF8Unsafe(), std::move(sync_id),
-            std::move(prepared.plan)),
-        base::BindOnce(&WorkspaceService::OnICloudCommitted,
+            metadata_path_.DirName().AsUTF8Unsafe(), std::move(prepared)),
+        base::BindOnce(&WorkspaceService::OnFolderCommitted,
                        weak_factory_.GetWeakPtr(), result));
   }
   auto weak = weak_factory_.GetWeakPtr();
@@ -1354,53 +1466,250 @@ void WorkspaceService::OnICloudPrepared(uint64_t started_gen,
     changed_.Notify();
   }
   if (weak && !result.ok) {
-    FinishICloudSync(result);
+    FinishFolderSync(result);
   }
 }
 
-void WorkspaceService::OnICloudCommitted(ICloudSyncResult result,
-                                         foundation::ICloudSyncCommit commit) {
+void WorkspaceService::OnFolderCommitted(FolderSyncResult result,
+                                         foundation::FolderSyncCommit commit) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   if (!commit.error.empty()) {
     result.ok = false;
     result.error = std::string(commit.error);
   } else if (!commit.written) {
-    ScheduleDebouncedICloudSync();
-    result.summary = "iCloud Drive changed; syncing again shortly";
+    ScheduleFolderSync();
+    result.summary = "The folder changed; syncing again shortly";
   }
-  FinishICloudSync(result);
+  if (!result.ok || !commit.written || !IsFolderSyncEnabled() ||
+      !g_browser_process || !g_browser_process->local_state()) {
+    FinishFolderSync(result);
+    return;
+  }
+  // Settings go last, so a rule finds a Space the workspace just brought.
+  SettingsRequest request = MakeSettingsRequest();
+  SettingsRequest sent = request;
+  if (!io_runner_->PostTaskAndReplyWithResult(
+          FROM_HERE,
+          base::BindOnce(&WorkspaceService::PrepareSettingsSync,
+                         std::move(sent)),
+          base::BindOnce(&WorkspaceService::OnSettingsPrepared,
+                         weak_factory_.GetWeakPtr(), result,
+                         std::move(request)))) {
+    result.ok = false;
+    result.error = "Settings could not be synced.";
+    FinishFolderSync(result);
+  }
 }
 
-void WorkspaceService::FinishICloudSync(const ICloudSyncResult& result) {
-  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  icloud_sync_in_flight_ = false;
-  if (!result.ok) {
-    LOG(WARNING) << "iCloud Drive workspace sync failed: " << result.error;
-  } else {
-    VLOG(1) << "iCloud Drive workspace sync: " << result.summary;
+WorkspaceService::SettingsRequest WorkspaceService::MakeSettingsRequest()
+    const {
+  const PrefService& local_state = *g_browser_process->local_state();
+  const base::FilePath profile_path = metadata_path_.DirName();
+  const rust::String folder = rust::String::lossy(synced_folder_);
+  SettingsRequest request;
+  request.app = {.folder = folder,
+                 .base_dir = rust::String::lossy(
+                     profile_path.DirName().AsUTF8Unsafe()),
+                 .sync_id = {},
+                 .profile_name = {}};
+  request.profile = {
+      .folder = folder,
+      .base_dir = rust::String::lossy(profile_path.AsUTF8Unsafe()),
+      .sync_id = rust::String::lossy(synced_id_),
+      .profile_name =
+          rust::String::lossy(SyncedProfileName(local_state, profile_dir_))};
+  request.app_json = ExportAppSettings(local_state);
+  request.profile_json = ExportProfileSettings(*profile_->GetPrefs());
+  for (const IndexedSpace& space : ReadSpacesIndex(local_state)) {
+    if (!space.agent) {
+      request.spaces.push_back(
+          {.profile_dir = rust::String::lossy(space.profile_dir),
+           .profile_name = rust::String::lossy(
+               SyncedProfileName(local_state, space.profile_dir)),
+           .space_id = space.space_id,
+           .space_name = rust::String::lossy(space.name)});
+    }
   }
-  last_icloud_sync_result_ = result;
+  return request;
+}
+
+// static
+WorkspaceService::SettingsPrepared WorkspaceService::PrepareSettingsSync(
+    SettingsRequest request) {
+  return {.app = foundation::prepare_settings_sync(
+              request.app, PathStr(request.app_json), request.spaces),
+          .profile = foundation::prepare_settings_sync(
+              request.profile, PathStr(request.profile_json), request.spaces)};
+}
+
+void WorkspaceService::OnSettingsPrepared(FolderSyncResult result,
+                                          SettingsRequest request,
+                                          SettingsPrepared prepared) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!IsFolderSyncEnabled()) {
+    result.summary = "Off";
+    FinishFolderSync(result);
+    return;
+  }
+  for (const auto* plan : {&prepared.app, &prepared.profile}) {
+    if (!plan->ok) {
+      result.ok = false;
+      result.error = std::string(plan->error);
+      FinishFolderSync(result);
+      return;
+    }
+  }
+  SettingsRequest now = MakeSettingsRequest();
+  if (now.app_json != request.app_json ||
+      now.profile_json != request.profile_json) {
+    // The plans lack an edit made since. Drop them; nothing was written.
+    ScheduleFolderSync();
+    FinishFolderSync(result);
+    return;
+  }
+  const bool loaded =
+      !prepared.app.local.empty() || !prepared.profile.local.empty();
+  const bool saved =
+      !std::ranges::equal(prepared.app.mirror, prepared.app.observed) ||
+      !std::ranges::equal(prepared.profile.mirror, prepared.profile.observed);
+  if (loaded) {
+    base::AutoReset<bool> applying(&applying_settings_, true);
+    ApplyAppSettings(*g_browser_process->local_state(),
+                     std::string(prepared.app.local));
+    ApplyProfileSettings(*profile_->GetPrefs(),
+                         std::string(prepared.profile.local));
+    now = MakeSettingsRequest();
+  }
+  if (result.summary == "Up to date") {
+    result.summary = loaded  ? "Loaded settings from the sync folder"
+                     : saved ? "Saved settings to the sync folder"
+                             : result.summary;
+  }
+  if (!io_runner_->PostTaskAndReplyWithResult(
+          FROM_HERE,
+          base::BindOnce(&WorkspaceService::CommitSettingsSync, std::move(now),
+                         std::move(prepared)),
+          base::BindOnce(&WorkspaceService::OnSettingsCommitted,
+                         weak_factory_.GetWeakPtr(), result))) {
+    result.ok = false;
+    result.error = "Settings could not be synced.";
+    FinishFolderSync(result);
+  }
+}
+
+// static
+foundation::FolderSyncCommit WorkspaceService::CommitSettingsSync(
+    SettingsRequest request,
+    SettingsPrepared prepared) {
+  const foundation::FolderSyncCommit app = foundation::commit_settings_sync(
+      request.app, PathStr(request.app_json), request.spaces, prepared.app);
+  const foundation::FolderSyncCommit profile =
+      foundation::commit_settings_sync(request.profile,
+                                       PathStr(request.profile_json),
+                                       request.spaces, prepared.profile);
+  return {.written = app.written && profile.written,
+          .error = app.error.empty() ? profile.error : app.error};
+}
+
+void WorkspaceService::OnSettingsCommitted(
+    FolderSyncResult result,
+    foundation::FolderSyncCommit commit) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!commit.error.empty()) {
+    result.ok = false;
+    result.error = std::string(commit.error);
+  } else if (!commit.written) {
+    ScheduleFolderSync();
+  }
+  FinishFolderSync(result);
+}
+
+void WorkspaceService::WatchFolderSync() {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  PrefService* local_state =
+      g_browser_process ? g_browser_process->local_state() : nullptr;
+  if (local_state && local_state_registrar_.IsEmpty()) {
+    // Unretained: the registrars go before this service and the Profile do.
+    const auto changed = base::BindRepeating(
+        &WorkspaceService::OnSyncedPrefChanged, base::Unretained(this));
+    local_state_registrar_.Init(local_state);
+    for (const std::string& pref : SyncedAppPrefs(*local_state)) {
+      local_state_registrar_.Add(pref, changed);
+    }
+    local_state_registrar_.Add(
+        kSyncFolderPref,
+        base::BindRepeating(&WorkspaceService::OnSyncFolderPrefChanged,
+                            base::Unretained(this)));
+    PrefService* prefs = profile_->GetPrefs();
+    profile_registrar_.Init(prefs);
+    for (const std::string& pref : SyncedProfilePrefs(*prefs)) {
+      profile_registrar_.Add(pref, changed);
+    }
+  }
+  const std::string watched = synced_folder_ + "\n" + synced_id_;
+  if (watched == watched_) {
+    return;
+  }
+  watched_ = watched;
+  const base::FilePath folder = base::FilePath::FromUTF8Unsafe(synced_folder_);
+  const base::FilePath mirror =
+      folder.AppendASCII("profiles").AppendASCII(synced_id_);
+  std::vector<base::FilePath> paths = {folder.AppendASCII("settings.json"),
+                                       mirror.AppendASCII("settings.json"),
+                                       mirror.AppendASCII("workspace.json")};
+  // Our own writes report too. The sync they lead to finds nothing to do.
+  folder_watcher_ = base::SequenceBound<FolderWatcher>(
+      base::ThreadPool::CreateSequencedTaskRunner(
+          {base::MayBlock(), base::TaskPriority::BEST_EFFORT,
+           base::TaskShutdownBehavior::SKIP_ON_SHUTDOWN}),
+      std::move(paths),
+      base::BindPostTaskToCurrentDefault(
+          base::BindRepeating(&WorkspaceService::ScheduleFolderSync,
+                              weak_factory_.GetWeakPtr())));
+}
+
+void WorkspaceService::OnSyncedPrefChanged() {
+  if (!applying_settings_) {
+    ScheduleFolderSync();
+  }
+}
+
+void WorkspaceService::OnSyncFolderPrefChanged() {
+  if (!applying_settings_ && IsFolderSyncEnabled()) {
+    SyncFolderNow();
+  }
+}
+
+void WorkspaceService::FinishFolderSync(const FolderSyncResult& result) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  folder_sync_in_flight_ = false;
+  if (!result.ok) {
+    LOG(WARNING) << "Folder Sync failed: " << result.error;
+  } else {
+    VLOG(1) << "Folder Sync: " << result.summary;
+  }
+  last_folder_sync_result_ = result;
 
   auto weak = weak_factory_.GetWeakPtr();
-  CompleteICloudSyncCallbacks(result);
+  CompleteFolderSyncCallbacks(result);
   if (!weak) {
     return;
   }
 
-  if (std::exchange(icloud_sync_again_, false)) {
-    auto pending = std::exchange(icloud_sync_pending_callbacks_, {});
-    if (!shutting_down_ && (IsICloudSyncEnabled() || !pending.empty())) {
-      icloud_sync_callbacks_ = std::move(pending);
-      StartICloudSyncTask();
+  if (std::exchange(folder_sync_again_, false)) {
+    auto pending = std::exchange(folder_sync_pending_callbacks_, {});
+    if (!shutting_down_ && (IsFolderSyncEnabled() || !pending.empty())) {
+      folder_sync_callbacks_ = std::move(pending);
+      StartFolderSyncTask();
     }
   }
 }
 
-void WorkspaceService::CompleteICloudSyncCallbacks(
-    const ICloudSyncResult& result) {
+void WorkspaceService::CompleteFolderSyncCallbacks(
+    const FolderSyncResult& result) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   auto weak = weak_factory_.GetWeakPtr();
-  for (auto& cb : std::exchange(icloud_sync_callbacks_, {})) {
+  for (auto& cb : std::exchange(folder_sync_callbacks_, {})) {
     if (!weak) {
       return;
     }
@@ -1409,7 +1718,6 @@ void WorkspaceService::CompleteICloudSyncCallbacks(
     }
   }
 }
-#endif
 
 void WorkspaceService::RetrySave() {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
