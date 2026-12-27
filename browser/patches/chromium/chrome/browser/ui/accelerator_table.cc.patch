@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/accelerator_table.cc b/chrome/browser/ui/accelerator_table.cc
-index 894876ec16ae6c3361c12647f6f3dd256fe58531..20a776ee6185afd97310b6e433788745632682d2 100644
+index 894876ec16ae6c3361c12647f6f3dd256fe58531..d04e68dde35c64d770e3ca9e7449fb8259815177 100644
 --- a/chrome/browser/ui/accelerator_table.cc
 +++ b/chrome/browser/ui/accelerator_table.cc
 @@ -9,6 +9,7 @@
@@ -20,7 +20,7 @@ index 894876ec16ae6c3361c12647f6f3dd256fe58531..20a776ee6185afd97310b6e433788745
  #include "printing/buildflags/buildflags.h"
  #include "ui/base/accelerators/accelerator.h"
  #include "ui/base/ui_base_features.h"
-@@ -406,6 +410,57 @@ std::vector<AcceleratorMapping> GetAcceleratorList() {
+@@ -406,6 +410,60 @@ std::vector<AcceleratorMapping> GetAcceleratorList() {
        accelerators->insert(accelerators->end(), table.begin(), table.end());
      }
  
@@ -39,6 +39,7 @@ index 894876ec16ae6c3361c12647f6f3dd256fe58531..20a776ee6185afd97310b6e433788745
 +      constexpr int kCtrlAlt = kCtrl | ui::EF_ALT_DOWN;
 +      constexpr int kAltShift = ui::EF_ALT_DOWN | ui::EF_SHIFT_DOWN;
 +      bind(ui::VKEY_C, kCtrl | ui::EF_SHIFT_DOWN, IDC_COPY_URL);
++      bind(ui::VKEY_C, kCtrlAlt, IDC_DEV_TOOLS_INSPECT);
 +      bind(ui::VKEY_OEM_COMMA, kCtrl, IDC_OPTIONS);
 +      bind(ui::VKEY_Q, kCtrl, IDC_EXIT);
 +      // myArc has no Bookmarks Bar, so its keys stay free for pages and remaps.
@@ -48,6 +49,8 @@ index 894876ec16ae6c3361c12647f6f3dd256fe58531..20a776ee6185afd97310b6e433788745
 +      if (command_line->HasSwitch("myarc-workspace-sidebar")) {
 +        bind(ui::VKEY_S, kCtrl, IDC_TOGGLE_VERTICAL_TABS_COLLAPSE);
 +        bind(ui::VKEY_S, kCtrl | ui::EF_SHIFT_DOWN, IDC_SAVE_PAGE);
++        bind(ui::VKEY_L, kCtrl | ui::EF_SHIFT_DOWN, IDC_MYARC_OPEN_LIBRARY);
++        bind(ui::VKEY_K, kCtrl | ui::EF_SHIFT_DOWN, IDC_MYARC_CLEAR_TODAY);
 +        bind(ui::VKEY_D, kCtrl, IDC_MYARC_TOGGLE_PIN);
 +        bind(ui::VKEY_D, kCtrl | ui::EF_SHIFT_DOWN, IDC_MYARC_TOGGLE_TOOLBAR);
 +        for (int i = 0; i < 9; ++i) {

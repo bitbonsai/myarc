@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/accelerator_table_unittest.cc b/chrome/browser/ui/accelerator_table_unittest.cc
-index a45d64bc07d83b707ec5e18ff0100adb30e2660e..6ae21393417513d39233784775441f0067425208 100644
+index a45d64bc07d83b707ec5e18ff0100adb30e2660e..4f49028e6c26df395b13160032c3b92b3188ecab 100644
 --- a/chrome/browser/ui/accelerator_table_unittest.cc
 +++ b/chrome/browser/ui/accelerator_table_unittest.cc
 @@ -17,6 +17,11 @@
@@ -14,7 +14,7 @@ index a45d64bc07d83b707ec5e18ff0100adb30e2660e..6ae21393417513d39233784775441f00
  #if BUILDFLAG(IS_CHROMEOS)
  #include "ash/accelerators/accelerator_table.h"
  #include "ash/public/cpp/accelerators.h"
-@@ -51,6 +56,64 @@ TEST(AcceleratorTableTest, CheckDuplicatedAccelerators) {
+@@ -51,6 +56,65 @@ TEST(AcceleratorTableTest, CheckDuplicatedAccelerators) {
    }
  }
  
@@ -38,6 +38,7 @@ index a45d64bc07d83b707ec5e18ff0100adb30e2660e..6ae21393417513d39233784775441f00
 +  constexpr int kCtrlAlt = kCtrl | ui::EF_ALT_DOWN;
 +  constexpr int kAltShift = ui::EF_ALT_DOWN | ui::EF_SHIFT_DOWN;
 +  expect(ui::VKEY_C, kCtrl | ui::EF_SHIFT_DOWN, IDC_COPY_URL);
++  expect(ui::VKEY_C, kCtrlAlt, IDC_DEV_TOOLS_INSPECT);
 +  expect(ui::VKEY_D, kCtrl, IDC_MYARC_TOGGLE_PIN);
 +  expect(ui::VKEY_D, kCtrl | ui::EF_SHIFT_DOWN, IDC_MYARC_TOGGLE_TOOLBAR);
 +  for (int i = 0; i < 9; ++i) {
@@ -62,8 +63,8 @@ index a45d64bc07d83b707ec5e18ff0100adb30e2660e..6ae21393417513d39233784775441f00
 +  expect(ui::VKEY_ESCAPE, ui::EF_NONE, IDC_CLOSE_FIND_OR_STOP);
 +  expect(ui::VKEY_N, kCtrlAlt, IDC_MYARC_NEW_LITTLE_ARC);
 +  expect(ui::VKEY_N, kCtrl, IDC_NEW_WINDOW);
-+  expect(ui::VKEY_L, kCtrl | ui::EF_SHIFT_DOWN,
-+         IDC_TOGGLE_VERTICAL_TABS_COLLAPSE);
++  expect(ui::VKEY_L, kCtrl | ui::EF_SHIFT_DOWN, IDC_MYARC_OPEN_LIBRARY);
++  expect(ui::VKEY_K, kCtrl | ui::EF_SHIFT_DOWN, IDC_MYARC_CLEAR_TODAY);
 +  expect(ui::VKEY_S, kCtrl, IDC_TOGGLE_VERTICAL_TABS_COLLAPSE);
 +  expect(ui::VKEY_S, kCtrl | ui::EF_SHIFT_DOWN, IDC_SAVE_PAGE);
 +  EXPECT_FALSE(std::ranges::any_of(list, [](const auto& mapping) {

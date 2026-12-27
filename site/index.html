@@ -1002,13 +1002,10 @@
       // Mac modifier to its name elsewhere.
       const names = { '⌘': 'Ctrl', Cmd: 'Ctrl', Command: 'Ctrl', '⌥': 'Alt', Option: 'Alt', Opt: 'Alt', Alt: 'Alt',
         '⇧': 'Shift', Shift: 'Shift', '⌃': 'Ctrl', Ctrl: 'Ctrl', Control: 'Ctrl' }
-      // Where Chromium already uses the Mac key: Cmd+S saves a page, so the sidebar toggles with Ctrl+Shift+L.
-      const own = { 'Ctrl+S': 'Ctrl+Shift+L' }
       const combo = (mods, key) => {
         const set = new Set(mods.map((mod) => names[mod]))
         const held = ['Ctrl', 'Alt', 'Shift'].filter((name) => set.has(name))
-        const label = key === 'click' ? held.join('-') + '-click' : held.concat(key ? [key] : []).join('+')
-        return own[label] || label
+        return key === 'click' ? held.join('-') + '-click' : held.concat(key ? [key] : []).join('+')
       }
       // Glyphs (⌥⌘N) and words (Option+Cmd+N, Cmd-click). A word run counts only when a key or "click" ends it,
       // so Opt-in and Command bar stay as they are.

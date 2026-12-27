@@ -1,5 +1,10 @@
 # Development log
 
+## 2026-12-27: Linux Library, Clear Today and Inspect Elements keys match Settings (t024)
+- Change: on Linux, Ctrl+Shift+L opens the Library (it toggled the sidebar, which keeps Ctrl+S), Ctrl+Shift+K clears Today tabs and Ctrl+Alt+C inspects elements, while Ctrl+Shift+C still copies the URL. Settings > Shortcuts now lists Ctrl+Alt+C for Inspect Elements. The site shows Ctrl+S for the sidebar on Linux instead of Ctrl+Shift+L, and the shortcuts page names the inspector keys.
+- Verified: `gn check` on `shortcut_prefs` and `shortcut_priority_check`, macOS release `chrome` build, Rust fmt, clippy and tests, `check_docs.py`, `export_patches.py --check`, `site/check.py` and `site/docs_test.py`.
+- Limit: no Linux build. The new bindings and the updated `MyarcLinuxShortcuts` test are Linux-only code, so neither was compiled or run.
+
 ## 2026-12-27: Held dialogs and uploads stop with the command or consent behind them (t023b)
 - Change: turning Agent Control off, or no longer sharing a tab, dismisses a held dialog at once on every window's page of a shared tab and, for control off, on all Agent Space tabs. An upload whose run already ended (navigation, timeout, dialog) no longer hands the page its files, and the URL is checked again just before it would. `myarc wait` prints the dialog that ended it, and a batch keeps the note about interrupted typing.
 - Verified: `gn check` on `browser_workspace_adapter` and `control`, macOS release `chrome` build, Rust fmt, clippy and tests with a new `myarc wait` one, `check_docs.py` and `export_patches.py --check`.

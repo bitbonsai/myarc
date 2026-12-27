@@ -131,7 +131,7 @@ constexpr ShortcutSpec kCatalog[] = {
     {"space_last", IDC_MYARC_SELECT_LAST_SPACE, u"Go to Last Space",
      ui::VKEY_9, kCtrl, ui::VKEY_9, kAlt, 8},
     {"inspect_elements", IDC_DEV_TOOLS_INSPECT, u"Inspect Elements",
-     ui::VKEY_C, kCmdAlt, ui::VKEY_C, kCtrlShift},
+     ui::VKEY_C, kCmdAlt, ui::VKEY_C, kCtrlAlt},
     {"js_console", IDC_DEV_TOOLS_CONSOLE, u"JavaScript Console",
      ui::VKEY_J, kCmdAlt, ui::VKEY_J, kCtrlShift},
     {"manage_spaces", IDC_MYARC_MANAGE_SPACES, u"Manage Spaces\u2026",
