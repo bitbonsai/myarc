@@ -602,10 +602,12 @@ void OnControlPrefChanged() {
   }
   StopControlHost();
   // Turning control off forgets this session's approvals, session-only
-  // auto-approve consent and every shared-tab grant.
+  // auto-approve consent and every shared-tab grant, and lets go of pages
+  // stopped at a dialog no agent can answer now.
   Approved().clear();
   SetControlAutoApproveForSession(false);
   BrowserWorkspaceAdapter::RevokeAllSharedAgentTabs();
+  BrowserWorkspaceAdapter::ReleaseAgentTabs();
   NotifyWindows();
 }
 

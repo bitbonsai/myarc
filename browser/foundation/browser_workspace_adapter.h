@@ -256,6 +256,9 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   void ToggleTabSharedWithAgent(uint64_t item);
   // Revokes every shared tab across all Profiles and refreshes their sidebars.
   static void RevokeAllSharedAgentTabs();
+  // Stops observing every Agent Profile tab and dismisses the dialogs held
+  // for an agent there. The next control command on a tab observes it again.
+  static void ReleaseAgentTabs();
   // Collects all currently shared tabs across open user Profiles for control
   // routing, pruning any item that no longer exists in its workspace.
   static std::vector<foundation::SharedTabRecord> CollectSharedAgentTabs();

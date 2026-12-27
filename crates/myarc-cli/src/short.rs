@@ -865,6 +865,20 @@ pub fn render_text(data: &Value) -> String {
     join_nonempty(&lines)
 }
 
+/// A `page.wait` answer, with the dialog that ended the wait early, if any.
+pub fn render_wait(data: &Value) -> String {
+    let tab = &data["tab"];
+    join_nonempty(&[
+        format!(
+            "ok wait {} · {} · {}",
+            tab["handle"].as_str().unwrap_or("?"),
+            quoted(&tab["title"]),
+            tab["url"].as_str().unwrap_or_default()
+        ),
+        dialog_line(&tab["dialog"]),
+    ])
+}
+
 /// An action's answer: `ok click e4 · rev 1.5 · navigated`, an open dialog, the
 /// changes, then the new outline.
 #[cfg(test)]
@@ -1371,13 +1385,7 @@ pub fn run(short: Short, overrides: Overrides, json_output: bool) -> ExitCode {
                 }
             }
             Short::Wait { .. } => {
-                let tab = &data["tab"];
-                out.text(&format!(
-                    "ok wait {} · {} · {}",
-                    tab["handle"].as_str().unwrap_or("?"),
-                    quoted(&tab["title"]),
-                    tab["url"].as_str().unwrap_or_default()
-                ));
+                out.text(&render_wait(data));
                 true
             }
             Short::Dialog { .. } => {
@@ -2808,5 +2816,26 @@ form
         assert!(printed.contains("rev 1.5"), "{printed}");
         assert!(printed.contains("dialog prompt"), "{printed}");
         assert!(printed.ends_with("Later actions did not run"), "{printed}");
+    }
+
+    #[test]
+    fn wait_prints_the_dialog_that_stopped_it() {
+        let mut data = json!({
+            "tab": {"handle": "t12", "url": "https://example.test/", "title": "T"},
+        });
+        let plain = render_wait(&data);
+        assert!(plain.starts_with("ok wait t12"), "{plain}");
+        assert_eq!(plain.lines().count(), 1, "{plain}");
+
+        data["tab"]["dialog"] =
+            json!({"type": "confirm", "message": "Delete it?", "blocking": true});
+        let held = render_wait(&data);
+        assert_eq!(
+            held,
+            format!(
+                "{plain}\ndialog confirm \"Delete it?\" · page waiting · run myarc dialog \
+                 accept or myarc dialog dismiss"
+            )
+        );
     }
 }

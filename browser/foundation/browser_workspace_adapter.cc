@@ -401,6 +401,24 @@ void NotifyAdaptersControlChanged(Profile& profile) {
   }
 }
 
+// Takes the pages of `items` in every window of `profile` from agents, which
+// dismisses a dialog held for one. Each window has its own page for an item,
+// so one item may have several.
+void ReleaseSharedPages(Profile& profile, const std::set<uint64_t>& items) {
+  // Dismissing a dialog lets the page's script go on, so walk a copy.
+  std::vector<base::WeakPtr<content::WebContents>> pages;
+  for (const auto& [page, item] : ForProfile(profile).pages) {
+    if (items.contains(item)) {
+      pages.push_back(page->GetWeakPtr());
+    }
+  }
+  for (const auto& page : pages) {
+    if (page) {
+      RemoveControlPageObserver(*page);
+    }
+  }
+}
+
 void PruneSharedAgentTabs(Profile& profile) {
   auto& shared = ForProfile(profile).shared_agent_tabs;
   if (shared.empty()) {
@@ -3117,10 +3135,7 @@ void BrowserWorkspaceAdapter::SetTabSharedWithAgent(uint64_t item,
   auto& set = ForProfile(*profile_).shared_agent_tabs;
   if (!shared) {
     if (set.erase(item) > 0) {
-      BrowserWorkspaceAdapter* owner = nullptr;
-      if (content::WebContents* page = FindPage(item, &owner)) {
-        RemoveControlPageObserver(*page);
-      }
+      ReleaseSharedPages(*profile_, {item});
       NotifyAdaptersControlChanged(*profile_);
     }
     return;
@@ -3179,10 +3194,36 @@ void BrowserWorkspaceAdapter::RevokeAllSharedAgentTabs() {
         return true;
       });
   for (Profile* profile : profiles) {
-    auto& shared = ForProfile(*profile).shared_agent_tabs;
+    const std::set<uint64_t> shared =
+        std::exchange(ForProfile(*profile).shared_agent_tabs, {});
     if (!shared.empty()) {
-      shared.clear();
+      ReleaseSharedPages(*profile, shared);
       NotifyAdaptersControlChanged(*profile);
+    }
+  }
+}
+
+void BrowserWorkspaceAdapter::ReleaseAgentTabs() {
+  DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
+  // Dismissing a dialog lets the page's script go on, so walk a copy.
+  std::vector<base::WeakPtr<content::WebContents>> pages;
+  GlobalBrowserCollection::GetInstance()->ForEach(
+      [&](BrowserWindowInterface* browser) {
+        if (!IsAgentProfileDir(
+                browser->GetProfile()->GetBaseName().AsUTF8Unsafe())) {
+          return true;
+        }
+        const auto* adapter = ForBrowser(*browser);
+        if (adapter && adapter->tabs_) {
+          for (int i = 0; i < adapter->tabs_->count(); ++i) {
+            pages.push_back(adapter->tabs_->GetWebContentsAt(i)->GetWeakPtr());
+          }
+        }
+        return true;
+      });
+  for (const auto& page : pages) {
+    if (page) {
+      RemoveControlPageObserver(*page);
     }
   }
 }

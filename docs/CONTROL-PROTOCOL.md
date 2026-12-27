@@ -243,7 +243,7 @@ While a page has an `alert`, `confirm` or `prompt` open, answers about its tab c
 
 `page.dialog {tab, action, text?}` answers it. `action` is `accept` or `dismiss`. `text`, at most 4 KiB on one line, goes into a prompt and works only with `accept`; without it a prompt gives its default text, and an empty `text` gives an empty string. The answer is `{tab, url, title, action, dialog}` with the dialog that was answered. The page's script goes on afterwards, so take a new `page.snapshot`; when it says `loading`, use `page.wait` first. With no dialog open the answer is `invalid`. `myarc dialog accept [text]` and `myarc dialog dismiss` do the wait and the snapshot themselves.
 
-Chromium drops `confirm` and `prompt` from a tab that isn't in front, answering them as cancelled. While Agent Control is on, tabs under control hold them for the agent instead, for up to 2 minutes, then dismiss them. Bringing the tab to the front shows the dialog as usual, so the user can answer it too. A background `alert` still lets the page run on, as in Chromium, so it comes with `blocking: false` and an ordinary snapshot. `beforeunload` prompts are not covered.
+Chromium drops `confirm` and `prompt` from a tab that isn't in front, answering them as cancelled. While Agent Control is on, tabs under control hold them for the agent instead, for up to 2 minutes, then dismiss them. Turning Agent Control off, or no longer sharing the tab, dismisses a held dialog at once. Bringing the tab to the front shows the dialog as usual, so the user can answer it too. A background `alert` still lets the page run on, as in Chromium, so it comes with `blocking: false` and an ordinary snapshot. `beforeunload` prompts are not covered.
 
 ## Launch evidence
 

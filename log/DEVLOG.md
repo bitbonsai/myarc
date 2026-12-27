@@ -1,5 +1,10 @@
 # Development log
 
+## 2026-12-27: Held dialogs and uploads stop with the command or consent behind them (t023b)
+- Change: turning Agent Control off, or no longer sharing a tab, dismisses a held dialog at once on every window's page of a shared tab and, for control off, on all Agent Space tabs. An upload whose run already ended (navigation, timeout, dialog) no longer hands the page its files, and the URL is checked again just before it would. `myarc wait` prints the dialog that ended it, and a batch keeps the note about interrupted typing.
+- Verified: `gn check` on `browser_workspace_adapter` and `control`, macOS release `chrome` build, Rust fmt, clippy and tests with a new `myarc wait` one, `check_docs.py` and `export_patches.py --check`.
+- Limit: the C++ changes were compiled, not run live: neither the two-window unshare, control off with a dialog held, nor the upload race. No Linux build.
+
 ## 2026-12-27: Agents answer JavaScript dialogs and upload files (t023)
 - Change: `myarc dialog accept [text]` / `dialog dismiss` (`page.dialog`) answers an alert, confirm or prompt, and `myarc upload @eN <path>...` (`page.upload`) puts 1 to 20 regular files into a file input without a picker, in the Agent Space and on shared tabs. Answers about a tab carry its open dialog, and commands that need a page stopped at one answer at once. A small patch to Chromium's `TabModalDialogManager` holds confirm and prompt in background tabs for up to 2 minutes while Agent Control is on, where Chromium would cancel them.
 - Verified: `gn check` on the touched targets, macOS release `chrome` build, Rust fmt, clippy and tests, `check_docs.py`, `export_patches.py --check`, and 41 live CLI and MCP checks in a background Agent Space on a throwaway profile.

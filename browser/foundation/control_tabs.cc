@@ -789,10 +789,11 @@ std::string UploadRefusal(const std::vector<std::string>& paths) {
 // destroyed; `done` must not destroy it.
 class FileInputSetter final : public content::DevToolsAgentHostClient {
  public:
-  // `setting` runs just before the page gets the files.
+  // `setting` runs just before the page gets the files, and returns whether
+  // it still may.
   FileInputSetter(int32_t node,
                   std::vector<std::string> paths,
-                  base::OnceClosure setting,
+                  base::OnceCallback<bool()> setting,
                   base::OnceCallback<void(std::string)> done)
       : node_(node),
         paths_(std::move(paths)),
@@ -813,6 +814,13 @@ class FileInputSetter final : public content::DevToolsAgentHostClient {
       return;
     }
     Send(kDescribe, "DOM.describeNode", base::DictValue());
+  }
+
+  // Sends the page nothing more and drops the callbacks. Safe to call from
+  // either callback, since it leaves this object alive.
+  void Cancel() {
+    done_.Reset();
+    setting_.Reset();
   }
 
  private:
@@ -863,7 +871,9 @@ class FileInputSetter final : public content::DevToolsAgentHostClient {
     }
     base::DictValue params;
     params.Set("files", std::move(files));
-    std::move(setting_).Run();
+    if (!std::move(setting_).Run()) {
+      return;
+    }
     Send(kSetFiles, "DOM.setFileInputFiles", std::move(params));
   }
 
@@ -912,7 +922,7 @@ class FileInputSetter final : public content::DevToolsAgentHostClient {
 
   const int32_t node_;
   const std::vector<std::string> paths_;
-  base::OnceClosure setting_;
+  base::OnceCallback<bool()> setting_;
   // Gets why the files weren't set, or an empty string.
   base::OnceCallback<void(std::string)> done_;
   scoped_refptr<content::DevToolsAgentHost> host_;
@@ -1314,7 +1324,19 @@ class ActionRun final : public content::WebContentsObserver {
     file_setter_->Start(*web_contents());
   }
 
-  void OnSettingFiles() { nothing_ran_ = false; }
+  // Whether the page may get the files: the run is still going and the tab
+  // still shows a page control can use.
+  bool OnSettingFiles() {
+    if (done_ || !web_contents()) {
+      return false;
+    }
+    if (std::string refusal = PageRefusal(*web_contents()); !refusal.empty()) {
+      Finish(foundation::ActionStatus::Refused, std::move(refusal));
+      return false;
+    }
+    nothing_ran_ = false;
+    return true;
+  }
 
   void OnFilesSet(std::string refusal) {
     if (phase_ != Phase::kActing || done_) {
@@ -1665,6 +1687,11 @@ class ActionRun final : public content::WebContentsObserver {
     }
     done_ = true;
     timer_.Stop();
+    if (file_setter_) {
+      // The answer goes out in a later task; the page must not get the files
+      // before then.
+      file_setter_->Cancel();
+    }
     base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
         FROM_HERE,
         base::BindOnce(&ActionRun::AnswerAndDelete, weak_factory_.GetWeakPtr(),
@@ -1805,7 +1832,7 @@ class BatchRun final : public content::WebContentsObserver {
       return;
     }
     if (status == foundation::ActionStatus::Dialog) {
-      FinishAtDialog();
+      FinishAtDialog(std::move(reason));
       return;
     }
     if (status != foundation::ActionStatus::Done) {
@@ -1841,16 +1868,19 @@ class BatchRun final : public content::WebContentsObserver {
   // A running action reports the dialog itself, through OnStep.
   void OnDialog() {
     if (!child_) {
-      FinishAtDialog();
+      FinishAtDialog({});
     }
   }
 
-  void FinishAtDialog() {
-    Finish(foundation::ActionStatus::Dialog,
-           last_ ? std::string()
-                 : base::StrCat({"The dialog opened at action ",
-                                 base::NumberToString(step_),
-                                 "; the actions after it did not run"}));
+  // `reason` is what the interrupted action says about itself, if anything.
+  void FinishAtDialog(std::string reason) {
+    if (!last_) {
+      reason = base::StrCat({"The dialog opened at action ",
+                             base::NumberToString(step_),
+                             "; the actions after it did not run",
+                             reason.empty() ? "" : ". ", reason});
+    }
+    Finish(foundation::ActionStatus::Dialog, std::move(reason));
   }
 
   // Answers with a snapshot after the last action, or with the state alone
