@@ -33,6 +33,8 @@ Broader detach/overlap/shutdown, cookies/credentials/Guest/system and complete a
 
 ## Tested preview and short checklist
 
+Historical record: `tools/launch_native_preview.py` has since been removed; the command below is kept for provenance only.
+
 On the existing verified macOS Apple Silicon build host, from repository root:
 
 ```sh

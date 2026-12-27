@@ -27,7 +27,9 @@ Private captures, profiles and detailed logs remain outside Git. Guarded attempt
 
 ## Launcher and verification limits
 
-`python3 tools/launch_native_preview.py` still creates a fresh disposable profile. `--review` keeps one marked review profile; an optional `native-preview-*` cache directory name can reuse an existing preview without moving its data. Existing preferences are preserved, later starts use native `--restore-last-session` without startup URLs, and a matching live process is rejected instead of forwarding to an older build. Neither mode compiles source changes.
+Historical note: this section records the launcher used for this experiment. `tools/launch_native_preview.py` and its launcher tests have since been removed.
+
+At the time of this experiment, `python3 tools/launch_native_preview.py` created a fresh disposable profile. `--review` kept one marked review profile; an optional `native-preview-*` cache directory name could reuse an existing preview without moving its data. Existing preferences were preserved, later starts used native `--restore-last-session` without startup URLs, and a matching live process was rejected instead of forwarding to an older build. Neither mode compiled source changes.
 
 Full Chrome build, real-context production/fixture syntax, nonzero GN owners/header checks, canonical16 freshness, strict indexed replay83 and 20 synthetic launcher tests passed. Four browser fixtures cover row bounds/focus, saved-section order, footer overflow and Library dispatch; their native suite execution remains **UNRUN**. The unchanged core retained the implementation delegate's 32-test Rust and bridge/lifecycle checks.
 
