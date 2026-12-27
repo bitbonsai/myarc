@@ -59,9 +59,23 @@
 #include "myarc/workspace_service.h"
 #endif
 
-#if BUILDFLAG(IS_LINUX) && BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)
+#if BUILDFLAG(IS_LINUX)
+#include <stdlib.h>
+
+#include "base/base_paths.h"
+#include "base/environment.h"
+#include "base/files/file_path.h"
 #include "base/files/file_util.h"
 #include "base/path_service.h"
+#include "base/process/launch.h"
+#include "chrome/common/channel_info.h"
+#include "skia/ext/image_operations.h"
+#include "third_party/skia/include/core/SkBitmap.h"
+#include "ui/gfx/codec/png_codec.h"
+#include "ui/gfx/image/image_skia_rep.h"
+#endif
+
+#if BUILDFLAG(IS_LINUX) && BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)
 #include "chrome/browser/component_updater/widevine_cdm_component_installer.h"
 #include "chrome/browser/lifetime/application_lifetime.h"
 #include "components/component_updater/component_updater_service.h"
@@ -139,13 +153,6 @@ bool IsSettingsAppActive() {
 std::u16string MyarcVersionLabel() {
   return u"Development build";
 }
-ui::ImageModel AppIconImage() {
-  return ui::ImageModel();
-}
-bool IsAutoUpdateEnabled() {
-  return false;
-}
-void SetAutoUpdateEnabled(bool enabled) {}
 bool OpenMyarcShortcutsHelp() {
   return false;
 }
@@ -1045,6 +1052,71 @@ BEGIN_METADATA(ICloudSyncCard)
 END_METADATA
 #endif
 
+#if BUILDFLAG(IS_LINUX)
+// The packaged 256 px ribbon icon at the brand card's size for 1x, 2x and 3x
+// screens, or empty when no copy is found. Blocks on file reads.
+std::vector<SkBitmap> LoadBrandIcon() {
+  constexpr size_t kMaxIconBytes = 1024 * 1024;
+  std::vector<base::FilePath> paths;
+  base::FilePath exe;
+  if (base::PathService::Get(base::FILE_EXE, &exe)) {
+    paths.push_back(exe.DirName().AppendASCII("myarc.png"));
+  }
+  paths.emplace_back("/opt/myarc/myarc.png");
+  paths.emplace_back("/usr/share/icons/hicolor/256x256/apps/myarc.png");
+  for (const base::FilePath& path : paths) {
+    const std::optional<std::vector<uint8_t>> png =
+        base::ReadFileToBytesWithMaxSize(path, kMaxIconBytes);
+    if (!png) {
+      continue;
+    }
+    const SkBitmap source = gfx::PNGCodec::Decode(*png);
+    if (source.drawsNothing()) {
+      continue;
+    }
+    std::vector<SkBitmap> sizes;
+    for (int scale = 1; scale <= 3; ++scale) {
+      sizes.push_back(skia::ImageOperations::Resize(
+          source, skia::ImageOperations::RESIZE_LANCZOS3,
+          kBrandIconSize * scale, kBrandIconSize * scale));
+    }
+    return sizes;
+  }
+  return {};
+}
+
+// Checks, or first sets, the default browser with BROWSER and
+// XDG_CURRENT_DESKTOP unset, as omarchy-default-browser does. On Hyprland,
+// Chromium's own xdg-settings call reads hyprland-mimeapps.list, where Omarchy
+// lists its omarchy-browser.desktop wrapper, and so never sees myArc in
+// mimeapps.list. Returns `fallback` when xdg-settings can't tell. Blocks.
+shell_integration::DefaultWebClientState DefaultBrowserWithoutDesktop(
+    bool set,
+    shell_integration::DefaultWebClientState fallback) {
+  const std::unique_ptr<base::Environment> env = base::Environment::Create();
+  const std::string desktop_file = chrome::GetDesktopName(env.get());
+  const auto run = [&desktop_file](const std::string& verb,
+                                   std::string* output) {
+    const std::vector<std::string> argv = {
+        "env",          "-u", "BROWSER",             "-u", "XDG_CURRENT_DESKTOP",
+        "xdg-settings", verb, "default-web-browser", desktop_file};
+    int exit_code = EXIT_FAILURE;
+    return base::GetAppOutputWithExitCode(argv, output, &exit_code) &&
+           exit_code == EXIT_SUCCESS;
+  };
+  std::string output;
+  if (set && !run("set", &output)) {
+    LOG(WARNING) << "xdg-settings couldn't make myArc the default browser";
+  }
+  output.clear();
+  if (!run("check", &output)) {
+    return fallback;
+  }
+  return output.starts_with("yes") ? shell_integration::IS_DEFAULT
+                                   : shell_integration::NOT_DEFAULT;
+}
+#endif
+
 // General: Arc's default-browser banner, backed by Chromium's worker, its
 // auto-update and quit warning switches, Profile Settings row, and a card
 // about myArc.
@@ -1084,6 +1156,8 @@ class GeneralPage : public views::View {
 
     options_group_ = AddChildView(std::make_unique<GeneralRowGroup>());
 
+#if BUILDFLAG(IS_MAC)
+    // Sparkle and hold-to-quit exist only on macOS.
     auto auto_update_switch = std::make_unique<Switch>(
         base::BindRepeating(&GeneralPage::ToggleAutoUpdate,
                             base::Unretained(this)),
@@ -1101,6 +1175,7 @@ class GeneralPage : public views::View {
         u"Warn before quitting", /*dark=*/true);
     quit_switch_ = quit_switch.get();
     options_group_->AddRow(u"Warn before quitting", std::move(quit_switch));
+#endif
     constexpr char16_t kAutoPipLabel[] =
         u"Open Picture in Picture when leaving a video tab";
     auto auto_pip = std::make_unique<Switch>(
@@ -1140,8 +1215,8 @@ class GeneralPage : public views::View {
     registrar_.Add(prefs::kConfirmToQuitEnabled,
                    base::BindRepeating(&GeneralPage::UpdateQuitWarning,
                                        base::Unretained(this)));
-#endif
     UpdateQuitWarning();
+#endif
 
 #if BUILDFLAG(IS_LINUX) && BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)
     auto widevine_switch = std::make_unique<Switch>(
@@ -1220,9 +1295,19 @@ class GeneralPage : public views::View {
             gfx::Insets::VH(0, kBrandPad), 12));
     brand_layout->set_cross_axis_alignment(
         views::BoxLayout::CrossAxisAlignment::kCenter);
-    auto* icon = brand_->AddChildView(
-        std::make_unique<views::ImageView>(AppIconImage()));
-    icon->SetImageSize(gfx::Size(kBrandIconSize, kBrandIconSize));
+    brand_icon_ = brand_->AddChildView(std::make_unique<views::ImageView>());
+    brand_icon_->SetImageSize(gfx::Size(kBrandIconSize, kBrandIconSize));
+#if BUILDFLAG(IS_MAC)
+    brand_icon_->SetImage(AppIconImage());
+#elif BUILDFLAG(IS_LINUX)
+    // Holds the icon's place until it loads.
+    brand_icon_->SetPreferredSize(gfx::Size(kBrandIconSize, kBrandIconSize));
+    base::ThreadPool::PostTaskAndReplyWithResult(
+        FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
+        base::BindOnce(&LoadBrandIcon),
+        base::BindOnce(&GeneralPage::OnBrandIconLoaded,
+                       weak_factory_.GetWeakPtr()));
+#endif
     auto* text = brand_->AddChildView(std::make_unique<views::View>());
     text->SetLayoutManager(std::make_unique<views::BoxLayout>(
         views::BoxLayout::Orientation::kVertical, gfx::Insets(), 1));
@@ -1243,12 +1328,13 @@ class GeneralPage : public views::View {
 
   void Refresh() {
     base::MakeRefCounted<shell_integration::DefaultBrowserWorker>()
-        ->StartCheckIsDefault(base::BindOnce(&GeneralPage::OnDefaultState,
-                                             weak_factory_.GetWeakPtr()));
-    UpdateAutoUpdate();
+        ->StartCheckIsDefault(base::BindOnce(&GeneralPage::OnWorkerState,
+                                             weak_factory_.GetWeakPtr(),
+                                             /*set=*/false));
     UpdateAutoPip();
-    UpdateQuitWarning();
 #if BUILDFLAG(IS_MAC)
+    UpdateAutoUpdate();
+    UpdateQuitWarning();
     UpdateICloudSync();
     UpdateWebKitPlayback();
 #endif
@@ -1311,32 +1397,21 @@ class GeneralPage : public views::View {
                              !local_state_->GetBoolean(kAutoPipOnTabSwitch));
   }
 
-  void UpdateAutoUpdate() {
 #if BUILDFLAG(IS_MAC)
+  void UpdateAutoUpdate() {
     auto_update_switch_->SetOn(IsAutoUpdateEnabled());
     auto_update_switch_->SetEnabled(true);
-#else
-    auto_update_switch_->SetOn(false);
-    auto_update_switch_->SetEnabled(false);
-#endif
   }
 
   void ToggleAutoUpdate() {
-#if BUILDFLAG(IS_MAC)
     SetAutoUpdateEnabled(!IsAutoUpdateEnabled());
     UpdateAutoUpdate();
-#endif
   }
 
-  // The pref is Mac only; elsewhere the switch stays off and disabled.
   const PrefService::Preference* QuitPref() const {
-#if BUILDFLAG(IS_MAC)
     return local_state_
                ? local_state_->FindPreference(prefs::kConfirmToQuitEnabled)
                : nullptr;
-#else
-    return nullptr;
-#endif
   }
 
   void UpdateQuitWarning() {
@@ -1356,7 +1431,6 @@ class GeneralPage : public views::View {
     UpdateQuitWarning();
   }
 
-#if BUILDFLAG(IS_MAC)
   // This Profile's prefs, unless it can't use WebKit playback (off the
   // record, guest, system or the Agent Profile).
   PrefService* WebKitPrefs() const {
@@ -1595,9 +1669,38 @@ class GeneralPage : public views::View {
   void MakeDefault() {
     make_default_->SetEnabled(false);
     base::MakeRefCounted<shell_integration::DefaultBrowserWorker>()
-        ->StartSetAsDefault(base::BindOnce(&GeneralPage::OnDefaultState,
-                                           weak_factory_.GetWeakPtr()));
+        ->StartSetAsDefault(base::BindOnce(&GeneralPage::OnWorkerState,
+                                           weak_factory_.GetWeakPtr(),
+                                           /*set=*/true));
   }
+
+  // Chromium's answer after a check, or after Make Default (`set`).
+  void OnWorkerState(bool set, shell_integration::DefaultWebClientState state) {
+#if BUILDFLAG(IS_LINUX)
+    if (state != shell_integration::IS_DEFAULT) {
+      base::ThreadPool::PostTaskAndReplyWithResult(
+          FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
+          base::BindOnce(&DefaultBrowserWithoutDesktop, set, state),
+          base::BindOnce(&GeneralPage::OnDefaultState,
+                         weak_factory_.GetWeakPtr()));
+      return;
+    }
+#endif
+    OnDefaultState(state);
+  }
+
+#if BUILDFLAG(IS_LINUX)
+  void OnBrandIconLoaded(std::vector<SkBitmap> sizes) {
+    gfx::ImageSkia image;
+    for (size_t i = 0; i < sizes.size(); ++i) {
+      image.AddRepresentation(
+          gfx::ImageSkiaRep(sizes[i], static_cast<float>(i + 1)));
+    }
+    if (!image.isNull()) {
+      brand_icon_->SetImage(ui::ImageModel::FromImageSkia(image));
+    }
+  }
+#endif
 
   void OnDefaultState(shell_integration::DefaultWebClientState state) {
     const bool is_default = state == shell_integration::IS_DEFAULT;
@@ -1619,6 +1722,8 @@ class GeneralPage : public views::View {
   raw_ptr<views::View> webkit_sites_row_ = nullptr;
   raw_ptr<views::Label> icloud_title_ = nullptr;
   raw_ptr<ICloudSyncCard> icloud_card_ = nullptr;
+  raw_ptr<Switch> auto_update_switch_ = nullptr;
+  raw_ptr<Switch> quit_switch_ = nullptr;
   bool icloud_syncing_ = false;
   bool icloud_status_error_ = false;
   std::u16string icloud_status_text_;
@@ -1630,8 +1735,6 @@ class GeneralPage : public views::View {
   raw_ptr<views::ImageView> default_check_ = nullptr;
   raw_ptr<PillButton> make_default_ = nullptr;
   raw_ptr<GeneralRowGroup> options_group_ = nullptr;
-  raw_ptr<Switch> auto_update_switch_ = nullptr;
-  raw_ptr<Switch> quit_switch_ = nullptr;
   raw_ptr<Switch> auto_pip_switch_ = nullptr;
 #if BUILDFLAG(IS_LINUX) && BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)
   raw_ptr<Switch> widevine_switch_ = nullptr;
@@ -1643,6 +1746,7 @@ class GeneralPage : public views::View {
 #endif
   raw_ptr<Panel> profile_panel_ = nullptr;
   raw_ptr<views::View> brand_ = nullptr;
+  raw_ptr<views::ImageView> brand_icon_ = nullptr;
   base::WeakPtrFactory<GeneralPage> weak_factory_{this};
 };
 
@@ -3763,7 +3867,8 @@ class ProfilesPage : public views::View,
     archive_card_->SetVisible(has_row);
     data_title_->SetVisible(has_row);
     data_group_->SetVisible(has_row);
-    remove_->SetEnabled(has_row && rows_data_.size() > 1);
+    // Enabled for the last Profile too: pressing it says why that one stays.
+    remove_->SetEnabled(has_row);
     edit_->SetEnabled(has_row);
     edit_drawer_->SetVisible(has_row && editing_);
 
@@ -4195,14 +4300,35 @@ class ProfilesPage : public views::View,
       return;
     }
     editing_ = false;
-    // The same refusals Delete gives, before asking.
+    // The refusals Delete gives, before asking, each with its way out. No
+    // Profile is special: the default one goes by the same rules.
+    const bool others_in_use =
+        std::ranges::any_of(rows_data_, [row](const auto& other) {
+          return other.id != row->id && other.in_use;
+        });
     std::u16string refusal;
     if (rows_data_.size() < 2) {
-      refusal = u"myArc needs at least one Profile, so the last one stays.";
-    } else if (row->in_use) {
+      refusal =
+          u"myArc needs at least one Profile. Add another with + before "
+          u"deleting this one.";
+    } else if (row->in_use && !others_in_use) {
+      // Delete Space is off for the only Space left anywhere, and an unused
+      // Profile's empty Space doesn't count.
       refusal = row->name +
-                u" can’t be deleted while Spaces use it. Delete those "
-                u"Spaces, or move them to another Profile, first.";
+                u" has your only Spaces, and myArc keeps at least one. Create "
+                u"a Space in another Profile first, then delete the ones in " +
+                row->name + u".";
+    } else if (row->in_use) {
+      refusal = row->name + u" still has " +
+                ProfileListRow::SpacesCount(row->spaces.size()) +
+                u". Choose Delete Space in each one’s menu, then delete the "
+                u"Profile here.";
+    } else if (ProfileHasOpenWindows(row->id)) {
+      // Showing another Profile's Space only hides this Profile's window.
+      refusal = row->name +
+                u" is still open, maybe hidden behind another Profile’s "
+                u"Space. Open a new window in another Profile, close the older "
+                u"windows, then delete it from Settings there.";
     }
     if (!refusal.empty()) {
       Show(refusal);
@@ -6181,6 +6307,7 @@ constexpr auto kSettingSearchIndex = std::to_array<SettingSearchEntry>({
      u"Check or set myArc as your system default browser",
      u"General", u"default browser heart", SettingsWindow::Section::kGeneral,
      0.0f},
+#if BUILDFLAG(IS_MAC)
     {u"Automatically update myArc",
      u"Check for and install signed updates automatically",
      u"General", u"sparkle updates version check",
@@ -6189,6 +6316,7 @@ constexpr auto kSettingSearchIndex = std::to_array<SettingSearchEntry>({
      u"Require holding Cmd+Q before quitting myArc",
      u"General", u"quit confirm cmd+q accidental",
      SettingsWindow::Section::kGeneral, 0.0f},
+#endif
     {u"Automatic Picture-in-Picture",
      u"Pop out playing video when switching away from a tab",
      u"General", u"pip video mini player background media",
@@ -6201,10 +6329,12 @@ constexpr auto kSettingSearchIndex = std::to_array<SettingSearchEntry>({
      u"Automatically archive inactive Today tabs after a set interval",
      u"General", u"archive tabs clean clear tidy",
      SettingsWindow::Section::kGeneral, 0.0f},
+#if BUILDFLAG(IS_MAC)
     {u"Sync with iCloud Drive",
      u"Keep this Profile\u2019s Spaces and tabs in your iCloud Drive",
      u"General", u"icloud drive sync bonsai ipad companion merge",
      SettingsWindow::Section::kGeneral, 1.0f},
+#endif
     {u"Profiles & Spaces",
      u"Create, rename, and isolate cookies, logins, and extensions per Profile",
      u"Profiles", u"profiles spaces cookies logins extensions isolate",
@@ -6985,6 +7115,14 @@ class SettingsClientView : public views::ClientView {
     }
     return views::ClientView::NonClientHitTest(point);
   }
+
+#if BUILDFLAG(IS_LINUX)
+  // Equal minimum and maximum sizes make tiling window managers such as
+  // Hyprland float the window. A parent window wouldn't: Chromium's Wayland
+  // backend never sends xdg_toplevel.set_parent.
+  gfx::Size GetMinimumSize() const override { return kWindowSize; }
+  gfx::Size GetMaximumSize() const override { return kWindowSize; }
+#endif
 };
 
 BEGIN_METADATA(SettingsClientView)
@@ -7107,7 +7245,12 @@ void SettingsWindow::Show(Section section, bool inactive) {
           }
         },
         weak_factory_.GetWeakPtr()));
+#if BUILDFLAG(IS_LINUX)
+    // The fixed size plus the frame drawn around it.
+    widget_->CenterWindow(widget_->GetMinimumSize());
+#else
     widget_->CenterWindow(kWindowSize);
+#endif
     g_open = this;
   } else {
     view = static_cast<SettingsView*>(delegate_->GetContentsView());
