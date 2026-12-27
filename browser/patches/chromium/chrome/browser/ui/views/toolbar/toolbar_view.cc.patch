@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/toolbar/toolbar_view.cc b/chrome/browser/ui/views/toolbar/toolbar_view.cc
-index 92f0a46aa4976d206b03b5552c710d4217fe177c..30190414b8523c392f41e943708b1651bc4f0b8b 100644
+index 92f0a46aa4976d206b03b5552c710d4217fe177c..f233ddb44489afb3b6c12139e32108c803190900 100644
 --- a/chrome/browser/ui/views/toolbar/toolbar_view.cc
 +++ b/chrome/browser/ui/views/toolbar/toolbar_view.cc
 @@ -5,6 +5,7 @@
@@ -18,15 +18,16 @@ index 92f0a46aa4976d206b03b5552c710d4217fe177c..30190414b8523c392f41e943708b1651
  #include "chrome/browser/ui/tabs/vertical_tab_strip_state_controller.h"
  #include "chrome/browser/ui/toolbar/app_menu_model.h"
  #include "chrome/browser/ui/toolbar/chrome_labs/chrome_labs_prefs.h"
-@@ -136,6 +138,7 @@
+@@ -136,6 +138,8 @@
  #include "components/strings/grit/components_strings.h"
  #include "content/public/browser/render_view_host.h"
  #include "content/public/browser/web_contents.h"
++#include "myarc/caption_buttons.h"
 +#include "myarc/native_button.h"
  #include "third_party/skia/include/core/SkPath.h"
  #include "third_party/skia/include/core/SkPathBuilder.h"
  #include "ui/accessibility/ax_node_data.h"
-@@ -157,6 +160,7 @@
+@@ -157,6 +161,7 @@
  #include "ui/views/accessibility/view_accessibility.h"
  #include "ui/views/actions/action_view_controller.h"
  #include "ui/views/background.h"
@@ -34,7 +35,7 @@ index 92f0a46aa4976d206b03b5552c710d4217fe177c..30190414b8523c392f41e943708b1651
  #include "ui/views/cascading_property.h"
  #include "ui/views/controls/button/label_button.h"
  #include "ui/views/controls/separator.h"
-@@ -187,6 +191,13 @@ DEFINE_UI_CLASS_PROPERTY_KEY(ActionItemEngagedIndicatorStyle,
+@@ -187,6 +192,13 @@ DEFINE_UI_CLASS_PROPERTY_KEY(ActionItemEngagedIndicatorStyle,
                               kActionItemEngagedIndicatorStyleKey,
                               ActionItemEngagedIndicatorStyle::kUnderline)
  
@@ -48,7 +49,7 @@ index 92f0a46aa4976d206b03b5552c710d4217fe177c..30190414b8523c392f41e943708b1651
  namespace {
  
  // Gets the display mode for a given browser.
-@@ -259,6 +270,8 @@ bool IsPositionInWindowCaptionForView(const views::View* view,
+@@ -259,6 +271,8 @@ bool IsPositionInWindowCaptionForView(const views::View* view,
    return true;
  }
  
@@ -57,7 +58,7 @@ index 92f0a46aa4976d206b03b5552c710d4217fe177c..30190414b8523c392f41e943708b1651
  void SetRefreshMargins(views::View* button, bool expanded) {
    button->SetProperty(
        views::kMarginsKey,
-@@ -477,6 +490,10 @@ void ToolbarView::Init() {
+@@ -477,6 +491,10 @@ void ToolbarView::Init() {
      location_bar_ = toolbar_webview_->GetLocationBar();
    }
  
@@ -68,7 +69,7 @@ index 92f0a46aa4976d206b03b5552c710d4217fe177c..30190414b8523c392f41e943708b1651
    bool is_glic_left_of_profile =
        features::kGlicToolbarButtonLocationParam.Get() ==
            features::GlicToolbarButtonLocation::kLeftOfProfileChip ||
-@@ -1414,6 +1431,9 @@ bool ToolbarView::GetAcceleratorForCommandId(
+@@ -1414,6 +1432,9 @@ bool ToolbarView::GetAcceleratorForCommandId(
  
  gfx::Size ToolbarView::CalculatePreferredSize(
      const views::SizeBounds& available_size) const {
@@ -78,7 +79,7 @@ index 92f0a46aa4976d206b03b5552c710d4217fe177c..30190414b8523c392f41e943708b1651
    gfx::Size size;
    switch (display_mode_) {
      case DisplayMode::kCustomTab:
-@@ -1442,6 +1462,9 @@ gfx::Size ToolbarView::CalculatePreferredSize(
+@@ -1442,6 +1463,9 @@ gfx::Size ToolbarView::CalculatePreferredSize(
  }
  
  gfx::Size ToolbarView::GetMinimumSize() const {
@@ -88,7 +89,7 @@ index 92f0a46aa4976d206b03b5552c710d4217fe177c..30190414b8523c392f41e943708b1651
    gfx::Size size;
    switch (display_mode_) {
      case DisplayMode::kCustomTab:
-@@ -1479,12 +1502,278 @@ gfx::Size ToolbarView::GetMinimumSize() const {
+@@ -1479,12 +1503,278 @@ gfx::Size ToolbarView::GetMinimumSize() const {
    return size;
  }
  
@@ -240,10 +241,10 @@ index 92f0a46aa4976d206b03b5552c710d4217fe177c..30190414b8523c392f41e943708b1651
 +
 +// static
 +float ToolbarView::GetMyarcHeaderButtonOpacity(int x) {
-+  // The sidebar toggle rests at 77, just past the window buttons.
-+  constexpr float kClear = 77;
++  // The sidebar toggle rests just past the window buttons.
++  const float clear = myarc::HeaderControlsX();
 +  constexpr float kFade = 8;
-+  return std::clamp((x - (kClear - kFade)) / kFade, 0.0f, 1.0f);
++  return std::clamp((x - (clear - kFade)) / kFade, 0.0f, 1.0f);
 +}
 +
 +void ToolbarView::LayoutMyarcTopToolbar() {
@@ -338,7 +339,7 @@ index 92f0a46aa4976d206b03b5552c710d4217fe177c..30190414b8523c392f41e943708b1651
 +      if (child == myarc_sidebar_toggle_) {
 +        // Arc's 32 DIP toggle chip sits 4.5 DIP right of the traffic lights.
 +        // The header row centres on y=24, as Arc's does.
-+        bounds = gfx::Rect(77, 8, 32, 32);
++        bounds = gfx::Rect(myarc::HeaderControlsX(), 8, 32, 32);
 +      } else if (child == back_) {
 +        bounds = gfx::Rect(reload_x - 2 * pitch, 8, 24, 32);
 +      } else if (child == forward_) {
@@ -367,7 +368,7 @@ index 92f0a46aa4976d206b03b5552c710d4217fe177c..30190414b8523c392f41e943708b1651
    if (display_mode_ == DisplayMode::kCustomTab) {
      custom_tab_bar_->SetBounds(0, 0, width(),
                                 custom_tab_bar_->GetPreferredSize().height());
-@@ -1592,7 +1881,7 @@ void ToolbarView::InitLayout() {
+@@ -1592,7 +1882,7 @@ void ToolbarView::InitLayout() {
                                 views::MaximumFlexSizeRule::kUnbounded)
            .WithOrder(location_bar_flex_order);
  

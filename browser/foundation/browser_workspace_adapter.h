@@ -497,6 +497,8 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   // splits live pairs Rust remembers that the window shows apart.
   void SyncSplits();
   void ShowSelected();
+  // The window itself is going away, not only one of its tabs.
+  bool IsWindowClosing() const;
   void OnServiceChanged();
   void Refresh();
   // Null for off-the-record Profiles.

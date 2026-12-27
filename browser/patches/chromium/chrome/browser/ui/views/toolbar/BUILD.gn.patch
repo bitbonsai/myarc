@@ -1,11 +1,12 @@
 diff --git a/chrome/browser/ui/views/toolbar/BUILD.gn b/chrome/browser/ui/views/toolbar/BUILD.gn
-index 211453abc0698ca68de9105b653eb773de6955f2..9f10f3d74ec6ef464aea290c1c8d16576110655f 100644
+index 211453abc0698ca68de9105b653eb773de6955f2..8231173ed1e2d5ae8d1904fbad9638f2e6ba9b5e 100644
 --- a/chrome/browser/ui/views/toolbar/BUILD.gn
 +++ b/chrome/browser/ui/views/toolbar/BUILD.gn
-@@ -370,6 +370,7 @@ source_set("impl") {
+@@ -370,6 +370,8 @@ source_set("impl") {
      "//media",
      "//media/capture/mojom:video_capture",
      "//media/capture/mojom:video_capture_buffer",
++    "//myarc:caption_buttons",
 +    "//myarc:native_button",
      "//skia",
      "//third_party/abseil-cpp:absl",

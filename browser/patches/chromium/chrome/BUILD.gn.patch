@@ -1,5 +1,5 @@
 diff --git a/chrome/BUILD.gn b/chrome/BUILD.gn
-index e7bfa73b4d0581e742f7e9e31192538e0df9d134..7301c2c8914a125ba844e6a4874352e5e413d0ea 100644
+index e7bfa73b4d0581e742f7e9e31192538e0df9d134..3446d02ba215126e3f6d4329247224ce0f9db6d4 100644
 --- a/chrome/BUILD.gn
 +++ b/chrome/BUILD.gn
 @@ -54,6 +54,7 @@ if (is_android) {
@@ -10,7 +10,18 @@ index e7bfa73b4d0581e742f7e9e31192538e0df9d134..7301c2c8914a125ba844e6a4874352e5
    import("//services/on_device_model/on_device_model.gni")
    import("//third_party/icu/config.gni")
  }
-@@ -519,7 +520,14 @@ if (is_win) {
+@@ -302,6 +303,10 @@ if (!is_android && !is_mac) {
+         "app/startup_timestamps.h",
+       ]
+ 
++      if (is_linux) {
++        deps += [ "//myarc:release_switches" ]
++      }
++
+       deps += [
+         # On Linux, link the dependencies (libraries) that make up actual
+         # Chromium functionality directly into the executable.
+@@ -519,7 +524,14 @@ if (is_win) {
    }
  
    tweak_info_plist("chrome_app_plist") {
@@ -26,7 +37,7 @@ index e7bfa73b4d0581e742f7e9e31192538e0df9d134..7301c2c8914a125ba844e6a4874352e5
      args = [
        "--breakpad=0",
        "--scm=1",
-@@ -546,9 +554,14 @@ if (is_win) {
+@@ -546,9 +558,14 @@ if (is_win) {
      info_plist_target = ":chrome_app_plist"
      extra_substitutions = [
        "CHROMIUM_BUNDLE_ID=$chrome_mac_bundle_id",
@@ -42,7 +53,7 @@ index e7bfa73b4d0581e742f7e9e31192538e0df9d134..7301c2c8914a125ba844e6a4874352e5
  
      sources = [ "app/chrome_exe_main_mac.c" ]
  
-@@ -689,12 +702,20 @@ if (is_win) {
+@@ -689,12 +706,20 @@ if (is_win) {
    }
  
    bundle_data("chrome_app_icon") {
@@ -65,7 +76,7 @@ index e7bfa73b4d0581e742f7e9e31192538e0df9d134..7301c2c8914a125ba844e6a4874352e5
      outputs = [ "{{bundle_resources_dir}}/{{source_file_part}}" ]
    }
  
-@@ -1359,6 +1380,7 @@ if (is_win) {
+@@ -1359,6 +1384,7 @@ if (is_win) {
        "//components/policy:generated",
        "//components/webapps/isolated_web_apps:scheme",
        "//content/public/app",
@@ -73,7 +84,7 @@ index e7bfa73b4d0581e742f7e9e31192538e0df9d134..7301c2c8914a125ba844e6a4874352e5
        "//third_party/cld_3/src/src:cld_3",
      ]
  
-@@ -1412,6 +1434,15 @@ if (is_win) {
+@@ -1412,6 +1438,15 @@ if (is_win) {
        ":widevine_cdm_library",
        "//chrome/browser/resources/media/mei_preload:component_bundle",
        "//chrome/browser/web_applications/isolated_web_apps/key_distribution/preload:component_bundle",

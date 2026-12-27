@@ -1,0 +1,94 @@
+diff --git a/chrome/browser/ui/startup/startup_browser_creator.cc b/chrome/browser/ui/startup/startup_browser_creator.cc
+index 3d036df0cafa4939bdaa8031154ffe78e7137376..650be8b1982192c867727524ced47e5ea2480b48 100644
+--- a/chrome/browser/ui/startup/startup_browser_creator.cc
++++ b/chrome/browser/ui/startup/startup_browser_creator.cc
+@@ -140,6 +140,11 @@
+ #include "chrome/credential_provider/common/gcp_strings.h"
+ #endif  // BUILDFLAG(IS_WIN)
+ 
++#if BUILDFLAG(IS_LINUX)
++#include "base/nix/xdg_util.h"
++#include "chrome/browser/ui/browser_commands.h"
++#endif
++
+ #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN)
+ #include "chrome/browser/headless/headless_mode_util.h"
+ #include "chrome/browser/ui/startup/web_app_info_recorder_utils.h"
+@@ -1584,6 +1589,49 @@ bool StartupBrowserCreator::ProcessLoadApps(
+   return true;
+ }
+ 
++#if BUILDFLAG(IS_LINUX)
++namespace {
++
++// Hands the links another app opens in the running browser to myArc's Air
++// Traffic Control, as AppController does on macOS. Returns the arguments it
++// left for a normal tab.
++base::CommandLine::StringVector RouteMyarcLinks(
++    const base::CommandLine& command_line,
++    const base::FilePath& cur_dir,
++    Profile& profile) {
++  base::CommandLine::StringVector args = command_line.GetArgs();
++  // These ask for a certain kind of window or tab.
++  for (const char* name :
++       {switches::kApp, switches::kAppId, switches::kGuest,
++        switches::kIncognito, switches::kOpenInNewWindow,
++        switches::kNoStartupWindow, switches::kOpenInBackground,
++        switches::kSameTab}) {
++    if (command_line.HasSwitch(name)) {
++      return args;
++    }
++  }
++  if (args.empty() || GlobalBrowserCollection::GetInstance()->GetSize() == 0) {
++    return args;
++  }
++  // The window the link opens in takes focus with the launching app's token.
++  if (auto token =
++          base::nix::GetXdgActivationTokenFromCommandLine(command_line)) {
++    base::nix::SetActivationToken(*std::move(token));
++  }
++  std::erase_if(args, [&](const base::CommandLine::StringType& arg) {
++    base::CommandLine single(base::CommandLine::NO_PROGRAM);
++    single.AppendArgNative(arg);
++    const StartupTabs tabs =
++        StartupTabProviderImpl().GetCommandLineTabs(single, cur_dir, &profile);
++    return tabs.size() == 1 && !tabs[0].is_untrusted_launch &&
++           chrome::OpenMyarcLinkFromOtherApp(&profile, tabs[0].url);
++  });
++  return args;
++}
++
++}  // namespace
++#endif  // BUILDFLAG(IS_LINUX)
++
+ // static
+ void StartupBrowserCreator::ProcessCommandLineWithProfile(
+     const base::CommandLine& command_line,
+@@ -1605,6 +1653,27 @@ void StartupBrowserCreator::ProcessCommandLineWithProfile(
+     return;
+   }
+ 
++#if BUILDFLAG(IS_LINUX)
++  if (mode == StartupProfileMode::kBrowserWindow) {
++    const base::CommandLine::StringVector args = command_line.GetArgs();
++    const base::CommandLine::StringVector left =
++        RouteMyarcLinks(command_line, cur_dir, *profile);
++    if (left.size() < args.size()) {
++      if (!left.empty()) {
++        base::CommandLine rest(command_line.GetProgram());
++        for (const auto& [name, value] : command_line.GetSwitches()) {
++          rest.AppendSwitchNative(name, value);
++        }
++        for (const auto& arg : left) {
++          rest.AppendArgNative(arg);
++        }
++        ProcessCommandLineWithProfile(rest, cur_dir, mode, profile);
++      }
++      return;
++    }
++  }
++#endif  // BUILDFLAG(IS_LINUX)
++
+   Profiles last_opened_profiles;
+ #if !BUILDFLAG(IS_CHROMEOS)
+   // On ChromeOS multiple profiles doesn't apply.

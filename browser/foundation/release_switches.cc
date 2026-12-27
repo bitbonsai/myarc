@@ -100,15 +100,18 @@ void MaybeEnableReleaseMode(base::CommandLine& command_line) {
       command_line.AppendSwitch(name);
     }
   }
-  AddFeature(command_line, "enable-features", "GlassFrame");
+#if BUILDFLAG(IS_MAC)
+  for (const char* feature :
+       {"GlassFrame", "MacOcclusionForceShutoff", "TimerSlackMac"}) {
+    AddFeature(command_line, "enable-features", feature);
+  }
+#endif
   for (const char* feature : {
            "AlignWakeUps",
            "DeferSpellcheckInitialization",
            "InfiniteTabsFreezing",
-           "MacOcclusionForceShutoff",
            "PartitionAllocAdaptiveMemoryReclaimInterval",
            "ProcessPerSiteUpToMainFrameThreshold",
-           "TimerSlackMac",
            "WebContentsDiscard",
        }) {
     AddFeature(command_line, "enable-features", feature);

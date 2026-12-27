@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/BUILD.gn b/chrome/browser/ui/views/frame/BUILD.gn
-index 70eb3d5ac8ebd51ad55ac97076afc61a8798c748..3459b70b52ff2e1f26cdd7a752edf3110f8823f0 100644
+index 70eb3d5ac8ebd51ad55ac97076afc61a8798c748..5bb939ae15965b3b3a21582c47314a38b31cd7c8 100644
 --- a/chrome/browser/ui/views/frame/BUILD.gn
 +++ b/chrome/browser/ui/views/frame/BUILD.gn
 @@ -539,6 +539,7 @@ source_set("vertical_tab_strip_region_view") {
@@ -83,7 +83,7 @@ index 70eb3d5ac8ebd51ad55ac97076afc61a8798c748..3459b70b52ff2e1f26cdd7a752edf311
      "//components/infobars/content",
      "//components/javascript_dialogs",
      "//components/performance_manager",
-@@ -959,6 +973,31 @@ source_set("browser_view") {
+@@ -959,6 +973,32 @@ source_set("browser_view") {
      "//content/public/common",
      "//extensions/common",
      "//media/capture:capture_switches",
@@ -94,6 +94,7 @@ index 70eb3d5ac8ebd51ad55ac97076afc61a8798c748..3459b70b52ff2e1f26cdd7a752edf311
 +    "//chrome/browser/search_engines",
 +    "//components/favicon/content",
 +    "//myarc:agent_profile",
++    "//myarc:caption_buttons",
 +    "//myarc:boost_editor",
 +    "//myarc:boosts_service",
 +    "//myarc:browser_workspace_adapter",
@@ -115,7 +116,7 @@ index 70eb3d5ac8ebd51ad55ac97076afc61a8798c748..3459b70b52ff2e1f26cdd7a752edf311
      "//third_party/blink/public/common:headers",
      "//ui/accessibility",
      "//ui/accessibility:ax_base",
-@@ -1130,6 +1169,7 @@ source_set("custom_corners") {
+@@ -1130,6 +1170,7 @@ source_set("custom_corners") {
    public = [ "custom_corners.h" ]
    public_deps = [
      "//base",
@@ -123,7 +124,7 @@ index 70eb3d5ac8ebd51ad55ac97076afc61a8798c748..3459b70b52ff2e1f26cdd7a752edf311
      "//ui/color:color_headers",
      "//ui/views",
    ]
-@@ -1392,12 +1432,15 @@ source_set("contents_web_view") {
+@@ -1392,12 +1433,15 @@ source_set("contents_web_view") {
    deps = [
      ":safe_invoke",
      ":web_contents_close_handler",
@@ -139,7 +140,7 @@ index 70eb3d5ac8ebd51ad55ac97076afc61a8798c748..3459b70b52ff2e1f26cdd7a752edf311
      "//skia:skia_core_public_headers",
      "//third_party/blink/public/common:headers",
      "//ui/color:color_headers",
-@@ -1935,6 +1978,7 @@ if (is_mac) {
+@@ -1935,6 +1979,7 @@ if (is_mac) {
        ":caption_button_placeholder_container",
        ":frame",
        ":glass_frame_service",
@@ -147,7 +148,7 @@ index 70eb3d5ac8ebd51ad55ac97076afc61a8798c748..3459b70b52ff2e1f26cdd7a752edf311
        "//chrome/app:command_ids",
        "//chrome/browser/headless",
        "//chrome/browser/picture_in_picture",
-@@ -1943,6 +1987,7 @@ if (is_mac) {
+@@ -1943,6 +1988,7 @@ if (is_mac) {
        "//chrome/browser/ui:fullscreen_util_mac",
        "//chrome/browser/ui:layout_constants",
        "//chrome/browser/ui:view_ids",
@@ -155,7 +156,7 @@ index 70eb3d5ac8ebd51ad55ac97076afc61a8798c748..3459b70b52ff2e1f26cdd7a752edf311
        "//chrome/browser/ui/browser_window",
        "//chrome/browser/ui/cocoa",
        "//chrome/browser/ui/color:color_headers",
-@@ -1950,6 +1995,7 @@ if (is_mac) {
+@@ -1950,6 +1996,7 @@ if (is_mac) {
        "//chrome/browser/ui/exclusive_access",
        "//chrome/browser/ui/immersive:immersive_mode_controller",
        "//chrome/browser/ui/tabs",
@@ -163,7 +164,7 @@ index 70eb3d5ac8ebd51ad55ac97076afc61a8798c748..3459b70b52ff2e1f26cdd7a752edf311
        "//chrome/browser/ui/views/bookmarks",
        "//chrome/browser/ui/views/tabs:tab_strip",
        "//chrome/browser/ui/views/toolbar",
-@@ -2023,6 +2069,8 @@ if (is_mac) {
+@@ -2023,6 +2070,8 @@ if (is_mac) {
        "//components/web_distiller/content/browser",
        "//components/web_distiller/core",
        "//components/web_modal",
@@ -172,7 +173,7 @@ index 70eb3d5ac8ebd51ad55ac97076afc61a8798c748..3459b70b52ff2e1f26cdd7a752edf311
        "//skia",
        "//ui/accessibility",
        "//ui/actions",
-@@ -2264,6 +2312,7 @@ source_set("browser_tests") {
+@@ -2264,6 +2313,7 @@ source_set("browser_tests") {
      "//chrome/browser/devtools",
      "//chrome/browser/devtools:test_support",
      "//chrome/browser/glic/test_support",
@@ -180,7 +181,7 @@ index 70eb3d5ac8ebd51ad55ac97076afc61a8798c748..3459b70b52ff2e1f26cdd7a752edf311
      "//chrome/browser/ui:browser_actions",
      "//chrome/browser/ui:browser_tabstrip",
      "//chrome/browser/ui:recently_audible_helper",
-@@ -2272,11 +2321,15 @@ source_set("browser_tests") {
+@@ -2272,11 +2322,15 @@ source_set("browser_tests") {
      "//chrome/browser/ui/browser_web_contents_delegate",
      "//chrome/browser/ui/find_bar",
      "//chrome/browser/ui/tabs/organizer",
@@ -196,7 +197,7 @@ index 70eb3d5ac8ebd51ad55ac97076afc61a8798c748..3459b70b52ff2e1f26cdd7a752edf311
      "//chrome/browser/ui/views/tabs:new_tab_button",
      "//chrome/browser/ui/views/tabs:tab_style_views",
      "//chrome/browser/ui/views/tabs:test_support",
-@@ -2284,11 +2337,17 @@ source_set("browser_tests") {
+@@ -2284,11 +2338,17 @@ source_set("browser_tests") {
      "//chrome/browser/ui/views/web_apps/frame_toolbar:web_app_frame_toolbar_view",
      "//chrome/browser/ui/window_metadata",
      "//components/enterprise/data_controls/core/browser:test_support",
@@ -214,7 +215,7 @@ index 70eb3d5ac8ebd51ad55ac97076afc61a8798c748..3459b70b52ff2e1f26cdd7a752edf311
    ]
  
    if (use_ozone) {
-@@ -2600,6 +2659,7 @@ if (is_linux) {
+@@ -2600,6 +2660,7 @@ if (is_linux) {
        "//chrome/browser/ui/browser_window",
        "//chrome/browser/web_applications",
        "//chrome/common:constants",
@@ -222,7 +223,15 @@ index 70eb3d5ac8ebd51ad55ac97076afc61a8798c748..3459b70b52ff2e1f26cdd7a752edf311
        "//ui/ozone",
        "//ui/views",
      ]
-@@ -3047,6 +3107,8 @@ source_set("browser_view_tabbed_layout_impl") {
+@@ -2679,6 +2740,7 @@ if (is_linux) {
+       "//build:buildflag_header_h",
+       "//chrome/browser/ui/views:layout_provider",
+       "//chrome/browser/ui/views/frame:browser_view_header",
++      "//myarc:caption_buttons",
+       "//ui/base",
+       "//ui/views",
+     ]
+@@ -3047,6 +3109,8 @@ source_set("browser_view_tabbed_layout_impl") {
      "//chrome/browser/ui/views/infobars",
      "//chrome/browser/ui/views/side_panel",
      "//chrome/browser/ui/views/tabs/organizer",
@@ -231,7 +240,7 @@ index 70eb3d5ac8ebd51ad55ac97076afc61a8798c748..3459b70b52ff2e1f26cdd7a752edf311
      "//ui/base:features",
      "//ui/compositor",
    ]
-@@ -3184,12 +3246,16 @@ source_set("contents_container_view_impl") {
+@@ -3184,12 +3248,16 @@ source_set("contents_container_view_impl") {
      "//chrome/common:chrome_features",
      "//components/search",
      "//content/public/browser",

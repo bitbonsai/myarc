@@ -1,25 +1,28 @@
 diff --git a/chrome/app/chrome_main_delegate.cc b/chrome/app/chrome_main_delegate.cc
-index 2a95c14be1b94fc7f4b2f8fd949c8aa215c4c6c9..d248c70db0a71ce71c71b7bab29218770fa81a80 100644
+index 2a95c14be1b94fc7f4b2f8fd949c8aa215c4c6c9..fe1ede0ac09557e6b1d8fb0396f6f759d0073c76 100644
 --- a/chrome/app/chrome_main_delegate.cc
 +++ b/chrome/app/chrome_main_delegate.cc
-@@ -125,6 +125,7 @@
- #include "chrome/browser/mac/code_sign_clone_manager.h"
- #include "chrome/browser/mac/relauncher.h"
- #include "components/crash/core/common/objc_zombie.h"
-+#include "myarc/release_switches.h"
+@@ -128,6 +128,10 @@
  #include "ui/base/l10n/l10n_util_mac.h"
  #endif  // BUILDFLAG(IS_MAC)
  
-@@ -1208,6 +1209,13 @@ void ChromeMainDelegate::SetupTracing() {
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
++#include "myarc/release_switches.h"
++#endif  // BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
++
+ #if BUILDFLAG(IS_POSIX)
+ #include <locale.h>
+ #include <signal.h>
+@@ -1208,6 +1212,13 @@ void ChromeMainDelegate::SetupTracing() {
  }
  
  std::optional<int> ChromeMainDelegate::BasicStartupComplete() {
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +  if (!base::CommandLine::ForCurrentProcess()->HasSwitch(
 +          switches::kProcessType)) {
 +    myarc::MaybeEnableReleaseMode(*base::CommandLine::ForCurrentProcess());
 +  }
-+#endif  // BUILDFLAG(IS_MAC)
++#endif  // BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +
    crash_reporter::InitializeCrashKeys();
  

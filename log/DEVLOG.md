@@ -1,5 +1,10 @@
 # Development log
 
+## 2026-12-28: Linux critical and high fixes (t031)
+- Change: Quit and closing a Profile's last window keep its Today tabs, typing in Boost > Code no longer crashes, release mode is on, and links from other apps go through Air Traffic Control in a running browser. On Wayland, window buttons follow the desktop's button layout (no Minimize on Hyprland, Sway, niri or river), a Little Arc floats, peek uses the window's own pointer position, hiding the sidebar moves the page without a jump, and the Command Bar is translucent.
+- Verified: macOS release `chrome` build, Rust checks, `gn check` on the touched `//myarc` targets, a Linux syntax check of each changed C++ file, and a small CFI build of the CSS parser that crashed with the old scanner and passes with the new one.
+- Limit: no full Linux build, so nothing was seen running there. A link that starts myArc still opens as a normal tab.
+
 ## 2026-12-27: Live Folders list a feed's latest posts in the sidebar (t028)
 - Change: an arrow on each subscribed feed's row opens it as a Live Folder with its 20 latest linked posts and a dot on unread ones. A click opens the post in a tab, or shows the Today tab that already has it, and marks it read; the feed's name and Open Reader in its menu still open the reader. The open state is `expanded` in `myarc-feeds-v1.json` and merges in sync. `FeedsService::RecordAndCacheFetch` caches a body before observers hear about it, also for feeds the reader fetches.
 - Verified: Rust fmt, clippy and tests, `gn check` on the touched targets, macOS release `chrome` build, `bridge_check`, `check_docs.py`, `check_linux_parity.py`, `export_patches.py --check`, and a background run on a throwaway profile with a local feed: first fetch, open, click, second click without a second tab, close, reader.
