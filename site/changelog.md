@@ -2,6 +2,12 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v1.1.7 (2026-12-27)
+
+- Unified CLI, agent skill, and MCP setup in Welcome (checked by default on **Set up CLI & MCP**) and `Settings > Advanced > Agent Control`, turning on Agent Control on install.
+- Added `myarc mcp install` / `status` for Claude Code, Codex, Cursor, and Antigravity, plus Codex and Gemini skill linking and a tighter `myarc-browser` skill.
+- Added an in-app toast when an agent tries to connect while Agent Control is off, and locked bundled CLI and skill versions to each release.
+
 ## v1.1.6 (2026-12-27)
 
 - Rebuilt macOS iCloud Drive Sync with one mirror file per Profile and a two-phase merge so edits during sync never drop tabs or mix Profiles.

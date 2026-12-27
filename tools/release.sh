@@ -249,12 +249,13 @@ done
 
 if [ "$SKIP_BUILD" != "1" ]; then
   (cd "$SRC" && autoninja -C out/MyarcLinux chrome && autoninja -C out/MyarcLinuxArm64 chrome) >&2
-  MYARC_VERSION="$VERSION" cargo build --release --locked -p myarc-cli >&2
-  MYARC_VERSION="$VERSION" \
-    CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER="$SRC/third_party/llvm-build/Release+Asserts/bin/clang" \
-    CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-C link-arg=--target=aarch64-unknown-linux-gnu -C link-arg=--sysroot=$SRC/build/linux/debian_bullseye_arm64-sysroot -C link-arg=-fuse-ld=lld" \
-    cargo build --release --locked -p myarc-cli --target aarch64-unknown-linux-gnu >&2
 fi
+# Always rebuild myarc-cli (~4s total) so the bundled CLI version matches VERSION even with SKIP_BUILD=1.
+MYARC_VERSION="$VERSION" cargo build --release --locked -p myarc-cli >&2
+MYARC_VERSION="$VERSION" \
+  CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER="$SRC/third_party/llvm-build/Release+Asserts/bin/clang" \
+  CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-C link-arg=--target=aarch64-unknown-linux-gnu -C link-arg=--sysroot=$SRC/build/linux/debian_bullseye_arm64-sysroot -C link-arg=-fuse-ld=lld" \
+  cargo build --release --locked -p myarc-cli --target aarch64-unknown-linux-gnu >&2
 
 CREDITS="$OUT/credits.html"
 mkdir -p "$OUT"
@@ -266,6 +267,11 @@ CLI_X64="$REPO/target/release/myarc"
 CLI_ARM64="$REPO/target/aarch64-unknown-linux-gnu/release/myarc"
 [ -x "$CLI_X64" ] || { echo "Missing x86_64 myarc CLI at $CLI_X64" >&2; exit 1; }
 [ -x "$CLI_ARM64" ] || { echo "Missing arm64 myarc CLI at $CLI_ARM64" >&2; exit 1; }
+CLI_X64_VER="$("$CLI_X64" --version)"
+case "$CLI_X64_VER" in
+  "myarc ${VERSION} "*) ;;
+  *) echo "x86_64 CLI version mismatch: got '${CLI_X64_VER}', expected 'myarc ${VERSION} ...'" >&2; exit 1 ;;
+esac
 
 # x86_64 tar + deb + rpm + arch pkg
 VERSION="$VERSION" TAG="$TAG" ARCH=x86_64 BUILD_DIR="$SRC/out/MyarcLinux" \

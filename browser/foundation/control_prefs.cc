@@ -154,7 +154,13 @@ bool IsAgentSkillInstalled() {
     return false;
   }
   return base::PathExists(
-      home.Append(".agents/skills/myarc-browser/SKILL.md"));
+             home.Append(".agents/skills/myarc-browser/SKILL.md")) ||
+         base::PathExists(
+             home.Append(".claude/skills/myarc-browser/SKILL.md")) ||
+         base::PathExists(
+             home.Append(".codex/skills/myarc-browser/SKILL.md")) ||
+         base::PathExists(
+             home.Append(".gemini/config/skills/myarc-browser/SKILL.md"));
 }
 
 std::string InstallCliAndAgentSkill() {

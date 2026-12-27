@@ -128,6 +128,11 @@ if otool -XL "$BIN" "$FRAMEWORK" "$CTL" | grep -E '/out/|/Users/' ; then
   echo "binary references the build tree" >&2; exit 1
 fi
 echo "otool: no build-tree references in $(basename "$BIN"), $(basename "$FRAMEWORK") or myarc"
+CTL_VER="$("$CTL" --version)"
+case "$CTL_VER" in
+  "myarc ${VERSION} "*) ;;
+  *) echo "bundled CLI version mismatch: got '${CTL_VER}', expected 'myarc ${VERSION} ...'" >&2; exit 1 ;;
+esac
 
 # The Keychain pins Safe Storage access to the signer's Team ID when the cert
 # has one, so an Apple Development cert keeps Always Allow across builds. A
