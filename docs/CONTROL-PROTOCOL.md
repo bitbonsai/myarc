@@ -64,7 +64,7 @@ Link the macOS binary into your `PATH`:
 sudo mkdir -p /usr/local/bin && sudo ln -sf "/Applications/myArc.app/Contents/Helpers/myarc" /usr/local/bin/myarc
 ```
 
-To give Claude Code the MCP server in every project, run on macOS:
+`myarc mcp install` adds the MCP server to the Claude Code, Codex, Cursor and Antigravity configs it finds in the home directory, and `--dry-run` shows the changes first. It sets only `command` and `args` of the `myarc` entry. To give Claude Code the MCP server in every project by hand, run on macOS:
 
 ```sh
 claude mcp add --scope user myarc -- "/Applications/myArc.app/Contents/Helpers/myarc" mcp
@@ -72,7 +72,7 @@ claude mcp add --scope user myarc -- "/Applications/myArc.app/Contents/Helpers/m
 
 On Linux use `/opt/myarc/helpers/myarc` for packages (or `<extracted>/helpers/myarc` for the tarball) in place of the app-bundle path.
 
-For the [skill](../skills/myarc-browser/SKILL.md), copy the `skills/myarc-browser` folder from this repository into `~/.claude/skills/`. The skill runs `myarc` through the link above. The CLI, the MCP server and the skill need "Allow agents to control myArc" turned on under Settings > Advanced, and the first command asks you in the myArc window to allow it (see Approval and Stop below).
+For the [skill](../skills/myarc-browser/SKILL.md), run `myarc skill install`, which writes it to `~/.agents/skills/` and links it into the Claude, Codex and Gemini skill directories that apply. The skill runs `myarc` through the link above. The CLI, the MCP server and the skill need "Allow agents to control myArc" turned on under Settings > Advanced, and the first command asks you in the myArc window to allow it (see Approval and Stop below).
 
 ## Try the stub
 

@@ -17,13 +17,20 @@ myarc skill
 
 Open `Settings > Advanced > Agent Control` in myArc and click **Install** on **CLI & Agent Skill** to link `~/.local/bin/myarc` and install the `myarc-browser` skill automatically. Once installed, myArc keeps the skill file up to date in the background after updates whenever Agent Control is enabled.
 
-Or run `myarc skill install` from a terminal to write the embedded `myarc-browser` skill directly to `~/.agents/skills/myarc-browser/SKILL.md` (and link `~/.claude/skills/myarc-browser` if `~/.claude/skills/` exists):
+Or run `myarc skill install` from a terminal to write the embedded `myarc-browser` skill directly to `~/.agents/skills/myarc-browser/SKILL.md` and link it into the agents you have:
+
+- `~/.claude/skills/myarc-browser` if `~/.claude/skills/` exists
+- `~/.codex/skills/myarc-browser` if `~/.codex/` exists
+- `~/.gemini/config/skills/myarc-browser` if `~/.gemini/` exists
 
 ```sh
 myarc skill install
+myarc skill status
 ```
 
-Pass `--dir <path>` to install into a different skills directory. Re-run `myarc skill install` after updating myArc to keep your local copy in sync.
+A skill folder of your own at one of those paths is left alone.
+
+Pass `--dir <path>` to install into a different skills directory without the links. Re-run `myarc skill install` after updating myArc to keep your local copy in sync.
 
 You can also install the same skill via [skills.sh](https://skills.sh/) without linking the CLI first:
 

@@ -12,6 +12,7 @@ compile_error!("myarc needs a Unix platform for its control IPC");
 
 mod import;
 mod mcp;
+mod mcp_install;
 mod output;
 mod short;
 
@@ -142,6 +143,15 @@ Usage:
       Serve the commands as MCP tools over stdio. page.text and
       page.snapshot also take output_path and force: the text goes to that
       file, and the answer describes it instead of carrying it.
+  myarc mcp install [--dry-run]
+      Add this myarc as an MCP server to each agent found: Claude Code
+      (~/.claude.json), Codex (~/.codex/config.toml), Cursor
+      (~/.cursor/mcp.json) and Antigravity
+      (~/.gemini/antigravity/mcp_config.json). Other servers and settings
+      stay as they are. --dry-run prints the changes without writing.
+  myarc mcp status [--json]
+      Report whether each agent's config starts this myarc, without
+      modifying any files.
   myarc import --from arc [--source <path>] [--source-profile <name>]
                [--profile <dir>] [--user-data-dir <dir>] [--apply] [--json]
                [--allow-bookmarklets]
@@ -176,8 +186,9 @@ Usage:
       Print the agent usage guide (workflow, outline format, error handling
       and safety rules) matching this build of myarc.
       With `install`, write it to ~/.agents/skills/myarc-browser/SKILL.md
-      (or <dir>/myarc-browser/SKILL.md) and link ~/.claude/skills/myarc-browser
-      when ~/.claude/skills exists.
+      (or <dir>/myarc-browser/SKILL.md). Without --dir, also link it into
+      ~/.claude/skills when that exists, ~/.codex/skills when ~/.codex
+      exists and ~/.gemini/config/skills when ~/.gemini exists.
       With `status`, report installed skill paths and whether each matches
       this build without modifying any files.
       Docs: https://myarc.dev/docs/agent-skill/
@@ -221,8 +232,8 @@ Unattended runs:
     # Wait for \"$MYARC_CONTROL_DIR/control.json\" to appear, then:
     /opt/myarc/helpers/myarc open http://localhost:3000
 
-  In packages (.deb, .rpm, Arch) /usr/bin/myarc is the browser launcher
-  and the CLI is /opt/myarc/helpers/myarc. In the .tar.xz, ./myarc is the
+  In packages (.deb, .rpm, Arch) /usr/bin/myarc is the browser launcher,
+  which passes CLI subcommands on to the CLI, /opt/myarc/helpers/myarc. In the .tar.xz, ./myarc is the
   browser launcher and helpers/myarc is the CLI. Install CLI & Agent
   Skill links ~/.local/bin/myarc. On macOS the CLI is
   /Applications/myArc.app/Contents/Helpers/myarc.
@@ -264,6 +275,12 @@ enum Cli {
     },
     Mcp {
         local: bool,
+    },
+    McpInstall {
+        dry_run: bool,
+    },
+    McpStatus {
+        json: bool,
     },
     ServeLocal {
         dir: Option<PathBuf>,
@@ -327,6 +344,8 @@ fn main() -> ExitCode {
                 }
             }
         }
+        Ok(Cli::McpInstall { dry_run }) => mcp_install::install(dry_run),
+        Ok(Cli::McpStatus { json }) => mcp_install::status(json),
         Ok(Cli::ServeLocal { dir }) => serve_local(dir),
         Ok(Cli::Short {
             command,
@@ -345,6 +364,7 @@ fn parse(args: &[String]) -> Result<Cli, String> {
     let mut json = false;
     let mut all = false;
     let mut local = false;
+    let mut dry_run = false;
     let mut dir = None;
     let mut overrides = short::Overrides::default();
     let mut help = false;
@@ -356,6 +376,7 @@ fn parse(args: &[String]) -> Result<Cli, String> {
             "--json" => json = true,
             "--all" => all = true,
             "--local" => local = true,
+            "--dry-run" => dry_run = true,
             "--dir" => match args.next() {
                 Some(path) => dir = Some(PathBuf::from(path)),
                 None => return Err(String::from("--dir needs a directory")),
@@ -436,6 +457,7 @@ fn parse(args: &[String]) -> Result<Cli, String> {
             && !json
             && !all
             && !local
+            && !dry_run
             && dir.is_none()
             && overrides == short::Overrides::default()
         {
@@ -450,6 +472,9 @@ fn parse(args: &[String]) -> Result<Cli, String> {
     }
     if local && !matches!(subcommand, Some("run" | "mcp")) {
         return Err(String::from("--local only applies to run and mcp"));
+    }
+    if dry_run && !matches!(positional.as_slice(), ["mcp", "install"]) {
+        return Err(String::from("--dry-run only applies to mcp install"));
     }
     if dir.is_some() && !matches!(subcommand, Some("serve-local" | "skill")) {
         return Err(String::from(
@@ -549,7 +574,11 @@ fn parse(args: &[String]) -> Result<Cli, String> {
             "run takes a command ID and one params argument; quote the JSON",
         )),
         ["mcp"] if !json => Ok(Cli::Mcp { local }),
-        ["mcp", ..] => Err(String::from("mcp takes no arguments besides --local")),
+        ["mcp", "install"] if !json && !local => Ok(Cli::McpInstall { dry_run }),
+        ["mcp", "status"] if !local => Ok(Cli::McpStatus { json }),
+        ["mcp", ..] => Err(String::from(
+            "mcp takes --local, `install [--dry-run]`, or `status [--json]`",
+        )),
         ["skill"] if !json && dir.is_none() => Ok(Cli::Skill),
         ["skill", "install"] if !json => Ok(Cli::SkillInstall { dir }),
         ["skill", "status"] if dir.is_none() => Ok(Cli::SkillStatus { json }),
@@ -956,28 +985,30 @@ fn readable(response: &Response) -> String {
 }
 
 fn install_skill(dir: Option<PathBuf>) -> ExitCode {
-    let custom_dir = dir.is_some();
-    let skills_root = match dir {
-        Some(path) => path,
-        None => match std::env::var_os("HOME") {
-            Some(home) if !home.is_empty() => PathBuf::from(home).join(".agents").join("skills"),
-            _ => {
-                write_line(
-                    &mut io::stderr(),
-                    "myarc: HOME is not set; pass --dir <path>",
-                );
-                return ExitCode::FAILURE;
-            }
-        },
+    let home = std::env::var_os("HOME")
+        .filter(|home| !home.is_empty())
+        .map(PathBuf::from);
+    let (skills_root, link_home) = match (dir, home) {
+        (Some(dir), _) => (dir, None),
+        (None, Some(home)) => (home.join(".agents").join("skills"), Some(home)),
+        (None, None) => {
+            write_line(
+                &mut io::stderr(),
+                "myarc: HOME is not set; pass --dir <path>",
+            );
+            return ExitCode::FAILURE;
+        }
     };
     match write_skill_file(&skills_root) {
         Ok(skill_file) => {
-            let mut out = format!("Installed myarc-browser skill to {}", skill_file.display());
-            if !custom_dir && let Some(link_note) = link_claude_skill(&skills_root) {
-                out.push('\n');
-                out.push_str(&link_note);
+            let mut lines = vec![format!(
+                "Installed myarc-browser skill to {}",
+                skill_file.display()
+            )];
+            if let Some(home) = link_home {
+                lines.extend(link_skill(&home, &skills_root));
             }
-            print(&out)
+            print(&lines.join("\n"))
         }
         Err(error) => {
             write_line(&mut io::stderr(), &format!("myarc: {error}"));
@@ -996,35 +1027,57 @@ fn write_skill_file(skills_root: &Path) -> Result<PathBuf, String> {
     Ok(skill_file)
 }
 
-#[cfg(unix)]
-fn link_claude_skill(skills_root: &Path) -> Option<String> {
-    let home = PathBuf::from(std::env::var_os("HOME")?);
-    let claude_skills = home.join(".claude").join("skills");
-    if !claude_skills.is_dir() {
-        return None;
-    }
-    let link_path = claude_skills.join("myarc-browser");
-    if let Ok(meta) = std::fs::symlink_metadata(&link_path) {
-        if meta.file_type().is_symlink() {
-            let _ = std::fs::remove_file(&link_path);
-        } else {
-            return None;
-        }
-    }
+/// Links the installed skill into each agent's own skills directory and
+/// returns one line per link made or refused. An agent that isn't installed
+/// is skipped.
+fn link_skill(home: &Path, skills_root: &Path) -> Vec<String> {
+    let claude = home.join(".claude").join("skills");
+    let codex = home.join(".codex");
+    let gemini = home.join(".gemini");
     let target = skills_root.join("myarc-browser");
-    match std::os::unix::fs::symlink(&target, &link_path) {
-        Ok(()) => Some(format!(
-            "Linked {} -> {}",
-            link_path.display(),
-            target.display()
-        )),
-        Err(_) => None,
-    }
+    [
+        (claude.clone(), claude),
+        (codex.clone(), codex.join("skills")),
+        (gemini.clone(), gemini.join("config").join("skills")),
+    ]
+    .into_iter()
+    .filter(|(marker, _)| marker.is_dir())
+    .filter_map(|(_, skills)| {
+        let link = skills.join("myarc-browser");
+        match link_skill_into(&skills, skills_root, &target, &link) {
+            Ok(true) => Some(format!("Linked {} -> {}", link.display(), target.display())),
+            Ok(false) => None,
+            Err(error) => Some(format!("Did not link {}: {error}", link.display())),
+        }
+    })
+    .collect()
 }
 
-#[cfg(not(unix))]
-fn link_claude_skill(_skills_root: &Path) -> Option<String> {
-    None
+/// `Ok(false)` when `skills` is the canonical directory under another name,
+/// where a link would point at itself.
+fn link_skill_into(
+    skills: &Path,
+    skills_root: &Path,
+    target: &Path,
+    link: &Path,
+) -> io::Result<bool> {
+    std::fs::create_dir_all(skills)?;
+    if std::fs::canonicalize(skills)? == std::fs::canonicalize(skills_root)? {
+        return Ok(false);
+    }
+    match std::fs::symlink_metadata(link) {
+        Ok(meta) if meta.file_type().is_symlink() => std::fs::remove_file(link)?,
+        Ok(_) => {
+            return Err(io::Error::new(
+                ErrorKind::AlreadyExists,
+                "it exists and is not a symlink",
+            ));
+        }
+        Err(error) if error.kind() == ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    std::os::unix::fs::symlink(target, link)?;
+    Ok(true)
 }
 
 fn fnv1a_64_hex(bytes: &[u8]) -> String {
@@ -1229,6 +1282,103 @@ mod tests {
             Ok(Cli::SkillStatus { json: true })
         ));
         assert!(parse(&strings(&["skill", "extra"])).is_err());
+    }
+
+    #[test]
+    fn parse_mcp_install_and_status() {
+        assert!(matches!(
+            parse(&strings(&["mcp"])),
+            Ok(Cli::Mcp { local: false })
+        ));
+        assert!(matches!(
+            parse(&strings(&["mcp", "install"])),
+            Ok(Cli::McpInstall { dry_run: false })
+        ));
+        assert!(matches!(
+            parse(&strings(&["mcp", "install", "--dry-run"])),
+            Ok(Cli::McpInstall { dry_run: true })
+        ));
+        assert!(matches!(
+            parse(&strings(&["mcp", "status", "--json"])),
+            Ok(Cli::McpStatus { json: true })
+        ));
+        for args in [
+            &["mcp", "--dry-run"][..],
+            &["mcp", "status", "--dry-run"],
+            &["skill", "install", "--dry-run"],
+            &["mcp", "install", "--json"],
+            &["mcp", "install", "--local"],
+            &["mcp", "extra"],
+        ] {
+            assert!(parse(&strings(args)).is_err(), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn link_skill_covers_installed_agents_only() {
+        let home =
+            std::env::temp_dir().join(format!("myarc-skill-link-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let root = home.join(".agents").join("skills");
+        write_skill_file(&root).expect("write skill");
+        assert_eq!(link_skill(&home, &root), Vec::<String>::new());
+        assert!(!home.join(".codex").exists() && !home.join(".gemini").exists());
+        assert!(
+            collect_skill_status(&home)
+                .iter()
+                .all(|s| s.name == "agents" || s.status == "not installed")
+        );
+
+        // ~/.claude alone isn't enough; the other two get a skills directory.
+        for dir in [".claude", ".codex", ".gemini"] {
+            std::fs::create_dir_all(home.join(dir)).expect("mkdir");
+        }
+        assert_eq!(link_skill(&home, &root).len(), 2);
+        std::fs::create_dir_all(home.join(".claude/skills")).expect("mkdir");
+        for _ in 0..2 {
+            let notes = link_skill(&home, &root);
+            assert_eq!(notes.len(), 3, "{notes:?}");
+            assert!(notes.iter().all(|n| n.starts_with("Linked ")), "{notes:?}");
+        }
+        for status in collect_skill_status(&home) {
+            if status.name != "cursor" {
+                assert_eq!(status.status, "installed (current)", "{}", status.name);
+            }
+            assert_eq!(
+                status.symlink_target.is_some(),
+                matches!(status.name, "claude" | "codex" | "gemini"),
+                "{}",
+                status.name
+            );
+        }
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn link_skill_never_replaces_a_real_directory_or_links_to_itself() {
+        let home =
+            std::env::temp_dir().join(format!("myarc-skill-keep-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let root = home.join(".agents").join("skills");
+        write_skill_file(&root).expect("write skill");
+        let own = home.join(".codex/skills/myarc-browser");
+        std::fs::create_dir_all(&own).expect("mkdir");
+        std::fs::write(own.join("SKILL.md"), "mine").expect("write");
+        std::fs::create_dir_all(home.join(".gemini/config")).expect("mkdir");
+        std::os::unix::fs::symlink(&root, home.join(".gemini/config/skills")).expect("symlink");
+
+        let notes = link_skill(&home, &root);
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        assert!(notes[0].starts_with("Did not link"), "{notes:?}");
+        assert_eq!(
+            std::fs::read_to_string(own.join("SKILL.md")).expect("read"),
+            "mine"
+        );
+        assert_eq!(
+            std::fs::read_to_string(root.join("myarc-browser/SKILL.md")).expect("read"),
+            SKILL_GUIDE
+        );
+        let _ = std::fs::remove_dir_all(&home);
     }
 
     #[test]

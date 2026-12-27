@@ -70,8 +70,9 @@ myarc open -i https://myarc.dev
 myarc click -i @e4
 myarc eval "document.title"
 
-# Add the built-in MCP server to Claude Code (on Linux, `myarc` is already on PATH)
-claude mcp add --scope user myarc -- "/Applications/myArc.app/Contents/Helpers/myarc" mcp
+# Add the built-in MCP server to Claude Code, Codex, Cursor and Antigravity
+myarc mcp install --dry-run
+myarc mcp install
 ```
 
 See [myArc and Agents](https://myarc.dev/docs/agents/) ([CLI reference](https://myarc.dev/docs/cli/), [MCP server](https://myarc.dev/docs/mcp/), [Agent skill](https://myarc.dev/docs/agent-skill/) via `myarc skill`), and the [Glama MCP directory listing](https://glama.ai/mcp/servers/bitbonsai/myarc).

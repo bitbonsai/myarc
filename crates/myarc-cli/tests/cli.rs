@@ -261,6 +261,8 @@ fn skill_prints_the_embedded_agent_guide() {
         "{text}"
     );
     assert!(text.contains("--myarc-auto-approve-control"), "{text}");
+    assert!(text.contains("myarc text"), "{text}");
+    assert!(text.contains("--ephemeral"), "{text}");
 
     let bad = myarc(&["skill", "extra"]);
     assert_eq!(bad.status.code(), Some(2));

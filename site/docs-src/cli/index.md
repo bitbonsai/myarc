@@ -24,7 +24,7 @@ Or start a new agent session and ask: *"Use myArc to read the title of example.c
 
 The fastest way on macOS is to open `Settings > Advanced > Agent Control` and click **Install** on **CLI & Agent Skill**, which links `~/.local/bin/myarc` and installs the `myarc-browser` skill in one click.
 
-If you installed myArc with Homebrew on macOS, `myarc` is linked onto your `PATH`. On Linux packages the CLI is `/opt/myarc/helpers/myarc` (or `helpers/myarc` inside the extracted `.tar.xz`), or `~/.local/bin/myarc` after **Install CLI & Agent Skill**. `/usr/bin/myarc` is the browser launcher.
+If you installed myArc with Homebrew on macOS, `myarc` is linked onto your `PATH`. On Linux packages the CLI is `/opt/myarc/helpers/myarc` (or `helpers/myarc` inside the extracted `.tar.xz`), or `~/.local/bin/myarc` after **Install CLI & Agent Skill**. `/usr/bin/myarc` launches the browser and passes CLI subcommands on to `/opt/myarc/helpers/myarc`.
 
 To link the DMG binary manually without `sudo`:
 
@@ -207,6 +207,8 @@ myarc tabs                          # list Agent Space and shared tabs; * marks 
 myarc use t12                       # make another tab current
 myarc show                          # bring the Agent Space window forward
 myarc skill [install | status]      # print, install, or check freshness of the agent guide
+myarc mcp install [--dry-run]       # add the MCP server to the coding agents found
+myarc mcp status [--json]           # check each agent's MCP entry without changing it
 ```
 
 Common options:

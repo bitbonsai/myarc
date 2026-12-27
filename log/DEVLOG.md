@@ -1,5 +1,10 @@
 # Development log
 
+## 2026-12-27: Shorter agent skill, skill links for Codex and Gemini, `myarc mcp install` (t019)
+- Change: `skills/myarc-browser/SKILL.md` is down from 167 lines to about 110, lists `myarc text` and says `/usr/bin/myarc` passes CLI subcommands on. `myarc skill install` also links into `~/.codex/skills` and `~/.gemini/config/skills`. New `myarc mcp install [--dry-run]` and `myarc mcp status [--json]` (`mcp_install.rs`) set only `command` and `args` of the `myarc` entry in the Claude Code, Codex, Cursor and Antigravity configs, through a temporary file and a rename. TOML edits use the new `toml_edit` dependency.
+- Verified: `cargo fmt`, `clippy` and `test`, `check_docs.py`, and the built binary against a throwaway `HOME`.
+- Limit: no agent was started with a written config, and nothing ran on Linux. `CLAUDE_CONFIG_DIR` and `CODEX_HOME` are ignored.
+
 ## 2026-12-27: Fewer sidebar and Media rebuilds, favicon cache, rolling feeds (t017)
 - Change: `TryUpdateInPlace` ignores saved titles and `last_viewed_secs` on Pins and Today tabs too, and selection rebuilds only when either selected item is in a closed folder (or Pins are collapsed). A decoded Media thumbnail repaints its own tile instead of rebuilding the grid. `EnsureFaviconContrast` keeps its last 256 results by bitmap and background. A feed fetch with new item IDs notifies even when the unread count is equal. Four uncalled `arc_import` functions are gone.
 - Verified: locked `autoninja` of `chrome` and `gn check` on `sidebar_view`, `sidebar_tint`, `feeds_service` and `arc_import`.
