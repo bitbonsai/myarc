@@ -1,5 +1,10 @@
 # Development log
 
+## 2026-12-27: Web app title bars show the app's colour on Linux
+- Change: on Linux, `BrowserView`'s backdrop now paints a web app's own frame colour instead of the Space gradient, which covered it. A web app's inactive toolbar icons fade from its caption colour (`AppBrowserController::AddColorMixers`); Chromium's own choice follows light or dark mode, so they vanished on a light app in dark mode. The icon change also applies on macOS.
+- Verified: Linux x64 and macOS `chrome` builds, and web apps on headless Sway, focused and unfocused: red, yellow and navy theme colours, and none, with and without a `BrowserThemeColor` policy.
+- Limit: Linux arm64, real Hyprland, web apps on macOS and apps with Window Controls Overlay were not run. No second review.
+
 ## 2026-12-26: iCloud Sync off for now, SemVer update order, oversized XML, feed ID and diagnostics bounds (t008)
 - Change: `kICloudSyncAvailable = false` stops iCloud Sync on load, on save and from Settings, which now says why; the Profile's choice is kept. The Linux update check ranks SemVer above dated versions, like `package_release.sh`. XML over 4 MB streams through `OversizedResponseRelay` instead of loading blank. `FeedsService` cuts item IDs to 512 bytes, holds 4 MiB of them in all and drops them on unsubscribe. Console and network fields are bounded when captured, and `--clear` empties the buffer only after the answer fits its frame. `feed_viewer` declares its `:glass` dep.
 - Verified: `check_update_toast.py` (30 version cases), `gn check` on the seven touched targets, locked `autoninja` of `chrome`, and a background run: 6 MB XML plain, slow and gzipped, a normal feed, an oversized `console --clear` that kept its entries, and the Settings card.

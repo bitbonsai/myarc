@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 0dabb7764594611945a317120e64a8cfa50f2751..60575ac9cfe4ad8309faa2bfc435ed735103aa3e 100644
+index 0dabb7764594611945a317120e64a8cfa50f2751..d20b21acf1d6f34cea0df5dc3ba9fb0ce84cb243 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -10,8 +10,28 @@
@@ -276,7 +276,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..60575ac9cfe4ad8309faa2bfc435ed73
  
  #if BUILDFLAG(IS_CHROMEOS)
  #include "ash/constants/ash_switches.h"
-@@ -661,4693 +786,12541 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
+@@ -661,4693 +786,12555 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
    return dst->HitTestPoint(*point);
  }
  
@@ -2793,10 +2793,20 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..60575ac9cfe4ad8309faa2bfc435ed73
 +          "myarc-visual-parity")) {
 +#if !BUILDFLAG(IS_MAC)
 +    // Without the native glass material, paint the opaque Dusk, light, or
-+    // Space theme gradient behind the sidebar and around the page card.
++    // Space theme gradient behind the sidebar and around the page card. A web
++    // app has no sidebar, and its title bar keeps the app's own colour.
 +    class MyarcLinuxBackdropBackground : public views::Background {
 +     public:
++      explicit MyarcLinuxBackdropBackground(const BrowserView& browser_view)
++          : browser_view_(browser_view) {}
++
 +      void Paint(gfx::Canvas* canvas, views::View* view) const override {
++        if (web_app::AppBrowserController::From(browser_view_->browser())) {
++          canvas->FillRect(view->GetLocalBounds(),
++                           browser_view_->GetFrameView()->GetFrameColor(
++                               BrowserFrameActiveState::kUseCurrent));
++          return;
++        }
 +        const ui::ColorProvider* provider = view->GetColorProvider();
 +        const bool dark =
 +            !provider ||
@@ -2834,8 +2844,12 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..60575ac9cfe4ad8309faa2bfc435ed73
 +          myarc::PaintSidebarGrain(canvas, bounds, theme->grain, dark);
 +        }
 +      }
++
++     private:
++      // Owns this background.
++      const raw_ref<const BrowserView> browser_view_;
 +    };
-+    SetBackground(std::make_unique<MyarcLinuxBackdropBackground>());
++    SetBackground(std::make_unique<MyarcLinuxBackdropBackground>(*this));
 +#endif
 +    // A soft shadow under the page cards, just below them.
 +    MultiContentsView* const cards = multi_contents_view.get();
@@ -16504,7 +16518,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..60575ac9cfe4ad8309faa2bfc435ed73
  
  bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
  #if BUILDFLAG(IS_MAC)
-@@ -5424,7 +13397,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
+@@ -5424,7 +13411,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
      // GetActiveWebContents can return null for example under Purify when
      // the animations are running slowly and this function is called on a timer
      // through LoadingAnimationCallback.
@@ -16514,7 +16528,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..60575ac9cfe4ad8309faa2bfc435ed73
    }
  }
  
-@@ -5554,6 +13528,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
+@@ -5554,6 +13542,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
  
  void BrowserView::UpdateUIForContents(WebContents* contents,
                                        bool should_layout_immediately) {
@@ -16525,7 +16539,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..60575ac9cfe4ad8309faa2bfc435ed73
    TRACE_EVENT0("ui", "BrowserView::UpdateUIForContents");
    bool needs_layout = MaybeShowBookmarkBar(contents);
  
-@@ -5770,6 +13748,11 @@ void BrowserView::LoadAccelerators() {
+@@ -5770,6 +13762,11 @@ void BrowserView::LoadAccelerators() {
    views::FocusManager* focus_manager = GetFocusManager();
    CHECK(focus_manager, base::NotFatalUntil::M162);
  
@@ -16537,7 +16551,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..60575ac9cfe4ad8309faa2bfc435ed73
    // Let's fill our own accelerator table.
    const bool is_app_mode = IsRunningInForcedAppMode();
  #if BUILDFLAG(IS_CHROMEOS)
-@@ -5806,6 +13789,9 @@ void BrowserView::LoadAccelerators() {
+@@ -5806,6 +13803,9 @@ void BrowserView::LoadAccelerators() {
  #endif
  
      ui::Accelerator accelerator(entry.keycode, entry.modifiers);
@@ -16547,7 +16561,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..60575ac9cfe4ad8309faa2bfc435ed73
      accelerator_table_[accelerator] = entry.command_id;
  
      // Also register with the focus manager.
-@@ -5813,6 +13799,42 @@ void BrowserView::LoadAccelerators() {
+@@ -5813,6 +13813,42 @@ void BrowserView::LoadAccelerators() {
          accelerator, ui::AcceleratorManager::kNormalPriority, this);
    }
  

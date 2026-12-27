@@ -1,0 +1,24 @@
+diff --git a/chrome/browser/ui/web_applications/app_browser_controller.cc b/chrome/browser/ui/web_applications/app_browser_controller.cc
+index e833eb99478b9a99c8626f694f99346337f7b2b4..bbb4f6fb0244c734ce1cce3e38126d49404ebff8 100644
+--- a/chrome/browser/ui/web_applications/app_browser_controller.cc
++++ b/chrome/browser/ui/web_applications/app_browser_controller.cc
+@@ -902,13 +902,15 @@ void AppBrowserController::AddColorMixers(
+   // inactive states. We want to make sure that the disabled state if visually
+   // distinct from the active state. On windows this is always the case for
+   // kColorFrameCaptionInactive, however on other platforms this might be the
+-  // same color as the active caption color. So on non-windows we derive the
+-  // disabled color from the regular toolbar color.
++  // same color as the active caption color. So on non-windows we fade the
++  // inactive caption into the toolbar color. kColorSysStateDisabled follows
++  // light or dark mode instead, and is invisible on a light app's title bar in
++  // dark mode.
+ #if BUILDFLAG(IS_WIN)
+   mixer[kColorToolbarButtonIconDisabled] = {kColorFrameCaptionInactive};
+ #else
+-  mixer[kColorToolbarButtonIconDisabled] = {ui::GetResultingPaintColor(
+-      {ui::kColorSysStateDisabled}, {kColorToolbar})};
++  mixer[kColorToolbarButtonIconDisabled] = ui::AlphaBlend(
++      kColorFrameCaptionInactive, kColorToolbar, gfx::kDisabledControlAlpha);
+ #endif
+   mixer[kColorToolbarButtonIconInactive] = {kColorToolbarButtonIconDisabled};
+   mixer[kColorOmniboxActionIconInactive] = {kColorToolbarButtonIconInactive};
