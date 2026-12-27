@@ -42,7 +42,11 @@ depends = [
     'libxkbcommon-x11', 'pango', 'cairo', 'expat', 'libxcomposite',
     'libxdamage', 'libxrandr', 'libxfixes', 'libxext', 'libx11', 'libxcb',
     'libxshmfence', 'libpipewire', 'libsecret', 'harfbuzz', 'fontconfig',
-    'dbus', 'libva',
+    'dbus', 'libva', 'xdg-utils',
+]
+optdepends = [
+    'xdg-desktop-portal: screen sharing and global shortcuts '
+    '(also needs a backend for your desktop)',
 ]
 pkgdesc = 'myArc browser: Spaces, Profiles and Boosts on Chromium'
 
@@ -56,6 +60,7 @@ arch=('x86_64' 'aarch64')
 url='https://github.com/bitbonsai/myarc'
 license=('GPL-3.0-only' 'BSD-3-Clause')
 depends=({' '.join(repr(d) for d in depends)})
+optdepends=({' '.join(repr(d) for d in optdepends)})
 provides=('myarc')
 conflicts=('myarc')
 options=('!strip' '!debug')
@@ -94,6 +99,7 @@ srcinfo_lines = [
     '\tlicense = BSD-3-Clause',
 ]
 srcinfo_lines.extend(f'\tdepends = {d}' for d in depends)
+srcinfo_lines.extend(f'\toptdepends = {d}' for d in optdepends)
 srcinfo_lines.extend([
     '\tprovides = myarc',
     '\tconflicts = myarc',
