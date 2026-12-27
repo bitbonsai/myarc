@@ -5,7 +5,7 @@ Name=myArc
 GenericName=Web Browser
 Comment=Browse the web in Spaces
 Keywords=browser;web;internet;spaces;
-Exec=env CHROME_DESKTOP=myarc.desktop /usr/bin/myarc --class=myarc --myarc-visual-parity --myarc-workspace-sidebar %U
+Exec=/usr/bin/myarc %U
 # myArc keeps Chromium's shell integration, so the window class follows
 # CHROME_DESKTOP ("myarc") and --class pins it on X11 and Wayland alike.
 StartupWMClass=myarc
@@ -20,8 +20,8 @@ Actions=new-window;new-private-window;
 
 [Desktop Action new-window]
 Name=New Window
-Exec=env CHROME_DESKTOP=myarc.desktop /usr/bin/myarc --class=myarc --myarc-visual-parity --myarc-workspace-sidebar
+Exec=/usr/bin/myarc
 
 [Desktop Action new-private-window]
 Name=New Private Window
-Exec=env CHROME_DESKTOP=myarc.desktop /usr/bin/myarc --class=myarc --myarc-visual-parity --myarc-workspace-sidebar --incognito
+Exec=/usr/bin/myarc --incognito
