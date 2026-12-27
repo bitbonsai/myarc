@@ -1089,10 +1089,9 @@ std::vector<SkBitmap> LoadBrandIcon() {
 // XDG_CURRENT_DESKTOP unset, as omarchy-default-browser does. On Hyprland,
 // Chromium's own xdg-settings call reads hyprland-mimeapps.list, where Omarchy
 // lists its omarchy-browser.desktop wrapper, and so never sees myArc in
-// mimeapps.list. Returns `fallback` when xdg-settings can't tell. Blocks.
+// mimeapps.list. Blocks.
 shell_integration::DefaultWebClientState DefaultBrowserWithoutDesktop(
-    bool set,
-    shell_integration::DefaultWebClientState fallback) {
+    bool set) {
   const std::unique_ptr<base::Environment> env = base::Environment::Create();
   const std::string desktop_file = chrome::GetDesktopName(env.get());
   const auto run = [&desktop_file](const std::string& verb,
@@ -1110,7 +1109,7 @@ shell_integration::DefaultWebClientState DefaultBrowserWithoutDesktop(
   }
   output.clear();
   if (!run("check", &output)) {
-    return fallback;
+    return shell_integration::UNKNOWN_DEFAULT;
   }
   return output.starts_with("yes") ? shell_integration::IS_DEFAULT
                                    : shell_integration::NOT_DEFAULT;
@@ -1327,10 +1326,7 @@ class GeneralPage : public views::View {
   }
 
   void Refresh() {
-    base::MakeRefCounted<shell_integration::DefaultBrowserWorker>()
-        ->StartCheckIsDefault(base::BindOnce(&GeneralPage::OnWorkerState,
-                                             weak_factory_.GetWeakPtr(),
-                                             /*set=*/false));
+    RunDefaultBrowser(/*set=*/false);
     UpdateAutoPip();
 #if BUILDFLAG(IS_MAC)
     UpdateAutoUpdate();
@@ -1668,25 +1664,26 @@ class GeneralPage : public views::View {
 
   void MakeDefault() {
     make_default_->SetEnabled(false);
-    base::MakeRefCounted<shell_integration::DefaultBrowserWorker>()
-        ->StartSetAsDefault(base::BindOnce(&GeneralPage::OnWorkerState,
-                                           weak_factory_.GetWeakPtr(),
-                                           /*set=*/true));
+    RunDefaultBrowser(/*set=*/true);
   }
 
-  // Chromium's answer after a check, or after Make Default (`set`).
-  void OnWorkerState(bool set, shell_integration::DefaultWebClientState state) {
+  // Checks, or first sets, the default browser and shows the answer.
+  void RunDefaultBrowser(bool set) {
+    auto done = base::BindOnce(&GeneralPage::OnDefaultState,
+                               weak_factory_.GetWeakPtr());
 #if BUILDFLAG(IS_LINUX)
-    if (state != shell_integration::IS_DEFAULT) {
-      base::ThreadPool::PostTaskAndReplyWithResult(
-          FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
-          base::BindOnce(&DefaultBrowserWithoutDesktop, set, state),
-          base::BindOnce(&GeneralPage::OnDefaultState,
-                         weak_factory_.GetWeakPtr()));
-      return;
+    base::ThreadPool::PostTaskAndReplyWithResult(
+        FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
+        base::BindOnce(&DefaultBrowserWithoutDesktop, set), std::move(done));
+#else
+    auto worker =
+        base::MakeRefCounted<shell_integration::DefaultBrowserWorker>();
+    if (set) {
+      worker->StartSetAsDefault(std::move(done));
+    } else {
+      worker->StartCheckIsDefault(std::move(done));
     }
 #endif
-    OnDefaultState(state);
   }
 
 #if BUILDFLAG(IS_LINUX)
@@ -4302,18 +4299,19 @@ class ProfilesPage : public views::View,
     editing_ = false;
     // The refusals Delete gives, before asking, each with its way out. No
     // Profile is special: the default one goes by the same rules.
-    const bool others_in_use =
+    // Delete Space goes by the listed Spaces. `in_use` is stricter: it is false
+    // for a loaded Profile whose only Space is empty.
+    const bool others_have_spaces =
         std::ranges::any_of(rows_data_, [row](const auto& other) {
-          return other.id != row->id && other.in_use;
+          return other.id != row->id && !other.spaces.empty();
         });
     std::u16string refusal;
     if (rows_data_.size() < 2) {
       refusal =
           u"myArc needs at least one Profile. Add another with + before "
           u"deleting this one.";
-    } else if (row->in_use && !others_in_use) {
-      // Delete Space is off for the only Space left anywhere, and an unused
-      // Profile's empty Space doesn't count.
+    } else if (row->in_use && !others_have_spaces) {
+      // Delete Space is off for the only Space left anywhere.
       refusal = row->name +
                 u" has your only Spaces, and myArc keeps at least one. Create "
                 u"a Space in another Profile first, then delete the ones in " +
