@@ -52,6 +52,10 @@ enum class ProfileSettingsLink {
 // not loaded, missing, or marked for deletion.
 Profile* FindLoadedProfileById(const std::string& id);
 
+// Whether the loaded Profile `id` has a browser window, private ones and ones
+// hidden behind another Profile's included.
+bool ProfileHasOpenWindows(const std::string& id);
+
 // Loads the Profile for directory name `id` without opening a browser window.
 // Calls `done(true)` once loaded, or `done(false)` if it cannot be loaded.
 void EnsureProfileLoadedById(const std::string& id,

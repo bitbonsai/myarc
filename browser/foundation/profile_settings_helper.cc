@@ -143,6 +143,16 @@ Profile* FindLoadedProfileById(const std::string& id) {
   return path.empty() || !manager ? nullptr : manager->GetProfileByPath(path);
 }
 
+bool ProfileHasOpenWindows(const std::string& id) {
+  Profile* profile = FindLoadedProfileById(id);
+  if (!profile) {
+    return false;
+  }
+  auto* browsers = ProfileBrowserCollection::GetForProfile(profile);
+  return browsers &&
+         (!browsers->IsEmpty() || browsers->GetOffTheRecordBrowserCount() > 0);
+}
+
 void EnsureProfileLoadedById(const std::string& id,
                              base::OnceCallback<void(bool)> done) {
   if (FindLoadedProfileById(id)) {
