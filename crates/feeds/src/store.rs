@@ -1,6 +1,7 @@
 //! Profile-scoped, dependency-free RSS/Atom/JSON Feed subscription store
 //! with bounded JSON snapshot persistence.
 
+use std::collections::BTreeSet;
 use std::fmt;
 
 use crate::url::safe_http_url;
@@ -277,7 +278,7 @@ impl FeedStore {
         let mut unread: u32 = 0;
         let mut new_seen = Vec::with_capacity(feed.items.len().min(MAX_SEEN_IDS_PER_FEED));
         for item in feed.items.iter().take(MAX_SEEN_IDS_PER_FEED) {
-            let item_id = truncate_utf8(&item.id, MAX_ID_BYTES).to_string();
+            let item_id = normalize_item_id(&item.id);
             if !sub.read_ids.iter().any(|r| r == &item_id) {
                 unread = unread.saturating_add(1);
             }
@@ -300,14 +301,14 @@ impl FeedStore {
             return false;
         };
         let sub = &mut self.subscriptions[index];
-        let id = truncate_utf8(item_id.trim(), MAX_ID_BYTES);
-        if id.is_empty() || sub.read_ids.iter().any(|r| r == id) {
+        let id = normalize_item_id(item_id);
+        if id.is_empty() || sub.read_ids.contains(&id) {
             return false;
         }
         if sub.read_ids.len() >= MAX_READ_IDS_PER_FEED {
             sub.read_ids.remove(0);
         }
-        sub.read_ids.push(id.to_string());
+        sub.read_ids.push(id);
         recount_unread(sub);
         self.enforce_byte_budget();
         true
@@ -320,8 +321,8 @@ impl FeedStore {
             return false;
         };
         let sub = &mut self.subscriptions[index];
-        let id = truncate_utf8(item_id.trim(), MAX_ID_BYTES);
-        let Some(pos) = sub.read_ids.iter().position(|r| r == id) else {
+        let id = normalize_item_id(item_id);
+        let Some(pos) = sub.read_ids.iter().position(|r| *r == id) else {
             return false;
         };
         sub.read_ids.remove(pos);
@@ -468,74 +469,36 @@ impl FeedStore {
         let text =
             std::str::from_utf8(input).map_err(|_| StoreError::InvalidSnapshot("invalid UTF-8"))?;
         let mut p = SnapshotParser::new(text);
-        let root = p.parse_object()?;
+        let root = p.parse_document()?;
 
         let version = root
-            .get_u64("version")
-            .ok_or(StoreError::InvalidSnapshot("missing version"))? as u32;
+            .get_u64("version")?
+            .ok_or(StoreError::InvalidSnapshot("missing version"))?;
+        let version = u32::try_from(version).unwrap_or(u32::MAX);
         if version != SNAPSHOT_VERSION {
             return Err(StoreError::UnsupportedVersion(version));
         }
 
-        let mut next_id = root.get_u64("next_id").unwrap_or(1).max(1);
-        let mut subscriptions = Vec::new();
-        if let Some(arr) = root.get_array("subscriptions") {
-            for item in arr.iter().take(MAX_SUBSCRIPTIONS) {
-                let Some(obj) = item.as_object() else {
-                    continue;
-                };
-                let Some(raw_url) = obj.get_str("feed_url") else {
-                    continue;
-                };
-                let Some(feed_url) = safe_http_url(raw_url, None) else {
-                    continue;
-                };
-                let id = obj.get_u64("id").unwrap_or(next_id).max(1);
-                if id >= next_id {
-                    next_id = id.saturating_add(1);
-                }
-                let title = obj
-                    .get_str("title")
-                    .and_then(|t| sanitize_short_text(t, MAX_TITLE_BYTES))
-                    .unwrap_or_else(|| {
-                        crate::url::display_host(&feed_url).unwrap_or_else(|| "Feed".to_string())
-                    });
-                let site_url = obj
-                    .get_str("site_url")
-                    .and_then(|u| safe_http_url(u, Some(&feed_url)));
-                let space_id = obj.get_u64("space_id").unwrap_or(0);
-                let etag = obj
-                    .get_str("etag")
-                    .and_then(|v| sanitize_short_text(v, MAX_HEADER_BYTES));
-                let last_modified = obj
-                    .get_str("last_modified")
-                    .and_then(|v| sanitize_short_text(v, MAX_HEADER_BYTES));
-                let last_fetched_secs = obj.get_u64("last_fetched_secs").unwrap_or(0);
-                let unread_count = obj.get_u64("unread_count").unwrap_or(0) as u32;
-                let seen_ids = obj.get_string_list("seen_ids", MAX_SEEN_IDS_PER_FEED);
-                let read_ids = obj.get_string_list("read_ids", MAX_READ_IDS_PER_FEED);
-                let unread_only = obj.get_bool("unread_only");
-
-                let key = url_key(&feed_url);
-                if subscriptions.iter().any(|s: &Subscription| {
-                    key.is_some() && url_key(&s.feed_url).as_deref() == key.as_deref()
-                }) {
-                    continue;
-                }
-                subscriptions.push(Subscription {
-                    id,
-                    feed_url,
-                    site_url,
-                    title,
-                    space_id,
-                    etag,
-                    last_modified,
-                    last_fetched_secs,
-                    unread_count,
-                    seen_ids,
-                    read_ids,
-                    unread_only,
-                });
+        let mut next_id = root.get_u64("next_id")?.unwrap_or(1).max(1);
+        let entries = root
+            .get_array("subscriptions")?
+            .ok_or(StoreError::InvalidSnapshot("missing subscriptions"))?;
+        if entries.len() > MAX_SUBSCRIPTIONS {
+            return Err(StoreError::LimitExceeded("subscriptions"));
+        }
+        let mut ids = BTreeSet::new();
+        let mut urls = BTreeSet::new();
+        let mut subscriptions = Vec::with_capacity(entries.len());
+        for entry in entries {
+            let sub = decode_subscription(entry)?;
+            if !ids.insert(sub.id) {
+                return Err(StoreError::InvalidSnapshot("duplicate subscription id"));
+            }
+            next_id = next_id.max(sub.id.saturating_add(1));
+            // Older builds could store one feed under two spellings of its
+            // URL; the first one wins.
+            if urls.insert(url_key(&sub.feed_url)) {
+                subscriptions.push(sub);
             }
         }
         Ok(Self {
@@ -543,6 +506,54 @@ impl FeedStore {
             subscriptions,
         })
     }
+}
+
+/// Reads one subscription. `id` and `feed_url` are required and any other key
+/// may be missing, but a value of the wrong type fails the snapshot, so a
+/// damaged file is reported instead of being saved back without the entry.
+fn decode_subscription(entry: &JVal) -> Result<Subscription, StoreError> {
+    let JVal::Obj(obj) = entry else {
+        return Err(StoreError::InvalidSnapshot("subscription is not an object"));
+    };
+    let id = obj
+        .get_u64("id")?
+        .filter(|id| *id > 0)
+        .ok_or(StoreError::InvalidSnapshot("subscription has no usable id"))?;
+    let feed_url = obj
+        .get_str("feed_url")?
+        .and_then(|url| safe_http_url(url, None))
+        .ok_or(StoreError::InvalidSnapshot(
+            "subscription has no usable feed_url",
+        ))?;
+    let title = obj
+        .get_str("title")?
+        .and_then(|t| sanitize_short_text(t, MAX_TITLE_BYTES))
+        .unwrap_or_else(|| {
+            crate::url::display_host(&feed_url).unwrap_or_else(|| "Feed".to_string())
+        });
+    let site_url = obj
+        .get_str("site_url")?
+        .and_then(|u| safe_http_url(u, Some(&feed_url)));
+    let header = |key| -> Result<Option<String>, StoreError> {
+        Ok(obj
+            .get_str(key)?
+            .and_then(|v| sanitize_short_text(v, MAX_HEADER_BYTES)))
+    };
+    Ok(Subscription {
+        id,
+        site_url,
+        title,
+        space_id: obj.get_u64("space_id")?.unwrap_or(0),
+        etag: header("etag")?,
+        last_modified: header("last_modified")?,
+        last_fetched_secs: obj.get_u64("last_fetched_secs")?.unwrap_or(0),
+        unread_count: u32::try_from(obj.get_u64("unread_count")?.unwrap_or(0))
+            .map_err(|_| StoreError::InvalidSnapshot("unread_count is out of range"))?,
+        seen_ids: obj.get_id_list("seen_ids", MAX_SEEN_IDS_PER_FEED)?,
+        read_ids: obj.get_id_list("read_ids", MAX_READ_IDS_PER_FEED)?,
+        unread_only: obj.get_bool("unread_only")?.unwrap_or(false),
+        feed_url,
+    })
 }
 
 pub(crate) fn recount_unread(sub: &mut Subscription) {
@@ -572,6 +583,14 @@ pub(crate) fn truncate_utf8(s: &str, max_bytes: usize) -> &str {
         end -= 1;
     }
     &s[..end]
+}
+
+/// The form an item ID is stored and compared in: trimmed and at most
+/// [`MAX_ID_BYTES`]. Normalizing twice changes nothing.
+pub(crate) fn normalize_item_id(raw: &str) -> String {
+    truncate_utf8(raw.trim(), MAX_ID_BYTES)
+        .trim_end()
+        .to_string()
 }
 
 fn push_json_string(out: &mut String, s: &str) {
@@ -605,52 +624,52 @@ enum JVal {
 
 struct JObj(Vec<(String, JVal)>);
 
-impl JVal {
-    fn as_object(&self) -> Option<&JObj> {
-        match self {
-            Self::Obj(o) => Some(o),
-            _ => None,
-        }
-    }
-}
+const WRONG_TYPE: StoreError = StoreError::InvalidSnapshot("value has the wrong type");
 
+/// Each getter returns `None` for a missing key and fails on a wrong type.
 impl JObj {
     fn get(&self, key: &str) -> Option<&JVal> {
         self.0.iter().find(|(k, _)| k == key).map(|(_, v)| v)
     }
-    fn get_u64(&self, key: &str) -> Option<u64> {
-        match self.get(key)? {
-            JVal::U64(n) => Some(*n),
-            _ => None,
+    fn get_u64(&self, key: &str) -> Result<Option<u64>, StoreError> {
+        match self.get(key) {
+            None => Ok(None),
+            Some(JVal::U64(n)) => Ok(Some(*n)),
+            Some(_) => Err(WRONG_TYPE),
         }
     }
-    fn get_bool(&self, key: &str) -> bool {
-        matches!(self.get(key), Some(JVal::Bool(true)))
-    }
-    fn get_str(&self, key: &str) -> Option<&str> {
-        match self.get(key)? {
-            JVal::Str(s) => Some(s.as_str()),
-            _ => None,
+    fn get_bool(&self, key: &str) -> Result<Option<bool>, StoreError> {
+        match self.get(key) {
+            None => Ok(None),
+            Some(JVal::Bool(value)) => Ok(Some(*value)),
+            Some(_) => Err(WRONG_TYPE),
         }
     }
-    fn get_array(&self, key: &str) -> Option<&[JVal]> {
-        match self.get(key)? {
-            JVal::Arr(a) => Some(a.as_slice()),
-            _ => None,
+    fn get_str(&self, key: &str) -> Result<Option<&str>, StoreError> {
+        match self.get(key) {
+            None => Ok(None),
+            Some(JVal::Str(s)) => Ok(Some(s.as_str())),
+            Some(_) => Err(WRONG_TYPE),
         }
     }
-    fn get_string_list(&self, key: &str, cap: usize) -> Vec<String> {
-        self.get_array(key)
-            .map(|arr| {
-                arr.iter()
-                    .take(cap)
-                    .filter_map(|v| match v {
-                        JVal::Str(s) => Some(truncate_utf8(s, MAX_ID_BYTES).to_string()),
-                        _ => None,
-                    })
-                    .collect()
+    fn get_array(&self, key: &str) -> Result<Option<&[JVal]>, StoreError> {
+        match self.get(key) {
+            None => Ok(None),
+            Some(JVal::Arr(a)) => Ok(Some(a.as_slice())),
+            Some(_) => Err(WRONG_TYPE),
+        }
+    }
+    fn get_id_list(&self, key: &str, cap: usize) -> Result<Vec<String>, StoreError> {
+        let ids = self.get_array(key)?.unwrap_or_default();
+        if ids.len() > cap {
+            return Err(StoreError::LimitExceeded("item ids"));
+        }
+        ids.iter()
+            .map(|v| match v {
+                JVal::Str(s) => Ok(normalize_item_id(s)),
+                _ => Err(WRONG_TYPE),
             })
-            .unwrap_or_default()
+            .collect()
     }
 }
 
@@ -673,9 +692,13 @@ impl<'a> SnapshotParser<'a> {
             self.pos += 1;
         }
     }
-    fn parse_object(&mut self) -> Result<JObj, StoreError> {
+    fn parse_document(&mut self) -> Result<JObj, StoreError> {
+        let root = self.parse_val(0)?;
         self.ws();
-        match self.parse_val(0)? {
+        if self.pos != self.b.len() {
+            return Err(StoreError::InvalidSnapshot("trailing bytes after JSON"));
+        }
+        match root {
             JVal::Obj(o) => Ok(o),
             _ => Err(StoreError::InvalidSnapshot("expected root object")),
         }
@@ -958,11 +981,174 @@ mod tests {
     }
 
     #[test]
-    fn a_snapshot_without_or_with_a_bad_unread_only_reads_false() {
+    fn a_missing_unread_only_reads_false_and_a_bad_one_is_refused() {
         let old = br#"{"version":1,"next_id":2,"subscriptions":[{"id":1,"feed_url":"https://a.test/f","title":"A","space_id":1}]}"#;
         assert!(!FeedStore::decode_snapshot(old).unwrap().subscriptions()[0].unread_only);
-        let bad = br#"{"version":1,"next_id":2,"subscriptions":[{"id":1,"feed_url":"https://a.test/f","title":"A","space_id":1,"unread_only":"yes"}]}"#;
-        assert!(!FeedStore::decode_snapshot(bad).unwrap().subscriptions()[0].unread_only);
+        for (value, read) in [
+            ("true", Some(true)),
+            ("false", Some(false)),
+            ("\"yes\"", None),
+            ("1", None),
+            ("null", None),
+            ("[]", None),
+        ] {
+            let entry =
+                format!(r#"{{"id":1,"feed_url":"https://a.test/f","unread_only":{value}}}"#);
+            assert_eq!(
+                decode_entries(&entry).map(|store| store.subscriptions()[0].unread_only),
+                read.ok_or(WRONG_TYPE),
+                "{value}"
+            );
+        }
+    }
+
+    #[test]
+    fn item_ids_past_the_limit_are_refused_not_cut() {
+        for (key, cap) in [
+            ("seen_ids", MAX_SEEN_IDS_PER_FEED),
+            ("read_ids", MAX_READ_IDS_PER_FEED),
+        ] {
+            let entry = |ids: Vec<String>| {
+                let ids = ids.join(",");
+                format!(r#"{{"id":1,"feed_url":"https://a.test/f","{key}":[{ids}]}}"#)
+            };
+            let ids = |count: usize| (0..count).map(|n| format!("\"p{n}\"")).collect::<Vec<_>>();
+            assert!(decode_entries(&entry(ids(cap))).is_ok());
+            assert_eq!(
+                decode_entries(&entry(ids(cap + 1))),
+                Err(StoreError::LimitExceeded("item ids"))
+            );
+            // The last entry is checked like the first.
+            let mut bad = ids(cap);
+            bad[cap - 1] = String::from("7");
+            assert_eq!(decode_entries(&entry(bad)), Err(WRONG_TYPE));
+        }
+    }
+
+    const ENTRY: &str = r#"{"id":1,"feed_url":"https://a.test/f","title":"A"}"#;
+
+    fn decode_entries(entries: &str) -> Result<FeedStore, StoreError> {
+        let json = format!(r#"{{"version":1,"next_id":2,"subscriptions":[{entries}]}}"#);
+        FeedStore::decode_snapshot(json.as_bytes())
+    }
+
+    #[test]
+    fn trailing_bytes_after_the_snapshot_are_refused() {
+        let encoded = FeedStore::new().encode_snapshot();
+        assert!(FeedStore::decode_snapshot(format!("{encoded} \n").as_bytes()).is_ok());
+        for tail in ["x", "}", "{}", "\0"] {
+            assert_eq!(
+                FeedStore::decode_snapshot(format!("{encoded}{tail}").as_bytes()),
+                Err(StoreError::InvalidSnapshot("trailing bytes after JSON"))
+            );
+        }
+    }
+
+    #[test]
+    fn a_version_past_u32_does_not_wrap_to_a_supported_one() {
+        let json = br#"{"version":4294967297,"next_id":1,"subscriptions":[]}"#;
+        assert_eq!(
+            FeedStore::decode_snapshot(json),
+            Err(StoreError::UnsupportedVersion(u32::MAX))
+        );
+    }
+
+    #[test]
+    fn duplicate_subscription_ids_are_refused() {
+        let other = ENTRY.replace("a.test", "b.test");
+        assert_eq!(
+            decode_entries(&format!("{ENTRY},{other}")),
+            Err(StoreError::InvalidSnapshot("duplicate subscription id"))
+        );
+        let distinct = other.replace("\"id\":1", "\"id\":7");
+        let mut store = decode_entries(&format!("{ENTRY},{distinct}")).unwrap();
+        assert_eq!(store.subscriptions().len(), 2);
+        // The next ID follows the largest one, whatever `next_id` says.
+        assert_eq!(
+            store
+                .subscribe("https://c.test/f", "C", None, 1, 1)
+                .unwrap(),
+            8
+        );
+    }
+
+    #[test]
+    fn malformed_entries_fail_instead_of_being_dropped() {
+        assert!(decode_entries(ENTRY).is_ok());
+        for bad in [
+            "7",
+            "null",
+            "{}",
+            r#"{"feed_url":"https://a.test/f"}"#,
+            r#"{"id":0,"feed_url":"https://a.test/f"}"#,
+            r#"{"id":"1","feed_url":"https://a.test/f"}"#,
+            r#"{"id":1}"#,
+            r#"{"id":1,"feed_url":"javascript:alert(1)"}"#,
+            r#"{"id":1,"feed_url":"https://a.test/f","title":7}"#,
+            r#"{"id":1,"feed_url":"https://a.test/f","space_id":"1"}"#,
+            r#"{"id":1,"feed_url":"https://a.test/f","unread_count":4294967296}"#,
+            r#"{"id":1,"feed_url":"https://a.test/f","seen_ids":"p1"}"#,
+            r#"{"id":1,"feed_url":"https://a.test/f","read_ids":["p1",2]}"#,
+        ] {
+            assert!(
+                matches!(decode_entries(bad), Err(StoreError::InvalidSnapshot(_))),
+                "{bad}"
+            );
+        }
+        for bad in [
+            r#"{"version":1,"next_id":1}"#,
+            r#"{"version":1,"next_id":1,"subscriptions":{}}"#,
+            r#"{"version":1,"next_id":"1","subscriptions":[]}"#,
+        ] {
+            assert!(FeedStore::decode_snapshot(bad.as_bytes()).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn more_subscriptions_than_the_limit_are_refused_not_cut() {
+        let entries = |count: usize| {
+            (1..=count)
+                .map(|id| format!(r#"{{"id":{id},"feed_url":"https://a.test/{id}"}}"#))
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        assert!(decode_entries(&entries(MAX_SUBSCRIPTIONS)).is_ok());
+        assert_eq!(
+            decode_entries(&entries(MAX_SUBSCRIPTIONS + 1)),
+            Err(StoreError::LimitExceeded("subscriptions"))
+        );
+    }
+
+    #[test]
+    fn long_and_padded_item_ids_match_across_parse_store_and_snapshot() {
+        // Cut at 512 bytes inside a two-byte character, or right after a space.
+        let split = format!("{}é-tail", "a".repeat(MAX_ID_BYTES - 1));
+        let spaced = format!("{} tail", "b".repeat(MAX_ID_BYTES - 1));
+        let json = format!(
+            r#"{{"version":"https://jsonfeed.org/version/1.1","title":"T","items":[{{"id":"{split}"}},{{"id":"{spaced}"}},{{"id":" padded "}},{{"id":"  ","url":"https://a.test/post"}}]}}"#
+        );
+        let rss = format!(
+            "<rss version=\"2.0\"><channel><title>T</title><item><guid>{split}</guid></item><item><guid>{spaced}</guid></item></channel></rss>"
+        );
+        let url = "https://a.test/f";
+        for input in [json, rss] {
+            let feed = parse_feed(input.as_bytes(), Some(url)).unwrap();
+            for item in &feed.items {
+                assert!(!item.id.is_empty() && item.id.len() <= MAX_ID_BYTES);
+                assert_eq!(normalize_item_id(&item.id), item.id);
+            }
+            assert_eq!(feed.items[0].id, "a".repeat(MAX_ID_BYTES - 1));
+            assert_eq!(feed.items[1].id, "b".repeat(MAX_ID_BYTES - 1));
+            let mut store = FeedStore::new();
+            store.subscribe(url, "T", None, 1, 1).unwrap();
+            store.record_fetch_by_url(url, &feed, 2).unwrap();
+            for item in &feed.items {
+                assert!(store.mark_item_read(url, &item.id));
+            }
+            assert_eq!(store.unread_count_by_url(url), 0);
+            let decoded = FeedStore::decode_snapshot(store.encode_snapshot().as_bytes()).unwrap();
+            assert_eq!(decoded, store);
+        }
     }
 
     #[test]

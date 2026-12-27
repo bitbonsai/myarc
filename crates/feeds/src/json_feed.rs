@@ -2,6 +2,7 @@
 
 use crate::date::format_display_date;
 use crate::sanitize::{html_to_plain_text, sanitize_html};
+use crate::store::normalize_item_id;
 use crate::url::safe_http_url;
 use crate::{
     Feed, FeedError, FeedItem, FeedKind, MAX_AUTHORS, MAX_CATEGORIES, MAX_CONTENT_BYTES, MAX_ITEMS,
@@ -138,8 +139,9 @@ fn parse_json_item(item: &JsonValue, base_url: Option<&str>, index: usize) -> Fe
 
     let id = item
         .get_str("id")
-        .map(|s| s.to_string())
-        .or_else(|| link.clone())
+        .map(normalize_item_id)
+        .filter(|id| !id.is_empty())
+        .or_else(|| link.as_deref().map(normalize_item_id))
         .unwrap_or_else(|| format!("json-item-{index}"));
 
     let published = item
