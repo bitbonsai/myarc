@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/accelerator_table_unittest.cc b/chrome/browser/ui/accelerator_table_unittest.cc
-index a45d64bc07d83b707ec5e18ff0100adb30e2660e..1cdcb39a7c73239152e0193ed474dd95b94f8755 100644
+index a45d64bc07d83b707ec5e18ff0100adb30e2660e..6ae21393417513d39233784775441f0067425208 100644
 --- a/chrome/browser/ui/accelerator_table_unittest.cc
 +++ b/chrome/browser/ui/accelerator_table_unittest.cc
 @@ -17,6 +17,11 @@
@@ -14,7 +14,7 @@ index a45d64bc07d83b707ec5e18ff0100adb30e2660e..1cdcb39a7c73239152e0193ed474dd95
  #if BUILDFLAG(IS_CHROMEOS)
  #include "ash/accelerators/accelerator_table.h"
  #include "ash/public/cpp/accelerators.h"
-@@ -51,6 +56,60 @@ TEST(AcceleratorTableTest, CheckDuplicatedAccelerators) {
+@@ -51,6 +56,64 @@ TEST(AcceleratorTableTest, CheckDuplicatedAccelerators) {
    }
  }
  
@@ -64,7 +64,11 @@ index a45d64bc07d83b707ec5e18ff0100adb30e2660e..1cdcb39a7c73239152e0193ed474dd95
 +  expect(ui::VKEY_N, kCtrl, IDC_NEW_WINDOW);
 +  expect(ui::VKEY_L, kCtrl | ui::EF_SHIFT_DOWN,
 +         IDC_TOGGLE_VERTICAL_TABS_COLLAPSE);
-+  expect(ui::VKEY_S, kCtrl, IDC_SAVE_PAGE);
++  expect(ui::VKEY_S, kCtrl, IDC_TOGGLE_VERTICAL_TABS_COLLAPSE);
++  expect(ui::VKEY_S, kCtrl | ui::EF_SHIFT_DOWN, IDC_SAVE_PAGE);
++  EXPECT_FALSE(std::ranges::any_of(list, [](const auto& mapping) {
++    return mapping.command_id == IDC_SHOW_BOOKMARK_BAR;
++  }));
 +  expect(ui::VKEY_O, kCtrlAlt, IDC_MYARC_LITTLE_ARC_PICK_SPACE);
 +  expect(ui::VKEY_A, kCtrlAlt, IDC_MYARC_REPLAY_INTRO);
 +  expect(ui::VKEY_P, kCtrl | ui::EF_SHIFT_DOWN, IDC_MYARC_COMMAND_BAR_ACTIONS);

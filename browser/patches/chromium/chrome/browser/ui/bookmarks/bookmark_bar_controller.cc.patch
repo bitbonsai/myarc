@@ -1,0 +1,25 @@
+diff --git a/chrome/browser/ui/bookmarks/bookmark_bar_controller.cc b/chrome/browser/ui/bookmarks/bookmark_bar_controller.cc
+index d92c2139732407aea2d1412d8f92a0b52eed4fa1..bb15eb0bf8b055cce74aaf8dc6c3438a8155a644 100644
+--- a/chrome/browser/ui/bookmarks/bookmark_bar_controller.cc
++++ b/chrome/browser/ui/bookmarks/bookmark_bar_controller.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "chrome/browser/ui/bookmarks/bookmark_bar_controller.h"
+ 
++#include "base/command_line.h"
+ #include "base/feature_list.h"
+ #include "base/types/to_address.h"
+ #include "chrome/browser/bookmarks/bookmark_bar_utils.h"
+@@ -217,6 +218,12 @@ void BookmarkBarController::OnSplitTabChanged(const SplitTabChange& change) {
+ }
+ 
+ bool BookmarkBarController::ShouldShowBookmarkBar() const {
++  // myArc has no Bookmarks Bar, whatever an imported or synced pref says.
++  if (base::CommandLine::ForCurrentProcess()->HasSwitch(
++          "myarc-visual-parity")) {
++    return false;
++  }
++
+   Profile* profile = browser_->GetProfile();
+   if (profile->IsGuestSession()) {
+     return false;

@@ -1,0 +1,17 @@
+diff --git a/chrome/browser/ui/views/frame/system_menu_model_builder.cc b/chrome/browser/ui/views/frame/system_menu_model_builder.cc
+index 1c5647608daaf0c9b2111291dbf15206254b863c..aff47b598cfcdeb070047edf141cdfb8f5677ea7 100644
+--- a/chrome/browser/ui/views/frame/system_menu_model_builder.cc
++++ b/chrome/browser/ui/views/frame/system_menu_model_builder.cc
+@@ -201,8 +201,10 @@ void SystemMenuModelBuilder::BuildSystemMenuForBrowserWindow(
+   }
+ #endif  // BUILDFLAG(IS_WIN)
+ 
+-  if (auto* controller =
+-          tabs::VerticalTabStripStateController::From(browser())) {
++  // myArc's sidebar has its own menu and no horizontal tabs to switch to.
++  if (auto* controller = tabs::VerticalTabStripStateController::From(browser());
++      controller && !base::CommandLine::ForCurrentProcess()->HasSwitch(
++                        "myarc-visual-parity")) {
+     const bool display_vertical_tabs = controller->ShouldDisplayVerticalTabs();
+ 
+     if (!display_vertical_tabs &&

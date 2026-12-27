@@ -1,8 +1,17 @@
 diff --git a/chrome/browser/ui/views/BUILD.gn b/chrome/browser/ui/views/BUILD.gn
-index 9310ab90af0366849a2a172fc45e0f96953570c8..d9dac4b6dfacb753d332aed0b7b19f117bb576cd 100644
+index 9310ab90af0366849a2a172fc45e0f96953570c8..2929803758f6e8f7839c1a9f2de43d6b518aa5ff 100644
 --- a/chrome/browser/ui/views/BUILD.gn
 +++ b/chrome/browser/ui/views/BUILD.gn
-@@ -1262,7 +1262,12 @@ source_set("chrome_views_delegate") {
+@@ -1253,6 +1253,8 @@ source_set("chrome_views_delegate") {
+       "//build:branding_buildflags",
+       "//chrome/app/theme:chrome_unscaled_resources",
+       "//chrome/browser/ui/views:native_widget_factory",
++      "//chrome/browser/ui/views/frame:vertical_tab_strip_region_view",
++      "//chrome/browser/ui/views/toolbar",
+       "//chrome/common:channel_info",
+       "//ui/base",
+       "//ui/base:features",
+@@ -1262,7 +1264,12 @@ source_set("chrome_views_delegate") {
    }
    if (is_mac) {
      sources += [ "chrome_views_delegate_mac.cc" ]
@@ -16,7 +25,7 @@ index 9310ab90af0366849a2a172fc45e0f96953570c8..d9dac4b6dfacb753d332aed0b7b19f11
    }
    if (is_win) {
      sources += [ "chrome_views_delegate_win.cc" ]
-@@ -1543,6 +1548,7 @@ source_set("find_bar_views") {
+@@ -1543,6 +1550,7 @@ source_set("find_bar_views") {
      "//components/strings:components_strings",
      "//components/vector_icons",
      "//content/public/browser",
@@ -24,7 +33,7 @@ index 9310ab90af0366849a2a172fc45e0f96953570c8..d9dac4b6dfacb753d332aed0b7b19f11
      "//skia",
      "//ui/accessibility:ax_base",
      "//ui/base",
-@@ -1616,6 +1622,8 @@ source_set("session_crashed_bubble_view") {
+@@ -1616,6 +1624,8 @@ source_set("session_crashed_bubble_view") {
      "//chrome/installer/util:with_no_strings",
      "//components/strings:components_strings",
      "//content/public/browser",
@@ -33,7 +42,7 @@ index 9310ab90af0366849a2a172fc45e0f96953570c8..d9dac4b6dfacb753d332aed0b7b19f11
      "//ui/base",
      "//ui/views",
    ]
-@@ -1996,19 +2004,25 @@ if (!is_chromeos_device) {
+@@ -1996,19 +2006,25 @@ if (!is_chromeos_device) {
        ":ssl_client_certificate_selector",
        ":tab_modal_confirm_dialog_views",
        "//chrome/browser/prefs:util",

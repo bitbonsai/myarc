@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/tabs/vertical_tab_strip_state_controller_impl.cc b/chrome/browser/ui/tabs/vertical_tab_strip_state_controller_impl.cc
-index 4eb92203f69338bab1a918655d530660cc3117f3..80b5c75a4e33f9af4b0d742e6b6b77d6f9abfd4d 100644
+index 4eb92203f69338bab1a918655d530660cc3117f3..33ffc640f788dd9e7a13dbde54f772275a2bff7f 100644
 --- a/chrome/browser/ui/tabs/vertical_tab_strip_state_controller_impl.cc
 +++ b/chrome/browser/ui/tabs/vertical_tab_strip_state_controller_impl.cc
 @@ -4,8 +4,10 @@
@@ -13,7 +13,34 @@ index 4eb92203f69338bab1a918655d530660cc3117f3..80b5c75a4e33f9af4b0d742e6b6b77d6
  #include "base/i18n/rtl.h"
  #include "base/metrics/user_metrics.h"
  #include "base/metrics/user_metrics_action.h"
-@@ -80,6 +82,17 @@ VerticalTabStripStateControllerImpl::VerticalTabStripStateControllerImpl(
+@@ -41,6 +43,18 @@
+ 
+ namespace tabs {
+ 
++namespace {
++
++// The myArc sidebar replaces the tab strip, so horizontal tabs are never an
++// option, even for a Profile that stored them.
++bool IsMyarcSidebarRequired() {
++  const auto* command_line = base::CommandLine::ForCurrentProcess();
++  return command_line->HasSwitch("myarc-visual-parity") &&
++         command_line->HasSwitch("myarc-workspace-sidebar");
++}
++
++}  // namespace
++
+ VerticalTabStripStateControllerImpl::VerticalTabStripStateControllerImpl(
+     BrowserWindowInterface& browser_window,
+     PrefService* pref_service,
+@@ -58,6 +72,7 @@ VerticalTabStripStateControllerImpl::VerticalTabStripStateControllerImpl(
+   pref_change_registrar_.Init(pref_service_);
+ 
+   is_vertical_tabs_enabled_ =
++      IsMyarcSidebarRequired() ||
+       pref_service_->GetBoolean(prefs::kVerticalTabsEnabled);
+ 
+   pref_change_registrar_.Add(
+@@ -80,6 +95,17 @@ VerticalTabStripStateControllerImpl::VerticalTabStripStateControllerImpl(
    if (restored_state_uncollapsed_width.has_value()) {
      SetUncollapsedWidth(restored_state_uncollapsed_width.value());
    }
@@ -31,7 +58,17 @@ index 4eb92203f69338bab1a918655d530660cc3117f3..80b5c75a4e33f9af4b0d742e6b6b77d6
  
    UpdateCollapseActionItem();
  
-@@ -218,6 +231,10 @@ int VerticalTabStripStateControllerImpl::GetUncollapsedWidth() const {
+@@ -165,6 +191,9 @@ bool VerticalTabStripStateControllerImpl::ShouldDisplayVerticalTabs() const {
+ }
+ 
+ void VerticalTabStripStateControllerImpl::SetVerticalTabsEnabled(bool enabled) {
++  if (IsMyarcSidebarRequired()) {
++    return;
++  }
+   // If the user already has a pending mode switch, but tries to change tab
+   // strip mode again, ensure the toast is displayed.
+   if (enable_state_lock_count_ > 0 && enabled != is_vertical_tabs_enabled_ &&
+@@ -218,6 +247,10 @@ int VerticalTabStripStateControllerImpl::GetUncollapsedWidth() const {
  }
  
  void VerticalTabStripStateControllerImpl::SetUncollapsedWidth(int width) {
@@ -42,3 +79,22 @@ index 4eb92203f69338bab1a918655d530660cc3117f3..80b5c75a4e33f9af4b0d742e6b6b77d6
    if (state_.uncollapsed_width != width) {
      state_.uncollapsed_width = width;
      NotifyCollapseChanged();
+@@ -258,6 +291,9 @@ void VerticalTabStripStateControllerImpl::NotifyCollapseChanged() {
+ }
+ 
+ void VerticalTabStripStateControllerImpl::OnModeChanged() {
++  if (IsMyarcSidebarRequired()) {
++    return;
++  }
+   const bool new_enabled =
+       pref_service_->GetBoolean(prefs::kVerticalTabsEnabled);
+   if (new_enabled &&
+@@ -313,7 +349,7 @@ void VerticalTabStripStateControllerImpl::OnLockDestroyed() {
+   CHECK_GT(enable_state_lock_count_, 0);
+   enable_state_lock_count_--;
+ 
+-  if (enable_state_lock_count_ == 0) {
++  if (enable_state_lock_count_ == 0 && !IsMyarcSidebarRequired()) {
+     bool new_state = pref_service_->GetBoolean(prefs::kVerticalTabsEnabled);
+     if (new_state != is_vertical_tabs_enabled_) {
+       is_vertical_tabs_enabled_ = new_state;

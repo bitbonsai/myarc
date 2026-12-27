@@ -1,0 +1,70 @@
+diff --git a/chrome/browser/ui/views/chrome_views_delegate_linux.cc b/chrome/browser/ui/views/chrome_views_delegate_linux.cc
+index 4835c7c9dda246379b887f7e34d302ad120964f5..a7fe5ed1e41b1d0e6c3690addd916f31a79213ba 100644
+--- a/chrome/browser/ui/views/chrome_views_delegate_linux.cc
++++ b/chrome/browser/ui/views/chrome_views_delegate_linux.cc
+@@ -4,11 +4,14 @@
+ 
+ #include "chrome/browser/ui/views/chrome_views_delegate.h"
+ 
++#include "base/command_line.h"
+ #include "base/environment.h"
+ #include "base/feature_list.h"
+ #include "base/nix/xdg_util.h"
+ #include "build/branding_buildflags.h"
++#include "chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h"
+ #include "chrome/browser/ui/views/native_widget_factory.h"
++#include "chrome/browser/ui/views/toolbar/toolbar_view.h"
+ #include "chrome/common/channel_info.h"
+ #include "chrome/grit/chrome_unscaled_resources.h"
+ #include "components/version_info/channel.h"
+@@ -16,6 +19,9 @@
+ #include "ui/base/ui_base_features.h"
+ #include "ui/linux/linux_ui.h"
+ #include "ui/ozone/public/ozone_platform.h"
++#include "ui/views/bubble/bubble_border.h"
++#include "ui/views/bubble/bubble_dialog_delegate_view.h"
++#include "ui/views/view_utils.h"
+ #include "ui/views/widget/widget_delegate.h"
+ 
+ namespace {
+@@ -103,6 +109,40 @@ views::NativeWidget* ChromeViewsDelegate::CreateNativeWidget(
+ }
+ 
+ #if BUILDFLAG(IS_LINUX)
++void ChromeViewsDelegate::AnchorMyarcSidebarBubble(
++    views::WidgetDelegate* delegate) {
++  if (!base::CommandLine::ForCurrentProcess()->HasSwitch(
++          "myarc-visual-parity")) {
++    return;
++  }
++  views::BubbleDialogDelegate* bubble =
++      delegate ? delegate->AsBubbleDialogDelegate() : nullptr;
++  if (!bubble) {
++    return;
++  }
++
++  bool in_toolbar = false;
++  const VerticalTabStripRegionView* sidebar = nullptr;
++  for (const views::View* view = bubble->GetAnchorView(); view && !sidebar;
++       view = view->parent()) {
++    in_toolbar |= views::IsViewClass<ToolbarView>(view);
++    sidebar = views::AsViewClass<VerticalTabStripRegionView>(view);
++  }
++  if (!in_toolbar || !sidebar) {
++    return;
++  }
++
++  // Chromium opens most of these leftwards, from a toolbar as wide as the
++  // window. From a sidebar on the left that runs off the window.
++  if (bubble->arrow() == views::BubbleBorder::TOP_LEFT ||
++      bubble->arrow() == views::BubbleBorder::TOP_RIGHT) {
++    bubble->SetArrow(sidebar->myarc_docked_right()
++                         ? views::BubbleBorder::TOP_RIGHT
++                         : views::BubbleBorder::TOP_LEFT);
++  }
++  bubble->set_adjust_if_offscreen(true);
++}
++
+ gfx::ImageSkia* ChromeViewsDelegate::GetDefaultWindowIcon() const {
+   ui::ResourceBundle& rb = ui::ResourceBundle::GetSharedInstance();
+   return rb.GetImageSkiaNamed(GetWindowIconResourceId());

@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/browser_commands.cc b/chrome/browser/ui/browser_commands.cc
-index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f0682c242 100644
+index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..403346048cbb32d5f5838de9a31a670b8d5c07d1 100644
 --- a/chrome/browser/ui/browser_commands.cc
 +++ b/chrome/browser/ui/browser_commands.cc
 @@ -209,6 +209,10 @@
@@ -35,7 +35,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    TabStripModel* const tab_strip_model = browser->GetTabStripModel();
    tabs::TabInterface* const active_tab = tab_strip_model->GetActiveTab();
  
-@@ -835,6 +847,132 @@ std::vector<int> GetUngroupedTabIndices(BrowserWindowInterface* browser) {
+@@ -835,6 +847,143 @@ std::vector<int> GetUngroupedTabIndices(BrowserWindowInterface* browser) {
  
  }  // namespace
  
@@ -141,6 +141,17 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
 +  // These operations use the entire native strip, including other Spaces.
 +  // Keep native fallback available until the Rust projection is ready.
 +  switch (command) {
++    // myArc has neither a Bookmarks Bar nor horizontal tabs.
++    case IDC_SHOW_BOOKMARK_BAR:
++    case IDC_BOOKMARK_BAR_SUBMENU_ALWAYS_SHOW:
++    case IDC_BOOKMARK_BAR_SUBMENU_ALWAYS_HIDE:
++    case IDC_BOOKMARK_BAR_SUBMENU_ONLY_ON_NTP:
++    case IDC_TOGGLE_VERTICAL_TABS:
++      if (base::CommandLine::ForCurrentProcess()->HasSwitch(
++              "myarc-visual-parity")) {
++        return false;
++      }
++      break;
 +    case IDC_MOVE_TAB_NEXT:
 +    case IDC_MOVE_TAB_PREVIOUS:
 +    case IDC_MOVE_TAB_TO_NEW_WINDOW:
@@ -168,7 +179,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
  bool IsCommandEnabled(BrowserWindowInterface* browser, int command) {
    return BrowserCommandController::From(browser)->IsCommandEnabled(command);
  }
-@@ -898,6 +1036,9 @@ void RemoveCommandObserver(BrowserWindowInterface* browser,
+@@ -898,6 +1047,9 @@ void RemoveCommandObserver(BrowserWindowInterface* browser,
  }
  
  int GetContentRestrictions(const BrowserWindowInterface* browser) {
@@ -178,7 +189,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    int content_restrictions = 0;
    WebContents* const current_tab =
        browser->GetTabStripModel()->GetActiveWebContents();
-@@ -985,6 +1126,9 @@ BrowserWindowInterface* OpenEmptyWindow(Profile* profile,
+@@ -985,6 +1137,9 @@ BrowserWindowInterface* OpenEmptyWindow(Profile* profile,
      AddTabAt(browser, GURL(), -1, true);
    }
  
@@ -188,7 +199,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    browser->GetWindow()->Show();
    return browser;
  }
-@@ -1005,6 +1149,10 @@ void OpenURLOffTheRecord(Profile* profile, const GURL& url) {
+@@ -1005,6 +1160,10 @@ void OpenURLOffTheRecord(Profile* profile, const GURL& url) {
  }
  
  bool CanGoBack(const BrowserWindowInterface* browser) {
@@ -199,7 +210,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    return CanGoBack(browser->GetTabStripModel()->GetActiveWebContents());
  }
  
-@@ -1016,6 +1164,10 @@ bool CanGoBack(content::WebContents* web_contents) {
+@@ -1016,6 +1175,10 @@ bool CanGoBack(content::WebContents* web_contents) {
  }
  
  bool ShouldEnableBackButton(const BrowserWindowInterface* browser) {
@@ -210,7 +221,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    content::WebContents* web_contents =
        browser->GetTabStripModel()->GetActiveWebContents();
    if (!web_contents) {
-@@ -1079,6 +1231,10 @@ void MaybeShowFeatureBackNavigationMenuPromo(BrowserWindowInterface* browser,
+@@ -1079,6 +1242,10 @@ void MaybeShowFeatureBackNavigationMenuPromo(BrowserWindowInterface* browser,
  
  void GoBack(BrowserWindowInterface* browser,
              ui::mojom::WindowOpenDisposition disposition) {
@@ -221,7 +232,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    tabs::TabInterface* tab = GetTabAndRevertIfNecessary(browser, disposition);
    CHECK(tab);
    GoBack(tab->GetContents());
-@@ -1108,6 +1264,10 @@ void GoBack(content::WebContents* web_contents) {
+@@ -1108,6 +1275,10 @@ void GoBack(content::WebContents* web_contents) {
  }
  
  bool CanGoForward(const BrowserWindowInterface* browser) {
@@ -232,7 +243,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    return browser->GetTabStripModel()
        ->GetActiveWebContents()
        ->GetController()
-@@ -1119,6 +1279,10 @@ bool CanGoForward(content::WebContents* web_contents) {
+@@ -1119,6 +1290,10 @@ bool CanGoForward(content::WebContents* web_contents) {
  }
  
  bool ShouldEnableForwardButton(const BrowserWindowInterface* browser) {
@@ -243,7 +254,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    return browser->GetTabStripModel()
        ->GetActiveWebContents()
        ->GetController()
-@@ -1127,6 +1291,10 @@ bool ShouldEnableForwardButton(const BrowserWindowInterface* browser) {
+@@ -1127,6 +1302,10 @@ bool ShouldEnableForwardButton(const BrowserWindowInterface* browser) {
  
  void GoForward(BrowserWindowInterface* browser,
                 ui::mojom::WindowOpenDisposition disposition) {
@@ -254,7 +265,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    base::RecordAction(UserMetricsAction("Forward"));
    if (CanGoForward(browser)) {
      tabs::TabInterface* tab = GetTabAndRevertIfNecessary(browser, disposition);
-@@ -1142,10 +1310,13 @@ void GoForward(content::WebContents* web_contents) {
+@@ -1142,10 +1321,13 @@ void GoForward(content::WebContents* web_contents) {
    }
  }
  
@@ -272,7 +283,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    tabs::TabInterface* tab = GetTabAndRevertIfNecessary(browser, disposition);
    CHECK(tab);
    WebContents* web_contents = tab->GetContents();
-@@ -1169,13 +1340,20 @@ void ReloadBypassingCache(BrowserWindowInterface* browser,
+@@ -1169,13 +1351,20 @@ void ReloadBypassingCache(BrowserWindowInterface* browser,
  }
  
  bool CanReload(const BrowserWindowInterface* browser) {
@@ -295,7 +306,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    base::RecordAction(UserMetricsAction("Home"));
  
    std::string extra_headers;
-@@ -1269,6 +1447,13 @@ base::WeakPtr<content::NavigationHandle> OpenCurrentURL(
+@@ -1269,6 +1458,13 @@ base::WeakPtr<content::NavigationHandle> OpenCurrentURL(
    params.url_typed_with_http_scheme =
        location_bar->navigation_params().url_typed_with_http_scheme;
    params.extra_headers = location_bar->navigation_params().extra_headers;
@@ -309,7 +320,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    auto result = Navigate(&params);
  
  #if BUILDFLAG(ENABLE_EXTENSIONS)
-@@ -1291,6 +1476,10 @@ base::WeakPtr<content::NavigationHandle> OpenCurrentURL(
+@@ -1291,6 +1487,10 @@ base::WeakPtr<content::NavigationHandle> OpenCurrentURL(
  }
  
  void Stop(BrowserWindowInterface* browser) {
@@ -320,7 +331,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    base::RecordAction(UserMetricsAction("Stop"));
    browser->GetTabStripModel()->GetActiveWebContents()->Stop();
  }
-@@ -1364,6 +1553,77 @@ void OpenSizeWindow(BrowserWindowInterface* browser) {
+@@ -1364,6 +1564,77 @@ void OpenSizeWindow(BrowserWindowInterface* browser) {
  }
  #endif  // BUILDFLAG(IS_WIN)
  
@@ -398,7 +409,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
  content::WebContents& NewTab(BrowserWindowInterface* browser,
                               NewTabTypes context) {
    if (context != NewTabTypes::kNoUserAction) {
-@@ -1409,6 +1669,10 @@ content::WebContents& NewTab(BrowserWindowInterface* browser,
+@@ -1409,6 +1680,10 @@ content::WebContents& NewTab(BrowserWindowInterface* browser,
  }
  
  void NewTabToRight(BrowserWindowInterface* browser) {
@@ -409,7 +420,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    browser->GetTabStripModel()->ExecuteContextMenuCommand(
        browser->GetTabStripModel()->active_index(),
        TabStripModel::CommandNewTabToRight);
-@@ -1458,6 +1722,17 @@ void NewTabFromClipboardURL(BrowserWindowInterface* browser) {
+@@ -1458,6 +1733,17 @@ void NewTabFromClipboardURL(BrowserWindowInterface* browser) {
  }
  
  void CloseTab(BrowserWindowInterface* browser) {
@@ -427,7 +438,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    base::RecordAction(UserMetricsAction("CloseTab_Accelerator"));
  
    tabs::TabInterface* active_tab = browser->GetTabStripModel()->GetActiveTab();
-@@ -1491,8 +1766,12 @@ void CloseTab(BrowserWindowInterface* browser) {
+@@ -1491,8 +1777,12 @@ void CloseTab(BrowserWindowInterface* browser) {
    }
  #endif
  
@@ -441,7 +452,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
      CloseSelectedTabAndRecordTabCountMetric(browser);
      return;
    }
-@@ -1575,11 +1854,19 @@ void CycleToMruTab(BrowserWindowInterface* browser,
+@@ -1575,11 +1865,19 @@ void CycleToMruTab(BrowserWindowInterface* browser,
  }
  
  void MoveTabNext(BrowserWindowInterface* browser) {
@@ -461,7 +472,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    base::RecordAction(UserMetricsAction("MoveTabPrevious"));
    browser->GetTabStripModel()->MoveTabPrevious();
  }
-@@ -1622,16 +1909,28 @@ void SelectLastTab(BrowserWindowInterface* browser,
+@@ -1622,16 +1920,28 @@ void SelectLastTab(BrowserWindowInterface* browser,
  }
  
  void DuplicateTab(BrowserWindowInterface* browser) {
@@ -490,7 +501,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    if (!HasKeyboardFocusedTab(browser)) {
      return false;
    }
-@@ -1639,6 +1938,10 @@ bool CanDuplicateKeyboardFocusedTab(const BrowserWindowInterface* browser) {
+@@ -1639,6 +1949,10 @@ bool CanDuplicateKeyboardFocusedTab(const BrowserWindowInterface* browser) {
  }
  
  bool CanMoveActiveTabToNewWindow(BrowserWindowInterface* browser) {
@@ -501,7 +512,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    const ui::ListSelectionModel::SelectedIndices selection =
        browser->GetTabStripModel()
            ->selection_model()
-@@ -1650,6 +1953,10 @@ bool CanMoveActiveTabToNewWindow(BrowserWindowInterface* browser) {
+@@ -1650,6 +1964,10 @@ bool CanMoveActiveTabToNewWindow(BrowserWindowInterface* browser) {
  
  // TODO(crbug.com/435178910) Remove this usage of ListSelectionModel.
  void MoveActiveTabToNewWindow(BrowserWindowInterface* browser) {
@@ -512,7 +523,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    const ui::ListSelectionModel::SelectedIndices selection =
        browser->GetTabStripModel()
            ->selection_model()
-@@ -1661,6 +1968,10 @@ void MoveActiveTabToNewWindow(BrowserWindowInterface* browser) {
+@@ -1661,6 +1979,10 @@ void MoveActiveTabToNewWindow(BrowserWindowInterface* browser) {
  
  bool CanMoveTabsToNewWindow(BrowserWindowInterface* browser,
                              const std::vector<int>& tab_indices) {
@@ -523,7 +534,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    if (browser->GetType() == BrowserWindowInterface::TYPE_APP) {
      for (int index : tab_indices) {
        if (web_app::IsPinnedHomeTab(browser->GetTabStripModel(), index)) {
-@@ -1674,6 +1985,10 @@ bool CanMoveTabsToNewWindow(BrowserWindowInterface* browser,
+@@ -1674,6 +1996,10 @@ bool CanMoveTabsToNewWindow(BrowserWindowInterface* browser,
  
  void MoveGroupToNewWindow(BrowserWindowInterface* browser,
                            tab_groups::TabGroupId group) {
@@ -534,7 +545,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    BrowserWindowInterface* new_browser;
    if (browser->GetType() == BrowserWindowInterface::Type::TYPE_APP &&
        web_app::AppBrowserController::From(browser)->has_tab_strip()) {
-@@ -1692,6 +2007,10 @@ void MoveGroupToNewWindow(BrowserWindowInterface* browser,
+@@ -1692,6 +2018,10 @@ void MoveGroupToNewWindow(BrowserWindowInterface* browser,
  
  void MoveTabsToNewWindow(BrowserWindowInterface* browser,
                           const std::vector<int>& tab_indices) {
@@ -545,7 +556,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    if (tab_indices.empty()) {
      return;
    }
-@@ -1713,6 +2032,11 @@ void MoveTabsToNewWindow(BrowserWindowInterface* browser,
+@@ -1713,6 +2043,11 @@ void MoveTabsToNewWindow(BrowserWindowInterface* browser,
  }
  
  bool CanCloseTabsToRight(const BrowserWindowInterface* browser) {
@@ -557,7 +568,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    tabs::TabInterface* active_tab = browser->GetTabStripModel()->GetActiveTab();
    return browser->GetTabStripModel()->IsContextMenuCommandEnabled(
        active_tab ? active_tab->GetHandle() : tabs::TabHandle::Null(),
-@@ -1720,6 +2044,10 @@ bool CanCloseTabsToRight(const BrowserWindowInterface* browser) {
+@@ -1720,6 +2055,10 @@ bool CanCloseTabsToRight(const BrowserWindowInterface* browser) {
  }
  
  bool CanCloseOtherTabs(const BrowserWindowInterface* browser) {
@@ -568,7 +579,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    tabs::TabInterface* active_tab = browser->GetTabStripModel()->GetActiveTab();
    return browser->GetTabStripModel()->IsContextMenuCommandEnabled(
        active_tab ? active_tab->GetHandle() : tabs::TabHandle::Null(),
-@@ -1732,6 +2060,10 @@ WebContents* DuplicateTabAt(BrowserWindowInterface* browser, int index) {
+@@ -1732,6 +2071,10 @@ WebContents* DuplicateTabAt(BrowserWindowInterface* browser, int index) {
  
  void DuplicateSplit(BrowserWindowInterface* browser,
                      split_tabs::SplitTabId split) {
@@ -579,7 +590,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    CHECK(WindowFeatureController::From(browser)->CanSupportWindowFeature(
        WindowFeatureController::WindowFeature::kFeatureTabStrip));
  
-@@ -1766,6 +2098,10 @@ void DuplicateSplit(BrowserWindowInterface* browser,
+@@ -1766,6 +2109,10 @@ void DuplicateSplit(BrowserWindowInterface* browser,
  }
  
  bool CanDuplicateTabAt(const BrowserWindowInterface* browser, int index) {
@@ -590,7 +601,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    if (browser->GetType() == BrowserWindowInterface::TYPE_FLOATING ||
        browser->GetType() == BrowserWindowInterface::TYPE_APP_POPUP ||
        browser->GetType() == BrowserWindowInterface::TYPE_DEVTOOLS) {
-@@ -1778,22 +2114,46 @@ bool CanDuplicateTabAt(const BrowserWindowInterface* browser, int index) {
+@@ -1778,22 +2125,46 @@ bool CanDuplicateTabAt(const BrowserWindowInterface* browser, int index) {
  void MoveTabsToExistingWindow(BrowserWindowInterface* source,
                                BrowserWindowInterface* target,
                                const std::vector<int>& tab_indices) {
@@ -637,7 +648,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    browser->GetTabStripModel()->ExecuteContextMenuCommand(
        browser->GetTabStripModel()->active_index(),
        TabStripModel::ContextMenuCommand::CommandToggleGrouped);
-@@ -1801,27 +2161,59 @@ void GroupTab(BrowserWindowInterface* browser) {
+@@ -1801,27 +2172,59 @@ void GroupTab(BrowserWindowInterface* browser) {
  
  void NewSplitTab(BrowserWindowInterface* browser,
                   split_tabs::SplitTabLayout layout,
@@ -702,7 +713,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    if (!browser->GetTabStripModel()->SupportsTabGroups()) {
      return;
    }
-@@ -1837,6 +2229,10 @@ void AddNewTabToGroup(BrowserWindowInterface* browser) {
+@@ -1837,6 +2240,10 @@ void AddNewTabToGroup(BrowserWindowInterface* browser) {
  }
  
  void CreateNewTabGroup(BrowserWindowInterface* browser) {
@@ -713,7 +724,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    NewTab(browser, NewTabTypes::kNewTabCommand);
    browser->GetTabStripModel()->ExecuteContextMenuCommand(
        browser->GetTabStripModel()->active_index(),
-@@ -1844,6 +2240,10 @@ void CreateNewTabGroup(BrowserWindowInterface* browser) {
+@@ -1844,6 +2251,10 @@ void CreateNewTabGroup(BrowserWindowInterface* browser) {
  }
  
  void CloseTabGroup(BrowserWindowInterface* browser) {
@@ -724,7 +735,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    TabStripModel* const tab_strip_model = browser->GetTabStripModel();
    const int index = tab_strip_model->active_index();
    std::optional<tab_groups::TabGroupId> group_id =
-@@ -1923,6 +2323,10 @@ void FocusPreviousTabGroup(BrowserWindowInterface* browser) {
+@@ -1923,6 +2334,10 @@ void FocusPreviousTabGroup(BrowserWindowInterface* browser) {
  }
  
  bool CanGroupAllUngroupedTabs(BrowserWindowInterface* browser) {
@@ -735,7 +746,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    // Only whether such a tab exists matters here; do not build the list.
    TabStripModel* tab_strip_model = browser->GetTabStripModel();
    if (!tab_strip_model->SupportsTabGroups()) {
-@@ -1934,6 +2338,10 @@ bool CanGroupAllUngroupedTabs(BrowserWindowInterface* browser) {
+@@ -1934,6 +2349,10 @@ bool CanGroupAllUngroupedTabs(BrowserWindowInterface* browser) {
  }
  
  bool GroupAllUngroupedTabs(BrowserWindowInterface* browser) {
@@ -746,7 +757,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    std::vector<int> indices = GetUngroupedTabIndices(browser);
    if (indices.empty()) {
      return false;
-@@ -1946,6 +2354,10 @@ bool GroupAllUngroupedTabs(BrowserWindowInterface* browser) {
+@@ -1946,6 +2365,10 @@ bool GroupAllUngroupedTabs(BrowserWindowInterface* browser) {
  }
  
  void AddNewTabToRecentGroup(BrowserWindowInterface* browser) {
@@ -757,7 +768,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    if (!base::FeatureList::IsEnabled(features::kNewTabButtonContextMenu)) {
      return;
    }
-@@ -1978,12 +2390,20 @@ void ExitFocusMode(BrowserWindowInterface* browser,
+@@ -1978,12 +2401,20 @@ void ExitFocusMode(BrowserWindowInterface* browser,
  }
  
  void MuteSite(BrowserWindowInterface* browser) {
@@ -778,7 +789,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    if (!HasKeyboardFocusedTab(browser)) {
      return;
    }
-@@ -1993,6 +2413,18 @@ void MuteSiteForKeyboardFocusedTab(BrowserWindowInterface* browser) {
+@@ -1993,6 +2424,18 @@ void MuteSiteForKeyboardFocusedTab(BrowserWindowInterface* browser) {
  }
  
  void PinKeyboardFocusedTab(BrowserWindowInterface* browser) {
@@ -797,7 +808,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    if (!HasKeyboardFocusedTab(browser)) {
      return;
    }
-@@ -2002,6 +2434,10 @@ void PinKeyboardFocusedTab(BrowserWindowInterface* browser) {
+@@ -2002,6 +2445,10 @@ void PinKeyboardFocusedTab(BrowserWindowInterface* browser) {
  }
  
  void GroupKeyboardFocusedTab(BrowserWindowInterface* browser) {
@@ -808,7 +819,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    if (!HasKeyboardFocusedTab(browser)) {
      return;
    }
-@@ -2011,6 +2447,10 @@ void GroupKeyboardFocusedTab(BrowserWindowInterface* browser) {
+@@ -2011,6 +2458,10 @@ void GroupKeyboardFocusedTab(BrowserWindowInterface* browser) {
  }
  
  void DuplicateKeyboardFocusedTab(BrowserWindowInterface* browser) {
@@ -819,7 +830,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    if (HasKeyboardFocusedTab(browser)) {
      DuplicateTabAt(browser, *GetKeyboardFocusedTabIndex(browser));
    }
-@@ -2021,6 +2461,10 @@ bool HasKeyboardFocusedTab(const BrowserWindowInterface* browser) {
+@@ -2021,6 +2472,10 @@ bool HasKeyboardFocusedTab(const BrowserWindowInterface* browser) {
  }
  
  void ConvertPopupToTabbedBrowser(BrowserWindowInterface* browser) {
@@ -830,7 +841,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    base::RecordAction(UserMetricsAction("ShowAsTab"));
    TabStripModel* tab_strip = browser->GetTabStripModel();
    // If this popup is the last browser object, removing it from the browser-list
-@@ -2048,12 +2492,21 @@ void ConvertPopupToTabbedBrowser(BrowserWindowInterface* browser) {
+@@ -2048,12 +2503,21 @@ void ConvertPopupToTabbedBrowser(BrowserWindowInterface* browser) {
  }
  
  void CloseTabsToRight(BrowserWindowInterface* browser) {
@@ -852,7 +863,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    browser->GetTabStripModel()->ExecuteContextMenuCommand(
        browser->GetTabStripModel()->active_index(),
        TabStripModel::CommandCloseOtherTabs);
-@@ -2065,6 +2518,10 @@ void Exit() {
+@@ -2065,6 +2529,10 @@ void Exit() {
  }
  
  void BookmarkCurrentTab(BrowserWindowInterface* browser) {
@@ -863,7 +874,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    base::RecordAction(base::UserMetricsAction("Star"));
    BookmarkModel* model =
        BookmarkModelFactory::GetForBrowserContext(browser->GetProfile());
-@@ -2095,6 +2552,10 @@ void BookmarkCurrentTab(BrowserWindowInterface* browser) {
+@@ -2095,6 +2563,10 @@ void BookmarkCurrentTab(BrowserWindowInterface* browser) {
  void BookmarkCurrentTabInFolder(BrowserWindowInterface* browser,
                                  BookmarkModel* model,
                                  int64_t folder_id) {
@@ -874,7 +885,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    GURL url;
    std::u16string title;
    if (!BookmarkCurrentTabHelper(browser, model, &url, &title)) {
-@@ -2113,6 +2574,10 @@ void BookmarkCurrentTabInFolder(BrowserWindowInterface* browser,
+@@ -2113,6 +2585,10 @@ void BookmarkCurrentTabInFolder(BrowserWindowInterface* browser,
  }
  
  bool CanBookmarkCurrentTab(BrowserWindowInterface* browser) {
@@ -885,7 +896,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    BookmarkModel* model =
        BookmarkModelFactory::GetForBrowserContext(browser->GetProfile());
    return browser_defaults::bookmarks_enabled &&
-@@ -2123,17 +2588,29 @@ bool CanBookmarkCurrentTab(BrowserWindowInterface* browser) {
+@@ -2123,17 +2599,29 @@ bool CanBookmarkCurrentTab(BrowserWindowInterface* browser) {
  }
  
  void BookmarkAllTabs(BrowserWindowInterface* browser) {
@@ -915,7 +926,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    GURL url;
    std::u16string title;
    WebContents* web_contents =
-@@ -2144,12 +2621,20 @@ bool CanMoveActiveTabToReadLater(BrowserWindowInterface* browser) {
+@@ -2144,12 +2632,20 @@ bool CanMoveActiveTabToReadLater(BrowserWindowInterface* browser) {
  }
  
  void MoveCurrentTabToReadLater(BrowserWindowInterface* browser) {
@@ -936,7 +947,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    int added_to_read_later = 0;
    for (WebContents* const web_contents : web_contentses) {
      GURL url;
-@@ -2191,6 +2676,10 @@ void MoveTabsToReadLater(BrowserWindowInterface* browser,
+@@ -2191,6 +2687,10 @@ void MoveTabsToReadLater(BrowserWindowInterface* browser,
  }
  
  bool MarkCurrentTabAsReadInReadLater(BrowserWindowInterface* browser) {
@@ -947,7 +958,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    GURL url;
    std::u16string title;
    ReadingListModel* model = GetReadingListModel(browser);
-@@ -2208,6 +2697,10 @@ bool MarkCurrentTabAsReadInReadLater(BrowserWindowInterface* browser) {
+@@ -2208,6 +2708,10 @@ bool MarkCurrentTabAsReadInReadLater(BrowserWindowInterface* browser) {
  }
  
  bool IsCurrentTabUnreadInReadLater(BrowserWindowInterface* browser) {
@@ -958,7 +969,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    GURL url;
    std::u16string title;
    ReadingListModel* model = GetReadingListModel(browser);
-@@ -2221,6 +2714,10 @@ bool IsCurrentTabUnreadInReadLater(BrowserWindowInterface* browser) {
+@@ -2221,6 +2725,10 @@ bool IsCurrentTabUnreadInReadLater(BrowserWindowInterface* browser) {
  }
  
  void ShowOffersAndRewardsForPage(BrowserWindowInterface* browser) {
@@ -969,7 +980,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    WebContents* const web_contents =
        browser->GetTabStripModel()->GetActiveWebContents();
    autofill::OfferNotificationBubbleControllerImpl* controller =
-@@ -2231,6 +2728,10 @@ void ShowOffersAndRewardsForPage(BrowserWindowInterface* browser) {
+@@ -2231,6 +2739,10 @@ void ShowOffersAndRewardsForPage(BrowserWindowInterface* browser) {
  }
  
  void SaveCreditCard(BrowserWindowInterface* browser) {
@@ -980,7 +991,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    WebContents* web_contents =
        browser->GetTabStripModel()->GetActiveWebContents();
    autofill::SaveCardBubbleControllerImpl* controller =
-@@ -2239,6 +2740,10 @@ void SaveCreditCard(BrowserWindowInterface* browser) {
+@@ -2239,6 +2751,10 @@ void SaveCreditCard(BrowserWindowInterface* browser) {
  }
  
  void SaveIban(BrowserWindowInterface* browser) {
@@ -991,7 +1002,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    WebContents* web_contents =
        browser->GetTabStripModel()->GetActiveWebContents();
    autofill::IbanBubbleControllerImpl* controller =
-@@ -2247,6 +2752,10 @@ void SaveIban(BrowserWindowInterface* browser) {
+@@ -2247,6 +2763,10 @@ void SaveIban(BrowserWindowInterface* browser) {
  }
  
  void ShowMandatoryReauthOptInPrompt(BrowserWindowInterface* browser) {
@@ -1002,7 +1013,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    WebContents* web_contents =
        browser->GetTabStripModel()->GetActiveWebContents();
    autofill::MandatoryReauthBubbleControllerImpl* controller =
-@@ -2256,6 +2765,10 @@ void ShowMandatoryReauthOptInPrompt(BrowserWindowInterface* browser) {
+@@ -2256,6 +2776,10 @@ void ShowMandatoryReauthOptInPrompt(BrowserWindowInterface* browser) {
  }
  
  void SaveAutofillAddress(BrowserWindowInterface* browser) {
@@ -1013,7 +1024,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    WebContents* web_contents =
        browser->GetTabStripModel()->GetActiveWebContents();
    autofill::AddressBubblesController* controller =
-@@ -2264,6 +2777,10 @@ void SaveAutofillAddress(BrowserWindowInterface* browser) {
+@@ -2264,6 +2788,10 @@ void SaveAutofillAddress(BrowserWindowInterface* browser) {
  }
  
  void ShowFilledCardInformationBubble(BrowserWindowInterface* browser) {
@@ -1024,7 +1035,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    WebContents* web_contents =
        browser->GetTabStripModel()->GetActiveWebContents();
    auto* controller =
-@@ -2275,6 +2792,10 @@ void ShowFilledCardInformationBubble(BrowserWindowInterface* browser) {
+@@ -2275,6 +2803,10 @@ void ShowFilledCardInformationBubble(BrowserWindowInterface* browser) {
  }
  
  void ShowVirtualCardEnrollBubble(BrowserWindowInterface* browser) {
@@ -1035,7 +1046,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    WebContents* web_contents =
        browser->GetTabStripModel()->GetActiveWebContents();
    autofill::VirtualCardEnrollBubbleControllerImpl* controller =
-@@ -2286,6 +2807,10 @@ void ShowVirtualCardEnrollBubble(BrowserWindowInterface* browser) {
+@@ -2286,6 +2818,10 @@ void ShowVirtualCardEnrollBubble(BrowserWindowInterface* browser) {
  }
  
  void ShowTranslateBubble(BrowserWindowInterface* browser) {
@@ -1046,7 +1057,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    if (!browser->GetWindow()->IsActive()) {
      return;
    }
-@@ -2331,6 +2856,10 @@ void ShowTranslateBubble(BrowserWindowInterface* browser) {
+@@ -2331,6 +2867,10 @@ void ShowTranslateBubble(BrowserWindowInterface* browser) {
  }
  
  void ManagePasswordsForPage(BrowserWindowInterface* browser) {
@@ -1057,7 +1068,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    auto* const user_education = BrowserUserEducationInterface::From(browser);
    user_education->NotifyFeaturePromoFeatureUsed(
        feature_engagement::kIPHPasswordsManagementBubbleAfterSaveFeature,
-@@ -2350,11 +2879,19 @@ void ManagePasswordsForPage(BrowserWindowInterface* browser) {
+@@ -2350,11 +2890,19 @@ void ManagePasswordsForPage(BrowserWindowInterface* browser) {
  }
  
  bool CanSendTabToSelf(BrowserWindowInterface* browser) {
@@ -1077,7 +1088,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    WebContents* web_contents =
        browser->GetTabStripModel()->GetActiveWebContents();
    send_tab_to_self::ShowBubble(web_contents,
-@@ -2362,6 +2899,10 @@ void SendTabToSelf(BrowserWindowInterface* browser) {
+@@ -2362,6 +2910,10 @@ void SendTabToSelf(BrowserWindowInterface* browser) {
  }
  
  bool CanGenerateQrCode(BrowserWindowInterface* browser) {
@@ -1088,7 +1099,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    return !sharing_hub::SharingIsDisabledByPolicy(browser->GetProfile()) &&
           qrcode_generator::QRCodeGeneratorBubbleController::
               IsGeneratorAvailable(browser->GetTabStripModel()
-@@ -2372,6 +2913,10 @@ bool CanGenerateQrCode(BrowserWindowInterface* browser) {
+@@ -2372,6 +2924,10 @@ bool CanGenerateQrCode(BrowserWindowInterface* browser) {
  }
  
  void GenerateQRCode(BrowserWindowInterface* browser) {
@@ -1099,7 +1110,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    WebContents* web_contents =
        browser->GetTabStripModel()->GetActiveWebContents();
    qrcode_generator::QRCodeGeneratorBubbleController* controller =
-@@ -2382,6 +2927,10 @@ void GenerateQRCode(BrowserWindowInterface* browser) {
+@@ -2382,6 +2938,10 @@ void GenerateQRCode(BrowserWindowInterface* browser) {
  }
  
  void SharingHub(BrowserWindowInterface* browser) {
@@ -1110,7 +1121,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    WebContents* web_contents =
        browser->GetTabStripModel()->GetActiveWebContents();
    sharing_hub::SharingHubBubbleController* controller =
-@@ -2391,6 +2940,10 @@ void SharingHub(BrowserWindowInterface* browser) {
+@@ -2391,6 +2951,10 @@ void SharingHub(BrowserWindowInterface* browser) {
  }
  
  void ScreenshotCapture(BrowserWindowInterface* browser) {
@@ -1121,7 +1132,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    WebContents* web_contents =
        browser->GetTabStripModel()->GetActiveWebContents();
    sharing_hub::ScreenshotCapturedBubbleController* controller =
-@@ -2399,6 +2952,10 @@ void ScreenshotCapture(BrowserWindowInterface* browser) {
+@@ -2399,6 +2963,10 @@ void ScreenshotCapture(BrowserWindowInterface* browser) {
  }
  
  void ShowTtcMenuItem(BrowserWindowInterface* browser) {
@@ -1132,7 +1143,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    if (ttc::EntrypointController* controller =
            ttc::EntrypointController::From(browser)) {
      controller->EntrypointHandler(ttc::EntrypointType::kAppMenu);
-@@ -2406,6 +2963,10 @@ void ShowTtcMenuItem(BrowserWindowInterface* browser) {
+@@ -2406,6 +2974,10 @@ void ShowTtcMenuItem(BrowserWindowInterface* browser) {
  }
  
  void SavePage(BrowserWindowInterface* browser) {
@@ -1143,7 +1154,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    base::RecordAction(UserMetricsAction("SavePage"));
    WebContents* current_tab =
        browser->GetTabStripModel()->GetActiveWebContents();
-@@ -2425,6 +2986,10 @@ void SavePage(BrowserWindowInterface* browser) {
+@@ -2425,6 +2997,10 @@ void SavePage(BrowserWindowInterface* browser) {
  }
  
  bool CanSavePage(const BrowserWindowInterface* browser) {
@@ -1154,7 +1165,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    // LocalState can be NULL in tests.
    if (g_browser_process->local_state() &&
        !g_browser_process->local_state()->GetBoolean(
-@@ -2442,6 +3007,10 @@ bool CanSavePage(const BrowserWindowInterface* browser) {
+@@ -2442,6 +3018,10 @@ bool CanSavePage(const BrowserWindowInterface* browser) {
  }
  
  void Print(BrowserWindowInterface* browser) {
@@ -1165,7 +1176,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
  #if BUILDFLAG(ENABLE_PRINTING)
    auto* const web_contents = printing::GetWebContentsToPrint(
        browser->GetTabStripModel()->GetActiveTab());
-@@ -2457,6 +3026,10 @@ void Print(BrowserWindowInterface* browser) {
+@@ -2457,6 +3037,10 @@ void Print(BrowserWindowInterface* browser) {
  }
  
  bool CanPrint(BrowserWindowInterface* browser) {
@@ -1176,7 +1187,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
  #if BUILDFLAG(ENABLE_PRINTING)
    // Do not print when printing is disabled via pref or policy.
    // Do not print when a page has crashed.
-@@ -2479,11 +3052,19 @@ bool CanPrint(BrowserWindowInterface* browser) {
+@@ -2479,11 +3063,19 @@ bool CanPrint(BrowserWindowInterface* browser) {
  
  #if BUILDFLAG(ENABLE_PRINTING)
  void BasicPrint(BrowserWindowInterface* browser) {
@@ -1196,7 +1207,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
  #if BUILDFLAG(ENABLE_BASIC_PRINT_DIALOG)
    // If printing is not disabled via pref or policy, it is always possible to
    // advanced print when the print preview is visible.
-@@ -2497,6 +3078,10 @@ bool CanBasicPrint(BrowserWindowInterface* browser) {
+@@ -2497,6 +3089,10 @@ bool CanBasicPrint(BrowserWindowInterface* browser) {
  #endif  // BUILDFLAG(ENABLE_PRINTING)
  
  bool CanRouteMedia(BrowserWindowInterface* browser) {
@@ -1207,7 +1218,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    // Do not allow user to open Media Router dialog when there is already an
    // active modal dialog. This avoids overlapping dialogs.
    return media_router::MediaRouterEnabled(browser->GetProfile()) &&
-@@ -2504,6 +3089,10 @@ bool CanRouteMedia(BrowserWindowInterface* browser) {
+@@ -2504,6 +3100,10 @@ bool CanRouteMedia(BrowserWindowInterface* browser) {
  }
  
  void RouteMediaInvokedFromAppMenu(BrowserWindowInterface* browser) {
@@ -1218,7 +1229,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    CHECK(CanRouteMedia(browser), base::NotFatalUntil::M162);
  
    media_router::MediaRouterDialogController* dialog_controller =
-@@ -2518,16 +3107,28 @@ void RouteMediaInvokedFromAppMenu(BrowserWindowInterface* browser) {
+@@ -2518,16 +3118,28 @@ void RouteMediaInvokedFromAppMenu(BrowserWindowInterface* browser) {
  }
  
  void Find(BrowserWindowInterface* browser) {
@@ -1247,7 +1258,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    base::RecordAction(UserMetricsAction("FindPrevious"));
    FindInPage(browser, true, false);
  }
-@@ -2535,6 +3136,10 @@ void FindPrevious(BrowserWindowInterface* browser) {
+@@ -2535,6 +3147,10 @@ void FindPrevious(BrowserWindowInterface* browser) {
  void FindInPage(BrowserWindowInterface* browser,
                  bool find_next,
                  bool forward_direction) {
@@ -1258,7 +1269,17 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    FindBarController::From(browser)->Show(find_next, forward_direction);
  }
  
-@@ -2631,6 +3236,10 @@ void ToggleCollapseVerticalTabs(BrowserWindowInterface* browser) {
+@@ -2602,6 +3218,9 @@ void ToggleContextualTasksSidePanelZeroState(BrowserWindowInterface* browser) {
+ }
+ 
+ void ToggleVerticalTabs(BrowserWindowInterface* browser) {
++  if (!IsMyarcWorkspaceCommandAllowed(browser, IDC_TOGGLE_VERTICAL_TABS)) {
++    return;
++  }
+   tabs::VerticalTabStripStateController* controller =
+       tabs::VerticalTabStripStateController::From(browser);
+   if (!controller) {
+@@ -2631,6 +3250,10 @@ void ToggleCollapseVerticalTabs(BrowserWindowInterface* browser) {
  }
  
  bool CanCloseFind(BrowserWindowInterface* browser) {
@@ -1269,7 +1290,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    WebContents* current_tab =
        browser->GetTabStripModel()->GetActiveWebContents();
    if (!current_tab) {
-@@ -2643,11 +3252,19 @@ bool CanCloseFind(BrowserWindowInterface* browser) {
+@@ -2643,11 +3266,19 @@ bool CanCloseFind(BrowserWindowInterface* browser) {
  }
  
  void CloseFind(BrowserWindowInterface* browser) {
@@ -1289,7 +1310,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    zoom::PageZoom::Zoom(browser->GetTabStripModel()->GetActiveWebContents(),
                         zoom);
  }
-@@ -2742,6 +3359,10 @@ void FocusPreviousPane(BrowserWindowInterface* browser) {
+@@ -2742,6 +3373,10 @@ void FocusPreviousPane(BrowserWindowInterface* browser) {
  }
  
  void FocusWebContentsPane(BrowserWindowInterface* browser) {
@@ -1300,7 +1321,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    base::RecordAction(UserMetricsAction("FocusWebContentsPane"));
    BrowserFocusController::From(browser)->FocusWebContentsPane();
  }
-@@ -2749,6 +3370,10 @@ void FocusWebContentsPane(BrowserWindowInterface* browser) {
+@@ -2749,6 +3384,10 @@ void FocusWebContentsPane(BrowserWindowInterface* browser) {
  void ToggleDevToolsWindow(BrowserWindowInterface* browser,
                            DevToolsToggleAction action,
                            DevToolsOpenedByAction opened_by) {
@@ -1311,7 +1332,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    if (action.type() == DevToolsToggleAction::kShowConsolePanel) {
      base::RecordAction(UserMetricsAction("DevTools_ToggleConsole"));
    } else {
-@@ -2787,6 +3412,10 @@ void OpenFeedbackDialog(BrowserWindowInterface* browser,
+@@ -2787,12 +3426,19 @@ void OpenFeedbackDialog(BrowserWindowInterface* browser,
  
  #if BUILDFLAG(GOOGLE_CHROME_BRANDING)
  void OpenReportUnsafeSiteDialog(BrowserWindowInterface* browser) {
@@ -1322,7 +1343,16 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    base::RecordAction(UserMetricsAction("ReportUnsafeSite"));
    feedback::ReportUnsafeSiteDialog::Show(browser);
  }
-@@ -2876,6 +3505,10 @@ bool CanRequestTabletSite(WebContents* current_tab) {
+ #endif  // BUILDFLAG(GOOGLE_CHROME_BRANDING)
+ 
+ void ToggleBookmarkBar(BrowserWindowInterface* browser) {
++  if (!IsMyarcWorkspaceCommandAllowed(browser, IDC_SHOW_BOOKMARK_BAR)) {
++    return;
++  }
+   base::RecordAction(UserMetricsAction("ShowBookmarksBar"));
+   ToggleBookmarkBarWhenVisible(browser->GetProfile());
+ }
+@@ -2876,6 +3522,10 @@ bool CanRequestTabletSite(WebContents* current_tab) {
  }
  
  bool IsRequestingTabletSite(BrowserWindowInterface* browser) {
@@ -1333,7 +1363,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    WebContents* current_tab =
        browser->GetTabStripModel()->GetActiveWebContents();
    if (!current_tab) {
-@@ -2890,6 +3523,10 @@ bool IsRequestingTabletSite(BrowserWindowInterface* browser) {
+@@ -2890,6 +3540,10 @@ bool IsRequestingTabletSite(BrowserWindowInterface* browser) {
  }
  
  void ToggleRequestTabletSite(BrowserWindowInterface* browser) {
@@ -1344,7 +1374,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    WebContents* current_tab =
        browser->GetTabStripModel()->GetActiveWebContents();
    if (!current_tab) {
-@@ -2937,6 +3574,10 @@ void ToggleFullscreenMode(BrowserWindowInterface* browser,
+@@ -2937,6 +3591,10 @@ void ToggleFullscreenMode(BrowserWindowInterface* browser,
  }
  
  void ClearCache(BrowserWindowInterface* browser) {
@@ -1355,7 +1385,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    content::BrowsingDataRemover* remover =
        browser->GetProfile()->GetBrowsingDataRemover();
    remover->Remove(base::Time(), base::Time::Max(),
-@@ -2946,6 +3587,10 @@ void ClearCache(BrowserWindowInterface* browser) {
+@@ -2946,6 +3604,10 @@ void ClearCache(BrowserWindowInterface* browser) {
  }
  
  bool IsDebuggerAttachedToCurrentTab(BrowserWindowInterface* browser) {
@@ -1366,7 +1396,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    WebContents* contents = browser->GetTabStripModel()->GetActiveWebContents();
    return contents ? content::DevToolsAgentHost::IsDebuggerAttached(contents)
                    : false;
-@@ -2953,10 +3598,28 @@ bool IsDebuggerAttachedToCurrentTab(BrowserWindowInterface* browser) {
+@@ -2953,10 +3615,28 @@ bool IsDebuggerAttachedToCurrentTab(BrowserWindowInterface* browser) {
  
  void CopyURL(BrowserWindowInterface* browser,
               content::WebContents* web_contents) {
@@ -1396,7 +1426,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    if (toast_features::IsEnabled(toast_features::kLinkCopiedToast)) {
      ToastController* const toast_controller = ToastController::From(browser);
      if (toast_controller) {
-@@ -2967,6 +3630,10 @@ void CopyURL(BrowserWindowInterface* browser,
+@@ -2967,6 +3647,10 @@ void CopyURL(BrowserWindowInterface* browser,
  }
  
  bool CanCopyUrl(BrowserWindowInterface* browser) {
@@ -1407,7 +1437,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    return IsWebAppOrCustomTab(browser) ||
           !sharing_hub::SharingIsDisabledByPolicy(browser->GetProfile());
  }
-@@ -2996,6 +3663,10 @@ BrowserWindowInterface* OpenInChrome(
+@@ -2996,6 +3680,10 @@ BrowserWindowInterface* OpenInChrome(
  }
  
  bool CanViewSource(BrowserWindowInterface* browser) {
@@ -1418,7 +1448,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    if (browser->GetType() == BrowserWindowInterface::TYPE_DEVTOOLS) {
      return false;
    }
-@@ -3007,6 +3678,10 @@ bool CanViewSource(BrowserWindowInterface* browser) {
+@@ -3007,6 +3695,10 @@ bool CanViewSource(BrowserWindowInterface* browser) {
  }
  
  bool CanToggleCaretBrowsing(BrowserWindowInterface* browser) {
@@ -1429,7 +1459,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
  #if BUILDFLAG(IS_MAC)
    // On Mac, ignore the keyboard shortcut unless web contents is focused,
    // because the keyboard shortcut interferes with a Japenese IME when the
-@@ -3025,6 +3700,10 @@ bool CanToggleCaretBrowsing(BrowserWindowInterface* browser) {
+@@ -3025,6 +3717,10 @@ bool CanToggleCaretBrowsing(BrowserWindowInterface* browser) {
  }
  
  void ToggleCaretBrowsing(BrowserWindowInterface* browser) {
@@ -1440,7 +1470,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    if (!CanToggleCaretBrowsing(browser)) {
      return;
    }
-@@ -3110,6 +3789,10 @@ void ProcessInterceptedChromeURLNavigationInIncognito(
+@@ -3110,6 +3806,10 @@ void ProcessInterceptedChromeURLNavigationInIncognito(
  }
  
  void ExecLensOverlay(BrowserWindowInterface* browser) {
@@ -1451,7 +1481,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
    content::WebContents* web_contents =
        browser->GetTabStripModel()->GetActiveWebContents();
    CHECK(web_contents);
-@@ -3127,6 +3810,10 @@ void ExecLensOverlay(BrowserWindowInterface* browser) {
+@@ -3127,6 +3827,10 @@ void ExecLensOverlay(BrowserWindowInterface* browser) {
  }
  
  void ExecLensRegionSearch(BrowserWindowInterface* browser) {
@@ -1462,7 +1492,7 @@ index 99a8ccd83b4f7da993daafa2d8776d6dc91e122a..9e9f3359726691385016aa7ea2f61b1f
  #if BUILDFLAG(ENABLE_LENS_DESKTOP_GOOGLE_BRANDED_FEATURES)
    Profile* profile = browser->GetProfile();
    TemplateURLService* service =
-@@ -3152,6 +3839,10 @@ void ExecAskGoogleAboutThisPage(
+@@ -3152,6 +3856,10 @@ void ExecAskGoogleAboutThisPage(
      BrowserWindowInterface* browser,
      lens::LensOverlayInvocationSource invocation_source,
      omnibox::ChromeAimEntryPoint entry_point) {

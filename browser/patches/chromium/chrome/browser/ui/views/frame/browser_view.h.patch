@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
-index 39f1b1c4311eabf5253579509d7f6810a2c0e652..863a64407c585681290220565584991b7509c7fe 100644
+index 39f1b1c4311eabf5253579509d7f6810a2c0e652..cd608d61daaaefbcb5550917cfde0614a3b1b4e5 100644
 --- a/chrome/browser/ui/views/frame/browser_view.h
 +++ b/chrome/browser/ui/views/frame/browser_view.h
 @@ -8,11 +8,14 @@
@@ -17,7 +17,7 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..863a64407c585681290220565584991b
  #include "base/gtest_prod_util.h"
  #include "base/memory/raw_ptr.h"
  #include "base/scoped_observation.h"
-@@ -52,6 +55,7 @@
+@@ -52,10 +55,12 @@
  #include "content/public/browser/permission_result.h"
  #include "content/public/browser/web_contents.h"
  #include "content/public/browser/web_contents_observer.h"
@@ -25,7 +25,12 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..863a64407c585681290220565584991b
  #include "third_party/blink/public/common/permissions/permission_utils.h"
  #include "ui/base/accelerators/accelerator.h"
  #include "ui/base/identifier/typed_identifier.h"
-@@ -90,6 +94,7 @@ class InfoBarContainerView;
+ #include "ui/base/metadata/metadata_header_macros.h"
++#include "ui/base/mojom/menu_source_type.mojom-forward.h"
+ #include "ui/base/mojom/window_open_disposition.mojom-forward.h"
+ #include "ui/base/mojom/window_show_state.mojom-forward.h"
+ #include "ui/base/pointer/touch_ui_controller.h"
+@@ -90,6 +95,7 @@ class InfoBarContainerView;
  class LocationBarView;
  class MultiContentsView;
  class OrganizerTrayView;
@@ -33,7 +38,7 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..863a64407c585681290220565584991b
  class ScrimView;
  class SidePanel;
  class SidePanelAnimationContentView;
-@@ -105,6 +110,22 @@ class TopControlsSlideControllerTest;
+@@ -105,6 +111,22 @@ class TopControlsSlideControllerTest;
  class VerticalTabStripRegionView;
  class WebAppFrameToolbarView;
  
@@ -56,7 +61,7 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..863a64407c585681290220565584991b
  namespace gfx {
  class AnimationRunner;
  }  // namespace gfx
-@@ -122,7 +143,11 @@ enum class Channel;
+@@ -122,7 +144,11 @@ enum class Channel;
  }
  
  namespace views {
@@ -68,7 +73,7 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..863a64407c585681290220565584991b
  class NativeViewHost;
  class WebView;
  }  // namespace views
-@@ -144,7 +169,8 @@ class BrowserView : public BrowserWindow,
+@@ -144,7 +170,8 @@ class BrowserView : public BrowserWindow,
                      public ImmersiveModeController::Observer,
                      public GlobalErrorObserver,
                      public views::FocusChangeListener,
@@ -78,7 +83,7 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..863a64407c585681290220565584991b
    METADATA_HEADER(BrowserView, views::ClientView)
  
   public:
-@@ -235,6 +261,8 @@ class BrowserView : public BrowserWindow,
+@@ -235,6 +262,8 @@ class BrowserView : public BrowserWindow,
    // Container for the tabstrip, toolbar, etc.
    TopContainerView* top_container() { return top_container_; }
  
@@ -87,7 +92,7 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..863a64407c585681290220565584991b
    std::optional<int> theme_background_y_offset() const {
      return theme_background_y_offset_;
    }
-@@ -317,6 +345,74 @@ class BrowserView : public BrowserWindow,
+@@ -317,6 +346,78 @@ class BrowserView : public BrowserWindow,
  
    ScrimView* window_scrim_view() { return window_scrim_view_; }
  
@@ -115,6 +120,10 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..863a64407c585681290220565584991b
 +  void RefreshMyarcWorkspaceSidebar();
 +  // Returns to the sidebar rows, so collapsing the region hides the Library.
 +  void CloseMyarcLibrary();
++  // Opens the sidebar's own menu for a right-click at `screen_point`. False
++  // when the point is outside the sidebar.
++  bool ShowMyarcSidebarContextMenu(const gfx::Point& screen_point,
++                                   ui::mojom::MenuSourceType source_type);
 +  bool IsMyarcWorkspaceBlank() const override;
 +  void RevealMyarcActiveTab() override;
 +  bool IsMyarcWorkspaceActive() const override;
@@ -162,7 +171,7 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..863a64407c585681290220565584991b
    base::WeakPtr<BrowserView> GetAsWeakPtr() {
      return weak_ptr_factory_.GetWeakPtr();
    }
-@@ -1262,12 +1358,425 @@ class BrowserView : public BrowserWindow,
+@@ -1262,12 +1363,425 @@ class BrowserView : public BrowserWindow,
  
    // Anchor point for help bubbles and other dialogs that want to reliably
    // anchor outside the content area of the window.
@@ -588,7 +597,7 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..863a64407c585681290220565584991b
  
    // A mapping between accelerators and command IDs.
    std::map<ui::Accelerator, int> accelerator_table_;
-@@ -1420,6 +1929,7 @@ class BrowserView : public BrowserWindow,
+@@ -1420,6 +1934,7 @@ class BrowserView : public BrowserWindow,
    base::EnumSet<TabStripAndWebAppViewsReparentedState>
        tab_strip_web_apps_reparented_state_;
  

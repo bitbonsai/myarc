@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_widget.cc b/chrome/browser/ui/views/frame/browser_widget.cc
-index e99957329518a0cb5fd6b3dd15b94e046630b9d5..31d9b15ca33a83183e9e1c1b06cf5bb5ef48c025 100644
+index e99957329518a0cb5fd6b3dd15b94e046630b9d5..50e73b9f5c5b028bf76b28eff0ae3f419ad78dea 100644
 --- a/chrome/browser/ui/views/frame/browser_widget.cc
 +++ b/chrome/browser/ui/views/frame/browser_widget.cc
 @@ -40,6 +40,7 @@
@@ -10,7 +10,23 @@ index e99957329518a0cb5fd6b3dd15b94e046630b9d5..31d9b15ca33a83183e9e1c1b06cf5bb5
  #include "ui/views/controls/menu/menu_runner.h"
  #include "ui/views/input_protection/widget_stationarity_monitor.h"
  #include "ui/views/widget/native_widget.h"
-@@ -517,6 +518,22 @@ ui::ColorProviderKey BrowserWidget::GetColorProviderKey() const {
+@@ -437,6 +438,15 @@ void BrowserWidget::ShowContextMenuForViewImpl(
+     return;
+   }
+ 
++#if BUILDFLAG(IS_LINUX)
++  // Empty sidebar drags the window, so Linux sends its right-clicks here as
++  // title bar clicks. They belong to the sidebar's menu.
++  if (source_type != ui::mojom::MenuSourceType::kKeyboard &&
++      browser_view_->ShowMyarcSidebarContextMenu(p, source_type)) {
++    return;
++  }
++#endif
++
+   // Only show context menu if point is in unobscured parts of browser, i.e.
+   // if NonClientHitTest returns :
+   // - HTCAPTION: in title bar or unobscured part of tabstrip
+@@ -517,6 +527,22 @@ ui::ColorProviderKey BrowserWidget::GetColorProviderKey() const {
    key = theme_service->GetColorProviderKey(key, profile);
    key.custom_theme = GetCustomTheme();
  

@@ -1,0 +1,27 @@
+diff --git a/chrome/browser/ui/views/frame/dbus_appmenu.cc b/chrome/browser/ui/views/frame/dbus_appmenu.cc
+index 6c92423b2e5ba41d89fba5c5ef3618875d36f680..c63df3a41417799ca4a6ff7fd3f6d2418e716c42 100644
+--- a/chrome/browser/ui/views/frame/dbus_appmenu.cc
++++ b/chrome/browser/ui/views/frame/dbus_appmenu.cc
+@@ -13,6 +13,7 @@
+ #include <vector>
+ 
+ #include "base/check_op.h"
++#include "base/command_line.h"
+ #include "base/containers/span.h"
+ #include "base/functional/bind.h"
+ #include "base/memory/raw_ptr.h"
+@@ -254,7 +255,13 @@ void DbusAppmenu::Initialize(DbusMenu::InitializedCallback callback) {
+ 
+   BuildStaticMenu(IDS_FILE_MENU_LINUX, kFileMenu);
+   BuildStaticMenu(IDS_EDIT_MENU_LINUX, kEditMenu);
+-  BuildStaticMenu(IDS_VIEW_MENU_LINUX, kViewMenu);
++  base::span<const DbusAppmenuCommand> view_menu = kViewMenu;
++  if (base::CommandLine::ForCurrentProcess()->HasSwitch(
++          "myarc-visual-parity")) {
++    // myArc has no Bookmarks Bar. Drop its item and the separator below it.
++    view_menu = view_menu.subspan(2u);
++  }
++  BuildStaticMenu(IDS_VIEW_MENU_LINUX, view_menu);
+   history_menu_ = BuildStaticMenu(IDS_HISTORY_MENU_LINUX, kHistoryMenu);
+   BuildStaticMenu(IDS_TOOLS_MENU_LINUX, kToolsMenu);
+   profiles_menu_ = BuildStaticMenu(IDS_PROFILES_MENU_NAME, kProfilesMenu);

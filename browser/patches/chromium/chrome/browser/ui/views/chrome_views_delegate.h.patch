@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/chrome_views_delegate.h b/chrome/browser/ui/views/chrome_views_delegate.h
-index c695c48d0c2672499bae2bcf1dbdc54d02822dbe..f52cba2bb6cfa01afec6986b97cd138eaec2aeda 100644
+index c695c48d0c2672499bae2bcf1dbdc54d02822dbe..f67c1617257f0d73294b77b7825c0b89f19f3b8d 100644
 --- a/chrome/browser/ui/views/chrome_views_delegate.h
 +++ b/chrome/browser/ui/views/chrome_views_delegate.h
 @@ -18,6 +18,12 @@ class Profile;
@@ -15,10 +15,16 @@ index c695c48d0c2672499bae2bcf1dbdc54d02822dbe..f52cba2bb6cfa01afec6986b97cd138e
  class ChromeViewsDelegate : public views::ViewsDelegate {
   public:
    ChromeViewsDelegate();
-@@ -90,6 +96,11 @@ class ChromeViewsDelegate : public views::ViewsDelegate {
+@@ -90,6 +96,17 @@ class ChromeViewsDelegate : public views::ViewsDelegate {
        views::Widget::InitParams* params,
        views::internal::NativeWidgetDelegate* delegate);
  
++#if BUILDFLAG(IS_LINUX)
++  // Opens a bubble anchored to the toolbar in myArc's sidebar towards the page
++  // and keeps it inside the window, which clips it on Linux.
++  void AnchorMyarcSidebarBubble(views::WidgetDelegate* delegate);
++#endif
++
 +#if BUILDFLAG(IS_MAC)
 +  void InitMyarcBubbleGlass();
 +  std::unique_ptr<views::AnyWidgetObserver> myarc_bubble_glass_observer_;
