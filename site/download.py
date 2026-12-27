@@ -364,11 +364,15 @@ def linux_section(linux):
         )
         return _linux_panel(body, 'GitHub releases', '')
     if linux.get('arch_pkg_url'):
+        x64_file = linux['arch_pkg_url'].rsplit('/', 1)[-1]
         arch = _linux_asset(linux['arch_pkg_url'], linux['arch_pkg_sha256'],
-                            f'sudo pacman -U {linux["arch_pkg_url"]}', 'Install directly with pacman:', 'x86_64')
+                            f'curl -fLO {linux["arch_pkg_url"]} && sudo pacman -U ./{x64_file}',
+                            'Download and install with pacman:', 'x86_64')
         if linux.get('arm64_arch_pkg_url'):
+            arm_file = linux['arm64_arch_pkg_url'].rsplit('/', 1)[-1]
             arch += _linux_asset(linux['arm64_arch_pkg_url'], linux['arm64_arch_pkg_sha256'],
-                                 f'sudo pacman -U {linux["arm64_arch_pkg_url"]}', 'Install directly with pacman:', 'ARM64')
+                                 f'curl -fLO {linux["arm64_arch_pkg_url"]} && sudo pacman -U ./{arm_file}',
+                                 'Download and install with pacman:', 'ARM64')
         else:
             arch += '<div class="dl-variant" data-arch="arm64"><p class="dl-linux-note">No ARM64 Arch package yet — use the <a href="#linux-tar">ARM64 tarball below</a>.</p></div>'
     else:
