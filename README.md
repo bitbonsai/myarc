@@ -57,7 +57,7 @@ What works today:
 - Sidebar Mini Player and automatic Picture-in-Picture when switching tabs
 - Protected video playback: in-tab FairPlay DRM on macOS (Netflix, Spotify, Disney+), opt-in Widevine DRM on Linux, and native Open in Safari handoff on macOS
 - Opt-in CLI (`myarc`) and MCP (`myarc mcp`) browser control in a separate Agent Space, with single-tab Share with Agent, `myarc upload` and `myarc dialog` (MCP `page_upload` and `page_dialog`), and opt-in JS `eval`
-- Opt-in Folder Sync per Profile on macOS and Linux (`Settings > General > Folder Sync`), for Spaces, tabs and settings through iCloud Drive, Syncthing, Dropbox, Nextcloud or any synced folder, with no myArc account
+- Opt-in Direct Sync per Profile on macOS and Linux (`Settings > General > Direct Sync`), end-to-end encrypted peer-to-peer sync via iroh (`iroh-docs` and `iroh-blobs`) for Spaces, tabs and settings with a pairing ticket and no myArc account
 - A native Settings window (Cmd+,) and an animated welcome
 
 ## CLI and MCP control
