@@ -2,6 +2,7 @@
 #define MYARC_WORKSPACE_SERVICE_H_
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -26,6 +27,7 @@
 #include "chrome/browser/profiles/profile_observer.h"
 #include "components/prefs/pref_change_registrar.h"
 #include "myarc/bridge.rs.h"
+#include "myarc/iroh_sync_client.h"
 
 namespace base {
 class SequencedTaskRunner;
@@ -63,7 +65,8 @@ bool CanonicalizeUrls(foundation::StateSnapshot& snapshot);
 // Profile dies. Native window/tab pointers and session IDs stay in the browser
 // projection layer.
 class WorkspaceService final : public base::SupportsUserData::Data,
-                               public ProfileObserver {
+                               public ProfileObserver,
+                               public IrohSyncClient::Observer {
  public:
   enum class StorageState {
     kLoading,
@@ -93,7 +96,7 @@ class WorkspaceService final : public base::SupportsUserData::Data,
   // Saves a change not saved yet, such as one a write error held back.
   void FlushForShutdown();
   // Monotonic counter incremented whenever the workspace is reloaded from disk
-  // after an external merge (such as Folder Sync).
+  // after an external merge (such as Direct Sync or Folder Sync).
   uint64_t reload_generation() const;
 
   struct FolderSyncResult {
@@ -105,7 +108,7 @@ class WorkspaceService final : public base::SupportsUserData::Data,
   using FolderSyncCallback =
       base::OnceCallback<void(const FolderSyncResult&)>;
 
-  // Whether this Profile opted into Folder Sync.
+  // Whether this Profile opted into Folder Sync, which Direct Sync replaces.
   bool IsFolderSyncEnabled() const;
   bool IsFolderSyncInFlight() const;
   const std::optional<FolderSyncResult>& last_folder_sync_result() const;
@@ -120,6 +123,29 @@ class WorkspaceService final : public base::SupportsUserData::Data,
   void RelinkFolderSync();
   // Stops syncing and watching until the next SyncFolderNow.
   void CancelScheduledFolderSync();
+
+  // Direct Sync, with the user's other devices over iroh. It runs the same
+  // merge as Folder Sync, against a mirror of its own in the Profile's
+  // directory that takes the place of the folder: what another device sends
+  // goes into the mirror first, and what the merge leaves there is sent back.
+  bool IsDirectSyncEnabled() const;
+  // Stores the switch and starts or stops the helper. Turning it on turns
+  // Folder Sync off, since both keep the last merge in one file.
+  void SetDirectSyncEnabled(bool enabled);
+  // The helper's state, or null while Direct Sync is off.
+  const IrohSyncClient* direct_sync() const { return direct_client_.get(); }
+  // Why the last merge or push failed, for the user; empty when it did not.
+  std::string DirectSyncError() const;
+  // Runs `callback` when anything the two above report changes.
+  base::CallbackListSubscription SubscribeDirectSync(
+      base::RepeatingClosure callback);
+  void DirectSyncNow();
+  void ExportDirectSyncTicket(IrohSyncClient::TicketCallback callback);
+  void JoinDirectSync(std::string_view ticket,
+                      IrohSyncClient::DoneCallback callback);
+  // Stops syncing with the other devices and starts over alone. Nothing
+  // synced so far is removed on any of them.
+  void LeaveDirectSync(IrohSyncClient::DoneCallback callback);
 
   // Holds back saves and change notifications while it lives, then saves
   // once and notifies once, so a task making many changes writes the file
@@ -407,6 +433,12 @@ class WorkspaceService final : public base::SupportsUserData::Data,
   // ProfileObserver:
   void OnProfileWillBeDestroyed(Profile* profile) override;
 
+  // IrohSyncClient::Observer:
+  void OnSyncStatusChanged() override;
+  void OnSyncReady() override;
+  void OnRemoteWorkspace(std::string json) override;
+  void OnRemoteSettings(std::string json) override;
+
   bool CanMutate() const;
   foundation::MutationResult Changed(foundation::MutationResult result);
   // Changed, then rewrites this Profile's entry in the Spaces index.
@@ -421,13 +453,15 @@ class WorkspaceService final : public base::SupportsUserData::Data,
   void EndBatch();
   void Sync();
   void OnSynced();
-  // Folder Sync, in the order a sync runs. Each reply runs on the UI thread.
+  // Folder Sync and Direct Sync, in the order a sync runs. Each reply runs on
+  // the UI thread.
   struct FolderSyncRequest;
   struct FolderPrepared;
   struct SettingsRequest;
   struct SettingsPrepared;
   class FolderWatcher;
   static FolderPrepared PrepareFolderSync(FolderSyncRequest request);
+  static FolderPrepared PrepareDirectSync(FolderSyncRequest request);
   static SettingsPrepared PrepareSettingsSync(SettingsRequest request);
   static foundation::FolderSyncCommit CommitSettingsSync(
       SettingsRequest request,
@@ -435,7 +469,11 @@ class WorkspaceService final : public base::SupportsUserData::Data,
   void ScheduleFolderSync();
   void StartFolderSyncTask();
   void OnFolderPrepared(uint64_t started_gen, FolderPrepared prepared);
+  // `mirror` is what Direct Sync now has to push, unless `took_remote`: then
+  // another device sent it.
   void OnFolderCommitted(FolderSyncResult result,
+                         std::string mirror,
+                         bool took_remote,
                          foundation::FolderSyncCommit commit);
   // Settings as they are now, for the folder and ID the workspace just used.
   SettingsRequest MakeSettingsRequest() const;
@@ -443,6 +481,8 @@ class WorkspaceService final : public base::SupportsUserData::Data,
                           SettingsRequest request,
                           SettingsPrepared prepared);
   void OnSettingsCommitted(FolderSyncResult result,
+                           std::string mirror,
+                           bool took_remote,
                            foundation::FolderSyncCommit commit);
   void FinishFolderSync(const FolderSyncResult& result);
   void CompleteFolderSyncCallbacks(const FolderSyncResult& result);
@@ -450,6 +490,19 @@ class WorkspaceService final : public base::SupportsUserData::Data,
   void WatchFolderSync();
   void OnSyncedPrefChanged();
   void OnSyncFolderPrefChanged();
+  void WatchSyncedPrefs();
+  // Whether the kind of sync that is running is still on.
+  bool IsRunningSyncEnabled() const;
+  // Starts or stops the helper to match the pref.
+  void UpdateDirectSync();
+  base::FilePath DirectSyncDir() const;
+  // Forgets what the document has, so the next sync sends everything.
+  void ForgetDirectSyncPushes();
+  void PushDirectSync();
+  void OnDirectSyncPushed(const char* pref,
+                          std::string hash,
+                          const std::string& error);
+  void SetDirectSyncError(std::string error);
 
   // Copies only, destructor/background work never dereference the dead Profile.
   const bool ephemeral_;
@@ -483,6 +536,28 @@ class WorkspaceService final : public base::SupportsUserData::Data,
   // Holds while a sync's own changes go into prefs.
   bool applying_settings_ = false;
   base::OneShotTimer folder_sync_timer_;
+  // Direct Sync. The running sync is a direct one, not with the folder.
+  bool syncing_direct_ = false;
+  std::unique_ptr<IrohSyncClient> direct_client_;
+  // What other devices sent, not merged yet.
+  std::vector<std::string> remote_workspaces_;
+  std::vector<std::string> remote_settings_;
+  // Whether the mirror holds nothing unmerged, so another device's may take
+  // its place.
+  bool workspace_settled_ = false;
+  bool settings_settled_ = false;
+  // The mirrors as last committed, to push. Empty before the first commit.
+  std::string direct_workspace_;
+  std::string direct_settings_;
+  // Just joined other devices: drop the last settings sync, and wait until
+  // then for theirs, which win over this device's.
+  bool settings_joining_ = false;
+  base::TimeTicks settings_wait_until_;
+  bool direct_push_in_flight_ = false;
+  bool direct_push_again_ = false;
+  std::string direct_merge_error_;
+  std::string direct_push_error_;
+  base::RepeatingClosureList direct_sync_changed_;
   // What the last successful prepare used, and what the watcher watches.
   std::string synced_folder_;
   std::string synced_id_;

@@ -1,5 +1,10 @@
 # Development log
 
+## 2026-12-28: Direct Sync in the browser (t036)
+- Change: Settings > General offers Direct Sync, off by default, in place of the Folder Sync card. `iroh_sync_client` runs the `myarc-sync` helper only while a Profile has it on. `WorkspaceService` puts what another device sends into a private mirror in `<Profile>/myarc-direct-sync` and runs the existing two-phase workspace and settings merges against it, then sends the result back. Two new functions in `icloud_mirror.rs`, `descends_from` and `absorb`, keep a document delivered twice from bringing back deleted tabs. Turning it on turns Folder Sync off; a Profile that had Folder Sync on keeps it until then.
+- Verified: Rust checks, `gn check` on the touched `//myarc` targets, macOS release `chrome` build, `iroh_sync_client_check`, a syntax check of the Linux branches on macOS, and two background instances that paired from Settings, merged Pins and settings, and kept a deletion across a restart.
+- Limit: the live run used a stand-in helper that passes files, since `myarc-sync` isn't built yet, so nothing went over iroh. No Linux build. The release scripts don't bundle the helper yet.
+
 ## 2026-12-28: Linux critical and high fixes (t031)
 - Change: Quit and closing a Profile's last window keep its Today tabs, typing in Boost > Code no longer crashes, release mode is on, and links from other apps go through Air Traffic Control in a running browser. On Wayland, window buttons follow the desktop's button layout (no Minimize on Hyprland, Sway, niri or river), a Little Arc floats, peek uses the window's own pointer position, hiding the sidebar moves the page without a jump, and the Command Bar is translucent.
 - Verified: macOS release `chrome` build, Rust checks, `gn check` on the touched `//myarc` targets, a Linux syntax check of each changed C++ file, and a small CFI build of the CSS parser that crashed with the old scanner and passes with the new one.

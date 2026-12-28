@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "base/auto_reset.h"
+#include "base/callback_list.h"
 #include "base/base_paths.h"
 #include "base/command_line.h"
 #include "base/files/file_util.h"
@@ -29,6 +30,8 @@
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/task/thread_pool.h"
+#include "base/timer/timer.h"
+#include "base/types/expected.h"
 #include "build/build_config.h"
 #include "cc/paint/paint_canvas.h"
 #include "cc/paint/paint_flags.h"
@@ -36,7 +39,6 @@
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/shell_integration.h"
-#include "chrome/browser/ui/select_file_policy/chrome_select_file_policy.h"
 #include "chrome/common/chrome_paths.h"
 #include "chrome/common/pref_names.h"
 #include "components/prefs/pref_change_registrar.h"
@@ -50,6 +52,7 @@
 #include "myarc/control_views.h"
 #include "myarc/glass_mac.h"
 #include "myarc/icloud_sync_prefs.h"
+#include "myarc/iroh_sync_client.h"
 #include "myarc/little_arc_prefs.h"
 #include "myarc/agent_profile.h"
 #include "myarc/profile_settings_helper.h"
@@ -88,6 +91,8 @@
 #include "third_party/skia/include/core/SkRRect.h"
 #include "ui/accessibility/ax_enums.mojom.h"
 #include "ui/base/accelerators/accelerator.h"
+#include "ui/base/clipboard/clipboard_buffer.h"
+#include "ui/base/clipboard/scoped_clipboard_writer.h"
 #include "ui/base/hit_test.h"
 #include "ui/base/metadata/metadata_header_macros.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
@@ -112,8 +117,6 @@
 #include "ui/gfx/scoped_canvas.h"
 #include "ui/gfx/vector_icon_types.h"
 #include "ui/menus/simple_menu_model.h"
-#include "ui/shell_dialogs/select_file_dialog.h"
-#include "ui/shell_dialogs/selected_file_info.h"
 #include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/background.h"
 #include "ui/views/border.h"
@@ -478,12 +481,13 @@ constexpr int kBrandGap = 10;
 #else
 constexpr int kBrandHeight = 76;
 constexpr int kBrandBottom = 40;
+constexpr int kBrandGap = 10;
 #endif
 constexpr int kBrandPad = 16;
 constexpr int kBrandIconSize = 44;
 constexpr float kBrandRadius = 10;
 
-constexpr char16_t kFolderSyncLabel[] = u"Sync with a folder";
+constexpr char16_t kDirectSyncLabel[] = u"Direct Sync";
 
 constexpr SkColor kWindowFill = SkColorSetRGB(0x22, 0x22, 0x23);
 // Frosted dark glass tint over behind-window NSVisualEffectView, calibrated
@@ -967,133 +971,216 @@ class GeneralRowGroup : public Panel {
 BEGIN_METADATA(GeneralRowGroup)
 END_METADATA
 
-// Grouped card for General > Folder Sync: the top row holds the switch, title
-// and description; the bottom row the folder over the quiet status, with the
-// Choose Folder and Sync Now buttons, below a hairline.
-class FolderSyncCard : public Panel {
-  METADATA_HEADER(FolderSyncCard, Panel)
+// Grouped card for General > Direct Sync: the switch, title and description.
+// While it is on, two rows follow below a hairline: the status and devices with
+// the buttons, then the field for another device's ticket.
+class DirectSyncCard : public Panel, public views::TextfieldController {
+  METADATA_HEADER(DirectSyncCard, Panel)
 
  public:
-  FolderSyncCard(base::RepeatingClosure on_toggle,
-                 base::RepeatingClosure on_choose,
-                 base::RepeatingClosure on_sync_now)
+  DirectSyncCard(base::RepeatingClosure on_toggle,
+                 base::RepeatingClosure on_copy,
+                 base::RepeatingClosure on_sync_now,
+                 base::RepeatingClosure on_leave,
+                 base::RepeatingClosure on_join)
       : Panel(kCardFill,
               kCardStroke,
               kCardRadius,
               kCardGlassFill,
-              kCardGlassStroke) {
-    title_ = AddLabel(this, kFolderSyncLabel, 13, gfx::Font::Weight::NORMAL,
+              kCardGlassStroke),
+        on_join_(on_join) {
+    title_ = AddLabel(this, kDirectSyncLabel, 13, gfx::Font::Weight::NORMAL,
                       kCardText);
     title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-
-    subtitle_ = AddLabel(
-        this,
-        u"Shares this Profile\u2019s Spaces and tabs, and your settings, with "
-        u"your other devices. Cookies, logins and open windows stay here.",
-        11, gfx::Font::Weight::NORMAL, kAdvancedRowSubtitle);
+    subtitle_ = AddLabel(this, std::u16string(), 11, gfx::Font::Weight::NORMAL,
+                         kAdvancedRowSubtitle);
     subtitle_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
     subtitle_->SetMultiLine(true);
+    toggle_ = AddChildView(std::make_unique<Switch>(
+        std::move(on_toggle), kDirectSyncLabel, /*dark=*/true));
+
+    status_ = AddLabel(this, std::u16string(), 12, gfx::Font::Weight::NORMAL,
+                       kCardText);
+    status_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    status_->GetViewAccessibility().SetRole(ax::mojom::Role::kStatus);
+    devices_ = AddLabel(this, std::u16string(), 11, gfx::Font::Weight::NORMAL,
+                        kBrandQuiet);
+    devices_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    devices_->SetElideBehavior(gfx::ELIDE_TAIL);
     SetLinuxLineHeight(title_, 18);
     SetLinuxLineHeight(subtitle_, 16);
-
-    toggle_ = AddChildView(std::make_unique<Switch>(
-        std::move(on_toggle), kFolderSyncLabel, /*dark=*/true));
-
-    folder_ = AddLabel(this, std::u16string(), 12, gfx::Font::Weight::NORMAL,
-                       kCardText);
-    folder_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-    folder_->SetElideBehavior(gfx::ELIDE_MIDDLE);
-
-    status_ = AddLabel(this, u"Off", 11, gfx::Font::Weight::NORMAL,
-                       kBrandQuiet);
-    status_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-    status_->SetMultiLine(true);
-    status_->SetMaxLines(2);
-    status_->GetViewAccessibility().SetRole(ax::mojom::Role::kStatus);
-    SetLinuxLineHeight(folder_, 16);
     SetLinuxLineHeight(status_, 16);
+    SetLinuxLineHeight(devices_, 16);
 
-    choose_ = AddChildView(std::make_unique<PillButton>(
-        std::move(on_choose), u"Choose Folder\u2026",
-        controls::Kind::kSecondary));
+    copy_ = AddChildView(std::make_unique<PillButton>(
+        std::move(on_copy), kCopyLabel, controls::Kind::kSecondary));
+    copy_->SetTooltipText(
+        u"Paste it on another device to pair. Whoever has it can read and "
+        u"change what syncs, so keep it private.");
+    // The button keeps its width while it reads "Copied!".
+    copy_width_ = copy_->GetPreferredSize().width();
     sync_now_ = AddChildView(std::make_unique<PillButton>(
         std::move(on_sync_now), u"Sync Now", controls::Kind::kSecondary));
+    leave_ = AddChildView(std::make_unique<PillButton>(
+        std::move(on_leave), u"Leave", controls::Kind::kSecondary));
+    leave_->SetTooltipText(
+        u"Stop syncing with these devices and start over. Your Spaces and "
+        u"tabs stay on all of them.");
+
+    ticket_ = AddChildView(std::make_unique<views::Textfield>());
+    ticket_->set_controller(this);
+    ticket_->SetBackgroundColor(
+        UseGlass() ? SkColorSetA(SK_ColorBLACK, 0x38) : kWindowFill);
+    ticket_->SetColor(kButtonText);
+    ticket_->SetFontList(Font(12, gfx::Font::Weight::NORMAL));
+    ticket_->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 8)));
+    ticket_->SetPlaceholderText(
+        u"Paste pairing ticket from another device\u2026");
+    ticket_->GetViewAccessibility().SetName(u"Pairing ticket");
+    // Pasting, dropping and accessibility tools count too, not only typing.
+    ticket_text_changed_ = ticket_->AddTextChangedCallback(base::BindRepeating(
+        &DirectSyncCard::UpdateJoin, base::Unretained(this)));
+    join_ = AddChildView(std::make_unique<PillButton>(
+        std::move(on_join), u"Join", controls::Kind::kPrimary));
+    SetSubtitle(kSubtitle);
+    SetExpanded(false);
+    SetReady(false, false);
   }
+
+  static constexpr char16_t kSubtitle[] =
+      u"Peer-to-peer sync via iroh (end-to-end encrypted, no account).";
 
   Switch* toggle() const { return toggle_; }
-  PillButton* choose() const { return choose_; }
-  PillButton* sync_now() const { return sync_now_; }
 
-  void SetFolder(const std::u16string& text) {
-    folder_->SetText(text);
-    folder_->SetTooltipText(text);
+  void SetSubtitle(const std::u16string& text) { subtitle_->SetText(text); }
+
+  // Shows the rows below the switch.
+  void SetExpanded(bool expanded) {
+    expanded_ = expanded;
+    for (views::View* view : std::initializer_list<views::View*>{
+             status_, devices_, copy_, sync_now_, leave_, ticket_, join_}) {
+      view->SetVisible(expanded);
+    }
     InvalidateLayout();
   }
 
-  void SetStatus(std::u16string text, bool is_error) {
-    // The core's errors start in lower case.
-    if (!text.empty()) {
-      text[0] = base::ToUpperASCII(text[0]);
-    }
-    status_->SetEnabledColor(is_error ? kErrorText : kBrandQuiet);
-    status_->SetText(text);
-    status_->SetTooltipText(text);
+  // `ready` is whether pairing works; `busy` while a request runs.
+  void SetReady(bool ready, bool busy) {
+    ready_ = ready && !busy;
+    copy_->SetEnabled(ready_);
+    leave_->SetEnabled(ready_);
+    ticket_->SetEnabled(!busy);
+    UpdateJoin();
+  }
+
+  // An error takes the devices' line too.
+  void SetStatus(const std::u16string& status,
+                 const std::u16string& devices,
+                 bool is_error) {
+    is_error_ = is_error;
+    status_->SetMultiLine(is_error);
+    status_->SetMaxLines(is_error ? 2 : 0);
+    status_->SetFontList(
+        Font(is_error ? 11 : 12, gfx::Font::Weight::NORMAL));
+    status_->SetElideBehavior(gfx::ELIDE_TAIL);
+    status_->SetEnabledColor(is_error ? kErrorText : kCardText);
+    status_->SetText(status);
+    status_->SetTooltipText(status);
+    devices_->SetText(devices);
+    devices_->SetTooltipText(devices);
+    devices_->SetVisible(expanded_ && !is_error);
     InvalidateLayout();
+  }
+
+  void SetCopied(bool copied) {
+    copy_->SetText(copied ? u"Copied!" : kCopyLabel);
+  }
+
+  std::u16string ticket() const { return std::u16string(ticket_->GetText()); }
+  void ClearTicket() { ticket_->SetText(std::u16string()); }
+
+  // views::TextfieldController:
+  bool HandleKeyEvent(views::Textfield* sender,
+                      const ui::KeyEvent& event) override {
+    if (event.type() == ui::EventType::kKeyPressed &&
+        event.key_code() == ui::VKEY_RETURN && join_->GetEnabled()) {
+      on_join_.Run();
+      return true;
+    }
+    return false;
   }
 
   int CardHeightForWidth(int card_width) const {
-    return TopHeight(card_width) + 1 + BottomHeight(card_width);
+    return TopHeight(card_width) +
+           (expanded_ ? 1 + kStatusRowHeight + kButtonHeight + kBottomPad : 0);
   }
 
   void Layout(PassKey) override {
     const int text_w = TopTextWidth(width());
     const int title_h = title_->GetPreferredSize().height();
-    const int sub_h = subtitle_->GetHeightForWidth(text_w);
     const int top_h = TopHeight(width());
-
-    const int top_text_y = (top_h - title_h - kTextGap - sub_h) / 2;
-    title_->SetBounds(kGeneralRowPad, top_text_y, text_w, title_h);
-    subtitle_->SetBounds(kGeneralRowPad, top_text_y + title_h + kTextGap,
-                         text_w, sub_h);
-
+    title_->SetBounds(kGeneralRowPad, kTopPad, text_w, title_h);
+    subtitle_->SetBounds(kGeneralRowPad, kTopPad + title_h + kTextGap, text_w,
+                         subtitle_->GetHeightForWidth(text_w));
     const gfx::Size toggle_size = toggle_->GetPreferredSize();
     toggle_->SetBounds(width() - kGeneralRowPad - toggle_size.width(),
                        (top_h - toggle_size.height()) / 2, toggle_size.width(),
                        toggle_size.height());
-
     divider_y_ = top_h;
-    const int bottom_y = top_h + 1;
-    const int bottom_h = std::max(0, height() - bottom_y);
-    int right = width() - kGeneralRowPad;
-    for (PillButton* button : {sync_now_.get(), choose_.get()}) {
-      const gfx::Size size = button->GetPreferredSize();
-      button->SetBounds(right - size.width(),
-                        bottom_y + (bottom_h - size.height()) / 2, size.width(),
-                        size.height());
-      right -= size.width() + kButtonGap;
+    if (!expanded_) {
+      return;
     }
 
-    const int status_w = BottomTextWidth(width());
-    const int folder_h = folder_->GetPreferredSize().height();
-    const int status_h = status_->GetHeightForWidth(status_w);
-    const int bottom_text_y =
-        bottom_y + (bottom_h - folder_h - kTextGap - status_h) / 2;
-    folder_->SetBounds(kGeneralRowPad, bottom_text_y, status_w, folder_h);
-    status_->SetBounds(kGeneralRowPad, bottom_text_y + folder_h + kTextGap,
-                       status_w, status_h);
+    const int row_y = top_h + 1;
+    int right = width() - kGeneralRowPad;
+    for (PillButton* button : {leave_.get(), sync_now_.get(), copy_.get()}) {
+      const int button_w = button == copy_
+                               ? copy_width_
+                               : button->GetPreferredSize().width();
+      button->SetBounds(right - button_w,
+                        row_y + (kStatusRowHeight - kButtonHeight) / 2,
+                        button_w, kButtonHeight);
+      right -= button_w + kButtonGap;
+    }
+    const int status_w = std::max(0, right - 6 - kGeneralRowPad);
+    const int devices_h =
+        devices_->GetVisible() ? devices_->GetPreferredSize().height() : 0;
+    const int status_h =
+        std::min(kStatusRowHeight - devices_h,
+                 is_error_ ? status_->GetHeightForWidth(status_w)
+                           : status_->GetPreferredSize().height());
+    const int text_y = row_y + (kStatusRowHeight - status_h - devices_h) / 2;
+    status_->SetBounds(kGeneralRowPad, text_y, status_w, status_h);
+    devices_->SetBounds(kGeneralRowPad, text_y + status_h, status_w, devices_h);
+
+    const int join_y = row_y + kStatusRowHeight;
+    const int join_w = join_->GetPreferredSize().width();
+    join_->SetBounds(width() - kGeneralRowPad - join_w, join_y, join_w,
+                     kButtonHeight);
+    ticket_->SetBounds(kGeneralRowPad, join_y,
+                       width() - 2 * kGeneralRowPad - join_w - kButtonGap,
+                       kButtonHeight);
   }
 
   void OnPaintBackground(gfx::Canvas* canvas) override {
     Panel::OnPaintBackground(canvas);
-    if (divider_y_ > 0 && divider_y_ < height()) {
+    if (expanded_) {
       const SkColor divider = UseGlass() ? kCardGlassStroke : kCardStroke;
       canvas->FillRect(gfx::Rect(1, divider_y_, width() - 2, 1), divider);
     }
   }
 
  private:
-  static constexpr int kTextGap = 3;
+  static constexpr char16_t kCopyLabel[] = u"Copy Pairing Ticket";
+  static constexpr int kTopPad = 8;
+  static constexpr int kTextGap = 2;
   static constexpr int kButtonGap = 6;
+  static constexpr int kStatusRowHeight = 44;
+  static constexpr int kBottomPad = 8;
+
+  void UpdateJoin() {
+    join_->SetEnabled(ready_ && !ticket_->GetText().empty());
+  }
 
   int TopTextWidth(int card_width) const {
     const int toggle_w = toggle_->GetPreferredSize().width();
@@ -1101,60 +1188,31 @@ class FolderSyncCard : public Panel {
   }
 
   int TopHeight(int card_width) const {
-    return 8 + title_->GetPreferredSize().height() + kTextGap +
-           subtitle_->GetHeightForWidth(TopTextWidth(card_width)) + 8;
+    return 2 * kTopPad + title_->GetPreferredSize().height() + kTextGap +
+           subtitle_->GetHeightForWidth(TopTextWidth(card_width));
   }
 
-  int BottomTextWidth(int card_width) const {
-    const int buttons_w = choose_->GetPreferredSize().width() + kButtonGap +
-                          sync_now_->GetPreferredSize().width();
-    return std::max(80, card_width - 2 * kGeneralRowPad - buttons_w - 12);
-  }
-
-  int BottomHeight(int card_width) const {
-    const int text_h =
-        folder_->GetPreferredSize().height() + kTextGap +
-        status_->GetHeightForWidth(BottomTextWidth(card_width));
-    return std::max(sync_now_->GetPreferredSize().height(), text_h) + 14;
-  }
-
+  const base::RepeatingClosure on_join_;
   raw_ptr<views::Label> title_ = nullptr;
   raw_ptr<views::Label> subtitle_ = nullptr;
   raw_ptr<Switch> toggle_ = nullptr;
-  raw_ptr<views::Label> folder_ = nullptr;
   raw_ptr<views::Label> status_ = nullptr;
-  raw_ptr<PillButton> choose_ = nullptr;
+  raw_ptr<views::Label> devices_ = nullptr;
+  raw_ptr<PillButton> copy_ = nullptr;
   raw_ptr<PillButton> sync_now_ = nullptr;
+  raw_ptr<PillButton> leave_ = nullptr;
+  raw_ptr<views::Textfield> ticket_ = nullptr;
+  raw_ptr<PillButton> join_ = nullptr;
+  base::CallbackListSubscription ticket_text_changed_;
+  int copy_width_ = 0;
   int divider_y_ = 0;
+  bool expanded_ = false;
+  bool ready_ = false;
+  bool is_error_ = false;
 };
 
-BEGIN_METADATA(FolderSyncCard)
+BEGIN_METADATA(DirectSyncCard)
 END_METADATA
-
-// `folder` for display, with the home directory as "~". iCloud Drive reads as
-// it does in Finder.
-std::u16string SyncFolderLabel(const base::FilePath& folder) {
-  if (folder.empty()) {
-#if BUILDFLAG(IS_MAC)
-    return u"iCloud Drive (default)";
-#else
-    return u"No folder chosen";
-#endif
-  }
-  const base::FilePath home =
-      base::PathService::CheckedGet(base::DIR_HOME);
-  base::FilePath relative;
-#if BUILDFLAG(IS_MAC)
-  const base::FilePath drive =
-      home.Append("Library/Mobile Documents/com~apple~CloudDocs");
-  if (drive.AppendRelativePath(folder, &relative)) {
-    return u"iCloud Drive/" + relative.AsUTF16Unsafe();
-  }
-#endif
-  relative = base::FilePath("~");
-  return home.AppendRelativePath(folder, &relative) ? relative.AsUTF16Unsafe()
-                                                    : folder.AsUTF16Unsafe();
-}
 
 #if BUILDFLAG(IS_LINUX)
 // The packaged 256 px ribbon icon at the brand card's size for 1x, 2x and 3x
@@ -1223,8 +1281,7 @@ shell_integration::DefaultWebClientState DefaultBrowserWithoutDesktop(
 // General: Arc's default-browser banner, backed by Chromium's worker, its
 // auto-update and quit warning switches, Profile Settings row, and a card
 // about myArc.
-class GeneralPage : public views::View,
-                    public ui::SelectFileDialog::Listener {
+class GeneralPage : public views::View {
   METADATA_HEADER(GeneralPage, views::View)
 
  public:
@@ -1353,28 +1410,34 @@ class GeneralPage : public views::View,
             std::move(show_profiles), u"Profile Settings…",
             controls::Kind::kSecondary));
 
-    sync_title_ = AddLabel(this, u"Folder Sync", 12,
-                           gfx::Font::Weight::SEMIBOLD, kAdvancedSectionText);
+    sync_title_ = AddLabel(this, u"Sync", 12, gfx::Font::Weight::SEMIBOLD,
+                           kAdvancedSectionText);
     sync_title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
     SetLinuxLineHeight(sync_title_, 16);
-    sync_card_ = AddChildView(std::make_unique<FolderSyncCard>(
-        base::BindRepeating(&GeneralPage::ToggleFolderSync,
+    sync_card_ = AddChildView(std::make_unique<DirectSyncCard>(
+        base::BindRepeating(&GeneralPage::ToggleDirectSync,
                             base::Unretained(this)),
-        base::BindRepeating(&GeneralPage::ChooseSyncFolder,
+        base::BindRepeating(&GeneralPage::CopySyncTicket,
                             base::Unretained(this)),
-        base::BindRepeating(&GeneralPage::SyncFolderNow,
+        base::BindRepeating(&GeneralPage::DirectSyncNow,
+                            base::Unretained(this)),
+        base::BindRepeating(&GeneralPage::LeaveDirectSync,
+                            base::Unretained(this)),
+        base::BindRepeating(&GeneralPage::JoinDirectSync,
                             base::Unretained(this))));
-    registrar_.Add(kSyncFolderPref,
-                   base::BindRepeating(&GeneralPage::UpdateFolderSync,
-                                       base::Unretained(this)));
-    if (FolderSyncPref()) {
+    if (DirectSyncPref()) {
       profile_registrar_.Init(profile_->GetPrefs());
-      profile_registrar_.Add(
-          kICloudSyncEnabled,
-          base::BindRepeating(&GeneralPage::UpdateFolderSync,
-                              base::Unretained(this)));
+      for (const char* pref : {kDirectSyncEnabled, kICloudSyncEnabled}) {
+        profile_registrar_.Add(
+            pref, base::BindRepeating(&GeneralPage::UpdateDirectSync,
+                                      base::Unretained(this)));
+      }
+      sync_subscription_ =
+          WorkspaceService::ForProfile(*profile_).SubscribeDirectSync(
+              base::BindRepeating(&GeneralPage::UpdateDirectSync,
+                                  base::Unretained(this)));
     }
-    UpdateFolderSync();
+    UpdateDirectSync();
 
 #if BUILDFLAG(IS_MAC)
     if (PrefService* prefs = WebKitPrefs()) {
@@ -1433,41 +1496,10 @@ class GeneralPage : public views::View,
     Refresh();
   }
 
-  ~GeneralPage() override {
-    if (folder_dialog_) {
-      folder_dialog_->ListenerDestroyed();
-    }
-  }
-
-  // ui::SelectFileDialog::Listener:
-  void FileSelected(const ui::SelectedFileInfo& file, int index) override {
-    folder_dialog_.reset();
-    const base::FilePath folder = base::FilePath::FromUTF8Unsafe(
-        std::string(foundation::normalize_sync_folder(
-            rust::String::lossy(file.path().AsUTF8Unsafe()))));
-    const bool enable = std::exchange(enable_after_choosing_, false);
-    // Checked first, so a refused folder leaves the one in use alone.
-    base::ThreadPool::PostTaskAndReplyWithResult(
-        FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
-        base::BindOnce(
-            [](const base::FilePath& folder) {
-              return std::string(foundation::check_sync_folder(
-                  rust::String::lossy(folder.AsUTF8Unsafe())));
-            },
-            folder),
-        base::BindOnce(&GeneralPage::OnSyncFolderChecked,
-                       weak_factory_.GetWeakPtr(), folder, enable));
-  }
-  void FileSelectionCanceled() override {
-    folder_dialog_.reset();
-    enable_after_choosing_ = false;
-    UpdateFolderSync();
-  }
-
   void Refresh() {
     RunDefaultBrowser(/*set=*/false);
     UpdateAutoPip();
-    UpdateFolderSync();
+    UpdateDirectSync();
 #if BUILDFLAG(IS_MAC)
     UpdateAutoUpdate();
     UpdateQuitWarning();
@@ -1511,11 +1543,11 @@ class GeneralPage : public views::View,
     sync_card_->SetBounds(kGeneralMargin, sync_title_y + sync_title_h + 6,
                           panel_width,
                           sync_card_->CardHeightForWidth(panel_width));
-    int brand_y = height() - kBrandBottom - kBrandHeight;
-#if BUILDFLAG(IS_LINUX)
-    // Fonts vary: a tall one pushes the card down instead of under Folder Sync.
-    brand_y = std::max(brand_y, sync_card_->bounds().bottom() + kBrandGap);
-#endif
+    // Fonts vary, and macOS may list WebKit sites above: what is taller pushes
+    // the brand card into its bottom margin instead of under Direct Sync.
+    const int brand_y =
+        std::max(height() - kBrandBottom - kBrandHeight,
+                 sync_card_->bounds().bottom() + kBrandGap);
     brand_->SetBounds(kGeneralMargin, brand_y, panel_width, kBrandHeight);
   }
 
@@ -1634,7 +1666,7 @@ class GeneralPage : public views::View,
 #endif
 
   // This Profile's switch, or null where a Profile can't sync.
-  const PrefService::Preference* FolderSyncPref() const {
+  const PrefService::Preference* DirectSyncPref() const {
     if (!profile_ || profile_->IsOffTheRecord() || profile_->IsGuestSession() ||
         profile_->IsSystemProfile() ||
         IsAgentProfileDir(profile_->GetBaseName().AsUTF8Unsafe())) {
@@ -1642,138 +1674,157 @@ class GeneralPage : public views::View,
     }
     PrefService* prefs = profile_->GetPrefs();
     const PrefService::Preference* pref =
-        prefs ? prefs->FindPreference(kICloudSyncEnabled) : nullptr;
+        prefs ? prefs->FindPreference(kDirectSyncEnabled) : nullptr;
     return pref && pref->GetValue()->is_bool() ? pref : nullptr;
   }
 
-  void UpdateFolderSync() {
-    const PrefService::Preference* pref = FolderSyncPref();
+  void UpdateDirectSync() {
+    const PrefService::Preference* pref = DirectSyncPref();
     const bool enabled = pref && pref->GetValue()->GetBool();
-    WorkspaceService* service =
-        pref ? &WorkspaceService::ForProfile(*profile_) : nullptr;
-    const bool in_flight =
-        syncing_ || (service && service->IsFolderSyncInFlight());
-
     sync_card_->toggle()->SetOn(enabled);
     sync_card_->toggle()->SetEnabled(pref && pref->IsUserModifiable());
-    sync_card_->choose()->SetEnabled(pref && !in_flight);
-    sync_card_->sync_now()->SetEnabled(enabled && !in_flight);
-    sync_card_->SetFolder(
-        SyncFolderLabel(local_state_->GetFilePath(kSyncFolderPref)));
-
-    if (!pref) {
-      sync_card_->SetStatus(u"Unavailable in this Profile.",
-                            /*is_error=*/false);
-    } else if (in_flight) {
-      sync_card_->SetStatus(u"Syncing\u2026", /*is_error=*/false);
-    } else if (!sync_status_.empty()) {
-      sync_card_->SetStatus(sync_status_, sync_failed_);
-    } else if (enabled && service->last_folder_sync_result()) {
-      const auto& last = *service->last_folder_sync_result();
-      sync_card_->SetStatus(base::UTF8ToUTF16(last.ok ? last.summary
-                                                      : last.error),
-                            /*is_error=*/!last.ok);
-    } else {
-      sync_card_->SetStatus(enabled ? u"On for this Profile." : u"Off",
-                            /*is_error=*/false);
+    // Folder Sync has no switch of its own anymore.
+    const bool folder_sync =
+        pref && !enabled && profile_->GetPrefs()->GetBoolean(kICloudSyncEnabled);
+    sync_card_->SetSubtitle(
+        !pref ? u"Unavailable in this Profile."
+        : folder_sync
+            ? u"Folder Sync is still on for this Profile. Turning on Direct "
+              u"Sync replaces it."
+            : DirectSyncCard::kSubtitle);
+    sync_card_->SetExpanded(enabled);
+    if (enabled) {
+      ShowDirectSyncStatus();
     }
     InvalidateLayout();
   }
 
-  void ToggleFolderSync() {
-    const PrefService::Preference* pref = FolderSyncPref();
+  void ShowDirectSyncStatus() {
+    const WorkspaceService& service = WorkspaceService::ForProfile(*profile_);
+    const IrohSyncClient* client = service.direct_sync();
+    using State = IrohSyncClient::State;
+    const IrohSyncClient::Status status =
+        client ? client->status()
+               : IrohSyncClient::Status{.state = State::kStarting};
+    sync_card_->SetReady(client && client->ready(), sync_busy_);
+
+    std::string error = sync_error_;
+    if (error.empty() && status.state == State::kError) {
+      error = status.error;
+    }
+    if (error.empty()) {
+      error = service.DirectSyncError();
+    }
+    if (!error.empty()) {
+      sync_card_->SetStatus(base::UTF8ToUTF16(error), std::u16string(),
+                            /*is_error=*/true);
+      return;
+    }
+
+    std::vector<std::u16string> names;
+    for (const IrohSyncClient::Device& device : status.devices) {
+      if (!device.is_self) {
+        const std::u16string os = device.os == "macos"   ? u" (macOS)"
+                                  : device.os == "linux" ? u" (Linux)"
+                                                         : u"";
+        names.push_back(base::UTF8ToUTF16(device.name) + os);
+      }
+    }
+    const std::u16string count =
+        base::NumberToString16(names.size() + 1) + u" devices";
+    std::u16string text;
+    if (sync_busy_) {
+      text = u"Pairing\u2026";
+    } else if (status.state == State::kStarting) {
+      text = u"Starting\u2026";
+    } else if (names.empty()) {
+      text = u"Waiting for peers";
+    } else if (status.state == State::kSyncing) {
+      text = u"Syncing\u2026";
+    } else if (status.state == State::kOffline) {
+      text = u"Offline \u00b7 " + count;
+    } else if (status.state == State::kSynced) {
+      text = u"Synced \u00b7 " + count;
+    } else {
+      text = u"Paired \u00b7 " + count;
+    }
+    sync_card_->SetStatus(text,
+                          names.empty() ? u"No other devices yet"
+                                        : base::JoinString(names, u", "),
+                          /*is_error=*/false);
+  }
+
+  void ToggleDirectSync() {
+    const PrefService::Preference* pref = DirectSyncPref();
     if (!pref || !pref->IsUserModifiable()) {
       return;
     }
-    if (pref->GetValue()->GetBool()) {
-      profile_->GetPrefs()->SetBoolean(kICloudSyncEnabled, false);
-      syncing_ = false;
-      sync_status_.clear();
-      sync_failed_ = false;
-      WorkspaceService::ForProfile(*profile_).CancelScheduledFolderSync();
-      UpdateFolderSync();
-      return;
-    }
-#if !BUILDFLAG(IS_MAC)
-    // Only macOS has a default folder.
-    if (local_state_->GetFilePath(kSyncFolderPref).empty()) {
-      ChooseSyncFolder();
-      enable_after_choosing_ = folder_dialog_ != nullptr;
-      return;
-    }
-#endif
-    EnableFolderSync();
+    sync_error_.clear();
+    sync_busy_ = false;
+    WorkspaceService::ForProfile(*profile_).SetDirectSyncEnabled(
+        !pref->GetValue()->GetBool());
+    UpdateDirectSync();
   }
 
-  void EnableFolderSync() {
-    profile_->GetPrefs()->SetBoolean(kICloudSyncEnabled, true);
-    WorkspaceService::ForProfile(*profile_).RelinkFolderSync();
-    StartFolderSync();
+  void CopySyncTicket() {
+    sync_error_.clear();
+    WorkspaceService::ForProfile(*profile_).ExportDirectSyncTicket(
+        base::BindOnce(&GeneralPage::OnSyncTicket, weak_factory_.GetWeakPtr()));
   }
 
-  void ChooseSyncFolder() {
-    if (folder_dialog_ || !FolderSyncPref()) {
+  void OnSyncTicket(base::expected<std::string, std::string> ticket) {
+    if (!ticket.has_value()) {
+      sync_error_ = ticket.error();
+      UpdateDirectSync();
       return;
     }
-    folder_dialog_ = ui::SelectFileDialog::Create(
-        this, std::make_unique<ChromeSelectFilePolicy>(nullptr));
-    const base::FilePath current = local_state_->GetFilePath(kSyncFolderPref);
-    folder_dialog_->SelectFile(
-        ui::SelectFileDialog::SELECT_FOLDER, u"Choose Sync Folder",
-        current.empty() ? base::PathService::CheckedGet(base::DIR_HOME)
-                        : current, nullptr, 0,
-        base::FilePath::StringType(),
-        GetWidget() ? GetWidget()->GetNativeWindow() : gfx::NativeWindow());
+    {
+      ui::ScopedClipboardWriter writer(ui::ClipboardBuffer::kCopyPaste);
+      writer.WriteText(base::UTF8ToUTF16(*ticket));
+      // Keeps it out of clipboard histories.
+      writer.MarkAsConfidential();
+    }
+    sync_card_->SetCopied(true);
+    copied_timer_.Start(FROM_HERE, base::Seconds(2),
+                        base::BindOnce(&DirectSyncCard::SetCopied,
+                                       base::Unretained(sync_card_), false));
+    UpdateDirectSync();
   }
 
-  void OnSyncFolderChecked(const base::FilePath& folder,
-                           bool enable,
-                           const std::string& error) {
-    const PrefService::Preference* pref = FolderSyncPref();
-    if (!pref) {
-      return;
-    }
-    if (!error.empty()) {
-      sync_failed_ = true;
-      sync_status_ = base::UTF8ToUTF16(error);
-      UpdateFolderSync();
-      return;
-    }
-    sync_failed_ = false;
-    sync_status_.clear();
-    // Every Profile that syncs moves to the new folder by itself.
-    local_state_->SetFilePath(kSyncFolderPref, folder);
-    if (enable && pref->IsUserModifiable()) {
-      EnableFolderSync();
-    } else if (pref->GetValue()->GetBool()) {
-      StartFolderSync();
-    }
+  void DirectSyncNow() {
+    sync_error_.clear();
+    WorkspaceService::ForProfile(*profile_).DirectSyncNow();
+    UpdateDirectSync();
   }
 
-  void SyncFolderNow() {
-    const PrefService::Preference* pref = FolderSyncPref();
+  void LeaveDirectSync() {
+    sync_error_.clear();
+    WorkspaceService::ForProfile(*profile_).LeaveDirectSync(
+        base::BindOnce(&GeneralPage::OnSyncRequestDone,
+                       weak_factory_.GetWeakPtr(), /*joined=*/false));
+  }
+
+  void JoinDirectSync() {
+    sync_error_.clear();
+    sync_busy_ = true;
+    UpdateDirectSync();
+    WorkspaceService::ForProfile(*profile_).JoinDirectSync(
+        base::UTF16ToUTF8(sync_card_->ticket()),
+        base::BindOnce(&GeneralPage::OnSyncRequestDone,
+                       weak_factory_.GetWeakPtr(), /*joined=*/true));
+  }
+
+  void OnSyncRequestDone(bool joined, const std::string& error) {
+    const PrefService::Preference* pref = DirectSyncPref();
+    sync_busy_ = false;
+    // Turning the switch off ends a request too, which is no error.
     if (pref && pref->GetValue()->GetBool()) {
-      StartFolderSync();
+      sync_error_ = error;
+      if (joined && error.empty()) {
+        sync_card_->ClearTicket();
+      }
     }
-  }
-
-  void StartFolderSync() {
-    if (syncing_) {
-      return;
-    }
-    syncing_ = true;
-    sync_failed_ = false;
-    sync_status_.clear();
-    UpdateFolderSync();
-    WorkspaceService::ForProfile(*profile_).SyncFolderNow(base::BindOnce(
-        &GeneralPage::OnFolderSyncFinished, weak_factory_.GetWeakPtr()));
-  }
-
-  void OnFolderSyncFinished(const WorkspaceService::FolderSyncResult& result) {
-    syncing_ = false;
-    sync_failed_ = !result.ok;
-    sync_status_ = base::UTF8ToUTF16(result.ok ? result.summary : result.error);
-    UpdateFolderSync();
+    UpdateDirectSync();
   }
 
 #if BUILDFLAG(IS_LINUX) && BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)
@@ -1906,13 +1957,12 @@ class GeneralPage : public views::View,
   const raw_ptr<Profile> profile_;
   PrefChangeRegistrar profile_registrar_;
   raw_ptr<views::Label> sync_title_ = nullptr;
-  raw_ptr<FolderSyncCard> sync_card_ = nullptr;
-  scoped_refptr<ui::SelectFileDialog> folder_dialog_;
-  // The switch opened the dialog, so picking a folder turns sync on.
-  bool enable_after_choosing_ = false;
-  bool syncing_ = false;
-  bool sync_failed_ = false;
-  std::u16string sync_status_;
+  raw_ptr<DirectSyncCard> sync_card_ = nullptr;
+  base::CallbackListSubscription sync_subscription_;
+  base::OneShotTimer copied_timer_;
+  bool sync_busy_ = false;
+  // Why the last thing asked for here failed.
+  std::string sync_error_;
 #if BUILDFLAG(IS_MAC)
   raw_ptr<Switch> webkit_switch_ = nullptr;
   raw_ptr<views::View> webkit_sites_row_ = nullptr;
@@ -6671,10 +6721,9 @@ constexpr auto kSettingSearchIndex = std::to_array<SettingSearchEntry>({
      u"Automatically archive inactive Today tabs after a set interval",
      u"General", u"archive tabs clean clear tidy",
      SettingsWindow::Section::kGeneral, 0.0f},
-    {kFolderSyncLabel,
+    {kDirectSyncLabel,
      u"Share this Profile\u2019s Spaces and your settings with other devices",
-     u"General",
-     u"icloud drive syncthing dropbox nextcloud devices merge settings",
+     u"General", u"sync iroh peer to peer devices pair pairing ticket folder",
      SettingsWindow::Section::kGeneral, 1.0f},
     {u"Profiles & Spaces",
      u"Create, rename, and isolate cookies, logins, and extensions per Profile",

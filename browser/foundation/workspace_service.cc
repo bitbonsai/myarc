@@ -11,8 +11,11 @@
 #include "base/containers/span.h"
 #include "base/files/file.h"
 #include "base/files/file_path_watcher.h"
+#include "base/files/file_util.h"
 #include "base/functional/bind.h"
+#include "base/hash/hash.h"
 #include "base/json/json_reader.h"
+#include "base/json/json_writer.h"
 #include "base/json/string_escape.h"
 #include "base/location.h"
 #include "base/logging.h"
@@ -52,6 +55,19 @@ constexpr size_t kMaxJsonDepth = 8;
 // Auto Archive's default "Archive tabs after", which files leave unwritten.
 constexpr uint64_t kDefaultArchiveIntervalSecs = 12 * 60 * 60;
 constexpr base::TimeDelta kFolderSyncDebounce = base::Seconds(5);
+// Long enough for a burst of clicks, or for all that a new device is sent.
+constexpr base::TimeDelta kDirectSyncDebounce = base::Seconds(1);
+// How long a device that just joined waits for the others' settings.
+constexpr base::TimeDelta kJoinSettingsWait = base::Seconds(20);
+// Unmerged documents from other devices held at once, each up to 8 MiB.
+constexpr size_t kMaxRemoteDocuments = 16;
+// Direct Sync has one mirror per Profile, so its ID only has to be valid.
+constexpr char kDirectSyncMirrorId[] = "00000000-0000-4000-8000-000000000001";
+// settings_sync.rs's BASE_FILE_NAME.
+constexpr char kSettingsSyncBaseFile[] = "myarc-settings-v1.sync-base.json";
+constexpr char kDirectSyncUnreadable[] =
+    "Another device sent data this myArc can\u2019t read. Update myArc on all "
+    "your devices.";
 
 scoped_refptr<base::SequencedTaskRunner> WorkspaceIoRunner() {
   DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
@@ -122,6 +138,63 @@ internal::MetadataResult ReadMetadataFile(const base::FilePath& path) {
 
 rust::Str PathStr(const std::string& path) {
   return rust::Str(path.data(), path.size());
+}
+
+std::string BytesToString(const rust::Vec<uint8_t>& bytes) {
+  return std::string(bytes.begin(), bytes.end());
+}
+
+rust::Slice<const uint8_t> ByteSlice(std::string_view text) {
+  return rust::Slice<const uint8_t>(
+      reinterpret_cast<const uint8_t*>(text.data()), text.size());
+}
+
+std::string PushHash(std::string_view json) {
+  return base::NumberToString(base::PersistentHash(json));
+}
+
+// Both settings files as the one document Direct Sync sends. They travel as
+// text, since a file that means the same must also stay the same.
+std::string PackSettings(std::string_view app, std::string_view profile) {
+  return base::WriteJson(base::DictValue()
+                             .Set("version", 1)
+                             .Set("app", app)
+                             .Set("profile", profile))
+      .value_or(std::string());
+}
+
+// The app's and the Profile's settings file in `json`.
+std::optional<std::pair<std::string, std::string>> UnpackSettings(
+    std::string_view json) {
+  std::optional<base::DictValue> root =
+      base::JSONReader::ReadDict(json, base::JSON_PARSE_RFC, kMaxJsonDepth);
+  if (!root || root->FindInt("version") != 1) {
+    return std::nullopt;
+  }
+  std::string* app = root->FindString("app");
+  std::string* profile = root->FindString("profile");
+  if (!app || !profile) {
+    return std::nullopt;
+  }
+  return std::make_pair(std::move(*app), std::move(*profile));
+}
+
+// Blocking. A Direct Sync mirror file's content; empty when missing.
+std::string ReadMirrorFile(const base::FilePath& path) {
+  std::string content;
+  if (!base::ReadFileToStringWithMaxSize(path, &content, kMaxMetadataBytes)) {
+    content.clear();
+  }
+  return content;
+}
+
+// Blocking. Puts `content` in a mirror file; empty removes it.
+bool WriteMirrorFile(const base::FilePath& path, std::string_view content) {
+  if (content.empty()) {
+    return base::DeleteFile(path);
+  }
+  return base::CreateDirectory(path.DirName()) &&
+         base::WriteFile(path, content);
 }
 
 // Blocking: flushes the saved file and its directory to the disk.
@@ -805,6 +878,7 @@ void WorkspaceService::OnProfileWillBeDestroyed(Profile* profile) {
   local_state_registrar_.Reset();
   profile_registrar_.Reset();
   folder_watcher_.Reset();
+  direct_client_.reset();
   profile_observation_.Reset();
   profile_ = nullptr;
 }
@@ -971,8 +1045,11 @@ void WorkspaceService::OnLoaded(internal::MetadataResult result) {
     }
     std::move(done).Run();
   }
-  if (weak && CanMutate() && IsFolderSyncEnabled()) {
-    SyncFolderNow();
+  if (weak && CanMutate()) {
+    UpdateDirectSync();
+    if (IsDirectSyncEnabled() || IsFolderSyncEnabled()) {
+      SyncFolderNow();
+    }
   }
 }
 
@@ -1147,6 +1224,9 @@ struct WorkspaceService::FolderSyncRequest {
   std::string profile_name;
   std::vector<std::string> other_ids;
   bool relink = false;
+  // Direct Sync: what other devices sent, one of which this sync may merge.
+  bool direct = false;
+  std::vector<std::string> remotes;
 };
 
 struct WorkspaceService::FolderPrepared {
@@ -1155,6 +1235,11 @@ struct WorkspaceService::FolderPrepared {
   foundation::FolderSyncPlan plan;
   // The decoded `plan.local`, when there is one.
   internal::MetadataResult merged;
+  // Direct Sync: what is left to merge, and whether what was merged can't be
+  // read. `took_remote` is set when the mirror now is another device's.
+  std::vector<std::string> remotes;
+  bool unreadable = false;
+  bool took_remote = false;
 };
 
 struct WorkspaceService::SettingsRequest {
@@ -1163,11 +1248,16 @@ struct WorkspaceService::SettingsRequest {
   std::string app_json;
   std::string profile_json;
   rust::Vec<foundation::SyncSpaceRef> spaces;
+  // Direct Sync: drop the last sync, and what another device sent.
+  bool direct = false;
+  bool joining = false;
+  std::string remote;
 };
 
 struct WorkspaceService::SettingsPrepared {
   foundation::SettingsSyncPlan app;
   foundation::SettingsSyncPlan profile;
+  bool unreadable = false;
 };
 
 // Reports changes to the synced files. Lives on a sequence that may block.
@@ -1202,6 +1292,9 @@ class WorkspaceService::FolderWatcher {
 // static
 WorkspaceService::FolderPrepared WorkspaceService::PrepareFolderSync(
     FolderSyncRequest request) {
+  if (request.direct) {
+    return PrepareDirectSync(std::move(request));
+  }
   FolderPrepared out;
   out.folder = request.folder.empty()
                    ? std::string(foundation::default_sync_folder())
@@ -1234,14 +1327,129 @@ WorkspaceService::FolderPrepared WorkspaceService::PrepareFolderSync(
   return out;
 }
 
+// static
+WorkspaceService::FolderPrepared WorkspaceService::PrepareDirectSync(
+    FolderSyncRequest request) {
+  FolderPrepared out;
+  out.folder = std::move(request.folder);
+  out.sync_id = kDirectSyncMirrorId;
+  const base::FilePath folder = base::FilePath::FromUTF8Unsafe(out.folder);
+  const base::FilePath path = folder.AppendASCII("profiles")
+                                  .AppendASCII(kDirectSyncMirrorId)
+                                  .AppendASCII("workspace.json");
+  if (!base::CreateDirectory(path.DirName())) {
+    out.plan.error =
+        "Direct Sync can\u2019t write to this Profile\u2019s folder. Check "
+        "disk space and permissions.";
+    return out;
+  }
+  const auto prepare = [&] {
+    return foundation::prepare_folder_sync(
+        PathStr(request.profile_path), PathStr(out.folder),
+        PathStr(out.sync_id), /*default_profile=*/false);
+  };
+  const auto descends = [](const std::string& mirror,
+                           const std::string& ancestor) {
+    return foundation::mirror_descends_from(ByteSlice(mirror),
+                                            ByteSlice(ancestor));
+  };
+
+  const std::string before = ReadMirrorFile(path);
+  // Drop what the mirror already contains, or another of these does: merged
+  // late, it would bring back what was deleted since.
+  std::vector<std::string>& remotes = request.remotes;
+  for (size_t i = 0; i < remotes.size();) {
+    bool known = descends(before, remotes[i]);
+    for (size_t j = 0; j < remotes.size() && !known; ++j) {
+      known = i != j && descends(remotes[j], remotes[i]);
+    }
+    if (known) {
+      remotes.erase(remotes.begin() + i);
+    } else {
+      ++i;
+    }
+  }
+  bool prepared = false;
+  if (!remotes.empty()) {
+    const std::string remote = std::move(remotes.front());
+    remotes.erase(remotes.begin());
+    if (!WriteMirrorFile(path, remote)) {
+      out.plan.error = "Direct Sync can\u2019t write what another device sent. "
+                       "Check disk space.";
+      remotes.insert(remotes.begin(), remote);
+      out.remotes = std::move(remotes);
+      WriteMirrorFile(path, before);
+      return out;
+    }
+    out.plan = prepare();
+    prepared = out.plan.ok;
+    out.took_remote =
+        prepared && std::ranges::equal(out.plan.mirror, out.plan.observed);
+    if (!out.plan.ok) {
+      LOG(WARNING) << "Direct Sync dropped a workspace from another device: "
+                   << std::string(out.plan.error);
+      out.unreadable = true;
+      WriteMirrorFile(path, before);
+    } else if (out.took_remote && !before.empty() &&
+               !descends(remote, before)) {
+      // Nothing to add to their mirror, which doesn't know this device's. Send
+      // one that descends from both, or this device's, delivered again, would
+      // bring back what is deleted from now on. When neither had anything to
+      // add, both devices get here and must make the same one.
+      const bool keep_ours = out.plan.local.empty() && before < remote;
+      const std::string both = BytesToString(
+          keep_ours
+              ? foundation::absorb_mirror(ByteSlice(before), ByteSlice(remote))
+              : foundation::absorb_mirror(ByteSlice(remote),
+                                          ByteSlice(before)));
+      if (!both.empty() && WriteMirrorFile(path, both)) {
+        out.took_remote = false;
+        prepared = false;
+      }
+    }
+  }
+  if (!prepared) {
+    out.plan = prepare();
+    if (!out.plan.ok && !ReadMirrorFile(path).empty()) {
+      // A mirror damaged here is only a copy. Without it this syncs afresh.
+      LOG(WARNING) << "Direct Sync starts a new mirror: "
+                   << std::string(out.plan.error);
+      WriteMirrorFile(path, std::string_view());
+      out.plan = prepare();
+    }
+  }
+  out.remotes = std::move(remotes);
+  if (!out.plan.local.empty()) {
+    out.merged = internal::DecodeWorkspaceMetadata(
+        std::string_view(reinterpret_cast<const char*>(out.plan.local.data()),
+                         out.plan.local.size()));
+  }
+  return out;
+}
+
 bool WorkspaceService::IsFolderSyncEnabled() const {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  if (ephemeral_ || shutting_down_ || !profile_) {
+  if (ephemeral_ || shutting_down_ || !profile_ || IsDirectSyncEnabled()) {
     return false;
   }
   const PrefService* prefs = profile_->GetPrefs();
   return prefs && prefs->FindPreference(kICloudSyncEnabled) &&
          prefs->GetBoolean(kICloudSyncEnabled);
+}
+
+bool WorkspaceService::IsDirectSyncEnabled() const {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (ephemeral_ || shutting_down_ || !profile_ ||
+      IsAgentProfileDir(profile_dir_)) {
+    return false;
+  }
+  const PrefService* prefs = profile_->GetPrefs();
+  return prefs && prefs->FindPreference(kDirectSyncEnabled) &&
+         prefs->GetBoolean(kDirectSyncEnabled);
+}
+
+bool WorkspaceService::IsRunningSyncEnabled() const {
+  return syncing_direct_ ? IsDirectSyncEnabled() : IsFolderSyncEnabled();
 }
 
 bool WorkspaceService::IsFolderSyncInFlight() const {
@@ -1270,11 +1478,13 @@ void WorkspaceService::CancelScheduledFolderSync() {
 
 void WorkspaceService::ScheduleFolderSync() {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  if (ephemeral_ || shutting_down_ || !IsFolderSyncEnabled()) {
+  if (ephemeral_ || shutting_down_ ||
+      (!IsDirectSyncEnabled() && !IsFolderSyncEnabled())) {
     return;
   }
   folder_sync_timer_.Start(
-      FROM_HERE, kFolderSyncDebounce,
+      FROM_HERE,
+      IsDirectSyncEnabled() ? kDirectSyncDebounce : kFolderSyncDebounce,
       base::BindOnce(&WorkspaceService::SyncFolderNow,
                      weak_factory_.GetWeakPtr(), base::NullCallback()));
 }
@@ -1326,6 +1536,9 @@ void WorkspaceService::StartFolderSyncTask() {
   if (dirty_ || !file_exists_) {
     dirty_ = true;
     if (!Save()) {
+      if (IsDirectSyncEnabled()) {
+        SetDirectSyncError(storage_error_);
+      }
       CompleteFolderSyncCallbacks(
           {.ok = false,
            .changed = false,
@@ -1356,6 +1569,14 @@ void WorkspaceService::StartFolderSyncTask() {
   request.relink =
       relink_ || (!linked.empty() && !request.folder.empty() &&
                   linked != request.folder);
+  syncing_direct_ = IsDirectSyncEnabled();
+  if (syncing_direct_) {
+    request.direct = true;
+    request.folder = DirectSyncDir().AppendASCII("mirror").AsUTF8Unsafe();
+    if (std::exchange(workspace_settled_, false)) {
+      request.remotes = std::exchange(remote_workspaces_, {});
+    }
+  }
   folder_sync_in_flight_ = true;
   if (!io_runner_->PostTaskAndReplyWithResult(
           FROM_HERE,
@@ -1379,11 +1600,21 @@ void WorkspaceService::OnFolderPrepared(uint64_t started_gen,
                           .changed = false,
                           .summary = std::string(prepared.plan.summary),
                           .error = std::string(prepared.plan.error)};
+  if (syncing_direct_ && IsDirectSyncEnabled()) {
+    // Ahead of what came meanwhile, which may build on these.
+    remote_workspaces_.insert(
+        remote_workspaces_.begin(),
+        std::make_move_iterator(prepared.remotes.begin()),
+        std::make_move_iterator(prepared.remotes.end()));
+    if (prepared.unreadable) {
+      SetDirectSyncError(kDirectSyncUnreadable);
+    }
+  }
   if (!result.ok) {
     FinishFolderSync(result);
     return;
   }
-  if (!IsFolderSyncEnabled()) {
+  if (!IsRunningSyncEnabled()) {
     // Turned off meanwhile, so nothing more goes to the folder.
     result.summary = "Off";
     FinishFolderSync(result);
@@ -1391,7 +1622,7 @@ void WorkspaceService::OnFolderPrepared(uint64_t started_gen,
   }
   PrefService* local_state =
       g_browser_process ? g_browser_process->local_state() : nullptr;
-  if (local_state) {
+  if (local_state && !syncing_direct_) {
     const base::FilePath picked = local_state->GetFilePath(kSyncFolderPref);
     if (picked.empty()) {
       // Settle on the default, so it can't change under a synced Profile.
@@ -1407,12 +1638,16 @@ void WorkspaceService::OnFolderPrepared(uint64_t started_gen,
     }
     RememberProfileSyncId(*local_state, profile_dir_, prepared.sync_id);
   }
-  relink_ = false;
-  profile_->GetPrefs()->SetString(kICloudSyncId, prepared.sync_id);
-  profile_->GetPrefs()->SetString(kSyncLinkedFolderPref, prepared.folder);
   synced_folder_ = prepared.folder;
   synced_id_ = prepared.sync_id;
-  WatchFolderSync();
+  if (syncing_direct_) {
+    WatchSyncedPrefs();
+  } else {
+    relink_ = false;
+    profile_->GetPrefs()->SetString(kICloudSyncId, prepared.sync_id);
+    profile_->GetPrefs()->SetString(kSyncLinkedFolderPref, prepared.folder);
+    WatchFolderSync();
+  }
   if (dirty_ || save_generation_ != started_gen) {
     // The plan lacks a local edit made since. Drop it; nothing was written.
     ScheduleFolderSync();
@@ -1446,6 +1681,11 @@ void WorkspaceService::OnFolderPrepared(uint64_t started_gen,
     }
   }
   if (result.ok) {
+    std::string mirror;
+    if (syncing_direct_) {
+      mirror = BytesToString(prepared.plan.mirror);
+    }
+    const bool took_remote = prepared.took_remote;
     // Off the UI thread, since the folder can be slow. An edit from here on
     // is newer than the base this writes, so the next sync picks it up.
     io_runner_->PostTaskAndReplyWithResult(
@@ -1458,7 +1698,8 @@ void WorkspaceService::OnFolderPrepared(uint64_t started_gen,
             },
             metadata_path_.DirName().AsUTF8Unsafe(), std::move(prepared)),
         base::BindOnce(&WorkspaceService::OnFolderCommitted,
-                       weak_factory_.GetWeakPtr(), result));
+                       weak_factory_.GetWeakPtr(), result, std::move(mirror),
+                       took_remote));
   }
   auto weak = weak_factory_.GetWeakPtr();
   if (result.changed) {
@@ -1471,6 +1712,8 @@ void WorkspaceService::OnFolderPrepared(uint64_t started_gen,
 }
 
 void WorkspaceService::OnFolderCommitted(FolderSyncResult result,
+                                         std::string mirror,
+                                         bool took_remote,
                                          foundation::FolderSyncCommit commit) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   if (!commit.error.empty()) {
@@ -1480,13 +1723,37 @@ void WorkspaceService::OnFolderCommitted(FolderSyncResult result,
     ScheduleFolderSync();
     result.summary = "The folder changed; syncing again shortly";
   }
-  if (!result.ok || !commit.written || !IsFolderSyncEnabled() ||
+  if (syncing_direct_ && result.ok && commit.written &&
+      IsDirectSyncEnabled()) {
+    workspace_settled_ = true;
+    if (took_remote) {
+      // The document has it already.
+      profile_->GetPrefs()->SetString(kDirectSyncPushedWorkspace,
+                                      PushHash(mirror));
+    }
+    direct_workspace_ = std::move(mirror);
+  }
+  if (!result.ok || !commit.written || !IsRunningSyncEnabled() ||
       !g_browser_process || !g_browser_process->local_state()) {
+    FinishFolderSync(result);
+    return;
+  }
+  if (syncing_direct_ && settings_joining_ && remote_settings_.empty() &&
+      base::TimeTicks::Now() < settings_wait_until_) {
+    // Their arrival, or the end of the wait, syncs again.
     FinishFolderSync(result);
     return;
   }
   // Settings go last, so a rule finds a Space the workspace just brought.
   SettingsRequest request = MakeSettingsRequest();
+  if (syncing_direct_) {
+    request.joining = std::exchange(settings_joining_, false);
+    if ((std::exchange(settings_settled_, false) || request.joining) &&
+        !remote_settings_.empty()) {
+      request.remote = std::move(remote_settings_.front());
+      remote_settings_.erase(remote_settings_.begin());
+    }
+  }
   SettingsRequest sent = request;
   if (!io_runner_->PostTaskAndReplyWithResult(
           FROM_HERE,
@@ -1512,12 +1779,22 @@ WorkspaceService::SettingsRequest WorkspaceService::MakeSettingsRequest()
                      profile_path.DirName().AsUTF8Unsafe()),
                  .sync_id = {},
                  .profile_name = {}};
+  if (syncing_direct_) {
+    // Per Profile, since each may sync the app's settings with other devices.
+    request.app.base_dir = rust::String::lossy(
+        DirectSyncDir().AppendASCII("app").AsUTF8Unsafe());
+  }
   request.profile = {
       .folder = folder,
       .base_dir = rust::String::lossy(profile_path.AsUTF8Unsafe()),
       .sync_id = rust::String::lossy(synced_id_),
       .profile_name =
           rust::String::lossy(SyncedProfileName(local_state, profile_dir_))};
+  if (syncing_direct_) {
+    request.direct = true;
+    request.profile.base_dir = rust::String::lossy(
+        DirectSyncDir().AppendASCII("profile").AsUTF8Unsafe());
+  }
   request.app_json = ExportAppSettings(local_state);
   request.profile_json = ExportProfileSettings(*profile_->GetPrefs());
   for (const IndexedSpace& space : ReadSpacesIndex(local_state)) {
@@ -1536,20 +1813,78 @@ WorkspaceService::SettingsRequest WorkspaceService::MakeSettingsRequest()
 // static
 WorkspaceService::SettingsPrepared WorkspaceService::PrepareSettingsSync(
     SettingsRequest request) {
-  return {.app = foundation::prepare_settings_sync(
-              request.app, PathStr(request.app_json), request.spaces),
-          .profile = foundation::prepare_settings_sync(
-              request.profile, PathStr(request.profile_json), request.spaces)};
+  const auto prepare = [&request] {
+    return SettingsPrepared{
+        .app = foundation::prepare_settings_sync(
+            request.app, PathStr(request.app_json), request.spaces),
+        .profile = foundation::prepare_settings_sync(
+            request.profile, PathStr(request.profile_json), request.spaces)};
+  };
+  if (!request.direct) {
+    return prepare();
+  }
+  const auto dir = [](const rust::String& path) {
+    return base::FilePath::FromUTF8Unsafe(std::string(path));
+  };
+  const base::FilePath folder = dir(request.app.folder);
+  const base::FilePath app_file = folder.AppendASCII("settings.json");
+  const base::FilePath profile_file = folder.AppendASCII("profiles")
+                                          .AppendASCII(kDirectSyncMirrorId)
+                                          .AppendASCII("settings.json");
+  for (const rust::String* base_dir :
+       {&request.app.base_dir, &request.profile.base_dir}) {
+    base::CreateDirectory(dir(*base_dir));
+    if (request.joining) {
+      base::DeleteFile(dir(*base_dir).AppendASCII(kSettingsSyncBaseFile));
+    }
+  }
+  if (request.joining) {
+    base::DeleteFile(app_file);
+    base::DeleteFile(profile_file);
+  }
+  const std::string app_before = ReadMirrorFile(app_file);
+  const std::string profile_before = ReadMirrorFile(profile_file);
+  bool unreadable = false;
+  if (!request.remote.empty()) {
+    // Safe to replace whole files: each setting carries a revision, and the
+    // last sync, kept apart, knows those this device has.
+    const auto remote = UnpackSettings(request.remote);
+    if (remote && WriteMirrorFile(app_file, remote->first) &&
+        WriteMirrorFile(profile_file, remote->second)) {
+      SettingsPrepared merged = prepare();
+      if (merged.app.ok && merged.profile.ok) {
+        return merged;
+      }
+      LOG(WARNING) << "Direct Sync dropped settings from another device: "
+                   << std::string(merged.app.ok ? merged.profile.error
+                                                : merged.app.error);
+    }
+    unreadable = true;
+    WriteMirrorFile(app_file, app_before);
+    WriteMirrorFile(profile_file, profile_before);
+  }
+  SettingsPrepared prepared = prepare();
+  if (!prepared.app.ok || !prepared.profile.ok) {
+    // As with the workspace, a damaged mirror is only a copy.
+    base::DeleteFile(app_file);
+    base::DeleteFile(profile_file);
+    prepared = prepare();
+  }
+  prepared.unreadable = unreadable;
+  return prepared;
 }
 
 void WorkspaceService::OnSettingsPrepared(FolderSyncResult result,
                                           SettingsRequest request,
                                           SettingsPrepared prepared) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  if (!IsFolderSyncEnabled()) {
+  if (!IsRunningSyncEnabled()) {
     result.summary = "Off";
     FinishFolderSync(result);
     return;
+  }
+  if (prepared.unreadable) {
+    SetDirectSyncError(kDirectSyncUnreadable);
   }
   for (const auto* plan : {&prepared.app, &prepared.profile}) {
     if (!plan->ok) {
@@ -1585,12 +1920,20 @@ void WorkspaceService::OnSettingsPrepared(FolderSyncResult result,
                      : saved ? "Saved settings to the sync folder"
                              : result.summary;
   }
+  std::string mirror;
+  if (syncing_direct_) {
+    mirror = PackSettings(BytesToString(prepared.app.mirror),
+                          BytesToString(prepared.profile.mirror));
+  }
+  const bool took_remote = !request.remote.empty() && !prepared.unreadable &&
+                           !saved;
   if (!io_runner_->PostTaskAndReplyWithResult(
           FROM_HERE,
           base::BindOnce(&WorkspaceService::CommitSettingsSync, std::move(now),
                          std::move(prepared)),
           base::BindOnce(&WorkspaceService::OnSettingsCommitted,
-                         weak_factory_.GetWeakPtr(), result))) {
+                         weak_factory_.GetWeakPtr(), result,
+                         std::move(mirror), took_remote))) {
     result.ok = false;
     result.error = "Settings could not be synced.";
     FinishFolderSync(result);
@@ -1613,6 +1956,8 @@ foundation::FolderSyncCommit WorkspaceService::CommitSettingsSync(
 
 void WorkspaceService::OnSettingsCommitted(
     FolderSyncResult result,
+    std::string mirror,
+    bool took_remote,
     foundation::FolderSyncCommit commit) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   if (!commit.error.empty()) {
@@ -1620,11 +1965,18 @@ void WorkspaceService::OnSettingsCommitted(
     result.error = std::string(commit.error);
   } else if (!commit.written) {
     ScheduleFolderSync();
+  } else if (syncing_direct_ && IsDirectSyncEnabled()) {
+    settings_settled_ = true;
+    if (took_remote) {
+      profile_->GetPrefs()->SetString(kDirectSyncPushedSettings,
+                                      PushHash(mirror));
+    }
+    direct_settings_ = std::move(mirror);
   }
   FinishFolderSync(result);
 }
 
-void WorkspaceService::WatchFolderSync() {
+void WorkspaceService::WatchSyncedPrefs() {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   PrefService* local_state =
       g_browser_process ? g_browser_process->local_state() : nullptr;
@@ -1646,6 +1998,11 @@ void WorkspaceService::WatchFolderSync() {
       profile_registrar_.Add(pref, changed);
     }
   }
+}
+
+void WorkspaceService::WatchFolderSync() {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  WatchSyncedPrefs();
   const std::string watched = synced_folder_ + "\n" + synced_id_;
   if (watched == watched_) {
     return;
@@ -1680,15 +2037,282 @@ void WorkspaceService::OnSyncFolderPrefChanged() {
   }
 }
 
+base::FilePath WorkspaceService::DirectSyncDir() const {
+  return metadata_path_.DirName().AppendASCII("myarc-direct-sync");
+}
+
+void WorkspaceService::SetDirectSyncEnabled(bool enabled) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (ephemeral_ || shutting_down_ || !profile_ ||
+      IsAgentProfileDir(profile_dir_)) {
+    return;
+  }
+  PrefService& prefs = *profile_->GetPrefs();
+  if (enabled) {
+    CancelScheduledFolderSync();
+    if (prefs.FindPreference(kICloudSyncEnabled)) {
+      prefs.SetBoolean(kICloudSyncEnabled, false);
+    }
+  }
+  prefs.SetBoolean(kDirectSyncEnabled, enabled);
+  UpdateDirectSync();
+  if (IsDirectSyncEnabled() && CanMutate()) {
+    SyncFolderNow();
+  }
+}
+
+void WorkspaceService::UpdateDirectSync() {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (IsDirectSyncEnabled() == (direct_client_ != nullptr)) {
+    return;
+  }
+  if (IsDirectSyncEnabled()) {
+    if (!CanMutate()) {
+      return;  // OnLoaded calls again.
+    }
+    direct_client_ = std::make_unique<IrohSyncClient>(
+        metadata_path_.DirName().AppendASCII("myarc-iroh-sync"));
+    direct_client_->AddObserver(this);
+    direct_client_->Start(profile_->GetPrefs()->GetString(kDirectSyncRelayUrl));
+    return;
+  }
+  // Destroying the client stops the helper, so no socket stays open.
+  direct_client_.reset();
+  folder_sync_timer_.Stop();
+  folder_sync_again_ = false;
+  // Merged content is in the mirror; the rest comes again.
+  remote_workspaces_.clear();
+  remote_settings_.clear();
+  workspace_settled_ = false;
+  settings_settled_ = false;
+  direct_workspace_.clear();
+  direct_settings_.clear();
+  settings_joining_ = false;
+  direct_push_in_flight_ = false;
+  direct_push_again_ = false;
+  direct_merge_error_.clear();
+  direct_push_error_.clear();
+  direct_sync_changed_.Notify();
+}
+
+std::string WorkspaceService::DirectSyncError() const {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  return direct_merge_error_.empty() ? direct_push_error_ : direct_merge_error_;
+}
+
+base::CallbackListSubscription WorkspaceService::SubscribeDirectSync(
+    base::RepeatingClosure callback) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  return direct_sync_changed_.Add(std::move(callback));
+}
+
+void WorkspaceService::DirectSyncNow() {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!direct_client_) {
+    return;
+  }
+  direct_merge_error_.clear();
+  direct_push_error_.clear();
+  direct_client_->SyncNow();
+  SyncFolderNow();
+  direct_sync_changed_.Notify();
+}
+
+void WorkspaceService::ExportDirectSyncTicket(
+    IrohSyncClient::TicketCallback callback) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!direct_client_) {
+    std::move(callback).Run(
+        base::unexpected(std::string("Direct Sync is off.")));
+    return;
+  }
+  direct_client_->ExportTicket(std::move(callback));
+}
+
+void WorkspaceService::JoinDirectSync(std::string_view ticket,
+                                      IrohSyncClient::DoneCallback callback) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!direct_client_) {
+    std::move(callback).Run("Direct Sync is off.");
+    return;
+  }
+  direct_client_->JoinTicket(
+      ticket, base::BindOnce(
+                  [](base::WeakPtr<WorkspaceService> service,
+                     IrohSyncClient::DoneCallback callback,
+                     const std::string& error) {
+                    if (service && error.empty() &&
+                        service->IsDirectSyncEnabled()) {
+                      service->ForgetDirectSyncPushes();
+                      service->settings_joining_ = true;
+                      service->settings_wait_until_ =
+                          base::TimeTicks::Now() + kJoinSettingsWait;
+                      service->SyncFolderNow();
+                      base::SequencedTaskRunner::GetCurrentDefault()
+                          ->PostDelayedTask(
+                              FROM_HERE,
+                              base::BindOnce(
+                                  &WorkspaceService::ScheduleFolderSync,
+                                  service),
+                              kJoinSettingsWait);
+                    }
+                    std::move(callback).Run(error);
+                  },
+                  weak_factory_.GetWeakPtr(), std::move(callback)));
+}
+
+void WorkspaceService::LeaveDirectSync(IrohSyncClient::DoneCallback callback) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!direct_client_) {
+    std::move(callback).Run("Direct Sync is off.");
+    return;
+  }
+  direct_client_->Leave(base::BindOnce(
+      [](base::WeakPtr<WorkspaceService> service,
+         IrohSyncClient::DoneCallback callback, const std::string& error) {
+        if (service && error.empty() && service->IsDirectSyncEnabled()) {
+          service->remote_workspaces_.clear();
+          service->remote_settings_.clear();
+          service->settings_joining_ = false;
+          service->ForgetDirectSyncPushes();
+          service->direct_push_error_.clear();
+          service->SetDirectSyncError(std::string());
+        }
+        std::move(callback).Run(error);
+      },
+      weak_factory_.GetWeakPtr(), std::move(callback)));
+}
+
+void WorkspaceService::ForgetDirectSyncPushes() {
+  PrefService& prefs = *profile_->GetPrefs();
+  prefs.ClearPref(kDirectSyncPushedWorkspace);
+  prefs.ClearPref(kDirectSyncPushedSettings);
+}
+
+void WorkspaceService::OnSyncStatusChanged() {
+  direct_sync_changed_.Notify();
+}
+
+void WorkspaceService::OnSyncReady() {
+  // Sends what changed while the helper was not running.
+  SyncFolderNow();
+}
+
+void WorkspaceService::OnRemoteWorkspace(std::string json) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (remote_workspaces_.size() >= kMaxRemoteDocuments) {
+    // The newest matter most; an older one is usually part of them.
+    remote_workspaces_.erase(remote_workspaces_.begin());
+  }
+  remote_workspaces_.push_back(std::move(json));
+  if (direct_merge_error_ == kDirectSyncUnreadable) {
+    SetDirectSyncError(std::string());  // Unless this one can't be read too.
+  }
+  ScheduleFolderSync();
+}
+
+void WorkspaceService::OnRemoteSettings(std::string json) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (remote_settings_.size() >= kMaxRemoteDocuments) {
+    remote_settings_.erase(remote_settings_.begin());
+  }
+  remote_settings_.push_back(std::move(json));
+  if (direct_merge_error_ == kDirectSyncUnreadable) {
+    SetDirectSyncError(std::string());  // Unless this one can't be read too.
+  }
+  ScheduleFolderSync();
+}
+
+void WorkspaceService::SetDirectSyncError(std::string error) {
+  if (direct_merge_error_ != error) {
+    direct_merge_error_ = std::move(error);
+    direct_sync_changed_.Notify();
+  }
+}
+
+void WorkspaceService::PushDirectSync() {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!direct_client_ || !direct_client_->ready()) {
+    return;  // OnSyncReady syncs, and so pushes.
+  }
+  if (direct_push_in_flight_) {
+    direct_push_again_ = true;
+    return;
+  }
+  const PrefService& prefs = *profile_->GetPrefs();
+  // One at a time, the workspace first: a rule in the settings may name a
+  // Space it brings.
+  if (const std::string hash = PushHash(direct_workspace_);
+      !direct_workspace_.empty() &&
+      hash != prefs.GetString(kDirectSyncPushedWorkspace)) {
+    direct_push_in_flight_ = true;
+    direct_client_->PushWorkspace(
+        direct_workspace_,
+        base::BindOnce(&WorkspaceService::OnDirectSyncPushed,
+                       weak_factory_.GetWeakPtr(), kDirectSyncPushedWorkspace,
+                       hash));
+    return;
+  }
+  if (const std::string hash = PushHash(direct_settings_);
+      !direct_settings_.empty() && !settings_joining_ &&
+      hash != prefs.GetString(kDirectSyncPushedSettings)) {
+    direct_push_in_flight_ = true;
+    direct_client_->PushSettings(
+        direct_settings_,
+        base::BindOnce(&WorkspaceService::OnDirectSyncPushed,
+                       weak_factory_.GetWeakPtr(), kDirectSyncPushedSettings,
+                       hash));
+  }
+}
+
+void WorkspaceService::OnDirectSyncPushed(const char* pref,
+                                          std::string hash,
+                                          const std::string& error) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  direct_push_in_flight_ = false;
+  const bool again = std::exchange(direct_push_again_, false);
+  if (!IsDirectSyncEnabled()) {
+    return;
+  }
+  if (direct_push_error_ != error) {
+    direct_push_error_ = error;
+    direct_sync_changed_.Notify();
+  }
+  if (error.empty()) {
+    profile_->GetPrefs()->SetString(pref, hash);
+    PushDirectSync();
+  } else {
+    LOG(WARNING) << "Direct Sync push failed: " << error;
+    // Otherwise the next change, Sync Now or restart tries again.
+    if (again) {
+      ScheduleFolderSync();
+    }
+  }
+}
+
 void WorkspaceService::FinishFolderSync(const FolderSyncResult& result) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   folder_sync_in_flight_ = false;
+  const char* const name = syncing_direct_ ? "Direct Sync" : "Folder Sync";
   if (!result.ok) {
-    LOG(WARNING) << "Folder Sync failed: " << result.error;
+    LOG(WARNING) << name << " failed: " << result.error;
   } else {
-    VLOG(1) << "Folder Sync: " << result.summary;
+    VLOG(1) << name << ": " << result.summary;
   }
   last_folder_sync_result_ = result;
+  if (syncing_direct_ && IsDirectSyncEnabled()) {
+    if (!result.ok) {
+      SetDirectSyncError(result.error);
+    } else if (direct_merge_error_ != kDirectSyncUnreadable) {
+      SetDirectSyncError(std::string());
+    }
+    PushDirectSync();
+    if (result.ok &&
+        ((workspace_settled_ && !remote_workspaces_.empty()) ||
+         (settings_settled_ && !remote_settings_.empty()))) {
+      ScheduleFolderSync();
+    }
+  }
 
   auto weak = weak_factory_.GetWeakPtr();
   CompleteFolderSyncCallbacks(result);
@@ -1698,7 +2322,8 @@ void WorkspaceService::FinishFolderSync(const FolderSyncResult& result) {
 
   if (std::exchange(folder_sync_again_, false)) {
     auto pending = std::exchange(folder_sync_pending_callbacks_, {});
-    if (!shutting_down_ && (IsFolderSyncEnabled() || !pending.empty())) {
+    if (!shutting_down_ && (IsDirectSyncEnabled() || IsFolderSyncEnabled() ||
+                            !pending.empty())) {
       folder_sync_callbacks_ = std::move(pending);
       StartFolderSyncTask();
     }

@@ -18,6 +18,10 @@ void RegisterICloudSyncProfilePrefs(
   registry.RegisterBooleanPref(kICloudSyncEnabled, false);
   registry.RegisterStringPref(kICloudSyncId, std::string());
   registry.RegisterStringPref(kSyncLinkedFolderPref, std::string());
+  registry.RegisterBooleanPref(kDirectSyncEnabled, false);
+  registry.RegisterStringPref(kDirectSyncRelayUrl, std::string());
+  registry.RegisterStringPref(kDirectSyncPushedWorkspace, std::string());
+  registry.RegisterStringPref(kDirectSyncPushedSettings, std::string());
 }
 
 }  // namespace myarc

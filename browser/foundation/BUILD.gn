@@ -204,7 +204,7 @@ source_set("feed_prefs") {
   ]
 }
 
-# Folder Sync's folder, and each Profile's opt-in and sync ID.
+# Direct Sync's and Folder Sync's prefs.
 source_set("icloud_sync_prefs") {
   sources = [
     "icloud_sync_prefs.cc",
@@ -232,6 +232,26 @@ source_set("settings_sync") {
     ":shortcut_prefs",
     "//chrome/common:constants",
     "//components/prefs",
+  ]
+}
+
+# Runs the myarc-sync helper behind Direct Sync.
+source_set("iroh_sync_client") {
+  sources = [
+    "iroh_sync_client.cc",
+    "iroh_sync_client.h",
+  ]
+  public_deps = [ "//base" ]
+}
+
+# Drives the client against a stand-in for the helper: itself, run again.
+executable("iroh_sync_client_check") {
+  testonly = true
+  sources = [ "iroh_sync_client_check.cc" ]
+  deps = [
+    ":iroh_sync_client",
+    "//base",
+    "//base/test:test_support",
   ]
 }
 
@@ -336,6 +356,7 @@ source_set("workspace_service") {
   ]
   public_deps = [
     ":bridge",
+    ":iroh_sync_client",
     "//base",
   ]
   deps = [
@@ -1625,6 +1646,7 @@ source_set("settings_window") {
     ":controls",
     ":control_prefs",
     ":icloud_sync_prefs",
+    ":iroh_sync_client",
     ":little_arc_prefs",
     ":shortcut_prefs",
     ":spaces_index",
@@ -1658,6 +1680,7 @@ source_set("settings_window") {
     "//third_party/widevine/cdm:headers",
     "//ui/accessibility",
     "//ui/base",
+    "//ui/base/clipboard",
     "//ui/compositor",
     "//ui/display",
     "//ui/events",

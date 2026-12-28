@@ -1223,6 +1223,11 @@ mod ffi {
             sync_id: &str,
             plan: &FolderSyncPlan,
         ) -> FolderSyncCommit;
+        // Whether workspace mirror `mirror` is or was merged from `ancestor`.
+        fn mirror_descends_from(mirror: &[u8], ancestor: &[u8]) -> bool;
+        // `mirror`'s workspace as a mirror that descends from both; empty when
+        // `mirror` can't be read.
+        fn absorb_mirror(mirror: &[u8], other: &[u8]) -> Vec<u8>;
         // The same for settings. `local` is this device's settings as JSON;
         // for commit, as they are once the plan's changes are applied.
         fn prepare_settings_sync(
@@ -3553,6 +3558,14 @@ pub fn commit_folder_sync(
         sync_id,
         &plan,
     ))
+}
+
+pub fn mirror_descends_from(mirror: &[u8], ancestor: &[u8]) -> bool {
+    workspace::icloud_mirror::descends_from(mirror, ancestor)
+}
+
+pub fn absorb_mirror(mirror: &[u8], other: &[u8]) -> Vec<u8> {
+    workspace::icloud_mirror::absorb(mirror, other).unwrap_or_default()
 }
 
 fn settings_scope(target: &ffi::SettingsSyncTarget) -> workspace::settings_sync::Scope<'_> {

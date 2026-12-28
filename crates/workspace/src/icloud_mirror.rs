@@ -384,6 +384,61 @@ fn read_base(path: &Path) -> Option<Base> {
     Some(Base { snapshot, mirror })
 }
 
+/// Whether `mirror` was merged from `ancestor`, or is `ancestor`. Devices that
+/// send each other mirrors directly have no shared file to settle on one, so
+/// they drop a mirror theirs already contains: merged again, it would bring
+/// back what was deleted since.
+pub fn descends_from(mirror: &[u8], ancestor: &[u8]) -> bool {
+    if mirror == ancestor {
+        return true;
+    }
+    if mirror.len() > MAX_MIRROR_BYTES || ancestor.is_empty() {
+        return false;
+    }
+    parents_of(mirror).contains(&hash(ancestor))
+}
+
+/// The hashes a mirror lists.
+fn parents_of(mirror: &[u8]) -> Vec<String> {
+    extra_field(mirror, PARENTS_KEY)
+        .as_ref()
+        .and_then(Value::as_array)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(Value::as_str)
+        .take(MAX_PARENTS)
+        .map(str::to_owned)
+        .collect()
+}
+
+/// `mirror`'s workspace in a mirror that also descends from `other`, for when
+/// a merge of the two found nothing in `other` to add. Without it, `other`
+/// sent again later would pass for new. The same two arguments give the same
+/// bytes on every device. `None` when `mirror` can't be read.
+pub fn absorb(mirror: &[u8], other: &[u8]) -> Option<Vec<u8>> {
+    let snapshot = decode(Path::new(MIRROR_FILE_NAME), mirror).ok()?;
+    let (ours, theirs) = (parents_of(mirror), parents_of(other));
+    let mut seen = BTreeSet::new();
+    let mut parents: Vec<Value> = Vec::new();
+    // Interleaved, so neither history is cut off first.
+    let pairs = (0..ours.len().max(theirs.len()))
+        .flat_map(|index| [ours.get(index).cloned(), theirs.get(index).cloned()]);
+    for parent in [Some(hash(mirror)), Some(hash(other))]
+        .into_iter()
+        .chain(pairs)
+        .flatten()
+    {
+        if parents.len() < MAX_PARENTS && seen.insert(parent.clone()) {
+            parents.push(Value::String(parent));
+        }
+    }
+    Some(encode_with(
+        &shared(&snapshot),
+        PARENTS_KEY,
+        &Value::Array(parents),
+    ))
+}
+
 /// Merges the mirror's workspace into `local`. `parents` are the hashes the
 /// mirror lists.
 fn merge(
@@ -679,6 +734,138 @@ mod tests {
         save(&dirs.a.join(FILE_NAME), &emptied);
         assert_eq!(dirs.sync(&dirs.a).local, None);
         assert!(urls(&dirs.mirror(ID)).is_empty());
+    }
+
+    /// A device under Direct Sync: a mirror folder of its own, which remote
+    /// mirrors are put into. Mirrors `WorkspaceService::PrepareFolderSync`.
+    struct Peer {
+        local: PathBuf,
+        folder: PathBuf,
+    }
+
+    impl Peer {
+        fn new(dirs: &Dirs, name: &str, urls: &[&str]) -> Self {
+            let local = dirs.root.join(name);
+            let folder = local.join("mirror");
+            fs::create_dir_all(&folder).unwrap();
+            save_pins(&local, urls);
+            Self { local, folder }
+        }
+
+        fn file(&self) -> PathBuf {
+            self.folder.join("profiles").join(ID).join("workspace.json")
+        }
+
+        /// Returns the mirror to push, if any.
+        fn sync(&self, remote: Option<&[u8]>) -> Option<Vec<u8>> {
+            let before = fs::read(self.file()).unwrap_or_default();
+            let prepare = || prepare(&self.local, &self.folder, ID, false).unwrap();
+            let mut plan = None;
+            if let Some(remote) = remote.filter(|remote| !descends_from(&before, remote)) {
+                fs::create_dir_all(self.file().parent().unwrap()).unwrap();
+                fs::write(self.file(), remote).unwrap();
+                let merged = prepare();
+                if merged.mirror == remote && !before.is_empty() && !descends_from(remote, &before)
+                {
+                    let both = if merged.local.is_none() && before.as_slice() < remote {
+                        absorb(&before, remote)
+                    } else {
+                        absorb(remote, &before)
+                    };
+                    fs::write(self.file(), both.unwrap()).unwrap();
+                } else {
+                    plan = Some(merged);
+                }
+            }
+            let plan = plan.unwrap_or_else(prepare);
+            if let Some(bytes) = &plan.local {
+                fs::write(self.local.join(FILE_NAME), bytes).unwrap();
+            }
+            assert!(commit(&self.local, &self.folder, ID, &plan).unwrap());
+            (plan.mirror != before && Some(plan.mirror.as_slice()) != remote).then_some(plan.mirror)
+        }
+
+        fn urls(&self) -> Vec<String> {
+            urls(&self.local.join(FILE_NAME))
+        }
+    }
+
+    /// Delivers what each peer pushes until neither pushes. `sent` keeps the
+    /// last document of each, as iroh does per author.
+    fn exchange(a: &Peer, b: &Peer, sent: &mut [Vec<u8>; 2]) {
+        let mut pushed = [a.sync(None), b.sync(None)];
+        for _ in 0..8 {
+            for (last, new) in sent.iter_mut().zip(&pushed) {
+                if let Some(new) = new {
+                    last.clone_from(new);
+                }
+            }
+            if pushed == [None, None] {
+                assert_eq!(fs::read(a.file()).unwrap(), fs::read(b.file()).unwrap());
+                return;
+            }
+            let [to_b, to_a] = pushed;
+            pushed = [
+                to_a.and_then(|bytes| a.sync(Some(&bytes))),
+                to_b.and_then(|bytes| b.sync(Some(&bytes))),
+            ];
+        }
+        panic!("peers keep pushing");
+    }
+
+    fn remove(peer: &Peer, url: &str) {
+        let mut edited = load(&peer.local.join(FILE_NAME));
+        edited
+            .items
+            .retain(|item| item.canonical_url.as_deref() != Some(url));
+        save(&peer.local.join(FILE_NAME), &edited);
+    }
+
+    #[test]
+    fn peers_that_push_at_once_settle_on_one_mirror() {
+        // The last two: one side has all that the other has, or just the same.
+        for (left, right) in [
+            (vec![START, A], vec![B, START]),
+            (vec![START], vec![B, A, START]),
+            (vec![B, A, START], vec![START, A, B]),
+        ] {
+            let dirs = Dirs::new();
+            let a = Peer::new(&dirs, "peer-a", &left);
+            let b = Peer::new(&dirs, "peer-b", &right);
+            let mut sent = [Vec::new(), Vec::new()];
+            exchange(&a, &b, &mut sent);
+            assert_eq!(a.urls(), [A, B, START]);
+            assert_eq!(b.urls(), [A, B, START]);
+
+            // With one mirror settled, a deletion on either side goes through,
+            // also when a restart delivers the other's last document again.
+            for (peer, gone, left) in [(&a, B, vec![A, START]), (&b, A, vec![START])] {
+                remove(peer, gone);
+                if let Some(new) = peer.sync(None) {
+                    let index = usize::from(std::ptr::eq(peer, &b));
+                    assert_eq!(peer.sync(Some(&sent[1 - index])), None);
+                    let other = if index == 0 { &b } else { &a };
+                    assert_eq!(other.sync(Some(&new)), None);
+                    sent[index] = new;
+                }
+                exchange(&a, &b, &mut sent);
+                assert_eq!(a.urls(), left);
+                assert_eq!(b.urls(), left);
+            }
+        }
+    }
+
+    #[test]
+    fn a_mirror_sent_late_does_not_bring_back_a_deletion() {
+        let dirs = Dirs::new();
+        let a = Peer::new(&dirs, "peer-a", &[START, A]);
+        let old = a.sync(None).unwrap();
+        save_pins(&a.local, &[START]);
+        let new = a.sync(None).unwrap();
+        assert!(descends_from(&new, &old) && !descends_from(&old, &new));
+        assert_eq!(a.sync(Some(&old)), None);
+        assert_eq!(a.urls(), [START]);
+        assert!(!descends_from(b"not json", &old) && !descends_from(&new, b""));
     }
 
     #[test]

@@ -50,8 +50,10 @@ The in-tab macOS WebKit view plays FairPlay streams that Chromium can't. No scri
 | Date | Service | Where | Result | Checked by |
 |---|---|---|---|---|
 | 2026-12-27 | Netflix | macOS, in-tab WebKit view | Live playback, video and audio both clean | Mauricio |
+| 2026-12-28 | Spotify Web Player | macOS, in-tab WebKit view | Plays | Mauricio |
+| 2026-12-28 | Disney+ | macOS, in-tab WebKit view | Plays | Mauricio |
 
-Spotify, Disney+ and other services have no recorded check yet. To repeat one, open a title, choose **Play in myArc** in the DRM dialog, and confirm that both picture and sound play.
+Other services have no recorded check yet. To repeat one, open a title, choose **Play in myArc** in the DRM dialog, and confirm that picture and sound play.
 
 ## Release evidence
 
