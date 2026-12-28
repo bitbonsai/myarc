@@ -1,0 +1,870 @@
+//! The main loop: browser commands in, document changes out.
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::io::Write;
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::{Context, Result, anyhow, bail, ensure};
+use iroh::{EndpointAddr, EndpointId, RelayUrl};
+use iroh_blobs::Hash;
+use iroh_docs::api::protocol::{AddrInfoOptions, ShareMode};
+use iroh_docs::store::Query;
+use iroh_docs::{Capability, DocTicket, Entry};
+use n0_future::StreamExt;
+use serde::{Deserialize, Serialize};
+use tokio::sync::{Notify, mpsc};
+use tokio::task::JoinSet;
+use tokio::time::{Instant, sleep_until, timeout};
+
+use crate::node::{ActiveDoc, Node, fetch};
+use crate::now_ms;
+use crate::protocol::{
+    Command, Device, Event, Line, MAX_BYTES, Output, Payload, Status, SyncState, check_payload,
+    is_json, parse_command,
+};
+use crate::state::{DataDir, MAX_PEERS, State};
+
+/// How long an exported ticket waits for a relay address.
+const ONLINE_TIMEOUT: Duration = Duration::from_secs(3);
+/// How long a requested sync shows as "syncing" before it counts as offline.
+const SYNC_TIMEOUT: Duration = Duration::from_secs(20);
+/// Time for a clean shutdown, inside the protocol's 2 s limit.
+const SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(1500);
+/// Pause before content that no device could provide is requested again. It
+/// doubles up to the maximum.
+const FETCH_RETRY_MIN: Duration = Duration::from_secs(2);
+const FETCH_RETRY_MAX: Duration = Duration::from_secs(60);
+const IDLE_TICK: Duration = Duration::from_secs(30);
+/// Pause between attempts to reach known devices. It doubles up to the maximum.
+const RECONNECT_MIN: Duration = Duration::from_secs(30);
+const RECONNECT_MAX: Duration = Duration::from_secs(300);
+/// Gossip announces a write once and can lose it, above all while a connection
+/// is still forming. So devices compare documents again soon after a write or a
+/// new connection, and now and then while connected.
+const RECHECK_SOON: Duration = Duration::from_secs(2);
+const RECHECK_INTERVAL: Duration = Duration::from_secs(300);
+const MAX_TICKET_BYTES: usize = 16 * 1024;
+const MAX_DEVICES: usize = 64;
+const MAX_DEVICE_BYTES: u64 = 4 * 1024;
+const MAX_FETCHES: usize = 8;
+/// Content hashes remembered as rejected, or as waiting for a retry.
+const MAX_REMEMBERED: usize = 256;
+pub const MAX_NAME_CHARS: usize = 128;
+
+pub struct Config {
+    pub dir: DataDir,
+    pub device_name: String,
+    pub os: &'static str,
+    pub relay: Option<RelayUrl>,
+}
+
+/// The value of a `devices/<node_id>` entry.
+#[derive(Serialize, Deserialize)]
+struct DeviceRecord {
+    node_id: String,
+    name: String,
+    os: String,
+    updated_ms: u64,
+}
+
+pub struct Helper<W> {
+    config: Config,
+    state: State,
+    output: Output<W>,
+    wake: Arc<Notify>,
+    node: Option<Node>,
+    active: Option<ActiveDoc>,
+    fetches: JoinSet<(Hash, Result<()>)>,
+    fetching: HashSet<Hash>,
+    /// When to request failed content again, and the pause that led there.
+    retries: HashMap<Hash, (Instant, Duration)>,
+    rejected: HashSet<Hash>,
+    syncing_until: Option<Instant>,
+    /// When to compare documents with, or dial, the known devices again.
+    dial_at: Instant,
+    reconnect_delay: Duration,
+    neighbors: BTreeSet<EndpointId>,
+    updated_ms: u64,
+    /// Whether the newest workspace or settings are still downloading.
+    waiting: bool,
+    last_status: Option<Status>,
+}
+
+/// What a successful command adds to its reply.
+#[derive(Default)]
+struct Reply {
+    node_id: Option<String>,
+    has_doc: Option<bool>,
+    ticket: Option<String>,
+}
+
+impl<W: Write> Helper<W> {
+    pub fn new(config: Config, state: State, output: W) -> Self {
+        Self {
+            config,
+            state,
+            output: Output(output),
+            wake: Arc::new(Notify::new()),
+            node: None,
+            active: None,
+            fetches: JoinSet::new(),
+            fetching: HashSet::new(),
+            retries: HashMap::new(),
+            rejected: HashSet::new(),
+            syncing_until: None,
+            dial_at: Instant::now(),
+            reconnect_delay: RECONNECT_MIN,
+            neighbors: BTreeSet::new(),
+            updated_ms: 0,
+            waiting: false,
+            last_status: None,
+        }
+    }
+
+    /// Runs until `shutdown`, end of input, or the browser stops reading.
+    pub async fn run(mut self, mut input: mpsc::Receiver<Line>) -> Result<()> {
+        let result = self.serve(&mut input).await;
+        self.fetches.abort_all();
+        self.active = None;
+        if let Some(node) = self.node.take() {
+            timeout(SHUTDOWN_TIMEOUT, node.shutdown()).await.ok();
+        }
+        result
+    }
+
+    async fn serve(&mut self, input: &mut mpsc::Receiver<Line>) -> Result<()> {
+        let wake = self.wake.clone();
+        loop {
+            let deadline = self.deadline();
+            tokio::select! {
+                line = input.recv() => match line {
+                    None | Some(Line::Eof) => return Ok(()),
+                    Some(Line::TooLong) => {
+                        self.error("line exceeds the 8 MiB limit")?;
+                        continue;
+                    }
+                    Some(Line::Text(line)) => {
+                        if line.iter().all(u8::is_ascii_whitespace) {
+                            continue;
+                        }
+                        if !self.command(&line).await? {
+                            return Ok(());
+                        }
+                    }
+                },
+                () = wake.notified() => {}
+                Some(done) = self.fetches.join_next() => {
+                    if let Ok((hash, result)) = done {
+                        self.fetching.remove(&hash);
+                        self.schedule_retry(hash, result.is_err());
+                    }
+                }
+                () = sleep_until(deadline) => {}
+            }
+            self.dial().await;
+            self.refresh().await?;
+        }
+    }
+
+    fn deadline(&self) -> Instant {
+        let now = Instant::now();
+        let retries = self.retries.values().map(|(at, _)| *at);
+        retries
+            .filter(|at| *at > now)
+            .chain(self.syncing_until)
+            .chain(self.active.as_ref().map(|_| self.dial_at))
+            .fold(now + IDLE_TICK, Instant::min)
+    }
+
+    fn schedule_retry(&mut self, hash: Hash, failed: bool) {
+        let previous = self.retries.remove(&hash);
+        if failed {
+            if self.retries.len() >= MAX_REMEMBERED {
+                self.retries.clear();
+            }
+            let delay = previous.map_or(FETCH_RETRY_MIN, |(_, delay)| {
+                (delay * 2).min(FETCH_RETRY_MAX)
+            });
+            self.retries.insert(hash, (Instant::now() + delay, delay));
+        }
+    }
+
+    fn error(&mut self, message: &str) -> Result<()> {
+        Ok(self.output.emit(&Event::Error { message })?)
+    }
+
+    /// Handles one command. Returns false after `shutdown`.
+    async fn command(&mut self, line: &[u8]) -> Result<bool> {
+        let (id, command) = match parse_command(line) {
+            Ok(parsed) => parsed,
+            Err(rejected) => {
+                match rejected.id {
+                    Some(id) => self.reply(&id, Err(anyhow!(rejected.message)))?,
+                    None => self.error(rejected.message)?,
+                }
+                return Ok(true);
+            }
+        };
+        let shutdown = matches!(command, Command::Shutdown);
+        let force_status = matches!(
+            command,
+            Command::Start | Command::JoinTicket(_) | Command::SyncNow | Command::Leave
+        );
+        let result = match command {
+            Command::Start => self.start().await,
+            Command::ExportTicket => self.export_ticket().await,
+            Command::JoinTicket(ticket) => self.join_ticket(&ticket).await,
+            Command::Push(payload, json) => self.push(payload, json).await,
+            Command::SyncNow => self.sync_now().await,
+            Command::Leave => self.leave().await,
+            Command::Shutdown => Ok(Reply::default()),
+        };
+        if force_status && result.is_ok() {
+            self.last_status = None;
+        }
+        self.reply(&id, result)?;
+        Ok(!shutdown)
+    }
+
+    fn reply(&mut self, id: &str, result: Result<Reply>) -> Result<()> {
+        let ok = result.is_ok();
+        let (reply, error) = match result {
+            Ok(reply) => (reply, None),
+            Err(err) => (Reply::default(), Some(format!("{err:#}"))),
+        };
+        Ok(self.output.emit(&Event::Reply {
+            id,
+            ok,
+            node_id: reply.node_id,
+            has_doc: reply.has_doc,
+            ticket: reply.ticket,
+            error,
+        })?)
+    }
+
+    fn node(&self) -> Result<&Node> {
+        self.node.as_ref().context("sync is not started")
+    }
+
+    fn active(&self) -> Result<(&Node, &ActiveDoc)> {
+        let node = self.node()?;
+        let active = self.active.as_ref().context("no active document")?;
+        Ok((node, active))
+    }
+
+    async fn start(&mut self) -> Result<Reply> {
+        if self.node.is_none() {
+            let relay = self.config.relay.as_ref();
+            let node = Node::start(&self.config.dir, &self.state, relay).await?;
+            (self.state.port_v4, self.state.port_v6) = node.ports();
+            self.node = Some(node);
+        }
+        let node = self.node()?;
+        let node_id = node.endpoint.id().to_string();
+        if self.active.is_none() {
+            let mut state = self.state.clone();
+            let doc = match state.namespace {
+                Some(id) => node
+                    .docs
+                    .open(id)
+                    .await?
+                    .context("the saved document is missing")?,
+                None => {
+                    let doc = node.docs.create().await?;
+                    node.flush().await?;
+                    state.switch(Some(doc.id()));
+                    doc
+                }
+            };
+            let active = ActiveDoc::open(doc, self.wake.clone()).await?;
+            self.config.dir.save_state(&state)?;
+            self.state = state;
+            self.active = Some(active);
+            self.begin_sync().await?;
+        }
+        Ok(Reply {
+            node_id: Some(node_id),
+            has_doc: Some(true),
+            ..Reply::default()
+        })
+    }
+
+    async fn export_ticket(&mut self) -> Result<Reply> {
+        let (node, active) = self.active()?;
+        // Without a relay the ticket still works on the same network.
+        timeout(ONLINE_TIMEOUT, node.endpoint.online()).await.ok();
+        ensure!(
+            !node.endpoint.addr().is_empty(),
+            "this device has no network address yet"
+        );
+        let ticket = active
+            .doc
+            .share(ShareMode::Write, AddrInfoOptions::RelayAndAddresses)
+            .await?;
+        Ok(Reply {
+            ticket: Some(ticket.to_string()),
+            ..Reply::default()
+        })
+    }
+
+    async fn join_ticket(&mut self, ticket: &str) -> Result<Reply> {
+        let node = self.node()?;
+        let me = node.endpoint.id();
+        let DocTicket { capability, nodes } = parse_ticket(ticket, me)?;
+        let id = capability.id();
+        let switching = self.active.as_ref().is_none_or(|active| active.id() != id);
+        let mut state = self.state.clone();
+        let mut opened = None;
+        if switching {
+            let doc = node.docs.import_namespace(capability).await?;
+            node.flush().await?;
+            opened = Some(ActiveDoc::open(doc, self.wake.clone()).await?);
+            state.switch(Some(id));
+        }
+        for peer in nodes {
+            state.remember(peer.id, peer.addrs);
+        }
+        // From here on a restart resumes the joined document.
+        self.config.dir.save_state(&state)?;
+        self.state = state;
+        if let Some(opened) = opened {
+            let previous = self.active.replace(opened);
+            self.forget_progress();
+            if let Some(previous) = previous {
+                self.drop_doc(previous).await?;
+            }
+        }
+        self.begin_sync().await?;
+        Ok(Reply {
+            node_id: Some(me.to_string()),
+            ..Reply::default()
+        })
+    }
+
+    async fn push(&mut self, payload: Payload, json: String) -> Result<Reply> {
+        let (node, active) = self.active()?;
+        check_payload(payload, &json).map_err(|message| anyhow!(message))?;
+        // Writing what is already current would come back from the other device
+        // as a change, and two browsers could bounce it forever.
+        let query = Query::single_latest_per_key().key_exact(payload.key());
+        let current = active.doc.get_one(query).await?;
+        if current.is_none_or(|entry| entry.content_hash() != Hash::new(&json)) {
+            node.write(&active.doc, payload.key().into(), json.into_bytes())
+                .await?;
+            self.recheck_soon();
+        }
+        Ok(Reply::default())
+    }
+
+    async fn sync_now(&mut self) -> Result<Reply> {
+        self.begin_sync().await?;
+        Ok(Reply::default())
+    }
+
+    async fn leave(&mut self) -> Result<Reply> {
+        self.node()?;
+        let mut state = self.state.clone();
+        state.switch(None);
+        self.config.dir.save_state(&state)?;
+        self.state = state;
+        self.forget_progress();
+        if let Some(active) = self.active.take() {
+            self.drop_doc(active).await?;
+        }
+        Ok(Reply::default())
+    }
+
+    /// Deletes a document, its write key and its entries from this device.
+    async fn drop_doc(&self, active: ActiveDoc) -> Result<()> {
+        let node = self.node()?;
+        node.docs.drop_doc(active.id()).await?;
+        node.flush().await
+    }
+
+    /// Clears what was tracked for the previous document.
+    fn forget_progress(&mut self) {
+        self.fetches.abort_all();
+        self.fetches = JoinSet::new();
+        self.fetching.clear();
+        self.retries.clear();
+        self.rejected.clear();
+        self.syncing_until = None;
+        self.waiting = false;
+        self.neighbors.clear();
+    }
+
+    /// Publishes this device and dials the known ones.
+    async fn begin_sync(&mut self) -> Result<()> {
+        let now = now_ms();
+        let (node, active) = self.active()?;
+        let node_id = node.endpoint.id().to_string();
+        let record = serde_json::to_vec(&DeviceRecord {
+            node_id: node_id.clone(),
+            name: self.config.device_name.clone(),
+            os: self.config.os.to_owned(),
+            updated_ms: now,
+        })?;
+        active.doc.start_sync(self.state.peers.clone()).await?;
+        node.write(&active.doc, format!("devices/{node_id}"), record)
+            .await?;
+        self.updated_ms = now;
+        self.retries.clear();
+        self.reconnect_delay = RECONNECT_MIN;
+        self.dial_at = Instant::now() + RECONNECT_MIN;
+        self.syncing_until = (!self.state.peers.is_empty()).then(|| Instant::now() + SYNC_TIMEOUT);
+        Ok(())
+    }
+
+    fn recheck_soon(&mut self) {
+        self.dial_at = self.dial_at.min(Instant::now() + RECHECK_SOON);
+    }
+
+    /// Syncs with the known devices when it is time. The engine only dials when
+    /// a sync starts, so without this a dropped network would stay dropped.
+    async fn dial(&mut self) {
+        let Some(active) = &self.active else { return };
+        if Instant::now() < self.dial_at {
+            return;
+        }
+        let connected = !active.live().neighbors.is_empty();
+        if !self.state.peers.is_empty() {
+            active.doc.start_sync(self.state.peers.clone()).await.ok();
+        }
+        let delay = if connected {
+            RECHECK_INTERVAL
+        } else {
+            self.reconnect_delay = (self.reconnect_delay * 2).min(RECONNECT_MAX);
+            self.reconnect_delay
+        };
+        self.dial_at = Instant::now() + delay;
+    }
+
+    /// Brings the browser up to date with the document: sends new remote
+    /// payloads, requests missing content and reports status changes.
+    async fn refresh(&mut self) -> Result<()> {
+        if self.node.is_none() {
+            return Ok(());
+        }
+        let now = Instant::now();
+        if self.syncing_until.is_some_and(|until| until <= now) {
+            self.syncing_until = None;
+        }
+        self.waiting = false;
+        let mut devices = Vec::new();
+        if self.active.is_some() {
+            for payload in Payload::ALL {
+                // A store error must not end the process; the next tick retries.
+                let entry = match self.newest_remote(payload).await {
+                    Ok(entry) => entry,
+                    Err(err) => {
+                        self.error(&format!("cannot read the document: {err:#}"))?;
+                        None
+                    }
+                };
+                if let Some(entry) = entry {
+                    self.deliver(payload, &entry).await?;
+                }
+            }
+            devices = self.devices().await.unwrap_or_default();
+        }
+        self.save_live().await?;
+        self.report_status(devices)
+    }
+
+    /// The newest acceptable remote entry the browser hasn't seen.
+    async fn newest_remote(&mut self, payload: Payload) -> Result<Option<Entry>> {
+        let (node, active) = self.active()?;
+        let query = Query::key_exact(payload.key());
+        let mut entries = Box::pin(active.doc.get_many(query).await?);
+        let delivered = *self.delivered(payload);
+        let mut newest: Option<Entry> = None;
+        let mut oversized = Vec::new();
+        while let Some(entry) = entries.next().await {
+            let entry = entry?;
+            if entry.author() == node.author
+                || entry.timestamp() <= delivered
+                || self.rejected.contains(&entry.content_hash())
+            {
+                continue;
+            }
+            if entry.content_len() > MAX_BYTES as u64 {
+                if oversized.len() < MAX_DEVICES {
+                    oversized.push(entry.content_hash());
+                }
+            } else if newest
+                .as_ref()
+                .is_none_or(|newest| entry.timestamp() > newest.timestamp())
+            {
+                newest = Some(entry);
+            }
+        }
+        drop(entries);
+        for hash in oversized {
+            self.reject(hash, payload, "exceeds the 8 MiB limit")?;
+        }
+        Ok(newest)
+    }
+
+    fn delivered(&self, payload: Payload) -> &u64 {
+        match payload {
+            Payload::Workspace => &self.state.delivered_workspace_us,
+            Payload::Settings => &self.state.delivered_settings_us,
+        }
+    }
+
+    async fn deliver(&mut self, payload: Payload, entry: &Entry) -> Result<()> {
+        let hash = entry.content_hash();
+        let node = self.node()?;
+        if !node.has(hash).await {
+            self.waiting = true;
+            self.request(hash, MAX_BYTES as u64);
+            return Ok(());
+        }
+        let bytes = match node.read(hash, MAX_BYTES as u64).await {
+            Ok(bytes) => bytes,
+            Err(err) => return self.reject(hash, payload, &format!("is unreadable: {err:#}")),
+        };
+        let Some(json) = std::str::from_utf8(&bytes).ok().filter(|_| is_json(&bytes)) else {
+            return self.reject(hash, payload, "is not valid JSON");
+        };
+        let event = payload.event(entry.author().to_string(), entry.timestamp(), json);
+        match self.output.emit(&event) {
+            Ok(()) => {}
+            Err(err) if err.kind() == std::io::ErrorKind::InvalidData => {
+                return self.reject(hash, payload, "exceeds the 8 MiB line limit");
+            }
+            Err(err) => return Err(err.into()),
+        }
+        match payload {
+            Payload::Workspace => self.state.delivered_workspace_us = entry.timestamp(),
+            Payload::Settings => self.state.delivered_settings_us = entry.timestamp(),
+        }
+        self.save_state()
+    }
+
+    /// Reports unusable remote content once and skips it from then on.
+    fn reject(&mut self, hash: Hash, payload: Payload, reason: &str) -> Result<()> {
+        if self.rejected.len() >= MAX_REMEMBERED {
+            self.rejected.clear();
+        }
+        if self.rejected.insert(hash) {
+            // An older acceptable entry may be next in line.
+            self.wake.notify_one();
+            self.error(&format!("remote {} {reason}", payload.key()))?;
+        }
+        Ok(())
+    }
+
+    /// Downloads content in the background, unless it is already on its way.
+    fn request(&mut self, hash: Hash, max: u64) {
+        if self.fetching.len() >= MAX_FETCHES
+            || self.fetching.contains(&hash)
+            || self
+                .retries
+                .get(&hash)
+                .is_some_and(|(at, _)| *at > Instant::now())
+        {
+            return;
+        }
+        let Ok((node, active)) = self.active() else {
+            return;
+        };
+        let mut providers: Vec<EndpointId> = {
+            let live = active.live();
+            if live.neighbors.is_empty() {
+                // Nobody to ask. A new connection wakes the main loop.
+                return;
+            }
+            let others = live.providers.difference(&live.neighbors);
+            live.neighbors.iter().chain(others).copied().collect()
+        };
+        providers.retain(|id| *id != node.endpoint.id());
+        let (endpoint, blobs) = (node.endpoint.clone(), node.blobs.clone());
+        self.fetching.insert(hash);
+        self.fetches.spawn(async move {
+            let result = fetch(endpoint, blobs, hash, max, providers).await;
+            (hash, result)
+        });
+    }
+
+    /// Every device in the document, this one first.
+    async fn devices(&mut self) -> Result<Vec<Device>> {
+        let (node, active) = self.active()?;
+        let me = node.endpoint.id().to_string();
+        let mut devices = vec![Device {
+            node_id: me.clone(),
+            name: self.config.device_name.clone(),
+            os: self.config.os.to_owned(),
+            updated_ms: self.updated_ms,
+            is_self: true,
+        }];
+        let query = Query::single_latest_per_key()
+            .key_prefix("devices/")
+            .limit(MAX_DEVICES as u64);
+        let mut entries = Box::pin(active.doc.get_many(query).await?);
+        let mut missing = Vec::new();
+        while let Some(entry) = entries.next().await {
+            let entry = entry?;
+            let Some(id) = entry
+                .key()
+                .strip_prefix(b"devices/")
+                .and_then(|id| std::str::from_utf8(id).ok())
+                .filter(|id| *id != me && id.parse::<EndpointId>().is_ok())
+            else {
+                continue;
+            };
+            let hash = entry.content_hash();
+            if entry.content_len() > MAX_DEVICE_BYTES {
+                continue;
+            }
+            if !node.has(hash).await {
+                missing.push(hash);
+                continue;
+            }
+            let Ok(bytes) = node.read(hash, MAX_DEVICE_BYTES).await else {
+                continue;
+            };
+            devices.extend(parse_device(id, &bytes));
+        }
+        drop(entries);
+        for hash in missing {
+            self.request(hash, MAX_DEVICE_BYTES);
+        }
+        Ok(devices)
+    }
+
+    /// Saves the addresses of connected devices and the last sync time.
+    async fn save_live(&mut self) -> Result<()> {
+        let Ok((node, active)) = self.active() else {
+            return Ok(());
+        };
+        let (neighbors, last_sync_ms) = {
+            let live = active.live();
+            (live.neighbors.clone(), live.last_sync_ms)
+        };
+        let mut state = self.state.clone();
+        state.last_sync_ms = state.last_sync_ms.max(last_sync_ms);
+        for &id in neighbors.iter().take(MAX_PEERS) {
+            let info = node.endpoint.remote_info(id).await;
+            let addrs = info.into_iter().flat_map(|info| {
+                let addrs: Vec<_> = info.into_addrs().map(|addr| addr.into_addr()).collect();
+                addrs
+            });
+            state.remember(id, addrs);
+        }
+        if state != self.state {
+            self.state = state;
+            self.save_state()?;
+        }
+        if !neighbors.is_subset(&self.neighbors) {
+            self.reconnect_delay = RECONNECT_MIN;
+            self.recheck_soon();
+        }
+        self.neighbors = neighbors;
+        Ok(())
+    }
+
+    /// Saves progress. A full disk is reported, but doesn't stop syncing.
+    fn save_state(&mut self) -> Result<()> {
+        match self.config.dir.save_state(&self.state) {
+            Ok(()) => Ok(()),
+            Err(err) => self.error(&format!("{err:#}")),
+        }
+    }
+
+    fn report_status(&mut self, devices: Vec<Device>) -> Result<()> {
+        let node_id = self.node()?.endpoint.id().to_string();
+        let (state, error) = match &self.active {
+            None => (SyncState::Idle, String::new()),
+            Some(active) => {
+                let live = active.live();
+                let state = sync_state(&Snapshot {
+                    closed: live.closed,
+                    connected: !live.neighbors.is_empty(),
+                    paired: !self.state.peers.is_empty(),
+                    synced: live.synced,
+                    waiting: self.waiting,
+                    dialing: self.syncing_until.is_some(),
+                });
+                let error = match state {
+                    SyncState::Error => "document sync stopped; restart myarc-sync".to_owned(),
+                    SyncState::Offline => live.sync_error.clone().unwrap_or_default(),
+                    _ => String::new(),
+                };
+                (state, error)
+            }
+        };
+        let status = Status {
+            state,
+            node_id,
+            devices,
+            last_sync_ms: self.state.last_sync_ms,
+            error,
+        };
+        if self.last_status.as_ref() != Some(&status) {
+            self.output.emit(&Event::Status(&status))?;
+            self.last_status = Some(status);
+        }
+        Ok(())
+    }
+}
+
+struct Snapshot {
+    closed: bool,
+    connected: bool,
+    paired: bool,
+    synced: bool,
+    waiting: bool,
+    dialing: bool,
+}
+
+fn sync_state(now: &Snapshot) -> SyncState {
+    match now {
+        Snapshot { closed: true, .. } => SyncState::Error,
+        Snapshot {
+            connected: true,
+            synced: true,
+            waiting: false,
+            ..
+        } => SyncState::Synced,
+        Snapshot {
+            connected: true, ..
+        } => SyncState::Syncing,
+        Snapshot { paired: false, .. } => SyncState::Idle,
+        Snapshot { dialing: true, .. } => SyncState::Syncing,
+        _ => SyncState::Offline,
+    }
+}
+
+/// Parses a ticket. Errors never quote it, because it holds the write key.
+fn parse_ticket(ticket: &str, me: EndpointId) -> Result<DocTicket> {
+    let ticket = ticket.trim();
+    ensure!(ticket.len() <= MAX_TICKET_BYTES, "the ticket is too long");
+    let Ok(mut ticket) = ticket.parse::<DocTicket>() else {
+        bail!("the ticket is not valid");
+    };
+    ensure!(
+        matches!(ticket.capability, Capability::Write(_)),
+        "the ticket only allows reading"
+    );
+    ensure!(
+        ticket.nodes.len() <= MAX_PEERS,
+        "the ticket names too many devices"
+    );
+    ticket.nodes.retain(|node: &EndpointAddr| node.id != me);
+    ensure!(
+        !ticket.nodes.is_empty(),
+        "the ticket was exported by this device"
+    );
+    Ok(ticket)
+}
+
+/// Parses another device's record, which any paired device could have written.
+fn parse_device(id: &str, bytes: &[u8]) -> Option<Device> {
+    let record: DeviceRecord = serde_json::from_slice(bytes).ok()?;
+    let known_os = matches!(record.os.as_str(), "macos" | "linux");
+    (record.node_id == id && known_os).then(|| Device {
+        node_id: record.node_id,
+        name: clean_name(&record.name),
+        os: record.os,
+        updated_ms: record.updated_ms,
+        is_self: false,
+    })
+}
+
+/// Drops control characters and limits the length.
+pub fn clean_name(name: &str) -> String {
+    let name: String = name.chars().filter(|c| !c.is_control()).collect();
+    name.trim().chars().take(MAX_NAME_CHARS).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use iroh::SecretKey;
+    use iroh_docs::NamespaceSecret;
+
+    use super::*;
+
+    #[test]
+    fn tickets_are_validated_without_being_quoted() {
+        let me = SecretKey::from_bytes(&[1; 32]).public();
+        let other = EndpointAddr::new(SecretKey::from_bytes(&[2; 32]).public());
+        let secret = NamespaceSecret::from_bytes(&[3; 32]);
+        let write = Capability::Write(secret.clone());
+        let ticket = |capability: &Capability, nodes: Vec<EndpointAddr>| {
+            DocTicket::new(capability.clone(), nodes).to_string()
+        };
+        let good = ticket(&write, vec![EndpointAddr::new(me), other.clone()]);
+        assert_eq!(
+            parse_ticket(&format!(" {good}\n"), me).unwrap().nodes,
+            std::slice::from_ref(&other)
+        );
+
+        let read = Capability::Read(secret.id());
+        for bad in [
+            ticket(&read, vec![other.clone()]),
+            ticket(&write, vec![EndpointAddr::new(me)]),
+            ticket(&write, vec![other; MAX_PEERS + 1]),
+            good[..good.len() - 9].to_owned(),
+            "doc".to_owned(),
+            String::new(),
+            "a".repeat(MAX_TICKET_BYTES + 1),
+        ] {
+            let error = format!("{:#}", parse_ticket(&bad, me).unwrap_err());
+            assert!(bad.len() < 9 || !error.contains(&bad[..9]), "{error}");
+        }
+    }
+
+    #[test]
+    fn device_records_are_checked() {
+        let record = |id: &str, os: &str| {
+            format!(r#"{{"node_id":"{id}","name":" a\u0007b ","os":"{os}","updated_ms":5}}"#)
+        };
+        let device = parse_device("x", record("x", "linux").as_bytes()).unwrap();
+        assert_eq!((device.name.as_str(), device.is_self), ("ab", false));
+        assert!(parse_device("x", record("y", "linux").as_bytes()).is_none());
+        assert!(parse_device("x", record("x", "beos").as_bytes()).is_none());
+        assert!(parse_device("x", b"\xff").is_none());
+        assert_eq!(clean_name(&"é".repeat(500)).chars().count(), MAX_NAME_CHARS);
+    }
+
+    #[test]
+    fn states_follow_the_connection() {
+        let offline = Snapshot {
+            closed: false,
+            connected: false,
+            paired: true,
+            synced: true,
+            waiting: false,
+            dialing: false,
+        };
+        assert_eq!(sync_state(&offline), SyncState::Offline);
+        let dialing = Snapshot {
+            dialing: true,
+            ..offline
+        };
+        assert_eq!(sync_state(&dialing), SyncState::Syncing);
+        let connected = Snapshot {
+            connected: true,
+            ..dialing
+        };
+        assert_eq!(sync_state(&connected), SyncState::Synced);
+        let waiting = Snapshot {
+            waiting: true,
+            ..connected
+        };
+        assert_eq!(sync_state(&waiting), SyncState::Syncing);
+        let alone = Snapshot {
+            connected: false,
+            paired: false,
+            ..waiting
+        };
+        assert_eq!(sync_state(&alone), SyncState::Idle);
+        let closed = Snapshot {
+            closed: true,
+            ..alone
+        };
+        assert_eq!(sync_state(&closed), SyncState::Error);
+    }
+}

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Package an existing out/MyarcLinux. Never builds Chromium or publishes.
 # Usage: VERSION=2026.11.30.4 BUILD_DIR=/path/to/out/MyarcLinux packaging/linux/build.sh
+# MYARC_CLI and MYARC_SYNC optionally name helper binaries for helpers/.
 # FORMATS=tar,deb,appimage (default tar,deb); AppImage needs APPIMAGETOOL=/path/to/appimagetool.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -65,16 +66,20 @@ else
   test "${ALLOW_MISSING_CREDITS:-0}" = 1 || { echo 'Missing Chromium credits.html. Set CREDITS_FILE, or ALLOW_MISSING_CREDITS=1 for local testing only.' >&2; exit 1; }
   echo 'WARNING: Chromium third-party credits missing; resolve license inventory before public distribution.' >&2
 fi
-if test -n "${MYARC_CLI:-}"; then
+# Usage: install_helper <variable name> <binary> <name in helpers/>
+install_helper() {
   if command -v file >/dev/null 2>&1; then
-    cli_info="$(file -b "$MYARC_CLI")"
+    local info
+    info="$(file -b "$2")"
     case "$ARCH" in
-      x86_64) echo "$cli_info" | grep -qi 'x86-64\|x86_64' || { echo "MYARC_CLI arch mismatch for $ARCH: $cli_info" >&2; exit 1; } ;;
-      arm64)  echo "$cli_info" | grep -qi 'aarch64\|arm64' || { echo "MYARC_CLI arch mismatch for $ARCH: $cli_info" >&2; exit 1; } ;;
+      x86_64) echo "$info" | grep -qi 'x86-64\|x86_64' || { echo "$1 arch mismatch for $ARCH: $info" >&2; exit 1; } ;;
+      arm64)  echo "$info" | grep -qi 'aarch64\|arm64' || { echo "$1 arch mismatch for $ARCH: $info" >&2; exit 1; } ;;
     esac
   fi
-  install -Dm755 "$MYARC_CLI" "$BUNDLE/helpers/myarc"
-fi
+  install -Dm755 "$2" "$BUNDLE/helpers/$3"
+}
+if test -n "${MYARC_CLI:-}"; then install_helper MYARC_CLI "$MYARC_CLI" myarc; fi
+if test -n "${MYARC_SYNC:-}"; then install_helper MYARC_SYNC "$MYARC_SYNC" myarc-sync; fi
 cat > "$BUNDLE/README.txt" <<EOF
 myArc Linux $VERSION ($ARCH), tag $TAG
 Run ./myarc, not chrome. Uses Chromium's sandbox; never add --no-sandbox.
@@ -83,6 +88,7 @@ Tarball/AppImage require host GTK3, NSS, ALSA, CUPS, Mesa and X11/Wayland librar
 AppImage is not a fully static bundle and needs FUSE or --appimage-extract-and-run.
 No Linux automatic updater. Install each new release manually.
 The browser launcher is myarc; CLI/MCP, if supplied, is helpers/myarc.
+Device sync, if supplied, is helpers/myarc-sync; the browser runs it.
 Linux parity, bundled ad blocking and distro compatibility are not verified.
 Source: https://github.com/bitbonsai/myarc (GPL-3.0); see licenses/.
 EOF
