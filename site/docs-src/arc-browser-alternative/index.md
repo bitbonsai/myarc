@@ -31,6 +31,7 @@ Arc required an account before you could open a tab, kept its source closed, and
 - Ad and tracker blocking is built in and enabled by default, with a per-site switch in the URL pill. See [Ad blocking](../ad-blocking/).
 - Every release ships a signed, notarized Apple silicon DMG (and a Homebrew cask) alongside Linux `.tar.xz`, `.deb`, `.rpm`, and Arch `.pkg.tar.zst` packages for `x86_64` and `arm64`.
 - A bundled `myarc` CLI, local MCP server (`myarc mcp`), and embedded `myarc skill` guide let scripts or AI agents drive the browser inside an isolated Agent Space, or interact with a single tab you explicitly share via **Share with Agent**. Browser control is off by default in `Settings > Advanced > Agent Control`; JavaScript evaluation stays off until you confirm it, and every tool needs explicit approval. See [myArc and Agents](../agents/).
+- Linux builds use in-window frosted blur and a specular rim on the Command Bar, sidebar popovers, Boost Editor, Feed popover and context menus, follow the desktop's button layout on Wayland, and check or set the default browser through `xdg-settings`.
 
 ## Arc and myArc compared
 
@@ -59,10 +60,10 @@ If you are moving from a Mac to Linux, copy `StorableSidebar.json` or Arc's Mark
 
 ## What is missing or different
 
-Several Arc features are absent or intentionally limited in myArc 1.0:
+Several Arc features are absent or intentionally limited in myArc 1.2:
 
 - Windows is in progress and Intel Macs are not supported. The iPadOS companion app (Bonsai Browser) is available now on [Public TestFlight](https://myarc.dev/ipad/).
-- Widevine DRM is not available on macOS yet because it requires commercial VMP signing. When Netflix, Spotify Web Player, or Disney+ requests Widevine on macOS, myArc offers a one-click Open in Safari prompt. On Linux `x86_64`, Widevine is available as an opt-in in `Settings > General`: off by default, it downloads Google's Widevine component and activates after a restart.
+- On macOS, protected video (Netflix, Spotify Web Player, Disney+) plays in-tab using macOS WebKit (Apple FairPlay) with an isolated per-Profile WebKit store and a switch in `Settings > General`, with **Open in Safari** as a fallback. On Linux `x86_64`, Widevine is available as an opt-in in `Settings > General`: off by default, it downloads Google's Widevine component and activates after a restart.
 - Boosts support CSS only. Easels are out of scope.
 - Split View holds two tabs at most and cannot be pinned or placed in a folder, except for an RSS feed paired with an open post.
 

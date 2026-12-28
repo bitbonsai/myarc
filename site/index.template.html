@@ -964,12 +964,13 @@
           set.add('Alt')
         }
         const held = ['Ctrl', 'Alt', 'Shift'].filter((name) => set.has(name))
-        const label = key === 'click' ? held.join('-') + '-click' : held.concat(key ? [key] : []).join('+')
+        if (key && key.toLowerCase() === 'click') return held.join('-') + '-click'
+        const label = held.concat(key ? [key] : []).join('+')
         return exact[label] || label
       }
       // Glyphs (⌥⌘N) and words (Option+Cmd+N, Cmd-click). A word run counts only when a key or "click" ends it,
       // so Opt-in and Command bar stay as they are.
-      const word = /\b((?:(?:Cmd|Command|Option|Opt|Ctrl|Control|Shift|Alt)[+-])+)(Left|Right|Up|Down|Tab|click|[A-Za-z0-9](?![A-Za-z0-9])|[=,\-\/.\[\]])/g
+      const word = /\b((?:(?:Cmd|Command|Option|Opt|Ctrl|Control|Shift|Alt)[+-])+)(Left|Right|Up|Down|Tab|[Cc]lick|[A-Za-z0-9](?![A-Za-z0-9])|[=,\-\/.\[\]])/g
       // Words first: the glyph pass writes words (Ctrl+T) the word pass would read again.
       const swap = (text) => text
         .replace(word, (all, mods, key) => combo(mods.split(/[+-]/).filter(Boolean), key))
@@ -1331,7 +1332,7 @@
           </li>
           <li>
             <h3>Yours to keep</h3>
-            <p>Local JSON workspaces on disk, one-click Arc import with preview and undo, and optional iCloud Drive sync with <a href="/ipad/">iPadOS</a>.</p>
+            <p>Local JSON workspaces on disk, one-click Arc import with preview and undo, and optional Folder Sync on macOS and Linux through iCloud Drive, Syncthing, or any folder you choose, plus <a href="/ipad/">iPadOS</a> sync.</p>
           </li>
         </ul>
       </section>
@@ -1412,13 +1413,14 @@
       <li>Favorites, pinned tabs and nested folders, kept across restarts and force quits</li>
       <li>Split View for two tabs, side by side or stacked, and Peek for links from pinned tabs</li>
       <li>Sidebar Mini Player, automatic Picture-in-Picture, and in-tab FairPlay DRM on macOS (opt-in Widevine on Linux)</li>
-      <li>Little Arc (<kbd>Cmd+Opt+N</kbd>) for quick lookups and links from other apps</li>
-      <li>CSS Boosts and a built-in RSS reader with Space subscriptions</li>
+      <li>Little Arc (<kbd>Cmd+Opt+N</kbd>) and Air Traffic Control routing for quick lookups and links from other apps</li>
+      <li>CSS Boosts and a built-in RSS reader with Space subscriptions and Live Folders that expand into post rows with unread dots</li>
       <li>One-click import from Arc, Dia, Chrome, Safari, Firefox, Brave, Zen, and HTML bookmarks, plus Space export</li>
-      <li>Command bar (<kbd>Cmd+L</kbd>) and custom keyboard shortcuts. In Settings &gt; Shortcuts, choose whether the browser or the website gets priority.</li>
+      <li>Command bar (<kbd>Cmd+L</kbd>) with Actions for Edit Boost, Toggle Boosts, Ad Blocking for This Site, Capture Screenshot, Expand All Folders and Clear Archive, plus custom keyboard shortcuts. In Settings &gt; Shortcuts, choose whether the browser or the website gets priority.</li>
       <li>The Library (Media, Downloads, Spaces, Boosts, Archived Tabs) and Private windows</li>
-      <li>Opt-in CLI (<code>myarc</code>) and MCP (<code>myarc mcp</code>) agent control in a dedicated Agent Profile, with single-tab Share with Agent and opt-in JS <code>eval</code></li>
-      <li>Opt-in macOS iCloud Drive Sync (one file per Profile, two-phase merge, zero account) for Spaces, Favorites, pinned tabs, and Today tabs</li>
+      <li>Opt-in CLI (<code>myarc</code>) and MCP (<code>myarc mcp</code>) agent control in a dedicated Agent Profile, with single-tab Share with Agent, <code>myarc upload</code> and <code>myarc dialog</code> (MCP <code>page_upload</code> and <code>page_dialog</code>), and opt-in JS <code>eval</code></li>
+      <li>Opt-in Folder Sync on macOS and Linux (two-phase merge, zero account) for Spaces, Favorites, pinned tabs, Today tabs and portable settings, through iCloud Drive, Syncthing, Dropbox, Nextcloud or any folder</li>
+      <li>Linux frosted glass with in-window blur and specular rims on the Command Bar, sidebar popovers, Boost Editor, Feed popover and context menus, desktop button layout on Wayland, Omarchy default-browser setup and a compact floating Settings window</li>
       <li>Animated welcome, quick start page and signed, notarized in-app updates</li>
     </ul>
     <div class="works-actions"><a class="button" href="/download/#linux">Linux</a><!--works-download--><a href="https://github.com/bitbonsai/myarc#try-it">Full list on GitHub →</a></div>

@@ -36,4 +36,4 @@ With Arc's desktop sunset in December 2026, several browsers are competing to ca
 - **Built-in agent control without forced AI:** Built-in AI is off by default. Instead, myArc ships a local `myarc` CLI, `myarc mcp` server, embedded `myarc skill`, isolated Agent Space, and single-tab **Share with Agent**. See [myArc and Agents](../agents/).
 - **Local-first ownership:** Workspaces live in plain JSON files with `.bak` recovery, one-click Arc and Dia import, a built-in SQLite RSS reader, and optional Folder Sync with no myArc account.
 
-See [Arc browser alternative](../arc-browser-alternative/) for the full Arc-to-myArc breakdown, or grab myArc 1.0 on the [download page](https://myarc.dev/download/).
+See [Arc browser alternative](../arc-browser-alternative/) for the full Arc-to-myArc breakdown, or grab myArc 1.2 on the [download page](https://myarc.dev/download/).

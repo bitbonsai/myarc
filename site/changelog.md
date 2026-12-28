@@ -2,6 +2,12 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v1.2.0 (2026-12-28)
+
+- Added Folder and Settings Sync on macOS and Linux (iCloud Drive, Syncthing, Nextcloud, or any folder, no account) and Live Folders in the sidebar for RSS/Atom feeds.
+- Added frosted in-window blur on Linux for the Command Bar, sidebar popovers, Boost Editor, Feed Popover, and context menus, plus smooth sidebar toggle, hover-to-peek, compact floating Settings, and Omarchy support.
+- Restored 20+ Command Bar Actions, added `myarc dialog` and `myarc upload` for CLI/MCP, and fixed Linux tab loss on quit, Boost code crashes, and external links.
+
 ## v1.1.7 (2026-12-27)
 
 - Unified CLI, agent skill, and MCP setup in Welcome (checked by default on **Set up CLI & MCP**) and `Settings > Advanced > Agent Control`, turning on Agent Control on install.

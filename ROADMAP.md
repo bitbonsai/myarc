@@ -1,6 +1,6 @@
 # Roadmap
 
-Updated: 2026-12-18. **myArc 1.0** (`v2026.12.18`) ships on macOS (Apple silicon, macOS 15+) and Linux (x86_64 and ARM64). Both platforms have two-tab Split View, custom keyboard shortcuts, the sidebar Mini Player, and opt-in CLI/MCP control (including single-tab Share with Agent and opt-in JS `eval`); macOS adds opt-in iCloud Drive Sync per Profile.
+Updated: 2026-12-28. **myArc 1.2** (`v1.2.0`) ships on macOS (Apple silicon, macOS 15+) and Linux (x86_64 and ARM64). Both platforms have two-tab Split View, custom keyboard shortcuts, the sidebar Mini Player, Live Folders, in-window frosted glass on Linux, and opt-in CLI/MCP control (including single-tab Share with Agent, `myarc dialog`/`myarc upload`, and opt-in JS `eval`). Both platforms also have opt-in Folder Sync per Profile, with portable settings through a folder you choose.
 
 ## Delivery strategy
 
@@ -29,7 +29,7 @@ Dates assume work starts October 24, access to a suitable Mac/build runner, and 
 
 Foundation proof → workspace/profile integration → import transaction and durable storage → core browsing → secure updates and daily-use evaluation → release. Onboarding design starts during M0; its integration depends on workspace/import contracts. It is a separate release gate, not spare-time polish.
 
-The CLI/MCP control path is a release gate alongside the browsing and onboarding journeys. Built-in AI providers and cloud sync do not block browser launch; connecting an external agent is independently optional for each user. Easels are excluded. Opt-in macOS iCloud Drive Sync shipped in 1.0, and the Bonsai Browser for iPadOS companion app is available on [Public TestFlight](https://myarc.dev/ipad/). Full JavaScript Boost sharing and Live Folders follow measured demand.
+The CLI/MCP control path is a release gate alongside the browsing and onboarding journeys. Built-in AI providers and cloud sync do not block browser launch; connecting an external agent is independently optional for each user. Easels are excluded. Opt-in Folder Sync on macOS and Linux shipped in 1.2, Live Folders shipped in 1.2, and the Bonsai Browser for iPadOS companion app is available on [Public TestFlight](https://myarc.dev/ipad/). Full JavaScript Boost sharing follows measured demand.
 
 ## Scope fallback
 

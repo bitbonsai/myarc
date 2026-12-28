@@ -5,7 +5,7 @@ area: Getting started
 order: 1
 ---
 
-myArc 1.0 ships for macOS (Apple silicon DMG or Homebrew) and Linux (`x86_64` and `arm64`) on the [download page](https://myarc.dev/download/).
+myArc 1.2 ships for macOS (Apple silicon DMG or Homebrew) and Linux (`x86_64` and `arm64`) on the [download page](https://myarc.dev/download/).
 
 ## What you need
 
@@ -48,7 +48,7 @@ Packages put the browser under `/opt/myarc` (`/usr/bin/myarc` launches it) and t
 
 On macOS, open myArc from Applications. Each build is signed with an Apple Developer ID and notarized, which means Apple has scanned the build. Gatekeeper, the part of macOS that checks downloaded apps, asks once whether to open an app from the internet. Choose Open.
 
-On Linux, open myArc from your application menu.
+On Linux, open myArc from your application menu. On Wayland, window controls follow your desktop's button layout. `Settings > General` can check or set myArc as the default browser through `xdg-settings`, including on Omarchy and Hyprland, and the Settings window stays compact and floats under tiling compositors.
 
 macOS may then ask for your login password so myArc can read the key that protects its saved data. Choose Always Allow. Builds are signed with the same Developer ID, so later updates stop asking.
 

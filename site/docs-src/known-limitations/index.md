@@ -1,11 +1,11 @@
 ---
 title: Known limitations
-summary: "What myArc 1.0 doesn't do yet, how crash recovery works, and where to report a problem."
+summary: "What myArc 1.2 doesn't do yet, how crash recovery works, and where to report a problem."
 area: Help
 order: 1
 ---
 
-myArc 1.0 runs on macOS (Apple silicon) and Linux (`x86_64` and `arm64`), built on Chromium 159 (`159.0.8154.58`). Here is what is not supported yet and how recovery works.
+myArc 1.2 runs on macOS (Apple silicon) and Linux (`x86_64` and `arm64`), built on Chromium 159 (`159.0.8154.58`). Here is what is not supported yet and how recovery works.
 
 ## What doesn't work yet
 

@@ -30,7 +30,7 @@ Arc is being [sunsetted](https://arc.net/). myArc is an open-source browser that
 
 ## Try it
 
-**myArc 1.0** runs on [macOS and Linux](https://myarc.dev/download/), with zero account required and one-click Arc import. See [Known limitations](https://myarc.dev/docs/known-limitations/) for current platform limits and crash-recovery details.
+**myArc 1.2** runs on [macOS and Linux](https://myarc.dev/download/), with zero account required and one-click Arc import. See [Known limitations](https://myarc.dev/docs/known-limitations/) for current platform limits and crash-recovery details.
 
 **macOS.** Apple silicon Macs with macOS 15 or later. Liquid Glass needs macOS 26; on macOS 15 the sidebar uses the standard frosted material. Builds are signed and notarized, and they update in place from myArc > Check for Updates. Homebrew also links the `myarc` CLI onto your `PATH`:
 
@@ -40,7 +40,7 @@ brew install --cask bitbonsai/tap/myarc
 
 > Official `brew install --cask myarc` requires 75 GitHub stars. If you'd like plain Homebrew install, a star helps get us there.
 
-**Linux.** x86_64 and ARM64, packaged for Arch and Omarchy (`.pkg.tar.zst`), Debian and Ubuntu (`.deb`), Fedora and openSUSE (`.rpm`), plus a `.tar.xz` for other distros. The [download page](https://myarc.dev/download/#linux) has the install command for each, and myArc tells you in the app when a new release is out.
+**Linux.** x86_64 and ARM64, packaged for Arch and Omarchy (`.pkg.tar.zst`), Debian and Ubuntu (`.deb`), Fedora and openSUSE (`.rpm`), plus a `.tar.xz` for other distros. Linux builds use in-window frosted blur and specular rims across the Command Bar, sidebar popovers, Boost Editor, Feed popover and context menus, follow the desktop's button layout on Wayland, and check or set the default browser through `xdg-settings`. The [download page](https://myarc.dev/download/#linux) has the install command for each, and myArc tells you in the app when a new release is out.
 
 **iPadOS.** [Bonsai Browser for iPadOS](https://myarc.dev/ipad/) is available on Public TestFlight.
 
@@ -51,13 +51,13 @@ What works today:
 - Spaces with a 2D gradient Theme Picker (angle, opacity, grain, presets, and Omarchy system theme colour on Linux), spread across Profiles that keep logins apart
 - Peek, Little Arc, two-tab Split View (side by side or stacked), and Site Controls (Reading Mode, Copy Screenshot, Boost toggles, per-site cache/cookie clear)
 - Boosts that restyle any site with your own CSS
-- RSS feeds cached locally in SQLite so subscribed feeds open right away, even after a restart
+- RSS feeds cached locally in SQLite, with Space subscriptions and Live Folders that expand inline to show recent posts and unread dots, even after a restart
 - One-click import from Arc (`StorableSidebar.json`), Dia (live profiles and pinned tabs on macOS, bookmarks on Linux), and Chrome/Safari/Firefox, plus `myarc import` CLI and Space export
-- The command bar (Cmd+L / Cmd+T), [custom keyboard shortcuts](https://myarc.dev/docs/shortcuts/) with per-shortcut website priority, and two-finger sidebar swipe between Spaces
+- The command bar (Cmd+L / Cmd+T) with Actions for Edit Boost, Toggle Boosts, Ad Blocking for This Site, Capture Screenshot, folder expand and collapse, and Clear Archive, plus [custom keyboard shortcuts](https://myarc.dev/docs/shortcuts/) with per-shortcut website priority and two-finger sidebar swipe between Spaces
 - Sidebar Mini Player and automatic Picture-in-Picture when switching tabs
 - Protected video playback: in-tab FairPlay DRM on macOS (Netflix, Spotify, Disney+), opt-in Widevine DRM on Linux, and native Open in Safari handoff on macOS
-- Opt-in CLI (`myarc`) and MCP (`myarc mcp`) browser control in a separate Agent Space, with single-tab Share with Agent and opt-in JS `eval`
-- Opt-in Folder Sync per Profile on macOS and Linux (`Settings > General > Folder Sync`), for Spaces, tabs and settings through iCloud Drive, Syncthing or any synced folder, with no myArc account
+- Opt-in CLI (`myarc`) and MCP (`myarc mcp`) browser control in a separate Agent Space, with single-tab Share with Agent, `myarc upload` and `myarc dialog` (MCP `page_upload` and `page_dialog`), and opt-in JS `eval`
+- Opt-in Folder Sync per Profile on macOS and Linux (`Settings > General > Folder Sync`), for Spaces, tabs and settings through iCloud Drive, Syncthing, Dropbox, Nextcloud or any synced folder, with no myArc account
 - A native Settings window (Cmd+,) and an animated welcome
 
 ## CLI and MCP control
