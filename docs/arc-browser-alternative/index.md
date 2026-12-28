@@ -26,7 +26,7 @@ Because myArc compiles Chromium directly, Chrome Web Store extensions (Manifest 
 
 Arc required an account before you could open a tab, kept its source closed, and never shipped on Linux. myArc takes a different path:
 
-- There is no myArc account or server. By default, your workspace lives in a local JSON file next to your Chromium profile, written atomically with a `.bak` backup before each change. You can turn on **Sync with a folder** in `Settings > General > Folder Sync` to share Spaces, tabs and settings between computers through iCloud Drive, Syncthing or any synced folder. On macOS it also syncs Spaces and tabs with the iPadOS companion app (Bonsai Browser, on [Public TestFlight](https://myarc.dev/ipad/)). [Your data](https://myarc.dev/docs/your-data/) lists the paths on disk.
+- There is no myArc account or server. By default, your workspace lives in a local JSON file next to your Chromium profile, written atomically with a `.bak` backup before each change. You can turn on **Direct Sync** in `Settings > General > Direct Sync` to sync Spaces, tabs and settings directly between macOS and Linux computers over end-to-end encrypted peer-to-peer connections via iroh. [Your data](https://myarc.dev/docs/your-data/) lists the paths on disk.
 - Ad and tracker blocking is built in and enabled by default, with a per-site switch in the URL pill. See [Ad blocking](https://myarc.dev/docs/ad-blocking/).
 - Every release ships a signed, notarized Apple silicon DMG (and a Homebrew cask) alongside Linux `.tar.xz`, `.deb`, `.rpm`, and Arch `.pkg.tar.zst` packages for `x86_64` and `arm64`.
 - A bundled `myarc` CLI, local MCP server (`myarc mcp`), and embedded `myarc skill` guide let scripts or AI agents drive the browser inside an isolated Agent Space, or interact with a single tab you explicitly share via **Share with Agent**. Browser control is off by default in `Settings > Advanced > Agent Control`; JavaScript evaluation stays off until you confirm it, and every tool needs explicit approval. See [myArc and Agents](https://myarc.dev/docs/agents/).
@@ -45,7 +45,7 @@ Arc required an account before you could open a tab, kept its source closed, and
 | Peek, Split View, Little Arc | Yes | Yes (Split View holds up to 2 tabs) |
 | Boosts | CSS and JavaScript | CSS only |
 | Easels | Yes | No (out of scope) |
-| Sync | Arc cloud account | Optional Folder Sync per Profile on macOS and Linux (no myArc account) |
+| Sync | Arc cloud account | Optional Direct Sync per Profile on macOS and Linux via iroh (P2P, E2EE, no account) |
 | AI and agents | Built-in cloud AI | Off by default; CLI, MCP, `myarc skill`, Share with Agent, opt-in JS eval |
 | Built-in ad blocking | No | Yes, with per-site toggle |
 

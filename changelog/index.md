@@ -18,9 +18,9 @@ Release notes for myArc on macOS (Apple silicon) and Linux (x86\_64 \& ARM64). L
 
    [GitHub release →](https://github.com/bitbonsai/myarc/releases/tag/v1.2.0)
 
-   - Added Folder and Settings Sync on macOS and Linux (iCloud Drive, Syncthing, Nextcloud, or any folder, no account) and Live Folders in the sidebar for RSS/Atom feeds.
+   - Added Direct Sync on macOS and Linux using iroh (`iroh-docs` and `iroh-blobs`): end-to-end encrypted peer-to-peer sync for Spaces, tabs, and settings with a pairing ticket and no account, plus Live Folders for RSS/Atom feeds.
    - Added frosted in-window blur on Linux for the Command Bar, sidebar popovers, Boost Editor, Feed Popover, and context menus, plus smooth sidebar toggle, hover-to-peek, compact floating Settings, and Omarchy support.
-   - Restored 20\+ Command Bar Actions, added `myarc dialog` and `myarc upload` for CLI/MCP, and fixed Linux tab loss on quit, Boost code crashes, and external links.
+   - Restored 20\+ Command Bar Actions, added `myarc dialog` and `myarc upload`, and fixed Linux quit tabs, Boost code crashes, and external links.
 2. ## [v1.1.7](https://myarc.dev/changelog/#v1.1.7)
 
    December 27, 2026

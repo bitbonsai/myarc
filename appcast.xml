@@ -10,7 +10,7 @@
       <sparkle:version>20280200</sparkle:version>
       <sparkle:shortVersionString>1.2.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>15</sparkle:minimumSystemVersion>
-      <enclosure url="https://github.com/bitbonsai/myarc/releases/download/v1.2.0/myArc-1.2.0-arm64.dmg" length="186011311" type="application/octet-stream" sparkle:edSignature="3XzOGsljYD3EIlhIxA8j8GUdqQZc4uLVwd1hC6jC/7JKrtCoUL+LOnbtNnMv98JAVaOpjWP607Yl8MSmcU5MCg=="/>
+      <enclosure url="https://github.com/bitbonsai/myarc/releases/download/v1.2.0/myArc-1.2.0-arm64.dmg" length="195294329" type="application/octet-stream" sparkle:edSignature="Qg2vLfSEY9UFG9kAXlDueV7708mp6irzS+YgAqguYjkYoSK9jjh/42PqyrdwXlZlsUUd/ZjNYoC6TNVljONpDw=="/>
     </item>
   </channel>
 </rss>

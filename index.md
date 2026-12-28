@@ -149,7 +149,7 @@ Arc is sunsetting and its source was never open. **myArc is GPL-3.0 open source*
   Chromium 159 and Chrome Web Store extensions (Manifest V3), 1Password Touch ID on macOS, and built-in CLI and MCP control.
 - ### Yours to keep
 
-  Local JSON workspaces on disk, one-click Arc import with preview and undo, and optional Folder Sync on macOS and Linux through iCloud Drive, Syncthing, or any folder you choose, plus [iPadOS](https://myarc.dev/ipad/) sync.
+  Local JSON workspaces on disk, one-click Arc import with preview and undo, and optional end-to-end encrypted Direct Sync between macOS and Linux via iroh with no account.
 
 ## Faster than Chrome. 6.5× lighter than Zen.
 

@@ -151,7 +151,7 @@ Arc is sunsetting and its source was never open. **myArc is GPL-3.0 open source*
   Chromium 159 and Chrome Web Store extensions (Manifest V3), 1Password Touch ID on macOS, and built-in CLI and MCP control.
 - ### Yours to keep
 
-  Local JSON workspaces on disk, one-click Arc import with preview and undo, and optional Folder Sync on macOS and Linux through iCloud Drive, Syncthing, or any folder you choose, plus [iPadOS](https://myarc.dev/ipad/) sync.
+  Local JSON workspaces on disk, one-click Arc import with preview and undo, and optional end-to-end encrypted Direct Sync between macOS and Linux via iroh with no account.
 
 ## Faster than Chrome. 6.5× lighter than Zen.
 
@@ -478,7 +478,7 @@ December 28, 2026
 
 [Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v1.2.0/myArc-1.2.0-arm64.dmg)[Download for Linux](https://myarc.dev/download/#linux)[Download for iPadOS Public TestFlight](https://myarc.dev/ipad/)
 
-186.0 MB · Apple silicon · macOS 15\+ · Notarized
+195.3 MB · Apple silicon · macOS 15\+ · Notarized
 
 Or install with Homebrew
 
@@ -494,7 +494,7 @@ Verify download (SHA-256)
 
 SHA-256
 
-`c9e0666b91c66fac6df2d5c338583691b0ba30f8b1e59d1c958fec310b590ed0`
+`a97d9aec1ea74f8af89c8b20fc3e903cf36cc7b2e2a7da87d1f448853c63febb`
 
 ```
 shasum -a 256 ~/Downloads/myArc-1.2.0-arm64.dmg
@@ -900,9 +900,9 @@ Release notes for myArc on macOS (Apple silicon) and Linux (x86\_64 \& ARM64). L
 
    [GitHub release →](https://github.com/bitbonsai/myarc/releases/tag/v1.2.0)
 
-   - Added Folder and Settings Sync on macOS and Linux (iCloud Drive, Syncthing, Nextcloud, or any folder, no account) and Live Folders in the sidebar for RSS/Atom feeds.
+   - Added Direct Sync on macOS and Linux using iroh (`iroh-docs` and `iroh-blobs`): end-to-end encrypted peer-to-peer sync for Spaces, tabs, and settings with a pairing ticket and no account, plus Live Folders for RSS/Atom feeds.
    - Added frosted in-window blur on Linux for the Command Bar, sidebar popovers, Boost Editor, Feed Popover, and context menus, plus smooth sidebar toggle, hover-to-peek, compact floating Settings, and Omarchy support.
-   - Restored 20\+ Command Bar Actions, added `myarc dialog` and `myarc upload` for CLI/MCP, and fixed Linux tab loss on quit, Boost code crashes, and external links.
+   - Restored 20\+ Command Bar Actions, added `myarc dialog` and `myarc upload`, and fixed Linux quit tabs, Boost code crashes, and external links.
 2. ## [v1.1.7](https://myarc.dev/changelog/#v1.1.7)
 
    December 27, 2026
@@ -1850,7 +1850,7 @@ Because myArc compiles Chromium directly, Chrome Web Store extensions (Manifest 
 
 Arc required an account before you could open a tab, kept its source closed, and never shipped on Linux. myArc takes a different path:
 
-- There is no myArc account or server. By default, your workspace lives in a local JSON file next to your Chromium profile, written atomically with a `.bak` backup before each change. You can turn on **Sync with a folder** in `Settings > General > Folder Sync` to share Spaces, tabs and settings between computers through iCloud Drive, Syncthing or any synced folder. On macOS it also syncs Spaces and tabs with the iPadOS companion app (Bonsai Browser, on [Public TestFlight](https://myarc.dev/ipad/)). [Your data](https://myarc.dev/docs/your-data/) lists the paths on disk.
+- There is no myArc account or server. By default, your workspace lives in a local JSON file next to your Chromium profile, written atomically with a `.bak` backup before each change. You can turn on **Direct Sync** in `Settings > General > Direct Sync` to sync Spaces, tabs and settings directly between macOS and Linux computers over end-to-end encrypted peer-to-peer connections via iroh. [Your data](https://myarc.dev/docs/your-data/) lists the paths on disk.
 - Ad and tracker blocking is built in and enabled by default, with a per-site switch in the URL pill. See [Ad blocking](https://myarc.dev/docs/ad-blocking/).
 - Every release ships a signed, notarized Apple silicon DMG (and a Homebrew cask) alongside Linux `.tar.xz`, `.deb`, `.rpm`, and Arch `.pkg.tar.zst` packages for `x86_64` and `arm64`.
 - A bundled `myarc` CLI, local MCP server (`myarc mcp`), and embedded `myarc skill` guide let scripts or AI agents drive the browser inside an isolated Agent Space, or interact with a single tab you explicitly share via **Share with Agent**. Browser control is off by default in `Settings > Advanced > Agent Control`; JavaScript evaluation stays off until you confirm it, and every tool needs explicit approval. See [myArc and Agents](https://myarc.dev/docs/agents/).
@@ -1869,7 +1869,7 @@ Arc required an account before you could open a tab, kept its source closed, and
 | Peek, Split View, Little Arc | Yes | Yes (Split View holds up to 2 tabs) |
 | Boosts | CSS and JavaScript | CSS only |
 | Easels | Yes | No (out of scope) |
-| Sync | Arc cloud account | Optional Folder Sync per Profile on macOS and Linux (no myArc account) |
+| Sync | Arc cloud account | Optional Direct Sync per Profile on macOS and Linux via iroh (P2P, E2EE, no account) |
 | AI and agents | Built-in cloud AI | Off by default; CLI, MCP, `myarc skill`, Share with Agent, opt-in JS eval |
 | Built-in ad blocking | No | Yes, with per-site toggle |
 
@@ -1922,7 +1922,7 @@ Requires **iPadOS 17 or later**.
 
 Syncing is opt-in and set per Profile. Each Profile uses its own file (`profiles/<uuid>/workspace.json`) in your private iCloud container and merges concurrent edits safely across devices.
 
-1. On macOS, open `Settings > General > Folder Sync`. If the folder shown isn't `~/Library/Mobile Documents/iCloud~dev~myarc~browser/Documents`, click Choose Folder…, press `Cmd+Shift+G` and paste that path. Then turn on **Sync with a folder** for the Profile you want to share.
+1. Desktop myArc 1.2 uses peer-to-peer **Direct Sync** (iroh) between macOS and Linux. Profiles on macOS that already enabled iCloud Drive Folder Sync continue syncing with Bonsai Browser until Direct Sync is turned on for that Profile; iroh support for iPadOS is planned next.
 2. On iPadOS, open `Settings` in Bonsai Browser, select the matching Profile, and turn on **Sync with iCloud Drive**.
 3. Wait a few seconds for the first merge. Changes to Spaces, Favorites, folders, and pinned tabs sync automatically after that.
 
@@ -1987,7 +1987,7 @@ Linux desktop integration:
 
 - Little Arc windows set their own Wayland `app_id` and X11 `WM_CLASS` (`myarc-little-arc`), so tiling compositors like Hyprland and Sway can float them while main browser windows stay tiled. Links from other apps follow Air Traffic Control rules and open in Little Arc or a chosen Space. See [Tiling window managers on Linux](https://myarc.dev/docs/install/#tiling-window-managers-on-linux) for the window rules.
 - Window controls follow the desktop's button layout on Wayland, and `Settings > General` checks or sets myArc as the default browser through `xdg-settings`, including on Omarchy and Hyprland. The Settings window is compact and keeps equal minimum and maximum sizes so tiling compositors float it.
-- Release builds store your profile and workspace JSON under `${XDG_CONFIG_HOME:-~/.config}/myarc`. Turn on **Sync with a folder** in `Settings > General > Folder Sync` to share Spaces, tabs and settings with another macOS or Linux computer through a folder you choose. Nothing syncs to a myArc account or server.
+- Release builds store your profile and workspace JSON under `${XDG_CONFIG_HOME:-~/.config}/myarc`. Turn on **Direct Sync** in `Settings > General > Direct Sync` to sync Spaces, tabs and settings directly with another macOS or Linux computer over end-to-end encrypted peer-to-peer connections via iroh. Nothing syncs to a myArc account or server.
 - Widevine DRM is off by default. On Linux `x86_64`, enabling it in `Settings > General` downloads Google's Widevine component and activates DRM playback after a restart.
 - Browser control is off by default in `Settings > Advanced > Agent Control`. Enable it to drive an isolated Agent Space with `myarc`, share a single tab through **Share with Agent**, turn on `myarc eval` with a typed confirmation, or load the embedded `myarc skill` guide. See [myArc and Agents](https://myarc.dev/docs/agents/).
 
@@ -2042,7 +2042,7 @@ Both browsers separate tabs into workspaces, but they wire identity differently.
 
 myArc's sidebar also keeps Favorites in a top tile grid with live unread counts or dots and local hover previews for Gmail, Google Calendar, and HEY. The collapsed sidebar peeks open on left-edge hover, a visual Ctrl\+Tab switcher shows up to five recent tabs while Ctrl is held, and an optional top toolbar toggles with Cmd\+Shift\+D. The sidebar Mini Player controls background audio and video, automatic Picture-in-Picture keeps video visible when you switch tabs, and Linux can enable Widevine DRM as an opt-in in `Settings > General`.
 
-The bigger split is where your data lives. Zen offers optional Mozilla account sync across devices. myArc has no account or server: by default your workspace sits in local JSON files next to your Chromium profile (with a `.bak` backup written before each change), and you can turn on Folder Sync per Profile to share Spaces, tabs and settings through a folder you choose. See [Your data](https://myarc.dev/docs/your-data/).
+The bigger split is where your data lives. Zen offers optional Mozilla account sync across devices. myArc has no account or server: by default your workspace sits in local JSON files next to your Chromium profile (with a `.bak` backup written before each change), and you can turn on Direct Sync per Profile to sync Spaces, tabs and settings peer-to-peer over iroh with end-to-end encryption. See [Your data](https://myarc.dev/docs/your-data/).
 
 ## Importing, moving from Arc, and automating pages
 
@@ -2064,7 +2064,7 @@ myArc also ships a `myarc` CLI, a local MCP server (`myarc mcp`), and an embedde
 | Favorites and previews | Live unread counts or dots; local Gmail, Calendar, and HEY hover previews | Not built in |
 | Site styling | Built-in CSS Boosts | Zen Mods and `userContent.css` |
 | Ad blocking | Built in (uBlock Origin Lite) | Via extensions (such as uBlock Origin) |
-| Sync | Local JSON files; optional Folder Sync per Profile on macOS and Linux (no myArc account) | Optional Mozilla Sync |
+| Sync | Local JSON files; optional Direct Sync per Profile on macOS and Linux via iroh (P2P, E2EE, no account) | Optional Mozilla Sync |
 | CLI, MCP, and agents | Built in, opt-in, isolated Agent Space, Share with Agent, opt-in JS eval, `myarc skill` | None |
 
 ## Trade-offs
@@ -2098,7 +2098,7 @@ Dia moves away from Arc's sidebar hierarchy toward a simpler tab bar built aroun
 
 ## Accounts, license, and platforms
 
-Dia is closed source and requires an account tied to its hosted service. myArc is GPL-3.0, needs no account, and keeps your workspace in local JSON files on disk (with optional Folder Sync per Profile through a folder you choose). Nothing syncs to a myArc server. See [Your data](https://myarc.dev/docs/your-data/).
+Dia is closed source and requires an account tied to its hosted service. myArc is GPL-3.0, needs no account, and keeps your workspace in local JSON files on disk (with optional end-to-end encrypted Direct Sync per Profile via iroh). Nothing syncs to a myArc server. See [Your data](https://myarc.dev/docs/your-data/).
 
 myArc also ships on Linux (`x86_64` and `arm64`, with `.deb`, `.rpm`, Arch `.pkg.tar.zst`, and `.tar.xz` packages) alongside signed, notarized Apple silicon macOS builds. Windows is in progress, and Dia is available on macOS.
 
@@ -2118,7 +2118,7 @@ In Dia, cloud AI is always part of the browser. In myArc, AI is off by default. 
 | Peek, Split View, Little Arc, Boosts | Yes (CSS Boosts) | No |
 | Ad blocking | Built in (uBlock Origin Lite) | No |
 | Import | Arc (`StorableSidebar.json` or Markdown), Dia (live profiles and pinned tabs on macOS, bookmarks on Linux), Chrome, Safari, and Firefox bookmarks | Arc migration |
-| Sync | Local JSON; optional Folder Sync per Profile on macOS and Linux (no myArc account) | Requires a Dia account |
+| Sync | Local JSON; optional Direct Sync per Profile on macOS and Linux via iroh (P2P, E2EE, no account) | Requires a Dia account |
 | AI and agents | Off by default; Agent Space, Share with Agent, CLI, MCP, `myarc skill`, opt-in JS eval | Built-in cloud AI |
 
 ## Moving over
@@ -2169,7 +2169,7 @@ With Arc's desktop sunset in December 2026, several browsers are competing to ca
 
 - **macOS and Linux as equals:** Signed, notarized Apple silicon DMGs (and Homebrew) ship on the same release tag as native Arch, Debian/Ubuntu, Fedora/openSUSE, and tarball packages for Linux `x86_64` and `arm64`.
 - **Built-in agent control without forced AI:** Built-in AI is off by default. Instead, myArc ships a local `myarc` CLI, `myarc mcp` server, embedded `myarc skill`, isolated Agent Space, and single-tab **Share with Agent**. See [myArc and Agents](https://myarc.dev/docs/agents/).
-- **Local-first ownership:** Workspaces live in plain JSON files with `.bak` recovery, one-click Arc and Dia import, a built-in SQLite RSS reader, and optional Folder Sync with no myArc account.
+- **Local-first ownership:** Workspaces live in plain JSON files with `.bak` recovery, one-click Arc and Dia import, a built-in SQLite RSS reader, and optional end-to-end encrypted Direct Sync via iroh with no myArc account.
 
 See [Arc browser alternative](https://myarc.dev/docs/arc-browser-alternative/) for the full Arc-to-myArc breakdown, or grab myArc 1.2 on the [download page](https://myarc.dev/download/).
 
@@ -2215,7 +2215,7 @@ myArc won't delete your last Profile, a Profile that Spaces still use, or a Prof
 
 Switching to a Space in another Profile brings in that Profile's window at the same position and size, so it still feels like one window.
 
-Each Profile can turn on **Sync with a folder** in `Settings > General > Folder Sync` to share its Spaces, Favorites and tabs with your other computers, or with the iPadOS companion app on [Public TestFlight](https://myarc.dev/ipad/). [Your data](https://myarc.dev/docs/your-data/#folder-sync) covers the setup. Cookies, logins, history and extensions stay local.
+Each Profile can turn on **Direct Sync** in `Settings > General > Direct Sync` to sync its Spaces, Favorites, tabs and portable settings directly with your other macOS and Linux computers over end-to-end encrypted iroh connections. [Your data](https://myarc.dev/docs/your-data/#direct-sync) covers the setup. Cookies, logins, history and extensions stay local.
 
 ## Pinned tabs and Favorites
 
@@ -2369,7 +2369,7 @@ HTML: https://myarc.dev/docs/your-data/
 
 Where myArc keeps your workspace on disk on macOS and Linux, how to back it up, and what it sends over the network. There is no account.
 
-myArc has no account and nothing to sign in to. By default, everything it saves stays on your device. If you want the same Spaces and settings on another computer, turn on [Folder Sync](https://myarc.dev/docs/your-data/#folder-sync).
+myArc has no account and nothing to sign in to. By default, everything it saves stays on your device. If you want the same Spaces and settings on another computer, turn on [Direct Sync](https://myarc.dev/docs/your-data/#direct-sync).
 
 ## Where it lives
 
@@ -2390,32 +2390,26 @@ To back up everything, quit myArc and copy the whole data folder somewhere safe.
 
 To export from myArc, open `Settings > Advanced` and click Export… under Export Data, or type Export in the command bar. Save the file as `.json` to get a myArc Backup with Spaces, folders, pins, Favorites, Boosts, and feeds for every regular Profile, with no cookies, passwords, or history; `myarc import --from backup` can restore it. Save it as `.html` to get a bookmarks file any browser can import, with Favorites in a Favorites folder and one folder per Space that keeps your sidebar folders. With more than one Profile, each Profile gets its own folder, even when you export from a private window.
 
-## Folder Sync
+## Direct Sync
 
-Folder Sync keeps Spaces, tabs and settings the same on several computers by reading and writing files in a folder you choose. It works on macOS and Linux and is off by default. myArc only touches the folder. Moving the files between computers is up to iCloud Drive, Syncthing, Dropbox, Nextcloud or whatever else syncs it.
+Direct Sync keeps Spaces, tabs and portable settings in sync between your macOS and Linux computers directly, using [iroh](https://iroh.computer/) (`iroh-docs`, `iroh-blobs` and `iroh-gossip`). It is off by default. When it is off, myArc does not start the sync helper (`myarc-sync`) or open any sync sockets.
 
-To turn it on:
+To pair two computers:
 
-1. Open `Settings > General > Folder Sync`.
-2. On macOS, skip this step to use `iCloud Drive/myArc`, or click Choose Folder… to pick another. On Linux, click Choose Folder… and pick a folder your sync tool already shares.
-3. Turn on **Sync with a folder**. The switch applies to the current Profile, so repeat this in each Profile you want to sync.
-4. Do the same on your other computers, with the same folder and the same Profile names.
+1. Open `Settings > General > Direct Sync` on your first computer and turn on **Direct Sync**.
+2. Click **Copy Pairing Ticket**.
+3. Open `Settings > General > Direct Sync` on your second computer, turn on **Direct Sync**, paste the ticket, and click **Join**.
 
-Profiles are matched by name. A Profile called Work joins the Work Profile already in the folder and merges with it. If there is none, it starts its own. The folder itself is one choice for all Profiles.
+Each Profile has its own sync document and switch, so separate Profiles stay separate. Once paired, devices sync directly over end-to-end encrypted QUIC connections whenever both are online, and catch up automatically when a device comes back online. Click **Sync Now** to trigger an immediate check, or **Leave** to disconnect a device from the shared document.
 
-myArc syncs when it starts, a few seconds after you change something and when a file in the folder changes. Sync Now does it right away.
+Local sync keys and `iroh-docs` state live inside `<ProfileDir>/myarc-iroh-sync/` with mode `0700` and never leave the device. Treat a pairing ticket like a password: anyone with the ticket can join and edit that Profile's sync document.
 
-### Sync with an iPad
-
-Bonsai Browser on [iPadOS](https://myarc.dev/docs/ipad/) can only read its own iCloud folder, `~/Library/Mobile Documents/iCloud~dev~myarc~browser/`. If that folder already holds synced Profiles, myArc on macOS uses it by default. Otherwise click Choose Folder…, press `Cmd+Shift+G` and paste the path. Settings sync between computers only, not with the iPad.
+Profiles that already had Folder Sync enabled keep syncing until you switch Direct Sync on for that Profile.
 
 ### What syncs
 
-| File in the folder | Contents |
-| --- | --- |
-| `settings.json` | Custom shortcuts, Air Traffic Control rules, site searches, and the switches for Little Arc, Peek, Picture in Picture, the toolbar, the localhost ring and the quit warning |
-| `profiles/<uuid>/workspace.json` | One Profile's Spaces, Favorites, pinned tabs and Today tabs |
-| `profiles/<uuid>/settings.json` | That Profile's sidebar side, Media switch and cookie banner choice for feeds |
+- Spaces, Favorites, pinned tabs and Today tabs for that Profile
+- Custom shortcuts (kept separate per OS), Air Traffic Control rules, site searches, and portable UI switches (Little Arc, Peek, Picture in Picture, toolbar layout, localhost ring, quit warning, sidebar side, Media switch, and feed cookie banners)
 
 These stay on each computer:
 
@@ -2423,21 +2417,15 @@ These stay on each computer:
 - window sizes and positions
 - the permission for agents to control myArc
 - Widevine, WebKit playback and content blocker settings
-- the location of the sync folder
-
-macOS and Linux keep separate shortcuts, since their keys differ. An Air Traffic Control rule names its Profile and Space. On a computer without that Space, the rule opens links in your most recent Space.
+- device keys and local file paths
 
 ### When two computers disagree
 
-Changes to different things are merged. If two computers change the same setting before they sync, one value wins and both end up with it. The order of Spaces and tabs in the sidebar doesn't carry over.
-
-If a file in the folder is damaged, too large, a symbolic link or written by a newer version of myArc, syncing stops, the file stays as it is and Settings shows the reason. Your local data keeps working. A missing folder also stops syncing, so an unmounted drive never looks like an empty one.
-
-The files aren't encrypted. Anyone who can read the folder can read your tab addresses and settings.
+Changes to different Spaces, tabs or settings are merged. If two computers change the same item before syncing, one value wins and both converge. Payloads larger than 8 MiB or written by an incompatible schema are rejected so local data stays safe.
 
 ## What goes over the network
 
-myArc adds no analytics and no usage tracking. Folder Sync sends nothing itself, though the tool that syncs your folder does. myArc makes two kinds of request of its own.
+myArc adds no analytics and no usage tracking. When Direct Sync is on, `myarc-sync` connects directly to your paired devices over end-to-end encrypted QUIC; when direct UDP hole-punching is blocked by strict NAT or firewalls, iroh falls back to relaying encrypted QUIC packets through its relay servers (relays never see decrypted workspace data). myArc also makes two small requests of its own:
 
 myArc asks myarc.dev once a day whether a newer build is out. When you install one, it downloads from GitHub.
 

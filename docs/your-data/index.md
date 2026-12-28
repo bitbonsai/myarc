@@ -4,7 +4,7 @@ HTML: https://myarc.dev/docs/your-data/
 
 Where myArc keeps your workspace on disk on macOS and Linux, how to back it up, and what it sends over the network. There is no account.
 
-myArc has no account and nothing to sign in to. By default, everything it saves stays on your device. If you want the same Spaces and settings on another computer, turn on [Folder Sync](https://myarc.dev/docs/your-data/#folder-sync).
+myArc has no account and nothing to sign in to. By default, everything it saves stays on your device. If you want the same Spaces and settings on another computer, turn on [Direct Sync](https://myarc.dev/docs/your-data/#direct-sync).
 
 ## Where it lives
 
@@ -25,32 +25,26 @@ To back up everything, quit myArc and copy the whole data folder somewhere safe.
 
 To export from myArc, open `Settings > Advanced` and click Export… under Export Data, or type Export in the command bar. Save the file as `.json` to get a myArc Backup with Spaces, folders, pins, Favorites, Boosts, and feeds for every regular Profile, with no cookies, passwords, or history; `myarc import --from backup` can restore it. Save it as `.html` to get a bookmarks file any browser can import, with Favorites in a Favorites folder and one folder per Space that keeps your sidebar folders. With more than one Profile, each Profile gets its own folder, even when you export from a private window.
 
-## Folder Sync
+## Direct Sync
 
-Folder Sync keeps Spaces, tabs and settings the same on several computers by reading and writing files in a folder you choose. It works on macOS and Linux and is off by default. myArc only touches the folder. Moving the files between computers is up to iCloud Drive, Syncthing, Dropbox, Nextcloud or whatever else syncs it.
+Direct Sync keeps Spaces, tabs and portable settings in sync between your macOS and Linux computers directly, using [iroh](https://iroh.computer/) (`iroh-docs`, `iroh-blobs` and `iroh-gossip`). It is off by default. When it is off, myArc does not start the sync helper (`myarc-sync`) or open any sync sockets.
 
-To turn it on:
+To pair two computers:
 
-1. Open `Settings > General > Folder Sync`.
-2. On macOS, skip this step to use `iCloud Drive/myArc`, or click Choose Folder… to pick another. On Linux, click Choose Folder… and pick a folder your sync tool already shares.
-3. Turn on **Sync with a folder**. The switch applies to the current Profile, so repeat this in each Profile you want to sync.
-4. Do the same on your other computers, with the same folder and the same Profile names.
+1. Open `Settings > General > Direct Sync` on your first computer and turn on **Direct Sync**.
+2. Click **Copy Pairing Ticket**.
+3. Open `Settings > General > Direct Sync` on your second computer, turn on **Direct Sync**, paste the ticket, and click **Join**.
 
-Profiles are matched by name. A Profile called Work joins the Work Profile already in the folder and merges with it. If there is none, it starts its own. The folder itself is one choice for all Profiles.
+Each Profile has its own sync document and switch, so separate Profiles stay separate. Once paired, devices sync directly over end-to-end encrypted QUIC connections whenever both are online, and catch up automatically when a device comes back online. Click **Sync Now** to trigger an immediate check, or **Leave** to disconnect a device from the shared document.
 
-myArc syncs when it starts, a few seconds after you change something and when a file in the folder changes. Sync Now does it right away.
+Local sync keys and `iroh-docs` state live inside `<ProfileDir>/myarc-iroh-sync/` with mode `0700` and never leave the device. Treat a pairing ticket like a password: anyone with the ticket can join and edit that Profile's sync document.
 
-### Sync with an iPad
-
-Bonsai Browser on [iPadOS](https://myarc.dev/docs/ipad/) can only read its own iCloud folder, `~/Library/Mobile Documents/iCloud~dev~myarc~browser/`. If that folder already holds synced Profiles, myArc on macOS uses it by default. Otherwise click Choose Folder…, press `Cmd+Shift+G` and paste the path. Settings sync between computers only, not with the iPad.
+Profiles that already had Folder Sync enabled keep syncing until you switch Direct Sync on for that Profile.
 
 ### What syncs
 
-| File in the folder | Contents |
-| --- | --- |
-| `settings.json` | Custom shortcuts, Air Traffic Control rules, site searches, and the switches for Little Arc, Peek, Picture in Picture, the toolbar, the localhost ring and the quit warning |
-| `profiles/<uuid>/workspace.json` | One Profile's Spaces, Favorites, pinned tabs and Today tabs |
-| `profiles/<uuid>/settings.json` | That Profile's sidebar side, Media switch and cookie banner choice for feeds |
+- Spaces, Favorites, pinned tabs and Today tabs for that Profile
+- Custom shortcuts (kept separate per OS), Air Traffic Control rules, site searches, and portable UI switches (Little Arc, Peek, Picture in Picture, toolbar layout, localhost ring, quit warning, sidebar side, Media switch, and feed cookie banners)
 
 These stay on each computer:
 
@@ -58,21 +52,15 @@ These stay on each computer:
 - window sizes and positions
 - the permission for agents to control myArc
 - Widevine, WebKit playback and content blocker settings
-- the location of the sync folder
-
-macOS and Linux keep separate shortcuts, since their keys differ. An Air Traffic Control rule names its Profile and Space. On a computer without that Space, the rule opens links in your most recent Space.
+- device keys and local file paths
 
 ### When two computers disagree
 
-Changes to different things are merged. If two computers change the same setting before they sync, one value wins and both end up with it. The order of Spaces and tabs in the sidebar doesn't carry over.
-
-If a file in the folder is damaged, too large, a symbolic link or written by a newer version of myArc, syncing stops, the file stays as it is and Settings shows the reason. Your local data keeps working. A missing folder also stops syncing, so an unmounted drive never looks like an empty one.
-
-The files aren't encrypted. Anyone who can read the folder can read your tab addresses and settings.
+Changes to different Spaces, tabs or settings are merged. If two computers change the same item before syncing, one value wins and both converge. Payloads larger than 8 MiB or written by an incompatible schema are rejected so local data stays safe.
 
 ## What goes over the network
 
-myArc adds no analytics and no usage tracking. Folder Sync sends nothing itself, though the tool that syncs your folder does. myArc makes two kinds of request of its own.
+myArc adds no analytics and no usage tracking. When Direct Sync is on, `myarc-sync` connects directly to your paired devices over end-to-end encrypted QUIC; when direct UDP hole-punching is blocked by strict NAT or firewalls, iroh falls back to relaying encrypted QUIC packets through its relay servers (relays never see decrypted workspace data). myArc also makes two small requests of its own:
 
 myArc asks myarc.dev once a day whether a newer build is out. When you install one, it downloads from GitHub.
 

@@ -17,7 +17,7 @@ December 28, 2026
 
 [Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v1.2.0/myArc-1.2.0-arm64.dmg)[Download for Linux](https://myarc.dev/download/#linux)[Download for iPadOS Public TestFlight](https://myarc.dev/ipad/)
 
-186.0 MB · Apple silicon · macOS 15\+ · Notarized
+195.3 MB · Apple silicon · macOS 15\+ · Notarized
 
 Or install with Homebrew
 
@@ -33,7 +33,7 @@ Verify download (SHA-256)
 
 SHA-256
 
-`c9e0666b91c66fac6df2d5c338583691b0ba30f8b1e59d1c958fec310b590ed0`
+`a97d9aec1ea74f8af89c8b20fc3e903cf36cc7b2e2a7da87d1f448853c63febb`
 
 ```
 shasum -a 256 ~/Downloads/myArc-1.2.0-arm64.dmg
