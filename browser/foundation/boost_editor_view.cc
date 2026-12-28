@@ -19,6 +19,7 @@
 #include "base/location.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
+#include "build/build_config.h"
 #include "base/no_destructor.h"
 #include "base/rand_util.h"
 #include "base/scoped_observation.h"
@@ -2049,7 +2050,34 @@ class BoostEditorView;
 class BoostEditorBubbleDelegate final : public views::BubbleDialogDelegate {
  public:
   explicit BoostEditorBubbleDelegate(views::View* anchor)
-      : views::BubbleDialogDelegate(anchor, views::BubbleBorder::TOP_RIGHT) {}
+      : views::BubbleDialogDelegate(anchor, views::BubbleBorder::TOP_RIGHT) {
+#if BUILDFLAG(IS_LINUX)
+    set_available_screen_bounds_callback(base::BindRepeating(
+        [](const views::BubbleDialogDelegate* self, const gfx::Rect&) {
+          const views::Widget* window = self->anchor_widget();
+          return window ? window->GetClientAreaBoundsInScreen() : gfx::Rect();
+        },
+        base::Unretained(this)));
+#endif
+  }
+
+#if BUILDFLAG(IS_LINUX)
+  // Drawn inside the browser window, so ApplyBubbleGlass can blur the page.
+  void OnBeforeBubbleWidgetInit(views::Widget::InitParams* params,
+                                views::Widget* widget) const override {
+    params->use_accelerated_widget_override = false;
+  }
+
+  gfx::Rect GetBubbleBounds() override {
+    gfx::Rect bounds = views::BubbleDialogDelegate::GetBubbleBounds();
+    if (const views::Widget* window = anchor_widget()) {
+      gfx::Rect client = window->GetClientAreaBoundsInScreen();
+      client.Inset(8);
+      bounds.AdjustToFit(client);
+    }
+    return bounds;
+  }
+#endif
 
   gfx::Rect GetAnchorRect() const override {
     const gfx::Rect rect = views::BubbleDialogDelegate::GetAnchorRect();

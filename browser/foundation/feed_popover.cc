@@ -11,6 +11,7 @@
 #include "base/no_destructor.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/single_thread_task_runner.h"
+#include "build/build_config.h"
 #include "cc/paint/paint_flags.h"
 #include "chrome/browser/profiles/profile.h"
 #include "content/public/browser/page_navigator.h"
@@ -18,6 +19,7 @@
 #include "myarc/control_views.h"
 #include "myarc/feed_viewer.h"
 #include "myarc/feeds_service.h"
+#include "myarc/glass_mac.h"
 #include "myarc/icons.h"
 #include "ui/base/metadata/metadata_header_macros.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
@@ -265,6 +267,38 @@ class FeedPopoverContent final : public views::View {
 BEGIN_METADATA(FeedPopoverContent)
 END_METADATA
 
+class FeedBubbleDelegate final : public views::BubbleDialogDelegate {
+ public:
+  explicit FeedBubbleDelegate(views::View* anchor)
+      : views::BubbleDialogDelegate(anchor, views::BubbleBorder::TOP_LEFT) {
+#if BUILDFLAG(IS_LINUX)
+    set_available_screen_bounds_callback(base::BindRepeating(
+        [](const views::BubbleDialogDelegate* self, const gfx::Rect&) {
+          const views::Widget* window = self->anchor_widget();
+          return window ? window->GetClientAreaBoundsInScreen() : gfx::Rect();
+        },
+        base::Unretained(this)));
+#endif
+  }
+
+#if BUILDFLAG(IS_LINUX)
+  void OnBeforeBubbleWidgetInit(views::Widget::InitParams* params,
+                                views::Widget* widget) const override {
+    params->use_accelerated_widget_override = false;
+  }
+
+  gfx::Rect GetBubbleBounds() override {
+    gfx::Rect bounds = views::BubbleDialogDelegate::GetBubbleBounds();
+    if (const views::Widget* window = anchor_widget()) {
+      gfx::Rect client = window->GetClientAreaBoundsInScreen();
+      client.Inset(8);
+      bounds.AdjustToFit(client);
+    }
+    return bounds;
+  }
+#endif
+};
+
 }  // namespace
 
 void ShowFeedPopover(views::View* anchor, content::WebContents* web_contents) {
@@ -279,8 +313,7 @@ void ShowFeedPopover(views::View* anchor, content::WebContents* web_contents) {
   if (feeds.empty()) {
     return;
   }
-  auto delegate = std::make_unique<views::BubbleDialogDelegate>(
-      anchor, views::BubbleBorder::TOP_LEFT);
+  auto delegate = std::make_unique<FeedBubbleDelegate>(anchor);
   delegate->SetButtons(static_cast<int>(ui::mojom::DialogButton::kNone));
   delegate->SetShowCloseButton(false);
   delegate->set_margins(gfx::Insets::VH(14, 16));
@@ -296,6 +329,15 @@ void ShowFeedPopover(views::View* anchor, content::WebContents* web_contents) {
   ActivePopover& slot = PopoverSlot();
   slot.delegate = std::move(delegate);
   slot.widget = views::BubbleDialogDelegate::CreateBubble(slot.delegate.get());
+  const ui::ColorProvider* provider = slot.widget->GetColorProvider();
+  const bool dark =
+      !provider ||
+      color_utils::IsDark(provider->GetColor(ui::kColorBubbleBackground));
+  ApplyBubbleGlass(*slot.widget, GlassMaterial::kPopover, dark,
+                   dark ? SkColorSetARGB(0x80, 0x16, 0x17, 0x1C)
+                        : SkColorSetARGB(0xD2, 0xFB, 0xFB, 0xFE),
+                   dark ? SkColorSetRGB(0x22, 0x22, 0x24)
+                        : SkColorSetRGB(0xF6, 0xF6, 0xF8));
   slot.widget->Show();
 }
 

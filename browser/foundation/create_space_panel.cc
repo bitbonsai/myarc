@@ -213,6 +213,17 @@ class SpacePickerBubbleDelegate final : public views::BubbleDialogDelegate {
                                 views::Widget* widget) const override {
     params->use_accelerated_widget_override = false;
   }
+
+  // BubbleFrameView doesn't clamp LEFT_CENTER popovers against the window top.
+  gfx::Rect GetBubbleBounds() override {
+    gfx::Rect bounds = views::BubbleDialogDelegate::GetBubbleBounds();
+    if (const views::Widget* window = anchor_widget()) {
+      gfx::Rect client = window->GetClientAreaBoundsInScreen();
+      client.Inset(8);
+      bounds.AdjustToFit(client);
+    }
+    return bounds;
+  }
 #endif
 
   gfx::Rect GetAnchorRect() const override {
