@@ -85,7 +85,7 @@ Copy
 
 SHA-256 checksum
 
-SHA-256 `6e2ebe2b05514fa614ac1e5386a9a4c177db2185fb6e89df89404d62daf0f7ab`
+SHA-256 `bf2b20b065a1e37a66f260560ec87c3be7830f07e796639d404e5b126c6ac92e`
 
 ARM64[Download myarc-bin-1.2.0-1-aarch64.pkg.tar.zst](https://github.com/bitbonsai/myarc/releases/download/v1.2.0/myarc-bin-1.2.0-1-aarch64.pkg.tar.zst)
 
@@ -99,7 +99,7 @@ Copy
 
 SHA-256 checksum
 
-SHA-256 `98f783226eb5c33de0bb07bc09dcc4df65bf80c7ab32dd872acfa03af3c14938`
+SHA-256 `81a19fc3bfb18c6e59db71c5823bf53d03668ef7723f2590eb5fe17f1e2e7d15`
 
 ### Debian / Ubuntu
 
@@ -117,7 +117,7 @@ Copy
 
 SHA-256 checksum
 
-SHA-256 `d09c77078150d171a4a96493a26b69c3259541838741b66a196666a497e9f28c`
+SHA-256 `969e041a8bdfed92b26aca38a153f52621c2160865036022038579d3890b34bd`
 
 ARM64[Download myArc-1.2.0-linux-arm64.deb](https://github.com/bitbonsai/myarc/releases/download/v1.2.0/myArc-1.2.0-linux-arm64.deb)
 
@@ -131,7 +131,7 @@ Copy
 
 SHA-256 checksum
 
-SHA-256 `8a1478abed530139d11654429d266f3343c87683b46a3b54a6305497e2914b6e`
+SHA-256 `2f8684d85b4503a0ffa8b9853add5e210b002d416834d02c07bd4c4e7766ce53`
 
 ### Fedora / openSUSE
 
@@ -149,7 +149,7 @@ Copy
 
 SHA-256 checksum
 
-SHA-256 `9adf76f9d3567242022ac971f91edd37dbd3429e818e100bf53996803a2dd3cb`
+SHA-256 `62854f3d6964dbd234cd9bf62ae9e375554583ddc917c63d55ae761a789f248f`
 
 ARM64[Download myArc-1.2.0-linux-aarch64.rpm](https://github.com/bitbonsai/myarc/releases/download/v1.2.0/myArc-1.2.0-linux-aarch64.rpm)
 
@@ -163,7 +163,7 @@ Copy
 
 SHA-256 checksum
 
-SHA-256 `d4ea61899426b9833108b05bf80097486b0d2cc809264af392c614fe142ad665`
+SHA-256 `23055a2664c20e95514555f5eb0f1339bc2178130fc88d8c2c5b532663257ad9`
 
 ### Other Linux distros
 
@@ -181,7 +181,7 @@ Copy
 
 SHA-256 checksum
 
-SHA-256 `a7fbc80bc3dd42cf77ef05ecdbb5bcb8f5d3d614feb5eb8508445f17bedaf69c`
+SHA-256 `20a1d0c26d07c2663465ab315952fd9aecd4ae92f0cf1b8d1c9717bb2ff7c193`
 
 ARM64[Download myArc-1.2.0-linux-arm64.tar.xz](https://github.com/bitbonsai/myarc/releases/download/v1.2.0/myArc-1.2.0-linux-arm64.tar.xz)
 
@@ -195,7 +195,7 @@ Copy
 
 SHA-256 checksum
 
-SHA-256 `8d9bc810abf09a46e046bfd9174e546fd0079a04d2808d820250d5716b16b083`
+SHA-256 `8016fe56daaaa0545dcb8848240d3f71bb57b8d0c14616edaf70825dc0c012ae`
 
 - [Feedback and chat](https://app.slirc.org/#myarc-general)
 
