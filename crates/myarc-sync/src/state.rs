@@ -1,0 +1,222 @@
+//! What survives a restart, all inside the owner-only data directory.
+//!
+//! `iroh-docs` and `iroh-blobs` keep the document, its write key, the author key
+//! and the content. This module adds the device key and a small `state.json`.
+
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Read, Write};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result, bail};
+use iroh::{EndpointAddr, EndpointId, SecretKey, TransportAddr};
+use iroh_docs::NamespaceId;
+use serde::{Deserialize, Serialize};
+
+const KEY_FILE: &str = "secret-key";
+const STATE_FILE: &str = "state.json";
+const MAX_STATE_BYTES: u64 = 256 * 1024;
+/// Paired devices whose addresses are remembered.
+pub const MAX_PEERS: usize = 32;
+/// Addresses remembered per device.
+const MAX_ADDRS: usize = 32;
+
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct State {
+    /// The active document.
+    pub namespace: Option<NamespaceId>,
+    /// Devices that share the active document, most recently learned last.
+    pub peers: Vec<EndpointAddr>,
+    /// UDP ports to bind again, so addresses other devices saved stay valid.
+    pub port_v4: u16,
+    pub port_v6: u16,
+    pub last_sync_ms: u64,
+    /// Timestamp of the newest remote write already sent to the browser.
+    pub delivered_workspace_us: u64,
+    pub delivered_settings_us: u64,
+}
+
+impl State {
+    /// Points at another document, or none, and forgets what belonged to the
+    /// previous one.
+    pub fn switch(&mut self, namespace: Option<NamespaceId>) {
+        *self = Self {
+            namespace,
+            port_v4: self.port_v4,
+            port_v6: self.port_v6,
+            ..Self::default()
+        };
+    }
+
+    /// Merges what is known about a device. Fresh IP addresses replace the saved
+    /// ones. A saved relay stays when the new information names none, because a
+    /// direct connection doesn't report it.
+    pub fn remember(&mut self, id: EndpointId, addrs: impl IntoIterator<Item = TransportAddr>) {
+        let mut addrs: Vec<_> = addrs.into_iter().collect();
+        let at = self.peers.iter().position(|peer| peer.id == id);
+        if let Some(at) = at {
+            let known = &self.peers[at].addrs;
+            let has_relay = addrs.iter().any(TransportAddr::is_relay);
+            let has_ip = addrs.iter().any(TransportAddr::is_ip);
+            addrs.extend(
+                known
+                    .iter()
+                    .filter(|addr| (addr.is_relay() && !has_relay) || (addr.is_ip() && !has_ip))
+                    .cloned(),
+            );
+        }
+        // Relays first, so the cap never drops them.
+        addrs.sort_by_key(|addr| !addr.is_relay());
+        addrs.truncate(MAX_ADDRS);
+        let peer = EndpointAddr::from_parts(id, addrs);
+        match at {
+            Some(at) => self.peers[at] = peer,
+            None => {
+                if self.peers.len() >= MAX_PEERS {
+                    self.peers.remove(0);
+                }
+                self.peers.push(peer);
+            }
+        }
+    }
+}
+
+/// The data directory.
+#[derive(Debug, Clone)]
+pub struct DataDir(PathBuf);
+
+impl DataDir {
+    /// Creates the directory, or tightens an existing one, to mode 0700.
+    pub fn open(path: &Path) -> Result<Self> {
+        fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(path)
+            .context("cannot create the data directory")?;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700))
+            .context("cannot restrict the data directory")?;
+        Ok(Self(path.to_owned()))
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+
+    /// Loads this device's key, creating it on first use.
+    pub fn secret_key(&self) -> Result<SecretKey> {
+        const BAD_KEY: &str = "the device key file is damaged";
+        match self
+            .read(KEY_FILE, 33)
+            .context("cannot read the device key")?
+        {
+            Some(bytes) => {
+                let Ok(bytes) = <[u8; 32]>::try_from(bytes) else {
+                    bail!(BAD_KEY);
+                };
+                Ok(SecretKey::from_bytes(&bytes))
+            }
+            None => {
+                let key = SecretKey::generate();
+                self.write(KEY_FILE, &key.to_bytes())
+                    .context("cannot save the device key")?;
+                Ok(key)
+            }
+        }
+    }
+
+    /// Loads the saved state. A damaged file is an error rather than a fresh
+    /// start, which would silently unpair the device.
+    pub fn load_state(&self) -> Result<State> {
+        let bytes = self
+            .read(STATE_FILE, MAX_STATE_BYTES)
+            .context("cannot read the sync state")?;
+        match bytes {
+            Some(bytes) => serde_json::from_slice(&bytes)
+                .map_err(|_| anyhow::anyhow!("the sync state file is damaged")),
+            None => Ok(State::default()),
+        }
+    }
+
+    pub fn save_state(&self, state: &State) -> Result<()> {
+        let bytes = serde_json::to_vec(state).context("cannot encode the sync state")?;
+        self.write(STATE_FILE, &bytes)
+            .context("cannot save the sync state")
+    }
+
+    fn read(&self, name: &str, max: u64) -> io::Result<Option<Vec<u8>>> {
+        let file = match File::open(self.0.join(name)) {
+            Ok(file) => file,
+            Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(err) => return Err(err),
+        };
+        let mut bytes = Vec::new();
+        file.take(max + 1).read_to_end(&mut bytes)?;
+        if bytes.len() as u64 > max {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "file too large"));
+        }
+        Ok(Some(bytes))
+    }
+
+    /// Replaces a file atomically, so a crash leaves the old or the new one.
+    fn write(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
+        let temporary = self.0.join(format!("{name}.tmp"));
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&temporary)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        fs::rename(&temporary, self.0.join(name))?;
+        File::open(&self.0)?.sync_all()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ip(addr: &str) -> TransportAddr {
+        TransportAddr::Ip(addr.parse().unwrap())
+    }
+
+    #[test]
+    fn remembers_peers_within_bounds() {
+        let mut state = State::default();
+        let id = SecretKey::from_bytes(&[1; 32]).public();
+        let relay = TransportAddr::Relay("https://relay.example".parse().unwrap());
+        state.remember(id, [relay.clone(), ip("10.0.0.1:1")]);
+        state.remember(id, [ip("10.0.0.2:2")]);
+        assert_eq!(
+            state.peers,
+            [EndpointAddr::from_parts(id, [relay, ip("10.0.0.2:2")])]
+        );
+        state.remember(id, []);
+        assert_eq!(state.peers[0].addrs.len(), 2);
+        for seed in 2..=(MAX_PEERS as u8 + 5) {
+            state.remember(SecretKey::from_bytes(&[seed; 32]).public(), []);
+        }
+        assert_eq!(state.peers.len(), MAX_PEERS);
+    }
+
+    #[test]
+    fn switching_forgets_the_old_document() {
+        let mut state = State {
+            port_v4: 7,
+            last_sync_ms: 9,
+            delivered_workspace_us: 9,
+            ..State::default()
+        };
+        state.remember(SecretKey::from_bytes(&[1; 32]).public(), []);
+        state.switch(None);
+        assert_eq!(
+            state,
+            State {
+                port_v4: 7,
+                ..State::default()
+            }
+        );
+    }
+}

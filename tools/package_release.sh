@@ -5,7 +5,8 @@
 # Strips local symbols from the main and framework binaries before signing.
 # Builds the myarc CLI in release mode and bundles it as Contents/Helpers/myarc.
 # It reports VERSION through MYARC_VERSION, so the approval card shows the
-# release label.
+# release label. Bundles the myarc-sync helper the same way, as
+# Contents/Helpers/myarc-sync.
 # Signs inside out with the hardened runtime, a secure timestamp and Chromium's
 # own entitlements from chrome/app (JIT for the renderer and GPU helpers).
 # With a Developer ID and the notarytool keychain profile NOTARY_PROFILE, it
@@ -93,13 +94,17 @@ ditto "$SPARKLE/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
 cp "$SPARKLE/LICENSE" "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/Resources/LICENSE"
 xattr -cr "$APP"
 
-# The CLI and MCP server ships inside the bundle and gets the app's signature.
-MYARC_VERSION="$VERSION" cargo build --manifest-path "$ROOT/Cargo.toml" --release --locked -p myarc-cli --target aarch64-apple-darwin
+# The CLI and MCP server and the sync helper ship inside the bundle and get the
+# app's signature.
+MYARC_VERSION="$VERSION" cargo build --manifest-path "$ROOT/Cargo.toml" --release --locked -p myarc-cli -p myarc-sync --target aarch64-apple-darwin
 CTL="$APP/Contents/Helpers/myarc"
 mkdir -p "$APP/Contents/Helpers"
 cp "$ROOT/target/aarch64-apple-darwin/release/myarc" "$CTL"
 "$CTL" --help >/dev/null
 case "$("$CTL" --version)" in "myarc $VERSION "*) ;; *) echo "myarc does not report $VERSION" >&2; exit 1;; esac
+SYNC="$APP/Contents/Helpers/myarc-sync"
+cp "$ROOT/target/aarch64-apple-darwin/release/myarc-sync" "$SYNC"
+[ "$("$SYNC" --version)" = "myarc-sync $VERSION" ] || { echo "myarc-sync does not report $VERSION" >&2; exit 1; }
 
 # The app menu shows this label above About. CFBundleShortVersionString
 # stays Chromium's. Sparkle reads the feed, key and automatic checks from here.
@@ -122,12 +127,12 @@ FRAMEWORK=$(find "$APP/Contents/Frameworks/myArc Framework.framework/Versions" -
 [ -n "$FRAMEWORK" ] || { echo "framework binary missing in $APP" >&2; exit 1; }
 # symbol_level = 0 still leaves local symbols in the framework, about 230 MB of
 # a 600 MB binary. strip -x drops them and keeps the exported ones. Sparkle and
-# the myarc CLI ship as built. Signing below replaces the linker's signature.
+# the myarc helpers ship as built. Signing below replaces the linker's signature.
 strip -x "$BIN" "$FRAMEWORK"
-if otool -XL "$BIN" "$FRAMEWORK" "$CTL" | grep -E '/out/|/Users/' ; then
+if otool -XL "$BIN" "$FRAMEWORK" "$CTL" "$SYNC" | grep -E '/out/|/Users/' ; then
   echo "binary references the build tree" >&2; exit 1
 fi
-echo "otool: no build-tree references in $(basename "$BIN"), $(basename "$FRAMEWORK") or myarc"
+echo "otool: no build-tree references in $(basename "$BIN"), $(basename "$FRAMEWORK"), myarc or myarc-sync"
 CTL_VER="$("$CTL" --version)"
 case "$CTL_VER" in
   "myarc ${VERSION} "*) ;;
@@ -180,9 +185,11 @@ sign --options runtime "$SP/Autoupdate"
 sign --options runtime "$SP/Updater.app"
 sign "$APP/Contents/Frameworks/Sparkle.framework"
 sign --options "$FULL" "$CTL"
+sign --options "$FULL" "$SYNC"
 sign --options "$FULL" --entitlements "$ENTITLEMENTS/app-entitlements.plist" "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"
 codesign --verify --strict "$CTL"
+codesign --verify --strict "$SYNC"
 echo "myarc: $(codesign -dvv "$CTL" 2>&1 | sed -n 's/^Authority=//p' | head -1)"
 
 # Notarize only with a Developer ID and a working keychain profile.

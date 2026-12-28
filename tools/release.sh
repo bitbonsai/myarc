@@ -252,12 +252,19 @@ if [ "$SKIP_BUILD" != "1" ]; then
   (cd "$SRC" && nice -n 19 ionice -c 3 autoninja -j 3 -C out/MyarcLinux chrome &&
     nice -n 19 ionice -c 3 autoninja -j 3 -C out/MyarcLinuxArm64 chrome) >&2
 fi
-# Always rebuild myarc-cli (~4s total) so the bundled CLI version matches VERSION even with SKIP_BUILD=1.
-MYARC_VERSION="$VERSION" cargo build --release --locked -p myarc-cli >&2
+# Always rebuild the helpers so their bundled version matches VERSION even with SKIP_BUILD=1.
+MYARC_VERSION="$VERSION" cargo build --release --locked -p myarc-cli -p myarc-sync >&2
+# The crypto in myarc-sync (ring, blake3) compiles C and assembly, so the C
+# compiler needs the same target and sysroot as the linker.
+ARM64_SYSROOT="$SRC/build/linux/debian_bullseye_arm64-sysroot"
+[ -d "$ARM64_SYSROOT" ] || { echo "arm64 sysroot missing: $ARM64_SYSROOT" >&2; exit 1; }
 MYARC_VERSION="$VERSION" \
+  CC_aarch64_unknown_linux_gnu="$SRC/third_party/llvm-build/Release+Asserts/bin/clang" \
+  AR_aarch64_unknown_linux_gnu="$SRC/third_party/llvm-build/Release+Asserts/bin/llvm-ar" \
+  CFLAGS_aarch64_unknown_linux_gnu="--target=aarch64-unknown-linux-gnu --sysroot=$ARM64_SYSROOT" \
   CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER="$SRC/third_party/llvm-build/Release+Asserts/bin/clang" \
-  CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-C link-arg=--target=aarch64-unknown-linux-gnu -C link-arg=--sysroot=$SRC/build/linux/debian_bullseye_arm64-sysroot -C link-arg=-fuse-ld=lld" \
-  cargo build --release --locked -p myarc-cli --target aarch64-unknown-linux-gnu >&2
+  CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-C link-arg=--target=aarch64-unknown-linux-gnu -C link-arg=--sysroot=$ARM64_SYSROOT -C link-arg=-fuse-ld=lld" \
+  cargo build --release --locked -p myarc-cli -p myarc-sync --target aarch64-unknown-linux-gnu >&2
 
 CREDITS="$OUT/credits.html"
 mkdir -p "$OUT"
@@ -274,10 +281,16 @@ case "$CLI_X64_VER" in
   "myarc ${VERSION} "*) ;;
   *) echo "x86_64 CLI version mismatch: got '${CLI_X64_VER}', expected 'myarc ${VERSION} ...'" >&2; exit 1 ;;
 esac
+SYNC_X64="$REPO/target/release/myarc-sync"
+SYNC_ARM64="$REPO/target/aarch64-unknown-linux-gnu/release/myarc-sync"
+[ -x "$SYNC_X64" ] || { echo "Missing x86_64 myarc-sync at $SYNC_X64" >&2; exit 1; }
+[ -x "$SYNC_ARM64" ] || { echo "Missing arm64 myarc-sync at $SYNC_ARM64" >&2; exit 1; }
+SYNC_X64_VER="$("$SYNC_X64" --version)"
+[ "$SYNC_X64_VER" = "myarc-sync ${VERSION}" ] || { echo "x86_64 myarc-sync version mismatch: got '${SYNC_X64_VER}', expected 'myarc-sync ${VERSION}'" >&2; exit 1; }
 
 # x86_64 tar + deb + rpm + arch pkg
 VERSION="$VERSION" TAG="$TAG" ARCH=x86_64 BUILD_DIR="$SRC/out/MyarcLinux" \
-  CREDITS_FILE="$CREDITS" MYARC_CLI="$CLI_X64" OUT="$OUT" \
+  CREDITS_FILE="$CREDITS" MYARC_CLI="$CLI_X64" MYARC_SYNC="$SYNC_X64" OUT="$OUT" \
   bash "$REPO/packaging/linux/build.sh" >&2
 
 VERSION="$VERSION" ARCH=x86_64 TARBALL="$OUT/myArc-$VERSION-linux-x86_64.tar.xz" OUT="$OUT" \
@@ -285,7 +298,7 @@ VERSION="$VERSION" ARCH=x86_64 TARBALL="$OUT/myArc-$VERSION-linux-x86_64.tar.xz"
 
 # arm64 tar + deb + rpm + arch pkg
 VERSION="$VERSION" TAG="$TAG" ARCH=arm64 BUILD_DIR="$SRC/out/MyarcLinuxArm64" \
-  CREDITS_FILE="$CREDITS" MYARC_CLI="$CLI_ARM64" OUT="$OUT" \
+  CREDITS_FILE="$CREDITS" MYARC_CLI="$CLI_ARM64" MYARC_SYNC="$SYNC_ARM64" OUT="$OUT" \
   bash "$REPO/packaging/linux/build.sh" >&2
 
 VERSION="$VERSION" ARCH=arm64 TARBALL="$OUT/myArc-$VERSION-linux-arm64.tar.xz" OUT="$OUT" \
