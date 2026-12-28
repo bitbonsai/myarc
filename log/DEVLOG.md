@@ -1,5 +1,10 @@
 # Development log
 
+## 2026-12-28: Linux critical and high fixes (t031)
+- Change: Quit and closing a Profile's last window keep its Today tabs, typing in Boost > Code no longer crashes, release mode is on, and links from other apps go through Air Traffic Control in a running browser. On Wayland, window buttons follow the desktop's button layout (no Minimize on Hyprland, Sway, niri or river), a Little Arc floats, peek uses the window's own pointer position, hiding the sidebar moves the page without a jump, and the Command Bar is translucent.
+- Verified: macOS release `chrome` build, Rust checks, `gn check` on the touched `//myarc` targets, a Linux syntax check of each changed C++ file, and a small CFI build of the CSS parser that crashed with the old scanner and passes with the new one.
+- Limit: no full Linux build, so nothing was seen running there. A link that starts myArc still opens as a normal tab.
+
 ## 2026-12-28: Linux packaging and CLI fixes, wider smoke script, Netflix check (t032)
 - Change: the AppImage desktop entry runs `myarc` instead of `/usr/bin/myarc`, and the build fails if that path stays. The deb, rpm and Arch packages need `xdg-utils` and suggest `xdg-desktop-portal`. A browser started by the CLI on Linux gets its own process group, so Ctrl+C in the terminal leaves it running. `release.sh` builds on bb8 with `nice -n 10 autoninja -j 6`. `smoke_linux.sh` looks for the sidebar menu over the page, ignores the placeholder an empty Space keeps after Ctrl+Shift+K, and now checks that Today tabs survive Ctrl+Q and that typing in Boost > Code doesn't crash.
 - Verified: Rust fmt, clippy and tests, `bash -n`, `shellcheck` (three older info notes), `check_docs.py`, `check_linux_parity.py`, and the menu measurement on the rc1 screenshots: 2% changed in the old box, 51% in the new one, with 20% needed. Mauricio played Netflix live in the in-tab WebKit view on macOS on 2026-12-27, with video and audio working cleanly, which closes the Netflix part of the 2026-12-22 follow-up.

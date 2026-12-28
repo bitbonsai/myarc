@@ -43,6 +43,7 @@
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/ui/browser_commands.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/browser_window/public/desktop_browser_window_capabilities.h"
 #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
 #include "chrome/browser/ui/navigator/browser_navigator.h"
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
@@ -514,6 +515,9 @@ class Binding final : public base::SupportsUserData::Data,
   void Adopted() { legacy_ = false; }
   // Arc archives tabs closed one by one, not the tabs of a closing window.
   void SkipArchive() { archive_ = false; }
+  // The page goes away with the Profile's last window, which session restore
+  // brings back, so its item stays in the workspace.
+  void KeepItem() { keep_item_ = true; }
   // The item is gone from the workspace, so closing the page records nothing.
   void Forget() {
     item_ = 0;
@@ -524,7 +528,7 @@ class Binding final : public base::SupportsUserData::Data,
     auto& runtime = ForProfile(*profile_);
     runtime.pages.erase(web_contents());
     runtime.kept_live.erase(web_contents());
-    if (item_ && runtime.complete && !runtime.shutting_down &&
+    if (item_ && !keep_item_ && runtime.complete && !runtime.shutting_down &&
         !browser_shutdown::IsTryingToQuit() &&
         !SessionRestore::IsRestoring(profile_)) {
       std::vector<BrowserWorkspaceAdapter*> showing;
@@ -562,6 +566,7 @@ class Binding final : public base::SupportsUserData::Data,
   uint64_t space_;
   bool legacy_;
   bool archive_ = true;
+  bool keep_item_ = false;
 };
 
 std::optional<uint64_t> ReadBinding(
@@ -5061,6 +5066,19 @@ void BrowserWorkspaceAdapter::ClearUnreadNotificationForContents(
   }
 }
 
+bool BrowserWorkspaceAdapter::IsWindowClosing() const {
+  if (!tabs_) {
+    return false;
+  }
+#if !BUILDFLAG(IS_MAC)
+  // Pages with unload handlers can go before the strip closes as a whole.
+  if (browser_->capabilities()->IsAttemptingToCloseBrowser()) {
+    return true;
+  }
+#endif
+  return tabs_->closing_all() || browser_->IsDeleteScheduled();
+}
+
 void BrowserWorkspaceAdapter::OnTabStripModelChanged(
     TabStripModel*,
     const TabStripModelChange& change,
@@ -5094,8 +5112,21 @@ void BrowserWorkspaceAdapter::OnTabStripModelChanged(
   // Observers hear of a removal before its contents is destroyed.
   bool deleting_tab = false;
   if (change.type() == TabStripModelChange::kRemoved) {
-    const bool closing_window =
-        tabs_ && (tabs_->closing_all() || browser_->IsDeleteScheduled());
+    const bool closing_window = IsWindowClosing();
+#if BUILDFLAG(IS_MAC)
+    // myArc keeps running without windows, and Quit is a separate path.
+    const bool keep_items = false;
+#else
+    // Closing the last window ends the session, as Quit does. SessionService
+    // keeps that window's tabs for the next start, so their items stay too.
+    const bool keep_items =
+        closing_window && !profile_->IsOffTheRecord() &&
+        std::ranges::none_of(
+            ForProfile(*profile_).adapters, [this](const auto& adapter) {
+              return adapter != this && adapter->tabs_ &&
+                     !adapter->IsWindowClosing();
+            });
+#endif
     // Undo close: the newest tab the user closed into Recently Closed. Bulk
     // and automatic closes (Clear Today, Auto Archive, a deleted Space) make
     // no historical entry, so they show no toast.
@@ -5110,6 +5141,8 @@ void BrowserWorkspaceAdapter::OnTabStripModelChanged(
         deleting_tab = true;
         if (binding && closing_window)
           binding->SkipArchive();
+        if (binding && keep_items)
+          binding->KeepItem();
         if (removed.session_id && !closing_window)
           closed_entry = removed.session_id;
       }
@@ -5148,8 +5181,10 @@ void BrowserWorkspaceAdapter::OnTabStripModelChanged(
         }
         Remember(std::move(revealed));
       }
-    } else if (ForProfile(*profile_).complete &&
+    } else if ((ForProfile(*profile_).complete || window_id_) &&
                !SessionRestore::IsRestoring(profile_)) {
+      // A link from another app briefly starts a new startup pass, so a window
+      // that is already bound reveals its new tab without waiting for it.
       reveal_active_ = true;
     }
   }

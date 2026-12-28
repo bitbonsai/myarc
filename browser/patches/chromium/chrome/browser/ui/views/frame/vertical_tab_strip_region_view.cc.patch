@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
-index 6aab2644ff83c3301010734cc6d2797d8fbf671b..824bbe3a5e4bfdd85b0db801de93d095af6a292e 100644
+index 6aab2644ff83c3301010734cc6d2797d8fbf671b..594f8faaee9870d741d9382b6600f2e1bc415ecd 100644
 --- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
 +++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
 @@ -5,10 +5,12 @@
@@ -601,7 +601,7 @@ index 6aab2644ff83c3301010734cc6d2797d8fbf671b..824bbe3a5e4bfdd85b0db801de93d095
    return size;
  }
  
-@@ -602,6 +951,50 @@ void VerticalTabStripRegionView::OnMouseExited(const ui::MouseEvent& event) {
+@@ -602,6 +951,84 @@ void VerticalTabStripRegionView::OnMouseExited(const ui::MouseEvent& event) {
    HandleMouseExited();
  }
  
@@ -627,7 +627,36 @@ index 6aab2644ff83c3301010734cc6d2797d8fbf671b..824bbe3a5e4bfdd85b0db801de93d095
 +  return edge.Contains(screen_point);
 +}
 +
++std::optional<gfx::Point> VerticalTabStripRegionView::GetMyarcPointer() const {
++#if BUILDFLAG(IS_LINUX)
++  return myarc_pointer_;
++#else
++  return display::Screen::Get()->GetCursorScreenPoint();
++#endif
++}
++
++bool VerticalTabStripRegionView::IsMyarcRegionHovered() const {
++#if BUILDFLAG(IS_LINUX)
++  if (myarc_edge_monitor_) {
++    return GetVisible() && myarc_pointer_ &&
++           GetBoundsInScreen().Contains(*myarc_pointer_);
++  }
++#endif
++  return IsMouseHovered();
++}
++
 +void VerticalTabStripRegionView::OnEvent(const ui::Event& event) {
++#if BUILDFLAG(IS_LINUX)
++  if (event.IsMouseEvent()) {
++    // aura's event observers get the root location in this window's own screen
++    // coordinates, unlike Screen::GetCursorScreenPoint() on Wayland, which is
++    // relative to the surface. A move follows an exit that stays inside.
++    myarc_pointer_ =
++        event.type() == ui::EventType::kMouseExited
++            ? std::nullopt
++            : std::make_optional(event.AsLocatedEvent()->root_location());
++  }
++#endif
 +  if (!myarc_edge_monitor_ || !event.IsMouseEvent() ||
 +      (event.type() == ui::EventType::kMouseReleased && !is_expanded_on_hover_)) {
 +    return;
@@ -641,26 +670,31 @@ index 6aab2644ff83c3301010734cc6d2797d8fbf671b..824bbe3a5e4bfdd85b0db801de93d095
 +    ResetExpandOnHoverTimers();
 +    return;
 +  }
++#if BUILDFLAG(IS_LINUX)
++  const std::optional<gfx::Point> point = myarc_pointer_;
++#else
 +  // Cocoa root_location is window-relative; edge bounds are screen-relative.
-+  const gfx::Point point = myarc_edge_monitor_->GetLastMouseLocation();
-+  myarc_edge_hovered_ = IsMyarcHoverEdge(point);
++  const std::optional<gfx::Point> point =
++      myarc_edge_monitor_->GetLastMouseLocation();
++#endif
++  myarc_edge_hovered_ = point && IsMyarcHoverEdge(*point);
 +  UpdateExpandOnHoverState(
 +      myarc_edge_hovered_ ||
-+      (GetVisible() && GetBoundsInScreen().Contains(point)));
++      (point && GetVisible() && GetBoundsInScreen().Contains(*point)));
 +}
 +
  void VerticalTabStripRegionView::SetOrganizerPanelView(
      std::unique_ptr<views::View> panel_view) {
    CHECK(!organizer_panel_view_);
-@@ -624,6 +1017,24 @@ bool VerticalTabStripRegionView::HasOrganizerPanelView() const {
+@@ -624,6 +1051,24 @@ bool VerticalTabStripRegionView::HasOrganizerPanelView() const {
    return organizer_panel_view_ != nullptr;
  }
  
 +void VerticalTabStripRegionView::CheckMyarcPeekExit() {
-+  const gfx::Point point = display::Screen::Get()->GetCursorScreenPoint();
-+  myarc_edge_hovered_ = IsMyarcHoverEdge(point);
-+  if (GetWidget()->ShouldPaintAsActive() &&
-+      (myarc_edge_hovered_ || GetBoundsInScreen().Contains(point))) {
++  const std::optional<gfx::Point> point = GetMyarcPointer();
++  myarc_edge_hovered_ = point && IsMyarcHoverEdge(*point);
++  if (GetWidget()->ShouldPaintAsActive() && point &&
++      (myarc_edge_hovered_ || GetBoundsInScreen().Contains(*point))) {
 +    return;
 +  }
 +  auto* sidebar =
@@ -677,7 +711,7 @@ index 6aab2644ff83c3301010734cc6d2797d8fbf671b..824bbe3a5e4bfdd85b0db801de93d095
  void VerticalTabStripRegionView::HandleMouseExited() {
    // On Windows, we get mouse exit events when moving between the caption area
    // and client as well as when we transition between web contents area
-@@ -734,6 +1145,10 @@ gfx::Point VerticalTabStripRegionView::GetLinkDropArrowPosition(
+@@ -734,6 +1179,10 @@ gfx::Point VerticalTabStripRegionView::GetLinkDropArrowPosition(
  void VerticalTabStripRegionView::OnResize(int resize_amount,
                                            bool done_resizing) {
    CHECK(tab_strip_view());
@@ -688,7 +722,7 @@ index 6aab2644ff83c3301010734cc6d2797d8fbf671b..824bbe3a5e4bfdd85b0db801de93d095
    tab_strip_view()->SetIsAnimatingSize(!done_resizing);
    if (!starting_width_on_resize_.has_value()) {
      starting_width_on_resize_ = width();
-@@ -746,19 +1161,27 @@ void VerticalTabStripRegionView::OnResize(int resize_amount,
+@@ -746,19 +1195,27 @@ void VerticalTabStripRegionView::OnResize(int resize_amount,
      state_controller_->SetIsResizing(false);
    }
  
@@ -724,7 +758,7 @@ index 6aab2644ff83c3301010734cc6d2797d8fbf671b..824bbe3a5e4bfdd85b0db801de93d095
      }
      if (done_resizing) {
        // We only want to save the uncollapsed width to the state controller if
-@@ -809,7 +1232,27 @@ bool VerticalTabStripRegionView::IsCollapsing() {
+@@ -809,7 +1266,27 @@ bool VerticalTabStripRegionView::IsCollapsing() {
  
  void VerticalTabStripRegionView::RequestCollapse(bool collapse) {
    target_collapse_state_.collapsed = collapse;
@@ -752,7 +786,7 @@ index 6aab2644ff83c3301010734cc6d2797d8fbf671b..824bbe3a5e4bfdd85b0db801de93d095
      suppress_expand_on_hover_ = IsCollapseButtonHovered();
      ResetExpandOnHoverTimers();
    } else {
-@@ -877,7 +1320,16 @@ void VerticalTabStripRegionView::AddTabStripView(
+@@ -877,7 +1354,16 @@ void VerticalTabStripRegionView::AddTabStripView(
    std::optional<size_t> separator_index =
        content_parent->GetIndexOf(top_button_separator_);
    CHECK(separator_index.has_value());
@@ -770,7 +804,7 @@ index 6aab2644ff83c3301010734cc6d2797d8fbf671b..824bbe3a5e4bfdd85b0db801de93d095
  
    // Pre-set the animation values to the appropriate state.
    auto* const animation_controller =
-@@ -922,7 +1374,9 @@ void VerticalTabStripRegionView::OnCollapseStateChanged(
+@@ -922,7 +1408,9 @@ void VerticalTabStripRegionView::OnCollapseStateChanged(
    resize_area_width_ = collapsed ? kCollapsedResizeAreaWidth : kResizeAreaWidth;
  
    if (tab_strip_view()) {
@@ -781,7 +815,7 @@ index 6aab2644ff83c3301010734cc6d2797d8fbf671b..824bbe3a5e4bfdd85b0db801de93d095
    }
  
    if ((state == tabs::VerticalTabStripCollapseState::kCollapsing) ||
-@@ -1009,6 +1463,19 @@ void VerticalTabStripRegionView::UpdateExpandOnHoverState(
+@@ -1009,6 +1497,19 @@ void VerticalTabStripRegionView::UpdateExpandOnHoverState(
        !state_controller_->IsCollapsed()) {
      ResetExpandOnHoverTimers();
      is_expanded_on_hover_ = false;
@@ -801,7 +835,7 @@ index 6aab2644ff83c3301010734cc6d2797d8fbf671b..824bbe3a5e4bfdd85b0db801de93d095
      return;
    }
  
-@@ -1032,17 +1499,39 @@ void VerticalTabStripRegionView::UpdateExpandOnHoverState(
+@@ -1032,17 +1533,39 @@ void VerticalTabStripRegionView::UpdateExpandOnHoverState(
  
    // If the keep expanded lock is held, expand the tab strip.
    if (keep_expanded_lock_count_ > 0) {
@@ -814,7 +848,7 @@ index 6aab2644ff83c3301010734cc6d2797d8fbf671b..824bbe3a5e4bfdd85b0db801de93d095
  
 +  if (myarc_edge_monitor_ && is_expanded_on_hover_) {
 +    const bool inside =
-+        myarc_edge_hovered_ || hovered.value_or(IsMouseHovered());
++        myarc_edge_hovered_ || hovered.value_or(IsMyarcRegionHovered());
 +    // Row buttons can retain focus after their menu closes. Only the header
 +    // (including the address field) needs focus to hold the peek on its own.
 +    const bool header_focused =
@@ -841,32 +875,43 @@ index 6aab2644ff83c3301010734cc6d2797d8fbf671b..824bbe3a5e4bfdd85b0db801de93d095
      if (is_expanded_on_hover_ && !paint_as_active_timer_.IsRunning()) {
        AnimateExpandOnHover(/*expand=*/false);
      } else {
-@@ -1054,7 +1543,7 @@ void VerticalTabStripRegionView::UpdateExpandOnHoverState(
+@@ -1054,7 +1577,7 @@ void VerticalTabStripRegionView::UpdateExpandOnHoverState(
    const bool should_expand =
        !suppress_expand_on_hover_ &&
        state_controller_->IsExpandOnHoverEnabled() &&
 -      (hovered.value_or(IsMouseHovered()) ||
-+      (myarc_edge_hovered_ || hovered.value_or(IsMouseHovered()) ||
++      (myarc_edge_hovered_ || hovered.value_or(IsMyarcRegionHovered()) ||
         (GetFocusManager() && Contains(GetFocusManager()->GetFocusedView())));
  
    if (!should_expand) {
-@@ -1080,6 +1569,15 @@ void VerticalTabStripRegionView::UpdateExpandOnHoverState(
+@@ -1080,6 +1603,15 @@ void VerticalTabStripRegionView::UpdateExpandOnHoverState(
  }
  
  void VerticalTabStripRegionView::OnMouseVelocityHeuristicInterval() {
 +  if (myarc_edge_monitor_) {
 +    // A stationary pointer still needs the native velocity samples. Recheck
 +    // the edge and locks so leaving during the delay cannot open the sidebar.
++    const std::optional<gfx::Point> point = GetMyarcPointer();
 +    myarc_edge_hovered_ =
-+        myarc_edge_hovered_ &&
-+        IsMyarcHoverEdge(display::Screen::Get()->GetCursorScreenPoint());
++        myarc_edge_hovered_ && point && IsMyarcHoverEdge(*point);
 +    UpdateExpandOnHoverState();
 +    return;
 +  }
    const bool should_expand =
        state_controller_->IsExpandOnHoverEnabled() &&
        (IsMouseHovered() ||
-@@ -1122,6 +1620,15 @@ void VerticalTabStripRegionView::CalculateMouseVelocityForExpandOnHover() {
+@@ -1094,7 +1626,9 @@ void VerticalTabStripRegionView::OnMouseVelocityHeuristicInterval() {
+ }
+ 
+ void VerticalTabStripRegionView::CalculateMouseVelocityForExpandOnHover() {
+-  gfx::Point current_point = display::Screen::Get()->GetCursorScreenPoint();
++  gfx::Point current_point =
++      (myarc_edge_monitor_ ? GetMyarcPointer() : std::nullopt)
++          .value_or(display::Screen::Get()->GetCursorScreenPoint());
+   ConvertPointFromScreen(this, &current_point);
+ 
+   // If this is the first mouse event within the region, initialize values.
+@@ -1122,6 +1656,15 @@ void VerticalTabStripRegionView::CalculateMouseVelocityForExpandOnHover() {
    const base::TimeDelta dt =
        base::TimeTicks::Now() - *time_at_expand_on_hover_timer_start_;
  
@@ -882,7 +927,7 @@ index 6aab2644ff83c3301010734cc6d2797d8fbf671b..824bbe3a5e4bfdd85b0db801de93d095
    // Wait a minimum amount of time before potentially expanding. This also
    // avoids divide by zero errors because this param is at least 0.
    if (dt <= kVerticalTabsExpandOnHoverVelocityHeuristicDelay) {
-@@ -1131,7 +1638,9 @@ void VerticalTabStripRegionView::CalculateMouseVelocityForExpandOnHover() {
+@@ -1131,7 +1674,9 @@ void VerticalTabStripRegionView::CalculateMouseVelocityForExpandOnHover() {
    // If the mouse is close to the inside edge, wait longer till the mouse is
    // more fully inside the tab strip.
    const int distance_from_inside_edge =
@@ -893,7 +938,7 @@ index 6aab2644ff83c3301010734cc6d2797d8fbf671b..824bbe3a5e4bfdd85b0db801de93d095
    if (dt <= kVerticalTabsExpandOnHoverVelocityHeuristicEdgeDelay &&
        distance_from_inside_edge <=
            GetLayoutConstant(
-@@ -1148,6 +1657,7 @@ void VerticalTabStripRegionView::CalculateMouseVelocityForExpandOnHover() {
+@@ -1148,6 +1693,7 @@ void VerticalTabStripRegionView::CalculateMouseVelocityForExpandOnHover() {
  }
  
  void VerticalTabStripRegionView::ResetExpandOnHoverTimers() {
@@ -901,7 +946,7 @@ index 6aab2644ff83c3301010734cc6d2797d8fbf671b..824bbe3a5e4bfdd85b0db801de93d095
    hover_card_animation_lock_.reset();
  
    expand_on_hover_heuristic_timer_.Stop();
-@@ -1175,10 +1685,14 @@ void VerticalTabStripRegionView::AnimateExpandOnHover(bool expand) {
+@@ -1175,10 +1721,14 @@ void VerticalTabStripRegionView::AnimateExpandOnHover(bool expand) {
          base::UserMetricsAction("VerticalTabs_ExpandOnHover_Hide"));
    }
  
@@ -920,7 +965,7 @@ index 6aab2644ff83c3301010734cc6d2797d8fbf671b..824bbe3a5e4bfdd85b0db801de93d095
  }
  
  void VerticalTabStripRegionView::RegisterExpandOnHoverLock(
-@@ -1237,8 +1751,10 @@ void VerticalTabStripRegionView::UnregisterExpandOnHoverLock(
+@@ -1237,8 +1787,10 @@ void VerticalTabStripRegionView::UnregisterExpandOnHoverLock(
  void VerticalTabStripRegionView::OnOmniboxPopupVisibilityChanged(bool is_open) {
    if (is_open) {
      if (!omnibox_open_lock_) {

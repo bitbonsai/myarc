@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/tabs/vertical/BUILD.gn b/chrome/browser/ui/views/tabs/vertical/BUILD.gn
-index fdbeaca992b45f465f0f55e7831bb877f7321038..e9e5ce5ae4d3d63550a80fe444c17f467fab918d 100644
+index fdbeaca992b45f465f0f55e7831bb877f7321038..2a4b9a91689922f9d1c71b34b646e79a3d1f2cef 100644
 --- a/chrome/browser/ui/views/tabs/vertical/BUILD.gn
 +++ b/chrome/browser/ui/views/tabs/vertical/BUILD.gn
 @@ -45,6 +45,7 @@ source_set("impl") {
@@ -10,3 +10,11 @@ index fdbeaca992b45f465f0f55e7831bb877f7321038..e9e5ce5ae4d3d63550a80fe444c17f46
      "//chrome/browser:primitives",
      "//chrome/browser/glic",
      "//chrome/browser/glic/browser_ui:glow",
+@@ -80,6 +81,7 @@ source_set("impl") {
+     "//components/tab_groups",
+     "//components/tabs:impl",
+     "//content/public/browser",
++    "//myarc:caption_buttons",
+     "//skia",
+     "//third_party/abseil-cpp:absl",
+     "//ui/accessibility:ax_base",

@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
-index 39f1b1c4311eabf5253579509d7f6810a2c0e652..b062f8e4ccb63e4c0b31a2ab986eaecbf902676b 100644
+index 39f1b1c4311eabf5253579509d7f6810a2c0e652..cdd37a11a2da6f5fe3e9d2ceeeb661f273f046cc 100644
 --- a/chrome/browser/ui/views/frame/browser_view.h
 +++ b/chrome/browser/ui/views/frame/browser_view.h
 @@ -8,11 +8,14 @@
@@ -92,7 +92,7 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..b062f8e4ccb63e4c0b31a2ab986eaecb
    std::optional<int> theme_background_y_offset() const {
      return theme_background_y_offset_;
    }
-@@ -317,6 +346,78 @@ class BrowserView : public BrowserWindow,
+@@ -317,6 +346,84 @@ class BrowserView : public BrowserWindow,
  
    ScrimView* window_scrim_view() { return window_scrim_view_; }
  
@@ -140,6 +140,12 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..b062f8e4ccb63e4c0b31a2ab986eaecb
 +  std::optional<SkColor> GetMyarcDesktopColor() const;
 +  // True while the sidebar leaves one window edge for the other.
 +  bool IsMyarcSidebarChangingEdges() const;
++  // Lays out the sidebar's header row again after the desktop changed which
++  // window buttons it holds.
++  void InvalidateMyarcHeader();
++  // True for a Little Arc on Linux until its window is on screen. Equal minimum
++  // and maximum sizes make tiling window managers such as Hyprland float it.
++  bool IsMyarcSizeFixed() const;
 +  // myarc::SidebarView::Delegate, public for the macOS menu's validation.
 +  void RunBrowserCommand(int command_id) override;
 +  bool IsBrowserCommandChecked(int command_id) const override;
@@ -171,7 +177,7 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..b062f8e4ccb63e4c0b31a2ab986eaecb
    base::WeakPtr<BrowserView> GetAsWeakPtr() {
      return weak_ptr_factory_.GetWeakPtr();
    }
-@@ -1262,12 +1363,434 @@ class BrowserView : public BrowserWindow,
+@@ -1262,12 +1369,438 @@ class BrowserView : public BrowserWindow,
  
    // Anchor point for help bubbles and other dialogs that want to reliably
    // anchor outside the content area of the window.
@@ -515,6 +521,10 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..b062f8e4ccb63e4c0b31a2ab986eaecb
 +  bool myarc_workspace_commands_blank_ = false;
 +  // A private window opens the command bar once, when it first shows.
 +  bool myarc_private_palette_scheduled_ = false;
++#if BUILDFLAG(IS_LINUX)
++  // The window's first frame reached the screen, so it is mapped.
++  bool myarc_presented_ = false;
++#endif
 +  std::unique_ptr<views::DialogDelegate> myarc_space_dialog_delegate_;
 +  std::unique_ptr<views::Widget> myarc_space_dialog_widget_;
 +  raw_ptr<views::Textfield> myarc_space_name_ = nullptr;
@@ -606,7 +616,7 @@ index 39f1b1c4311eabf5253579509d7f6810a2c0e652..b062f8e4ccb63e4c0b31a2ab986eaecb
  
    // A mapping between accelerators and command IDs.
    std::map<ui::Accelerator, int> accelerator_table_;
-@@ -1420,6 +1943,7 @@ class BrowserView : public BrowserWindow,
+@@ -1420,6 +1953,7 @@ class BrowserView : public BrowserWindow,
    base::EnumSet<TabStripAndWebAppViewsReparentedState>
        tab_strip_web_apps_reparented_state_;
  

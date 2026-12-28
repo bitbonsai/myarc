@@ -1,8 +1,8 @@
 diff --git a/chrome/browser/ui/views/frame/browser_frame_view_linux.cc b/chrome/browser/ui/views/frame/browser_frame_view_linux.cc
-index 474b8356afdbaf6bc5b059820893b8504751a90d..5f713aaad842cbfaacb839fab88b985278cf23f8 100644
+index 474b8356afdbaf6bc5b059820893b8504751a90d..c5c8ba646bb4200133c89087373af349018792e2 100644
 --- a/chrome/browser/ui/views/frame/browser_frame_view_linux.cc
 +++ b/chrome/browser/ui/views/frame/browser_frame_view_linux.cc
-@@ -4,10 +4,12 @@
+@@ -4,10 +4,13 @@
  
  #include "chrome/browser/ui/views/frame/browser_frame_view_linux.h"
  
@@ -12,20 +12,11 @@ index 474b8356afdbaf6bc5b059820893b8504751a90d..5f713aaad842cbfaacb839fab88b9852
  #include "chrome/browser/ui/views/frame/browser_native_widget_aura_linux.h"
  #include "chrome/browser/ui/views/frame/browser_view.h"
 +#include "chrome/browser/ui/views/frame/tab_strip_region_view.h"
++#include "myarc/caption_buttons.h"
  #include "ui/base/hit_test.h"
  #include "ui/base/metadata/metadata_impl_macros.h"
  #include "ui/gfx/geometry/insets_f.h"
-@@ -21,6 +23,9 @@
- 
- namespace {
- 
-+// myArc's close, minimize and maximize buttons, from the client area's origin.
-+constexpr gfx::Rect kMyarcCaptionButtons(8, 8, 66, 32);
-+
- // The resize border at the top of the caption area. Only used when frame
- // shadows are disabled. The value is chosen to match the left, right, and
- // bottom resize borders.
-@@ -36,12 +41,52 @@ BrowserFrameViewLinux::BrowserFrameViewLinux(
+@@ -36,12 +39,94 @@ BrowserFrameViewLinux::BrowserFrameViewLinux(
    layout->set_view(this);
    if (auto* linux_ui = ui::LinuxUi::instance()) {
      window_button_order_observation_.Observe(linux_ui);
@@ -50,7 +41,7 @@ index 474b8356afdbaf6bc5b059820893b8504751a90d..5f713aaad842cbfaacb839fab88b9852
 +  // They stay put while the sidebar passes through zero width on its way to the
 +  // other edge.
 +  return region && region->GetVisible() &&
-+         (region->width() >= 77 ||
++         (region->width() >= myarc::HeaderControlsX() ||
 +          GetBrowserView()->IsMyarcSidebarChangingEdges());
 +}
 +
@@ -61,43 +52,94 @@ index 474b8356afdbaf6bc5b059820893b8504751a90d..5f713aaad842cbfaacb839fab88b9852
 +    return;
 +  }
 +
-+  // The sidebar toolbar already reserves x=0..77 for macOS's traffic lights.
-+  // Reuse Chromium's real window buttons in that space, centred on y=24.
++  // The sidebar toolbar starts its own controls at myarc::HeaderControlsX().
++  // Reuse Chromium's real window buttons before them, centred on y=24, as far
++  // as the desktop's button layout names them.
 +  const bool visible = ShouldShowMyarcCaptionButtons();
-+  const int x = GetBoundsForClientView().x() + kMyarcCaptionButtons.x();
-+  const int y = GetBoundsForClientView().y() + kMyarcCaptionButtons.y();
-+  close_button()->SetBounds(x, y, 22, 32);
-+  minimize_button()->SetBounds(x + 22, y, 22, 32);
-+  maximize_button()->SetBounds(x + 44, y, 22, 32);
-+  restore_button()->SetBounds(x + 44, y, 22, 32);
-+  close_button()->SetVisible(visible);
-+  minimize_button()->SetVisible(visible && CanMinimize());
-+  maximize_button()->SetVisible(visible && CanMaximize() && !IsMaximized());
-+  restore_button()->SetVisible(visible && CanMaximize() && IsMaximized());
++  gfx::Rect slot(GetMyarcCaptionButtonArea().origin(),
++                 gfx::Size(myarc::kCaptionButtonWidth,
++                           myarc::kCaptionButtonHeight));
++  bool close = false;
++  bool minimize = false;
++  bool maximize = false;
++  for (views::FrameButton button : myarc::HeaderCaptionButtons()) {
++    switch (button) {
++      case views::FrameButton::kClose:
++        close = visible;
++        close_button()->SetBoundsRect(slot);
++        break;
++      case views::FrameButton::kMinimize:
++        minimize = visible && CanMinimize();
++        minimize_button()->SetBoundsRect(slot);
++        break;
++      case views::FrameButton::kMaximize:
++        maximize = visible && CanMaximize();
++        maximize_button()->SetBoundsRect(slot);
++        restore_button()->SetBoundsRect(slot);
++        break;
++    }
++    slot.Offset(slot.width(), 0);
++  }
++  close_button()->SetVisible(close);
++  minimize_button()->SetVisible(minimize);
++  maximize_button()->SetVisible(maximize && !IsMaximized());
++  restore_button()->SetVisible(maximize && IsMaximized());
++}
++
++gfx::Rect BrowserFrameViewLinux::GetMyarcCaptionButtonArea() const {
++  const int buttons = myarc::HeaderCaptionButtons().size();
++  if (!buttons) {
++    return gfx::Rect();
++  }
++  return gfx::Rect(myarc::kCaptionButtonMargin, myarc::kCaptionButtonMargin,
++                   buttons * myarc::kCaptionButtonWidth,
++                   myarc::kCaptionButtonHeight) +
++         GetBoundsForClientView().OffsetFromOrigin();
++}
++
++gfx::Size BrowserFrameViewLinux::GetMinimumSize() const {
++  return GetBrowserView()->IsMyarcSizeFixed() && GetWidget()
++             ? GetWidget()->GetSize()
++             : OpaqueBrowserFrameView::GetMinimumSize();
++}
++
++gfx::Size BrowserFrameViewLinux::GetMaximumSize() const {
++  return GetBrowserView()->IsMyarcSizeFixed() && GetWidget()
++             ? GetWidget()->GetSize()
++             : OpaqueBrowserFrameView::GetMaximumSize();
 +}
 +
  gfx::Insets BrowserFrameViewLinux::RestoredMirroredFrameBorderInsets() const {
    return layout_->RestoredMirroredFrameBorderInsets();
  }
-@@ -97,8 +142,15 @@ bool BrowserFrameViewLinux::ShouldDrawRestoredFrameShadow() const {
+@@ -97,8 +182,13 @@ bool BrowserFrameViewLinux::ShouldDrawRestoredFrameShadow() const {
  
  void BrowserFrameViewLinux::OnWindowButtonOrderingChange() {
    auto* provider = views::WindowButtonOrderProvider::GetInstance();
 -  layout_->SetButtonOrdering(provider->leading_buttons(),
 -                             provider->trailing_buttons());
 +  if (HasMyarcCaptionButtons()) {
-+    layout_->SetButtonOrdering({views::FrameButton::kClose,
-+                               views::FrameButton::kMinimize,
-+                               views::FrameButton::kMaximize},
-+                              {});
++    layout_->SetButtonOrdering(myarc::HeaderCaptionButtons(), {});
 +  } else {
-+    layout_->SetButtonOrdering(provider->leading_buttons(),
-+                              provider->trailing_buttons());
++    layout_->SetButtonOrdering(
++        myarc::UsableCaptionButtons(provider->leading_buttons()),
++        myarc::UsableCaptionButtons(provider->trailing_buttons()));
 +  }
  
    // We can receive OnWindowButtonOrderingChange events before we've been added
    // to a Widget. We need a Widget because layout crashes due to dependencies
-@@ -146,6 +198,18 @@ BrowserLayoutParams BrowserFrameViewLinux::GetBrowserLayoutParams() const {
+@@ -108,6 +198,10 @@ void BrowserFrameViewLinux::OnWindowButtonOrderingChange() {
+     // a relayout of the tabstrip.  Do a full relayout to handle the
+     // frame buttons as well as open tabs.
+     views::View* root_view = widget->GetRootView();
++    if (HasMyarcCaptionButtons()) {
++      // The header row's controls move with the buttons, at the same size.
++      GetBrowserView()->InvalidateMyarcHeader();
++    }
+     root_view->DeprecatedLayoutImmediately();
+     root_view->SchedulePaint();
+   }
+@@ -146,6 +240,18 @@ BrowserLayoutParams BrowserFrameViewLinux::GetBrowserLayoutParams() const {
    BrowserLayoutParams params;
    params.visual_client_area = GetBoundsForClientView();
  
@@ -116,12 +158,12 @@ index 474b8356afdbaf6bc5b059820893b8504751a90d..5f713aaad842cbfaacb839fab88b9852
    // Some opaque frames add small margins next to the caption buttons.
    const int caption_margin =
        layout_->GetWindowCaptionSpacing(views::FrameButton::kMinimize,
-@@ -190,17 +254,41 @@ BrowserLayoutParams BrowserFrameViewLinux::GetBrowserLayoutParams() const {
+@@ -190,17 +296,40 @@ BrowserLayoutParams BrowserFrameViewLinux::GetBrowserLayoutParams() const {
  }
  
  bool BrowserFrameViewLinux::CaptionButtonsOnLeadingEdge() const {
 +  if (HasMyarcCaptionButtons()) {
-+    return true;
++    return !myarc::HeaderCaptionButtons().empty();
 +  }
    auto* const provider = views::WindowButtonOrderProvider::GetInstance();
    return !provider->leading_buttons().empty();
@@ -148,8 +190,7 @@ index 474b8356afdbaf6bc5b059820893b8504751a90d..5f713aaad842cbfaacb839fab88b9852
 +    if (bounds.IsEmpty() && ShouldShowMyarcCaptionButtons()) {
 +      // The stock layout hides the buttons in a maximized window before the
 +      // page is laid out, and Layout() shows them again after it.
-+      bounds = kMyarcCaptionButtons +
-+               GetBoundsForClientView().OffsetFromOrigin();
++      bounds = GetMyarcCaptionButtonArea();
 +    }
 +    BoundsAndMargins result;
 +    result.bounds = gfx::RectF(bounds);

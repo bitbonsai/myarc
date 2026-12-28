@@ -12,7 +12,7 @@ static inline void advance(TSLexer *lexer) { lexer->advance(lexer, false); }
 
 static inline void skip(TSLexer *lexer) { lexer->advance(lexer, true); }
 
-void *tree_sitter_css_external_scanner_create() { return NULL; }
+void *tree_sitter_css_external_scanner_create(void) { return NULL; }
 
 void tree_sitter_css_external_scanner_destroy(void *payload) {}
 

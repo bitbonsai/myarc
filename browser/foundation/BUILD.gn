@@ -410,6 +410,10 @@ static_library("tree_sitter_css") {
   configs += [ "//build/config/compiler:no_chromium_code" ]
   cflags_c = [
     "-std=c11",
+
+    # The parser calls the scanner through function pointers. A definition
+    # without a prototype has another CFI type, so official Linux builds trap.
+    "-Werror=strict-prototypes",
     "-Wno-unused-function",
     "-Wno-unused-variable",
     "-Wno-sign-compare",
@@ -1327,6 +1331,16 @@ source_set("content_card") {
     "//ui/compositor",
     "//ui/gfx",
   ]
+}
+
+# The window buttons in the sidebar's header row on Linux.
+source_set("caption_buttons") {
+  sources = [
+    "caption_buttons.cc",
+    "caption_buttons.h",
+  ]
+  public_deps = [ "//ui/views" ]
+  deps = [ "//base" ]
 }
 
 # The View > Browser Layout switches' motion.

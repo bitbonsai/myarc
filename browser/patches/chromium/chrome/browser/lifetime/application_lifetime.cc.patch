@@ -1,0 +1,29 @@
+diff --git a/chrome/browser/lifetime/application_lifetime.cc b/chrome/browser/lifetime/application_lifetime.cc
+index 928a68300719bf69154572c0984dd46416f9fd7c..fc670c3c153813a58f05f789e4c5bee73c2f6b65 100644
+--- a/chrome/browser/lifetime/application_lifetime.cc
++++ b/chrome/browser/lifetime/application_lifetime.cc
+@@ -8,6 +8,7 @@
+ #include <set>
+ #include <string>
+ 
++#include "base/command_line.h"
+ #include "base/logging.h"
+ #include "base/trace_event/trace_event.h"
+ #include "build/build_config.h"
+@@ -61,6 +62,16 @@ void AttemptUserExit() {
+ #endif  // !BUILDFLAG(IS_ANDROID)
+   PrefService* pref_service = g_browser_process->local_state();
+   pref_service->SetBoolean(prefs::kRestartLastSessionOnShutdown, false);
++#if BUILDFLAG(IS_LINUX)
++  // myArc keeps the tabs of a quitting browser in their Spaces, so Quit has to
++  // look like one before its windows close, as it does on macOS. Cancelling
++  // the close resets this.
++  if (base::CommandLine::ForCurrentProcess()->HasSwitch(
++          "myarc-workspace-sidebar")) {
++    AttemptExitInternal(true);
++    return;
++  }
++#endif  // BUILDFLAG(IS_LINUX)
+   AttemptExitInternal(false);
+ }
+ 
