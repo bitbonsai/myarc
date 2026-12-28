@@ -32,7 +32,7 @@ Sometimes you want an agent to read or act on a page where you are already signe
 
 - **Single-tab, session-only scope:** Only that tab is exposed, kept only in memory for the current Profile. Sharing is never written to disk and can never be granted from the CLI or MCP. Other tabs in the same Space or Profile remain hidden and denied.
 - **One-click revoke:** Shared tabs display a small bot icon in the sidebar. Click it (it turns red on hover), right-click and choose **Stop Sharing with Agent**, close or archive the tab, turn off browser control, or quit myArc to revoke access immediately.
-- **Allowed vs. denied:** Agents can read and interact with a shared tab (`page.snapshot`, `page.text`, `page.screenshot`, `page.click`, `page.fill`, `page.press`, `page.scroll`, `page.batch`, and `page.eval` when enabled), and `myarc tabs` marks it with `shared`. Tab management commands (`tab.close`, `tab.navigate`, `tab.back`, `tab.forward`, `tab.reload`, `tab.pin`, `tab.archive`, `tab.move`, `tab.rename`, `tab.favorite`) are denied.
+- **Allowed vs. denied:** Agents can read and interact with a shared tab (`page.snapshot`, `page.text`, `page.screenshot`, `page.click`, `page.fill`, `page.press`, `page.scroll`, `page.upload`, `page.dialog`, `page.batch`, and `page.eval` when enabled), and `myarc tabs` marks it with `shared`. Tab management commands (`tab.close`, `tab.navigate`, `tab.back`, `tab.forward`, `tab.reload`, `tab.pin`, `tab.archive`, `tab.move`, `tab.rename`, `tab.favorite`) are denied.
 
 ## `Settings > Advanced > Agent Control`
 

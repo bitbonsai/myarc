@@ -35,7 +35,7 @@ myArc won't delete your last Profile, a Profile that Spaces still use, or a Prof
 
 Switching to a Space in another Profile brings in that Profile's window at the same position and size, so it still feels like one window.
 
-On macOS, each Profile can optionally turn on **Sync with iCloud Drive** in `Settings > General > iCloud Drive Sync` to mirror its Spaces, Favorites and pinned tabs via your private iCloud Drive (3-way merge, no myArc account) for the iPadOS companion app, now on [Public TestFlight](https://myarc.dev/ipad/). Cookies, logins, history and extensions stay local.
+Each Profile can turn on **Sync with a folder** in `Settings > General > Folder Sync` to share its Spaces, Favorites and tabs with your other computers, or with the iPadOS companion app on [Public TestFlight](https://myarc.dev/ipad/). [Your data](https://myarc.dev/docs/your-data/#folder-sync) covers the setup. Cookies, logins, history and extensions stay local.
 
 ## Pinned tabs and Favorites
 
@@ -55,6 +55,16 @@ Closing a pinned tab or a Favorite keeps its tile. The page closes, and clicking
 ## Folders
 
 A folder groups pinned tabs inside a Space, and folders nest up to 9 levels deep. To make one, choose New Folder from the \+ menu at the bottom of the sidebar, right-click the Space name or empty space in the sidebar, or type "new folder" in the command bar. Right-click a folder to add a subfolder, rename or delete it, and click it to open or close it. To file a tab or folder, drag it onto a folder or right-click it and choose Move to. Remove from Folder takes a tab out again.
+
+## Live Folders
+
+Every feed you subscribe to sits in the Space's RSS folder. Click the arrow at the right end of a feed's row to open it as a Live Folder, which lists its 20 latest posts with a blue dot on the unread ones.
+
+- To read a post, click it. It opens in a tab and is marked as read.
+- To copy a post's link or mark it as read or unread, right-click it.
+- To see the whole feed in the reader, click the feed's name, or right-click it and choose Open Reader.
+
+Feeds refresh shortly after myArc starts and then every 15 minutes. An open Live Folder stays open after a restart.
 
 ## Temporary tabs
 

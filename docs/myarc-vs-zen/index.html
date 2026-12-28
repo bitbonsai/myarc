@@ -1119,25 +1119,37 @@
     }
   </style>
   <script>
-    // Shortcuts are written with Mac glyphs. Elsewhere they read as Ctrl, Alt and Shift: ⌘ and ⌃ both Ctrl,
-    // ⌥ Alt, ⇧ Shift. Drawings keep their Mac key chips.
+    // Shortcuts are written with Mac glyphs. Elsewhere they adapt to the Linux/Windows defaults:
+    // ⌘ -> Ctrl, ⌥ -> Alt, ⇧ -> Shift; ⌃1-9 (Spaces) and ⌃⇧=/-/1/2 (Split View) map to Alt.
     (() => {
       const platform = navigator.userAgentData?.platform || navigator.platform || ''
       if (/mac|iphone|ipad|ipod/i.test(platform)) return
       // Mac modifier to its name elsewhere.
       const names = { '⌘': 'Ctrl', Cmd: 'Ctrl', Command: 'Ctrl', '⌥': 'Alt', Option: 'Alt', Opt: 'Alt', Alt: 'Alt',
         '⇧': 'Shift', Shift: 'Shift', '⌃': 'Ctrl', Ctrl: 'Ctrl', Control: 'Ctrl' }
-      // Where Chromium already uses the Mac key: Cmd+S saves a page, so the sidebar toggles with Ctrl+Shift+L.
-      const own = { 'Ctrl+S': 'Ctrl+Shift+L' }
+      const isCtrlOnly = (mods) => mods.some((m) => m === '⌃' || m === 'Ctrl' || m === 'Control')
+        && !mods.some((m) => m === '⌘' || m === 'Cmd' || m === 'Command' || m === '⌥' || m === 'Option' || m === 'Opt' || m === 'Alt')
+      const exact = {
+        'Ctrl+Alt+I': 'Ctrl+Shift+I', 'Ctrl+Alt+J': 'Ctrl+Shift+J', 'Ctrl+Alt+L': 'Ctrl+J',
+        'Ctrl+Y': 'Ctrl+H', 'Ctrl+[': 'Alt+Left', 'Ctrl+]': 'Alt+Right', 'Ctrl+.': 'Esc',
+      }
       const combo = (mods, key) => {
+        const hasCmd = mods.some((m) => m === '⌘' || m === 'Cmd' || m === 'Command')
+        const hasCtrl = mods.some((m) => m === '⌃' || m === 'Ctrl' || m === 'Control')
+        if (hasCmd && hasCtrl && key === 'F' && mods.length === 2) return 'F11'
         const set = new Set(mods.map((mod) => names[mod]))
+        if (isCtrlOnly(mods) && (/^[1-9](?:[–-][1-9])?$/.test(key) || (set.has('Shift') && /^[=-]$/.test(key)))) {
+          set.delete('Ctrl')
+          set.add('Alt')
+        }
         const held = ['Ctrl', 'Alt', 'Shift'].filter((name) => set.has(name))
-        const label = key === 'click' ? held.join('-') + '-click' : held.concat(key ? [key] : []).join('+')
-        return own[label] || label
+        if (key && key.toLowerCase() === 'click') return held.join('-') + '-click'
+        const label = held.concat(key ? [key] : []).join('+')
+        return exact[label] || label
       }
       // Glyphs (⌥⌘N) and words (Option+Cmd+N, Cmd-click). A word run counts only when a key or "click" ends it,
       // so Opt-in and Command bar stay as they are.
-      const word = /\b((?:(?:Cmd|Command|Option|Opt|Ctrl|Control|Shift|Alt)[+-])+)(Left|Right|Up|Down|Tab|click|[A-Za-z0-9](?![A-Za-z0-9])|[=,\-\/.\[\]])/g
+      const word = /\b((?:(?:Cmd|Command|Option|Opt|Ctrl|Control|Shift|Alt)[+-])+)(Left|Right|Up|Down|Tab|[Cc]lick|[A-Za-z0-9](?![A-Za-z0-9])|[=,\-\/.\[\]])/g
       // Words first: the glyph pass writes words (Ctrl+T) the word pass would read again.
       const swap = (text) => text
         .replace(word, (all, mods, key) => combo(mods.split(/[+-]/).filter(Boolean), key))
@@ -1163,6 +1175,21 @@
             }
           }
         }
+        for (const g of root.querySelectorAll('svg g.kc')) {
+          const text = g.querySelector('text.key')
+          const rect = g.querySelector('rect')
+          if (!text || !rect || !glyph.test(text.textContent) || g.hasAttribute('data-keys-svg')) continue
+          const next = swap(text.textContent)
+          const oldX = parseFloat(rect.getAttribute('x'))
+          const oldW = parseFloat(rect.getAttribute('width'))
+          const newW = Math.max(oldW, Math.round(16 + next.length * 6.8))
+          const newX = Math.max(6, oldX + oldW - newW)
+          rect.setAttribute('x', String(newX))
+          rect.setAttribute('width', String(newW))
+          text.setAttribute('x', String(newX + newW / 2))
+          text.textContent = next
+          g.setAttribute('data-keys-svg', '')
+        }
       }
       const start = () => {
         fix(document.body)
@@ -1184,7 +1211,7 @@
 <h2 id="workspace-model-and-sync">Workspace model and sync</h2>
 <p>Both browsers separate tabs into workspaces, but they wire identity differently. In myArc, Spaces and Profiles stay distinct: several Spaces can share one Profile's cookies, logins, and extensions, or a Space can have a Profile of its own. See <a href="../spaces-and-profiles/">Spaces and Profiles</a>. Zen pairs Workspaces with Firefox Containers.</p>
 <p>myArc's sidebar also keeps Favorites in a top tile grid with live unread counts or dots and local hover previews for Gmail, Google Calendar, and HEY. The collapsed sidebar peeks open on left-edge hover, a visual Ctrl+Tab switcher shows up to five recent tabs while Ctrl is held, and an optional top toolbar toggles with Cmd+Shift+D. The sidebar Mini Player controls background audio and video, automatic Picture-in-Picture keeps video visible when you switch tabs, and Linux can enable Widevine DRM as an opt-in in <code>Settings &gt; General</code>.</p>
-<p>The bigger split is where your data lives. Zen offers optional Mozilla account sync across devices. myArc has no account or server: by default your workspace sits in local JSON files next to your Chromium profile (with a <code>.bak</code> backup written before each change), and on macOS you can optionally turn on private iCloud Drive Sync per Profile to sync Spaces, Favorites, and pinned tabs with the iPadOS companion app, now on <a href="https://myarc.dev/ipad/">Public TestFlight</a>. See <a href="../your-data/">Your data</a>.</p>
+<p>The bigger split is where your data lives. Zen offers optional Mozilla account sync across devices. myArc has no account or server: by default your workspace sits in local JSON files next to your Chromium profile (with a <code>.bak</code> backup written before each change), and you can turn on Folder Sync per Profile to share Spaces, tabs and settings through a folder you choose. See <a href="../your-data/">Your data</a>.</p>
 <h2 id="importing-moving-from-arc-and-automating-pages">Importing, moving from Arc, and automating pages</h2>
 <p>myArc imports from Arc's <code>StorableSidebar.json</code> or Markdown export, from Dia's live profiles and pinned tabs on macOS (bookmarks on Linux), and from Chrome, Safari, and Firefox bookmarks. Every import previews each Profile, Space, Favorite, folder, and pinned tab before writing, and re-running it adds only new links. See <a href="../import-from-arc/">Import from Arc</a>.</p>
 <p>myArc also ships a <code>myarc</code> CLI, a local MCP server (<code>myarc mcp</code>), and an embedded <code>myarc skill</code> guide. Browser control stays off until you enable it in <code>Settings &gt; Advanced &gt; Agent Control</code>, runs inside a separate Agent Space and Profile with its own cookies, and asks for Allow or Stop approval before a tool connects. You can expose one tab with Share with Agent, and turn on <code>myarc eval</code> JavaScript evaluation only with a typed confirmation. See <a href="../agents/">myArc and Agents</a>.</p>
@@ -1250,7 +1277,7 @@
 </tr>
 <tr>
 <td>Sync</td>
-<td>Local JSON files; optional macOS iCloud Drive Sync per Profile (no myArc account)</td>
+<td>Local JSON files; optional Folder Sync per Profile on macOS and Linux (no myArc account)</td>
 <td>Optional Mozilla Sync</td>
 </tr>
 <tr>
@@ -1282,4 +1309,4 @@
 </svg>
  by <a href="https://github.com/bitbonsai">@bitbonsai</a> for Arc enthusiasts.</p>
       </div>
-    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.f1cc9ac3d3ea.js"></script><script defer src="../_assets/docs-search.218f644e2e1e.js"></script></body></html>
+    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.f1cc9ac3d3ea.js"></script><script defer src="../_assets/docs-search.47f297dc74d9.js"></script></body></html>

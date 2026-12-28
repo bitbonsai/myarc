@@ -1119,25 +1119,37 @@
     }
   </style>
   <script>
-    // Shortcuts are written with Mac glyphs. Elsewhere they read as Ctrl, Alt and Shift: ⌘ and ⌃ both Ctrl,
-    // ⌥ Alt, ⇧ Shift. Drawings keep their Mac key chips.
+    // Shortcuts are written with Mac glyphs. Elsewhere they adapt to the Linux/Windows defaults:
+    // ⌘ -> Ctrl, ⌥ -> Alt, ⇧ -> Shift; ⌃1-9 (Spaces) and ⌃⇧=/-/1/2 (Split View) map to Alt.
     (() => {
       const platform = navigator.userAgentData?.platform || navigator.platform || ''
       if (/mac|iphone|ipad|ipod/i.test(platform)) return
       // Mac modifier to its name elsewhere.
       const names = { '⌘': 'Ctrl', Cmd: 'Ctrl', Command: 'Ctrl', '⌥': 'Alt', Option: 'Alt', Opt: 'Alt', Alt: 'Alt',
         '⇧': 'Shift', Shift: 'Shift', '⌃': 'Ctrl', Ctrl: 'Ctrl', Control: 'Ctrl' }
-      // Where Chromium already uses the Mac key: Cmd+S saves a page, so the sidebar toggles with Ctrl+Shift+L.
-      const own = { 'Ctrl+S': 'Ctrl+Shift+L' }
+      const isCtrlOnly = (mods) => mods.some((m) => m === '⌃' || m === 'Ctrl' || m === 'Control')
+        && !mods.some((m) => m === '⌘' || m === 'Cmd' || m === 'Command' || m === '⌥' || m === 'Option' || m === 'Opt' || m === 'Alt')
+      const exact = {
+        'Ctrl+Alt+I': 'Ctrl+Shift+I', 'Ctrl+Alt+J': 'Ctrl+Shift+J', 'Ctrl+Alt+L': 'Ctrl+J',
+        'Ctrl+Y': 'Ctrl+H', 'Ctrl+[': 'Alt+Left', 'Ctrl+]': 'Alt+Right', 'Ctrl+.': 'Esc',
+      }
       const combo = (mods, key) => {
+        const hasCmd = mods.some((m) => m === '⌘' || m === 'Cmd' || m === 'Command')
+        const hasCtrl = mods.some((m) => m === '⌃' || m === 'Ctrl' || m === 'Control')
+        if (hasCmd && hasCtrl && key === 'F' && mods.length === 2) return 'F11'
         const set = new Set(mods.map((mod) => names[mod]))
+        if (isCtrlOnly(mods) && (/^[1-9](?:[–-][1-9])?$/.test(key) || (set.has('Shift') && /^[=-]$/.test(key)))) {
+          set.delete('Ctrl')
+          set.add('Alt')
+        }
         const held = ['Ctrl', 'Alt', 'Shift'].filter((name) => set.has(name))
-        const label = key === 'click' ? held.join('-') + '-click' : held.concat(key ? [key] : []).join('+')
-        return own[label] || label
+        if (key && key.toLowerCase() === 'click') return held.join('-') + '-click'
+        const label = held.concat(key ? [key] : []).join('+')
+        return exact[label] || label
       }
       // Glyphs (⌥⌘N) and words (Option+Cmd+N, Cmd-click). A word run counts only when a key or "click" ends it,
       // so Opt-in and Command bar stay as they are.
-      const word = /\b((?:(?:Cmd|Command|Option|Opt|Ctrl|Control|Shift|Alt)[+-])+)(Left|Right|Up|Down|Tab|click|[A-Za-z0-9](?![A-Za-z0-9])|[=,\-\/.\[\]])/g
+      const word = /\b((?:(?:Cmd|Command|Option|Opt|Ctrl|Control|Shift|Alt)[+-])+)(Left|Right|Up|Down|Tab|[Cc]lick|[A-Za-z0-9](?![A-Za-z0-9])|[=,\-\/.\[\]])/g
       // Words first: the glyph pass writes words (Ctrl+T) the word pass would read again.
       const swap = (text) => text
         .replace(word, (all, mods, key) => combo(mods.split(/[+-]/).filter(Boolean), key))
@@ -1163,6 +1175,21 @@
             }
           }
         }
+        for (const g of root.querySelectorAll('svg g.kc')) {
+          const text = g.querySelector('text.key')
+          const rect = g.querySelector('rect')
+          if (!text || !rect || !glyph.test(text.textContent) || g.hasAttribute('data-keys-svg')) continue
+          const next = swap(text.textContent)
+          const oldX = parseFloat(rect.getAttribute('x'))
+          const oldW = parseFloat(rect.getAttribute('width'))
+          const newW = Math.max(oldW, Math.round(16 + next.length * 6.8))
+          const newX = Math.max(6, oldX + oldW - newW)
+          rect.setAttribute('x', String(newX))
+          rect.setAttribute('width', String(newW))
+          text.setAttribute('x', String(newX + newW / 2))
+          text.textContent = next
+          g.setAttribute('data-keys-svg', '')
+        }
       }
       const start = () => {
         fix(document.body)
@@ -1184,15 +1211,16 @@
 <p>The sidebar uses the same hierarchy: Favorites own the top tile grid for the active Profile, pinned tabs and folders (nested up to 9 levels deep) stay inside each Space as rows below folders, and temporary tabs live under Today until they archive. Favorite tiles show live unread counts or dots, and hovering a live Gmail, Google Calendar, or HEY Favorite opens a local hover preview without OAuth. Each Space keeps its own gradient theme, grain, and icon. Hide the sidebar with Cmd+S; hovering the left edge of the window peeks it open, and it stays open through menus and drags. Drag several selected sidebar tabs together across Favorites, pinned rows, folders, and Today.</p>
 <p>You can change <a href="../shortcuts/">keyboard shortcuts</a> in <code>Settings &gt; Shortcuts</code> and choose whether a site or the browser gets priority. Clicking a link inside a pinned tab or Favorite opens a <a href="../peek/">Peek</a> overlay instead of replacing the page. Split View puts two tabs side by side or stacked vertically. Option-click a link to open it in Split View, and Cmd+Option-click a link or sidebar row to open Little Arc. Little Arc (<code>Option+Cmd+N</code> or links opened from other apps) gives you a quick window you can move into a Space or close. <code>Cmd+T</code> and <code>Cmd+L</code> open the floating Command Bar. Hold Ctrl and press Tab to step through up to five recent tabs in a visual switcher, and toggle the optional top toolbar with Cmd+Shift+D.</p>
 <p>The sidebar Mini Player controls background audio and video. Automatic Picture-in-Picture keeps a video visible when you switch tabs; turn it off in <code>Settings &gt; General</code>.</p>
-<p>Boosts let you restyle a site with colors, fonts, element zapping, and custom CSS. Subscribed RSS feeds live in the sidebar and open articles beside the feed list. The RSS viewer menu has Mark all as read, and new posts show an in-page refresh pill. Downloads, Media, Archived Tabs, and Boosts sit together in the Library drawer.</p>
+<p>Boosts let you restyle a site with colors, fonts, element zapping, and custom CSS. Subscribed RSS feeds live in the sidebar as <a href="../spaces-and-profiles/#live-folders">Live Folders</a> that list their latest posts, and the reader opens articles beside the feed list. The RSS viewer menu has Mark all as read, and new posts show an in-page refresh pill. Downloads, Media, Archived Tabs, and Boosts sit together in the Library drawer.</p>
 <p>Because myArc compiles Chromium directly, Chrome Web Store extensions (Manifest V3) and native messaging work, including 1Password with Touch ID on macOS.</p>
 <h2 id="what-myarc-changes">What myArc changes</h2>
 <p>Arc required an account before you could open a tab, kept its source closed, and never shipped on Linux. myArc takes a different path:</p>
 <ul>
-<li>There is no myArc account or server. By default, your workspace lives in a local JSON file next to your Chromium profile, written atomically with a <code>.bak</code> backup before each change. On macOS, you can optionally turn on <strong>Sync with iCloud Drive</strong> in <code>Settings &gt; General &gt; iCloud Drive Sync</code> to sync Spaces, Favorites, and pinned tabs with the iPadOS companion app (Bonsai Browser, available on <a href="https://myarc.dev/ipad/">Public TestFlight</a>) via your private iCloud Drive. <a href="../your-data/">Your data</a> lists the paths on disk.</li>
+<li>There is no myArc account or server. By default, your workspace lives in a local JSON file next to your Chromium profile, written atomically with a <code>.bak</code> backup before each change. You can turn on <strong>Sync with a folder</strong> in <code>Settings &gt; General &gt; Folder Sync</code> to share Spaces, tabs and settings between computers through iCloud Drive, Syncthing or any synced folder. On macOS it also syncs Spaces and tabs with the iPadOS companion app (Bonsai Browser, on <a href="https://myarc.dev/ipad/">Public TestFlight</a>). <a href="../your-data/">Your data</a> lists the paths on disk.</li>
 <li>Ad and tracker blocking is built in and enabled by default, with a per-site switch in the URL pill. See <a href="../ad-blocking/">Ad blocking</a>.</li>
 <li>Every release ships a signed, notarized Apple silicon DMG (and a Homebrew cask) alongside Linux <code>.tar.xz</code>, <code>.deb</code>, <code>.rpm</code>, and Arch <code>.pkg.tar.zst</code> packages for <code>x86_64</code> and <code>arm64</code>.</li>
 <li>A bundled <code>myarc</code> CLI, local MCP server (<code>myarc mcp</code>), and embedded <code>myarc skill</code> guide let scripts or AI agents drive the browser inside an isolated Agent Space, or interact with a single tab you explicitly share via <strong>Share with Agent</strong>. Browser control is off by default in <code>Settings &gt; Advanced &gt; Agent Control</code>; JavaScript evaluation stays off until you confirm it, and every tool needs explicit approval. See <a href="../agents/">myArc and Agents</a>.</li>
+<li>Linux builds use in-window frosted blur and a specular rim on the Command Bar, sidebar popovers, Boost Editor, Feed popover and context menus, follow the desktop's button layout on Wayland, and check or set the default browser through <code>xdg-settings</code>.</li>
 </ul>
 <h2 id="arc-and-myarc-compared">Arc and myArc compared</h2>
 <table>
@@ -1252,7 +1280,7 @@
 <tr>
 <td>Sync</td>
 <td>Arc cloud account</td>
-<td>Optional macOS iCloud Drive Sync per Profile (no myArc account)</td>
+<td>Optional Folder Sync per Profile on macOS and Linux (no myArc account)</td>
 </tr>
 <tr>
 <td>AI and agents</td>
@@ -1271,10 +1299,10 @@
 <p>myArc also imports from Dia: live profiles and pinned tabs on macOS when Dia is running, or Dia's bookmarks when Dia is closed, and bookmarks on Linux. Chrome, Safari, and Firefox bookmarks, history, and passwords import through Import from Another Browser in <code>Settings &gt; Advanced</code>; <code>myarc import --from bookmarks</code> imports an HTML bookmarks file.</p>
 <p>If you are moving from a Mac to Linux, copy <code>StorableSidebar.json</code> or Arc's Markdown export to the Linux machine and import it from Settings or the <code>myarc import</code> command. <a href="../import-from-arc/">Import from Arc</a> walks through the steps and CLI options.</p>
 <h2 id="what-is-missing-or-different">What is missing or different</h2>
-<p>Several Arc features are absent or intentionally limited in myArc 1.0:</p>
+<p>Several Arc features are absent or intentionally limited in myArc 1.2:</p>
 <ul>
 <li>Windows is in progress and Intel Macs are not supported. The iPadOS companion app (Bonsai Browser) is available now on <a href="https://myarc.dev/ipad/">Public TestFlight</a>.</li>
-<li>Widevine DRM is not available on macOS yet because it requires commercial VMP signing. When Netflix, Spotify Web Player, or Disney+ requests Widevine on macOS, myArc offers a one-click Open in Safari prompt. On Linux <code>x86_64</code>, Widevine is available as an opt-in in <code>Settings &gt; General</code>: off by default, it downloads Google's Widevine component and activates after a restart.</li>
+<li>On macOS, protected video (Netflix, Spotify Web Player, Disney+) plays in-tab using macOS WebKit (Apple FairPlay) with an isolated per-Profile WebKit store and a switch in <code>Settings &gt; General</code>, with <strong>Open in Safari</strong> as a fallback. On Linux <code>x86_64</code>, Widevine is available as an opt-in in <code>Settings &gt; General</code>: off by default, it downloads Google's Widevine component and activates after a restart.</li>
 <li>Boosts support CSS only. Easels are out of scope.</li>
 <li>Split View holds two tabs at most and cannot be pinned or placed in a folder, except for an RSS feed paired with an open post.</li>
 </ul>
@@ -1298,4 +1326,4 @@
 </svg>
  by <a href="https://github.com/bitbonsai">@bitbonsai</a> for Arc enthusiasts.</p>
       </div>
-    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.f1cc9ac3d3ea.js"></script><script defer src="../_assets/docs-search.218f644e2e1e.js"></script></body></html>
+    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.f1cc9ac3d3ea.js"></script><script defer src="../_assets/docs-search.47f297dc74d9.js"></script></body></html>

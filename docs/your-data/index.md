@@ -4,7 +4,7 @@ HTML: https://myarc.dev/docs/your-data/
 
 Where myArc keeps your workspace on disk on macOS and Linux, how to back it up, and what it sends over the network. There is no account.
 
-myArc has no account and nothing to sign in to. By default, everything it saves stays on your device. On macOS, you can optionally mirror Spaces, Favorites and pinned tabs to your private iCloud Drive.
+myArc has no account and nothing to sign in to. By default, everything it saves stays on your device. If you want the same Spaces and settings on another computer, turn on [Folder Sync](https://myarc.dev/docs/your-data/#folder-sync).
 
 ## Where it lives
 
@@ -25,13 +25,54 @@ To back up everything, quit myArc and copy the whole data folder somewhere safe.
 
 To export from myArc, open `Settings > Advanced` and click Export… under Export Data, or type Export in the command bar. Save the file as `.json` to get a myArc Backup with Spaces, folders, pins, Favorites, Boosts, and feeds for every regular Profile, with no cookies, passwords, or history; `myarc import --from backup` can restore it. Save it as `.html` to get a bookmarks file any browser can import, with Favorites in a Favorites folder and one folder per Space that keeps your sidebar folders. With more than one Profile, each Profile gets its own folder, even when you export from a private window.
 
-## iCloud Drive Sync (macOS, opt-in)
+## Folder Sync
 
-Off by default. On macOS, you can turn on **Sync with iCloud Drive** per Profile in `Settings > General > iCloud Drive Sync`. There is no myArc account or server: each Profile mirrors its own file (`profiles/<uuid>/workspace.json`) into your private iCloud container (`~/Library/Mobile Documents/iCloud~dev~myarc~browser/Documents/`) and reconciles edits with a two-phase merge so you can sync Spaces, Favorites, pinned tabs, and Today tabs without mixing Profiles. Cookies, saved passwords, history, window geometry, and extensions never sync.
+Folder Sync keeps Spaces, tabs and settings the same on several computers by reading and writing files in a folder you choose. It works on macOS and Linux and is off by default. myArc only touches the folder. Moving the files between computers is up to iCloud Drive, Syncthing, Dropbox, Nextcloud or whatever else syncs it.
+
+To turn it on:
+
+1. Open `Settings > General > Folder Sync`.
+2. On macOS, skip this step to use `iCloud Drive/myArc`, or click Choose Folder… to pick another. On Linux, click Choose Folder… and pick a folder your sync tool already shares.
+3. Turn on **Sync with a folder**. The switch applies to the current Profile, so repeat this in each Profile you want to sync.
+4. Do the same on your other computers, with the same folder and the same Profile names.
+
+Profiles are matched by name. A Profile called Work joins the Work Profile already in the folder and merges with it. If there is none, it starts its own. The folder itself is one choice for all Profiles.
+
+myArc syncs when it starts, a few seconds after you change something and when a file in the folder changes. Sync Now does it right away.
+
+### Sync with an iPad
+
+Bonsai Browser on [iPadOS](https://myarc.dev/docs/ipad/) can only read its own iCloud folder, `~/Library/Mobile Documents/iCloud~dev~myarc~browser/`. If that folder already holds synced Profiles, myArc on macOS uses it by default. Otherwise click Choose Folder…, press `Cmd+Shift+G` and paste the path. Settings sync between computers only, not with the iPad.
+
+### What syncs
+
+| File in the folder | Contents |
+| --- | --- |
+| `settings.json` | Custom shortcuts, Air Traffic Control rules, site searches, and the switches for Little Arc, Peek, Picture in Picture, the toolbar, the localhost ring and the quit warning |
+| `profiles/<uuid>/workspace.json` | One Profile's Spaces, Favorites, pinned tabs and Today tabs |
+| `profiles/<uuid>/settings.json` | That Profile's sidebar side, Media switch and cookie banner choice for feeds |
+
+These stay on each computer:
+
+- cookies, saved passwords, history and extensions
+- window sizes and positions
+- the permission for agents to control myArc
+- Widevine, WebKit playback and content blocker settings
+- the location of the sync folder
+
+macOS and Linux keep separate shortcuts, since their keys differ. An Air Traffic Control rule names its Profile and Space. On a computer without that Space, the rule opens links in your most recent Space.
+
+### When two computers disagree
+
+Changes to different things are merged. If two computers change the same setting before they sync, one value wins and both end up with it. The order of Spaces and tabs in the sidebar doesn't carry over.
+
+If a file in the folder is damaged, too large, a symbolic link or written by a newer version of myArc, syncing stops, the file stays as it is and Settings shows the reason. Your local data keeps working. A missing folder also stops syncing, so an unmounted drive never looks like an empty one.
+
+The files aren't encrypted. Anyone who can read the folder can read your tab addresses and settings.
 
 ## What goes over the network
 
-myArc adds no analytics and no usage tracking. Aside from macOS iCloud Drive when you opt into syncing, it makes two kinds of request of its own.
+myArc adds no analytics and no usage tracking. Folder Sync sends nothing itself, though the tool that syncs your folder does. myArc makes two kinds of request of its own.
 
 myArc asks myarc.dev once a day whether a newer build is out. When you install one, it downloads from GitHub.
 

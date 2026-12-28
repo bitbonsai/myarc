@@ -1040,25 +1040,37 @@
 
   </style>
   <script>
-    // Shortcuts are written with Mac glyphs. Elsewhere they read as Ctrl, Alt and Shift: ⌘ and ⌃ both Ctrl,
-    // ⌥ Alt, ⇧ Shift. Drawings keep their Mac key chips.
+    // Shortcuts are written with Mac glyphs. Elsewhere they adapt to the Linux/Windows defaults:
+    // ⌘ -> Ctrl, ⌥ -> Alt, ⇧ -> Shift; ⌃1-9 (Spaces) and ⌃⇧=/-/1/2 (Split View) map to Alt.
     (() => {
       const platform = navigator.userAgentData?.platform || navigator.platform || ''
       if (/mac|iphone|ipad|ipod/i.test(platform)) return
       // Mac modifier to its name elsewhere.
       const names = { '⌘': 'Ctrl', Cmd: 'Ctrl', Command: 'Ctrl', '⌥': 'Alt', Option: 'Alt', Opt: 'Alt', Alt: 'Alt',
         '⇧': 'Shift', Shift: 'Shift', '⌃': 'Ctrl', Ctrl: 'Ctrl', Control: 'Ctrl' }
-      // Where Chromium already uses the Mac key: Cmd+S saves a page, so the sidebar toggles with Ctrl+Shift+L.
-      const own = { 'Ctrl+S': 'Ctrl+Shift+L' }
+      const isCtrlOnly = (mods) => mods.some((m) => m === '⌃' || m === 'Ctrl' || m === 'Control')
+        && !mods.some((m) => m === '⌘' || m === 'Cmd' || m === 'Command' || m === '⌥' || m === 'Option' || m === 'Opt' || m === 'Alt')
+      const exact = {
+        'Ctrl+Alt+I': 'Ctrl+Shift+I', 'Ctrl+Alt+J': 'Ctrl+Shift+J', 'Ctrl+Alt+L': 'Ctrl+J',
+        'Ctrl+Y': 'Ctrl+H', 'Ctrl+[': 'Alt+Left', 'Ctrl+]': 'Alt+Right', 'Ctrl+.': 'Esc',
+      }
       const combo = (mods, key) => {
+        const hasCmd = mods.some((m) => m === '⌘' || m === 'Cmd' || m === 'Command')
+        const hasCtrl = mods.some((m) => m === '⌃' || m === 'Ctrl' || m === 'Control')
+        if (hasCmd && hasCtrl && key === 'F' && mods.length === 2) return 'F11'
         const set = new Set(mods.map((mod) => names[mod]))
+        if (isCtrlOnly(mods) && (/^[1-9](?:[–-][1-9])?$/.test(key) || (set.has('Shift') && /^[=-]$/.test(key)))) {
+          set.delete('Ctrl')
+          set.add('Alt')
+        }
         const held = ['Ctrl', 'Alt', 'Shift'].filter((name) => set.has(name))
-        const label = key === 'click' ? held.join('-') + '-click' : held.concat(key ? [key] : []).join('+')
-        return own[label] || label
+        if (key && key.toLowerCase() === 'click') return held.join('-') + '-click'
+        const label = held.concat(key ? [key] : []).join('+')
+        return exact[label] || label
       }
       // Glyphs (⌥⌘N) and words (Option+Cmd+N, Cmd-click). A word run counts only when a key or "click" ends it,
       // so Opt-in and Command bar stay as they are.
-      const word = /\b((?:(?:Cmd|Command|Option|Opt|Ctrl|Control|Shift|Alt)[+-])+)(Left|Right|Up|Down|Tab|click|[A-Za-z0-9](?![A-Za-z0-9])|[=,\-\/.\[\]])/g
+      const word = /\b((?:(?:Cmd|Command|Option|Opt|Ctrl|Control|Shift|Alt)[+-])+)(Left|Right|Up|Down|Tab|[Cc]lick|[A-Za-z0-9](?![A-Za-z0-9])|[=,\-\/.\[\]])/g
       // Words first: the glyph pass writes words (Ctrl+T) the word pass would read again.
       const swap = (text) => text
         .replace(word, (all, mods, key) => combo(mods.split(/[+-]/).filter(Boolean), key))
@@ -1083,6 +1095,21 @@
               el.setAttribute('data-keys-' + name, '')
             }
           }
+        }
+        for (const g of root.querySelectorAll('svg g.kc')) {
+          const text = g.querySelector('text.key')
+          const rect = g.querySelector('rect')
+          if (!text || !rect || !glyph.test(text.textContent) || g.hasAttribute('data-keys-svg')) continue
+          const next = swap(text.textContent)
+          const oldX = parseFloat(rect.getAttribute('x'))
+          const oldW = parseFloat(rect.getAttribute('width'))
+          const newW = Math.max(oldW, Math.round(16 + next.length * 6.8))
+          const newX = Math.max(6, oldX + oldW - newW)
+          rect.setAttribute('x', String(newX))
+          rect.setAttribute('width', String(newW))
+          text.setAttribute('x', String(newX + newW / 2))
+          text.textContent = next
+          g.setAttribute('data-keys-svg', '')
         }
       }
       const start = () => {

@@ -1119,25 +1119,37 @@
     }
   </style>
   <script>
-    // Shortcuts are written with Mac glyphs. Elsewhere they read as Ctrl, Alt and Shift: ⌘ and ⌃ both Ctrl,
-    // ⌥ Alt, ⇧ Shift. Drawings keep their Mac key chips.
+    // Shortcuts are written with Mac glyphs. Elsewhere they adapt to the Linux/Windows defaults:
+    // ⌘ -> Ctrl, ⌥ -> Alt, ⇧ -> Shift; ⌃1-9 (Spaces) and ⌃⇧=/-/1/2 (Split View) map to Alt.
     (() => {
       const platform = navigator.userAgentData?.platform || navigator.platform || ''
       if (/mac|iphone|ipad|ipod/i.test(platform)) return
       // Mac modifier to its name elsewhere.
       const names = { '⌘': 'Ctrl', Cmd: 'Ctrl', Command: 'Ctrl', '⌥': 'Alt', Option: 'Alt', Opt: 'Alt', Alt: 'Alt',
         '⇧': 'Shift', Shift: 'Shift', '⌃': 'Ctrl', Ctrl: 'Ctrl', Control: 'Ctrl' }
-      // Where Chromium already uses the Mac key: Cmd+S saves a page, so the sidebar toggles with Ctrl+Shift+L.
-      const own = { 'Ctrl+S': 'Ctrl+Shift+L' }
+      const isCtrlOnly = (mods) => mods.some((m) => m === '⌃' || m === 'Ctrl' || m === 'Control')
+        && !mods.some((m) => m === '⌘' || m === 'Cmd' || m === 'Command' || m === '⌥' || m === 'Option' || m === 'Opt' || m === 'Alt')
+      const exact = {
+        'Ctrl+Alt+I': 'Ctrl+Shift+I', 'Ctrl+Alt+J': 'Ctrl+Shift+J', 'Ctrl+Alt+L': 'Ctrl+J',
+        'Ctrl+Y': 'Ctrl+H', 'Ctrl+[': 'Alt+Left', 'Ctrl+]': 'Alt+Right', 'Ctrl+.': 'Esc',
+      }
       const combo = (mods, key) => {
+        const hasCmd = mods.some((m) => m === '⌘' || m === 'Cmd' || m === 'Command')
+        const hasCtrl = mods.some((m) => m === '⌃' || m === 'Ctrl' || m === 'Control')
+        if (hasCmd && hasCtrl && key === 'F' && mods.length === 2) return 'F11'
         const set = new Set(mods.map((mod) => names[mod]))
+        if (isCtrlOnly(mods) && (/^[1-9](?:[–-][1-9])?$/.test(key) || (set.has('Shift') && /^[=-]$/.test(key)))) {
+          set.delete('Ctrl')
+          set.add('Alt')
+        }
         const held = ['Ctrl', 'Alt', 'Shift'].filter((name) => set.has(name))
-        const label = key === 'click' ? held.join('-') + '-click' : held.concat(key ? [key] : []).join('+')
-        return own[label] || label
+        if (key && key.toLowerCase() === 'click') return held.join('-') + '-click'
+        const label = held.concat(key ? [key] : []).join('+')
+        return exact[label] || label
       }
       // Glyphs (⌥⌘N) and words (Option+Cmd+N, Cmd-click). A word run counts only when a key or "click" ends it,
       // so Opt-in and Command bar stay as they are.
-      const word = /\b((?:(?:Cmd|Command|Option|Opt|Ctrl|Control|Shift|Alt)[+-])+)(Left|Right|Up|Down|Tab|click|[A-Za-z0-9](?![A-Za-z0-9])|[=,\-\/.\[\]])/g
+      const word = /\b((?:(?:Cmd|Command|Option|Opt|Ctrl|Control|Shift|Alt)[+-])+)(Left|Right|Up|Down|Tab|[Cc]lick|[A-Za-z0-9](?![A-Za-z0-9])|[=,\-\/.\[\]])/g
       // Words first: the glyph pass writes words (Ctrl+T) the word pass would read again.
       const swap = (text) => text
         .replace(word, (all, mods, key) => combo(mods.split(/[+-]/).filter(Boolean), key))
@@ -1162,6 +1174,21 @@
               el.setAttribute('data-keys-' + name, '')
             }
           }
+        }
+        for (const g of root.querySelectorAll('svg g.kc')) {
+          const text = g.querySelector('text.key')
+          const rect = g.querySelector('rect')
+          if (!text || !rect || !glyph.test(text.textContent) || g.hasAttribute('data-keys-svg')) continue
+          const next = swap(text.textContent)
+          const oldX = parseFloat(rect.getAttribute('x'))
+          const oldW = parseFloat(rect.getAttribute('width'))
+          const newW = Math.max(oldW, Math.round(16 + next.length * 6.8))
+          const newX = Math.max(6, oldX + oldW - newW)
+          rect.setAttribute('x', String(newX))
+          rect.setAttribute('width', String(newW))
+          text.setAttribute('x', String(newX + newW / 2))
+          text.textContent = next
+          g.setAttribute('data-keys-svg', '')
         }
       }
       const start = () => {
@@ -1200,7 +1227,7 @@
 </ul>
 <p>myArc won't delete your last Profile, a Profile that Spaces still use, or a Profile with a window open. Delete the Spaces that use it and close its windows first, then open Settings from another Profile's window.</p>
 <p>Switching to a Space in another Profile brings in that Profile's window at the same position and size, so it still feels like one window.</p>
-<p>On macOS, each Profile can optionally turn on <strong>Sync with iCloud Drive</strong> in <code>Settings &gt; General &gt; iCloud Drive Sync</code> to mirror its Spaces, Favorites and pinned tabs via your private iCloud Drive (3-way merge, no myArc account) for the iPadOS companion app, now on <a href="https://myarc.dev/ipad/">Public TestFlight</a>. Cookies, logins, history and extensions stay local.</p>
+<p>Each Profile can turn on <strong>Sync with a folder</strong> in <code>Settings &gt; General &gt; Folder Sync</code> to share its Spaces, Favorites and tabs with your other computers, or with the iPadOS companion app on <a href="https://myarc.dev/ipad/">Public TestFlight</a>. <a href="../your-data/#folder-sync">Your data</a> covers the setup. Cookies, logins, history and extensions stay local.</p>
 <h2 id="pinned-tabs-and-favorites">Pinned tabs and Favorites</h2>
 <p>Favorites appear as square favicon tiles at the top of the sidebar; Space pinned tabs appear as rows below your folders, above the Clear divider.</p>
 <ul>
@@ -1214,10 +1241,18 @@
 <p>Closing a pinned tab or a Favorite keeps its tile. The page closes, and clicking the tile opens it again. When one has moved away from its saved page, its row shows both names. Click the back arrow on its icon to return to the saved page, or right-click it and choose Edit Pinned Page &gt; Replace Pinned URL with Current to save the new one. Drag Favorite tiles to reorder them.</p>
 <h2 id="folders">Folders</h2>
 <p>A folder groups pinned tabs inside a Space, and folders nest up to 9 levels deep. To make one, choose New Folder from the + menu at the bottom of the sidebar, right-click the Space name or empty space in the sidebar, or type &quot;new folder&quot; in the command bar. Right-click a folder to add a subfolder, rename or delete it, and click it to open or close it. To file a tab or folder, drag it onto a folder or right-click it and choose Move to. Remove from Folder takes a tab out again.</p>
+<h2 id="live-folders">Live Folders</h2>
+<p>Every feed you subscribe to sits in the Space's RSS folder. Click the arrow at the right end of a feed's row to open it as a Live Folder, which lists its 20 latest posts with a blue dot on the unread ones.</p>
+<ul>
+<li>To read a post, click it. It opens in a tab and is marked as read.</li>
+<li>To copy a post's link or mark it as read or unread, right-click it.</li>
+<li>To see the whole feed in the reader, click the feed's name, or right-click it and choose Open Reader.</li>
+</ul>
+<p>Feeds refresh shortly after myArc starts and then every 15 minutes. An open Live Folder stays open after a restart.</p>
 <h2 id="temporary-tabs">Temporary tabs</h2>
 <p>Every other tab is a temporary tab. Temporary tabs sit in a list below the Space name and the New Tab row. They come back after you quit and reopen myArc. When two or more Today tabs are open, click Tidy beside Clear on the divider to group matching tabs into folders locally without AI.</p>
 <p>When you close a temporary tab, it moves to Archived Tabs in the Library. So does a temporary tab you haven't looked at for 12 hours. Only time with myArc open counts. To wait 24 hours, 7 days or 30 days instead, change Archive tabs after in <code>Settings &gt; Profiles</code>. Open the Library with the archive icon at the bottom left of the sidebar. It also lists your Media, recent downloads, Spaces and Boosts.</p>
-</article><p class="docs-next"><a href="../peek/" rel="next">Next: Peek &rarr;</a></p></main><nav class="docs-side docs-toc" aria-labelledby="toc-title"><p class="docs-label" id="toc-title">On this page</p><ul><li class="toc-h2"><a href="#spaces">Spaces</a></li><li class="toc-h2"><a href="#profiles">Profiles</a></li><li class="toc-h2"><a href="#pinned-tabs-and-favorites">Pinned tabs and Favorites</a></li><li class="toc-h2"><a href="#folders">Folders</a></li><li class="toc-h2"><a href="#temporary-tabs">Temporary tabs</a></li></ul></nav></div><footer class="end">
+</article><p class="docs-next"><a href="../peek/" rel="next">Next: Peek &rarr;</a></p></main><nav class="docs-side docs-toc" aria-labelledby="toc-title"><p class="docs-label" id="toc-title">On this page</p><ul><li class="toc-h2"><a href="#spaces">Spaces</a></li><li class="toc-h2"><a href="#profiles">Profiles</a></li><li class="toc-h2"><a href="#pinned-tabs-and-favorites">Pinned tabs and Favorites</a></li><li class="toc-h2"><a href="#folders">Folders</a></li><li class="toc-h2"><a href="#live-folders">Live Folders</a></li><li class="toc-h2"><a href="#temporary-tabs">Temporary tabs</a></li></ul></nav></div><footer class="end">
       <a class="mark plain" href="#main" aria-label="Back to top"><img class="ribbon" src="../../blog/_assets/logo-matte.adbb3c7ddc14.webp" alt="" width="1254" height="1254"><picture><source media="(prefers-color-scheme: dark)" srcset="../../blog/_assets/wordmark-ivory.3a99cf025832.svg"><img class="wordmark" src="../../blog/_assets/wordmark-ink.18b9e7ae3785.svg" alt="myArc" width="3056" height="1049"></picture></a>
       <div class="end-copy">
         <p>Made with <svg class="heart" role="img" aria-label="love" focusable="false"
@@ -1235,4 +1270,4 @@
 </svg>
  by <a href="https://github.com/bitbonsai">@bitbonsai</a> for Arc enthusiasts.</p>
       </div>
-    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.f1cc9ac3d3ea.js"></script><script defer src="../_assets/docs-search.218f644e2e1e.js"></script></body></html>
+    </footer></div><dialog id="docs-search" class="works docs-search" data-prefix="../" aria-label="Search docs"><div class="docs-search-bar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg><input class="docs-search-input" type="search" placeholder="Search docs…" autocomplete="off" spellcheck="false" aria-label="Search docs"><form method="dialog"><button class="works-close" aria-label="Close search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></form></div><ul class="docs-search-results" aria-label="Search results"></ul><p class="docs-search-empty" hidden>No matching docs.</p></dialog><script defer src="../_assets/docs-toc.f1cc9ac3d3ea.js"></script><script defer src="../_assets/docs-search.47f297dc74d9.js"></script></body></html>

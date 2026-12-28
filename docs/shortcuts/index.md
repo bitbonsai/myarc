@@ -62,7 +62,7 @@ The command bar is the box for addresses and searches. Inside it, the arrow keys
 
 Press Tab in the empty command bar, or Cmd\+Shift\+P anywhere, to switch to Actions mode, which lists only actions, as Arc does. Press Tab again, or Backspace in the empty field, to go back.
 
-Cmd\+Shift\+C opens the element inspector in Chrome. myArc follows Arc and copies the address instead.
+Cmd\+Shift\+C opens the element inspector in Chrome. myArc follows Arc and copies the address instead. Use Cmd\+Option\+C for the inspector.
 
 ## Replay the welcome
 
