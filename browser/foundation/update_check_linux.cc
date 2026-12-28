@@ -22,6 +22,7 @@
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
 #include "content/public/browser/browser_thread.h"
 #include "content/public/browser/storage_partition.h"
+#include "myarc/running_version.h"
 #include "myarc/test_buildflags.h"
 #include "myarc/toast.h"
 #include "net/http/http_request_headers.h"
@@ -76,16 +77,6 @@ constexpr net::NetworkTrafficAnnotationTag kTrafficAnnotation =
         setting: "Not configurable yet; removing the build stops the check."
         policy_exception_justification: "Not implemented."
       })");
-
-// The release label this build carries, from the myarc_version GN arg that the
-// Linux packaging step sets. Empty in dev builds, which never check.
-std::string_view RunningVersion() {
-#if defined(MYARC_VERSION)
-  return std::string_view(MYARC_VERSION);
-#else
-  return std::string_view();
-#endif
-}
 
 // The Linux version `body` announces when it is a release listing with a Linux
 // build, or empty. The listing keeps one "version" per download section, so the

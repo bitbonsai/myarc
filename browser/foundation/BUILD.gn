@@ -773,7 +773,16 @@ source_set("browser_workspace_adapter") {
   ]
   # Linux's update toast; macOS has Sparkle instead.
   if (!is_mac) {
-    deps += [ ":update_check" ]
+    sources += [
+      "offscreen_frames_aura.cc",
+      "offscreen_frames_aura.h",
+    ]
+    deps += [
+      ":update_check",
+      "//components/viz/common",
+      "//ui/aura",
+      "//ui/compositor",
+    ]
   }
 }
 
@@ -1475,6 +1484,16 @@ source_set("screenshot") {
   ]
 }
 
+# The release label this build carries; see release.gni. A target of its own, so
+# a new version rebuilds one small file.
+source_set("running_version") {
+  sources = [
+    "running_version.cc",
+    "running_version.h",
+  ]
+  defines = [ "MYARC_VERSION=\"$myarc_version\"" ]
+}
+
 # Linux's in-app update check: reads the published release listing and offers a
 # newer build in a toast. macOS keeps Sparkle, in updater_mac.mm.
 if (!is_mac) {
@@ -1483,10 +1502,8 @@ if (!is_mac) {
       "update_check_linux.cc",
       "update_check_linux.h",
     ]
-
-    # The release label this build carries; see release.gni.
-    defines = [ "MYARC_VERSION=\"$myarc_version\"" ]
     deps = [
+      ":running_version",
       ":test_buildflags",
       ":toast",
       "//base",
@@ -1616,6 +1633,9 @@ source_set("settings_window") {
   ]
   if (use_aura) {
     deps += [ "//ui/aura" ]
+  }
+  if (!is_mac) {
+    deps += [ ":running_version" ]
   }
   if (is_linux) {
     deps += [

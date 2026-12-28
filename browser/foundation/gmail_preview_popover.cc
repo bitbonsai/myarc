@@ -9,6 +9,7 @@
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/values.h"
+#include "build/build_config.h"
 #include "cc/paint/paint_flags.h"
 #include "chrome/common/chrome_isolated_world_ids.h"
 #include "content/public/browser/render_frame_host.h"
@@ -724,6 +725,27 @@ void SidebarPreviewPopover::ShowPanel(std::unique_ptr<views::View> panel,
                                       int compose_y) {
   auto* tile = tile_.view();
   const int width = panel->width() > 0 ? panel->width() : kWidth;
+  auto* parent = tile->GetWidget();
+#if BUILDFLAG(IS_MAC)
+  const gfx::Rect work =
+      display::Screen::Get()
+          ->GetDisplayNearestWindow(parent->GetNativeWindow())
+          .work_area();
+#else
+  // A Wayland window doesn't know where it is on the monitor: its coordinates
+  // start at its own corner. So the preview stays inside the window instead.
+  const gfx::Rect work = parent->GetClientAreaBoundsInScreen();
+#endif
+  // A short window shows fewer messages at once; the rest scroll.
+  if (views::View* scroll = panel->GetViewByID(kScrollId);
+      scroll && total_height > work.height()) {
+    const int cut = std::min(total_height - work.height(),
+                             std::max(0, scroll->height() - kRowHeight));
+    scroll->SetSize(gfx::Size(scroll->width(), scroll->height() - cut));
+    total_height -= cut;
+    compose_y -= cut;
+    panel->SetSize(gfx::Size(width, total_height));
+  }
   auto* compose = panel->AddChildView(std::make_unique<ComposeButton>(
       base::BindRepeating(&SidebarPreviewPopover::RunAction,
                           weak_factory_.GetWeakPtr(), Action::kOpen, kCompose,
@@ -733,15 +755,16 @@ void SidebarPreviewPopover::ShowPanel(std::unique_ptr<views::View> panel,
   compose->SetBounds(width - 42, compose_y, 32, 32);
   compose->SetPaintToLayer();
   compose->layer()->SetFillsBoundsOpaquely(false);
-  auto* parent = tile->GetWidget();
   const gfx::Rect anchor = tile->GetBoundsInScreen();
-  const gfx::Rect work =
-      display::Screen::Get()
-          ->GetDisplayNearestWindow(parent->GetNativeWindow())
-          .work_area();
   gfx::Rect bounds(anchor.right() + 5, anchor.y(), width, total_height);
+  // Left of the tile when the sidebar is on the right.
+  if (bounds.right() > work.right()) {
+    bounds.set_x(anchor.x() - 5 - width);
+  }
   bounds.AdjustToFit(work);
-  if (bounds.x() <= anchor.right() || bounds.height() < total_height) {
+  const bool covers_tile =
+      bounds.x() <= anchor.right() && bounds.right() >= anchor.x();
+  if (covers_tile || bounds.height() < total_height) {
     return Close();
   }
   views::Widget::InitParams params(

@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/session_crashed_bubble_view.cc b/chrome/browser/ui/views/session_crashed_bubble_view.cc
-index fa9552d6ac9d3879dd8cc9191a2e82bb09ed2481..7e4043fbf6940a2ba155c4ed71d55b14f28a5db1 100644
+index fa9552d6ac9d3879dd8cc9191a2e82bb09ed2481..07825412a416ea7c7e21f6d30b7cb3865dd779d2 100644
 --- a/chrome/browser/ui/views/session_crashed_bubble_view.cc
 +++ b/chrome/browser/ui/views/session_crashed_bubble_view.cc
 @@ -6,11 +6,11 @@
@@ -23,7 +23,7 @@ index fa9552d6ac9d3879dd8cc9191a2e82bb09ed2481..7e4043fbf6940a2ba155c4ed71d55b14
  #include "chrome/browser/sessions/exit_type_service.h"
  #include "chrome/browser/sessions/session_restore.h"
  #include "chrome/browser/ui/browser_window/public/browser_collection_observer.h"
-@@ -35,20 +36,28 @@
+@@ -35,20 +36,29 @@
  #include "chrome/browser/ui/views/frame/app_menu_button.h"
  #include "chrome/browser/ui/views/frame/browser_view.h"
  #include "chrome/browser/ui/views/frame/toolbar_button_provider.h"
@@ -38,6 +38,7 @@ index fa9552d6ac9d3879dd8cc9191a2e82bb09ed2481..7e4043fbf6940a2ba155c4ed71d55b14
  #include "components/strings/grit/components_strings.h"
  #include "content/public/browser/browser_context.h"
  #include "content/public/browser/browser_thread.h"
++#include "myarc/agent_profile.h"
 +#include "myarc/crash_report.h"
 +#include "myarc/glass_mac.h"
 +#include "myarc/workspace_lifecycle.h"
@@ -53,10 +54,12 @@ index fa9552d6ac9d3879dd8cc9191a2e82bb09ed2481..7e4043fbf6940a2ba155c4ed71d55b14
  #include "ui/base/window_open_disposition_utils.h"
  #include "ui/views/bubble/bubble_dialog_delegate_view.h"
  #include "ui/views/bubble/bubble_dialog_model_host.h"
-@@ -61,6 +70,62 @@
+@@ -60,6 +70,63 @@
+ #include "ui/views/controls/styled_label.h"
  #include "ui/views/layout/box_layout.h"
  #include "ui/views/widget/widget.h"
- 
++#include "ui/views/widget/widget_observer.h"
++
 +// The recovery choice starts before async consent lookup and outlives the
 +// dialog when Restore closes it before constructing the native restorer.
 +class SessionCrashedBubbleView::BrowserRemovalObserver
@@ -112,11 +115,10 @@ index fa9552d6ac9d3879dd8cc9191a2e82bb09ed2481..7e4043fbf6940a2ba155c4ed71d55b14
 +      browser_collection_observation_{this};
 +  base::ScopedObservation<Profile, ProfileObserver> profile_observation_{this};
 +};
-+
+ 
  namespace {
  
- views::BubbleDialogDelegate* g_instance_for_test = nullptr;
-@@ -94,8 +159,8 @@ bool DoesSupportConsentCheck() {
+@@ -94,8 +161,8 @@ bool DoesSupportConsentCheck() {
  void OpenUmaLink(BrowserWindowInterface* browser, const ui::Event& event) {
    browser->OpenGURL(
        GURL("https://support.google.com/chrome/answer/96817"),
@@ -127,7 +129,7 @@ index fa9552d6ac9d3879dd8cc9191a2e82bb09ed2481..7e4043fbf6940a2ba155c4ed71d55b14
    RecordBubbleHistogramValue(SESSION_CRASHED_BUBBLE_HELP);
  }
  
-@@ -103,7 +168,11 @@ DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kUmaConsentCheckboxId);
+@@ -103,7 +170,11 @@ DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kUmaConsentCheckboxId);
  
  class SessionCrashedBubbleDelegate : public ui::DialogModelDelegate {
   public:
@@ -140,7 +142,7 @@ index fa9552d6ac9d3879dd8cc9191a2e82bb09ed2481..7e4043fbf6940a2ba155c4ed71d55b14
      if (ExitTypeService* exit_type_service =
              ExitTypeService::GetInstanceForProfile(profile)) {
        crashed_lock_ = exit_type_service->CreateCrashedLock();
-@@ -118,6 +187,7 @@ class SessionCrashedBubbleDelegate : public ui::DialogModelDelegate {
+@@ -118,6 +189,7 @@ class SessionCrashedBubbleDelegate : public ui::DialogModelDelegate {
      }
      ignored_ = false;
      MaybeEnableUma();
@@ -148,7 +150,7 @@ index fa9552d6ac9d3879dd8cc9191a2e82bb09ed2481..7e4043fbf6940a2ba155c4ed71d55b14
      dialog_model()->host()->Close();
  
      RecordBubbleHistogramValue(SESSION_CRASHED_BUBBLE_STARTUP_PAGES);
-@@ -144,6 +214,7 @@ class SessionCrashedBubbleDelegate : public ui::DialogModelDelegate {
+@@ -144,6 +216,7 @@ class SessionCrashedBubbleDelegate : public ui::DialogModelDelegate {
      // won't wait for restore to complete.
      std::unique_ptr<ExitTypeService::CrashedLock> lock =
          std::move(crashed_lock_);
@@ -156,7 +158,7 @@ index fa9552d6ac9d3879dd8cc9191a2e82bb09ed2481..7e4043fbf6940a2ba155c4ed71d55b14
      dialog_model()->host()->Close();
  
      RecordBubbleHistogramValue(SESSION_CRASHED_BUBBLE_RESTORED);
-@@ -171,7 +242,8 @@ class SessionCrashedBubbleDelegate : public ui::DialogModelDelegate {
+@@ -171,7 +244,8 @@ class SessionCrashedBubbleDelegate : public ui::DialogModelDelegate {
  
   private:
    bool RejectActionIfBrowserClosing(BrowserWindowInterface* browser) {
@@ -166,7 +168,7 @@ index fa9552d6ac9d3879dd8cc9191a2e82bb09ed2481..7e4043fbf6940a2ba155c4ed71d55b14
          !browser->IsDeleteScheduled()) {
        return false;
      }
-@@ -183,42 +255,123 @@ class SessionCrashedBubbleDelegate : public ui::DialogModelDelegate {
+@@ -183,42 +257,183 @@ class SessionCrashedBubbleDelegate : public ui::DialogModelDelegate {
    }
  
    bool ignored_ = true;
@@ -177,12 +179,80 @@ index fa9552d6ac9d3879dd8cc9191a2e82bb09ed2481..7e4043fbf6940a2ba155c4ed71d55b14
  
 -// A helper class that listens to browser removal event.
 -class BrowserRemovalObserver : public BrowserCollectionObserver {
-- public:
++// Keeps myArc's floating bubble centered in its browser window, and no larger
++// than it. A tiling window manager resizes the window after the bubble shows,
++// which would leave the bubble's buttons cut off. Deletes itself with the
++// bubble.
++class CenteredBubble final : public views::WidgetObserver {
+  public:
 -  explicit BrowserRemovalObserver(BrowserWindowInterface* browser)
 -      : browser_(browser) {
 -    CHECK(browser_, base::NotFatalUntil::M162);
 -    browser_collection_observation_.Observe(
 -        GlobalBrowserCollection::GetInstance());
++  CenteredBubble(views::Widget& bubble, views::Widget& parent)
++      : natural_size_(bubble.GetWindowBoundsInScreen().size()),
++        parent_size_(parent.GetWindowBoundsInScreen().size()) {
++    bubble_.Observe(&bubble);
++    parent_.Observe(&parent);
++    Center();
+   }
+ 
+-  BrowserRemovalObserver(const BrowserRemovalObserver&) = delete;
+-  BrowserRemovalObserver& operator=(const BrowserRemovalObserver&) = delete;
++  // views::WidgetObserver:
++  void OnWidgetBoundsChanged(views::Widget* widget,
++                             const gfx::Rect& new_bounds) override {
++    if (!parent_.IsObservingSource(widget)) {
++      return;
++    }
++    const bool resized =
++        std::exchange(parent_size_, new_bounds.size()) != new_bounds.size();
++    // macOS moves the bubble along with its window.
++    if (resized || !BUILDFLAG(IS_MAC)) {
++      Center();
++    }
++  }
++  void OnWidgetDestroying(views::Widget* widget) override {
++    if (parent_.IsObservingSource(widget)) {
++      parent_.Reset();
++      return;
++    }
++    delete this;
++  }
+ 
+-  ~BrowserRemovalObserver() override = default;
++ private:
++  ~CenteredBubble() override = default;
+ 
+-  // BrowserCollectionObserver:
+-  void OnBrowserClosed(BrowserWindowInterface* browser) override {
+-    if (browser == browser_) {
+-      browser_ = nullptr;
++  void Center() {
++    gfx::Rect bounds = parent_.GetSource()->GetWindowBoundsInScreen();
++    if (bounds.IsEmpty() || natural_size_.IsEmpty()) {
++      return;
+     }
++    bounds.ClampToCenteredSize(natural_size_);
++    bubble_.GetSource()->SetBounds(bounds);
+   }
+ 
+-  BrowserWindowInterface* browser() const { return browser_; }
+-
+- private:
+-  raw_ptr<BrowserWindowInterface> browser_;
+-  base::ScopedObservation<GlobalBrowserCollection, BrowserCollectionObserver>
+-      browser_collection_observation_{this};
++  const gfx::Size natural_size_;
++  gfx::Size parent_size_;
++  base::ScopedObservation<views::Widget, views::WidgetObserver> bubble_{this};
++  base::ScopedObservation<views::Widget, views::WidgetObserver> parent_{this};
+ };
+ 
+-views::BubbleDialogDelegate* ShowBubbleImpl(BrowserWindowInterface* browser,
+-                                            bool uma_opted_in_already,
+-                                            bool offer_uma_optin) {
 +}  // namespace
 +
 +// static
@@ -192,10 +262,8 @@ index fa9552d6ac9d3879dd8cc9191a2e82bb09ed2481..7e4043fbf6940a2ba155c4ed71d55b14
 +  CHECK_CURRENTLY_ON(content::BrowserThread::UI, base::NotFatalUntil::M162);
 +  if (browser->GetProfile()->IsOffTheRecord()) {
 +    return;
-   }
- 
--  BrowserRemovalObserver(const BrowserRemovalObserver&) = delete;
--  BrowserRemovalObserver& operator=(const BrowserRemovalObserver&) = delete;
++  }
++
 +  // Observes possible browser removal before Show is called.
 +  auto browser_observer =
 +      std::make_unique<SessionCrashedBubbleView::BrowserRemovalObserver>(
@@ -238,6 +306,13 @@ index fa9552d6ac9d3879dd8cc9191a2e82bb09ed2481..7e4043fbf6940a2ba155c4ed71d55b14
 +      return;
 +    }
 +    prefs->CommitPendingWrite();
++    // The Agent Profile's window is usually out of sight, so nobody would
++    // answer there, and every agent command would wait for the answer. It
++    // starts without the old tabs, as Cancel does.
++    if (myarc::IsAgentProfileDir(
++            browser->GetProfile()->GetBaseName().AsUTF8Unsafe())) {
++      return;
++    }
 +  }
 +
 +  if (DoesSupportConsentCheck()) {
@@ -252,8 +327,7 @@ index fa9552d6ac9d3879dd8cc9191a2e82bb09ed2481..7e4043fbf6940a2ba155c4ed71d55b14
 +                                   skip_tab_checking, false);
 +  }
 +}
- 
--  ~BrowserRemovalObserver() override = default;
++
 +// static
 +void SessionCrashedBubbleView::Show(
 +    std::unique_ptr<BrowserRemovalObserver> browser_observer,
@@ -263,24 +337,13 @@ index fa9552d6ac9d3879dd8cc9191a2e82bb09ed2481..7e4043fbf6940a2ba155c4ed71d55b14
 +  // offered only when it is a Google chrome build, user hasn't opted in yet,
 +  // and the preference is modifiable by the user.
 +  bool offer_uma_optin = false;
- 
--  // BrowserCollectionObserver:
--  void OnBrowserClosed(BrowserWindowInterface* browser) override {
--    if (browser == browser_) {
--      browser_ = nullptr;
--    }
++
 +  if (DoesSupportConsentCheck() && !uma_opted_in_already) {
 +    offer_uma_optin = !metrics::IsMetricsReportingPolicyManaged();
-   }
- 
--  BrowserWindowInterface* browser() const { return browser_; }
++  }
++
 +  BrowserWindowInterface* browser = browser_observer->browser();
- 
-- private:
--  raw_ptr<BrowserWindowInterface> browser_;
--  base::ScopedObservation<GlobalBrowserCollection, BrowserCollectionObserver>
--      browser_collection_observation_{this};
--};
++
 +  if (browser && (skip_tab_checking ||
 +                  browser->GetTabStripModel()->GetActiveWebContents())) {
 +    ShowBubble(browser, uma_opted_in_already, offer_uma_optin,
@@ -303,10 +366,7 @@ index fa9552d6ac9d3879dd8cc9191a2e82bb09ed2481..7e4043fbf6940a2ba155c4ed71d55b14
 +  return ShowBubble(browser, uma_opted_in_already, offer_uma_optin,
 +                    std::make_unique<BrowserRemovalObserver>(browser));
 +}
- 
--views::BubbleDialogDelegate* ShowBubbleImpl(BrowserWindowInterface* browser,
--                                            bool uma_opted_in_already,
--                                            bool offer_uma_optin) {
++
 +views::BubbleDialogDelegate* SessionCrashedBubbleView::ShowBubble(
 +    BrowserWindowInterface* browser,
 +    bool uma_opted_in_already,
@@ -315,7 +375,7 @@ index fa9552d6ac9d3879dd8cc9191a2e82bb09ed2481..7e4043fbf6940a2ba155c4ed71d55b14
    BrowserView* browser_view = BrowserView::GetBrowserViewForBrowser(browser);
    // TODO(webium): WebUI browser does not use BrowserView. Make an WebUI anchor
    // for the bubble.
-@@ -226,12 +379,31 @@ views::BubbleDialogDelegate* ShowBubbleImpl(BrowserWindowInterface* browser,
+@@ -226,12 +441,31 @@ views::BubbleDialogDelegate* ShowBubbleImpl(BrowserWindowInterface* browser,
      return nullptr;
    }
  
@@ -352,7 +412,7 @@ index fa9552d6ac9d3879dd8cc9191a2e82bb09ed2481..7e4043fbf6940a2ba155c4ed71d55b14
    SessionCrashedBubbleDelegate* bubble_delegate = bubble_delegate_unique.get();
  
    ui::DialogModel::Builder dialog_builder(std::move(bubble_delegate_unique));
-@@ -242,7 +414,9 @@ views::BubbleDialogDelegate* ShowBubbleImpl(BrowserWindowInterface* browser,
+@@ -242,7 +476,9 @@ views::BubbleDialogDelegate* ShowBubbleImpl(BrowserWindowInterface* browser,
        .SetDialogDestroyingCallback(
            base::BindOnce(&SessionCrashedBubbleDelegate::OnWindowClosing,
                           base::Unretained(bubble_delegate)))
@@ -363,7 +423,7 @@ index fa9552d6ac9d3879dd8cc9191a2e82bb09ed2481..7e4043fbf6940a2ba155c4ed71d55b14
  
    if (offer_uma_optin) {
      RecordBubbleHistogramValue(SESSION_CRASHED_BUBBLE_OPTIN_BAR_SHOWN);
-@@ -265,6 +439,8 @@ views::BubbleDialogDelegate* ShowBubbleImpl(BrowserWindowInterface* browser,
+@@ -265,6 +501,8 @@ views::BubbleDialogDelegate* ShowBubbleImpl(BrowserWindowInterface* browser,
      dialog_builder.AddCancelButton(
          base::BindOnce(&SessionCrashedBubbleDelegate::OpenStartupPages,
                         base::Unretained(bubble_delegate), browser));
@@ -372,7 +432,7 @@ index fa9552d6ac9d3879dd8cc9191a2e82bb09ed2481..7e4043fbf6940a2ba155c4ed71d55b14
    }
  
    dialog_builder.AddOkButton(
-@@ -274,13 +450,47 @@ views::BubbleDialogDelegate* ShowBubbleImpl(BrowserWindowInterface* browser,
+@@ -274,13 +512,40 @@ views::BubbleDialogDelegate* ShowBubbleImpl(BrowserWindowInterface* browser,
            l10n_util::GetStringUTF16(IDS_SESSION_CRASHED_VIEW_RESTORE_BUTTON)));
  
    auto bubble = std::make_unique<views::BubbleDialogModelHost>(
@@ -405,14 +465,7 @@ index fa9552d6ac9d3879dd8cc9191a2e82bb09ed2481..7e4043fbf6940a2ba155c4ed71d55b14
 +  if (widget) {
 +    widget->Show();
 +    if (myarc_ui && parent_widget) {
-+      const gfx::Rect parent_bounds = parent_widget->GetWindowBoundsInScreen();
-+      const gfx::Size size = widget->GetWindowBoundsInScreen().size();
-+      if (!parent_bounds.IsEmpty() && !size.IsEmpty()) {
-+        widget->SetBounds(gfx::Rect(
-+            parent_bounds.x() + (parent_bounds.width() - size.width()) / 2,
-+            parent_bounds.y() + (parent_bounds.height() - size.height()) / 2,
-+            size.width(), size.height()));
-+      }
++      new CenteredBubble(*widget, *parent_widget);
 +    }
 +    if (myarc_ui && !widget->IsVisible()) {
 +      // Never leave kRecoveryChoiceStarted held by an invisible bubble.
@@ -424,7 +477,7 @@ index fa9552d6ac9d3879dd8cc9191a2e82bb09ed2481..7e4043fbf6940a2ba155c4ed71d55b14
  
    RecordBubbleHistogramValue(SESSION_CRASHED_BUBBLE_SHOWN);
    if (uma_opted_in_already) {
-@@ -288,63 +498,3 @@ views::BubbleDialogDelegate* ShowBubbleImpl(BrowserWindowInterface* browser,
+@@ -288,63 +553,3 @@ views::BubbleDialogDelegate* ShowBubbleImpl(BrowserWindowInterface* browser,
    }
    return bubble_ptr;
  }

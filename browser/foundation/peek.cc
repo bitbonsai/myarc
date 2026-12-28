@@ -26,6 +26,8 @@
 #include "content/public/browser/navigation_throttle.h"
 #include "content/public/browser/navigation_throttle_registry.h"
 #include "content/public/browser/page_navigator.h"
+#include "content/public/browser/render_widget_host_view.h"
+#include "content/public/browser/visibility.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_observer.h"
 #include "content/public/browser/web_contents_user_data.h"
@@ -66,7 +68,10 @@
 #include "ui/views/controls/button/button.h"
 #include "ui/views/controls/native/native_view_host.h"
 #include "ui/views/controls/webview/webview.h"
+#include "ui/views/focus/focus_manager.h"
 #include "ui/views/view.h"
+#include "ui/views/view_utils.h"
+#include "ui/views/widget/widget.h"
 
 namespace myarc {
 
@@ -230,6 +235,63 @@ bool IsBlankPage(const GURL& url) {
          (url.SchemeIs(content::kChromeUIScheme) &&
           (url.host() == "newtab" || url.host() == "new-tab-page"));
 }
+
+}  // namespace
+
+// Gives a new Peek's page the keyboard. Peek opens before its page has a view
+// that can take focus, and on Linux the page beneath then keeps the keys, and
+// drops them. So this tries again as the page appears, until it has focus or
+// the user moved focus elsewhere.
+class PeekFocus final : public content::WebContentsObserver {
+ public:
+  PeekFocus(content::WebContents& contents, views::WebView& web_view)
+      : content::WebContentsObserver(&contents), web_view_(&web_view) {
+    web_view.RequestFocus();
+    // The card is laid out and on screen after this task.
+    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE,
+        base::BindOnce(&PeekFocus::Take, weak_factory_.GetWeakPtr()));
+  }
+
+  void DidFinishNavigation(content::NavigationHandle* handle) override {
+    if (handle->IsInPrimaryMainFrame() && handle->HasCommitted()) {
+      Take();
+      // Later pages of this Peek keep the focus the first one has.
+      Observe(nullptr);
+    }
+  }
+
+  void OnVisibilityChanged(content::Visibility visibility) override {
+    if (visibility == content::Visibility::VISIBLE) {
+      Take();
+    }
+  }
+
+ private:
+  void Take() {
+    content::RenderWidgetHostView* page =
+        web_contents() ? web_contents()->GetRenderWidgetHostView() : nullptr;
+    views::Widget* widget = web_view_->GetWidget();
+    if (!page || page->HasFocus() || !widget || !widget->IsActive()) {
+      return;
+    }
+    // A text field, such as the command bar's, is the user's own choice.
+    const views::View* focused = widget->GetFocusManager()->GetFocusedView();
+    if (focused && !views::IsViewClass<views::WebView>(focused)) {
+      return;
+    }
+    if (web_view_->HasFocus()) {
+      web_contents()->Focus();
+    } else {
+      web_view_->RequestFocus();
+    }
+  }
+
+  const raw_ptr<views::WebView> web_view_;
+  base::WeakPtrFactory<PeekFocus> weak_factory_{this};
+};
+
+namespace {
 
 // Watches the article pane of a feed split. Going back from an interstitial or
 // an error page that has nothing before it lands the pane on a blank page,
@@ -813,7 +875,7 @@ void PeekController::Show(std::unique_ptr<content::WebContents> contents,
 
   // A reopened page loads its last entry again now that it shows.
   contents_->GetController().LoadIfNecessary();
-  view_->web_view()->RequestFocus();
+  focus_ = std::make_unique<PeekFocus>(*contents_, *view_->web_view());
 }
 
 void PeekController::Trigger(foundation::PeekTrigger trigger) {
@@ -851,6 +913,7 @@ bool PeekController::HandleCommand(int command) {
 
 std::unique_ptr<content::WebContents> PeekController::Detach(bool animate) {
   ignored_.clear();
+  focus_.reset();
   std::unique_ptr<content::WebContents> contents = std::move(contents_);
   contents->SetDelegate(nullptr);
   if (view_) {

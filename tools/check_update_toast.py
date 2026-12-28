@@ -23,6 +23,9 @@ import tempfile
 
 HEADER = Path('browser/foundation/update_check_linux.h')
 SOURCE = Path('browser/foundation/update_check_linux.cc')
+VERSION_SOURCE = Path('browser/foundation/running_version.cc')
+VERSION_HEADER = Path('browser/foundation/running_version.h')
+SETTINGS = Path('browser/foundation/settings_window.cc')
 BUILD = Path('browser/foundation/BUILD.gn')
 RELEASE_GNI = Path('browser/foundation/release.gni')
 
@@ -87,8 +90,19 @@ def check_source(root: Path, failures: list[str]) -> None:
     guarded = 'if (!is_mac) {' in build and 'source_set("update_check")' in build
     if not guarded:
         failures.append(f'{BUILD}: update_check must be built only when !is_mac')
+    # One target owns the release label; the toast and Settings both read it.
     if 'defines = [ "MYARC_VERSION=\\"$myarc_version\\"" ]' not in build:
-        failures.append(f'{BUILD}: update_check must carry the release label')
+        failures.append(f'{BUILD}: running_version must carry the release label')
+    if 'return MYARC_VERSION;' not in (root / VERSION_SOURCE).read_text(
+            encoding='utf-8'):
+        failures.append(f'{VERSION_SOURCE}: must return MYARC_VERSION')
+    if build.count('":running_version"') < 2:
+        failures.append(f'{BUILD}: update_check and settings_window must depend '
+                        'on running_version')
+    settings = (root / SETTINGS).read_text(encoding='utf-8')
+    for path, text in ((SOURCE, source), (SETTINGS, settings)):
+        if 'RunningVersion()' not in text:
+            failures.append(f'{path}: must read RunningVersion()')
     if 'myarc_version = ""' not in release:
         failures.append(f'{RELEASE_GNI}: myarc_version arg is missing')
     adapter = (root / 'browser/foundation/browser_workspace_adapter.cc').read_text(
@@ -169,11 +183,10 @@ def check_syntax(root: Path, failures: list[str]) -> None:
         # from the checkout the flags already point at.
         staged = Path(temp) / 'myarc'
         staged.mkdir()
-        for path in (HEADER, SOURCE):
+        for path in (HEADER, SOURCE, VERSION_HEADER):
             (staged / path.name).write_text((root / path).read_text(encoding='utf-8'),
                                             encoding='utf-8')
-        rewritten = [command[0], f'-I{temp}', '-DMYARC_VERSION="2026.12.02"',
-                     '-fsyntax-only']
+        rewritten = [command[0], f'-I{temp}', '-fsyntax-only']
         index = 1
         while index < len(command):
             argument = command[index]

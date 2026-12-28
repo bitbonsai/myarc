@@ -6,11 +6,13 @@
 
 #include "base/functional/bind.h"
 #include "base/location.h"
+#include "base/strings/strcat.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/time/time.h"
 #include "cc/paint/paint_flags.h"
 #include "myarc/icons.h"
 #include "myarc/library_logic.h"
+#include "myarc/shortcut_labels.h"
 #include "third_party/skia/include/core/SkColor.h"
 #include "third_party/skia/include/core/SkPath.h"
 #include "third_party/skia/include/core/SkPathBuilder.h"
@@ -295,14 +297,14 @@ MediaLightbox::MediaLightbox(
   auto preview = std::make_unique<views::MdTextButton>(
       base::BindRepeating(&MediaLightbox::OpenCurrentInPreview,
                           base::Unretained(this)),
-      u"Open in Preview \u2197");
+      base::StrCat({kOpenMediaLabel, u" \u2197"}));
   preview->SetStyle(ui::ButtonStyle::kText);
   preview->SetBgColorOverride(kButtonFill);
   preview->SetEnabledTextColors(SK_ColorWHITE);
   preview->SetCornerRadius(6);
   preview->SetCustomPadding(gfx::Insets::VH(5, 10));
   preview->SetFocusBehavior(views::View::FocusBehavior::ALWAYS);
-  preview->SetTooltipText(u"Open in Preview");
+  preview->SetTooltipText(kOpenMediaLabel);
   preview_button_ = header->AddChildView(std::move(preview));
 
   canvas_ = root->AddChildView(std::make_unique<CanvasView>(
@@ -371,7 +373,7 @@ void MediaLightbox::ShowMoreMenu(views::View* anchor) {
   menu_runner_.reset();
   menu_model_ = std::make_unique<ui::SimpleMenuModel>(this);
   menu_model_->AddItem(kCopyFile, u"Copy File");
-  menu_model_->AddItem(kRevealInFinder, u"Reveal in Finder");
+  menu_model_->AddItem(kRevealInFinder, kRevealMediaLabel);
   menu_model_->AddSeparator(ui::NORMAL_SEPARATOR);
   menu_model_->AddItem(kHideMedia, u"Hide Media in Library");
   menu_runner_ = std::make_unique<views::MenuRunner>(

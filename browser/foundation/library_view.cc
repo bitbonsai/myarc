@@ -24,6 +24,7 @@
 #include "myarc/icons.h"
 #include "myarc/library_logic.h"
 #include "myarc/media_lightbox.h"
+#include "myarc/shortcut_labels.h"
 #include "myarc/sidebar_tint.h"
 #include "myarc/space_icon_catalog.h"
 #include "third_party/skia/include/core/SkColor.h"
@@ -2611,9 +2612,9 @@ void LibraryView::ShowContextMenuForViewImpl(
   } else if (auto* media_tile = views::AsViewClass<MediaTile>(source)) {
     HideMediaPill();
     menu_media_ = media_tile->media_id();
-    menu_model_->AddItem(kMediaOpenPreview, u"Open in Preview");
+    menu_model_->AddItem(kMediaOpenPreview, kOpenMediaLabel);
     menu_model_->AddItem(kMediaCopy, u"Copy");
-    menu_model_->AddItem(kMediaRevealFinder, u"Reveal in Finder");
+    menu_model_->AddItem(kMediaRevealFinder, kRevealMediaLabel);
   } else if (source == media_rail_item_) {
     menu_model_->AddItem(kHideMedia, u"Hide Media in Library");
     menu_model_->SetEnabledAt(0, delegate_->IsMediaLibraryEnabled());

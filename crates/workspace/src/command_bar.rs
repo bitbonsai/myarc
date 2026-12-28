@@ -663,7 +663,18 @@ fn command_shortcut(command: Command) -> &'static str {
 /// elsewhere, in that order.
 pub fn shortcut_label(mac: &str) -> String {
     if cfg!(target_os = "macos") {
-        return mac.to_string();
+        mac.to_string()
+    } else {
+        spelled_out(mac)
+    }
+}
+
+fn spelled_out(mac: &str) -> String {
+    // Control+Shift zooms the page there, so the split keys hold Alt instead.
+    match mac {
+        "⌃⇧=" => return "Alt+Shift+=".to_string(),
+        "⌃⇧-" => return "Alt+Shift+-".to_string(),
+        _ => {}
     }
     let (mut control, mut alt, mut shift) = (false, false, false);
     let mut key = String::new();
@@ -1232,17 +1243,17 @@ mod tests {
         if cfg!(target_os = "macos") {
             assert_eq!(shortcut_label("⇧⌘V"), "⇧⌘V");
             assert_eq!(shortcut_label(""), "");
-            return;
         }
         for (mac, label) in [
             ("⇧⌘V", "Ctrl+Shift+V"),
             ("⌥⌘←", "Ctrl+Alt+←"),
-            ("⌃⇧=", "Ctrl+Shift+="),
+            ("⌃⇧=", "Alt+Shift+="),
+            ("⌃⇧-", "Alt+Shift+-"),
             ("⌃⇧⌫", "Ctrl+Shift+⌫"),
             ("⌘,", "Ctrl+,"),
             ("", ""),
         ] {
-            assert_eq!(shortcut_label(mac), label, "{mac}");
+            assert_eq!(spelled_out(mac), label, "{mac}");
         }
     }
 

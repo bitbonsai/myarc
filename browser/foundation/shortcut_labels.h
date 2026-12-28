@@ -33,6 +33,15 @@ inline std::u16string ShortcutLabel(std::u16string_view mac,
 #endif
 }
 
+// The file actions of Library > Media, in each platform's own words.
+#if BUILDFLAG(IS_MAC)
+inline constexpr char16_t kOpenMediaLabel[] = u"Open in Preview";
+inline constexpr char16_t kRevealMediaLabel[] = u"Reveal in Finder";
+#else
+inline constexpr char16_t kOpenMediaLabel[] = u"Open";
+inline constexpr char16_t kRevealMediaLabel[] = u"Show in Folder";
+#endif
+
 }  // namespace myarc
 
 #endif  // MYARC_SHORTCUT_LABELS_H_

@@ -5416,9 +5416,13 @@ bool SidebarView::TryUpdateInPlace(const RowsInputs& prev,
       }
     }
   }
+  const bool active_changed = active_item_id_ != nm.selected_item_id;
   active_item_id_ = nm.selected_item_id;
   if (tile_selection_changed) {
     UpdateFills();
+  }
+  if (active_changed) {
+    RevealActiveRow();
   }
   return true;
 }
@@ -5619,6 +5623,8 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
     CloseFolderPopover();
   }
   hover_preview_->Close();
+  // The first new row can come with its selection or one update ahead of it.
+  reveal_active_row_ |= active_item_id_ != model.selected_item_id;
   active_item_id_ = model.selected_item_id;
   rows_scroll_ = nullptr;
   new_tab_ = nullptr;
@@ -6345,6 +6351,11 @@ void SidebarView::SetModel(const foundation::SidebarResult& model,
          views::ScrollView* scroll) {
         if (auto saved = std::exchange(offset, std::nullopt)) {
           scroll->ScrollToOffset(*saved);
+          // A tab opened below the visible rows would otherwise show its page
+          // with no row in sight.
+          if (sidebar && std::exchange(sidebar->reveal_active_row_, false)) {
+            sidebar->RevealActiveRow();
+          }
           // The restoration notifies like a scroll does, and a rebuild is not
           // the user scrolling, so the folder panel's close-on-scroll starts
           // after it.
@@ -7083,6 +7094,13 @@ bool SidebarView::IsPositionInWindowCaption(const gfx::Point& point) {
     }
   }
   return true;
+}
+
+void SidebarView::RevealActiveRow() {
+  // Rows never move under a drag.
+  if (!row_drag_) {
+    RevealCurrentRow();
+  }
 }
 
 void SidebarView::RevealCurrentRow() {

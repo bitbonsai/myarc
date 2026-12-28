@@ -40,6 +40,7 @@
 #include "base/time/time.h"
 #include "base/timer/timer.h"
 #include "base/values.h"
+#include "build/build_config.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/common/actor.mojom.h"
 #include "chrome/common/chrome_features.h"
@@ -96,6 +97,10 @@
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/size.h"
 #include "url/gurl.h"
+
+#if !BUILDFLAG(IS_MAC)
+#include "myarc/offscreen_frames_aura.h"
+#endif
 
 namespace myarc {
 namespace {
@@ -2038,6 +2043,18 @@ class ScreenshotTaker final : public content::WebContentsObserver {
                   "The tab has no rendered view yet; retry once it loads");
       return;
     }
+#if !BUILDFLAG(IS_MAC)
+    // An agent's tab is usually in no window, or in a hidden one.
+    if (OffscreenFrames::IsNeededFor(*view)) {
+      offscreen_ = OffscreenFrames::Start(*view);
+      if (!offscreen_) {
+        FinishError(TabStatus::Invalid,
+                    "The tab is not being drawn, because no myArc window is on "
+                    "screen; show one and retry");
+        return;
+      }
+    }
+#endif
     const gfx::Size target = ScaleScreenshotSize(view->GetViewBounds().size());
     timer_.Start(FROM_HERE, timeout,
                  base::BindOnce(&ScreenshotTaker::FinishError,
@@ -2087,9 +2104,7 @@ class ScreenshotTaker final : public content::WebContentsObserver {
       return;
     }
     finished_ = true;
-    timer_.Stop();
-    Observe(nullptr);
-    awake_.RunAndReset();
+    StopCapturing();
     foundation::ScreenshotRecord record;
     record.item = item_;
     record.url = url_;
@@ -2109,9 +2124,7 @@ class ScreenshotTaker final : public content::WebContentsObserver {
       return;
     }
     finished_ = true;
-    timer_.Stop();
-    Observe(nullptr);
-    awake_.RunAndReset();
+    StopCapturing();
     foundation::ScreenshotRecord empty;
     empty.item = item_;
     foundation::answer_screenshot_request(*reply_, status, reason,
@@ -2120,9 +2133,21 @@ class ScreenshotTaker final : public content::WebContentsObserver {
                                                                   this);
   }
 
+  void StopCapturing() {
+    timer_.Stop();
+    Observe(nullptr);
+#if !BUILDFLAG(IS_MAC)
+    offscreen_.reset();
+#endif
+    awake_.RunAndReset();
+  }
+
   const uint64_t item_;
   rust::Box<foundation::ControlReply> reply_;
   base::ScopedClosureRunner awake_;
+#if !BUILDFLAG(IS_MAC)
+  std::unique_ptr<OffscreenFrames> offscreen_;
+#endif
   base::OneShotTimer timer_;
   std::string url_;
   std::string title_;

@@ -916,6 +916,8 @@ class SidebarView final : public views::View,
   // Closes the open folder panel when the rows scroll, from the first layout
   // after a rebuild, which restores the old scroll offset.
   void WatchRowsScroll(views::ScrollView* scroll);
+  // RevealCurrentRow() after the active item changed, unless a row is dragged.
+  void RevealActiveRow();
   // After the rows rebuild: keeps the open panel if its folder is still a
   // closed folder under the pointer, else closes it.
   void RefreshFolderPopover();
@@ -1016,6 +1018,9 @@ class SidebarView final : public views::View,
   uint64_t selection_anchor_ = 0;
   // The row on screen, which the first Cmd-click or Shift-click selects too.
   uint64_t active_item_id_ = 0;
+  // The active item changed, so its row scrolls into view once rows are laid
+  // out. Kept across rebuilds that come before that layout.
+  bool reveal_active_row_ = false;
   // The folder whose row menu is open, or 0.
   uint64_t menu_folder_id_ = 0;
   // The current Space's folders in tree order, for menus and drag checks.

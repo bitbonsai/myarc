@@ -538,9 +538,15 @@ void FooterTooltip::Show(bool fade) {
   const gfx::Rect anchor = anchor_->GetBoundsInScreen();
   gfx::Rect bounds;
   if (content_.beside) {
-    // Right of the anchor, or left of it when the screen has no room.
+    // Right of the anchor, or left of it when the screen has no room. Wayland
+    // windows don't know their place on the screen, so there the window is the
+    // limit.
+#if BUILDFLAG(IS_MAC)
     const gfx::Rect screen =
         display::Screen::Get()->GetDisplayMatching(anchor).work_area();
+#else
+    const gfx::Rect screen = parent->GetClientAreaBoundsInScreen();
+#endif
     int x = anchor.right() + kTooltipGap;
     if (x + size.width() > screen.right() - kTooltipMargin) {
       x = anchor.x() - kTooltipGap - size.width();

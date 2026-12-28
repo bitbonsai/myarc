@@ -1,0 +1,23 @@
+diff --git a/chrome/browser/ui/views/renderer_context_menu/render_view_context_menu_views.cc b/chrome/browser/ui/views/renderer_context_menu/render_view_context_menu_views.cc
+index 63e1a2ab7fbc579f94edab8740bb06036ee7bc97..aa944050125130cd6f2ecfe347e19667b6070f25 100644
+--- a/chrome/browser/ui/views/renderer_context_menu/render_view_context_menu_views.cc
++++ b/chrome/browser/ui/views/renderer_context_menu/render_view_context_menu_views.cc
+@@ -217,9 +217,15 @@ bool RenderViewContextMenuViews::GetAcceleratorForCommandId(
+       return true;
+ 
+     case IDC_CONTENT_CONTEXT_SAVEPLUGINAS:
+-    case IDC_SAVE_PAGE:
+-      *accel = ui::Accelerator(ui::VKEY_S, ui::EF_CONTROL_DOWN);
+-      return true;
++    case IDC_SAVE_PAGE: {
++      // myArc keeps Ctrl+S for the sidebar on Linux, and Settings can remap
++      // both, so the menu shows the key that saves.
++      ui::AcceleratorProvider* accelerator_provider =
++          GetBrowserAcceleratorProvider();
++      return accelerator_provider &&
++             accelerator_provider->GetAcceleratorForCommandId(IDC_SAVE_PAGE,
++                                                              accel);
++    }
+ 
+     case IDC_CONTENT_CONTEXT_EXIT_FULLSCREEN: {
+       // Esc only works in HTML5 (site-triggered) fullscreen.

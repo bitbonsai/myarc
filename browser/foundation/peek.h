@@ -32,6 +32,7 @@ class View;
 namespace myarc {
 
 class BrowserWorkspaceAdapter;
+class PeekFocus;
 class PeekView;
 
 // Peek (BC-005): a link from a pinned tab or Favorite to another site opens
@@ -153,6 +154,8 @@ class PeekController final : public TabStripModelObserver,
   const raw_ptr<BrowserWorkspaceAdapter> adapter_;
   std::unique_ptr<content::WebContents> contents_;
   raw_ptr<PeekView> view_ = nullptr;
+  // Hands the open card's page the keyboard as it appears.
+  std::unique_ptr<PeekFocus> focus_;
   // A card shrinking away after its page left; removed when it finishes.
   raw_ptr<PeekView> closing_view_ = nullptr;
   // The page of the Peek closed last, with its history but no renderer

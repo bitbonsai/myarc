@@ -244,7 +244,7 @@ Unattended runs:
   In packages (.deb, .rpm, Arch) /usr/bin/myarc is the browser launcher,
   which passes CLI subcommands on to the CLI, /opt/myarc/helpers/myarc. In the .tar.xz, ./myarc is the
   browser launcher and helpers/myarc is the CLI. Install CLI & Agent
-  Skill links ~/.local/bin/myarc. On macOS the CLI is
+  Skill links ~/.local/bin/myarc to that launcher. On macOS the CLI is
   /Applications/myArc.app/Contents/Helpers/myarc.
 
   Warning: --myarc-auto-approve-control lets any client that can reach

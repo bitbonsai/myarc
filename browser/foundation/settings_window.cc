@@ -22,6 +22,7 @@
 #include "base/memory/scoped_refptr.h"
 #include "base/path_service.h"
 #include "base/scoped_observation.h"
+#include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
@@ -129,6 +130,10 @@
 #include "ui/views/widget/widget_delegate.h"
 #include "ui/views/window/client_view.h"
 
+#if !BUILDFLAG(IS_MAC)
+#include "myarc/running_version.h"  // nogncheck
+#endif
+
 namespace myarc {
 
 #if BUILDFLAG(IS_MAC)
@@ -153,7 +158,10 @@ bool IsSettingsAppActive() {
   return true;
 }
 std::u16string MyarcVersionLabel() {
-  return u"Development build";
+  const std::string_view version = RunningVersion();
+  return version.empty()
+             ? u"Development build"
+             : base::StrCat({u"Version ", base::ASCIIToUTF16(version)});
 }
 bool OpenMyarcShortcutsHelp() {
   return false;
@@ -4034,6 +4042,15 @@ class ProfilesPage : public views::View,
 #endif
   }
 
+  // Answers an open "Delete Profile?" with Cancel. False when none is open.
+  bool CancelConfirm() {
+    if (!confirming_) {
+      return false;
+    }
+    CancelRemove();
+    return true;
+  }
+
   void Refresh() {
     rows_data_ = profiles_.list.Run();
     if (std::ranges::none_of(rows_data_, [this](const auto& row) {
@@ -6586,7 +6603,11 @@ constexpr auto kSettingSearchIndex = std::to_array<SettingSearchEntry>({
      u"General", u"pip video mini player background media",
      SettingsWindow::Section::kGeneral, 0.0f},
     {u"Show Library Media",
+#if BUILDFLAG(IS_MAC)
      u"Show macOS screenshots and Desktop media in Library",
+#else
+     u"Show screenshots and downloaded media in Library",
+#endif
      u"General", u"library media screenshots desktop",
      SettingsWindow::Section::kGeneral, 0.0f},
     {u"Auto-archive Today tabs",
@@ -7256,6 +7277,11 @@ class SettingsView : public views::View {
     if (accelerator.key_code() == ui::VKEY_ESCAPE && atc_overlay_ &&
         atc_overlay_->GetVisible()) {
       atc_overlay_->Close();
+      return true;
+    }
+    // Escape answers "Delete Profile?" with Cancel.
+    if (accelerator.key_code() == ui::VKEY_ESCAPE && profiles_->GetVisible() &&
+        profiles_->CancelConfirm()) {
       return true;
     }
     if (accelerator.key_code() == ui::VKEY_ESCAPE && search_bar_ &&

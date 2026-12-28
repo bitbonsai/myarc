@@ -136,9 +136,17 @@ struct RowSpec {
 };
 
 // myArc's own shortcuts: Cmd+T opens the New Tab palette and Ctrl+Shift+=
-// adds a split pane, as Arc's Add Split View does.
+// adds a split pane, as Arc's Add Split View does. Off the Mac Ctrl+Shift+=
+// zooms the page, so the split takes Alt+Shift+= there.
+#if BUILDFLAG(IS_MAC)
 constexpr std::array<const char16_t*, 3> kNewSplitKeys = {
     kControlKey, kShiftKey, u"="};
+constexpr char kNewSplitShortcut[] = "Control+Shift+=";
+#else
+constexpr std::array<const char16_t*, 3> kNewSplitKeys = {
+    kAltKey, kShiftKey, u"="};
+constexpr char kNewSplitShortcut[] = "Alt+Shift+=";
+#endif
 constexpr std::array<const char16_t*, 3> kNewTabKeys = {kCommandKey, u"T"};
 // As ARIA spells it: Meta is Command on the Mac.
 #if BUILDFLAG(IS_MAC)
@@ -160,7 +168,7 @@ constexpr auto kRows = std::to_array<RowSpec>({
      &kNewSplitIcon,
      18,
      kNewSplitKeys,
-     "Control+Shift+=",
+     kNewSplitShortcut,
      true,
      nullptr,
      kPad + kRowsAboveSeparator * kRowHeight + kSeparatorBand},

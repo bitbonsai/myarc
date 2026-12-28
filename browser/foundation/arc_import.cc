@@ -1698,9 +1698,15 @@ void OnArcDataFound(base::WeakPtr<Profile> profile,
   Show(ui::DialogModel::Builder()
            .SetTitle(kTitle)
            .AddParagraph(ui::DialogModelLabel(
+#if BUILDFLAG(IS_MAC)
                u"myArc couldn\u2019t find Arc on this Mac. If you have an Arc "
                u"export or sidebar file from another Mac, you can pick it "
                u"manually."))
+#else
+               u"Pick an Arc export or sidebar file copied from the Mac or PC "
+               u"where you use Arc. myArc couldn\u2019t find Arc on this "
+               u"computer."))
+#endif
            .AddOkButton(
                base::BindOnce(
                    [](base::WeakPtr<Profile> profile, gfx::NativeWindow parent,

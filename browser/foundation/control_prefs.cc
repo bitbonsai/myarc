@@ -146,6 +146,20 @@ base::FilePath BundledMyarcCliPath() {
 #endif
 }
 
+// What ~/.local/bin/myarc points at. That folder usually comes before /usr/bin
+// on PATH, so on Linux the link takes the launcher: it opens the browser on its
+// own and passes CLI commands on to `cli`.
+base::FilePath LinkedMyarcPath(const base::FilePath& cli) {
+#if BUILDFLAG(IS_LINUX)
+  // <app>/myarc, next to <app>/helpers/myarc.
+  const base::FilePath launcher = cli.DirName().DirName().Append("myarc");
+  if (base::PathExists(launcher)) {
+    return launcher;
+  }
+#endif
+  return cli;
+}
+
 }  // namespace
 
 bool IsAgentSkillInstalled() {
@@ -177,13 +191,14 @@ std::string InstallCliAndAgentSkill() {
   if (!home.empty()) {
     const base::FilePath bin_dir = home.Append(".local/bin");
     const base::FilePath link = bin_dir.Append("myarc");
+    const base::FilePath target = LinkedMyarcPath(cli);
     if (!base::CreateDirectory(bin_dir)) {
       link_error = "Couldn't create ~/.local/bin";
-    } else if (link != cli) {
+    } else if (link != target) {
       if (base::IsLink(link) && !base::DeleteFile(link)) {
         link_error = "Couldn't replace the ~/.local/bin/myarc link";
       } else if (!base::PathExists(link) &&
-                 !base::CreateSymbolicLink(cli, link)) {
+                 !base::CreateSymbolicLink(target, link)) {
         link_error = "Couldn't create the ~/.local/bin/myarc link";
       }
     }

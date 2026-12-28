@@ -435,6 +435,10 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   foundation::MutationResult AdoptAsTodayTab(
       std::unique_ptr<content::WebContents>& page);
 
+  // Whether `page` is a window's untouched New Tab Page, which stands for the
+  // empty Space and has no sidebar row.
+  static bool IsHiddenNewTab(content::WebContents& page);
+
   // Keyboard commands over the rows the sidebar shows, in Rust's row order:
   // Favorites, ungrouped Pins, open folders' Pins, then temporary items, and
   // Spaces in footer order. A closed folder's Pins are skipped, except the

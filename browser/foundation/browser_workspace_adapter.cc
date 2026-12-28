@@ -5066,6 +5066,11 @@ void BrowserWorkspaceAdapter::ClearUnreadNotificationForContents(
   }
 }
 
+// static
+bool BrowserWorkspaceAdapter::IsHiddenNewTab(content::WebContents& page) {
+  return IsUntouchedNewTabPage(page);
+}
+
 bool BrowserWorkspaceAdapter::IsWindowClosing() const {
   if (!tabs_) {
     return false;

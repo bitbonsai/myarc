@@ -56,7 +56,7 @@ References: [MCP transports](https://modelcontextprotocol.io/specification/2026-
 
 ## Install
 
-On macOS myArc carries `myarc` at `/Applications/myArc.app/Contents/Helpers/myarc`, signed with the app. On Linux packages (`.deb`, `.rpm`, Arch) install the browser under `/opt/myarc` and the CLI at `/opt/myarc/helpers/myarc`; the `.tar.xz` holds `myarc` (the browser launcher) and `helpers/myarc` at its root. `/usr/bin/myarc` in packages is the browser launcher; current builds forward CLI subcommands to `helpers/myarc`, but scripts should use the direct CLI path so they also work on 1.1.4. Settings > Advanced > Agent Control > Install (CLI, Agent Skill & MCP) links `~/.local/bin/myarc` to the CLI on macOS and Linux, installs the skill, registers `myarc mcp` with detected tools and turns Agent Control on. The Welcome screen's Set up CLI & MCP checkbox does the same on Let's go.
+On macOS myArc carries `myarc` at `/Applications/myArc.app/Contents/Helpers/myarc`, signed with the app. On Linux packages (`.deb`, `.rpm`, Arch) install the browser under `/opt/myarc` and the CLI at `/opt/myarc/helpers/myarc`; the `.tar.xz` holds `myarc` (the browser launcher) and `helpers/myarc` at its root. `/usr/bin/myarc` in packages is the browser launcher; current builds forward CLI subcommands to `helpers/myarc`, but scripts should use the direct CLI path so they also work on 1.1.4. Settings > Advanced > Agent Control > Install (CLI, Agent Skill & MCP) links `~/.local/bin/myarc` to the CLI on macOS and to the browser launcher on Linux, which forwards CLI subcommands, installs the skill, registers `myarc mcp` with detected tools and turns Agent Control on. The Welcome screen's Set up CLI & MCP checkbox does the same on Let's go.
 
 Link the macOS binary into your `PATH`:
 

@@ -594,7 +594,7 @@ void ImportPicker::Unchoose() {
   }
   const size_t index = *chosen_;
   rows_[index]->SetChosen(false);
-  subtitle_->SetText(u"Choose a browser to preview what will be imported.");
+  subtitle_->SetText(u"Choose a browser to preview its import.");
   if (gfx::Animation::PrefersReducedMotion()) {
     slide_.Reset(0);
     AnimationEnded(&slide_);
@@ -648,7 +648,7 @@ void ImportPicker::AnimationEnded(const gfx::Animation* animation) {
 
 void ImportPicker::ApplyProgress(double value) {
   if (!chosen_) {
-    subtitle_->SetText(u"Choose a browser to preview what will be imported.");
+    subtitle_->SetText(u"Choose a browser to preview its import.");
   }
   for (size_t i = 0; i < folds_.size(); ++i) {
     folds_[i]->SetFraction(chosen_ && *chosen_ != i ? 1 - value : 1);

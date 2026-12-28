@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/BUILD.gn b/chrome/browser/ui/views/BUILD.gn
-index 9310ab90af0366849a2a172fc45e0f96953570c8..2929803758f6e8f7839c1a9f2de43d6b518aa5ff 100644
+index 9310ab90af0366849a2a172fc45e0f96953570c8..dc7cba34498b5583ac6457e91acc7a444d031d2d 100644
 --- a/chrome/browser/ui/views/BUILD.gn
 +++ b/chrome/browser/ui/views/BUILD.gn
 @@ -1253,6 +1253,8 @@ source_set("chrome_views_delegate") {
@@ -33,16 +33,17 @@ index 9310ab90af0366849a2a172fc45e0f96953570c8..2929803758f6e8f7839c1a9f2de43d6b
      "//skia",
      "//ui/accessibility:ax_base",
      "//ui/base",
-@@ -1616,6 +1624,8 @@ source_set("session_crashed_bubble_view") {
+@@ -1616,6 +1624,9 @@ source_set("session_crashed_bubble_view") {
      "//chrome/installer/util:with_no_strings",
      "//components/strings:components_strings",
      "//content/public/browser",
++    "//myarc:agent_profile",
 +    "//myarc:crash_report",
 +    "//myarc:workspace_lifecycle",
      "//ui/base",
      "//ui/views",
    ]
-@@ -1996,19 +2006,25 @@ if (!is_chromeos_device) {
+@@ -1996,19 +2007,25 @@ if (!is_chromeos_device) {
        ":ssl_client_certificate_selector",
        ":tab_modal_confirm_dialog_views",
        "//chrome/browser/prefs:util",
