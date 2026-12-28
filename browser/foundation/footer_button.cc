@@ -261,7 +261,12 @@ class TooltipView : public views::View {
     const gfx::RectF bounds(GetLocalBounds());
     cc::PaintFlags flags;
     flags.setAntiAlias(true);
+#if BUILDFLAG(IS_MAC)
     flags.setColor(ShouldReduceTransparency() ? colors_.fill : colors_.tint);
+#else
+    // `tint` needs the system blur behind it.
+    flags.setColor(colors_.fill);
+#endif
     canvas->DrawRoundRect(bounds, bounds.height() / 2, flags);
     gfx::RectF edge = bounds;
     edge.Inset(0.5f);

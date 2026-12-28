@@ -562,6 +562,14 @@ source_set("glass") {
     sources += [ "glass_mac.mm" ]
     frameworks = [ "Cocoa.framework" ]
   }
+  if (is_linux) {
+    sources += [ "glass_linux.cc" ]
+    deps += [
+      "//ui/aura",
+      "//ui/base",
+      "//ui/compositor",
+    ]
+  }
 }
 
 source_set("arc_import") {
@@ -1645,6 +1653,7 @@ source_set("settings_window") {
     "//ui/accessibility",
     "//ui/base",
     "//ui/compositor",
+    "//ui/display",
     "//ui/events",
     "//ui/gfx",
     "//ui/gfx/geometry",

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "build/build_config.h"
 #include "cc/paint/paint_canvas.h"
 #include "cc/paint/paint_flags.h"
 #include "cc/paint/paint_shader.h"
@@ -37,8 +38,14 @@ void PaintGlassSurface(gfx::Canvas* canvas,
   cc::PaintFlags flags;
   flags.setAntiAlias(true);
   if (glass) {
-    flags.setColor(style.dark ? dialog::kDarkGlassTint
-                              : dialog::kLightGlassTint);
+#if BUILDFLAG(IS_LINUX)
+    // Nothing promises a blur behind the surface, so the dark glass carries
+    // more of its own fill. Matches ApplyBubbleGlass.
+    constexpr SkColor kDarkFill = SkColorSetA(dialog::kDarkGlassTint, 0xB5);
+#else
+    constexpr SkColor kDarkFill = dialog::kDarkGlassTint;
+#endif
+    flags.setColor(style.dark ? kDarkFill : dialog::kLightGlassTint);
     paint->drawRect(sk_rect, flags);
 
     // Subtle ribbon-tinted ambient blue & violet glows matching

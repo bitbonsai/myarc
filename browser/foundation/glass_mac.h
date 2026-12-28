@@ -131,13 +131,41 @@ NSView* ApplyNSWindowGlass(NSWindow* window,
 
 #else  // !BUILDFLAG(IS_MAC)
 
-inline bool ShouldReduceTransparency() {
-  return true;
-}
-
 void PaintDarkGlassSurface(gfx::Canvas* canvas,
                            const gfx::RectF& bounds,
                            float corner_radius);
+
+#if BUILDFLAG(IS_LINUX)
+
+// Linux paints translucent fills and leaves any blur to the compositor; see
+// glass_linux.cc.
+
+// True when the display server can't blend translucent windows.
+bool ShouldReduceTransparency();
+
+// True when `widget` is translucent, so its own glass shows what is behind it.
+bool ApplyWidgetGlass(views::Widget& widget,
+                      GlassMaterial material,
+                      float corner_radius,
+                      bool dark,
+                      const gfx::Insets& insets = gfx::Insets());
+
+bool HasWidgetGlass(const views::Widget& widget);
+
+// Fills a BubbleFrameView-backed widget with `glass_tint`, raised to stay
+// legible without a blur, and draws a specular rim. Uses `opaque_fill` and
+// returns false when the widget can't be translucent.
+bool ApplyBubbleGlass(views::Widget& widget,
+                      GlassMaterial material,
+                      bool dark,
+                      SkColor glass_tint,
+                      SkColor opaque_fill);
+
+#else  // !BUILDFLAG(IS_LINUX)
+
+inline bool ShouldReduceTransparency() {
+  return true;
+}
 
 inline bool ApplyWidgetGlass(views::Widget& widget,
                              GlassMaterial material,
@@ -158,6 +186,8 @@ inline bool ApplyBubbleGlass(views::Widget& widget,
                              SkColor opaque_fill) {
   return false;
 }
+
+#endif  // BUILDFLAG(IS_LINUX)
 
 inline void AnimateCardShuffle(gfx::NativeView native_view,
                                const SkBitmap& snapshot,

@@ -94,6 +94,8 @@
 #include "ui/base/models/image_model.h"
 #include "ui/base/mojom/menu_source_type.mojom.h"
 #include "ui/compositor/layer.h"
+#include "ui/display/display.h"
+#include "ui/display/screen.h"
 #include "ui/events/event_constants.h"
 #include "ui/events/keycodes/keyboard_codes.h"
 #include "ui/gfx/canvas.h"
@@ -420,8 +422,17 @@ MYARC_ICON(kMinusCircleIcon, kMinusCirclePath);
 
 // Measured from Arc's dark Settings window at 2x (DIP), with room for the
 // global search bar right below the tab strip.
+#if BUILDFLAG(IS_LINUX)
+// Without macOS's two extra switches, and with the tighter rows below, General
+// fits a height that clears a panel on a 900 px tall screen.
+constexpr gfx::Size kWindowSize(684, 650);
+// The least a small display shrinks the window to. General then loses its brand
+// card first.
+constexpr int kMinWindowHeight = 560;
+#else
 // Taller than Arc's 666 so Folder Sync fits under General's switches.
 constexpr gfx::Size kWindowSize(684, 744);
+#endif
 constexpr int kTitleBarHeight = 30;
 constexpr int kTabTop = 32;
 constexpr int kTabHeight = 48;
@@ -460,8 +471,14 @@ constexpr int kListRowPad = 10;
 constexpr int kListRowGap = 8;
 constexpr int kListIconSize = 18;
 // The myArc card at the foot of General.
+#if BUILDFLAG(IS_LINUX)
+constexpr int kBrandHeight = 64;
+constexpr int kBrandBottom = 24;
+constexpr int kBrandGap = 10;
+#else
 constexpr int kBrandHeight = 76;
 constexpr int kBrandBottom = 40;
+#endif
 constexpr int kBrandPad = 16;
 constexpr int kBrandIconSize = 44;
 constexpr float kBrandRadius = 10;
@@ -510,7 +527,11 @@ constexpr SkColor kTileOrange = SkColorSetRGB(0xF5, 0x82, 0x20);
 constexpr SkColor kTileRed = SkColorSetRGB(0xE8, 0x45, 0x45);
 constexpr SkColor kFolderBlue = SkColorSetRGB(0x5A, 0xB4, 0xF8);
 constexpr int kProfileCardRowHeight = 42;
+#if BUILDFLAG(IS_LINUX)
+constexpr int kDataLinkRowHeight = 34;
+#else
 constexpr int kDataLinkRowHeight = 38;
+#endif
 // Advanced page: grouped macOS-style inset cards with generous breathing room.
 constexpr int kAdvancedMargin = 68;
 constexpr int kAdvancedTop = 132;
@@ -531,7 +552,12 @@ constexpr SkColor kAdvancedRowSubtitle = SkColorSetRGB(0xA2, 0xA2, 0xA8);
 constexpr SkColor kAdvancedFootnote = SkColorSetRGB(0x90, 0x90, 0x96);
 
 bool UseGlass() {
+#if BUILDFLAG(IS_LINUX)
+  // The Settings window is opened opaque, so its page stays solid.
+  return false;
+#else
   return !ShouldReduceTransparency();
+#endif
 }
 // myArc brand colors (design.md): ivory name and quiet grays. The card is
 // frosted glass tinted by the ribbon's blue, violet, pink and orange.
@@ -557,6 +583,14 @@ views::Label* AddLabel(views::View* parent,
   label->SetAutoColorReadabilityEnabled(false);
   label->SetSubpixelRenderingEnabled(false);
   return label;
+}
+
+// Chromium gives every label the dialog text's line height, about 24 DIP with
+// common Linux fonts, even at 11 px. General sets its own there to stay compact.
+void SetLinuxLineHeight(views::Label* label, int height) {
+#if BUILDFLAG(IS_LINUX)
+  label->SetLineHeight(height);
+#endif
 }
 
 // Fills a rounded rect and strokes a one-pixel hairline, as AppKit does.
@@ -959,6 +993,8 @@ class FolderSyncCard : public Panel {
         11, gfx::Font::Weight::NORMAL, kAdvancedRowSubtitle);
     subtitle_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
     subtitle_->SetMultiLine(true);
+    SetLinuxLineHeight(title_, 18);
+    SetLinuxLineHeight(subtitle_, 16);
 
     toggle_ = AddChildView(std::make_unique<Switch>(
         std::move(on_toggle), kFolderSyncLabel, /*dark=*/true));
@@ -974,6 +1010,8 @@ class FolderSyncCard : public Panel {
     status_->SetMultiLine(true);
     status_->SetMaxLines(2);
     status_->GetViewAccessibility().SetRole(ax::mojom::Role::kStatus);
+    SetLinuxLineHeight(folder_, 16);
+    SetLinuxLineHeight(status_, 16);
 
     choose_ = AddChildView(std::make_unique<PillButton>(
         std::move(on_choose), u"Choose Folder\u2026",
@@ -1318,6 +1356,7 @@ class GeneralPage : public views::View,
     sync_title_ = AddLabel(this, u"Folder Sync", 12,
                            gfx::Font::Weight::SEMIBOLD, kAdvancedSectionText);
     sync_title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    SetLinuxLineHeight(sync_title_, 16);
     sync_card_ = AddChildView(std::make_unique<FolderSyncCard>(
         base::BindRepeating(&GeneralPage::ToggleFolderSync,
                             base::Unretained(this)),
@@ -1375,14 +1414,18 @@ class GeneralPage : public views::View,
     auto* text = brand_->AddChildView(std::make_unique<views::View>());
     text->SetLayoutManager(std::make_unique<views::BoxLayout>(
         views::BoxLayout::Orientation::kVertical, gfx::Insets(), 1));
-    AddLabel(text, u"myArc", 15, gfx::Font::Weight::SEMIBOLD, kBrandName)
-        ->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-    AddLabel(text, u"forever yours.", 12, gfx::Font::Weight::NORMAL,
-             kBrandQuiet)
-        ->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-    AddLabel(text, MyarcVersionLabel(), 11, gfx::Font::Weight::NORMAL,
-             kBrandFaint)
-        ->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    auto* name = AddLabel(text, u"myArc", 15, gfx::Font::Weight::SEMIBOLD,
+                          kBrandName);
+    name->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    SetLinuxLineHeight(name, 20);
+    auto* tagline = AddLabel(text, u"forever yours.", 12,
+                             gfx::Font::Weight::NORMAL, kBrandQuiet);
+    tagline->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    SetLinuxLineHeight(tagline, 17);
+    auto* version = AddLabel(text, MyarcVersionLabel(), 11,
+                             gfx::Font::Weight::NORMAL, kBrandFaint);
+    version->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    SetLinuxLineHeight(version, 16);
     brand_layout->SetFlexForView(text, 1);
     brand_->AddChildView(std::make_unique<PillButton>(
         std::move(open_site), u"Visit myarc.dev", controls::Kind::kPrimary));
@@ -1468,8 +1511,12 @@ class GeneralPage : public views::View,
     sync_card_->SetBounds(kGeneralMargin, sync_title_y + sync_title_h + 6,
                           panel_width,
                           sync_card_->CardHeightForWidth(panel_width));
-    brand_->SetBounds(kGeneralMargin, height() - kBrandBottom - kBrandHeight,
-                      panel_width, kBrandHeight);
+    int brand_y = height() - kBrandBottom - kBrandHeight;
+#if BUILDFLAG(IS_LINUX)
+    // Fonts vary: a tall one pushes the card down instead of under Folder Sync.
+    brand_y = std::max(brand_y, sync_card_->bounds().bottom() + kBrandGap);
+#endif
+    brand_->SetBounds(kGeneralMargin, brand_y, panel_width, kBrandHeight);
   }
 
  private:
@@ -5580,9 +5627,11 @@ class ShortcutsPage : public views::View, public views::TextfieldController {
       y += th + 4;
       detail_status_->SetBounds(rx, y, rw, 18);
       y += 24;
-      const int hh = detail_hint_->GetHeightForWidth(rw);
-      detail_hint_->SetBounds(rx, y, rw, hh);
-      y += hh + 14;
+      if (detail_hint_->GetVisible()) {
+        const int hh = detail_hint_->GetHeightForWidth(rw);
+        detail_hint_->SetBounds(rx, y, rw, hh);
+        y += hh + 14;
+      }
       if (priority_group_->GetVisible()) {
         const int plh = priority_label_->GetHeightForWidth(rw);
         priority_label_->SetBounds(rx, y, rw, plh);
@@ -5717,6 +5766,9 @@ class ShortcutsPage : public views::View, public views::TextfieldController {
     conflict_panel_->SetVisible(false);
     reset_one_->SetVisible(false);
     clear_one_->SetVisible(false);
+#if BUILDFLAG(IS_LINUX)
+    reset_all_->SetVisible(true);
+#endif
 
     if (!has_sel) {
       return;
@@ -5781,6 +5833,13 @@ class ShortcutsPage : public views::View, public views::TextfieldController {
 
     reset_one_->SetVisible(overridden);
     clear_one_->SetVisible(current.has_value());
+#if BUILDFLAG(IS_LINUX)
+    // The shorter window has no room for these beside a conflict.
+    if (conflict_panel_->GetVisible()) {
+      detail_hint_->SetVisible(false);
+      reset_all_->SetVisible(false);
+    }
+#endif
   }
 
   void SetRecording(bool recording) {
@@ -7394,7 +7453,10 @@ class SettingsClientView : public views::ClientView {
   METADATA_HEADER(SettingsClientView, views::ClientView)
 
  public:
-  using views::ClientView::ClientView;
+  SettingsClientView(views::Widget* widget,
+                     views::View* contents,
+                     const gfx::Size& size)
+      : views::ClientView(widget, contents), size_(size) {}
 
   int NonClientHitTest(const gfx::Point& point) override {
     if (bounds().Contains(point) && point.y() < kTitleBarHeight) {
@@ -7407,13 +7469,34 @@ class SettingsClientView : public views::ClientView {
   // Equal minimum and maximum sizes make tiling window managers such as
   // Hyprland float the window. A parent window wouldn't: Chromium's Wayland
   // backend never sends xdg_toplevel.set_parent.
-  gfx::Size GetMinimumSize() const override { return kWindowSize; }
-  gfx::Size GetMaximumSize() const override { return kWindowSize; }
+  gfx::Size GetMinimumSize() const override { return size_; }
+  gfx::Size GetMaximumSize() const override { return size_; }
 #endif
+
+ private:
+  // Only Linux reports it as the minimum and maximum.
+  [[maybe_unused]] const gfx::Size size_;
 };
 
 BEGIN_METADATA(SettingsClientView)
 END_METADATA
+
+// The window's fixed size, cut to a display too short for it on Linux.
+gfx::Size SettingsSize() {
+  gfx::Size size = kWindowSize;
+#if BUILDFLAG(IS_LINUX)
+  // Wayland's work area doesn't leave out panels such as Waybar.
+  if (const auto* screen = display::Screen::Get()) {
+    const int available =
+        screen->GetDisplayForNewWindows().work_area().height();
+    if (available > 0) {
+      size.set_height(
+          std::clamp(available, kMinWindowHeight, kWindowSize.height()));
+    }
+  }
+#endif
+  return size;
+}
 
 SettingsWindow* g_open = nullptr;
 
@@ -7480,6 +7563,7 @@ void SettingsWindow::ShowAgentControlInOpen() {
 void SettingsWindow::Show(Section section, bool inactive) {
   SettingsView* view = nullptr;
   if (!widget_) {
+    const gfx::Size size = SettingsSize();
     delegate_ = std::make_unique<views::WidgetDelegate>();
     delegate_->SetCanResize(false);
     delegate_->SetCanMaximize(false);
@@ -7502,17 +7586,18 @@ void SettingsWindow::Show(Section section, bool inactive) {
         base::BindRepeating(&SettingsWindow::Close,
                             weak_factory_.GetWeakPtr())));
     delegate_->SetClientViewFactory(
-        base::BindOnce([](views::Widget* widget, views::View* contents)
+        base::BindOnce([](gfx::Size size, views::Widget* widget,
+                          views::View* contents)
                            -> std::unique_ptr<views::ClientView> {
-          return std::make_unique<SettingsClientView>(widget, contents);
-        }));
+          return std::make_unique<SettingsClientView>(widget, contents, size);
+        }, size));
 
     views::Widget::InitParams params(
         views::Widget::InitParams::CLIENT_OWNS_WIDGET,
         views::Widget::InitParams::TYPE_WINDOW);
     params.delegate = delegate_.get();
     params.name = "MyarcSettingsWindow";
-    params.bounds = gfx::Rect(kWindowSize);
+    params.bounds = gfx::Rect(size);
 #if BUILDFLAG(IS_MAC)
     params.opacity = views::Widget::InitParams::WindowOpacity::kTranslucent;
 #endif
@@ -7536,7 +7621,7 @@ void SettingsWindow::Show(Section section, bool inactive) {
     // The fixed size plus the frame drawn around it.
     widget_->CenterWindow(widget_->GetMinimumSize());
 #else
-    widget_->CenterWindow(kWindowSize);
+    widget_->CenterWindow(size);
 #endif
     g_open = this;
   } else {
