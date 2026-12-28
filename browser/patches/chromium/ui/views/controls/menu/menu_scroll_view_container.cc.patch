@@ -1,0 +1,103 @@
+diff --git a/ui/views/controls/menu/menu_scroll_view_container.cc b/ui/views/controls/menu/menu_scroll_view_container.cc
+index 6fa92879b4e2f1e45628b83f39b4b633743853d5..ace18a6ddd0f2a1cd4f1a63e34b376995e30e933 100644
+--- a/ui/views/controls/menu/menu_scroll_view_container.cc
++++ b/ui/views/controls/menu/menu_scroll_view_container.cc
+@@ -51,6 +51,17 @@
+ #include "chromeos/constants/chromeos_features.h"
+ #endif  // BUILDFLAG(IS_CHROMEOS)
+ 
++#if BUILDFLAG(IS_LINUX)
++#include "base/memory/raw_ref.h"
++#include "ui/gfx/color_utils.h"
++#include "ui/gfx/geometry/insets_f.h"
++#include "ui/gfx/geometry/point.h"
++#include "ui/gfx/geometry/rect_f.h"
++#include "ui/gfx/scoped_canvas.h"
++#include "ui/gfx/skia_paint_util.h"
++#include "ui/views/widget/widget.h"
++#endif  // BUILDFLAG(IS_LINUX)
++
+ namespace views {
+ 
+ namespace {
+@@ -58,6 +69,47 @@ namespace {
+ static constexpr float kBackgroundBlurSigma = 30.f;
+ static constexpr float kBackgroundBlurQuality = 0.33f;
+ 
++#if BUILDFLAG(IS_LINUX)
++// Frosted glass menu background with a 1px physical specular rim, matching
++// myArc's Linux popovers.
++class GlassMenuBubbleBackground : public BubbleBackground {
++ public:
++  GlassMenuBubbleBackground(BubbleBorder& border, bool dark)
++      : BubbleBackground(&border), border_(border), dark_(dark) {}
++
++  void Paint(gfx::Canvas* canvas, View* view) const override {
++    BubbleBackground::Paint(canvas, view);
++    if (border_->visible_arrow()) {
++      return;
++    }
++    gfx::RectF bounds(view->GetLocalBounds());
++    bounds.Inset(gfx::InsetsF(border_->GetInsets()));
++    gfx::ScopedCanvas scoped(canvas);
++    const float scale = canvas->UndoDeviceScaleFactor();
++    bounds.Scale(scale);
++    bounds.Inset(0.5f);
++    const float radius =
++        std::max(0.f, border_->rounded_corners().upper_left() * scale - 0.5f);
++    cc::PaintFlags rim;
++    rim.setAntiAlias(true);
++    rim.setStyle(cc::PaintFlags::kStroke_Style);
++    rim.setStrokeWidth(1);
++    rim.setShader(gfx::CreateGradientShader(
++        gfx::Point(0, static_cast<int>(bounds.y())),
++        gfx::Point(0, static_cast<int>(bounds.bottom())),
++        dark_ ? SkColorSetA(SK_ColorWHITE, 0x38)
++              : SkColorSetA(SK_ColorWHITE, 0xE6),
++        dark_ ? SkColorSetA(SK_ColorWHITE, 0x14)
++              : SkColorSetA(SK_ColorBLACK, 0x1A)));
++    canvas->DrawRoundRect(bounds, radius, rim);
++  }
++
++ private:
++  const raw_ref<BubbleBorder> border_;
++  const bool dark_;
++};
++#endif  // BUILDFLAG(IS_LINUX)
++
+ bool ShouldApplyBackgroundBlur() {
+ #if BUILDFLAG(IS_CHROMEOS)
+   return chromeos::features::IsSystemBlurEnabled();
+@@ -793,6 +845,20 @@ void MenuScrollViewContainer::CreateBubbleBorder() {
+ 
+   auto bubble_border = std::make_unique<BubbleBorder>(arrow_, shadow_type);
+   bubble_border->set_background_color(id);
++#if BUILDFLAG(IS_LINUX)
++  const bool glass_menu =
++      !use_ash_system_ui_layout_ && !border_color_id_.has_value() &&
++      Widget::IsWindowCompositingSupported();
++  const ui::ColorProvider* color_provider = GetColorProvider();
++  const bool dark_menu =
++      !color_provider ||
++      color_utils::IsDark(color_provider->GetColor(ui::kColorMenuBackground));
++  if (glass_menu) {
++    bubble_border->set_background_color(
++        dark_menu ? SkColorSetARGB(0xA8, 0x16, 0x17, 0x1C)
++                  : SkColorSetARGB(0xC8, 0xFB, 0xFB, 0xFE));
++  }
++#endif
+ 
+   const MenuConfig& menu_config = MenuConfig::instance();
+   bubble_border->set_md_shadow_elevation(
+@@ -858,6 +924,11 @@ void MenuScrollViewContainer::CreateBubbleBorder() {
+       }
+ #endif
+     }
++#if BUILDFLAG(IS_LINUX)
++  } else if (glass_menu) {
++    SetBackground(std::make_unique<GlassMenuBubbleBackground>(*bubble_border,
++                                                              dark_menu));
++#endif
+   } else {
+     SetBackground(std::make_unique<BubbleBackground>(bubble_border.get()));
+   }

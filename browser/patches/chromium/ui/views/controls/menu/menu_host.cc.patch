@@ -1,0 +1,158 @@
+diff --git a/ui/views/controls/menu/menu_host.cc b/ui/views/controls/menu/menu_host.cc
+index 3fd9561213865bd1eb065bd8904f701a0965b507..301a4c4e4868d153d13c17b1c3e9e11c56831366 100644
+--- a/ui/views/controls/menu/menu_host.cc
++++ b/ui/views/controls/menu/menu_host.cc
+@@ -42,6 +42,16 @@
+ #include "ui/aura/window.h"
+ #endif
+ 
++#if BUILDFLAG(IS_LINUX)
++#include <memory>
++
++#include "ui/base/class_property.h"
++#include "ui/compositor/layer.h"
++#include "ui/gfx/geometry/insets_f.h"
++#include "ui/gfx/geometry/rect_f.h"
++#include "ui/gfx/geometry/rrect_f.h"
++#endif
++
+ #if BUILDFLAG(IS_OZONE)
+ #include "ui/base/ui_base_features.h"
+ #include "ui/ozone/public/ozone_platform.h"
+@@ -102,6 +112,52 @@ class PreMenuEventDispatchHandler : public ui::EventHandler,
+   const base::WeakPtr<MenuController> menu_controller_;
+   const raw_ptr<SubmenuView> submenu_;
+ };
++
++#if BUILDFLAG(IS_LINUX)
++constexpr float kMenuBlurSigma = 22.f;
++
++void SetMenuBlur(ui::Layer& layer,
++                 const gfx::Size& size,
++                 const gfx::Insets& insets,
++                 float radius) {
++  gfx::RectF panel{gfx::SizeF(size)};
++  panel.Inset(gfx::InsetsF(insets));
++  layer.SetBackdropFilterBounds(gfx::RRectF(panel, radius));
++  layer.SetBackgroundBlur(panel.IsEmpty() ? 0.f : kMenuBlurSigma);
++}
++
++class MenuWindowBlur : public aura::WindowObserver {
++ public:
++  MenuWindowBlur(aura::Window& window,
++                 const gfx::Insets& insets,
++                 float radius)
++      : insets_(insets), radius_(radius) {
++    observation_.Observe(&window);
++    if (window.layer()) {
++      SetMenuBlur(*window.layer(), window.bounds().size(), insets_, radius_);
++    }
++  }
++
++  void OnWindowBoundsChanged(aura::Window* window,
++                             const gfx::Rect& old_bounds,
++                             const gfx::Rect& new_bounds,
++                             ui::PropertyChangeReason reason) override {
++    if (old_bounds.size() != new_bounds.size() && window->layer()) {
++      SetMenuBlur(*window->layer(), new_bounds.size(), insets_, radius_);
++    }
++  }
++
++  void OnWindowDestroying(aura::Window* window) override {
++    observation_.Reset();
++  }
++
++ private:
++  const gfx::Insets insets_;
++  const float radius_;
++  base::ScopedObservation<aura::Window, aura::WindowObserver> observation_{
++      this};
++};
++#endif  // BUILDFLAG(IS_LINUX)
+ #endif  // USE_AURA
+ 
+ void TransferGesture(ui::GestureRecognizer* gesture_recognizer,
+@@ -120,6 +176,18 @@ void TransferGesture(ui::GestureRecognizer* gesture_recognizer,
+ }
+ 
+ }  // namespace internal
++}  // namespace views
++
++#if BUILDFLAG(IS_LINUX)
++DEFINE_UI_CLASS_PROPERTY_TYPE(views::internal::MenuWindowBlur*)
++#endif  // BUILDFLAG(IS_LINUX)
++
++namespace views {
++
++#if BUILDFLAG(IS_LINUX)
++DEFINE_OWNED_UI_CLASS_PROPERTY_KEY(views::internal::MenuWindowBlur,
++                                   kMenuWindowBlurKey)
++#endif  // BUILDFLAG(IS_LINUX)
+ 
+ // Clears MenuHost focus whenever the owner changes its own focus: the owner's
+ // next focused view attaches its own TextInputClient, and owner destruction
+@@ -179,6 +247,21 @@ void MenuHost::InitMenuHost(const InitParams& init_params) {
+                                        : gfx::NativeWindow();
+   params.bounds = init_params.bounds;
+ 
++#if BUILDFLAG(IS_LINUX)
++  bool use_in_window_glass = false;
++  if (init_params.parent && Widget::IsWindowCompositingSupported() &&
++      params.opacity == Widget::InitParams::WindowOpacity::kTranslucent) {
++    gfx::Rect client = init_params.parent->GetClientAreaBoundsInScreen();
++    client.Inset(8);
++    if (client.width() >= params.bounds.width() &&
++        client.height() >= params.bounds.height()) {
++      params.use_accelerated_widget_override = false;
++      params.bounds.AdjustToFit(client);
++      use_in_window_glass = true;
++    }
++  }
++#endif
++
+ #if defined(USE_AURA)
+   params.init_properties_container.SetProperty(aura::client::kOwnedWindowAnchor,
+                                                init_params.owned_window_anchor);
+@@ -230,6 +313,20 @@ void MenuHost::InitMenuHost(const InitParams& init_params) {
+   }
+   native_view_for_gestures_ = init_params.native_view_for_gestures;
+   SetContentsView(init_params.contents_view);
++#if BUILDFLAG(IS_LINUX)
++  if (use_in_window_glass && GetNativeWindow() && GetOwner() &&
++      GetOwner()->GetNativeWindow() &&
++      GetNativeWindow()->GetRootWindow() ==
++          GetOwner()->GetNativeWindow()->GetRootWindow()) {
++    auto* container = submenu_->GetScrollViewContainer();
++    const gfx::Insets insets =
++        container ? container->outside_border_insets() : gfx::Insets();
++    GetNativeWindow()->SetProperty(
++        kMenuWindowBlurKey,
++        std::make_unique<internal::MenuWindowBlur>(
++            *GetNativeWindow(), insets, static_cast<float>(corner_radius)));
++  }
++#endif
+   ShowMenuHost(init_params.do_capture);
+ }
+ 
+@@ -331,6 +428,21 @@ void MenuHost::DestroyMenuHost() {
+ }
+ 
+ void MenuHost::SetMenuHostBounds(const gfx::Rect& bounds) {
++#if BUILDFLAG(IS_LINUX)
++  if (GetOwner() && GetNativeWindow() && GetOwner()->GetNativeWindow() &&
++      GetNativeWindow()->GetRootWindow() ==
++          GetOwner()->GetNativeWindow()->GetRootWindow()) {
++    gfx::Rect adjusted = bounds;
++    gfx::Rect client = GetOwner()->GetClientAreaBoundsInScreen();
++    client.Inset(8);
++    if (client.width() >= adjusted.width() &&
++        client.height() >= adjusted.height()) {
++      adjusted.AdjustToFit(client);
++    }
++    SetBounds(adjusted);
++    return;
++  }
++#endif
+   SetBounds(bounds);
+ }
+ 

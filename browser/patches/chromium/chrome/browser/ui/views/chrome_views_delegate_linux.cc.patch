@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/chrome_views_delegate_linux.cc b/chrome/browser/ui/views/chrome_views_delegate_linux.cc
-index 4835c7c9dda246379b887f7e34d302ad120964f5..a7fe5ed1e41b1d0e6c3690addd916f31a79213ba 100644
+index 4835c7c9dda246379b887f7e34d302ad120964f5..56d15fba8b5fdd37b5c59a866cc2afb077f9b26c 100644
 --- a/chrome/browser/ui/views/chrome_views_delegate_linux.cc
 +++ b/chrome/browser/ui/views/chrome_views_delegate_linux.cc
 @@ -4,11 +4,14 @@
@@ -27,7 +27,19 @@ index 4835c7c9dda246379b887f7e34d302ad120964f5..a7fe5ed1e41b1d0e6c3690addd916f31
  #include "ui/views/widget/widget_delegate.h"
  
  namespace {
-@@ -103,6 +109,40 @@ views::NativeWidget* ChromeViewsDelegate::CreateNativeWidget(
+@@ -82,6 +88,11 @@ NativeWidgetType GetNativeWidgetTypeForInitParams(
+     return NativeWidgetType::kDesktopNativeWidgetAura;
+   }
+ 
++  if (!params.child && params.parent &&
++      params.use_accelerated_widget_override == false) {
++    return NativeWidgetType::kNativeWidgetAura;
++  }
++
+   if (params.delegate && params.delegate->use_desktop_widget_override()) {
+     return NativeWidgetType::kDesktopNativeWidgetAura;
+   }
+@@ -103,6 +114,40 @@ views::NativeWidget* ChromeViewsDelegate::CreateNativeWidget(
  }
  
  #if BUILDFLAG(IS_LINUX)
