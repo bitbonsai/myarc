@@ -159,9 +159,7 @@ bool IsSettingsAppActive() {
 }
 std::u16string MyarcVersionLabel() {
   const std::string_view version = RunningVersion();
-  return version.empty()
-             ? u"Development build"
-             : base::StrCat({u"Version ", base::ASCIIToUTF16(version)});
+  return version.empty() ? u"Development build" : base::ASCIIToUTF16(version);
 }
 bool OpenMyarcShortcutsHelp() {
   return false;
@@ -423,7 +421,7 @@ MYARC_ICON(kMinusCircleIcon, kMinusCirclePath);
 // Measured from Arc's dark Settings window at 2x (DIP), with room for the
 // global search bar right below the tab strip.
 // Taller than Arc's 666 so Folder Sync fits under General's switches.
-constexpr gfx::Size kWindowSize(684, 730);
+constexpr gfx::Size kWindowSize(684, 744);
 constexpr int kTitleBarHeight = 30;
 constexpr int kTabTop = 32;
 constexpr int kTabHeight = 48;
@@ -452,7 +450,7 @@ constexpr int kGeneralTop = kContentTop + kBannerHeight + 30;
 constexpr int kGeneralGap = 9;
 constexpr int kGeneralRowPad = 10;
 constexpr int kSwitchRowHeight = 36;
-constexpr int kProfileRowHeight = 47;
+constexpr int kProfileRowHeight = 60;
 constexpr int kProfileTextWidth = 340;
 // The Profiles page's list, as in Arc's: rows of icon, name and Spaces count.
 constexpr int kListWidth = 232;
