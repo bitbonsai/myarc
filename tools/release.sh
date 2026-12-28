@@ -248,9 +248,9 @@ for outdir in out/MyarcLinux out/MyarcLinuxArm64; do
 done
 
 if [ "$SKIP_BUILD" != "1" ]; then
-  # Six low-priority jobs: more run the 30 GB host out of memory.
-  (cd "$SRC" && nice -n 10 autoninja -j 6 -C out/MyarcLinux chrome &&
-    nice -n 10 autoninja -j 6 -C out/MyarcLinuxArm64 chrome) >&2
+  # Three idle-priority jobs: bb8 has 30 GB RAM (~14 GB in use) and OOMs above -j 3.
+  (cd "$SRC" && nice -n 19 ionice -c 3 autoninja -j 3 -C out/MyarcLinux chrome &&
+    nice -n 19 ionice -c 3 autoninja -j 3 -C out/MyarcLinuxArm64 chrome) >&2
 fi
 # Always rebuild myarc-cli (~4s total) so the bundled CLI version matches VERSION even with SKIP_BUILD=1.
 MYARC_VERSION="$VERSION" cargo build --release --locked -p myarc-cli >&2

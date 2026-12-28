@@ -76,3 +76,4 @@ No proprietary source, brand assets, browsing screenshots, real profiles, export
 - `bgcapture menu` returns success for View/window commands in a background app but does nothing (no key window). Use `--myarc-test-command=<id>:<ms>` (hooks build), and compare shots before trusting a baseline.
 - `--ui-slow-animations` slows `gfx::LinearAnimation` and layer animations 4x in release builds too; no hook needed for mid-animation frames.
 - `export_patches.py` reads the committed `myarc` branch, not the working tree. Commit in Chromium first. Linux builds with `myarc_version` below the live release show an update toast 15-30 s after launch; capture outside that window.
+- `bb8` Linux builds (30 GB RAM, ~14 GB used by host): **always** run `nice -n 19 ionice -c 3 autoninja -j 3` (never bare `autoninja` or `-j 6+`, which OOMs `bb8` during heavy C++/lld steps) and check `free -h` first; never run x86_64 and arm64 builds concurrently.
