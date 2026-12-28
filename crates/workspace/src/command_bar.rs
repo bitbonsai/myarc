@@ -101,6 +101,30 @@ pub enum Command {
     ReportBug,
     MuteTab,
     CollapseAllFolders,
+    ExpandAllFolders,
+    /// The Boost editor for the page's site, on its Boost or a new one.
+    EditBoost,
+    /// Turns every Boost in the Profile off, or back on.
+    ToggleBoosts,
+    /// The ad blocker's switch for the page's site.
+    AdBlocking,
+    /// Copies a picture of the page.
+    CaptureScreenshot,
+    /// Empties the archive, after asking.
+    ClearArchive,
+    /// Archives the Space's Today tabs.
+    ClearToday,
+    CloseDuplicateTabs,
+    /// Shows the current tab's row, opening its folder.
+    RevealTab,
+    EditSpaceTheme,
+    RenameSpace,
+    ManageSpaces,
+    /// The window offers only the side the sidebar is not on.
+    SidebarLeft,
+    SidebarRight,
+    /// Opens myarc.dev's list of shortcuts.
+    KeyboardShortcuts,
     OpenTaskManager,
     /// Opens myarc.dev's page on what myArc keeps and sends.
     PrivacyPolicy,
@@ -202,6 +226,30 @@ const COMMANDS: &[(Command, &str, bool, &[&str])] = &[
         &["bookmarks", "backup", "save"],
     ),
     (
+        Command::EditBoost,
+        "Edit Boost for This Site",
+        true,
+        &["new boost", "style", "css", "customize", "zap"],
+    ),
+    (
+        Command::ToggleBoosts,
+        "Toggle All Boosts",
+        false,
+        &["disable boosts", "enable boosts"],
+    ),
+    (
+        Command::AdBlocking,
+        "Ad Blocking for This Site",
+        true,
+        &["adblock", "ublock", "blocker", "shield"],
+    ),
+    (
+        Command::CaptureScreenshot,
+        "Capture Screenshot",
+        true,
+        &["snap", "copy screenshot"],
+    ),
+    (
         Command::OpenLibrary,
         "Open Library",
         false,
@@ -296,6 +344,57 @@ const COMMANDS: &[(Command, &str, bool, &[&str])] = &[
         "Collapse All Folders",
         false,
         &["folders"],
+    ),
+    (
+        Command::ExpandAllFolders,
+        "Expand All Folders",
+        false,
+        &["open folders"],
+    ),
+    (
+        Command::ClearArchive,
+        "Clear Archive…",
+        false,
+        &["empty archive"],
+    ),
+    (Command::ClearToday, "Clear Today Tabs", false, &[]),
+    (
+        Command::CloseDuplicateTabs,
+        "Close Duplicate Tabs",
+        false,
+        &["dedupe"],
+    ),
+    (
+        Command::RevealTab,
+        "Reveal Tab in Sidebar",
+        true,
+        &["locate"],
+    ),
+    (
+        Command::EditSpaceTheme,
+        "Edit Space Theme…",
+        false,
+        &["color", "gradient"],
+    ),
+    (Command::RenameSpace, "Rename Space…", false, &[]),
+    (Command::ManageSpaces, "Manage Spaces…", false, &["reorder"]),
+    (
+        Command::SidebarLeft,
+        "Sidebar on Left",
+        false,
+        &["move", "layout"],
+    ),
+    (
+        Command::SidebarRight,
+        "Sidebar on Right",
+        false,
+        &["move", "layout"],
+    ),
+    (
+        Command::KeyboardShortcuts,
+        "Keyboard Shortcuts",
+        false,
+        &["keys", "help"],
     ),
     (
         Command::OpenTaskManager,
@@ -767,11 +866,19 @@ mod tests {
                 "Select Next Space",
                 "Select Previous Space",
                 "Open Library",
+                "Edit Space Theme…",
+                "Rename Space…",
+                "Manage Spaces…",
             ]
         );
         assert_eq!(
             titles("/copy", &TODAY),
-            ["Copy URL", "Copy URL as Markdown", "Copy URL as Quote"]
+            [
+                "Copy URL",
+                "Copy URL as Markdown",
+                "Copy URL as Quote",
+                "Capture Screenshot"
+            ]
         );
         assert!(titles("/zzz", &TODAY).is_empty());
     }
@@ -790,7 +897,7 @@ mod tests {
         assert_eq!(titles("new space", &TODAY), ["New Space"]);
         assert_eq!(
             titles("folder", &TODAY),
-            ["New Folder…", "Collapse All Folders"]
+            ["New Folder…", "Collapse All Folders", "Expand All Folders"]
         );
         assert_eq!(
             offers("new folder", &TODAY, SPACES, 1)[0].action,
@@ -798,12 +905,18 @@ mod tests {
         );
         assert_eq!(
             titles("archive", &TODAY),
-            ["Archive Tab", "Open Library", "View Archive…"]
+            [
+                "Archive Tab",
+                "Open Library",
+                "View Archive…",
+                "Clear Archive…"
+            ]
         );
         assert_eq!(
             titles("close", &TODAY),
             [
                 "Close Window",
+                "Close Duplicate Tabs",
                 "Archive Tab",
                 "Reopen Last Closed Tab",
                 "View Archive…"
@@ -845,8 +958,14 @@ mod tests {
             assert_eq!(titles(query, &TODAY), split, "{query}");
         }
         assert_eq!(titles("top split", &TODAY), ["Add Top Split"][..]);
-        assert_eq!(titles("left", &TODAY), ["Add Left Split"][..]);
-        assert_eq!(titles("right", &TODAY), ["Add Right Split"][..]);
+        assert_eq!(
+            titles("left", &TODAY),
+            ["Add Left Split", "Sidebar on Left"]
+        );
+        assert_eq!(
+            titles("right", &TODAY),
+            ["Add Right Split", "Sidebar on Right"]
+        );
         assert_eq!(titles("bottom", &TODAY), ["Add Bottom Split"][..]);
         assert_eq!(
             titles("vertical", &TODAY),
@@ -865,7 +984,7 @@ mod tests {
             titles("split", &in_split),
             ["Expand Current Split", "Remove Split View"]
         );
-        for query in ["left", "right", "bottom"] {
+        for query in ["add left", "add right", "bottom"] {
             assert!(titles(query, &in_split).is_empty(), "{query}");
         }
         // Favorite Tab answers to "top", as Stay on Top does.
@@ -1020,7 +1139,9 @@ mod tests {
             [
                 "Clear Cookies and Refresh",
                 "Clear Cache and Refresh",
-                "Clear Browsing Data…"
+                "Clear Browsing Data…",
+                "Clear Archive…",
+                "Clear Today Tabs"
             ]
         );
         assert_eq!(
@@ -1039,7 +1160,10 @@ mod tests {
             pins_collapsed: true,
             ..TODAY
         };
-        assert_eq!(titles("expand", &collapsed), ["Expand Pinned Tabs"]);
+        assert_eq!(
+            titles("expand", &collapsed),
+            ["Expand Pinned Tabs", "Expand All Folders"]
+        );
         assert_eq!(titles("collapse", &collapsed), ["Collapse All Folders"]);
         // No split, no Expand Current Split; no page, nothing to clear.
         assert!(titles("expand current", &TODAY).is_empty());
@@ -1047,12 +1171,18 @@ mod tests {
             has_page: false,
             ..TODAY
         };
-        assert_eq!(titles("clear", &blank), ["Clear Browsing Data…"][..]);
+        assert_eq!(
+            titles("clear", &blank),
+            ["Clear Browsing Data…", "Clear Archive…", "Clear Today Tabs"]
+        );
         let split = Context {
             in_split: true,
             ..TODAY
         };
-        assert_eq!(titles("expand", &split), ["Expand Current Split"]);
+        assert_eq!(
+            titles("expand", &split),
+            ["Expand Current Split", "Expand All Folders"]
+        );
     }
 
     #[test]
@@ -1075,7 +1205,10 @@ mod tests {
     fn appearance_offers_the_other_mode() {
         assert_eq!(titles("light mode", &TODAY), ["Switch to Light Mode"]);
         assert_eq!(titles("dark", &TODAY), Vec::<String>::new());
-        assert_eq!(titles("theme", &TODAY), ["Switch to Light Mode"]);
+        assert_eq!(
+            titles("theme", &TODAY),
+            ["Switch to Light Mode", "Edit Space Theme…"]
+        );
         let light = Context {
             dark: false,
             ..TODAY
@@ -1094,7 +1227,13 @@ mod tests {
         assert!(titles("z", &TODAY).is_empty());
         assert_eq!(
             titles("/z", &TODAY),
-            ["Zoom In", "Zoom Out", "Zoom to Actual Size"]
+            [
+                "Zoom In",
+                "Zoom Out",
+                "Zoom to Actual Size",
+                // Boosts answer to "zap".
+                "Edit Boost for This Site"
+            ]
         );
     }
 
@@ -1186,15 +1325,82 @@ mod tests {
             ..TODAY
         };
         assert!(!titles("favorite", &favorite).contains(&"Favorite Tab".to_owned()));
-        assert_eq!(titles("rename", &favorite), ["Rename Current Tab…"]);
+        assert_eq!(
+            titles("rename", &favorite),
+            ["Rename Current Tab…", "Rename Space…"]
+        );
         // A Today tab has no title to rename.
-        assert!(titles("rename", &TODAY).is_empty());
+        assert_eq!(titles("rename", &TODAY), ["Rename Space…"]);
         // No page, nothing to mute.
         let blank = Context {
             has_page: false,
             ..TODAY
         };
         assert!(titles("mute", &blank).is_empty());
+    }
+
+    #[test]
+    fn window_commands_answer_to_their_other_names() {
+        const BOOST: &str = "Edit Boost for This Site";
+        const BLOCKER: &str = "Ad Blocking for This Site";
+        assert_eq!(
+            titles("boost", &TODAY),
+            [BOOST, "Toggle All Boosts", "Open Library", "View Boosts"]
+        );
+        // The bar shows five typed actions, so Open Library must be in them.
+        assert!(titles("li", &TODAY)[..5].contains(&"Open Library".to_owned()));
+        assert_eq!(titles("library", &TODAY), ["Open Library"]);
+        for (query, title) in [
+            ("new boost", BOOST),
+            ("style", BOOST),
+            ("css", BOOST),
+            ("customize", BOOST),
+            ("zap", BOOST),
+            ("boosts", "Toggle All Boosts"),
+            ("disable boosts", "Toggle All Boosts"),
+            ("enable boosts", "Toggle All Boosts"),
+            ("adblock", BLOCKER),
+            ("ublock", BLOCKER),
+            ("blocker", BLOCKER),
+            ("shield", BLOCKER),
+            ("ad blocking", BLOCKER),
+            ("screenshot", "Capture Screenshot"),
+            ("snap", "Capture Screenshot"),
+            ("capture", "Capture Screenshot"),
+            ("expand all", "Expand All Folders"),
+            ("open folders", "Expand All Folders"),
+            ("clear archive", "Clear Archive…"),
+            ("empty archive", "Clear Archive…"),
+            ("clear today", "Clear Today Tabs"),
+            ("duplicate tabs", "Close Duplicate Tabs"),
+            ("reveal", "Reveal Tab in Sidebar"),
+            ("rename space", "Rename Space…"),
+            ("manage spaces", "Manage Spaces…"),
+            ("space theme", "Edit Space Theme…"),
+            ("move sidebar", "Sidebar on Left"),
+            ("keyboard", "Keyboard Shortcuts"),
+        ] {
+            let found = titles(query, &TODAY);
+            assert_eq!(
+                found.first().map(String::as_str),
+                Some(title),
+                "{query}: {found:?}"
+            );
+        }
+        // Those that act on the page wait for one.
+        let blank = Context {
+            has_page: false,
+            ..TODAY
+        };
+        for title in [
+            BOOST,
+            BLOCKER,
+            "Capture Screenshot",
+            "Reveal Tab in Sidebar",
+        ] {
+            assert!(!titles("/", &blank).contains(&title.to_owned()), "{title}");
+        }
+        assert!(titles("/", &blank).contains(&"Toggle All Boosts".to_owned()));
     }
 
     #[test]

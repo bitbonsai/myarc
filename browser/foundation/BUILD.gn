@@ -663,6 +663,28 @@ source_set("command_ids") {
   sources = [ "command_ids.h" ]
 }
 
+# Enabled state for commands Chromium has no ActionItem for.
+source_set("local_command_updater") {
+  sources = [ "local_command_updater.h" ]
+  public_deps = [
+    "//base",
+    "//chrome/browser:command_updater_impl",
+  ]
+}
+
+executable("local_command_updater_check") {
+  testonly = true
+  sources = [ "local_command_updater_check.cc" ]
+  deps = [
+    ":command_ids",
+    ":local_command_updater",
+    "//chrome/app:command_ids",
+    "//chrome/browser/ui/actions",
+    "//chrome/browser/ui/actions:actions_headers",
+    "//ui/actions",
+  ]
+}
+
 source_set("workspace_lifecycle") {
   sources = [
     "workspace_lifecycle.cc",
