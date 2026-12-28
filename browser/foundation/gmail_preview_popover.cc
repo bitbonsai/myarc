@@ -774,6 +774,10 @@ void SidebarPreviewPopover::ShowPanel(std::unique_ptr<views::View> panel,
   params.opacity = views::Widget::InitParams::WindowOpacity::kTranslucent;
   params.activatable = views::Widget::InitParams::Activatable::kYes;
   params.shadow_type = views::Widget::InitParams::ShadowType::kDrop;
+#if BUILDFLAG(IS_LINUX)
+  // Drawn inside the browser window, so its glass can blur the page.
+  params.use_accelerated_widget_override = false;
+#endif
   params.name = kind_ == Kind::kCalendar
                     ? "MyarcCalendarPreview"
                     : (kind_ == Kind::kHey ? "MyarcHeyPreview"

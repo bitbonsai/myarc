@@ -5,10 +5,12 @@
 #include <optional>
 
 #include "base/memory/raw_ref.h"
+#include "base/scoped_observation.h"
 #include "cc/paint/paint_canvas.h"
 #include "cc/paint/paint_flags.h"
-#include "third_party/skia/include/core/SkRRect.h"
+#include "third_party/skia/include/core/SkPath.h"
 #include "ui/aura/window.h"
+#include "ui/aura/window_observer.h"
 #include "ui/base/class_property.h"
 #include "ui/compositor/layer.h"
 #include "ui/gfx/canvas.h"
@@ -16,6 +18,7 @@
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/rounded_corners_f.h"
+#include "ui/gfx/geometry/rrect_f.h"
 #include "ui/gfx/scoped_canvas.h"
 #include "ui/gfx/skia_paint_util.h"
 #include "ui/views/bubble/bubble_border.h"
@@ -26,18 +29,79 @@
 #include "ui/views/widget/widget.h"
 #include "ui/views/widget/widget_delegate.h"
 #include "ui/views/window/non_client_view.h"
+#include "ui/wm/core/window_util.h"
 
 namespace myarc {
 namespace {
 
+// The create menu's blur.
+constexpr float kBlurSigma = 22.f;
+
+// Blurs what `layer` covers inside `insets`, which hold a bubble's shadow.
+void SetBlur(ui::Layer& layer,
+             const gfx::Size& size,
+             const gfx::Insets& insets,
+             float radius) {
+  gfx::RectF panel{gfx::SizeF(size)};
+  panel.Inset(gfx::InsetsF(insets));
+  layer.SetBackdropFilterBounds(gfx::RRectF(panel, radius));
+  layer.SetBackgroundBlur(panel.IsEmpty() ? 0.f : kBlurSigma);
+}
+
+// Keeps a window's blur on its panel as the window resizes.
+class WindowBlur : public aura::WindowObserver {
+ public:
+  WindowBlur(aura::Window& window, const gfx::Insets& insets, float radius)
+      : insets_(insets), radius_(radius) {
+    observation_.Observe(&window);
+    SetBlur(*window.layer(), window.bounds().size(), insets_, radius_);
+  }
+
+  // aura::WindowObserver:
+  void OnWindowBoundsChanged(aura::Window* window,
+                             const gfx::Rect& old_bounds,
+                             const gfx::Rect& new_bounds,
+                             ui::PropertyChangeReason reason) override {
+    if (old_bounds.size() != new_bounds.size()) {
+      SetBlur(*window->layer(), new_bounds.size(), insets_, radius_);
+    }
+  }
+  void OnWindowDestroying(aura::Window* window) override {
+    observation_.Reset();
+  }
+
+ private:
+  const gfx::Insets insets_;
+  const float radius_;
+  base::ScopedObservation<aura::Window, aura::WindowObserver> observation_{
+      this};
+};
+
+}  // namespace
+}  // namespace myarc
+
+DEFINE_UI_CLASS_PROPERTY_TYPE(myarc::WindowBlur*)
+
+namespace myarc {
+namespace {
+
+DEFINE_OWNED_UI_CLASS_PROPERTY_KEY(WindowBlur, kWindowBlurKey)
 DEFINE_UI_CLASS_PROPERTY_KEY(bool, kWidgetGlassKey, false)
 
-// The compositor owns any blur, and a client can't tell whether it happens.
-// Hyprland blurs a toplevel and its xdg_popups, but not the wl_subsurfaces
-// Chromium uses for bubbles with a parent. Mac's tints count on a blur, so
-// raise them until text stays legible over a sharp page.
+// Chromium blurs behind widgets drawn inside the browser window. One with a
+// surface of its own depends on the desktop: Hyprland blurs a toplevel and its
+// xdg_popups, but not the wl_subsurfaces Chromium uses for bubbles. Those need
+// more fill to stay legible over a sharp page.
+constexpr U8CPU kDarkBlurredAlpha = 0xA8;
+constexpr U8CPU kLightBlurredAlpha = 0xC8;
 constexpr U8CPU kMinDarkAlpha = 0xB5;
 constexpr U8CPU kMinLightAlpha = 0xD2;
+
+// True when `window` shares its owner's compositor, and so can blur it.
+bool IsInOwnerWindow(aura::Window* window) {
+  const aura::Window* owner = window ? wm::GetTransientParent(window) : nullptr;
+  return owner && owner->GetRootWindow() == window->GetRootWindow();
+}
 
 // Windows opened opaque paint black wherever their content is translucent.
 bool IsTranslucent(const views::Widget& widget) {
@@ -114,6 +178,19 @@ bool ApplyWidgetGlass(views::Widget& widget,
   const bool glass = material != GlassMaterial::kWindow &&
                      !ShouldReduceTransparency() && IsTranslucent(widget);
   MarkGlass(widget, glass);
+  aura::Window* window = widget.GetNativeWindow();
+  if (glass && IsInOwnerWindow(window)) {
+    // Contents that fade on their own layer take the blur with them.
+    views::View* contents = widget.GetContentsView();
+    if (contents && contents->layer()) {
+      SetBlur(*contents->layer(), window->bounds().size(), insets,
+              corner_radius);
+    } else {
+      window->SetProperty(
+          kWindowBlurKey,
+          std::make_unique<WindowBlur>(*window, insets, corner_radius));
+    }
+  }
   return glass;
 }
 
@@ -125,11 +202,13 @@ bool ApplyBubbleGlass(views::Widget& widget,
   // A translucent widget already has no Wayland opaque region: see
   // WaylandWindow::IsOpaqueWindow().
   const bool glass = !ShouldReduceTransparency() && IsTranslucent(widget);
-  const SkColor fill =
-      glass ? SkColorSetA(glass_tint,
-                          std::max<U8CPU>(SkColorGetA(glass_tint),
-                                          dark ? kMinDarkAlpha : kMinLightAlpha))
-            : opaque_fill;
+  aura::Window* window = widget.GetNativeWindow();
+  const bool blurred = glass && IsInOwnerWindow(window);
+  const U8CPU alpha =
+      blurred ? (dark ? kDarkBlurredAlpha : kLightBlurredAlpha)
+              : std::max<U8CPU>(SkColorGetA(glass_tint),
+                                dark ? kMinDarkAlpha : kMinLightAlpha);
+  const SkColor fill = glass ? SkColorSetA(glass_tint, alpha) : opaque_fill;
 
   if (views::WidgetDelegate* delegate = widget.widget_delegate()) {
     views::View* contents = delegate->GetContentsView();
@@ -163,6 +242,12 @@ bool ApplyBubbleGlass(views::Widget& widget,
             std::make_unique<GlassBubbleBackground>(*border, dark));
       } else {
         frame->SetBackground(std::make_unique<views::BubbleBackground>(border));
+      }
+      if (blurred) {
+        window->SetProperty(
+            kWindowBlurKey,
+            std::make_unique<WindowBlur>(*window, border->GetInsets(),
+                                         radii::PopoverCornerRadius()));
       }
     }
   }

@@ -568,6 +568,7 @@ source_set("glass") {
       "//ui/aura",
       "//ui/base",
       "//ui/compositor",
+      "//ui/wm",
     ]
   }
 }
@@ -1185,6 +1186,7 @@ source_set("control_prompt") {
   deps = [
     ":controls",
     ":glass",
+    ":icons",
     "//cc/paint",
     "//skia",
     "//ui/accessibility",

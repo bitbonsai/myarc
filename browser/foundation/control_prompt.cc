@@ -476,6 +476,10 @@ ControlPrompt::ControlPrompt(views::Widget& parent, const Copy& copy, Done done)
                            ? views::Widget::InitParams::ShadowType::kNone
                            : views::Widget::InitParams::ShadowType::kDrop;
   params.name = "MyarcControlPrompt";
+#if BUILDFLAG(IS_LINUX)
+  // Drawn inside the browser window, so its glass can blur the page.
+  params.use_accelerated_widget_override = false;
+#endif
   widget_ = std::make_unique<views::Widget>(std::move(params));
   observation_.Observe(widget_.get());
   // The buttons answer after their own press has unwound.

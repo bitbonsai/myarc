@@ -195,7 +195,25 @@ class SpacePickerBubbleDelegate final : public views::BubbleDialogDelegate {
   SpacePickerBubbleDelegate(views::View* anchor,
                             views::BubbleBorder::Arrow arrow,
                             int bottom_gap)
-      : views::BubbleDialogDelegate(anchor, arrow), bottom_gap_(bottom_gap) {}
+      : views::BubbleDialogDelegate(anchor, arrow), bottom_gap_(bottom_gap) {
+#if BUILDFLAG(IS_LINUX)
+    // Its window clips it, so it has to fit there rather than on the display.
+    set_available_screen_bounds_callback(base::BindRepeating(
+        [](const views::BubbleDialogDelegate* self, const gfx::Rect&) {
+          const views::Widget* window = self->anchor_widget();
+          return window ? window->GetClientAreaBoundsInScreen() : gfx::Rect();
+        },
+        base::Unretained(this)));
+#endif
+  }
+
+#if BUILDFLAG(IS_LINUX)
+  // Drawn inside the browser window, so ApplyBubbleGlass can blur the page.
+  void OnBeforeBubbleWidgetInit(views::Widget::InitParams* params,
+                                views::Widget* widget) const override {
+    params->use_accelerated_widget_override = false;
+  }
+#endif
 
   gfx::Rect GetAnchorRect() const override {
     gfx::Rect rect = views::BubbleDialogDelegate::GetAnchorRect();

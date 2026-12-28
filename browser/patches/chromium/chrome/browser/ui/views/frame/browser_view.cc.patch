@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b45632130b80 100644
+index 0dabb7764594611945a317120e64a8cfa50f2751..90fd1289b7b727da33b3db7e14202fc12feb1e4a 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -10,8 +10,28 @@
@@ -277,7 +277,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
  
  #if BUILDFLAG(IS_CHROMEOS)
  #include "ash/constants/ash_switches.h"
-@@ -661,4693 +787,12850 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
+@@ -661,4693 +787,12858 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
    return dst->HitTestPoint(*point);
  }
  
@@ -533,16 +533,68 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 -        return;
 -      }
 -      browser_view_->ProcessFullscreen(true, display_id);
+-    }
+-  }
 +BEGIN_METADATA(MyarcPageSplitDrop)
 +END_METADATA
-+
+ 
+-  void ExitFullscreen() override {
+-    if (BrowserWindowFullscreenController::From(browser_view_->browser())
+-            ->IsForceFullscreen()) {
+-      return;
+-    }
 +// Centers the visible palette, not its shadow, 5 DIP above the browser
 +// window's center like Arc, as a full palette.
 +class MyarcPaletteBubbleDelegate : public views::BubbleDialogDelegate {
 + public:
 +  explicit MyarcPaletteBubbleDelegate(views::View* anchor)
 +      : views::BubbleDialogDelegate(anchor, views::BubbleBorder::FLOAT) {}
-+
+ 
+-    if (base::FeatureList::IsEnabled(features::kAsyncFullscreenWindowState)) {
+-      browser_view_->RequestFullscreen(false, display::kInvalidDisplayId);
+-    } else {
+-      if (!IsFullscreen()) {
+-        return;  // Nothing to do.
+-      }
+-      browser_view_->ProcessFullscreen(false, display::kInvalidDisplayId);
+-    }
++#if BUILDFLAG(IS_LINUX)
++  // Drawn inside the browser window, so ApplyBubbleGlass can blur the page.
++  void OnBeforeBubbleWidgetInit(views::Widget::InitParams* params,
++                                views::Widget* widget) const override {
++    params->use_accelerated_widget_override = false;
+   }
+-
+-  void UpdateExclusiveAccessBubble(
+-      const ExclusiveAccessBubbleParams& params,
+-      ExclusiveAccessBubbleHideCallback first_hide_callback) override {
+-    // Whether we should remove the bubble if it exists, or not show the bubble.
+-    // TODO(jamescook): Figure out what to do with mouse-lock.
+-    bool should_close_bubble = false;
+-#if BUILDFLAG(IS_CHROMEOS)
+-    // Trusted pinned mode does not allow to escape. So do not show the bubble.
+-    should_close_bubble = !CanUserExitFullscreen();
+-#endif
+-    if (!params.has_download) {
+-      // ...TYPE_NONE indicates deleting the bubble, except when used with
+-      // download.
+-      should_close_bubble |= params.type == EXCLUSIVE_ACCESS_BUBBLE_TYPE_NONE;
+-#if BUILDFLAG(IS_CHROMEOS)
+-      // Immersive mode allows the toolbar to be shown, so do not show the
+-      // bubble. However, do show the bubble in a managed guest session (see
+-      // crbug.com/741069).
+-      // Immersive mode logic for downloads is handled by the download
+-      // controller.
+-      should_close_bubble |= ShouldUseImmersiveFullscreenForUrl(params.type) &&
+-                             !chromeos::IsManagedGuestSession();
+ #endif
+-    }
+ 
+-    if (should_close_bubble) {
+-      if (first_hide_callback) {
+-        std::move(first_hide_callback)
+-            .Run(ExclusiveAccessBubbleHideReason::kNotShown);
+-      }
 +  gfx::Rect GetAnchorRect() const override {
 +    gfx::Rect rect = views::BubbleDialogDelegate::GetAnchorRect();
 +    int offset = -5;
@@ -554,29 +606,40 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 +      // FLOAT centers the whole frame; the shadow is taller below the bubble.
 +      const gfx::Insets shadow = frame->bubble_border()->GetInsets();
 +      offset += (shadow.bottom() - shadow.top()) / 2;
-     }
++    }
 +    rect.Offset(0, offset);
 +    return rect;
-   }
++  }
  
--  void ExitFullscreen() override {
--    if (BrowserWindowFullscreenController::From(browser_view_->browser())
--            ->IsForceFullscreen()) {
--      return;
--    }
+-      // If we intend to close the bubble but it has already been deleted no
+-      // action is needed.
+-      if (!exclusive_access_bubble_) {
+-        return;
+-      }
+-      // Exit if we've already queued up a task to close the bubble.
+-      if (exclusive_access_bubble_destruction_task_id_) {
+-        return;
+-      }
+-      // `HideImmediately()` will trigger a callback for the current bubble with
+-      // `ExclusiveAccessBubbleHideReason::kInterrupted` if available.
+-      exclusive_access_bubble_->HideImmediately();
 +  // The palette's top edge sits where a full palette's would, and only the
 +  // rows below grow or shrink. FLOAT centres the frame on every resize, so
 +  // without this the bar jumped as the result count changed while typing.
 +  gfx::Rect GetBubbleBounds() override;
 +};
  
--    if (base::FeatureList::IsEnabled(features::kAsyncFullscreenWindowState)) {
--      browser_view_->RequestFullscreen(false, display::kInvalidDisplayId);
--    } else {
--      if (!IsFullscreen()) {
--        return;  // Nothing to do.
--      }
--      browser_view_->ProcessFullscreen(false, display::kInvalidDisplayId);
+-      // Perform the destroy async. State updates in the exclusive access bubble
+-      // view may call back into this method. This otherwise results in
+-      // premature deletion of the bubble view and UAFs. See crbug.com/40063714.
+-      exclusive_access_bubble_destruction_task_id_ =
+-          exclusive_access_bubble_cancelable_task_tracker_.PostTask(
+-              base::SingleThreadTaskRunner::GetCurrentDefault().get(),
+-              FROM_HERE,
+-              base::BindOnce(
+-                  &ExclusiveAccessContextImpl::DestroyAnyExclusiveAccessBubble,
+-                  weak_ptr_factory_.GetWeakPtr()));
+-      return;
 +// Rows come from the omnibox engine: typed text, search suggestions, history
 +// and bookmarks. Open tabs keep the palette's own matching.
 +constexpr int kMyarcPaletteProviders =
@@ -820,75 +883,6 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 +      default:
 +        return true;
      }
--  }
--
--  void UpdateExclusiveAccessBubble(
--      const ExclusiveAccessBubbleParams& params,
--      ExclusiveAccessBubbleHideCallback first_hide_callback) override {
--    // Whether we should remove the bubble if it exists, or not show the bubble.
--    // TODO(jamescook): Figure out what to do with mouse-lock.
--    bool should_close_bubble = false;
--#if BUILDFLAG(IS_CHROMEOS)
--    // Trusted pinned mode does not allow to escape. So do not show the bubble.
--    should_close_bubble = !CanUserExitFullscreen();
--#endif
--    if (!params.has_download) {
--      // ...TYPE_NONE indicates deleting the bubble, except when used with
--      // download.
--      should_close_bubble |= params.type == EXCLUSIVE_ACCESS_BUBBLE_TYPE_NONE;
--#if BUILDFLAG(IS_CHROMEOS)
--      // Immersive mode allows the toolbar to be shown, so do not show the
--      // bubble. However, do show the bubble in a managed guest session (see
--      // crbug.com/741069).
--      // Immersive mode logic for downloads is handled by the download
--      // controller.
--      should_close_bubble |= ShouldUseImmersiveFullscreenForUrl(params.type) &&
--                             !chromeos::IsManagedGuestSession();
--#endif
-+  };
-+  auto* prefs = g_browser_process->local_state();
-+  rust::Vec<foundation::CommandOffer> enabled;
-+  for (auto& offer : offers) {
-+    if (offer.command == Run::ToggleToolbar) {
-+      offer.title = prefs->GetBoolean(myarc::kShowToolbarPref) ? "Hide Toolbar"
-+                                                               : "Show Toolbar";
-     }
--
--    if (should_close_bubble) {
--      if (first_hide_callback) {
--        std::move(first_hide_callback)
--            .Run(ExclusiveAccessBubbleHideReason::kNotShown);
--      }
--
--      // If we intend to close the bubble but it has already been deleted no
--      // action is needed.
--      if (!exclusive_access_bubble_) {
--        return;
--      }
--      // Exit if we've already queued up a task to close the bubble.
--      if (exclusive_access_bubble_destruction_task_id_) {
--        return;
--      }
--      // `HideImmediately()` will trigger a callback for the current bubble with
--      // `ExclusiveAccessBubbleHideReason::kInterrupted` if available.
--      exclusive_access_bubble_->HideImmediately();
--
--      // Perform the destroy async. State updates in the exclusive access bubble
--      // view may call back into this method. This otherwise results in
--      // premature deletion of the bubble view and UAFs. See crbug.com/40063714.
--      exclusive_access_bubble_destruction_task_id_ =
--          exclusive_access_bubble_cancelable_task_tracker_.PostTask(
--              base::SingleThreadTaskRunner::GetCurrentDefault().get(),
--              FROM_HERE,
--              base::BindOnce(
--                  &ExclusiveAccessContextImpl::DestroyAnyExclusiveAccessBubble,
--                  weak_ptr_factory_.GetWeakPtr()));
--      return;
-+    const int id = MyarcRunCommandId(offer.command);
-+    if ((id && !chrome::IsCommandEnabled(&browser, id)) ||
-+        !applies(offer.command)) {
-+      continue;
-     }
 -
 -    if (exclusive_access_bubble_) {
 -      if (exclusive_access_bubble_destruction_task_id_) {
@@ -900,15 +894,28 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 -      }
 -      exclusive_access_bubble_->Update(params, std::move(first_hide_callback));
 -      return;
++  };
++  auto* prefs = g_browser_process->local_state();
++  rust::Vec<foundation::CommandOffer> enabled;
++  for (auto& offer : offers) {
++    if (offer.command == Run::ToggleToolbar) {
++      offer.title = prefs->GetBoolean(myarc::kShowToolbarPref) ? "Hide Toolbar"
++                                                               : "Show Toolbar";
+     }
+-
+-    exclusive_access_bubble_ = std::make_unique<ExclusiveAccessBubbleViews>(
+-        this, params, std::move(first_hide_callback));
++    const int id = MyarcRunCommandId(offer.command);
++    if ((id && !chrome::IsCommandEnabled(&browser, id)) ||
++        !applies(offer.command)) {
++      continue;
++    }
 +    // Settings > Shortcuts knows this platform's keys and any remap.
 +    if (const auto* spec = id ? myarc::FindShortcutByCommand(id) : nullptr) {
 +      const auto keys = myarc::GetEffectiveShortcut(prefs, spec->id);
 +      offer.shortcut =
 +          keys ? base::UTF16ToUTF8(myarc::FormatShortcutKeycap(keys)) : "";
-     }
--
--    exclusive_access_bubble_ = std::make_unique<ExclusiveAccessBubbleViews>(
--        this, params, std::move(first_hide_callback));
++    }
 +    enabled.push_back(offer);
    }
 +  return enabled;
@@ -1412,9 +1419,6 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 -  // Create do-nothing view for the sake of controlling the z-order of the find
 -  // bar widget.
 -  find_bar_host_view_ = AddChildView(std::make_unique<View>());
--
--  window_scrim_view_ = AddChildView(std::make_unique<ScrimView>());
--  window_scrim_view_->layer()->SetName("BrowserView:WindowScrimView");
 +  void PrepareToClose() {
 +    autocomplete_observation_.Reset();
 +    if (autocomplete_) {
@@ -1424,12 +1428,19 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 +    weak_factory_.InvalidateWeakPtrs();
 +  }
  
+-  window_scrim_view_ = AddChildView(std::make_unique<ScrimView>());
+-  window_scrim_view_->layer()->SetName("BrowserView:WindowScrimView");
++  base::WeakPtr<MyarcPaletteView> GetWeakPtr() {
++    return weak_factory_.GetWeakPtr();
++  }
+ 
 -  side_panel_content_transition_scrim_view_ =
 -      AddChildView(std::make_unique<ScrimView>(kColorToolbar));
 -  side_panel_content_transition_scrim_view_->layer()->SetOpacity(0.0f);
 -  side_panel_content_transition_scrim_view_->SetVisible(false);
-+  base::WeakPtr<MyarcPaletteView> GetWeakPtr() {
-+    return weak_factory_.GetWeakPtr();
++  void ContentsChanged(views::Textfield* sender,
++                       const std::u16string& text) override {
++    Rebuild();
 +  }
  
 -#if BUILDFLAG(IS_WIN)
@@ -1442,18 +1453,6 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 -        FROM_HERE, base::SingleThreadTaskRunner::GetCurrentDefault(),
 -        base::BindOnce(&BrowserView::CreateJumpList,
 -                       weak_ptr_factory_.GetWeakPtr()));
-+  void ContentsChanged(views::Textfield* sender,
-+                       const std::u16string& text) override {
-+    Rebuild();
-   }
--#endif
- 
--  registrar_.Init(GetProfile()->GetPrefs());
--  registrar_.Add(
--      prefs::kFullscreenAllowed,
--      base::BindRepeating(&BrowserView::UpdateFullscreenAllowedFromPolicy,
--                          base::Unretained(this), CanFullscreen()));
--  UpdateFullscreenAllowedFromPolicy(CanFullscreen());
 +  bool HandleKeyEvent(views::Textfield* sender,
 +                      const ui::KeyEvent& event) override {
 +    if (event.type() != ui::EventType::kKeyPressed ||
@@ -1519,15 +1518,21 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 +      return true;
 +    }
 +    return false;
-+  }
+   }
+-#endif
  
--  WebUIContentsPreloadManager::GetInstance()->WarmupForBrowser(browser_.get());
+-  registrar_.Init(GetProfile()->GetPrefs());
+-  registrar_.Add(
+-      prefs::kFullscreenAllowed,
+-      base::BindRepeating(&BrowserView::UpdateFullscreenAllowedFromPolicy,
+-                          base::Unretained(this), CanFullscreen()));
+-  UpdateFullscreenAllowedFromPolicy(CanFullscreen());
 +  void OnResultChanged(AutocompleteController* controller,
 +                       bool default_match_changed) override {
 +    RenderResults();
 +  }
  
--  browser_->GetFeatures().InitPostBrowserViewConstruction(this);
+-  WebUIContentsPreloadManager::GetInstance()->WarmupForBrowser(browser_.get());
 +  // Tab on the empty field, or Cmd+Shift+P: lists actions only, with the
 +  // chip and the glow.
 +  void EnterActionsMode() {
@@ -1541,10 +1546,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 +    Puff(kSelected);
 +  }
  
--  if (auto* theme_observer = BrowserWindowThemeObserver::From(browser_.get())) {
--    theme_changed_subscription_ =
--        theme_observer->RegisterThemeChangedCallback(base::BindRepeating(
--            &BrowserView::UserChangedTheme, base::Unretained(this)));
+-  browser_->GetFeatures().InitPostBrowserViewConstruction(this);
 + private:
 +  // Matches the typed prefix against configured Site Search shortcuts,
 +  // prioritizing sites present in autocomplete's history/URL matches.
@@ -1569,12 +1571,12 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 +    PrefService* local_state =
 +        g_browser_process ? g_browser_process->local_state() : nullptr;
 +    return myarc::MatchSiteSearch(local_state, typed, history_hosts);
-   }
++  }
  
--  if (auto* zoom_observer = BrowserWindowZoomObserver::From(browser_.get())) {
--    zoom_changed_subscription_ =
--        zoom_observer->RegisterZoomChangedCallback(base::BindRepeating(
--            &BrowserView::ZoomChangedForActiveTab, base::Unretained(this)));
+-  if (auto* theme_observer = BrowserWindowThemeObserver::From(browser_.get())) {
+-    theme_changed_subscription_ =
+-        theme_observer->RegisterThemeChangedCallback(base::BindRepeating(
+-            &BrowserView::UserChangedTheme, base::Unretained(this)));
 +  // Tab toggles Actions or Site Search mode on the empty field, while active,
 +  // or when the typed prefix matches a Site Search shortcut.
 +  bool WantsTab() const {
@@ -1583,11 +1585,10 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 +            input_->GetText().empty() || FindSiteSearchMatch().has_value());
    }
  
--  if (vertical_tab_strip_state_controller) {
--    vertical_tab_subscription_ =
--        vertical_tab_strip_state_controller->RegisterOnModeChanged(
--            base::BindRepeating(&BrowserView::OnVerticalTabStripModeChanged,
--                                base::Unretained(this)));
+-  if (auto* zoom_observer = BrowserWindowZoomObserver::From(browser_.get())) {
+-    zoom_changed_subscription_ =
+-        zoom_observer->RegisterZoomChangedCallback(base::BindRepeating(
+-            &BrowserView::ZoomChangedForActiveTab, base::Unretained(this)));
 +  void LeaveActiveMode() {
 +    if (actions_mode_) {
 +      LeaveActionsMode();
@@ -1596,7 +1597,11 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 +    }
    }
  
--  GetViewAccessibility().SetRole(ax::mojom::Role::kClient);
+-  if (vertical_tab_strip_state_controller) {
+-    vertical_tab_subscription_ =
+-        vertical_tab_strip_state_controller->RegisterOnModeChanged(
+-            base::BindRepeating(&BrowserView::OnVerticalTabStripModeChanged,
+-                                base::Unretained(this)));
 +  // Tab again, Backspace on the empty field or a click on the chip.
 +  void LeaveActionsMode() {
 +    if (!actions_mode_) {
@@ -1605,10 +1610,9 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 +    SetActionsMode(false);
 +    Rebuild();
 +    input_->RequestFocus();
-+  }
+   }
  
--  if (GetFocusManager()) {
--    focus_manager_observation_.Observe(GetFocusManager());
+-  GetViewAccessibility().SetRole(ax::mojom::Role::kClient);
 +  void EnterSiteSearchMode(const myarc::SiteSearchEntry& site) {
 +    if (!browser_ || split_) {
 +      return;
@@ -1630,11 +1634,10 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 +    InvalidateLayout();
 +    Rebuild();
 +    Puff(color);
-   }
++  }
  
--  if (auto* global_error_service =
--          GlobalErrorServiceFactory::GetForProfile(GetProfile())) {
--    global_error_observation_.Observe(global_error_service);
+-  if (GetFocusManager()) {
+-    focus_manager_observation_.Observe(GetFocusManager());
 +  void LeaveSiteSearchMode() {
 +    if (!site_search_) {
 +      return;
@@ -1705,15 +1708,9 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 +    InvalidateLayout();
    }
  
--#if BUILDFLAG(IS_CHROMEOS)
--  // With the unified controller, LockedStateController handles the window
--  // updates done in OnLockedForOnTaskUpdated().
--  if (!features::IsUseUnifiedLockedStateControllerEnabled()) {
--    on_locked_task_subscription_ =
--        ash::boca::OnTaskLockedController::From(browser_)
--            ->AddLockedForOnTaskUpdatedCallback(
--                base::BindRepeating(&BrowserView::OnLockedForOnTaskUpdated,
--                                    base::Unretained(this)));
+-  if (auto* global_error_service =
+-          GlobalErrorServiceFactory::GetForProfile(GetProfile())) {
+-    global_error_observation_.Observe(global_error_service);
 +  // Plays a soft ease-out glow behind the bar in the browser window, unless
 +  // Reduce Motion is on.
 +  void Puff(SkColor accent = kSelected) {
@@ -1745,14 +1742,16 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 +          ->SizeToContents();
 +    }
    }
--#endif
  
--  // This must be set before BrowserView::AddedToWidget() which relies on
--  // a fully-initialized BrowserAnimationController for initial layout setup.
--  auto* const animation_controller = BrowserAnimationController::From(browser_);
--  CHECK(animation_controller);
--  animation_controller->set_browser_view(this);
--}
+-#if BUILDFLAG(IS_CHROMEOS)
+-  // With the unified controller, LockedStateController handles the window
+-  // updates done in OnLockedForOnTaskUpdated().
+-  if (!features::IsUseUnifiedLockedStateControllerEnabled()) {
+-    on_locked_task_subscription_ =
+-        ash::boca::OnTaskLockedController::From(browser_)
+-            ->AddLockedForOnTaskUpdatedCallback(
+-                base::BindRepeating(&BrowserView::OnLockedForOnTaskUpdated,
+-                                    base::Unretained(this)));
 +  void UpdateSelection() {
 +    for (size_t i = 0; i < buttons_.size(); ++i) {
 +      const bool selected = static_cast<int>(i) == selected_;
@@ -1813,12 +1812,15 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 +                   : ui::ColorVariant(ui::kColorSysOnSurfaceVariant),
 +          20));
 +    }
-+  }
+   }
+-#endif
  
--BrowserView::~BrowserView() {
--  // Remove the layout manager to avoid dangling. This needs to be earlier than
--  // other cleanups that destroy views referenced in the layout manager.
--  SetLayoutManager(nullptr);
+-  // This must be set before BrowserView::AddedToWidget() which relies on
+-  // a fully-initialized BrowserAnimationController for initial layout setup.
+-  auto* const animation_controller = BrowserAnimationController::From(browser_);
+-  CHECK(animation_controller);
+-  animation_controller->set_browser_view(this);
+-}
 +  // Split View actions show their layout, as in Arc's list: side by side
 +  // for Add Split View and Add Left or Right Split, stacked for Add Top or
 +  // Bottom Split. Other actions show a chevron.
@@ -1853,7 +1855,10 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 +    }
 +  }
  
--  tab_search_bubble_host_.reset();
+-BrowserView::~BrowserView() {
+-  // Remove the layout manager to avoid dangling. This needs to be earlier than
+-  // other cleanups that destroy views referenced in the layout manager.
+-  SetLayoutManager(nullptr);
 +  static const gfx::VectorIcon& RunIcon(myarc::foundation::CommandRun command) {
 +    using Run = myarc::foundation::CommandRun;
 +    switch (command) {
@@ -2041,14 +2046,12 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 +    buttons_.push_back(button);
 +  }
  
--  global_error_observation_.Reset();
+-  tab_search_bubble_host_.reset();
 +  size_t MaxRows() const {
 +    return listing_ ? kMyarcPaletteMaxActions : kMyarcPaletteMaxRows;
 +  }
  
--  // Destroy the top controls slide controller first as it depends on the
--  // tabstrip model and the browser frame.
--  top_controls_slide_controller_.reset();
+-  global_error_observation_.Reset();
 +  void Rebuild() {
 +    tabs_.clear();
 +    offers_.clear();
@@ -2367,9 +2370,9 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 +    Resize();
 +  }
  
--  // All the tabs should have been destroyed already. If we were closed by the
--  // OS with some tabs than the BrowserNativeWidget should have destroyed them.
--  CHECK_EQ(0, browser_->GetTabStripModel()->count(), base::NotFatalUntil::M162);
+-  // Destroy the top controls slide controller first as it depends on the
+-  // tabstrip model and the browser frame.
+-  top_controls_slide_controller_.reset();
 +  void RequestFavicon(size_t index, const GURL& url) {
 +    auto* favicon_service = FaviconServiceFactory::GetForProfile(
 +        browser_->GetProfile(), ServiceAccessType::EXPLICIT_ACCESS);
@@ -2383,9 +2386,9 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 +        &favicon_tasks_);
 +  }
  
--  // Stop the animation timer explicitly here to avoid running it in a nested
--  // message loop, which may run by Browser destructor.
--  loading_animation_timer_.Stop();
+-  // All the tabs should have been destroyed already. If we were closed by the
+-  // OS with some tabs than the BrowserNativeWidget should have destroyed them.
+-  CHECK_EQ(0, browser_->GetTabStripModel()->count(), base::NotFatalUntil::M162);
 +  void OnFavicon(size_t index, const favicon_base::FaviconImageResult& result) {
 +    if (index >= favicons_.size() || result.image.IsEmpty()) {
 +      return;
@@ -2394,10 +2397,9 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 +    UpdateSelection();
 +  }
  
--  // Reset autofill bubble handler to make sure it does not out-live toolbar,
--  // since it is responsible for showing autofill related bubbles from toolbar's
--  // child views and it is an observer for avatar toolbar button if any.
--  autofill_bubble_handler_.reset();
+-  // Stop the animation timer explicitly here to avoid running it in a nested
+-  // message loop, which may run by Browser destructor.
+-  loading_animation_timer_.Stop();
 +  void ShowNavigationError() {
 +    error_->SetText(
 +        u"Address unsupported. For search confirmation, open a page and "
@@ -2406,14 +2408,10 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 +    Resize();
 +  }
  
--  // These are raw pointers to child views, so they need to be set to null
--  // before `RemoveAllChildViews()` is called to avoid dangling.
--  browser_widget_ = nullptr;
--  main_background_region_ = nullptr;
--  top_container_ = nullptr;
--  web_app_frame_toolbar_ = nullptr;
--  web_app_window_title_ = nullptr;
--  horizontal_tab_strip_region_view_ = nullptr;
+-  // Reset autofill bubble handler to make sure it does not out-live toolbar,
+-  // since it is responsible for showing autofill related bubbles from toolbar's
+-  // child views and it is an observer for avatar toolbar button if any.
+-  autofill_bubble_handler_.reset();
 +  void ActivateResult(int index) {
 +    if (!browser_ || index < 0 || index >= static_cast<int>(results_.size())) {
 +      return;
@@ -2493,20 +2491,14 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 +    }
 +  }
  
--  toolbar_ = nullptr;
--  top_container_separator_ = nullptr;
--  find_bar_host_view_ = nullptr;
--  infobar_container_ = nullptr;
--  multi_contents_view_ = nullptr;
--  main_shadow_overlay_ = nullptr;
--  window_scrim_view_ = nullptr;
--  side_panel_content_transition_scrim_view_ = nullptr;
--  vertical_tab_strip_region_view_ = nullptr;
--  vertical_tab_strip_background_blur_backdrop_ = nullptr;
--  vertical_tab_strip_top_corner_ = nullptr;
--  vertical_tab_strip_bottom_corner_ = nullptr;
--  organizer_tray_ = nullptr;
--  side_panel_ = nullptr;
+-  // These are raw pointers to child views, so they need to be set to null
+-  // before `RemoveAllChildViews()` is called to avoid dangling.
+-  browser_widget_ = nullptr;
+-  main_background_region_ = nullptr;
+-  top_container_ = nullptr;
+-  web_app_frame_toolbar_ = nullptr;
+-  web_app_window_title_ = nullptr;
+-  horizontal_tab_strip_region_view_ = nullptr;
 +  void Submit() {
 +    if (!browser_) {
 +      return;
@@ -2545,8 +2537,20 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 +    }
 +  }
  
--#if BUILDFLAG(IS_MAC)
--  tab_overlay_view_ = nullptr;
+-  toolbar_ = nullptr;
+-  top_container_separator_ = nullptr;
+-  find_bar_host_view_ = nullptr;
+-  infobar_container_ = nullptr;
+-  multi_contents_view_ = nullptr;
+-  main_shadow_overlay_ = nullptr;
+-  window_scrim_view_ = nullptr;
+-  side_panel_content_transition_scrim_view_ = nullptr;
+-  vertical_tab_strip_region_view_ = nullptr;
+-  vertical_tab_strip_background_blur_backdrop_ = nullptr;
+-  vertical_tab_strip_top_corner_ = nullptr;
+-  vertical_tab_strip_bottom_corner_ = nullptr;
+-  organizer_tray_ = nullptr;
+-  side_panel_ = nullptr;
 +  // A new tab or New Split's blank pane gets the pick, so Enter takes the
 +  // selected row even before the text changes.
 +  bool fresh() const { return new_tab_ || split_; }
@@ -2593,17 +2597,30 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 +  base::WeakPtrFactory<MyarcPaletteView> weak_factory_{this};
 +};
  
+-#if BUILDFLAG(IS_MAC)
+-  tab_overlay_view_ = nullptr;
++BEGIN_METADATA(MyarcPaletteView)
++END_METADATA
+ 
 -  overlay_widget_.reset();
 -  tab_overlay_widget_.reset();
 -#endif
-+BEGIN_METADATA(MyarcPaletteView)
-+END_METADATA
++}  // namespace
  
 -  // Child views maintain PrefMember attributes that point to
 -  // OffTheRecordProfile's PrefService which gets deleted by ~Browser.
 -  RemoveAllChildViews();
 -}
-+}  // namespace
++// Implements the exclusive access context and bubble context.
++class BrowserView::ExclusiveAccessContextImpl
++    : public ExclusiveAccessContext,
++      public ExclusiveAccessBubbleViewsContext {
++ public:
++  explicit ExclusiveAccessContextImpl(BrowserView& browser_view)
++      : browser_view_(browser_view) {}
++  ExclusiveAccessContextImpl(const ExclusiveAccessContextImpl&) = delete;
++  void operator=(const ExclusiveAccessContextImpl&) = delete;
++  ~ExclusiveAccessContextImpl() override = default;
  
 -// static
 -BrowserWindow* BrowserWindow::FindBrowserWindowWithWebContents(
@@ -2619,17 +2636,6 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 -          web_contents->GetNativeView())) {
 -    return BrowserView::GetBrowserViewForNativeWindow(
 -        widget->GetNativeWindow());
-+// Implements the exclusive access context and bubble context.
-+class BrowserView::ExclusiveAccessContextImpl
-+    : public ExclusiveAccessContext,
-+      public ExclusiveAccessBubbleViewsContext {
-+ public:
-+  explicit ExclusiveAccessContextImpl(BrowserView& browser_view)
-+      : browser_view_(browser_view) {}
-+  ExclusiveAccessContextImpl(const ExclusiveAccessContextImpl&) = delete;
-+  void operator=(const ExclusiveAccessContextImpl&) = delete;
-+  ~ExclusiveAccessContextImpl() override = default;
-+
 +  ExclusiveAccessBubbleViews* exclusive_access_bubble() {
 +    return exclusive_access_bubble_.get();
    }
@@ -3638,14 +3644,10 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 +                                    base::Unretained(this)));
    }
 -}
--
--void BrowserView::Hide() {
--  browser_widget_->Hide();
--}
 +#endif
  
--bool BrowserView::IsVisible() const {
--  return browser_widget_->IsVisible();
+-void BrowserView::Hide() {
+-  browser_widget_->Hide();
 +  // This must be set before BrowserView::AddedToWidget() which relies on
 +  // a fully-initialized BrowserAnimationController for initial layout setup.
 +  auto* const animation_controller = BrowserAnimationController::From(browser_);
@@ -3653,18 +3655,16 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 +  animation_controller->set_browser_view(this);
  }
  
--void BrowserView::SetBounds(const gfx::Rect& bounds) {
--  if (BrowserWindowFullscreenController::From(browser())->IsForceFullscreen()) {
--    return;
--  }
+-bool BrowserView::IsVisible() const {
+-  return browser_widget_->IsVisible();
+-}
 +BrowserView::~BrowserView() {
 +  // Remove the layout manager to avoid dangling. This needs to be earlier than
 +  // other cleanups that destroy views referenced in the layout manager.
 +  SetLayoutManager(nullptr);
  
--  auto weak_ptr = weak_ptr_factory_.GetWeakPtr();
--  exclusive_access_context_->ExitFullscreen();
--  if (!weak_ptr) {
+-void BrowserView::SetBounds(const gfx::Rect& bounds) {
+-  if (BrowserWindowFullscreenController::From(browser())->IsForceFullscreen()) {
 -    return;
 +  myarc_workspace_weak_factory_.InvalidateWeakPtrs();
 +  myarc_workspace_subscription_ = {};
@@ -3690,18 +3690,25 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 +  myarc_peek_.reset();
 +  myarc_workspace_adapter_.reset();
  
+-  auto weak_ptr = weak_ptr_factory_.GetWeakPtr();
+-  exclusive_access_context_->ExitFullscreen();
+-  if (!weak_ptr) {
+-    return;
++  if (myarc_command_palette_widget_) {
++    myarc_command_palette_widget_->Close();
+   }
++  OnMyarcCommandPaletteClosed(myarc_command_palette_delegate_.get());
++  tab_search_bubble_host_.reset();
+ 
 -  // If the BrowserFrameView has been created, give it a chance to handle the
 -  // BrowserWidget's bounds change.
 -  if (auto* const frame_view = GetFrameView()) {
 -    frame_view->SetFrameBounds(bounds);
 -  } else {
 -    browser_widget_->SetBounds(bounds);
-+  if (myarc_command_palette_widget_) {
-+    myarc_command_palette_widget_->Close();
-   }
+-  }
 -}
-+  OnMyarcCommandPaletteClosed(myarc_command_palette_delegate_.get());
-+  tab_search_bubble_host_.reset();
++  global_error_observation_.Reset();
  
 -void BrowserView::Close() {
 -#if BUILDFLAG(IS_CHROMEOS)
@@ -3711,7 +3718,9 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 -#endif  // BUILDFLAG(IS_CHROMEOS)
 -  browser_widget_->Close();
 -}
-+  global_error_observation_.Reset();
++  // Destroy the top controls slide controller first as it depends on the
++  // tabstrip model and the browser frame.
++  top_controls_slide_controller_.reset();
  
 -void BrowserView::Activate() {
 -  if (browser_widget_->IsClosed()) {
@@ -3720,9 +3729,9 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 -    // to continue.
 -    return;
 -  }
-+  // Destroy the top controls slide controller first as it depends on the
-+  // tabstrip model and the browser frame.
-+  top_controls_slide_controller_.reset();
++  // All the tabs should have been destroyed already. If we were closed by the
++  // OS with some tabs than the BrowserNativeWidget should have destroyed them.
++  CHECK_EQ(0, browser_->GetTabStripModel()->count(), base::NotFatalUntil::M162);
  
 -  if (auto* manager = InitialWebUIManager::From(browser())) {
 -    if (manager->RequestDeferShow(base::BindOnce(
@@ -3730,9 +3739,9 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 -      return;
 -    }
 -  }
-+  // All the tabs should have been destroyed already. If we were closed by the
-+  // OS with some tabs than the BrowserNativeWidget should have destroyed them.
-+  CHECK_EQ(0, browser_->GetTabStripModel()->count(), base::NotFatalUntil::M162);
++  // Stop the animation timer explicitly here to avoid running it in a nested
++  // message loop, which may run by Browser destructor.
++  loading_animation_timer_.Stop();
  
 -#if BUILDFLAG(IS_LINUX)
 -  // Ozone platform windows ignore activation requests while unmapped, so
@@ -3744,9 +3753,10 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 -    return;
 -  }
 -#endif
-+  // Stop the animation timer explicitly here to avoid running it in a nested
-+  // message loop, which may run by Browser destructor.
-+  loading_animation_timer_.Stop();
++  // Reset autofill bubble handler to make sure it does not out-live toolbar,
++  // since it is responsible for showing autofill related bubbles from toolbar's
++  // child views and it is an observer for avatar toolbar button if any.
++  autofill_bubble_handler_.reset();
  
 -#if !BUILDFLAG(IS_WIN) && !BUILDFLAG(IS_CHROMEOS)
 -  // Update the list managed by `BrowserList` synchronously the same way
@@ -3754,14 +3764,6 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 -  BrowserActiveStateManager::From(browser_)->DidBecomeActive();
 -#endif
 -  browser_widget_->Activate();
--}
-+  // Reset autofill bubble handler to make sure it does not out-live toolbar,
-+  // since it is responsible for showing autofill related bubbles from toolbar's
-+  // child views and it is an observer for avatar toolbar button if any.
-+  autofill_bubble_handler_.reset();
- 
--void BrowserView::Deactivate() {
--  browser_widget_->Deactivate();
 -}
 +  // These are raw pointers to child views, so they need to be set to null
 +  // before `RemoveAllChildViews()` is called to avoid dangling.
@@ -3772,8 +3774,9 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 +  web_app_window_title_ = nullptr;
 +  horizontal_tab_strip_region_view_ = nullptr;
  
--bool BrowserView::IsActive() const {
--  return browser_widget_->IsActive();
+-void BrowserView::Deactivate() {
+-  browser_widget_->Deactivate();
+-}
 +  toolbar_ = nullptr;
 +  top_container_separator_ = nullptr;
 +  find_bar_host_view_ = nullptr;
@@ -3790,7 +3793,9 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 +  side_panel_ = nullptr;
 +  myarc_popup_anchor_ = nullptr;
 +  myarc_page_split_drop_ = nullptr;
-+
+ 
+-bool BrowserView::IsActive() const {
+-  return browser_widget_->IsActive();
 +#if BUILDFLAG(IS_MAC)
 +  tab_overlay_view_ = nullptr;
 +
@@ -3917,10 +3922,28 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 -                                    CLSCTX_ALL,
 -                                    IID_PPV_ARGS(&virtual_desktop_manager)))) {
 -    return true;
+-  }
+-  // If a IVirtualDesktopManager method failed, we assume the window is on
+-  // the current virtual desktop.
+-  return gfx::IsWindowOnCurrentVirtualDesktop(
+-             native_win->GetHost()->GetAcceleratedWidget(),
+-             virtual_desktop_manager) != false;
+-#else
+-  return true;
+-#endif  // BUILDFLAG(IS_CHROMEOS)
 +  contents_bounds.Inset(gfx::Insets::TLBR(0, 0, 0, gfx::scrollbar_size()));
 +  return multi_contents_view_->GetMirroredRect(contents_bounds);
-+}
-+
+ }
+ 
+-bool BrowserView::IsVisibleOnScreen() const {
+-#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN)
+-  // TODO(crbug.com/405283740): currently only works for mac and windows. See
+-  // comments around Widget::IsVisibleOnScreen() for more details. Eventually
+-  // this should work for all platforms.
+-  return browser_widget_->IsVisibleOnScreen();
+-#else
+-  return IsOnCurrentWorkspace();
+-#endif
 +ClientFrameElementInfo BrowserView::GetFrameElementInfo() const {
 +  // We want to return tabstrip_->height(), but we might be called in the midst
 +  // of layout, when that hasn't yet been updated to reflect the current state.
@@ -3939,39 +3962,28 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 +  } else if (web_app_frame_toolbar_ && ShouldDrawWebAppFrameToolbar()) {
 +    info.toolbar_minimum_height =
 +        web_app_frame_toolbar_->GetMinimumSize().height();
-   }
--  // If a IVirtualDesktopManager method failed, we assume the window is on
--  // the current virtual desktop.
--  return gfx::IsWindowOnCurrentVirtualDesktop(
--             native_win->GetHost()->GetAcceleratedWidget(),
--             virtual_desktop_manager) != false;
--#else
--  return true;
--#endif  // BUILDFLAG(IS_CHROMEOS)
++  }
 +  if (toolbar_ && IsToolbarVisible()) {
 +    info.toolbar_preferred_height = toolbar_->GetPreferredSize().height();
 +  }
 +  return info;
  }
  
--bool BrowserView::IsVisibleOnScreen() const {
--#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN)
--  // TODO(crbug.com/405283740): currently only works for mac and windows. See
--  // comments around Widget::IsVisibleOnScreen() for more details. Eventually
--  // this should work for all platforms.
--  return browser_widget_->IsVisibleOnScreen();
--#else
--  return IsOnCurrentWorkspace();
--#endif
+-void BrowserView::SetTopControlsShownRatio(content::WebContents* web_contents,
+-                                           float ratio) {
+-  if (top_controls_slide_controller_) {
+-    top_controls_slide_controller_->SetShownRatio(web_contents, ratio);
+-  }
 +gfx::Size BrowserView::GetWebAppFrameToolbarPreferredSize() const {
 +  return web_app_frame_toolbar_ ? web_app_frame_toolbar_->GetPreferredSize()
 +                                : gfx::Size();
  }
  
--void BrowserView::SetTopControlsShownRatio(content::WebContents* web_contents,
--                                           float ratio) {
--  if (top_controls_slide_controller_) {
--    top_controls_slide_controller_->SetShownRatio(web_contents, ratio);
+-bool BrowserView::DoBrowserControlsShrinkRendererSize(
+-    const content::WebContents* contents) const {
+-  return top_controls_slide_controller_ &&
+-         top_controls_slide_controller_->DoBrowserControlsShrinkRendererSize(
+-             contents);
 +SidePanelAnimationContentView* BrowserView::SetSidePanelAnimationContent(
 +    std::unique_ptr<SidePanelAnimationContentView> content) {
 +  CHECK(!content || !GetSidePanelAnimationContent());
@@ -3987,57 +3999,50 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 +    AddChildViewAt(std::move(content), *scrim_index);
 +  } else if (current) {
 +    RemoveChildViewT(current);
-   }
++  }
 +  return content_ptr;
- }
- 
--bool BrowserView::DoBrowserControlsShrinkRendererSize(
--    const content::WebContents* contents) const {
--  return top_controls_slide_controller_ &&
--         top_controls_slide_controller_->DoBrowserControlsShrinkRendererSize(
--             contents);
-+SidePanelAnimationContentView* BrowserView::GetSidePanelAnimationContent() {
-+  return GetBrowserViewLayout()->side_panel_animation_content();
  }
  
 -ui::NativeTheme* BrowserView::GetNativeTheme() {
 -  return views::ClientView::GetNativeTheme();
-+ContentsContainerView* BrowserView::GetActiveContentsContainerView() {
-+  return multi_contents_view_->GetActiveContentsContainerView();
++SidePanelAnimationContentView* BrowserView::GetSidePanelAnimationContent() {
++  return GetBrowserViewLayout()->side_panel_animation_content();
  }
  
 -const ui::ThemeProvider* BrowserView::GetThemeProvider() const {
 -  return views::ClientView::GetThemeProvider();
++ContentsContainerView* BrowserView::GetActiveContentsContainerView() {
++  return multi_contents_view_->GetActiveContentsContainerView();
+ }
+ 
+-const ui::ColorProvider* BrowserView::GetColorProvider() const {
+-  return views::ClientView::GetColorProvider();
 +ContentsContainerView* BrowserView::GetContentsContainerViewFor(
 +    content::WebContents* web_contents) {
 +  return multi_contents_view_->GetContentsContainerViewFor(web_contents);
  }
  
--const ui::ColorProvider* BrowserView::GetColorProvider() const {
--  return views::ClientView::GetColorProvider();
+-ui::ElementContext BrowserView::GetElementContext() {
+-  return views::ElementTrackerViews::GetContextForView(this);
 +std::vector<raw_ptr<ContentsContainerView, DanglingUntriaged>>
 +BrowserView::GetContentsContainerViews() {
 +  return multi_contents_view_->contents_container_views();
- }
- 
--ui::ElementContext BrowserView::GetElementContext() {
--  return views::ElementTrackerViews::GetContextForView(this);
-+TabStrip* BrowserView::horizontal_tab_strip_for_testing() {
-+  if (views::IsViewClass<HorizontalTabStripRegionViewOld>(
-+          horizontal_tab_strip_region_view_)) {
-+    return static_cast<HorizontalTabStripRegionViewOld*>(
-+               horizontal_tab_strip_region_view_)
-+        ->tab_strip();
-+  }
-+  return nullptr;
  }
  
 -int BrowserView::GetTopControlsHeight() const {
 -  if (top_controls_slide_controller_ &&
 -      top_controls_slide_controller_->IsEnabled()) {
 -    return top_container_->bounds().height();
--  }
--
++TabStrip* BrowserView::horizontal_tab_strip_for_testing() {
++  if (views::IsViewClass<HorizontalTabStripRegionViewOld>(
++          horizontal_tab_strip_region_view_)) {
++    return static_cast<HorizontalTabStripRegionViewOld*>(
++               horizontal_tab_strip_region_view_)
++        ->tab_strip();
+   }
++  return nullptr;
++}
+ 
 -  // If the top controls slide feature is disabled, we must give the renderers
 -  // a value of 0, so as they don't get confused thinking that they need to move
 -  // the top controls first before the pages start scrolling.
@@ -4744,11 +4749,11 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
 -ToolbarButtonProvider* BrowserView::toolbar_button_provider() {
 -  return ToolbarButtonProvider::From(browser_);
 -}
--
+ 
 -autofill::AutofillBubbleHandler* BrowserView::GetAutofillBubbleHandler() {
 -  return autofill_bubble_handler_.get();
 -}
- 
+-
 -LocationBar* BrowserView::GetLocationBar() const {
 -  return toolbar_ ? toolbar_->location_bar() : nullptr;
 -}
@@ -16843,7 +16848,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
  
  bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
  #if BUILDFLAG(IS_MAC)
-@@ -5424,7 +13707,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
+@@ -5424,7 +13715,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
      // GetActiveWebContents can return null for example under Purify when
      // the animations are running slowly and this function is called on a timer
      // through LoadingAnimationCallback.
@@ -16853,7 +16858,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
    }
  }
  
-@@ -5554,6 +13838,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
+@@ -5554,6 +13846,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
  
  void BrowserView::UpdateUIForContents(WebContents* contents,
                                        bool should_layout_immediately) {
@@ -16864,7 +16869,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
    TRACE_EVENT0("ui", "BrowserView::UpdateUIForContents");
    bool needs_layout = MaybeShowBookmarkBar(contents);
  
-@@ -5770,12 +14058,27 @@ void BrowserView::LoadAccelerators() {
+@@ -5770,12 +14066,27 @@ void BrowserView::LoadAccelerators() {
    views::FocusManager* focus_manager = GetFocusManager();
    CHECK(focus_manager, base::NotFatalUntil::M162);
  
@@ -16892,7 +16897,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
  #endif
    const std::vector<AcceleratorMapping> accelerator_list(GetAcceleratorList());
    for (const auto& entry : accelerator_list) {
-@@ -5806,6 +14109,12 @@ void BrowserView::LoadAccelerators() {
+@@ -5806,6 +14117,12 @@ void BrowserView::LoadAccelerators() {
  #endif
  
      ui::Accelerator accelerator(entry.keycode, entry.modifiers);
@@ -16905,7 +16910,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..e41a3b795f0ca6e57abd04ddc9e9b456
      accelerator_table_[accelerator] = entry.command_id;
  
      // Also register with the focus manager.
-@@ -5813,6 +14122,56 @@ void BrowserView::LoadAccelerators() {
+@@ -5813,6 +14130,56 @@ void BrowserView::LoadAccelerators() {
          accelerator, ui::AcceleratorManager::kNormalPriority, this);
    }
  

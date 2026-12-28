@@ -504,7 +504,25 @@ class SiteControlCenterBubbleDelegate final
     : public views::BubbleDialogDelegate {
  public:
   explicit SiteControlCenterBubbleDelegate(views::View* anchor)
-      : views::BubbleDialogDelegate(anchor, views::BubbleBorder::TOP_CENTER) {}
+      : views::BubbleDialogDelegate(anchor, views::BubbleBorder::TOP_CENTER) {
+#if BUILDFLAG(IS_LINUX)
+    // Its window clips it, so it has to fit there rather than on the display.
+    set_available_screen_bounds_callback(base::BindRepeating(
+        [](const views::BubbleDialogDelegate* self, const gfx::Rect&) {
+          const views::Widget* window = self->anchor_widget();
+          return window ? window->GetClientAreaBoundsInScreen() : gfx::Rect();
+        },
+        base::Unretained(this)));
+#endif
+  }
+
+#if BUILDFLAG(IS_LINUX)
+  // Drawn inside the browser window, so ApplyBubbleGlass can blur the page.
+  void OnBeforeBubbleWidgetInit(views::Widget::InitParams* params,
+                                views::Widget* widget) const override {
+    params->use_accelerated_widget_override = false;
+  }
+#endif
 };
 
 struct ActiveControlCenterSlot {

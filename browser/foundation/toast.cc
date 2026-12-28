@@ -284,6 +284,10 @@ class ToastHost : public views::WidgetObserver {
       params.shadow_type = views::Widget::InitParams::ShadowType::kDrop;
       params.name =
           spec.id.empty() ? "MyarcToast" : "MyarcToast_" + spec.id;
+#if BUILDFLAG(IS_LINUX)
+      // Drawn inside the browser window, so its glass can blur the page.
+      params.use_accelerated_widget_override = false;
+#endif
       target->widget = std::make_unique<views::Widget>(std::move(params));
     }
 

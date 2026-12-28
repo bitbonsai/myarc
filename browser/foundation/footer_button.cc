@@ -200,7 +200,7 @@ constexpr int kLabelSize = 13;
 constexpr int kKeyLabelSize = 11;
 
 struct TooltipColors {
-  // Over the system blur on Mac; elsewhere `fill` stands in for both.
+  // Use the tint over a blurred backdrop and the fill otherwise.
   SkColor tint;
   SkColor fill;
   // The rim, brighter at the top like a glass edge.
@@ -261,10 +261,9 @@ class TooltipView : public views::View {
     const gfx::RectF bounds(GetLocalBounds());
     cc::PaintFlags flags;
     flags.setAntiAlias(true);
-#if BUILDFLAG(IS_MAC)
+#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
     flags.setColor(ShouldReduceTransparency() ? colors_.fill : colors_.tint);
 #else
-    // `tint` needs the system blur behind it.
     flags.setColor(colors_.fill);
 #endif
     canvas->DrawRoundRect(bounds, bounds.height() / 2, flags);
@@ -533,6 +532,9 @@ void FooterTooltip::Show(bool fade) {
     params.accept_events = false;
     params.shadow_type = views::Widget::InitParams::ShadowType::kNone;
     params.name = "MyarcFooterTooltip";
+#if BUILDFLAG(IS_LINUX)
+    params.use_accelerated_widget_override = false;
+#endif
     widget_ = std::make_unique<views::Widget>(std::move(params));
   }
   const bool dark = IsDark(anchor_->GetColorProvider());

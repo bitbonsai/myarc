@@ -518,6 +518,10 @@ void FolderPopover::Open(uint64_t folder_id,
   params.activatable = views::Widget::InitParams::Activatable::kYes;
   params.shadow_type = views::Widget::InitParams::ShadowType::kDrop;
   params.name = "MyarcFolderPopover";
+#if BUILDFLAG(IS_LINUX)
+  // Drawn inside the browser window, so its glass can blur the page.
+  params.use_accelerated_widget_override = false;
+#endif
   auto widget = std::make_unique<views::Widget>(std::move(params));
   auto panel = std::make_unique<FolderPopoverPanel>(
       std::move(*content), style, std::move(callbacks));

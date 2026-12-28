@@ -407,6 +407,10 @@ void TabSwitcherOverlay::Show(views::Widget* parent,
   params.accept_events = true;
   params.shadow_type = views::Widget::InitParams::ShadowType::kDrop;
   params.name = "MyarcTabSwitcher";
+#if BUILDFLAG(IS_LINUX)
+  // Drawn inside the browser window, so its glass can blur the page.
+  params.use_accelerated_widget_override = false;
+#endif
 
   widget_ = std::make_unique<views::Widget>(std::move(params));
   view_ = widget_->SetContentsView(std::make_unique<SwitcherView>(
