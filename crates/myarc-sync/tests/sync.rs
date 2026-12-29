@@ -60,6 +60,8 @@ fn two_devices_sync_and_resume_after_restart() {
             assert_eq!(device["name"], if is_a { "Studio" } else { "Laptop" });
             assert_eq!(device["os"], if is_a { "macos" } else { "linux" });
             assert_eq!(device["is_self"], device["node_id"] == own.as_str());
+            // Joining with a ticket merges, so nobody is the main device.
+            assert_eq!(device["is_main"], false);
             assert!(device["updated_ms"].as_u64().unwrap() > 0);
         }
     }
@@ -203,6 +205,10 @@ fn hostile_devices_cannot_exceed_the_limits() {
             .unwrap();
         // A forged record for a device that isn't one.
         doc.set_bytes(author, "devices/nobody", "{}").await.unwrap();
+        // A main device that isn't one.
+        doc.set_bytes(author, "meta/main", r#"{"node_id":"nobody"}"#)
+            .await
+            .unwrap();
         // Keys that name no Profile.
         for key in ["profiles/../workspace", "profiles/A/workspace", "workspace"] {
             doc.set_bytes(author, key, envelope("..", "1"))
@@ -251,7 +257,9 @@ fn hostile_devices_cannot_exceed_the_limits() {
     let errors = device.seen.iter().filter(|event| event["type"] == "error");
     assert_eq!(errors.count(), 4, "an entry was reported more than once");
     let status = device.seen.iter().rfind(|event| event["type"] == "status");
-    assert_eq!(status.unwrap()["devices"].as_array().unwrap().len(), 1);
+    let devices = status.unwrap()["devices"].as_array().unwrap();
+    assert_eq!(devices.len(), 1);
+    assert_eq!(devices[0]["is_main"], false);
 }
 
 /// Bytes allocated on disk under `path`, so sparse files count what they use.

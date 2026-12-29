@@ -17,7 +17,8 @@ use std::time::Duration;
 
 use anyhow::{Result, anyhow, bail, ensure};
 use iroh::endpoint::{Connection, Incoming, RecvStream, SendStream};
-use iroh::{Endpoint, EndpointAddr, RelayUrl, SecretKey};
+use iroh::{Endpoint, EndpointAddr, EndpointId, RelayUrl, SecretKey};
+use iroh_docs::DocTicket;
 use spake2::{Ed25519Group, Identity, Password, Spake2};
 use tokio::task::JoinSet;
 use tokio::time::{Instant, sleep, sleep_until, timeout};
@@ -238,9 +239,14 @@ async fn host(
         let joined = timeout(JOIN_TIMEOUT, read_frame(&mut guest.recv)).await;
         close(&guest.connection, guest.send).await;
         return match joined {
-            Ok(Ok(Frame::JoinedByCode { hello, mode })) => {
+            Ok(Ok(Frame::JoinedByCode {
+                hello,
+                mode,
+                node_id,
+            })) => {
                 let mode = mode.flipped();
                 Ok(Paired {
+                    peer: node_id,
                     name: hello.checked().map_or_else(String::new, |hello| hello.name),
                     mode,
                     replace_epoch: if mode == Mode::Merge { 0 } else { epoch },
@@ -248,6 +254,7 @@ async fn host(
             }
             // An older version, which gives no name and always merges.
             Ok(Ok(Frame::Joined { ok: true })) => Ok(Paired {
+                peer: None,
                 name: String::new(),
                 mode: Mode::Merge,
                 replace_epoch: 0,
@@ -278,8 +285,10 @@ async fn greet(incoming: Incoming, code: Code) -> Result<Guest> {
     })
 }
 
-/// Finds the device that offers `code` and joins its document.
+/// Finds the device that offers `code` and joins its document. `me` is this
+/// device's lasting id.
 pub async fn join(
+    me: EndpointId,
     code: Code,
     relay: Option<RelayUrl>,
     hello: Hello,
@@ -290,7 +299,7 @@ pub async fn join(
     let result = async {
         let endpoint = open(relay.as_ref(), None).await?;
         let result = match meet(&endpoint, &code, relay).await {
-            Ok(connection) => visit(&connection, &code, hello, mode, &desk, key).await,
+            Ok(connection) => visit(&connection, &code, me, hello, mode, &desk, key).await,
             Err(err) => Err(err),
         };
         tokio::spawn(async move { endpoint.close().await });
@@ -324,6 +333,7 @@ async fn meet(endpoint: &Endpoint, code: &Code, relay: Option<RelayUrl>) -> Resu
 async fn visit(
     connection: &Connection,
     code: &Code,
+    me: EndpointId,
     hello: Hello,
     mode: Mode,
     desk: &Desk,
@@ -333,6 +343,9 @@ async fn visit(
         bail!("the other device did not answer");
     };
     let (mut send, welcome) = introduced?;
+    // A device puts only itself in the ticket it shares.
+    let ticket = welcome.ticket.parse::<DocTicket>().ok();
+    let peer = ticket.and_then(|ticket| Some(ticket.nodes.first()?.id));
     let joined = async {
         ensure!(welcome.host.is_some() || mode == Mode::Merge, too_old());
         let replace_epoch = match mode {
@@ -345,13 +358,18 @@ async fn visit(
     };
     let joined = joined.await;
     let answer = match (&joined, &welcome.host) {
-        (Ok(_), Some(_)) => Frame::JoinedByCode { hello, mode },
+        (Ok(_), Some(_)) => Frame::JoinedByCode {
+            hello,
+            mode,
+            node_id: Some(me),
+        },
         (joined, _) => Frame::Joined { ok: joined.is_ok() },
     };
     write_frame(&mut send, &answer).await.ok();
     close(connection, send).await;
     let host = welcome.host.and_then(Hello::checked);
     joined.map(|replace_epoch| Paired {
+        peer,
         name: host.map_or_else(String::new, |host| host.name),
         mode,
         replace_epoch,

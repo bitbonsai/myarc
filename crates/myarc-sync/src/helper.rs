@@ -53,6 +53,11 @@ const RECHECK_INTERVAL: Duration = Duration::from_secs(300);
 const MAX_TICKET_BYTES: usize = 16 * 1024;
 const MAX_DEVICES: usize = 64;
 const MAX_DEVICE_BYTES: u64 = 4 * 1024;
+/// The document key that names the main device.
+const MAIN_KEY: &str = "meta/main";
+const MAX_MAIN_BYTES: u64 = 1024;
+/// How far another device's clock may be ahead, as in iroh-docs.
+const MAX_CLOCK_SKEW_MS: u64 = 10 * 60 * 1000;
 const MAX_FETCHES: usize = 8;
 /// Document keys followed per document: two for each of 64 Profiles, and the
 /// global settings. A paired device could otherwise fill the state file.
@@ -76,6 +81,15 @@ struct DeviceRecord {
     node_id: String,
     name: String,
     os: String,
+    updated_ms: u64,
+}
+
+/// The value of [`MAIN_KEY`].
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct MainRecord {
+    node_id: EndpointId,
+    /// The epoch of the pairing that chose this device.
+    replace_epoch: u64,
     updated_ms: u64,
 }
 
@@ -598,7 +612,7 @@ impl<W: Write> Helper<W> {
     }
 
     fn join_code(&mut self, id: &str, text: &str, mode: Mode) -> Result<()> {
-        self.node()?;
+        let me = self.node()?.endpoint.id();
         let code = Code::parse(text).context("that is not a pairing code")?;
         let own = self.offer.as_ref().and_then(|offer| offer.code.as_ref());
         ensure!(own != Some(&code), "this device is showing that code");
@@ -607,7 +621,7 @@ impl<W: Write> Helper<W> {
         let key = self.next_key();
         let relay = self.config.relay.clone();
         let (hello, desk) = (self.hello(), self.desk.clone());
-        let task = code::join(code, relay, hello, mode, desk, key);
+        let task = code::join(me, code, relay, hello, mode, desk, key);
         self.joining = Some(CodeTask {
             key,
             session_id,
@@ -687,6 +701,14 @@ impl<W: Write> Helper<W> {
                 }
             }
             Request::Done { key, result } => {
+                if let Ok(paired) = &result
+                    && self.settling == Some(key)
+                    && self.is_settling()
+                    && !self.pairing.as_ref().is_some_and(|own| own.cancelled)
+                    && let Err(err) = self.choose_main(paired).await
+                {
+                    self.error(&format!("cannot share the main device: {err:#}"))?;
+                }
                 self.settling.take_if(|settling| *settling == key);
                 self.finish_pairing(key, result.clone())?;
                 let done = |task: &mut CodeTask| task.key == key;
@@ -767,6 +789,58 @@ impl<W: Write> Helper<W> {
         {
             self.settling = Some(key);
         }
+    }
+
+    /// Keeps which device a pairing made the main one. The main device also
+    /// tells the document, for devices that join later.
+    async fn choose_main(&mut self, paired: &Paired) -> Result<()> {
+        let me = self.active()?.0.endpoint.id();
+        let main = match paired.mode {
+            Mode::Merge => return Ok(()),
+            Mode::PreferSelf => Some(me),
+            Mode::PreferPeer => paired.peer,
+        };
+        self.state.main_device_id = main;
+        self.state.main_epoch = paired.replace_epoch;
+        self.save_state()?;
+        if paired.mode == Mode::PreferSelf {
+            let record = serde_json::to_vec(&MainRecord {
+                node_id: me,
+                replace_epoch: paired.replace_epoch,
+                updated_ms: now_ms(),
+            })?;
+            let (node, active) = self.active()?;
+            node.write(&active.doc, MAIN_KEY.to_owned(), record).await?;
+            self.recheck_soon();
+        }
+        Ok(())
+    }
+
+    /// Takes over the main device named in the document, if it was chosen after
+    /// the one this device knows.
+    async fn read_main(&mut self) -> Result<()> {
+        let (node, active) = self.active()?;
+        let query = Query::single_latest_per_key().key_exact(MAIN_KEY);
+        let Some(entry) = active.doc.get_one(query).await? else {
+            return Ok(());
+        };
+        let hash = entry.content_hash();
+        if entry.content_len() > MAX_MAIN_BYTES {
+            return Ok(());
+        }
+        if !node.has(hash).await {
+            self.request(hash, MAX_MAIN_BYTES);
+            return Ok(());
+        }
+        let bytes = node.read(hash, MAX_MAIN_BYTES).await?;
+        if let Some(main) = parse_main(&bytes, now_ms())
+            && main.replace_epoch > self.state.main_epoch
+        {
+            self.state.main_device_id = Some(main.node_id);
+            self.state.main_epoch = main.replace_epoch;
+            self.save_state()?;
+        }
+        Ok(())
     }
 
     /// Whether a pairing got through but its result isn't out yet.
@@ -933,6 +1007,8 @@ impl<W: Write> Helper<W> {
                 for (slot, entry) in entries {
                     self.deliver(&slot, &entry).await?;
                 }
+                // Like a device record, an unreadable one is left out.
+                self.read_main().await.ok();
             }
             devices = self.devices().await.unwrap_or_default();
         }
@@ -1082,6 +1158,7 @@ impl<W: Write> Helper<W> {
             os: self.config.os.to_owned(),
             updated_ms: self.updated_ms,
             is_self: true,
+            is_main: false,
         }];
         let query = Query::single_latest_per_key()
             .key_prefix("devices/")
@@ -1114,6 +1191,10 @@ impl<W: Write> Helper<W> {
         drop(entries);
         for hash in missing {
             self.request(hash, MAX_DEVICE_BYTES);
+        }
+        let main = self.state.main_device_id.map(|id| id.to_string());
+        for device in &mut devices {
+            device.is_main = main.as_deref() == Some(device.node_id.as_str());
         }
         Ok(devices)
     }
@@ -1285,7 +1366,18 @@ fn parse_device(id: &str, bytes: &[u8]) -> Option<Device> {
         os: record.os,
         updated_ms: record.updated_ms,
         is_self: false,
+        is_main: false,
     })
+}
+
+/// Parses the main device record, which any paired device could have written.
+/// One from the future would outlast every later choice, so it doesn't count.
+fn parse_main(bytes: &[u8], now_ms: u64) -> Option<MainRecord> {
+    let record: MainRecord = serde_json::from_slice(bytes).ok()?;
+    let latest = now_ms.saturating_add(MAX_CLOCK_SKEW_MS);
+    (1..=latest)
+        .contains(&record.replace_epoch)
+        .then_some(record)
 }
 
 /// Drops control characters and limits the length.
@@ -1342,6 +1434,34 @@ mod tests {
         assert!(parse_device("x", record("x", "beos").as_bytes()).is_none());
         assert!(parse_device("x", b"\xff").is_none());
         assert_eq!(clean_name(&"é".repeat(500)).chars().count(), MAX_NAME_CHARS);
+    }
+
+    #[test]
+    fn main_device_records_are_checked() {
+        let id = SecretKey::from_bytes(&[1; 32]).public();
+        let record = |id: &str, epoch: &str| {
+            format!(r#"{{"node_id":"{id}","replace_epoch":{epoch},"updated_ms":5}}"#)
+        };
+        let parse = |text: String| parse_main(text.as_bytes(), 1_000);
+        let hex = id.to_string();
+        assert_eq!(parse(record(&hex, "7")).unwrap().node_id, id);
+        for bad in [
+            "",
+            "nobody",
+            &hex[1..],
+            &format!("{hex}\\n"),
+            &"é".repeat(32),
+        ] {
+            assert_eq!(parse(record(bad, "7")), None, "{bad}");
+        }
+        let future = (1_001 + MAX_CLOCK_SKEW_MS).to_string();
+        for epoch in ["0", "-1", "0.5", "\"7\"", "18446744073709551615", &future] {
+            assert_eq!(parse(record(&hex, epoch)), None, "{epoch}");
+        }
+        for bad in ["", "{}", "[]", "null"] {
+            assert_eq!(parse(bad.to_owned()), None, "{bad}");
+        }
+        assert_eq!(parse_main(b"\xff", 1_000), None);
     }
 
     #[test]

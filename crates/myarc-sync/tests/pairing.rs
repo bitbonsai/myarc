@@ -325,6 +325,32 @@ fn check_authority(a: (&mut Device, &Value), b: (&mut Device, &Value), a_is_main
     });
 }
 
+/// Waits until `device` lists every id and marks only `main` as the main one.
+fn wait_main(device: &mut Device, ids: &[&str], main: &str) {
+    device.wait_seen("main device", |event| {
+        let Some(devices) = event["devices"].as_array() else {
+            return false;
+        };
+        devices.len() == ids.len()
+            && ids.iter().all(|id| {
+                devices
+                    .iter()
+                    .any(|device| device["node_id"] == *id && device["is_main"] == (*id == main))
+            })
+    });
+}
+
+/// Leaves, and checks that the next document starts without a main device.
+fn check_leaving(mut device: Device, dir: &TempDir, id: &str) {
+    device.ok(json!({"cmd": "leave"}));
+    assert_eq!(state(dir)["main_device_id"], Value::Null);
+    device.start();
+    let status = device.wait_status("idle", &[id]);
+    assert_eq!(status["devices"].as_array().unwrap().len(), 1);
+    assert_eq!(status["devices"][0]["is_main"], false);
+    device.close_within(PATIENCE);
+}
+
 /// Asserts that no content of the other device came before the result.
 fn check_order(device: &Device, is_result: impl Fn(&Value) -> bool) {
     let result = device.seen.iter().position(is_result).unwrap();
@@ -368,6 +394,19 @@ fn nearby_pairing_with_a_main_device(mode: &str, flipped: &str) {
     );
     check_order(&a, is_result);
     check_order(&b, is_result);
+
+    let ids = [id_a.as_str(), &id_b];
+    let main = if mode == "prefer_self" { &id_a } else { &id_b };
+    wait_main(&mut a, &ids, main);
+    wait_main(&mut b, &ids, main);
+    a.close_within(PATIENCE);
+    b.close_within(PATIENCE);
+    let (mut a, _) = on_lan(&dir_a, "Studio", "macos", &port);
+    let (mut b, _) = on_lan(&dir_b, "x1", "linux", &port);
+    wait_main(&mut a, &ids, main);
+    wait_main(&mut b, &ids, main);
+    check_leaving(a, &dir_a, &id_a);
+    check_leaving(b, &dir_b, &id_b);
 }
 
 #[test]
@@ -383,8 +422,8 @@ fn the_answering_device_can_be_the_main_one() {
 fn code_pairing_with_a_main_device(mode: &str) {
     let relay = Relay::start();
     let dirs = [TempDir::new(), TempDir::new()];
-    let (mut host, _) = relay.device(&dirs[0], "Studio", "120");
-    let (mut guest, _) = relay.device(&dirs[1], "x1", "120");
+    let (mut host, id_host) = relay.device(&dirs[0], "Studio", "120");
+    let (mut guest, id_guest) = relay.device(&dirs[1], "x1", "120");
     host.ok(json!({"cmd": "push_workspace", "profile_key": "work", "json": "[1]"}));
     let code = offer(&mut host, 120);
     let bad = json!({"cmd": "join_code", "code": code, "mode": ""});
@@ -408,6 +447,20 @@ fn code_pairing_with_a_main_device(mode: &str) {
     check_order(&guest, |event| event["id"] == reply["id"]);
     // The guest has the reply and needs no second result.
     assert!(!guest.seen.iter().any(is_result));
+
+    let main = if mode == "prefer_self" {
+        &id_guest
+    } else {
+        &id_host
+    };
+    let ids = [id_host.as_str(), &id_guest];
+    wait_main(&mut host, &ids, main);
+    wait_main(&mut guest, &ids, main);
+    // A device that merges later learns it from the document.
+    let dir = TempDir::new();
+    let (mut late, id_late) = relay.device(&dir, "Late", "120");
+    late.ok(json!({"cmd": "join_ticket", "ticket": host.ticket()}));
+    wait_main(&mut late, &[&id_host, &id_guest, &id_late], main);
 }
 
 #[test]

@@ -346,6 +346,7 @@ impl Session<'_> {
         let result = self.agree(&mut send, recv, theirs, code).await;
         close(self.connection, send).await;
         result.map(|replace_epoch| Paired {
+            peer: Some(self.connection.remote_id()),
             name,
             mode: self.mode,
             replace_epoch,

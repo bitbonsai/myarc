@@ -33,6 +33,10 @@ pub struct State {
     pub port_v4: u16,
     pub port_v6: u16,
     pub last_sync_ms: u64,
+    /// The device whose content replaced that of the others, if one was chosen.
+    pub main_device_id: Option<EndpointId>,
+    /// The epoch of that choice. A later one replaces it.
+    pub main_epoch: u64,
     /// The newest remote write already sent to the browser, by document key.
     pub delivered: BTreeMap<String, Delivered>,
 }
@@ -209,10 +213,22 @@ mod tests {
     }
 
     #[test]
+    fn a_state_without_a_main_device_still_loads() {
+        let old = r#"{"namespace":null,"peers":[],"port_v4":7,"last_sync_ms":9}"#;
+        let mut state: State = serde_json::from_str(old).unwrap();
+        assert_eq!((state.main_device_id, state.main_epoch), (None, 0));
+        state.main_device_id = Some(SecretKey::from_bytes(&[1; 32]).public());
+        let saved = serde_json::to_vec(&state).unwrap();
+        assert_eq!(serde_json::from_slice::<State>(&saved).unwrap(), state);
+    }
+
+    #[test]
     fn switching_forgets_the_old_document() {
         let mut state = State {
             port_v4: 7,
             last_sync_ms: 9,
+            main_device_id: Some(SecretKey::from_bytes(&[1; 32]).public()),
+            main_epoch: 9,
             delivered: BTreeMap::from([(
                 "global/settings".into(),
                 Delivered {
