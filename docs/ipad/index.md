@@ -21,7 +21,7 @@ Requires **iPadOS 17 or later**.
 
 Syncing is opt-in and set per Profile. Each Profile uses its own file (`profiles/<uuid>/workspace.json`) in your private iCloud container and merges concurrent edits safely across devices.
 
-1. Desktop myArc 1.2 uses peer-to-peer **Direct Sync** (iroh) between macOS and Linux. Profiles on macOS that already enabled iCloud Drive Folder Sync continue syncing with Bonsai Browser until Direct Sync is turned on for that Profile; iroh support for iPadOS is planned next.
+1. Desktop myArc 1.2 uses peer-to-peer **Direct Sync** (iroh) between macOS and Linux. Profiles on macOS that already enabled iCloud Drive Folder Sync continue syncing with Bonsai Browser until Direct Sync is turned on; iroh support for iPadOS is planned next.
 2. On iPadOS, open `Settings` in Bonsai Browser, select the matching Profile, and turn on **Sync with iCloud Drive**.
 3. Wait a few seconds for the first merge. Changes to Spaces, Favorites, folders, and pinned tabs sync automatically after that.
 

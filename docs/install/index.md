@@ -86,7 +86,7 @@ for_window [app_id="myarc-little-arc"] floating enable
 
 ## Update to a newer build
 
-On macOS, myArc checks myarc.dev once a day for a newer build and asks before it installs one. To check right away, choose myArc \> Check for Updates…. Each build is signed, and myArc refuses an update whose signature doesn't match. On Linux, myArc notifies you in-app when a new release is out.
+On macOS, myArc checks myarc.dev once a day for a newer build and asks before it installs one. To check right away, choose `myArc > Check for Updates…` or click **Check for Updates** at the bottom of `Settings > General`. Each build is signed, and myArc refuses an update whose signature doesn't match. On Linux, myArc notifies you in-app when a new release is out, and you can check manually with **Check for Updates** in `Settings > General`.
 
 myArc gets no separate security updates between builds, so a Chromium fix reaches you with the next build.
 

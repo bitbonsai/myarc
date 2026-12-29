@@ -16,7 +16,7 @@ Dia moves away from Arc's sidebar hierarchy toward a simpler tab bar built aroun
 
 ## Accounts, license, and platforms
 
-Dia is closed source and requires an account tied to its hosted service. myArc is GPL-3.0, needs no account, and keeps your workspace in local JSON files on disk (with optional end-to-end encrypted Direct Sync per Profile via iroh). Nothing syncs to a myArc server. See [Your data](https://myarc.dev/docs/your-data/).
+Dia is closed source and requires an account tied to its hosted service. myArc is GPL-3.0, needs no account, and keeps your workspace in local JSON files on disk (with optional end-to-end encrypted Direct Sync across all Profiles via iroh). Nothing syncs to a myArc server. See [Your data](https://myarc.dev/docs/your-data/).
 
 myArc also ships on Linux (`x86_64` and `arm64`, with `.deb`, `.rpm`, Arch `.pkg.tar.zst`, and `.tar.xz` packages) alongside signed, notarized Apple silicon macOS builds. Windows is in progress, and Dia is available on macOS.
 
@@ -36,7 +36,7 @@ In Dia, cloud AI is always part of the browser. In myArc, AI is off by default. 
 | Peek, Split View, Little Arc, Boosts | Yes (CSS Boosts) | No |
 | Ad blocking | Built in (uBlock Origin Lite) | No |
 | Import | Arc (`StorableSidebar.json` or Markdown), Dia (live profiles and pinned tabs on macOS, bookmarks on Linux), Chrome, Safari, and Firefox bookmarks | Arc migration |
-| Sync | Local JSON; optional Direct Sync per Profile on macOS and Linux via iroh (P2P, E2EE, no account) | Requires a Dia account |
+| Sync | Local JSON; optional Direct Sync across all Profiles on macOS and Linux via iroh (P2P, E2EE, no account) | Requires a Dia account |
 | AI and agents | Off by default; Agent Space, Share with Agent, CLI, MCP, `myarc skill`, opt-in JS eval | Built-in cloud AI |
 
 ## Moving over

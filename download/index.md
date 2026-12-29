@@ -11,13 +11,13 @@ Arc's workflow on Chromium with ungoogled-chromium privacy patches and Chrome ex
 
 [See macOS, Linux \& iPadOS screenshots →](https://myarc.dev/screenshots/)
 
-v1.2.0
+v1.2.2
 
-December 28, 2026
+December 29, 2026
 
-[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v1.2.0/myArc-1.2.0-arm64.dmg)[Download for Linux](https://myarc.dev/download/#linux)[Download for iPadOS Public TestFlight](https://myarc.dev/ipad/)
+[Download for macOS](https://github.com/bitbonsai/myarc/releases/download/v1.2.2/myArc-1.2.2-arm64.dmg)[Download for Linux](https://myarc.dev/download/#linux)[Download for iPadOS Public TestFlight](https://myarc.dev/ipad/)
 
-195.3 MB · Apple silicon · macOS 15\+ · Notarized
+195.7 MB · Apple silicon · macOS 15\+ · Notarized
 
 Or install with Homebrew
 
@@ -33,10 +33,10 @@ Verify download (SHA-256)
 
 SHA-256
 
-`a97d9aec1ea74f8af89c8b20fc3e903cf36cc7b2e2a7da87d1f448853c63febb`
+`2105ccd7a60839c8d1d4f61fb449a766572a75f2f35204b589b5d63a75a04d8e`
 
 ```
-shasum -a 256 ~/Downloads/myArc-1.2.0-arm64.dmg
+shasum -a 256 ~/Downloads/myArc-1.2.2-arm64.dmg
 ```
 
 Copy
@@ -203,7 +203,7 @@ SHA-256 `8016fe56daaaa0545dcb8848240d3f71bb57b8d0c14616edaf70825dc0c012ae`
 - [Report a problem](https://github.com/bitbonsai/myarc/issues)
 
   Include your myArc and OS versions, and leave out private pages.
-- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v1.2.0)
+- [GitHub releases](https://github.com/bitbonsai/myarc/releases/tag/v1.2.2)
 
   Every published build.
 - [Build from source](https://github.com/bitbonsai/myarc/blob/main/browser/README.md)

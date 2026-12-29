@@ -45,7 +45,7 @@ Arc required an account before you could open a tab, kept its source closed, and
 | Peek, Split View, Little Arc | Yes | Yes (Split View holds up to 2 tabs) |
 | Boosts | CSS and JavaScript | CSS only |
 | Easels | Yes | No (out of scope) |
-| Sync | Arc cloud account | Optional Direct Sync per Profile on macOS and Linux via iroh (P2P, E2EE, no account) |
+| Sync | Arc cloud account | Optional Direct Sync across all Profiles on macOS and Linux via iroh (P2P, E2EE, no account) |
 | AI and agents | Built-in cloud AI | Off by default; CLI, MCP, `myarc skill`, Share with Agent, opt-in JS eval |
 | Built-in ad blocking | No | Yes, with per-site toggle |
 
