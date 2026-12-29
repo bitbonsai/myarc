@@ -1,6 +1,6 @@
 //! The main loop: browser commands in, document changes out.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::Write;
 use std::sync::Arc;
 use std::time::Duration;
@@ -23,12 +23,13 @@ use crate::lan::Lan;
 use crate::node::{ActiveDoc, Node, fetch};
 use crate::now_ms;
 use crate::pair::{self, ANSWER_TIMEOUT, CANCELLED, Desk, PairHandler, Request};
+use crate::profile::{GLOBAL_KEY, PROFILE_PREFIX, Push, Slot, decode_envelope};
 use crate::protocol::{
-    Command, Device, Direction, Event, Line, MAX_BYTES, Nearby, Output, Payload, Status, SyncState,
-    check_payload, is_json, parse_command,
+    Command, Device, Direction, Event, InitialSync, Line, MAX_BYTES, Nearby, Output, Status,
+    SyncState, check_payload, parse_command,
 };
-use crate::state::{DataDir, MAX_PEERS, State};
-use crate::wire::Hello;
+use crate::state::{DataDir, Delivered, MAX_PEERS, State};
+use crate::wire::{Hello, Mode, Paired};
 
 /// How long an exported ticket waits for a relay address.
 const ONLINE_TIMEOUT: Duration = Duration::from_secs(3);
@@ -53,6 +54,9 @@ const MAX_TICKET_BYTES: usize = 16 * 1024;
 const MAX_DEVICES: usize = 64;
 const MAX_DEVICE_BYTES: u64 = 4 * 1024;
 const MAX_FETCHES: usize = 8;
+/// Document keys followed per document: two for each of 64 Profiles, and the
+/// global settings. A paired device could otherwise fill the state file.
+const MAX_SLOTS: usize = 2 * 64 + 1;
 /// Content hashes remembered as rejected, or as waiting for a retry.
 const MAX_REMEMBERED: usize = 256;
 pub const MAX_NAME_CHARS: usize = 128;
@@ -92,6 +96,8 @@ struct Pairing {
 /// A running `start_code_pair` or `join_code`.
 struct CodeTask {
     key: u64,
+    /// Names the pairing in the result that the offering side gets.
+    session_id: String,
     /// The command that still waits for its reply.
     waiting: Option<String>,
     /// The offered code. A joining device has none.
@@ -110,7 +116,13 @@ pub struct Helper<W> {
     fetching: HashSet<Hash>,
     /// When to request failed content again, and the pause that led there.
     retries: HashMap<Hash, (Instant, Duration)>,
-    rejected: HashSet<Hash>,
+    /// Unusable content, by document key.
+    rejected: HashSet<(String, Hash)>,
+    /// Whether the browser knows that the document has too many Profiles.
+    overflowed: bool,
+    /// The pairing task that shared or joined the document but hasn't reported
+    /// back. The browser has to know what was agreed before it sees content.
+    settling: Option<u64>,
     syncing_until: Option<Instant>,
     /// When to compare documents with, or dial, the known devices again.
     dial_at: Instant,
@@ -138,6 +150,9 @@ struct Reply {
     session_id: Option<String>,
     code: Option<String>,
     expires_in_secs: Option<u64>,
+    peer_name: Option<String>,
+    initial_sync: Option<InitialSync>,
+    replace_epoch: Option<u64>,
 }
 
 impl<W: Write> Helper<W> {
@@ -154,6 +169,8 @@ impl<W: Write> Helper<W> {
             fetching: HashSet::new(),
             retries: HashMap::new(),
             rejected: HashSet::new(),
+            overflowed: false,
+            settling: None,
             syncing_until: None,
             dial_at: Instant::now(),
             reconnect_delay: RECONNECT_MIN,
@@ -265,7 +282,7 @@ impl<W: Write> Helper<W> {
             command,
             Command::Start
                 | Command::JoinTicket(_)
-                | Command::JoinCode(_)
+                | Command::JoinCode { .. }
                 | Command::SyncNow
                 | Command::Leave
         );
@@ -275,20 +292,24 @@ impl<W: Write> Helper<W> {
                 Ok(()) => return Ok(true),
                 Err(err) => Err(err),
             },
-            Command::JoinCode(text) if !text.trim_start().starts_with("doc") => {
-                match self.join_code(&id, &text) {
+            Command::JoinCode { code, mode } if !code.trim_start().starts_with("doc") => {
+                match self.join_code(&id, &code, mode) {
                     Ok(()) => return Ok(true),
                     Err(err) => Err(err),
                 }
             }
-            Command::JoinCode(ticket) => self.join_ticket(&ticket).await,
+            // The other device doesn't hear about a ticket being used.
+            Command::JoinCode { mode, .. } if mode != Mode::Merge => {
+                Err(anyhow!("a ticket can only merge; use a pairing code"))
+            }
+            Command::JoinCode { code: ticket, .. } => self.join_ticket(&ticket).await,
             Command::CancelCodePair => self.cancel_code_pair(),
-            Command::PairPeer(node_id) => self.pair_peer(&node_id),
+            Command::PairPeer { node_id, mode } => self.pair_peer(&node_id, mode),
             Command::PairRespond { session_id, accept } => self.pair_respond(&session_id, accept),
             Command::Start => self.start().await,
             Command::ExportTicket => self.export_ticket().await,
             Command::JoinTicket(ticket) => self.join_ticket(&ticket).await,
-            Command::Push(payload, json) => self.push(payload, json).await,
+            Command::Push(push) => self.push(push).await,
             Command::SyncNow => self.sync_now().await,
             Command::Leave => self.leave().await,
             Command::Shutdown => Ok(Reply::default()),
@@ -315,6 +336,9 @@ impl<W: Write> Helper<W> {
             session_id: reply.session_id,
             code: reply.code,
             expires_in_secs: reply.expires_in_secs,
+            peer_name: reply.peer_name,
+            initial_sync: reply.initial_sync,
+            replace_epoch: reply.replace_epoch,
             error,
         })?)
     }
@@ -406,6 +430,8 @@ impl<W: Write> Helper<W> {
         self.join(ticket).await?;
         Ok(Reply {
             node_id: Some(me.to_string()),
+            initial_sync: Some(InitialSync::Merge),
+            replace_epoch: Some(0),
             ..Reply::default()
         })
     }
@@ -453,7 +479,7 @@ impl<W: Write> Helper<W> {
         self.last_key
     }
 
-    fn pair_peer(&mut self, node_id: &str) -> Result<Reply> {
+    fn pair_peer(&mut self, node_id: &str, mode: Mode) -> Result<Reply> {
         let (node, _) = self.active()?;
         ensure!(self.pairing.is_none(), "another pairing is in progress");
         let known = node_id.parse::<EndpointId>().ok().and_then(|id| {
@@ -467,7 +493,7 @@ impl<W: Write> Helper<W> {
         let key = self.next_key();
         let id = peer.id;
         let (hello, desk) = (self.hello(), self.desk.clone());
-        let task = pair::outgoing(endpoint, peer, hello, desk, key, ANSWER_TIMEOUT);
+        let task = pair::outgoing(endpoint, peer, hello, mode, desk, key, ANSWER_TIMEOUT);
         self.pairing = Some(Pairing {
             key,
             session_id: session_id.clone(),
@@ -519,7 +545,7 @@ impl<W: Write> Helper<W> {
         Ok(())
     }
 
-    fn finish_pairing(&mut self, key: u64, result: Result<String, String>) -> Result<()> {
+    fn finish_pairing(&mut self, key: u64, result: Result<Paired, String>) -> Result<()> {
         let Some(pairing) = self.pairing.take_if(|pairing| pairing.key == key) else {
             return Ok(());
         };
@@ -527,13 +553,20 @@ impl<W: Write> Helper<W> {
         if pairing.answers.is_none() && pairing.direction == Direction::Incoming {
             return Ok(());
         }
+        self.pair_result(&pairing.session_id, &result)
+    }
+
+    fn pair_result(&mut self, session_id: &str, result: &Result<Paired, String>) -> Result<()> {
+        let paired = result.as_ref().ok();
         self.output.emit(&Event::PairResult {
-            session_id: &pairing.session_id,
-            ok: result.is_ok(),
-            peer_name: result.as_deref().ok(),
+            session_id,
+            ok: paired.is_some(),
+            peer_name: paired.map(|paired| paired.name.as_str()),
+            initial_sync: paired.map(|paired| paired.mode.into()),
+            replace_epoch: paired.map(|paired| paired.replace_epoch),
             error: result.as_ref().err().map(String::as_str),
         })?;
-        if result.is_ok() {
+        if paired.is_some() {
             self.last_status = None;
         }
         Ok(())
@@ -543,11 +576,14 @@ impl<W: Write> Helper<W> {
         self.active()?;
         self.stop_offer()?;
         let code = Code::generate()?;
+        let session_id = format!("code-{}", session_id()?);
         let key = self.next_key();
         let (relay, ttl) = (self.config.relay.clone(), self.config.code_ttl);
-        let task = code::offer(code.clone(), relay, ttl, self.desk.clone(), key);
+        let (hello, desk) = (self.hello(), self.desk.clone());
+        let task = code::offer(code.clone(), relay, ttl, hello, desk, key);
         self.offer = Some(CodeTask {
             key,
+            session_id,
             waiting: Some(id.to_owned()),
             code: Some(code),
             _task: AbortOnDropHandle::new(tokio::spawn(task)),
@@ -561,17 +597,20 @@ impl<W: Write> Helper<W> {
         Ok(Reply::default())
     }
 
-    fn join_code(&mut self, id: &str, text: &str) -> Result<()> {
+    fn join_code(&mut self, id: &str, text: &str, mode: Mode) -> Result<()> {
         self.node()?;
         let code = Code::parse(text).context("that is not a pairing code")?;
         let own = self.offer.as_ref().and_then(|offer| offer.code.as_ref());
         ensure!(own != Some(&code), "this device is showing that code");
         self.stop_joining()?;
+        let session_id = format!("code-{}", session_id()?);
         let key = self.next_key();
         let relay = self.config.relay.clone();
-        let task = code::join(code, relay, self.desk.clone(), key);
+        let (hello, desk) = (self.hello(), self.desk.clone());
+        let task = code::join(code, relay, hello, mode, desk, key);
         self.joining = Some(CodeTask {
             key,
+            session_id,
             waiting: Some(id.to_owned()),
             code: None,
             _task: AbortOnDropHandle::new(tokio::spawn(task)),
@@ -608,6 +647,7 @@ impl<W: Write> Helper<W> {
                 peer,
                 hello,
                 code,
+                mode,
                 answers,
             } => {
                 // Dropping `answers` declines.
@@ -625,6 +665,7 @@ impl<W: Write> Helper<W> {
                     peer_os: &hello.os,
                     code: &code,
                     direction: pairing.direction,
+                    mode,
                     expires_ms: ANSWER_TIMEOUT.as_millis() as u64,
                 })?;
             }
@@ -646,16 +687,27 @@ impl<W: Write> Helper<W> {
                 }
             }
             Request::Done { key, result } => {
+                self.settling.take_if(|settling| *settling == key);
                 self.finish_pairing(key, result.clone())?;
                 let done = |task: &mut CodeTask| task.key == key;
                 let task = self
                     .offer
                     .take_if(done)
                     .or_else(|| self.joining.take_if(done));
-                if let Some(id) = task.and_then(|mut task| task.waiting.take()) {
-                    self.last_status = None;
-                    let result = result.map(|_| Reply::default());
-                    self.reply(&id, result.map_err(|error| anyhow!(error)))?;
+                if let Some(mut task) = task {
+                    if let Some(id) = task.waiting.take() {
+                        self.last_status = None;
+                        let result = result.map(|paired| Reply {
+                            peer_name: Some(paired.name),
+                            initial_sync: Some(paired.mode.into()),
+                            replace_epoch: Some(paired.replace_epoch),
+                            ..Reply::default()
+                        });
+                        self.reply(&id, result.map_err(|error| anyhow!(error)))?;
+                    } else if result.is_ok() {
+                        // The code was used. One that expires stays quiet.
+                        self.pair_result(&task.session_id, &result)?;
+                    }
                 }
             }
         }
@@ -701,7 +753,7 @@ impl<W: Write> Helper<W> {
     }
 
     /// Hands a ticket to an authenticated device. Dropping `reply` refuses.
-    async fn grant(&self, key: u64, reply: oneshot::Sender<String>) {
+    async fn grant(&mut self, key: u64, reply: oneshot::Sender<String>) {
         let offered = self.offer.as_ref().is_some_and(|offer| offer.key == key);
         if !offered && !self.agreed(key) {
             return;
@@ -710,9 +762,21 @@ impl<W: Write> Helper<W> {
             // A distant device can only reach this one with help from a relay.
             timeout(ONLINE_TIMEOUT, node.endpoint.online()).await.ok();
         }
-        if let Ok(ticket) = self.share().await {
-            reply.send(ticket).ok();
+        if let Ok(ticket) = self.share().await
+            && reply.send(ticket).is_ok()
+        {
+            self.settling = Some(key);
         }
+    }
+
+    /// Whether a pairing got through but its result isn't out yet.
+    fn is_settling(&self) -> bool {
+        self.settling.is_some_and(|key| {
+            let pairing = self.pairing.as_ref().map(|pairing| pairing.key);
+            let codes = [&self.offer, &self.joining];
+            let codes = codes.map(|task| task.as_ref().map(|task| task.key));
+            pairing == Some(key) || codes.contains(&Some(key))
+        })
     }
 
     /// Joins the document of a device that was just paired with.
@@ -729,20 +793,29 @@ impl<W: Write> Helper<W> {
                 .extend(heard.addrs.iter().copied().map(TransportAddr::Ip));
         }
         self.join(ticket).await?;
+        self.settling = Some(key);
         self.last_status = None;
         Ok(())
     }
 
-    async fn push(&mut self, payload: Payload, json: String) -> Result<Reply> {
+    async fn push(&mut self, push: Push) -> Result<Reply> {
         let (node, active) = self.active()?;
-        check_payload(payload, &json).map_err(|message| anyhow!(message))?;
+        let envelope = check_payload(&push).map_err(|message| anyhow!(message))?;
         // Writing what is already current would come back from the other device
-        // as a change, and two browsers could bounce it forever.
-        let query = Query::single_latest_per_key().key_exact(payload.key());
-        let current = active.doc.get_one(query).await?;
-        if current.is_none_or(|entry| entry.content_hash() != Hash::new(&json)) {
-            node.write(&active.doc, payload.key().into(), json.into_bytes())
-                .await?;
+        // as a change, and two browsers could bounce it forever. That goes for
+        // the same content under another spelling of the Profile's name, too.
+        // Replacing with it is news, though.
+        let query = Query::single_latest_per_key().key_exact(push.slot.key());
+        let current = match active.doc.get_one(query).await? {
+            Some(entry) => node.read(entry.content_hash(), MAX_BYTES as u64).await.ok(),
+            None => None,
+        };
+        let current = current.and_then(|bytes| decode_envelope(&push.slot, &bytes).ok());
+        let known = current.is_some_and(|current| {
+            current.json == push.json && current.replace_epoch >= push.replace_epoch
+        });
+        if !known {
+            node.write(&active.doc, push.slot.key(), envelope).await?;
             self.recheck_soon();
         }
         Ok(Reply::default())
@@ -783,6 +856,7 @@ impl<W: Write> Helper<W> {
         self.fetching.clear();
         self.retries.clear();
         self.rejected.clear();
+        self.overflowed = false;
         self.syncing_until = None;
         self.waiting = false;
         self.neighbors.clear();
@@ -844,20 +918,20 @@ impl<W: Write> Helper<W> {
         if self.syncing_until.is_some_and(|until| until <= now) {
             self.syncing_until = None;
         }
-        self.waiting = false;
+        self.waiting = self.is_settling();
         let mut devices = Vec::new();
         if self.active.is_some() {
-            for payload in Payload::ALL {
+            if !self.waiting {
                 // A store error must not end the process; the next tick retries.
-                let entry = match self.newest_remote(payload).await {
-                    Ok(entry) => entry,
+                let entries = match self.newest_remote().await {
+                    Ok(entries) => entries,
                     Err(err) => {
                         self.error(&format!("cannot read the document: {err:#}"))?;
-                        None
+                        BTreeMap::new()
                     }
                 };
-                if let Some(entry) = entry {
-                    self.deliver(payload, &entry).await?;
+                for (slot, entry) in entries {
+                    self.deliver(&slot, &entry).await?;
                 }
             }
             devices = self.devices().await.unwrap_or_default();
@@ -866,48 +940,66 @@ impl<W: Write> Helper<W> {
         self.report_status(devices)
     }
 
-    /// The newest acceptable remote entry the browser hasn't seen.
-    async fn newest_remote(&mut self, payload: Payload) -> Result<Option<Entry>> {
+    /// The newest acceptable remote entry of each key, unless the browser has
+    /// seen it.
+    async fn newest_remote(&mut self) -> Result<BTreeMap<Slot, Entry>> {
         let (node, active) = self.active()?;
-        let query = Query::key_exact(payload.key());
-        let mut entries = Box::pin(active.doc.get_many(query).await?);
-        let delivered = *self.delivered(payload);
-        let mut newest: Option<Entry> = None;
+        let delivered = &self.state.delivered;
+        let mut newest: BTreeMap<Slot, Entry> = BTreeMap::new();
         let mut oversized = Vec::new();
-        while let Some(entry) = entries.next().await {
-            let entry = entry?;
-            if entry.author() == node.author
-                || entry.timestamp() <= delivered
-                || self.rejected.contains(&entry.content_hash())
-            {
-                continue;
-            }
-            if entry.content_len() > MAX_BYTES as u64 {
-                if oversized.len() < MAX_DEVICES {
-                    oversized.push(entry.content_hash());
+        let mut overflow = false;
+        for query in [
+            Query::key_exact(GLOBAL_KEY),
+            Query::key_prefix(PROFILE_PREFIX),
+        ] {
+            let mut entries = Box::pin(active.doc.get_many(query).await?);
+            while let Some(entry) = entries.next().await {
+                let entry = entry?;
+                let Some(slot) = Slot::parse(entry.key()) else {
+                    continue;
+                };
+                let (key, hash) = (slot.key(), entry.content_hash());
+                if entry.author() == node.author
+                    || delivered
+                        .get(&key)
+                        .is_some_and(|seen| written(&entry) <= *seen)
+                    || self.rejected.contains(&(key.clone(), hash))
+                {
+                    continue;
                 }
-            } else if newest
-                .as_ref()
-                .is_none_or(|newest| entry.timestamp() > newest.timestamp())
-            {
-                newest = Some(entry);
+                if entry.content_len() > MAX_BYTES as u64 {
+                    if oversized.len() < MAX_DEVICES {
+                        oversized.push((slot, hash));
+                    }
+                    continue;
+                }
+                if let Some(best) = newest.get_mut(&slot) {
+                    if written(&entry) > written(best) {
+                        *best = entry;
+                    }
+                    continue;
+                }
+                // Keys the browser already follows never lose their place.
+                let added = newest
+                    .keys()
+                    .filter(|slot| !delivered.contains_key(&slot.key()));
+                if !delivered.contains_key(&key) && delivered.len() + added.count() >= MAX_SLOTS {
+                    overflow = true;
+                    continue;
+                }
+                newest.insert(slot, entry);
             }
         }
-        drop(entries);
-        for hash in oversized {
-            self.reject(hash, payload, "exceeds the 8 MiB limit")?;
+        for (slot, hash) in oversized {
+            self.reject(hash, &slot, "exceeds the 8 MiB limit")?;
+        }
+        if overflow && !std::mem::replace(&mut self.overflowed, true) {
+            self.error("the document has too many Profiles; some are not synced")?;
         }
         Ok(newest)
     }
 
-    fn delivered(&self, payload: Payload) -> &u64 {
-        match payload {
-            Payload::Workspace => &self.state.delivered_workspace_us,
-            Payload::Settings => &self.state.delivered_settings_us,
-        }
-    }
-
-    async fn deliver(&mut self, payload: Payload, entry: &Entry) -> Result<()> {
+    async fn deliver(&mut self, slot: &Slot, entry: &Entry) -> Result<()> {
         let hash = entry.content_hash();
         let node = self.node()?;
         if !node.has(hash).await {
@@ -917,35 +1009,33 @@ impl<W: Write> Helper<W> {
         }
         let bytes = match node.read(hash, MAX_BYTES as u64).await {
             Ok(bytes) => bytes,
-            Err(err) => return self.reject(hash, payload, &format!("is unreadable: {err:#}")),
+            Err(err) => return self.reject(hash, slot, &format!("is unreadable: {err:#}")),
         };
-        let Some(json) = std::str::from_utf8(&bytes).ok().filter(|_| is_json(&bytes)) else {
-            return self.reject(hash, payload, "is not valid JSON");
+        let push = match decode_envelope(slot, &bytes) {
+            Ok(push) => push,
+            Err(reason) => return self.reject(hash, slot, reason),
         };
-        let event = payload.event(entry.author().to_string(), entry.timestamp(), json);
+        let event = push.event(entry.author().to_string(), entry.timestamp());
         match self.output.emit(&event) {
             Ok(()) => {}
             Err(err) if err.kind() == std::io::ErrorKind::InvalidData => {
-                return self.reject(hash, payload, "exceeds the 8 MiB line limit");
+                return self.reject(hash, slot, "exceeds the 8 MiB line limit");
             }
             Err(err) => return Err(err.into()),
         }
-        match payload {
-            Payload::Workspace => self.state.delivered_workspace_us = entry.timestamp(),
-            Payload::Settings => self.state.delivered_settings_us = entry.timestamp(),
-        }
+        self.state.delivered.insert(slot.key(), written(entry));
         self.save_state()
     }
 
     /// Reports unusable remote content once and skips it from then on.
-    fn reject(&mut self, hash: Hash, payload: Payload, reason: &str) -> Result<()> {
+    fn reject(&mut self, hash: Hash, slot: &Slot, reason: &str) -> Result<()> {
         if self.rejected.len() >= MAX_REMEMBERED {
             self.rejected.clear();
         }
-        if self.rejected.insert(hash) {
+        if self.rejected.insert((slot.key(), hash)) {
             // An older acceptable entry may be next in line.
             self.wake.notify_one();
-            self.error(&format!("remote {} {reason}", payload.key()))?;
+            self.error(&format!("remote {} {reason}", slot.key()))?;
         }
         Ok(())
     }
@@ -1119,6 +1209,14 @@ impl<W: Write> Helper<W> {
             self.last_status = Some(status);
         }
         Ok(())
+    }
+}
+
+/// Identifies a write and orders it among others.
+fn written(entry: &Entry) -> Delivered {
+    Delivered {
+        timestamp_us: entry.timestamp(),
+        author: entry.author().to_string(),
     }
 }
 

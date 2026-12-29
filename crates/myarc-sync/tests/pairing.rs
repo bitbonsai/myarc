@@ -58,7 +58,24 @@ fn respond(device: &mut Device, request: &Value, accept: bool) {
 
 /// Starts pairing and returns the requests both users see.
 fn ask(a: &mut Device, b: &mut Device, id_a: &str, id_b: &str) -> (Value, Value) {
-    let reply = a.ok(json!({"cmd": "pair_peer", "node_id": id_b}));
+    let requests = ask_with(a, b, id_a, id_b, json!({}));
+    // Without a choice, both merge.
+    assert_eq!(requests.0["mode"], "merge");
+    assert_eq!(requests.1["mode"], "merge");
+    requests
+}
+
+/// The same with more fields in the command.
+fn ask_with(
+    a: &mut Device,
+    b: &mut Device,
+    id_a: &str,
+    id_b: &str,
+    mut command: Value,
+) -> (Value, Value) {
+    command["cmd"] = json!("pair_peer");
+    command["node_id"] = json!(id_b);
+    let reply = a.ok(command);
     let (at_a, at_b) = (wait_type(a, "pair_request"), wait_type(b, "pair_request"));
     assert_eq!(at_a["session_id"], reply["session_id"]);
     assert_eq!(at_a["direction"], "outgoing");
@@ -198,6 +215,8 @@ fn accepting_on_both_sides_pairs_and_syncs() {
             (&result["ok"], &result["peer_name"]),
             (&json!(true), &json!(name))
         );
+        assert_eq!(result["initial_sync"], "merge");
+        assert_eq!(result["replace_epoch"], 0);
         wait_type(device, "status");
     }
     wait_content(&mut b, "remote_workspace", r#"{"spaces":[1]}"#);
@@ -253,6 +272,152 @@ fn both_users_can_ask_at_the_same_time() {
         });
     }
     check_sync(&mut a, &mut b);
+}
+
+const SEND: &str = "send_authoritative";
+const RECEIVE: &str = "receive_authoritative";
+
+fn now_ms() -> u64 {
+    let now = std::time::SystemTime::now();
+    let elapsed = now.duration_since(std::time::UNIX_EPOCH).unwrap();
+    elapsed.as_millis() as u64
+}
+
+/// Checks that two pairing results complement each other, then syncs both ways
+/// like browsers do: the main device replaces, and the other one edits later.
+fn check_authority(a: (&mut Device, &Value), b: (&mut Device, &Value), a_is_main: bool) {
+    let (a, at_a) = a;
+    let (b, at_b) = b;
+    let expected = if a_is_main {
+        [SEND, RECEIVE]
+    } else {
+        [RECEIVE, SEND]
+    };
+    assert_eq!([&at_a["initial_sync"], &at_b["initial_sync"]], expected);
+    let epoch = at_a["replace_epoch"].as_u64().unwrap();
+    assert_eq!(at_b["replace_epoch"], epoch);
+    assert!(now_ms().abs_diff(epoch) < 120_000, "{epoch}");
+
+    let (main, other) = if a_is_main { (a, b) } else { (b, a) };
+    for (cmd, key) in [
+        ("push_workspace", "work"),
+        ("push_settings", "work"),
+        ("push_settings", "__global__"),
+    ] {
+        main.ok(json!({
+            "cmd": cmd,
+            "profile_key": key,
+            "profile_name": "Work",
+            "json": r#"{"from":"main"}"#,
+            "replace_epoch": epoch,
+        }));
+        let kind = cmd.replace("push", "remote");
+        other.wait_seen(&kind, |event| {
+            event["type"] == kind.as_str()
+                && event["profile_key"] == key
+                && event["json"] == r#"{"from":"main"}"#
+                && event["replace_epoch"] == epoch
+        });
+    }
+    other.ok(json!({"cmd": "push_workspace", "profile_key": "work", "json": "[2]"}));
+    main.wait_seen("later edit", |event| {
+        event["json"] == "[2]" && event["replace_epoch"] == 0
+    });
+}
+
+/// Asserts that no content of the other device came before the result.
+fn check_order(device: &Device, is_result: impl Fn(&Value) -> bool) {
+    let result = device.seen.iter().position(is_result).unwrap();
+    let early = device.seen[..result]
+        .iter()
+        .filter(|event| event["type"].as_str().unwrap().starts_with("remote_"));
+    assert_eq!(early.count(), 0, "content came before the result");
+}
+
+fn nearby_pairing_with_a_main_device(mode: &str, flipped: &str) {
+    let (dir_a, dir_b) = (TempDir::new(), TempDir::new());
+    let port = free_port();
+    let (mut a, id_a) = on_lan(&dir_a, "Studio", "macos", &port);
+    let (mut b, id_b) = on_lan(&dir_b, "x1", "linux", &port);
+    // Each has content of its own before.
+    a.ok(json!({"cmd": "push_workspace", "profile_key": "work", "json": "[1]"}));
+    b.ok(json!({"cmd": "push_workspace", "profile_key": "work", "json": "[9]"}));
+    wait_nearby(&mut a, &id_b);
+    let bad = json!({"cmd": "pair_peer", "node_id": id_b, "mode": "replace"});
+    assert_eq!(
+        a.refused(bad),
+        "mode must be merge, prefer_self or prefer_peer"
+    );
+    let (at_a, at_b) = ask_with(&mut a, &mut b, &id_a, &id_b, json!({"mode": mode}));
+    assert_eq!(at_a["mode"], mode);
+    assert_eq!(at_b["mode"], flipped);
+    respond(&mut a, &at_a, true);
+    respond(&mut b, &at_b, true);
+    let is_result = |event: &Value| event["type"] == "pair_result";
+    let result_a = a.wait("pair_result", is_result);
+    let result_b = b.wait("pair_result", is_result);
+    for (result, request, name) in [(&result_a, &at_a, "x1"), (&result_b, &at_b, "Studio")] {
+        assert_eq!(result["session_id"], request["session_id"]);
+        assert_eq!(result["ok"], true);
+        assert_eq!(result["peer_name"], name);
+    }
+    check_authority(
+        (&mut a, &result_a),
+        (&mut b, &result_b),
+        mode == "prefer_self",
+    );
+    check_order(&a, is_result);
+    check_order(&b, is_result);
+}
+
+#[test]
+fn the_asking_device_can_be_the_main_one() {
+    nearby_pairing_with_a_main_device("prefer_self", "prefer_peer");
+}
+
+#[test]
+fn the_answering_device_can_be_the_main_one() {
+    nearby_pairing_with_a_main_device("prefer_peer", "prefer_self");
+}
+
+fn code_pairing_with_a_main_device(mode: &str) {
+    let relay = Relay::start();
+    let dirs = [TempDir::new(), TempDir::new()];
+    let (mut host, _) = relay.device(&dirs[0], "Studio", "120");
+    let (mut guest, _) = relay.device(&dirs[1], "x1", "120");
+    host.ok(json!({"cmd": "push_workspace", "profile_key": "work", "json": "[1]"}));
+    let code = offer(&mut host, 120);
+    let bad = json!({"cmd": "join_code", "code": code, "mode": ""});
+    assert_eq!(
+        guest.refused(bad),
+        "mode must be merge, prefer_self or prefer_peer"
+    );
+    let reply = guest.ok(json!({"cmd": "join_code", "code": code, "mode": mode}));
+    assert_eq!(reply["peer_name"], "Studio");
+    let is_result = |event: &Value| event["type"] == "pair_result";
+    let result = host.wait("pair_result", is_result);
+    assert!(result["session_id"].as_str().unwrap().starts_with("code-"));
+    assert_eq!(result["ok"], true);
+    assert_eq!(result["peer_name"], "x1");
+    check_authority(
+        (&mut guest, &reply),
+        (&mut host, &result),
+        mode == "prefer_self",
+    );
+    check_order(&host, is_result);
+    check_order(&guest, |event| event["id"] == reply["id"]);
+    // The guest has the reply and needs no second result.
+    assert!(!guest.seen.iter().any(is_result));
+}
+
+#[test]
+fn the_device_that_types_a_code_can_be_the_main_one() {
+    code_pairing_with_a_main_device("prefer_self");
+}
+
+#[test]
+fn the_device_that_shows_a_code_can_be_the_main_one() {
+    code_pairing_with_a_main_device("prefer_peer");
 }
 
 /// A relay on this machine and the runtime it lives in.
@@ -324,7 +489,14 @@ fn a_typed_code_pairs_and_syncs_once() {
     assert_eq!(error, WRONG);
 
     let typed = code.to_lowercase().replace(' ', "-");
-    b.ok(json!({"cmd": "join_code", "code": typed}));
+    let reply = b.ok(json!({"cmd": "join_code", "code": typed}));
+    let result = wait_type(&mut a, "pair_result");
+    for (event, name) in [(&reply, "A"), (&result, "B")] {
+        assert_eq!(event["ok"], true);
+        assert_eq!(event["peer_name"], name);
+        assert_eq!(event["initial_sync"], "merge");
+        assert_eq!(event["replace_epoch"], 0);
+    }
     wait_content(&mut b, "remote_workspace", r#"{"spaces":[1]}"#);
     check_sync(&mut a, &mut b);
     a.ok(json!({"cmd": "sync_now"}));
@@ -336,6 +508,8 @@ fn a_typed_code_pairs_and_syncs_once() {
     let error = c.refused(json!({"cmd": "join_code", "code": code}));
     assert_eq!(error, NOBODY);
     let ticket = a.ticket();
+    let error = c.refused(json!({"cmd": "join_code", "code": ticket, "mode": "prefer_self"}));
+    assert_eq!(error, "a ticket can only merge; use a pairing code");
     c.ok(json!({"cmd": "join_code", "code": ticket}));
     wait_content(&mut c, "remote_workspace", r#"{"from":"a"}"#);
 

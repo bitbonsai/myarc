@@ -3,6 +3,7 @@
 //! `iroh-docs` and `iroh-blobs` keep the document, its write key, the author key
 //! and the content. This module adds the device key and a small `state.json`.
 
+use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
@@ -32,9 +33,15 @@ pub struct State {
     pub port_v4: u16,
     pub port_v6: u16,
     pub last_sync_ms: u64,
-    /// Timestamp of the newest remote write already sent to the browser.
-    pub delivered_workspace_us: u64,
-    pub delivered_settings_us: u64,
+    /// The newest remote write already sent to the browser, by document key.
+    pub delivered: BTreeMap<String, Delivered>,
+}
+
+/// A write, ordered like the document orders them: by time, then author.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct Delivered {
+    pub timestamp_us: u64,
+    pub author: String,
 }
 
 impl State {
@@ -206,7 +213,13 @@ mod tests {
         let mut state = State {
             port_v4: 7,
             last_sync_ms: 9,
-            delivered_workspace_us: 9,
+            delivered: BTreeMap::from([(
+                "global/settings".into(),
+                Delivered {
+                    timestamp_us: 9,
+                    author: "a".into(),
+                },
+            )]),
             ..State::default()
         };
         state.remember(SecretKey::from_bytes(&[1; 32]).public(), []);
