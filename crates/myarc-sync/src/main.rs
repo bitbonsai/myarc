@@ -34,7 +34,7 @@ const VERSION: &str = match option_env!("MYARC_VERSION") {
 };
 const USAGE: &str = "usage: myarc-sync --data-dir <dir> --device-name <name> \
                      --os <macos|linux> [--relay-url <url>] [--no-lan-discovery | \
-                     --lan-port <port>] [--code-ttl <seconds>]\n       myarc-sync --version";
+                     --lan-port <port>] [--code-ttl <seconds>] [--relay-only]\n       myarc-sync --version";
 /// After stdin closes, the process ends by then even if a command hangs. The
 /// protocol allows 2 s.
 const EXIT_DEADLINE: Duration = Duration::from_millis(1800);
@@ -77,16 +77,24 @@ struct Args {
     lan_port: Option<u16>,
     /// How long a pairing code works. Only tests need a shorter time.
     code_ttl: Duration,
+    /// Whether to leave out direct connections. Only tests need it, to stand in
+    /// for a firewall.
+    relay_only: bool,
 }
 
 impl Args {
     fn parse(args: Vec<String>) -> Result<Self> {
         let (mut data_dir, mut device_name, mut os, mut relay) = (None, None, None, None);
-        let (mut lan_port, mut code_ttl, mut no_lan) = (None, None, false);
+        let (mut lan_port, mut code_ttl) = (None, None);
+        let (mut no_lan, mut relay_only) = (false, false);
         let mut args = args.into_iter();
         while let Some(flag) = args.next() {
             if flag == "--no-lan-discovery" {
                 no_lan = true;
+                continue;
+            }
+            if flag == "--relay-only" {
+                relay_only = true;
                 continue;
             }
             let slot = match flag.as_str() {
@@ -137,6 +145,7 @@ impl Args {
             relay: relay.as_deref().map(node::parse_relay).transpose()?,
             lan_port: (!no_lan).then_some(lan_port),
             code_ttl,
+            relay_only,
         })
     }
 }
@@ -162,6 +171,7 @@ fn run(args: Args) -> Result<()> {
         relay: args.relay,
         lan_port: args.lan_port,
         code_ttl: args.code_ttl,
+        relay_only: args.relay_only,
     };
     let helper = Helper::new(config, state, std::io::stdout());
     let result = runtime.block_on(helper.run(receiver));

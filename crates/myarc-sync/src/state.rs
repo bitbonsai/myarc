@@ -10,7 +10,7 @@ use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use iroh::{EndpointAddr, EndpointId, SecretKey, TransportAddr};
+use iroh::{EndpointAddr, EndpointId, RelayUrl, SecretKey, TransportAddr};
 use iroh_docs::NamespaceId;
 use serde::{Deserialize, Serialize};
 
@@ -62,7 +62,8 @@ impl State {
 
     /// Merges what is known about a device. Fresh IP addresses replace the saved
     /// ones. A saved relay stays when the new information names none, because a
-    /// direct connection doesn't report it.
+    /// direct connection doesn't report it. A device has one relay at a time, so
+    /// only the first one given is kept, and it replaces the saved one.
     pub fn remember(&mut self, id: EndpointId, addrs: impl IntoIterator<Item = TransportAddr>) {
         let mut addrs: Vec<_> = addrs.into_iter().collect();
         let at = self.peers.iter().position(|peer| peer.id == id);
@@ -79,6 +80,8 @@ impl State {
         }
         // Relays first, so the cap never drops them.
         addrs.sort_by_key(|addr| !addr.is_relay());
+        let relays = addrs.iter().filter(|addr| addr.is_relay()).count();
+        addrs.drain(1.min(relays)..relays);
         addrs.truncate(MAX_ADDRS);
         let peer = EndpointAddr::from_parts(id, addrs);
         match at {
@@ -91,6 +94,20 @@ impl State {
             }
         }
     }
+}
+
+/// Picks the relay to save for a device from all that iroh ever saw it use. Each
+/// comes with whether it is in use now.
+///
+/// The saved one stays while it works, or while none does.
+pub fn current_relay(
+    saved: Option<&RelayUrl>,
+    seen: impl IntoIterator<Item = (RelayUrl, bool)>,
+) -> Option<RelayUrl> {
+    seen.into_iter()
+        .filter(|(relay, in_use)| *in_use || saved.is_none_or(|saved| saved == relay))
+        .max_by_key(|(relay, in_use)| (*in_use, saved == Some(relay)))
+        .map(|(relay, _)| relay)
 }
 
 /// The data directory.
@@ -210,6 +227,52 @@ mod tests {
             state.remember(SecretKey::from_bytes(&[seed; 32]).public(), []);
         }
         assert_eq!(state.peers.len(), MAX_PEERS);
+    }
+
+    #[test]
+    fn a_new_relay_replaces_the_old_one() {
+        let id = SecretKey::from_bytes(&[1; 32]).public();
+        let relay =
+            |name: &str| TransportAddr::Relay(format!("https://{name}.example").parse().unwrap());
+        let mut state = State::default();
+        state.remember(id, [relay("use1"), ip("10.0.0.1:1")]);
+        state.remember(id, [relay("euc1")]);
+        let expected = [EndpointAddr::from_parts(
+            id,
+            [relay("euc1"), ip("10.0.0.1:1")],
+        )];
+        assert_eq!(state.peers, expected);
+        // Of several, the first counts.
+        state.remember(id, [ip("10.0.0.1:1"), relay("use1"), relay("euc1")]);
+        assert_eq!(state.peers[0].relay_urls().count(), 1);
+        assert!(state.peers[0].addrs.contains(&relay("use1")));
+
+        // A file from before may hold both.
+        state.peers[0].addrs.insert(relay("euc1"));
+        state.remember(id, []);
+        assert_eq!(state.peers[0].relay_urls().count(), 1);
+        assert_eq!(state.peers[0].ip_addrs().count(), 1);
+    }
+
+    #[test]
+    fn the_relay_in_use_is_saved() {
+        let [old, new]: [RelayUrl; 2] =
+            ["https://use1.example", "https://euc1.example"].map(|url| url.parse().unwrap());
+        let pick = |saved: Option<&RelayUrl>, old_used, new_used| {
+            let seen = [(old.clone(), old_used), (new.clone(), new_used)];
+            let reversed = seen.clone().into_iter().rev();
+            let picked = current_relay(saved, seen.clone());
+            if saved.is_some() || old_used != new_used {
+                assert_eq!(picked, current_relay(saved, reversed));
+            }
+            picked
+        };
+        assert_eq!(pick(Some(&old), false, true).as_ref(), Some(&new));
+        assert_eq!(pick(Some(&old), true, true).as_ref(), Some(&old));
+        assert_eq!(pick(Some(&old), false, false).as_ref(), Some(&old));
+        assert_eq!(pick(None, true, false).as_ref(), Some(&old));
+        assert!(pick(None, false, false).is_some());
+        assert_eq!(current_relay(Some(&old), []), None);
     }
 
     #[test]
