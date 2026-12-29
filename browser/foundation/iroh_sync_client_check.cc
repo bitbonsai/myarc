@@ -47,6 +47,31 @@ void Emit(base::DictValue event) {
   std::cout << base::WriteJson(event).value() << "\n" << std::flush;
 }
 
+void EmitPairRequest(const std::string& session, std::string_view direction) {
+  Emit(base::DictValue()
+           .Set("type", "pair_request")
+           .Set("session_id", session)
+           .Set("peer_node_id", "c")
+           .Set("peer_name", "thinkpad\n")
+           .Set("peer_os", "linux")
+           .Set("code", "482 917")
+           .Set("direction", direction)
+           .Set("expires_ms", 60000));
+}
+
+void EmitPairResult(const std::string& session, bool ok) {
+  auto result = base::DictValue()
+                    .Set("type", "pair_result")
+                    .Set("session_id", session)
+                    .Set("ok", ok);
+  if (ok) {
+    result.Set("peer_name", "thinkpad");
+  } else {
+    result.Set("error", "Cancelled");
+  }
+  Emit(std::move(result));
+}
+
 int RunHelper(const std::vector<std::string>& args) {
   const base::FilePath data_dir(args[2]);
   std::ofstream(data_dir.Append("pid").value()) << getpid();
@@ -83,7 +108,15 @@ int RunHelper(const std::vector<std::string>& args) {
                         .Append(base::DictValue()
                                     .Set("node_id", "b")
                                     .Set("name", "x1\n")
-                                    .Set("os", "linux"))));
+                                    .Set("os", "linux")))
+               .Set("nearby",
+                    base::ListValue()
+                        .Append(base::DictValue()
+                                    .Set("node_id", "c")
+                                    .Set("name", "thinkpad\t")
+                                    .Set("os", "linux"))
+                        .Append(base::DictValue().Set("name", "no id"))
+                        .Append(base::DictValue().Set("node_id", "d"))));
     } else if (cmd == "export_ticket") {
       reply.Set("ticket", "docabc123");
       Emit(std::move(reply));
@@ -94,6 +127,47 @@ int RunHelper(const std::vector<std::string>& args) {
         reply.Set("error", "ticket expired");
       } else if (ticket == "dochang") {
         hang = true;
+      }
+      Emit(std::move(reply));
+    } else if (cmd == "pair_peer") {
+      const std::string node = *command->FindString("node_id");
+      if (node == "gone") {
+        reply.Set("ok", false);
+        reply.Set("error", "unreachable");
+        Emit(std::move(reply));
+        continue;
+      }
+      reply.Set("session_id", "s-" + node);
+      Emit(std::move(reply));
+      if (node == "refuses") {
+        // Fails before there is a code.
+        EmitPairResult("s-" + node, false);
+      } else {
+        EmitPairRequest("s-" + node, "outgoing");
+      }
+    } else if (cmd == "pair_respond") {
+      const std::string session = *command->FindString("session_id");
+      const bool accept = *command->FindBool("accept");
+      std::ofstream(data_dir.Append("answers").value(), std::ios::app)
+          << session << (accept ? " yes\n" : " no\n");
+      Emit(std::move(reply));
+      // "s-slow" waits for its other user forever.
+      if (session != "s-slow" || !accept) {
+        EmitPairResult(session, accept);
+      }
+    } else if (cmd == "start_code_pair") {
+      reply.Set("code", "42-coral-pine");
+      reply.Set("expires_in_secs", 120);
+      Emit(std::move(reply));
+    } else if (cmd == "cancel_code_pair") {
+      Emit(std::move(reply));
+      // Stands in for another device that asks to pair, then a second one.
+      EmitPairRequest("in-1", "incoming");
+      EmitPairRequest("in-2", "incoming");
+    } else if (cmd == "join_code") {
+      if (*command->FindString("code") != "42-coral-pine") {
+        reply.Set("ok", false);
+        reply.Set("error", "code expired");
       }
       Emit(std::move(reply));
     } else if (cmd == "push_settings") {
@@ -125,9 +199,11 @@ int RunHelper(const std::vector<std::string>& args) {
 class Recorder : public IrohSyncClient::Observer {
  public:
   void OnSyncReady() override { ++ready; }
+  void OnJoinedByPairing() override { ++joined; }
   void OnRemoteWorkspace(std::string json) override { workspace = json; }
   void OnRemoteSettings(std::string json) override { settings = json; }
   int ready = 0;
+  int joined = 0;
   std::string workspace;
   std::string settings;
 };
@@ -156,6 +232,113 @@ int HelperPid(const base::FilePath& dir) {
 
 bool IsAlive(int pid) {
   return pid > 0 && kill(pid, 0) == 0;
+}
+
+void CheckPairing(IrohSyncClient& client,
+                  const Recorder& recorder,
+                  const base::FilePath& dir) {
+  const std::vector<IrohSyncClient::NearbyDevice>& nearby =
+      client.status().nearby;
+  Expect(nearby.size() == 2 && nearby[0].node_id == "c" &&
+             nearby[0].name == "thinkpad" && nearby[0].os == "linux" &&
+             nearby[1].node_id == "d" && nearby[1].name == "Unnamed device",
+         "nearby devices are read, and ones without an ID dropped");
+
+  // Runs `start` and returns the error it reports.
+  const auto run =
+      [](base::FunctionRef<void(IrohSyncClient::DoneCallback)> start) {
+        std::optional<std::string> result;
+        start(base::BindOnce(
+            [](std::optional<std::string>* out, const std::string& error) {
+              *out = error;
+            },
+            &result));
+        WaitFor([&] { return result.has_value(); });
+        return result.value_or("no reply");
+      };
+  const auto pair = [&](std::string_view node) {
+    return run([&](IrohSyncClient::DoneCallback done) {
+      client.PairNearbyDevice(node, std::move(done));
+    });
+  };
+  const auto respond = [&](std::string_view session, bool accept) {
+    return run([&](IrohSyncClient::DoneCallback done) {
+      client.RespondToPairRequest(session, accept, std::move(done));
+    });
+  };
+  const auto join = [&](std::string_view code) {
+    return run([&](IrohSyncClient::DoneCallback done) {
+      client.JoinWithCode(code, std::move(done));
+    });
+  };
+  const auto settled = [&] {
+    return !client.pair_request() && client.pairing_with().empty();
+  };
+
+  Expect(pair("gone") == "unreachable" && settled(),
+         "a device that can't be asked ends the pairing");
+  Expect(pair("refuses").empty() && WaitFor(settled) &&
+             client.pair_error() == "Pairing with that device was cancelled.",
+         "a pairing can fail before its code");
+
+  Expect(pair("c").empty() && WaitFor([&] { return client.pair_request(); }),
+         "asking a device brings a code");
+  if (const IrohSyncClient::PairRequest* request = client.pair_request()) {
+    Expect(request->session_id == "s-c" && request->peer_name == "thinkpad" &&
+               request->peer_os == "linux" && request->code == "482 917" &&
+               !request->incoming && !request->accepted &&
+               client.pairing_with().empty() && client.pair_error().empty(),
+           "the code comes with the other device");
+  }
+  Expect(!pair("d").empty(), "one pairing runs at a time");
+  Expect(!respond("s-other", true).empty() && client.pair_request(),
+         "an answer to another session is refused");
+  Expect(respond("s-c", true).empty() && WaitFor(settled) &&
+             client.pair_error().empty() && recorder.joined == 0,
+         "accepting pairs, and the one that asked keeps its document");
+
+  pair("slow");
+  WaitFor([&] { return client.pair_request(); });
+  Expect(respond("s-slow", true).empty() && client.pair_request() &&
+             client.pair_request()->accepted,
+         "an accepted pairing waits for the other device");
+  Expect(respond("s-slow", false).empty() && settled() &&
+             client.pair_error().empty(),
+         "cancelling here hides it at once, without an error");
+
+  std::string code;
+  client.StartCodePair(base::BindOnce(
+      [](std::string* out,
+         base::expected<IrohSyncClient::PairCode, std::string> code) {
+        *out = code.has_value() && code->expires_in == base::Seconds(120)
+                   ? code->code
+                   : "failed";
+      },
+      &code));
+  Expect(WaitFor([&] { return !code.empty(); }) && code == "42-coral-pine",
+         "a pairing code is made");
+
+  // The stand-in answers this with two devices asking to pair.
+  client.CancelCodePair();
+  std::string answers;
+  Expect(WaitFor([&] {
+           base::ReadFileToString(dir.Append("answers"), &answers);
+           return answers.find("in-2 no\n") != std::string::npos;
+         }) && client.pair_request() &&
+             client.pair_request()->session_id == "in-1" &&
+             client.pair_request()->incoming,
+         "a second device can't replace the code on screen");
+  Expect(respond("in-1", true).empty() &&
+             WaitFor([&] { return recorder.joined == 1; }) && settled(),
+         "accepting another device's request joins its document");
+
+  Expect(join("  42 Coral  Pine\n").empty(), "a code is taken as typed");
+  Expect(join("1-wrong-code") == "code expired",
+         "the helper refuses an old code");
+  Expect(join("https://a.test/").find("pairing code") != std::string::npos,
+         "what is no code is refused here");
+  Expect(join("docgood").empty() && join("docbad") == "ticket expired",
+         "the code field takes a ticket");
 }
 
 void RunChecks(const base::FilePath& self) {
@@ -229,6 +412,8 @@ void RunChecks(const base::FilePath& self) {
          "what is no ticket is refused here");
   Expect(join("docbad") == "ticket expired", "the helper's error comes back");
   Expect(join("  docgood\n").empty(), "a ticket is joined");
+
+  CheckPairing(client, recorder, dir);
 
   // Past any pipe buffer in both directions, several times over.
   const std::string big =

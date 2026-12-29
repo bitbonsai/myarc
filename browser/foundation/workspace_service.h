@@ -141,8 +141,18 @@ class WorkspaceService final : public base::SupportsUserData::Data,
       base::RepeatingClosure callback);
   void DirectSyncNow();
   void ExportDirectSyncTicket(IrohSyncClient::TicketCallback callback);
-  void JoinDirectSync(std::string_view ticket,
-                      IrohSyncClient::DoneCallback callback);
+  // Pairing; see IrohSyncClient. SubscribeDirectSync hears of every change.
+  void PairNearbyDevice(std::string_view node_id,
+                        IrohSyncClient::DoneCallback callback);
+  void RespondToPairRequest(std::string_view session_id,
+                            bool accept,
+                            IrohSyncClient::DoneCallback callback);
+  // The pairing to confirm or waiting for the other device, or null.
+  const IrohSyncClient::PairRequest* PendingPairRequest() const;
+  void StartCodePair(IrohSyncClient::PairCodeCallback callback);
+  void CancelCodePair();
+  void JoinWithCode(std::string_view code_or_ticket,
+                    IrohSyncClient::DoneCallback callback);
   // Stops syncing with the other devices and starts over alone. Nothing
   // synced so far is removed on any of them.
   void LeaveDirectSync(IrohSyncClient::DoneCallback callback);
@@ -436,6 +446,7 @@ class WorkspaceService final : public base::SupportsUserData::Data,
   // IrohSyncClient::Observer:
   void OnSyncStatusChanged() override;
   void OnSyncReady() override;
+  void OnJoinedByPairing() override;
   void OnRemoteWorkspace(std::string json) override;
   void OnRemoteSettings(std::string json) override;
 

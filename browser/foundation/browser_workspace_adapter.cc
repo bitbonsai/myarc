@@ -43,6 +43,7 @@
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/ui/browser_commands.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
 #include "chrome/browser/ui/browser_window/public/desktop_browser_window_capabilities.h"
 #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
 #include "chrome/browser/ui/navigator/browser_navigator.h"
@@ -79,9 +80,12 @@
 #include "myarc/app_activation.h"
 #include "myarc/agent_profile.h"
 #include "myarc/arc_import.h"
+#include "myarc/command_ids.h"
 #include "myarc/control_host.h"
 #include "myarc/control_tabs.h"
+#include "myarc/iroh_sync_client.h"
 #include "myarc/mini_player_controller.h"
+#include "myarc/settings_window.h"
 #include "myarc/site_icon_fetcher.h"
 #include "myarc/tab_switcher.h"
 #include "myarc/test_buildflags.h"
@@ -326,11 +330,102 @@ class NotificationWatcher final : public NotificationDisplayService::Observer {
       observation_{this};
 };
 
+void OpenPairRequest(base::WeakPtr<BrowserWindowInterface> browser) {
+  if (!browser) {
+    return;
+  }
+  // The open Settings window may belong to another window of this Profile.
+  if (!SettingsWindow::ActivateOpen(browser->GetProfile()->GetOriginalProfile(),
+                                    /*inactive=*/false)) {
+    // Opens on Advanced, for the next line to change. IDC_OPTIONS would open
+    // chrome://settings on macOS, where only the app menu knows this window.
+    chrome::ExecuteCommand(browser.get(), IDC_MYARC_HELP_RESTORE_DATA);
+  }
+  SettingsWindow::ShowPairRequestInOpen();
+}
+
+// Says in a toast that another device asks to pair for Direct Sync, unless
+// Settings > General is in front and shows it already. The answer is given
+// there, beside the code to compare, and never from the toast.
+class PairRequestWatcher final {
+ public:
+  explicit PairRequestWatcher(Profile& profile)
+      : profile_(&profile),
+        toast_id_("pair_request_" + profile.GetBaseName().AsUTF8Unsafe()),
+        subscription_(
+            WorkspaceService::ForProfile(profile).SubscribeDirectSync(
+                base::BindRepeating(&PairRequestWatcher::Update,
+                                    base::Unretained(this)))) {}
+
+ private:
+  void Update() {
+    const IrohSyncClient::PairRequest* request =
+        WorkspaceService::ForProfile(*profile_).PendingPairRequest();
+    if (!request || !request->incoming || request->accepted) {
+      if (!session_.empty()) {
+        session_.clear();
+        DismissToastById(toast_id_);
+      }
+      return;
+    }
+    if (request->session_id == session_ ||
+        browser_shutdown::IsTryingToQuit()) {
+      return;
+    }
+    session_ = request->session_id;
+    if (SettingsWindow::IsGeneralActive(profile_)) {
+      return;
+    }
+    // Settings opens from a window of this Profile. The toast goes to the
+    // window in use, whose Space may belong to another Profile: a toast on a
+    // window ordered out for that would show it.
+    BrowserWindowInterface* owner = nullptr;
+    views::Widget* parent = nullptr;
+    ForEachCurrentBrowserWindowInterfaceOrderedByActivation(
+        [&](BrowserWindowInterface* browser) {
+          if (browser->GetType() != BrowserWindowInterface::TYPE_NORMAL ||
+              !browser->GetWindow()) {
+            return true;
+          }
+          if (!owner && browser->GetProfile() == profile_) {
+            owner = browser;
+          }
+          if (!parent) {
+            views::Widget* widget = views::Widget::GetWidgetForNativeWindow(
+                browser->GetWindow()->GetNativeWindow());
+            if (widget && widget->IsVisible() && !widget->IsClosed()) {
+              parent = widget;
+            }
+          }
+          return !owner || !parent;
+        });
+    if (!owner || !parent) {
+      return;
+    }
+    ToastSpec spec;
+    spec.id = toast_id_;
+    spec.title = base::UTF8ToUTF16(request->peer_name) + u" wants to sync";
+    spec.primary_label = u"Review";
+    spec.on_primary = base::BindOnce(&OpenPairRequest, owner->GetWeakPtr());
+    spec.show_close = true;
+    // Until the request is answered or runs out.
+    spec.duration = base::TimeDelta::Max();
+    ShowToast(parent, std::move(spec));
+  }
+
+  const raw_ptr<Profile> profile_;
+  const std::string toast_id_;
+  // The request last seen, or empty.
+  std::string session_;
+  const base::CallbackListSubscription subscription_;
+};
+
 // Runtime pointers locate live projections only, never persisted identities.
 struct Runtime : base::SupportsUserData::Data {
   std::unique_ptr<WorkspaceLifecycleBridge> lifecycle;
   std::unique_ptr<HistoryWatcher> history;
   std::unique_ptr<NotificationWatcher> notifications;
+  std::unique_ptr<PairRequestWatcher> pair_requests;
   std::vector<raw_ptr<BrowserWorkspaceAdapter>> adapters;
   std::map<content::WebContents*, uint64_t> pages;
   std::set<url::Origin> notified_origins;
@@ -897,6 +992,8 @@ BrowserWorkspaceAdapter::BrowserWorkspaceAdapter(
     runtime.history = std::make_unique<HistoryWatcher>(*profile_);
   if (!runtime.notifications)
     runtime.notifications = std::make_unique<NotificationWatcher>(*profile_);
+  if (!runtime.pair_requests && !profile_->IsOffTheRecord())
+    runtime.pair_requests = std::make_unique<PairRequestWatcher>(*profile_);
   if (browser_shutdown::IsTryingToQuit()) {
     BeginShutdown(*profile_);
   }

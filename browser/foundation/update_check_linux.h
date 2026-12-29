@@ -4,9 +4,18 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <string_view>
 
 class BrowserWindowInterface;
+class Profile;
+
+// Not base/functional/callback_forward.h: tools/check_update_toast.py compiles
+// this header without Chromium.
+namespace base {
+template <typename Signature>
+class OnceCallback;
+}  // namespace base
 
 namespace myarc {
 
@@ -19,6 +28,26 @@ namespace myarc {
 // build without a release label (dev builds), offline, or when the listing
 // has no Linux build. UI thread.
 void MaybeCheckForUpdate(BrowserWindowInterface& browser);
+
+enum class UpdateCheckResult {
+  kUpToDate,
+  kAvailable,
+  // The listing could not be read, as when offline.
+  kFailed,
+  // A build without a release label has nothing to compare.
+  kNoRelease,
+};
+
+// Reads the same listing now, for Settings, and shows nothing itself.
+// `version` is the newer build's when one is available. A second call drops
+// the first one's callback. `profile` must not be off the record. UI thread.
+void CheckForUpdateNow(
+    Profile& profile,
+    base::OnceCallback<void(UpdateCheckResult, const std::string& version)>
+        callback);
+
+// Opens the Linux download page in a tab of `profile` and shows its window.
+void OpenUpdateDownload(Profile& profile);
 
 namespace update_detail {
 

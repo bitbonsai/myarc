@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -49,17 +50,51 @@ class IrohSyncClient {
     bool is_self = false;
   };
 
+  // A myArc device on this network that this one doesn't sync with yet.
+  struct NearbyDevice {
+    std::string node_id;
+    std::string name;
+    // "macos" or "linux".
+    std::string os;
+  };
+
   struct Status {
     State state = State::kOff;
     std::vector<Device> devices;
+    std::vector<NearbyDevice> nearby;
     base::Time last_sync;
     // Why `state` is kError, for the user.
     std::string error;
   };
 
+  // Two devices about to pair. Both show `code`, and each user confirms that
+  // the other screen shows the same one.
+  struct PairRequest {
+    std::string session_id;
+    std::string peer_node_id;
+    std::string peer_name;
+    std::string peer_os;
+    // Six digits, such as "482 917".
+    std::string code;
+    // The other device asked.
+    bool incoming = false;
+    // Confirmed here; the other device has yet to.
+    bool accepted = false;
+  };
+
+  // A short code to type on a device that isn't nearby.
+  struct PairCode {
+    std::string code;
+    base::TimeDelta expires_in;
+  };
+
   class Observer : public base::CheckedObserver {
    public:
+    // Also runs when what the pairing accessors below report changes.
     virtual void OnSyncStatusChanged() {}
+    // Pairing ended with this device in the other one's document, as after
+    // JoinWithCode.
+    virtual void OnJoinedByPairing() {}
     // The helper has a document open, so pushes and tickets work. Runs again
     // after a restart and after Leave.
     virtual void OnSyncReady() {}
@@ -72,6 +107,8 @@ class IrohSyncClient {
   using DoneCallback = base::OnceCallback<void(const std::string& error)>;
   using TicketCallback =
       base::OnceCallback<void(base::expected<std::string, std::string>)>;
+  using PairCodeCallback =
+      base::OnceCallback<void(base::expected<PairCode, std::string>)>;
 
   // Largest line, and so largest document, sent or taken.
   static constexpr size_t kMaxLineBytes = 8 * 1024 * 1024;
@@ -98,6 +135,29 @@ class IrohSyncClient {
   // A ticket lets whoever has it read and write this Profile's sync document.
   void ExportTicket(TicketCallback callback);
   void JoinTicket(std::string_view ticket, DoneCallback callback);
+
+  // Asks a device in `status().nearby` to pair. The callback says whether it
+  // could be asked; pair_request() follows once both have a code to compare.
+  void PairNearbyDevice(std::string_view node_id, DoneCallback callback);
+  // Answers pair_request(). Accepting pairs once the other user does too.
+  void RespondToPairRequest(std::string_view session_id,
+                            bool accept,
+                            DoneCallback callback);
+  // The pairing to confirm or waiting for the other device, or null.
+  const PairRequest* pair_request() const;
+  // The nearby device being asked, until pair_request() has it; else empty.
+  const std::string& pairing_with() const { return pairing_with_; }
+  // Why the last pairing ended without a pair, for the user. Clears itself
+  // after a few seconds.
+  const std::string& pair_error() const { return pair_error_; }
+
+  // Makes a code that lets one device pair with JoinWithCode, in place of the
+  // one before.
+  void StartCodePair(PairCodeCallback callback);
+  void CancelCodePair();
+  // Pairs with the device that shows this code. Takes a ticket too.
+  void JoinWithCode(std::string_view code_or_ticket, DoneCallback callback);
+
   void PushWorkspace(const std::string& json,
                      DoneCallback callback = base::DoNothing());
   void PushSettings(const std::string& json,
@@ -122,6 +182,15 @@ class IrohSyncClient {
   // `generation` tells the helper that reports from one stopped before.
   void OnEvent(int generation, base::DictValue event);
   void OnStatusEvent(const base::DictValue& event);
+  void OnPairRequestEvent(const base::DictValue& event);
+  void OnPairResultEvent(const base::DictValue& event);
+  void OnPairAsked(std::string node_id, DoneCallback callback, Reply reply);
+  void OnPairAnswered(std::string session_id,
+                      DoneCallback callback,
+                      Reply reply);
+  // Drops the pairing in progress and shows `error` for a while, if any.
+  void EndPairing(std::string error);
+  void OnPairTimer();
   void OnExited(int generation, bool missing);
   void FailPending(const std::string& error);
   void SetError(std::string error);
@@ -139,6 +208,14 @@ class IrohSyncClient {
   base::OneShotTimer restart_timer_;
   Status status_;
   std::map<int, ReplyCallback> pending_;
+  // One pairing at a time. A declined one stays, hidden, until its result.
+  std::optional<PairRequest> pair_request_;
+  bool pair_declined_ = false;
+  std::string pairing_with_;
+  std::string pairing_session_;
+  std::string pair_error_;
+  // Ends a pairing the helper never finished, then clears `pair_error_`.
+  base::OneShotTimer pair_timer_;
   base::ObserverList<Observer> observers_;
   // Made by the first Start.
   base::SequenceBound<Core> core_;

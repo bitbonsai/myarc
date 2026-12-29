@@ -2129,36 +2129,87 @@ void WorkspaceService::ExportDirectSyncTicket(
   direct_client_->ExportTicket(std::move(callback));
 }
 
-void WorkspaceService::JoinDirectSync(std::string_view ticket,
-                                      IrohSyncClient::DoneCallback callback) {
+void WorkspaceService::PairNearbyDevice(std::string_view node_id,
+                                        IrohSyncClient::DoneCallback callback) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   if (!direct_client_) {
     std::move(callback).Run("Direct Sync is off.");
     return;
   }
-  direct_client_->JoinTicket(
-      ticket, base::BindOnce(
-                  [](base::WeakPtr<WorkspaceService> service,
-                     IrohSyncClient::DoneCallback callback,
-                     const std::string& error) {
-                    if (service && error.empty() &&
-                        service->IsDirectSyncEnabled()) {
-                      service->ForgetDirectSyncPushes();
-                      service->settings_joining_ = true;
-                      service->settings_wait_until_ =
-                          base::TimeTicks::Now() + kJoinSettingsWait;
-                      service->SyncFolderNow();
-                      base::SequencedTaskRunner::GetCurrentDefault()
-                          ->PostDelayedTask(
-                              FROM_HERE,
-                              base::BindOnce(
-                                  &WorkspaceService::ScheduleFolderSync,
-                                  service),
-                              kJoinSettingsWait);
-                    }
-                    std::move(callback).Run(error);
-                  },
-                  weak_factory_.GetWeakPtr(), std::move(callback)));
+  direct_client_->PairNearbyDevice(node_id, std::move(callback));
+}
+
+void WorkspaceService::RespondToPairRequest(
+    std::string_view session_id,
+    bool accept,
+    IrohSyncClient::DoneCallback callback) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!direct_client_) {
+    std::move(callback).Run("Direct Sync is off.");
+    return;
+  }
+  direct_client_->RespondToPairRequest(session_id, accept,
+                                       std::move(callback));
+}
+
+const IrohSyncClient::PairRequest* WorkspaceService::PendingPairRequest()
+    const {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  return direct_client_ ? direct_client_->pair_request() : nullptr;
+}
+
+void WorkspaceService::StartCodePair(
+    IrohSyncClient::PairCodeCallback callback) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!direct_client_) {
+    std::move(callback).Run(
+        base::unexpected(std::string("Direct Sync is off.")));
+    return;
+  }
+  direct_client_->StartCodePair(std::move(callback));
+}
+
+void WorkspaceService::CancelCodePair() {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (direct_client_) {
+    direct_client_->CancelCodePair();
+  }
+}
+
+void WorkspaceService::JoinWithCode(std::string_view code_or_ticket,
+                                    IrohSyncClient::DoneCallback callback) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!direct_client_) {
+    std::move(callback).Run("Direct Sync is off.");
+    return;
+  }
+  direct_client_->JoinWithCode(
+      code_or_ticket,
+      base::BindOnce(
+          [](base::WeakPtr<WorkspaceService> service,
+             IrohSyncClient::DoneCallback callback, const std::string& error) {
+            if (service && error.empty()) {
+              service->OnJoinedByPairing();
+            }
+            std::move(callback).Run(error);
+          },
+          weak_factory_.GetWeakPtr(), std::move(callback)));
+}
+
+void WorkspaceService::OnJoinedByPairing() {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!IsDirectSyncEnabled()) {
+    return;
+  }
+  ForgetDirectSyncPushes();
+  settings_joining_ = true;
+  settings_wait_until_ = base::TimeTicks::Now() + kJoinSettingsWait;
+  SyncFolderNow();
+  base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
+      FROM_HERE,
+      base::BindOnce(&WorkspaceService::ScheduleFolderSync,
+                     weak_factory_.GetWeakPtr()),
+      kJoinSettingsWait);
 }
 
 void WorkspaceService::LeaveDirectSync(IrohSyncClient::DoneCallback callback) {
@@ -2283,7 +2334,7 @@ void WorkspaceService::OnDirectSyncPushed(const char* pref,
     PushDirectSync();
   } else {
     LOG(WARNING) << "Direct Sync push failed: " << error;
-    // Otherwise the next change, Sync Now or restart tries again.
+    // Otherwise the next change, Sync or restart tries again.
     if (again) {
       ScheduleFolderSync();
     }

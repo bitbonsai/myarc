@@ -15,6 +15,10 @@ namespace myarc {
 // --myarc-test-update-feed=<appcast URL>, right away.
 void AddUpdaterMenuItem(NSMenu* app_menu, NSInteger index);
 
+// Checks for an update now, in the updater's own window, as that menu item
+// does. False when this build can't update itself.
+bool CheckForUpdates();
+
 // Rebinds the macOS "About myArc" menu item to open myArc's native About
 // window instead of Chromium's chrome://settings/help page.
 void BindAboutMenuItem(NSMenuItem* about_item);

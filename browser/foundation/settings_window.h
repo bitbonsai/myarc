@@ -128,6 +128,13 @@ class SettingsWindow {
   // Moves the open Settings window, if any, to Advanced > Agent Control.
   static void ShowAgentControlInOpen();
 
+  // Whether Settings of `profile` is the active window, on General.
+  static bool IsGeneralActive(const Profile* profile);
+
+  // Moves the open Settings window, if any, to General and scrolls to the
+  // device asking to pair for Direct Sync.
+  static void ShowPairRequestInOpen();
+
   // Opens this window on `section`. `inactive` keeps it from taking focus, for
   // background captures; it never takes focus while the app is in the
   // background.

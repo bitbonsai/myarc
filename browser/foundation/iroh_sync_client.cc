@@ -47,7 +47,14 @@ constexpr size_t kMaxTicketBytes = 16 * 1024;
 constexpr size_t kMaxDevices = 32;
 constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxErrorBytes = 240;
+constexpr size_t kMaxSessionBytes = 128;
+constexpr size_t kMaxPairCodeBytes = 64;
 constexpr base::TimeDelta kReplyTimeout = base::Seconds(60);
+// How long the helper gives both users to answer, unless it says otherwise,
+// and how much later this gives up on hearing from it.
+constexpr base::TimeDelta kPairTimeout = base::Seconds(60);
+constexpr base::TimeDelta kPairGrace = base::Seconds(5);
+constexpr base::TimeDelta kPairErrorShown = base::Seconds(12);
 // The helper exits within 2 s of its stdin closing.
 constexpr base::TimeDelta kExitGrace = base::Seconds(3);
 constexpr base::TimeDelta kExitPoll = base::Milliseconds(100);
@@ -55,6 +62,9 @@ constexpr auto kRestartDelays = std::to_array<base::TimeDelta>(
     {base::Seconds(2), base::Seconds(10), base::Minutes(1), base::Minutes(5)});
 // A helper that ran this long didn't crash for the reason it did before.
 constexpr base::TimeDelta kStableRun = base::Minutes(1);
+
+constexpr char kProblem[] =
+    "Direct Sync ran into a problem. Turn it off and on to try again.";
 
 #if BUILDFLAG(IS_MAC)
 constexpr char kOs[] = "macos";
@@ -71,6 +81,18 @@ std::string CleanText(std::string_view text, size_t max_bytes) {
   }
   return std::string(base::TrimWhitespaceASCII(
       base::TruncateUTF8ToByteSize(clean, max_bytes), base::TRIM_ALL));
+}
+
+// The field `key` of an event, cleaned, or empty.
+std::string TextField(const base::DictValue& dict,
+                      std::string_view key,
+                      size_t max_bytes = kMaxNameBytes) {
+  const std::string* text = dict.FindString(key);
+  return text ? CleanText(*text, max_bytes) : std::string();
+}
+
+std::string DeviceNameOr(std::string name) {
+  return name.empty() ? "Unnamed device" : name;
 }
 
 std::string DeviceName() {
@@ -469,6 +491,7 @@ void IrohSyncClient::Stop() {
   restart_timer_.Stop();
   core_.AsyncCall(&Core::Stop);
   status_ = Status();
+  EndPairing(std::string());
   auto weak = weak_factory_.GetWeakPtr();
   FailPending("Direct Sync is off.");
   if (weak) {
@@ -555,6 +578,143 @@ void IrohSyncClient::JoinTicket(std::string_view ticket,
            std::move(callback)));
 }
 
+void IrohSyncClient::PairNearbyDevice(std::string_view node_id,
+                                      DoneCallback callback) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (pair_request() || !pairing_with_.empty()) {
+    std::move(callback).Run("Finish pairing the other device first.");
+    return;
+  }
+  // Its own copy: the caller's may be in the status this replaces.
+  const std::string node(node_id);
+  EndPairing(std::string());
+  pairing_with_ = node;
+  pair_timer_.Start(FROM_HERE, kReplyTimeout + kPairGrace, this,
+                    &IrohSyncClient::OnPairTimer);
+  Send("pair_peer", base::DictValue().Set("node_id", node),
+       base::BindOnce(&IrohSyncClient::OnPairAsked, weak_factory_.GetWeakPtr(),
+                      node, std::move(callback)));
+  NotifyStatus();
+}
+
+void IrohSyncClient::OnPairAsked(std::string node_id,
+                                 DoneCallback callback,
+                                 Reply reply) {
+  auto weak = weak_factory_.GetWeakPtr();
+  if (pairing_with_ == node_id) {
+    if (reply.has_value()) {
+      pairing_session_ = TextField(*reply, "session_id", kMaxSessionBytes);
+    } else {
+      EndPairing(std::string());
+      NotifyStatus();
+    }
+  }
+  if (weak) {
+    std::move(callback).Run(reply.error_or(std::string()));
+  }
+}
+
+void IrohSyncClient::RespondToPairRequest(std::string_view session_id,
+                                          bool accept,
+                                          DoneCallback callback) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!pair_request() || pair_request_->session_id != session_id) {
+    std::move(callback).Run("That pairing has ended. Try again.");
+    return;
+  }
+  const std::string session = pair_request_->session_id;
+  if (accept) {
+    pair_request_->accepted = true;
+  } else {
+    pair_declined_ = true;
+  }
+  Send("pair_respond",
+       base::DictValue().Set("session_id", session).Set("accept", accept),
+       base::BindOnce(&IrohSyncClient::OnPairAnswered,
+                      weak_factory_.GetWeakPtr(), session,
+                      std::move(callback)));
+  NotifyStatus();
+}
+
+void IrohSyncClient::OnPairAnswered(std::string session_id,
+                                    DoneCallback callback,
+                                    Reply reply) {
+  auto weak = weak_factory_.GetWeakPtr();
+  if (!reply.has_value() && pair_request_ &&
+      pair_request_->session_id == session_id) {
+    EndPairing(std::string());
+    NotifyStatus();
+  }
+  if (weak) {
+    std::move(callback).Run(reply.error_or(std::string()));
+  }
+}
+
+const IrohSyncClient::PairRequest* IrohSyncClient::pair_request() const {
+  return pair_request_ && !pair_declined_ ? &*pair_request_ : nullptr;
+}
+
+void IrohSyncClient::StartCodePair(PairCodeCallback callback) {
+  Send("start_code_pair", base::DictValue(),
+       base::BindOnce(
+           [](PairCodeCallback callback, Reply reply) {
+             if (!reply.has_value()) {
+               std::move(callback).Run(
+                   base::unexpected(std::move(reply.error())));
+               return;
+             }
+             PairCode code{
+                 .code = TextField(*reply, "code", kMaxPairCodeBytes),
+                 .expires_in = base::Seconds(std::clamp(
+                     reply->FindInt("expires_in_secs").value_or(120), 1,
+                     3600))};
+             if (code.code.empty()) {
+               std::move(callback).Run(base::unexpected(
+                   std::string("No pairing code came back. Try again.")));
+               return;
+             }
+             std::move(callback).Run(base::ok(std::move(code)));
+           },
+           std::move(callback)));
+}
+
+void IrohSyncClient::CancelCodePair() {
+  Send("cancel_code_pair", base::DictValue(), base::DoNothing());
+}
+
+void IrohSyncClient::JoinWithCode(std::string_view code_or_ticket,
+                                  DoneCallback callback) {
+  const std::string_view trimmed =
+      base::TrimWhitespaceASCII(code_or_ticket, base::TRIM_ALL);
+  if (trimmed.starts_with("doc")) {
+    JoinTicket(trimmed, std::move(callback));
+    return;
+  }
+  // As people type it: "42 Coral Pine" is 42-coral-pine.
+  std::string code;
+  for (const char c : trimmed) {
+    if (!base::IsAsciiWhitespace(c)) {
+      code.push_back(base::ToLowerASCII(c));
+    } else if (!code.ends_with('-')) {
+      code.push_back('-');
+    }
+  }
+  if (code.empty() || code.size() > kMaxPairCodeBytes ||
+      !std::ranges::all_of(code, [](char c) {
+        return base::IsAsciiAlphaNumeric(c) || c == '-';
+      })) {
+    std::move(callback).Run(
+        "That isn’t a pairing code. Check it on the other device.");
+    return;
+  }
+  Send("join_code", base::DictValue().Set("code", code),
+       base::BindOnce(
+           [](DoneCallback callback, Reply reply) {
+             std::move(callback).Run(reply.error_or(std::string()));
+           },
+           std::move(callback)));
+}
+
 void IrohSyncClient::PushWorkspace(const std::string& json,
                                    DoneCallback callback) {
   Send("push_workspace", base::DictValue().Set("json", json),
@@ -601,6 +761,7 @@ void IrohSyncClient::OnLeft(DoneCallback callback, Reply reply) {
   if (reply.has_value() && wanted_ && running_) {
     ready_ = false;
     status_ = Status{.state = State::kStarting};
+    EndPairing(std::string());
     // Before the callback, so nothing it sends gets there first.
     OpenDocument();
     NotifyStatus();
@@ -686,6 +847,10 @@ void IrohSyncClient::OnEvent(int generation, base::DictValue event) {
                         : std::move(message)));
   } else if (*type == "status") {
     OnStatusEvent(event);
+  } else if (*type == "pair_request") {
+    OnPairRequestEvent(event);
+  } else if (*type == "pair_result") {
+    OnPairResultEvent(event);
   } else if (*type == "remote_workspace" || *type == "remote_settings") {
     std::string* json = event.FindString("json");
     if (!json || json->empty()) {
@@ -716,7 +881,7 @@ void IrohSyncClient::OnStatusEvent(const base::DictValue& event) {
     const std::string* error = event.FindString("error");
     status.error = error ? CleanText(*error, kMaxErrorBytes) : std::string();
     if (status.error.empty()) {
-      status.error = "Direct Sync ran into a problem. Try Sync Now.";
+      status.error = kProblem;
     }
   }
   if (const std::optional<double> ms = event.FindDouble("last_sync_ms");
@@ -730,20 +895,109 @@ void IrohSyncClient::OnStatusEvent(const base::DictValue& event) {
       if (!id || status.devices.size() == kMaxDevices) {
         continue;
       }
-      const std::string* name = dict->FindString("name");
-      const std::string* os = dict->FindString("os");
-      Device device{.id = CleanText(*id, kMaxNameBytes),
-                    .name = name ? CleanText(*name, kMaxNameBytes)
-                                 : std::string(),
-                    .os = os ? CleanText(*os, kMaxNameBytes) : std::string(),
-                    .is_self = dict->FindBool("is_self").value_or(false)};
-      if (device.name.empty()) {
-        device.name = "Unnamed device";
+      status.devices.push_back(
+          Device{.id = CleanText(*id, kMaxNameBytes),
+                 .name = DeviceNameOr(TextField(*dict, "name")),
+                 .os = TextField(*dict, "os"),
+                 .is_self = dict->FindBool("is_self").value_or(false)});
+    }
+  }
+  if (const base::ListValue* nearby = event.FindList("nearby")) {
+    for (const base::Value& value : *nearby) {
+      const base::DictValue* dict = value.GetIfDict();
+      std::string id = dict ? TextField(*dict, "node_id") : std::string();
+      if (id.empty() || status.nearby.size() == kMaxDevices) {
+        continue;
       }
-      status.devices.push_back(std::move(device));
+      status.nearby.push_back(
+          NearbyDevice{.node_id = std::move(id),
+                       .name = DeviceNameOr(TextField(*dict, "name")),
+                       .os = TextField(*dict, "os")});
     }
   }
   status_ = std::move(status);
+  NotifyStatus();
+}
+
+void IrohSyncClient::OnPairRequestEvent(const base::DictValue& event) {
+  PairRequest request{
+      .session_id = TextField(event, "session_id", kMaxSessionBytes),
+      .peer_node_id = TextField(event, "peer_node_id"),
+      .peer_name = DeviceNameOr(TextField(event, "peer_name")),
+      .peer_os = TextField(event, "peer_os"),
+      .code = TextField(event, "code", kMaxPairCodeBytes)};
+  const std::string* direction = event.FindString("direction");
+  request.incoming = !direction || *direction != "outgoing";
+  if (request.session_id.empty() || request.code.empty()) {
+    return;
+  }
+  // The code on screen must not change under the user's click, so another
+  // device can't take the place of the one being confirmed.
+  if (pair_request()) {
+    if (pair_request_->session_id != request.session_id) {
+      Send("pair_respond",
+           base::DictValue()
+               .Set("session_id", request.session_id)
+               .Set("accept", false),
+           base::DoNothing());
+    }
+    return;
+  }
+  const base::TimeDelta expires =
+      base::Milliseconds(std::clamp(event.FindDouble("expires_ms").value_or(
+                                        kPairTimeout.InMillisecondsF()),
+                                    1000.0, 600000.0));
+  EndPairing(std::string());
+  pair_request_ = std::move(request);
+  pair_timer_.Start(FROM_HERE, expires + kPairGrace, this,
+                    &IrohSyncClient::OnPairTimer);
+  NotifyStatus();
+}
+
+void IrohSyncClient::OnPairResultEvent(const base::DictValue& event) {
+  const std::string session = TextField(event, "session_id", kMaxSessionBytes);
+  // Without a request yet, it may be about the device being asked.
+  if (session.empty() ||
+      session != (pair_request_ ? pair_request_->session_id
+                                : pairing_session_)) {
+    return;
+  }
+  const bool ok = event.FindBool("ok").value_or(false);
+  // The one that asked shares its document; the other joins it.
+  const bool joined = ok && pair_request_ && pair_request_->incoming;
+  std::string error;
+  if (!ok && !pair_declined_) {
+    const std::string name =
+        pair_request_ ? pair_request_->peer_name : "that device";
+    const std::string reason = TextField(event, "error", kMaxErrorBytes);
+    error = reason.empty() || reason == "Cancelled"
+                ? base::StrCat({"Pairing with ", name, " was cancelled."})
+                : base::StrCat({"Couldn’t pair with ", name, ": ", reason});
+  }
+  EndPairing(std::move(error));
+  auto weak = weak_factory_.GetWeakPtr();
+  NotifyStatus();
+  if (weak && joined) {
+    observers_.Notify(&Observer::OnJoinedByPairing);
+  }
+}
+
+void IrohSyncClient::EndPairing(std::string error) {
+  pair_timer_.Stop();
+  pair_request_.reset();
+  pair_declined_ = false;
+  pairing_with_.clear();
+  pairing_session_.clear();
+  pair_error_ = std::move(error);
+  if (!pair_error_.empty()) {
+    pair_timer_.Start(FROM_HERE, kPairErrorShown, this,
+                      &IrohSyncClient::OnPairTimer);
+  }
+}
+
+void IrohSyncClient::OnPairTimer() {
+  const bool unanswered = pair_request() || !pairing_with_.empty();
+  EndPairing(unanswered ? "Pairing timed out. Try again." : std::string());
   NotifyStatus();
 }
 
@@ -754,6 +1008,8 @@ void IrohSyncClient::OnExited(int generation, bool missing) {
   }
   running_ = false;
   ready_ = false;
+  status_.nearby.clear();
+  EndPairing(std::string());
   if (base::TimeTicks::Now() - launched_ > kStableRun) {
     restarts_ = 0;
   }
@@ -766,7 +1022,7 @@ void IrohSyncClient::OnExited(int generation, bool missing) {
   }
   const std::string error =
       missing ? "Direct Sync\u2019s helper is missing. Reinstall myArc."
-              : "Direct Sync stopped and will restart. Sync Now retries.";
+              : "Direct Sync stopped. It restarts by itself in a moment.";
   auto weak = weak_factory_.GetWeakPtr();
   FailPending(error);
   if (weak && wanted_ && !running_) {
@@ -787,7 +1043,7 @@ void IrohSyncClient::FailPending(const std::string& error) {
 void IrohSyncClient::SetError(std::string error) {
   status_.state = State::kError;
   status_.error = error.empty()
-                      ? "Direct Sync ran into a problem. Try Sync Now."
+                      ? kProblem
                       : std::move(error);
   NotifyStatus();
 }

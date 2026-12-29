@@ -2213,6 +2213,14 @@ void AddUpdaterMenuItem(NSMenu* app_menu, NSInteger index) {
   [app_menu insertItem:item atIndex:index];
 }
 
+bool CheckForUpdates() {
+  if (!UpdaterAvailable() || !EnsureUpdater()) {
+    return false;
+  }
+  [EnsureUpdater() checkForUpdates];
+  return true;
+}
+
 void BindAboutMenuItem(NSMenuItem* about_item) {
   if (!about_item) {
     return;

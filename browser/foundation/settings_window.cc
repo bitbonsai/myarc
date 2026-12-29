@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
@@ -91,13 +92,12 @@
 #include "third_party/skia/include/core/SkRRect.h"
 #include "ui/accessibility/ax_enums.mojom.h"
 #include "ui/base/accelerators/accelerator.h"
-#include "ui/base/clipboard/clipboard_buffer.h"
-#include "ui/base/clipboard/scoped_clipboard_writer.h"
 #include "ui/base/hit_test.h"
 #include "ui/base/metadata/metadata_header_macros.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/base/models/image_model.h"
 #include "ui/base/mojom/menu_source_type.mojom.h"
+#include "ui/compositor/compositor.h"
 #include "ui/compositor/layer.h"
 #include "ui/display/display.h"
 #include "ui/display/screen.h"
@@ -124,6 +124,7 @@
 #include "ui/views/controls/highlight_path_generator.h"
 #include "ui/views/controls/image_view.h"
 #include "ui/views/controls/label.h"
+#include "ui/views/controls/link.h"
 #include "ui/views/controls/menu/menu_runner.h"
 #include "ui/views/controls/scroll_view.h"
 #include "ui/views/controls/styled_label.h"
@@ -136,7 +137,8 @@
 #include "ui/views/window/client_view.h"
 
 #if !BUILDFLAG(IS_MAC)
-#include "myarc/running_version.h"  // nogncheck
+#include "myarc/running_version.h"     // nogncheck
+#include "myarc/update_check_linux.h"  // nogncheck
 #endif
 
 namespace myarc {
@@ -151,6 +153,8 @@ ui::ImageModel AppIconImage();
 // updater_mac.mm: Sparkle's SUEnableAutomaticChecks preference.
 bool IsAutoUpdateEnabled();
 void SetAutoUpdateEnabled(bool enabled);
+// updater_mac.mm: Sparkle's manual check. False when this build has none.
+bool CheckForUpdates();
 // settings_window_mac.mm: dispatches IDC_MYARC_HELP_SHORTCUTS.
 bool OpenMyarcShortcutsHelp();
 // settings_window_mac.mm: intercepts keyDown events on the Settings window
@@ -429,8 +433,7 @@ MYARC_ICON(kMinusCircleIcon, kMinusCirclePath);
 // Without macOS's two extra switches, and with the tighter rows below, General
 // fits a height that clears a panel on a 900 px tall screen.
 constexpr gfx::Size kWindowSize(684, 650);
-// The least a small display shrinks the window to. General then loses its brand
-// card first.
+// The least a small display shrinks the window to. General then scrolls.
 constexpr int kMinWindowHeight = 560;
 #else
 // Taller than Arc's 666 so Folder Sync fits under General's switches.
@@ -461,6 +464,8 @@ constexpr float kListRowRadius = 5;
 // banner, 9 DIP apart.
 constexpr int kGeneralMargin = 64;
 constexpr int kGeneralTop = kContentTop + kBannerHeight + 30;
+// The page scrolls below the search bar.
+constexpr int kGeneralScrollTop = 128;
 constexpr int kGeneralGap = 9;
 constexpr int kGeneralRowPad = 10;
 constexpr int kSwitchRowHeight = 36;
@@ -483,11 +488,14 @@ constexpr int kBrandHeight = 76;
 constexpr int kBrandBottom = 40;
 constexpr int kBrandGap = 10;
 #endif
+// What is left of the bottom margin once the page is too tall.
+constexpr int kBrandMinBottom = 16;
 constexpr int kBrandPad = 16;
 constexpr int kBrandIconSize = 44;
 constexpr float kBrandRadius = 10;
 
 constexpr char16_t kDirectSyncLabel[] = u"Direct Sync";
+constexpr char16_t kCheckForUpdatesLabel[] = u"Check for Updates";
 
 constexpr SkColor kWindowFill = SkColorSetRGB(0x22, 0x22, 0x23);
 // Frosted dark glass tint over behind-window NSVisualEffectView, calibrated
@@ -971,140 +979,221 @@ class GeneralRowGroup : public Panel {
 BEGIN_METADATA(GeneralRowGroup)
 END_METADATA
 
-// Grouped card for General > Direct Sync: the switch, title and description.
-// While it is on, two rows follow below a hairline: the status and devices with
-// the buttons, then the field for another device's ticket.
+// "x1 · Linux", for a device that syncs or could.
+std::u16string DeviceLabel(const std::string& name, const std::string& os) {
+  return base::UTF8ToUTF16(name) + (os == "macos"   ? u" · macOS"
+                                    : os == "linux" ? u" · Linux"
+                                                    : u"");
+}
+
+// For codes people compare or type: every digit is as wide as the next.
+gfx::FontList CodeFont(int size) {
+#if BUILDFLAG(IS_MAC)
+  constexpr char kFamily[] = "Menlo";
+#else
+  constexpr char kFamily[] = "monospace";
+#endif
+  return gfx::FontList(std::vector<std::string>{kFamily}, gfx::Font::NORMAL,
+                       size, gfx::Font::Weight::SEMIBOLD);
+}
+
+// Grouped card for General > Direct Sync, in the manner of macOS's Bluetooth
+// settings. While its switch is on it lists the devices this Profile syncs
+// with and the ones nearby, asks to compare codes while two devices pair, and
+// keeps pairing with a typed code behind a link. It only shows what Show is
+// given; GeneralPage decides.
 class DirectSyncCard : public Panel, public views::TextfieldController {
   METADATA_HEADER(DirectSyncCard, Panel)
 
  public:
-  DirectSyncCard(base::RepeatingClosure on_toggle,
-                 base::RepeatingClosure on_copy,
-                 base::RepeatingClosure on_sync_now,
-                 base::RepeatingClosure on_leave,
-                 base::RepeatingClosure on_join)
+  struct Actions {
+    base::RepeatingClosure toggle;
+    base::RepeatingClosure sync;
+    base::RepeatingClosure leave;
+    base::RepeatingCallback<void(const std::string& node_id)> pair;
+    base::RepeatingCallback<void(bool accept)> respond;
+    base::RepeatingClosure toggle_code;
+    base::RepeatingClosure rotate_code;
+    base::RepeatingClosure connect;
+  };
+
+  struct State {
+    // Pairing works.
+    bool ready = false;
+    std::u16string error;
+    // The other devices this one syncs with, and how that goes.
+    std::vector<IrohSyncClient::Device> paired;
+    std::u16string sync_text;
+    SkColor sync_color = kBrandFaint;
+    std::vector<IrohSyncClient::NearbyDevice> nearby;
+    // The nearby device being asked.
+    std::string pairing_with;
+    std::optional<IrohSyncClient::PairRequest> request;
+    bool code_open = false;
+    std::u16string code;
+    // A typed code is on its way.
+    bool connecting = false;
+  };
+
+  explicit DirectSyncCard(Actions actions)
       : Panel(kCardFill,
               kCardStroke,
               kCardRadius,
               kCardGlassFill,
               kCardGlassStroke),
-        on_join_(on_join) {
+        actions_(std::move(actions)) {
     title_ = AddLabel(this, kDirectSyncLabel, 13, gfx::Font::Weight::NORMAL,
                       kCardText);
     title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-    subtitle_ = AddLabel(this, std::u16string(), 11, gfx::Font::Weight::NORMAL,
+    subtitle_ = AddLabel(this, kSubtitle, 11, gfx::Font::Weight::NORMAL,
                          kAdvancedRowSubtitle);
     subtitle_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
     subtitle_->SetMultiLine(true);
-    toggle_ = AddChildView(std::make_unique<Switch>(
-        std::move(on_toggle), kDirectSyncLabel, /*dark=*/true));
-
-    status_ = AddLabel(this, std::u16string(), 12, gfx::Font::Weight::NORMAL,
-                       kCardText);
-    status_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-    status_->GetViewAccessibility().SetRole(ax::mojom::Role::kStatus);
-    devices_ = AddLabel(this, std::u16string(), 11, gfx::Font::Weight::NORMAL,
-                        kBrandQuiet);
-    devices_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-    devices_->SetElideBehavior(gfx::ELIDE_TAIL);
     SetLinuxLineHeight(title_, 18);
     SetLinuxLineHeight(subtitle_, 16);
-    SetLinuxLineHeight(status_, 16);
-    SetLinuxLineHeight(devices_, 16);
+    toggle_ = AddChildView(std::make_unique<Switch>(
+        actions_.toggle, kDirectSyncLabel, /*dark=*/true));
 
-    copy_ = AddChildView(std::make_unique<PillButton>(
-        std::move(on_copy), kCopyLabel, controls::Kind::kSecondary));
-    copy_->SetTooltipText(
-        u"Paste it on another device to pair. Whoever has it can read and "
-        u"change what syncs, so keep it private.");
-    // The button keeps its width while it reads "Copied!".
-    copy_width_ = copy_->GetPreferredSize().width();
-    sync_now_ = AddChildView(std::make_unique<PillButton>(
-        std::move(on_sync_now), u"Sync Now", controls::Kind::kSecondary));
-    leave_ = AddChildView(std::make_unique<PillButton>(
-        std::move(on_leave), u"Leave", controls::Kind::kSecondary));
-    leave_->SetTooltipText(
-        u"Stop syncing with these devices and start over. Your Spaces and "
-        u"tabs stay on all of them.");
+    body_ = AddChildView(std::make_unique<views::View>());
+    body_->SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kVertical,
+        gfx::Insets::VH(kBodyPad, kGeneralRowPad), kSectionGap));
+    body_->SetVisible(false);
 
-    ticket_ = AddChildView(std::make_unique<views::Textfield>());
-    ticket_->set_controller(this);
-    ticket_->SetBackgroundColor(
-        UseGlass() ? SkColorSetA(SK_ColorBLACK, 0x38) : kWindowFill);
-    ticket_->SetColor(kButtonText);
-    ticket_->SetFontList(Font(12, gfx::Font::Weight::NORMAL));
-    ticket_->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 8)));
-    ticket_->SetPlaceholderText(
-        u"Paste pairing ticket from another device\u2026");
-    ticket_->GetViewAccessibility().SetName(u"Pairing ticket");
-    // Pasting, dropping and accessibility tools count too, not only typing.
-    ticket_text_changed_ = ticket_->AddTextChangedCallback(base::BindRepeating(
-        &DirectSyncCard::UpdateJoin, base::Unretained(this)));
-    join_ = AddChildView(std::make_unique<PillButton>(
-        std::move(on_join), u"Join", controls::Kind::kPrimary));
-    SetSubtitle(kSubtitle);
-    SetExpanded(false);
-    SetReady(false, false);
+    error_ = AddLabel(body_, std::u16string(), 11, gfx::Font::Weight::NORMAL,
+                      kErrorText);
+    error_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    error_->SetMultiLine(true);
+    error_->SetMaxLines(3);
+    error_->GetViewAccessibility().SetRole(ax::mojom::Role::kStatus);
+    SetLinuxLineHeight(error_, 16);
+
+    AddRequest();
+    AddPaired();
+    AddNearby();
+    AddCode();
+    Show(State());
   }
 
   static constexpr char16_t kSubtitle[] =
-      u"Peer-to-peer sync via iroh (end-to-end encrypted, no account).";
+      u"Sync Spaces, tabs, and settings directly between your devices.";
 
   Switch* toggle() const { return toggle_; }
+  views::View* request_view() const { return request_; }
+  views::View* code_view() const { return code_panel_; }
 
   void SetSubtitle(const std::u16string& text) { subtitle_->SetText(text); }
 
-  // Shows the rows below the switch.
+  // Shows what is below the switch.
   void SetExpanded(bool expanded) {
-    expanded_ = expanded;
-    for (views::View* view : std::initializer_list<views::View*>{
-             status_, devices_, copy_, sync_now_, leave_, ticket_, join_}) {
-      view->SetVisible(expanded);
+    body_->SetVisible(expanded);
+    InvalidateLayout();
+  }
+
+  void Show(const State& state) {
+    error_->SetText(state.error);
+    error_->SetVisible(!state.error.empty());
+
+    request_->SetVisible(state.request.has_value());
+    if (state.request) {
+      const std::u16string name = base::UTF8ToUTF16(state.request->peer_name);
+      const bool incoming = state.request->incoming;
+      const bool accepted = state.request->accepted;
+      request_title_->SetText(incoming ? name + u" wants to sync"
+                                       : u"Confirm code matches " + name);
+      request_code_->SetText(base::UTF8ToUTF16(state.request->code));
+      request_note_->SetText(
+          accepted ? u"Waiting for " + name + u" to confirm…"
+                   : u"Pair only if " + name + u" shows the same code.");
+      decline_->SetText(incoming && !accepted ? u"Decline" : u"Cancel");
+      accept_->SetText(incoming ? u"Pair" : u"Confirm");
+      accept_->SetVisible(!accepted);
     }
+
+    paired_->SetVisible(!state.paired.empty());
+    sync_text_->SetText(state.sync_text);
+    sync_dot_->SetBackground(
+        views::CreateRoundedRectBackground(state.sync_color, kDotSize / 2.f));
+    leave_->SetEnabled(state.ready);
+    std::vector<std::u16string> paired;
+    for (const IrohSyncClient::Device& device : state.paired) {
+      paired.push_back(DeviceLabel(device.name, device.os));
+    }
+    // Rows are made anew only for other devices, so a button under the
+    // pointer stays.
+    if (paired != paired_labels_) {
+      paired_labels_ = paired;
+      paired_rows_->RemoveAllChildViews();
+      for (const std::u16string& label : paired) {
+        AddDeviceRow(paired_rows_, label);
+      }
+    }
+
+    nearby_section_->SetVisible(state.ready || state.error.empty());
+    nearby_none_->SetVisible(state.nearby.empty());
+    nearby_none_->SetText(state.ready
+                              ? u"Looking for nearby myArc devices on your "
+                                u"network…"
+                              : u"Starting Direct Sync…");
+    nearby_rows_->SetVisible(!state.nearby.empty());
+    std::vector<std::pair<std::string, std::u16string>> nearby;
+    for (const IrohSyncClient::NearbyDevice& device : state.nearby) {
+      nearby.emplace_back(device.node_id, DeviceLabel(device.name, device.os));
+    }
+    if (nearby != nearby_labels_) {
+      nearby_labels_ = nearby;
+      pair_buttons_.clear();
+      nearby_rows_->RemoveAllChildViews();
+      for (const auto& [node_id, label] : nearby) {
+        views::View* row = AddDeviceRow(nearby_rows_, label);
+        auto* button = row->AddChildView(std::make_unique<PillButton>(
+            base::BindRepeating(actions_.pair, node_id), kPairLabel,
+            controls::Kind::kPrimary));
+        pair_buttons_.push_back(button);
+      }
+    }
+    const bool can_pair = state.ready && !state.request &&
+                          state.pairing_with.empty() && !state.connecting;
+    for (size_t i = 0; i < pair_buttons_.size(); ++i) {
+      const bool asking = nearby_labels_[i].first == state.pairing_with;
+      pair_buttons_[i]->SetText(asking ? u"Pairing…" : kPairLabel);
+      pair_buttons_[i]->SetAccessibleName(u"Pair with " +
+                                          nearby_labels_[i].second);
+      pair_buttons_[i]->SetEnabled(can_pair);
+    }
+
+    code_link_row_->SetVisible(state.ready);
+    code_link_->SetText(state.code_open
+                            ? u"Hide pairing code"
+                            : u"Not seeing your device? Pair with a code");
+    code_panel_->SetVisible(state.ready && state.code_open);
+    // The dots keep the row's height while a code is on its way.
+    code_->SetText(state.code.empty() ? u"···" : state.code);
+    code_note_->SetVisible(!state.code.empty());
+    connecting_ = state.connecting;
+    connect_->SetText(connecting_ ? u"Connecting…" : u"Connect");
+    field_->SetEnabled(!connecting_);
+    UpdateConnect();
     InvalidateLayout();
   }
 
-  // `ready` is whether pairing works; `busy` while a request runs.
-  void SetReady(bool ready, bool busy) {
-    ready_ = ready && !busy;
-    copy_->SetEnabled(ready_);
-    leave_->SetEnabled(ready_);
-    ticket_->SetEnabled(!busy);
-    UpdateJoin();
+  void SetCodeNote(const std::u16string& text) {
+    if (code_note_->GetText() != text) {
+      code_note_->SetText(text);
+    }
   }
 
-  // An error takes the devices' line too.
-  void SetStatus(const std::u16string& status,
-                 const std::u16string& devices,
-                 bool is_error) {
-    is_error_ = is_error;
-    status_->SetMultiLine(is_error);
-    status_->SetMaxLines(is_error ? 2 : 0);
-    status_->SetFontList(
-        Font(is_error ? 11 : 12, gfx::Font::Weight::NORMAL));
-    status_->SetElideBehavior(gfx::ELIDE_TAIL);
-    status_->SetEnabledColor(is_error ? kErrorText : kCardText);
-    status_->SetText(status);
-    status_->SetTooltipText(status);
-    devices_->SetText(devices);
-    devices_->SetTooltipText(devices);
-    devices_->SetVisible(expanded_ && !is_error);
-    InvalidateLayout();
+  std::u16string typed_code() const {
+    return std::u16string(field_->GetText());
   }
-
-  void SetCopied(bool copied) {
-    copy_->SetText(copied ? u"Copied!" : kCopyLabel);
-  }
-
-  std::u16string ticket() const { return std::u16string(ticket_->GetText()); }
-  void ClearTicket() { ticket_->SetText(std::u16string()); }
+  void ClearTypedCode() { field_->SetText(std::u16string()); }
 
   // views::TextfieldController:
   bool HandleKeyEvent(views::Textfield* sender,
                       const ui::KeyEvent& event) override {
     if (event.type() == ui::EventType::kKeyPressed &&
-        event.key_code() == ui::VKEY_RETURN && join_->GetEnabled()) {
-      on_join_.Run();
+        event.key_code() == ui::VKEY_RETURN && connect_->GetEnabled()) {
+      actions_.connect.Run();
       return true;
     }
     return false;
@@ -1112,7 +1201,7 @@ class DirectSyncCard : public Panel, public views::TextfieldController {
 
   int CardHeightForWidth(int card_width) const {
     return TopHeight(card_width) +
-           (expanded_ ? 1 + kStatusRowHeight + kButtonHeight + kBottomPad : 0);
+           (body_->GetVisible() ? 1 + body_->GetHeightForWidth(card_width) : 0);
   }
 
   void Layout(PassKey) override {
@@ -1126,60 +1215,187 @@ class DirectSyncCard : public Panel, public views::TextfieldController {
     toggle_->SetBounds(width() - kGeneralRowPad - toggle_size.width(),
                        (top_h - toggle_size.height()) / 2, toggle_size.width(),
                        toggle_size.height());
-    divider_y_ = top_h;
-    if (!expanded_) {
-      return;
-    }
-
-    const int row_y = top_h + 1;
-    int right = width() - kGeneralRowPad;
-    for (PillButton* button : {leave_.get(), sync_now_.get(), copy_.get()}) {
-      const int button_w = button == copy_
-                               ? copy_width_
-                               : button->GetPreferredSize().width();
-      button->SetBounds(right - button_w,
-                        row_y + (kStatusRowHeight - kButtonHeight) / 2,
-                        button_w, kButtonHeight);
-      right -= button_w + kButtonGap;
-    }
-    const int status_w = std::max(0, right - 6 - kGeneralRowPad);
-    const int devices_h =
-        devices_->GetVisible() ? devices_->GetPreferredSize().height() : 0;
-    const int status_h =
-        std::min(kStatusRowHeight - devices_h,
-                 is_error_ ? status_->GetHeightForWidth(status_w)
-                           : status_->GetPreferredSize().height());
-    const int text_y = row_y + (kStatusRowHeight - status_h - devices_h) / 2;
-    status_->SetBounds(kGeneralRowPad, text_y, status_w, status_h);
-    devices_->SetBounds(kGeneralRowPad, text_y + status_h, status_w, devices_h);
-
-    const int join_y = row_y + kStatusRowHeight;
-    const int join_w = join_->GetPreferredSize().width();
-    join_->SetBounds(width() - kGeneralRowPad - join_w, join_y, join_w,
-                     kButtonHeight);
-    ticket_->SetBounds(kGeneralRowPad, join_y,
-                       width() - 2 * kGeneralRowPad - join_w - kButtonGap,
-                       kButtonHeight);
+    body_->SetBounds(0, top_h + 1, width(),
+                     std::max(0, height() - top_h - 1));
   }
 
   void OnPaintBackground(gfx::Canvas* canvas) override {
     Panel::OnPaintBackground(canvas);
-    if (expanded_) {
+    if (body_->GetVisible()) {
       const SkColor divider = UseGlass() ? kCardGlassStroke : kCardStroke;
-      canvas->FillRect(gfx::Rect(1, divider_y_, width() - 2, 1), divider);
+      canvas->FillRect(gfx::Rect(1, body_->y() - 1, width() - 2, 1), divider);
     }
   }
 
  private:
-  static constexpr char16_t kCopyLabel[] = u"Copy Pairing Ticket";
+  static constexpr char16_t kPairLabel[] = u"Pair";
   static constexpr int kTopPad = 8;
   static constexpr int kTextGap = 2;
+  static constexpr int kBodyPad = 10;
+  static constexpr int kSectionGap = 10;
   static constexpr int kButtonGap = 6;
-  static constexpr int kStatusRowHeight = 44;
-  static constexpr int kBottomPad = 8;
+  static constexpr int kInsetPad = 10;
+  static constexpr int kDeviceRowHeight = 36;
+  static constexpr int kDotSize = 8;
+  static constexpr float kInsetRadius = 6;
+  static constexpr SkColor kInsetFill = SkColorSetA(SK_ColorWHITE, 0x0A);
 
-  void UpdateJoin() {
-    join_->SetEnabled(ready_ && !ticket_->GetText().empty());
+  static views::BoxLayout* MakeRow(views::View* view,
+                                   gfx::Insets insets,
+                                   int gap) {
+    auto* layout = view->SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kHorizontal, insets, gap));
+    layout->set_cross_axis_alignment(
+        views::BoxLayout::CrossAxisAlignment::kCenter);
+    return layout;
+  }
+
+  static void MakeColumn(views::View* view, gfx::Insets insets, int gap) {
+    view->SetLayoutManager(std::make_unique<views::BoxLayout>(
+        views::BoxLayout::Orientation::kVertical, insets, gap));
+  }
+
+  static views::Label* AddText(views::View* parent,
+                               std::u16string text,
+                               int size,
+                               gfx::Font::Weight weight,
+                               SkColor color) {
+    auto* label = AddLabel(parent, std::move(text), size, weight, color);
+    label->SetHorizontalAlignment(gfx::ALIGN_LEFT);
+    SetLinuxLineHeight(label, size + 5);
+    return label;
+  }
+
+  static views::View* AddDeviceRow(views::View* rows,
+                                   const std::u16string& text) {
+    auto* row = rows->AddChildView(std::make_unique<views::View>());
+    auto* layout = MakeRow(row, gfx::Insets::VH(0, kInsetPad), kButtonGap);
+    layout->set_minimum_cross_axis_size(kDeviceRowHeight);
+    auto* label =
+        AddText(row, text, 13, gfx::Font::Weight::NORMAL, kCardText);
+    layout->SetFlexForView(label, 1);
+    return row;
+  }
+
+  static views::View* AddInset(views::View* parent) {
+    return parent->AddChildView(
+        std::make_unique<Panel>(kInsetFill, std::nullopt, kInsetRadius));
+  }
+
+  // The code to compare while two devices pair.
+  void AddRequest() {
+    request_ = body_->AddChildView(std::make_unique<Panel>(
+        SkColorSetA(kAccent, 0x24), SkColorSetA(kAccent, 0x66), 8));
+    auto* layout = MakeRow(request_, gfx::Insets::VH(12, 14), kButtonGap);
+    auto* text = request_->AddChildView(std::make_unique<views::View>());
+    MakeColumn(text, gfx::Insets(), 3);
+    request_title_ = AddText(text, std::u16string(), 13,
+                             gfx::Font::Weight::SEMIBOLD, kButtonText);
+    request_code_ = AddText(text, std::u16string(), 24,
+                            gfx::Font::Weight::SEMIBOLD, SK_ColorWHITE);
+    request_code_->SetFontList(CodeFont(24));
+    request_note_ = AddText(text, std::u16string(), 11,
+                            gfx::Font::Weight::NORMAL, kCardText);
+    layout->SetFlexForView(text, 1);
+    decline_ = request_->AddChildView(std::make_unique<PillButton>(
+        base::BindRepeating(actions_.respond, false), u"Cancel",
+        controls::Kind::kSecondary));
+    accept_ = request_->AddChildView(std::make_unique<PillButton>(
+        base::BindRepeating(actions_.respond, true), kPairLabel,
+        controls::Kind::kPrimary));
+  }
+
+  void AddPaired() {
+    paired_ = body_->AddChildView(std::make_unique<views::View>());
+    MakeColumn(paired_, gfx::Insets(), kButtonGap);
+    auto* header = paired_->AddChildView(std::make_unique<views::View>());
+    auto* layout = MakeRow(header, gfx::Insets(), kButtonGap);
+    AddText(header, u"My Devices", 11, gfx::Font::Weight::SEMIBOLD,
+            kAdvancedSectionText);
+    sync_dot_ = header->AddChildView(std::make_unique<views::View>());
+    sync_dot_->SetPreferredSize(gfx::Size(kDotSize, kDotSize));
+    sync_text_ = AddText(header, std::u16string(), 11,
+                         gfx::Font::Weight::NORMAL, kBrandQuiet);
+    sync_text_->GetViewAccessibility().SetRole(ax::mojom::Role::kStatus);
+    layout->SetFlexForView(sync_text_, 1);
+    auto* sync = header->AddChildView(std::make_unique<PillButton>(
+        actions_.sync, u"Sync", controls::Kind::kSecondary));
+    sync->SetTooltipText(u"Sync now");
+    leave_ = header->AddChildView(std::make_unique<PillButton>(
+        actions_.leave, u"Leave", controls::Kind::kSecondary));
+    leave_->SetTooltipText(
+        u"Stop syncing with these devices and start over. Your Spaces and "
+        u"tabs stay on all of them.");
+    paired_rows_ = AddInset(paired_);
+    MakeColumn(paired_rows_, gfx::Insets(), 0);
+  }
+
+  void AddNearby() {
+    nearby_section_ = body_->AddChildView(std::make_unique<views::View>());
+    MakeColumn(nearby_section_, gfx::Insets(), kButtonGap);
+    AddText(nearby_section_, u"Nearby Devices", 11,
+            gfx::Font::Weight::SEMIBOLD, kAdvancedSectionText);
+    nearby_none_ = AddText(nearby_section_, std::u16string(), 12,
+                           gfx::Font::Weight::NORMAL, kAdvancedFootnote);
+    nearby_rows_ = AddInset(nearby_section_);
+    MakeColumn(nearby_rows_, gfx::Insets(), 0);
+  }
+
+  // For devices on another network: a code to read off this screen, and a
+  // field for one read off the other.
+  void AddCode() {
+    // The row keeps clicks beside the link from pressing it.
+    code_link_row_ = body_->AddChildView(std::make_unique<views::View>());
+    MakeRow(code_link_row_, gfx::Insets(), 0);
+    code_link_ = code_link_row_->AddChildView(std::make_unique<views::Link>());
+    code_link_->SetFontList(Font(12, gfx::Font::Weight::NORMAL));
+    code_link_->SetForceUnderline(false);
+    code_link_->SetAutoColorReadabilityEnabled(false);
+    code_link_->SetSubpixelRenderingEnabled(false);
+    code_link_->SetEnabledColor(kFolderBlue);
+    SetLinuxLineHeight(code_link_, 17);
+    code_link_->SetCallback(actions_.toggle_code);
+
+    code_panel_ = AddInset(body_);
+    MakeColumn(code_panel_, gfx::Insets::VH(10, kInsetPad), 8);
+    AddText(code_panel_, u"Type this code on your other device, or enter its "
+                         u"code here.",
+            11, gfx::Font::Weight::NORMAL, kBrandQuiet);
+    auto* show = code_panel_->AddChildView(std::make_unique<views::View>());
+    auto* show_layout = MakeRow(show, gfx::Insets(), 12);
+    code_ = AddText(show, std::u16string(), 18, gfx::Font::Weight::SEMIBOLD,
+                    SK_ColorWHITE);
+    code_->SetFontList(CodeFont(18));
+    code_note_ = AddText(show, std::u16string(), 11,
+                         gfx::Font::Weight::NORMAL, kAdvancedFootnote);
+    auto* space = show->AddChildView(std::make_unique<views::View>());
+    show_layout->SetFlexForView(space, 1);
+    auto* rotate = show->AddChildView(std::make_unique<PillButton>(
+        actions_.rotate_code, u"Rotate", controls::Kind::kSecondary));
+    rotate->SetTooltipText(u"Make a new code. This one stops working.");
+
+    auto* enter = code_panel_->AddChildView(std::make_unique<views::View>());
+    auto* enter_layout = MakeRow(enter, gfx::Insets(), kButtonGap);
+    field_ = enter->AddChildView(std::make_unique<views::Textfield>());
+    field_->set_controller(this);
+    field_->SetBackgroundColor(
+        UseGlass() ? SkColorSetA(SK_ColorBLACK, 0x38) : kWindowFill);
+    field_->SetColor(kButtonText);
+    field_->SetFontList(Font(12, gfx::Font::Weight::NORMAL));
+    field_->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 8)));
+    field_->SetPlaceholderText(u"Enter code from another device…");
+    field_->GetViewAccessibility().SetName(u"Code from another device");
+    field_->SetPreferredSize(gfx::Size(120, kButtonHeight));
+    // Pasting, dropping and accessibility tools count too, not only typing.
+    field_changed_ = field_->AddTextChangedCallback(base::BindRepeating(
+        &DirectSyncCard::UpdateConnect, base::Unretained(this)));
+    enter_layout->SetFlexForView(field_, 1);
+    connect_ = enter->AddChildView(std::make_unique<PillButton>(
+        actions_.connect, u"Connect", controls::Kind::kPrimary));
+  }
+
+  void UpdateConnect() {
+    connect_->SetEnabled(!connecting_ && !field_->GetText().empty());
   }
 
   int TopTextWidth(int card_width) const {
@@ -1192,23 +1408,43 @@ class DirectSyncCard : public Panel, public views::TextfieldController {
            subtitle_->GetHeightForWidth(TopTextWidth(card_width));
   }
 
-  const base::RepeatingClosure on_join_;
+  const Actions actions_;
   raw_ptr<views::Label> title_ = nullptr;
   raw_ptr<views::Label> subtitle_ = nullptr;
   raw_ptr<Switch> toggle_ = nullptr;
-  raw_ptr<views::Label> status_ = nullptr;
-  raw_ptr<views::Label> devices_ = nullptr;
-  raw_ptr<PillButton> copy_ = nullptr;
-  raw_ptr<PillButton> sync_now_ = nullptr;
+  raw_ptr<views::View> body_ = nullptr;
+  raw_ptr<views::Label> error_ = nullptr;
+
+  raw_ptr<views::View> request_ = nullptr;
+  raw_ptr<views::Label> request_title_ = nullptr;
+  raw_ptr<views::Label> request_code_ = nullptr;
+  raw_ptr<views::Label> request_note_ = nullptr;
+  raw_ptr<PillButton> decline_ = nullptr;
+  raw_ptr<PillButton> accept_ = nullptr;
+
+  raw_ptr<views::View> paired_ = nullptr;
+  raw_ptr<views::View> sync_dot_ = nullptr;
+  raw_ptr<views::Label> sync_text_ = nullptr;
   raw_ptr<PillButton> leave_ = nullptr;
-  raw_ptr<views::Textfield> ticket_ = nullptr;
-  raw_ptr<PillButton> join_ = nullptr;
-  base::CallbackListSubscription ticket_text_changed_;
-  int copy_width_ = 0;
-  int divider_y_ = 0;
-  bool expanded_ = false;
-  bool ready_ = false;
-  bool is_error_ = false;
+  raw_ptr<views::View> paired_rows_ = nullptr;
+  std::vector<std::u16string> paired_labels_;
+
+  raw_ptr<views::View> nearby_section_ = nullptr;
+  raw_ptr<views::Label> nearby_none_ = nullptr;
+  raw_ptr<views::View> nearby_rows_ = nullptr;
+  // The IDs and labels of the rows, and their buttons, in the same order.
+  std::vector<std::pair<std::string, std::u16string>> nearby_labels_;
+  std::vector<raw_ptr<PillButton>> pair_buttons_;
+
+  raw_ptr<views::View> code_link_row_ = nullptr;
+  raw_ptr<views::Link> code_link_ = nullptr;
+  raw_ptr<views::View> code_panel_ = nullptr;
+  raw_ptr<views::Label> code_ = nullptr;
+  raw_ptr<views::Label> code_note_ = nullptr;
+  raw_ptr<views::Textfield> field_ = nullptr;
+  raw_ptr<PillButton> connect_ = nullptr;
+  bool connecting_ = false;
+  base::CallbackListSubscription field_changed_;
 };
 
 BEGIN_METADATA(DirectSyncCard)
@@ -1278,6 +1514,42 @@ shell_integration::DefaultWebClientState DefaultBrowserWithoutDesktop(
 }
 #endif
 
+// Soft bottom gradient over a ScrollView to signal more content below; hides
+// once scrolled to the end and never intercepts pointer events.
+class ScrollFadeOverlay : public views::View {
+  METADATA_HEADER(ScrollFadeOverlay, views::View)
+
+ public:
+  ScrollFadeOverlay() {
+    SetCanProcessEventsWithinSubtree(false);
+    SetPaintToLayer();
+    layer()->SetFillsBoundsOpaquely(false);
+  }
+
+  void OnPaint(gfx::Canvas* canvas) override {
+    if (width() <= 0 || height() <= 0) {
+      return;
+    }
+    const bool glass = GetWidget() && HasWidgetGlass(*GetWidget());
+    const SkColor base = glass ? SkColorSetRGB(0x18, 0x18, 0x1D) : kWindowFill;
+    const SkPoint pts[2] = {SkPoint::Make(0.f, 0.f),
+                            SkPoint::Make(0.f, static_cast<float>(height()))};
+    const SkColor4f colors[3] = {
+        SkColor4f::FromColor(SkColorSetA(base, 0x00)),
+        SkColor4f::FromColor(SkColorSetA(base, 0x99)),
+        SkColor4f::FromColor(SkColorSetA(base, 0xEE)),
+    };
+    const SkScalar pos[3] = {0.f, 0.55f, 1.f};
+    cc::PaintFlags flags;
+    flags.setShader(cc::PaintShader::MakeLinearGradient(
+        pts, colors, pos, 3, SkTileMode::kClamp));
+    canvas->DrawRect(gfx::Rect(size()), flags);
+  }
+};
+
+BEGIN_METADATA(ScrollFadeOverlay)
+END_METADATA
+
 // General: Arc's default-browser banner, backed by Chromium's worker, its
 // auto-update and quit warning switches, Profile Settings row, and a card
 // about myArc.
@@ -1290,7 +1562,14 @@ class GeneralPage : public views::View {
               base::RepeatingClosure show_profiles,
               base::RepeatingClosure open_site)
       : profile_(profile), local_state_(local_state) {
-    banner_ = AddChildView(std::make_unique<Panel>(
+    scroll_ = AddChildView(std::make_unique<views::ScrollView>());
+    scroll_->SetHorizontalScrollBarMode(
+        views::ScrollView::ScrollBarMode::kDisabled);
+    scroll_->SetBackgroundColor(std::nullopt);
+    scroll_->SetDrawOverflowIndicator(false);
+    content_ = scroll_->SetContents(std::make_unique<views::View>());
+
+    banner_ = content_->AddChildView(std::make_unique<Panel>(
         kBannerFill, std::nullopt, kBannerRadius, kBannerGlassFill,
         kBannerGlassStroke));
     auto* layout = banner_->SetLayoutManager(std::make_unique<views::BoxLayout>(
@@ -1308,7 +1587,7 @@ class GeneralPage : public views::View {
         u"Make myArc your default", controls::Kind::kPrimary, &kHeartIcon));
     make_default_->SetVisible(false);
 
-    options_group_ = AddChildView(std::make_unique<GeneralRowGroup>());
+    options_group_ = content_->AddChildView(std::make_unique<GeneralRowGroup>());
 
 #if BUILDFLAG(IS_MAC)
     // Sparkle and hold-to-quit exist only on macOS.
@@ -1352,7 +1631,7 @@ class GeneralPage : public views::View {
         u"Netflix, Disney+ and other FairPlay sites play in the tab instead "
         u"of opening Safari.");
     options_group_->AddRow(kWebKitLabel, std::move(webkit_switch));
-    webkit_sites_row_ = AddChildView(std::make_unique<views::View>());
+    webkit_sites_row_ = content_->AddChildView(std::make_unique<views::View>());
     auto* sites_layout =
         webkit_sites_row_->SetLayoutManager(std::make_unique<views::BoxLayout>(
             views::BoxLayout::Orientation::kHorizontal,
@@ -1381,7 +1660,7 @@ class GeneralPage : public views::View {
     options_group_->AddRow(u"Play DRM-protected content (Widevine)",
                            std::move(widevine_switch));
 
-    widevine_status_row_ = AddChildView(std::make_unique<views::View>());
+    widevine_status_row_ = content_->AddChildView(std::make_unique<views::View>());
     auto* wv_layout = widevine_status_row_->SetLayoutManager(
         std::make_unique<views::BoxLayout>(
             views::BoxLayout::Orientation::kHorizontal,
@@ -1402,7 +1681,7 @@ class GeneralPage : public views::View {
 #endif
 
     profile_panel_ = AddRowPanel(
-        this,
+        content_,
         u"Manage your default search engine, Auto Archive and downloads in "
         u"Profile Settings.",
         /*multi_line=*/true,
@@ -1410,21 +1689,28 @@ class GeneralPage : public views::View {
             std::move(show_profiles), u"Profile Settings…",
             controls::Kind::kSecondary));
 
-    sync_title_ = AddLabel(this, u"Sync", 12, gfx::Font::Weight::SEMIBOLD,
+    sync_title_ = AddLabel(content_, u"Sync", 12, gfx::Font::Weight::SEMIBOLD,
                            kAdvancedSectionText);
     sync_title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
     SetLinuxLineHeight(sync_title_, 16);
-    sync_card_ = AddChildView(std::make_unique<DirectSyncCard>(
-        base::BindRepeating(&GeneralPage::ToggleDirectSync,
-                            base::Unretained(this)),
-        base::BindRepeating(&GeneralPage::CopySyncTicket,
-                            base::Unretained(this)),
-        base::BindRepeating(&GeneralPage::DirectSyncNow,
-                            base::Unretained(this)),
-        base::BindRepeating(&GeneralPage::LeaveDirectSync,
-                            base::Unretained(this)),
-        base::BindRepeating(&GeneralPage::JoinDirectSync,
-                            base::Unretained(this))));
+    sync_card_ = content_->AddChildView(std::make_unique<DirectSyncCard>(
+        DirectSyncCard::Actions{
+            .toggle = base::BindRepeating(&GeneralPage::ToggleDirectSync,
+                                          base::Unretained(this)),
+            .sync = base::BindRepeating(&GeneralPage::DirectSyncNow,
+                                        base::Unretained(this)),
+            .leave = base::BindRepeating(&GeneralPage::LeaveDirectSync,
+                                         base::Unretained(this)),
+            .pair = base::BindRepeating(&GeneralPage::PairNearby,
+                                        base::Unretained(this)),
+            .respond = base::BindRepeating(&GeneralPage::RespondToPair,
+                                           base::Unretained(this)),
+            .toggle_code = base::BindRepeating(&GeneralPage::ToggleSyncCode,
+                                               base::Unretained(this)),
+            .rotate_code = base::BindRepeating(&GeneralPage::RotateSyncCode,
+                                               base::Unretained(this)),
+            .connect = base::BindRepeating(&GeneralPage::JoinWithCode,
+                                           base::Unretained(this))}));
     if (DirectSyncPref()) {
       profile_registrar_.Init(profile_->GetPrefs());
       for (const char* pref : {kDirectSyncEnabled, kICloudSyncEnabled}) {
@@ -1454,7 +1740,7 @@ class GeneralPage : public views::View {
     UpdateWebKitPlayback();
 #endif
 
-    brand_ = AddChildView(std::make_unique<GlassCard>());
+    brand_ = content_->AddChildView(std::make_unique<GlassCard>());
     auto* brand_layout =
         brand_->SetLayoutManager(std::make_unique<views::BoxLayout>(
             views::BoxLayout::Orientation::kHorizontal,
@@ -1490,10 +1776,35 @@ class GeneralPage : public views::View {
     version->SetHorizontalAlignment(gfx::ALIGN_LEFT);
     SetLinuxLineHeight(version, 16);
     brand_layout->SetFlexForView(text, 1);
+    check_update_ = brand_->AddChildView(std::make_unique<PillButton>(
+        base::BindRepeating(&GeneralPage::PressCheckForUpdates,
+                            base::Unretained(this)),
+        kCheckForUpdatesLabel, controls::Kind::kSecondary));
+    // Keeps its width while it reads "Checking…" or the answer.
+    check_update_->SetPreferredSize(check_update_->GetPreferredSize());
     brand_->AddChildView(std::make_unique<PillButton>(
         std::move(open_site), u"Visit myarc.dev", controls::Kind::kPrimary));
 
+    bottom_fade_ = AddChildView(std::make_unique<ScrollFadeOverlay>());
+    scroll_subscription_ = scroll_->AddContentsScrolledCallback(
+        base::BindRepeating(&GeneralPage::UpdateScrollFade,
+                            base::Unretained(this)));
+
     Refresh();
+  }
+
+  ~GeneralPage() override { CloseSyncCode(); }
+
+  void RevealPairRequest() { Reveal(sync_card_->request_view()); }
+
+  // Scrolls to 0 (top) through 1 (bottom), for a search result.
+  void ScrollToFraction(float fraction) {
+    if (GetWidget()) {
+      GetWidget()->LayoutRootViewIfNecessary();
+    }
+    const int max_y = std::max(0, content_->height() - scroll_->height());
+    scroll_->ScrollToOffset(
+        gfx::PointF(0.0f, std::clamp(fraction, 0.0f, 1.0f) * max_y));
   }
 
   void Refresh() {
@@ -1511,11 +1822,14 @@ class GeneralPage : public views::View {
   }
 
   void Layout(PassKey) override {
+    const int scroll_height = std::max(0, height() - kGeneralScrollTop);
     const gfx::Size size = banner_->GetPreferredSize();
-    banner_->SetBounds((width() - size.width()) / 2, kContentTop,
-                       size.width(), kBannerHeight);
+    banner_->SetBounds((width() - size.width()) / 2,
+                       kContentTop - kGeneralScrollTop, size.width(),
+                       kBannerHeight);
     const int panel_width = width() - 2 * kGeneralMargin;
-    options_group_->SetBounds(kGeneralMargin, kGeneralTop, panel_width,
+    options_group_->SetBounds(kGeneralMargin, kGeneralTop - kGeneralScrollTop,
+                              panel_width,
                               options_group_->GroupHeight());
     int next_y = options_group_->bounds().bottom() + kGeneralGap;
 #if BUILDFLAG(IS_MAC)
@@ -1543,15 +1857,106 @@ class GeneralPage : public views::View {
     sync_card_->SetBounds(kGeneralMargin, sync_title_y + sync_title_h + 6,
                           panel_width,
                           sync_card_->CardHeightForWidth(panel_width));
-    // Fonts vary, and macOS may list WebKit sites above: what is taller pushes
-    // the brand card into its bottom margin instead of under Direct Sync.
+    // The brand card sits at the foot of the page. What is taller, such as
+    // Direct Sync while it is on, pushes it into its bottom margin first, and
+    // then the page scrolls.
     const int brand_y =
-        std::max(height() - kBrandBottom - kBrandHeight,
+        std::max(scroll_height - kBrandBottom - kBrandHeight,
                  sync_card_->bounds().bottom() + kBrandGap);
     brand_->SetBounds(kGeneralMargin, brand_y, panel_width, kBrandHeight);
+    content_->SetBounds(
+        content_->x(), content_->y(), width(),
+        std::max(scroll_height, brand_->bounds().bottom() + kBrandMinBottom));
+    // After its content, whose new height limits how far it scrolls.
+    scroll_->SetBounds(0, kGeneralScrollTop, width(), scroll_height);
+
+    bottom_fade_->SetBounds(0, std::max(0, height() - kFadeHeight), width(),
+                            kFadeHeight);
+    UpdateScrollFade();
   }
 
  private:
+  static constexpr int kFadeHeight = 32;
+
+  void UpdateScrollFade() {
+    bottom_fade_->SetVisible(scroll_->GetVisibleRect().bottom() <
+                             content_->height() - 4);
+  }
+
+  // Scrolls `view`, just shown and there for good, into the window. That takes
+  // a frame: until the compositor has one with the taller page, it scrolls no
+  // further than the page before allowed (crbug.com/40772386).
+  void Reveal(views::View* view) {
+    if (!GetWidget() || !GetWidget()->GetCompositor() || !IsDrawn()) {
+      return;
+    }
+    GetWidget()->GetCompositor()->RequestSuccessfulPresentationTimeForNextFrame(
+        base::BindOnce(
+            [](base::WeakPtr<GeneralPage> page, views::View* view,
+               const viz::FrameTimingDetails&) {
+              if (page && page->IsDrawn() && view->GetVisible()) {
+                gfx::Rect rect = views::View::ConvertRectToTarget(
+                    view, page->content_, view->GetLocalBounds());
+                // Clear of the fade.
+                rect.set_height(rect.height() + kFadeHeight);
+                page->content_->ScrollRectToVisible(rect);
+              }
+            },
+            weak_factory_.GetWeakPtr(), base::Unretained(view)));
+  }
+
+  // The button itself reports how the check goes.
+  void PressCheckForUpdates() {
+#if BUILDFLAG(IS_MAC)
+    // Sparkle answers in the updater's own window.
+    if (!CheckForUpdates()) {
+      ShowUpdateNote(u"Not in this build");
+    }
+#else
+    if (update_available_) {
+      OpenUpdateDownload(*profile_);
+      return;
+    }
+    update_note_timer_.Stop();
+    check_update_->SetText(u"Checking…");
+    check_update_->SetEnabled(false);
+    CheckForUpdateNow(*profile_, base::BindOnce(&GeneralPage::OnUpdateChecked,
+                                                weak_factory_.GetWeakPtr()));
+#endif
+  }
+
+  // Shows `text` on the button for a moment.
+  void ShowUpdateNote(const std::u16string& text) {
+    check_update_->SetText(text);
+    update_note_timer_.Start(
+        FROM_HERE, base::Seconds(3),
+        base::BindOnce(&PillButton::SetText, base::Unretained(check_update_),
+                       std::u16string(kCheckForUpdatesLabel)));
+  }
+
+#if !BUILDFLAG(IS_MAC)
+  void OnUpdateChecked(UpdateCheckResult result, const std::string& version) {
+    check_update_->SetEnabled(true);
+    switch (result) {
+      case UpdateCheckResult::kAvailable:
+        // The next press opens the download page.
+        update_available_ = true;
+        check_update_->SetText(u"Get " + base::UTF8ToUTF16(version));
+        check_update_->SetTooltipText(u"Open the download page");
+        break;
+      case UpdateCheckResult::kUpToDate:
+        ShowUpdateNote(u"Up to date");
+        break;
+      case UpdateCheckResult::kFailed:
+        ShowUpdateNote(u"Couldn’t check");
+        break;
+      case UpdateCheckResult::kNoRelease:
+        ShowUpdateNote(u"Not in this build");
+        break;
+    }
+  }
+#endif
+
   void UpdateAutoPip() {
     auto_pip_switch_->SetOn(local_state_->GetBoolean(kAutoPipOnTabSwitch));
   }
@@ -1706,52 +2111,81 @@ class GeneralPage : public views::View {
     const IrohSyncClient::Status status =
         client ? client->status()
                : IrohSyncClient::Status{.state = State::kStarting};
-    sync_card_->SetReady(client && client->ready(), sync_busy_);
 
+    DirectSyncCard::State card;
+    card.ready = client && client->ready();
     std::string error = sync_error_;
+    if (error.empty() && client) {
+      error = client->pair_error();
+    }
     if (error.empty() && status.state == State::kError) {
       error = status.error;
     }
     if (error.empty()) {
       error = service.DirectSyncError();
     }
-    if (!error.empty()) {
-      sync_card_->SetStatus(base::UTF8ToUTF16(error), std::u16string(),
-                            /*is_error=*/true);
-      return;
+    card.error = base::UTF8ToUTF16(error);
+
+    std::ranges::copy_if(status.devices, std::back_inserter(card.paired),
+                         [](const auto& device) { return !device.is_self; });
+    switch (status.state) {
+      case State::kOff:
+      case State::kStarting:
+        card.sync_text = u"Starting…";
+        break;
+      case State::kIdle:
+        card.sync_text = u"Paired";
+        break;
+      case State::kSyncing:
+        card.sync_text = u"Syncing…";
+        card.sync_color = kTileBlue;
+        break;
+      case State::kSynced:
+        card.sync_text = u"Synced";
+        card.sync_color = kTileGreen;
+        break;
+      case State::kOffline:
+        card.sync_text = u"Offline";
+        break;
+      case State::kError:
+        card.sync_text = u"Not syncing";
+        card.sync_color = kTileRed;
+        break;
     }
 
-    std::vector<std::u16string> names;
-    for (const IrohSyncClient::Device& device : status.devices) {
-      if (!device.is_self) {
-        const std::u16string os = device.os == "macos"   ? u" (macOS)"
-                                  : device.os == "linux" ? u" (Linux)"
-                                                         : u"";
-        names.push_back(base::UTF8ToUTF16(device.name) + os);
+    card.nearby = status.nearby;
+    if (client) {
+      card.pairing_with = client->pairing_with();
+    }
+    const IrohSyncClient::PairRequest* request = service.PendingPairRequest();
+    if (request) {
+      card.request = *request;
+    }
+
+    // A code is of no use once a device joined with it, or without the helper
+    // that made it.
+    if (!card.ready || card.paired.size() > paired_count_) {
+      CloseSyncCode();
+    }
+    paired_count_ = card.paired.size();
+    card.code_open = code_open_;
+    card.code = base::UTF8ToUTF16(code_);
+    card.connecting = sync_busy_;
+    sync_card_->Show(card);
+
+    const std::string session = request ? request->session_id : std::string();
+    if (session != shown_session_) {
+      shown_session_ = session;
+      if (request) {
+        InvalidateLayout();
+        Reveal(sync_card_->request_view());
+        if (GetWidget()) {
+          sync_card_->GetViewAccessibility().AnnounceAlert(
+              u"Pair with " + base::UTF8ToUTF16(card.request->peer_name) +
+              u"? Code " + base::UTF8ToUTF16(card.request->code));
+        }
       }
     }
-    const std::u16string count =
-        base::NumberToString16(names.size() + 1) + u" devices";
-    std::u16string text;
-    if (sync_busy_) {
-      text = u"Pairing\u2026";
-    } else if (status.state == State::kStarting) {
-      text = u"Starting\u2026";
-    } else if (names.empty()) {
-      text = u"Waiting for peers";
-    } else if (status.state == State::kSyncing) {
-      text = u"Syncing\u2026";
-    } else if (status.state == State::kOffline) {
-      text = u"Offline \u00b7 " + count;
-    } else if (status.state == State::kSynced) {
-      text = u"Synced \u00b7 " + count;
-    } else {
-      text = u"Paired \u00b7 " + count;
-    }
-    sync_card_->SetStatus(text,
-                          names.empty() ? u"No other devices yet"
-                                        : base::JoinString(names, u", "),
-                          /*is_error=*/false);
   }
 
   void ToggleDirectSync() {
@@ -1761,33 +2195,9 @@ class GeneralPage : public views::View {
     }
     sync_error_.clear();
     sync_busy_ = false;
+    CloseSyncCode();
     WorkspaceService::ForProfile(*profile_).SetDirectSyncEnabled(
         !pref->GetValue()->GetBool());
-    UpdateDirectSync();
-  }
-
-  void CopySyncTicket() {
-    sync_error_.clear();
-    WorkspaceService::ForProfile(*profile_).ExportDirectSyncTicket(
-        base::BindOnce(&GeneralPage::OnSyncTicket, weak_factory_.GetWeakPtr()));
-  }
-
-  void OnSyncTicket(base::expected<std::string, std::string> ticket) {
-    if (!ticket.has_value()) {
-      sync_error_ = ticket.error();
-      UpdateDirectSync();
-      return;
-    }
-    {
-      ui::ScopedClipboardWriter writer(ui::ClipboardBuffer::kCopyPaste);
-      writer.WriteText(base::UTF8ToUTF16(*ticket));
-      // Keeps it out of clipboard histories.
-      writer.MarkAsConfidential();
-    }
-    sync_card_->SetCopied(true);
-    copied_timer_.Start(FROM_HERE, base::Seconds(2),
-                        base::BindOnce(&DirectSyncCard::SetCopied,
-                                       base::Unretained(sync_card_), false));
     UpdateDirectSync();
   }
 
@@ -1801,30 +2211,117 @@ class GeneralPage : public views::View {
     sync_error_.clear();
     WorkspaceService::ForProfile(*profile_).LeaveDirectSync(
         base::BindOnce(&GeneralPage::OnSyncRequestDone,
-                       weak_factory_.GetWeakPtr(), /*joined=*/false));
+                       weak_factory_.GetWeakPtr()));
   }
 
-  void JoinDirectSync() {
+  void PairNearby(const std::string& node_id) {
     sync_error_.clear();
-    sync_busy_ = true;
-    UpdateDirectSync();
-    WorkspaceService::ForProfile(*profile_).JoinDirectSync(
-        base::UTF16ToUTF8(sync_card_->ticket()),
-        base::BindOnce(&GeneralPage::OnSyncRequestDone,
-                       weak_factory_.GetWeakPtr(), /*joined=*/true));
+    WorkspaceService::ForProfile(*profile_).PairNearbyDevice(
+        node_id, base::BindOnce(&GeneralPage::OnSyncRequestDone,
+                                weak_factory_.GetWeakPtr()));
   }
 
-  void OnSyncRequestDone(bool joined, const std::string& error) {
+  void RespondToPair(bool accept) {
+    sync_error_.clear();
+    // What the user saw, in case another request came since.
+    WorkspaceService::ForProfile(*profile_).RespondToPairRequest(
+        shown_session_, accept,
+        base::BindOnce(&GeneralPage::OnSyncRequestDone,
+                       weak_factory_.GetWeakPtr()));
+  }
+
+  void OnSyncRequestDone(const std::string& error) {
     const PrefService::Preference* pref = DirectSyncPref();
-    sync_busy_ = false;
     // Turning the switch off ends a request too, which is no error.
     if (pref && pref->GetValue()->GetBool()) {
       sync_error_ = error;
-      if (joined && error.empty()) {
-        sync_card_->ClearTicket();
-      }
     }
     UpdateDirectSync();
+  }
+
+  void ToggleSyncCode() {
+    if (code_open_) {
+      CloseSyncCode();
+      UpdateDirectSync();
+      return;
+    }
+    code_open_ = true;
+    RotateSyncCode();
+    Reveal(sync_card_->code_view());
+  }
+
+  // Stops the code from working, unless someone just used it.
+  void CloseSyncCode() {
+    if (!code_open_) {
+      return;
+    }
+    code_open_ = false;
+    code_.clear();
+    code_timer_.Stop();
+    WorkspaceService::ForProfile(*profile_).CancelCodePair();
+  }
+
+  void RotateSyncCode() {
+    sync_error_.clear();
+    code_.clear();
+    code_timer_.Stop();
+    WorkspaceService::ForProfile(*profile_).StartCodePair(base::BindOnce(
+        &GeneralPage::OnSyncCode, weak_factory_.GetWeakPtr()));
+    UpdateDirectSync();
+  }
+
+  void OnSyncCode(base::expected<IrohSyncClient::PairCode, std::string> code) {
+    if (!code_open_) {
+      return;
+    }
+    if (code.has_value()) {
+      code_ = code->code;
+      code_expires_ = base::TimeTicks::Now() + code->expires_in;
+      code_timer_.Start(FROM_HERE, base::Seconds(1), this,
+                        &GeneralPage::UpdateCodeNote);
+      UpdateCodeNote();
+    } else {
+      sync_error_ = code.error();
+    }
+    UpdateDirectSync();
+  }
+
+  void UpdateCodeNote() {
+    const base::TimeDelta left = code_expires_ - base::TimeTicks::Now();
+    if (left > base::Minutes(1)) {
+      sync_card_->SetCodeNote(
+          u"Expires in " + base::NumberToString16(left.InMinutes() + 1) +
+          u" min");
+    } else if (left.is_positive()) {
+      sync_card_->SetCodeNote(
+          u"Expires in " + base::NumberToString16(left.InSeconds() + 1) +
+          u" s");
+    } else if (IsDrawn()) {
+      RotateSyncCode();
+    } else {
+      // Nobody is looking at it.
+      CloseSyncCode();
+      UpdateDirectSync();
+    }
+  }
+
+  void JoinWithCode() {
+    sync_error_.clear();
+    sync_busy_ = true;
+    UpdateDirectSync();
+    WorkspaceService::ForProfile(*profile_).JoinWithCode(
+        base::UTF16ToUTF8(sync_card_->typed_code()),
+        base::BindOnce(&GeneralPage::OnJoinedWithCode,
+                       weak_factory_.GetWeakPtr()));
+  }
+
+  void OnJoinedWithCode(const std::string& error) {
+    sync_busy_ = false;
+    if (error.empty()) {
+      sync_card_->ClearTypedCode();
+      CloseSyncCode();
+    }
+    OnSyncRequestDone(error);
   }
 
 #if BUILDFLAG(IS_LINUX) && BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)
@@ -1959,8 +2456,16 @@ class GeneralPage : public views::View {
   raw_ptr<views::Label> sync_title_ = nullptr;
   raw_ptr<DirectSyncCard> sync_card_ = nullptr;
   base::CallbackListSubscription sync_subscription_;
-  base::OneShotTimer copied_timer_;
+  // A typed code is on its way.
   bool sync_busy_ = false;
+  // The session of the pairing on screen, or empty.
+  std::string shown_session_;
+  size_t paired_count_ = 0;
+  // Pairing with a code: open, the code once it came, and until when it works.
+  bool code_open_ = false;
+  std::string code_;
+  base::TimeTicks code_expires_;
+  base::RepeatingTimer code_timer_;
   // Why the last thing asked for here failed.
   std::string sync_error_;
 #if BUILDFLAG(IS_MAC)
@@ -1986,6 +2491,15 @@ class GeneralPage : public views::View {
   bool widevine_needs_restart_ = false;
 #endif
   raw_ptr<Panel> profile_panel_ = nullptr;
+  raw_ptr<views::ScrollView> scroll_ = nullptr;
+  raw_ptr<views::View> content_ = nullptr;
+  raw_ptr<ScrollFadeOverlay> bottom_fade_ = nullptr;
+  base::CallbackListSubscription scroll_subscription_;
+  raw_ptr<PillButton> check_update_ = nullptr;
+  base::OneShotTimer update_note_timer_;
+#if !BUILDFLAG(IS_MAC)
+  bool update_available_ = false;
+#endif
   raw_ptr<views::View> brand_ = nullptr;
   raw_ptr<views::ImageView> brand_icon_ = nullptr;
   base::WeakPtrFactory<GeneralPage> weak_factory_{this};
@@ -2131,42 +2645,6 @@ views::Label* AddSectionHeader(views::View* parent, std::u16string text) {
 }
 
 // Advanced: Data (Arc import and full backup / bookmarks export), Browsing
-// Soft bottom gradient over a ScrollView to signal more content below; hides
-// once scrolled to the end and never intercepts pointer events.
-class ScrollFadeOverlay : public views::View {
-  METADATA_HEADER(ScrollFadeOverlay, views::View)
-
- public:
-  ScrollFadeOverlay() {
-    SetCanProcessEventsWithinSubtree(false);
-    SetPaintToLayer();
-    layer()->SetFillsBoundsOpaquely(false);
-  }
-
-  void OnPaint(gfx::Canvas* canvas) override {
-    if (width() <= 0 || height() <= 0) {
-      return;
-    }
-    const bool glass = GetWidget() && HasWidgetGlass(*GetWidget());
-    const SkColor base = glass ? SkColorSetRGB(0x18, 0x18, 0x1D) : kWindowFill;
-    const SkPoint pts[2] = {SkPoint::Make(0.f, 0.f),
-                            SkPoint::Make(0.f, static_cast<float>(height()))};
-    const SkColor4f colors[3] = {
-        SkColor4f::FromColor(SkColorSetA(base, 0x00)),
-        SkColor4f::FromColor(SkColorSetA(base, 0x99)),
-        SkColor4f::FromColor(SkColorSetA(base, 0xEE)),
-    };
-    const SkScalar pos[3] = {0.f, 0.55f, 1.f};
-    cc::PaintFlags flags;
-    flags.setShader(cc::PaintShader::MakeLinearGradient(
-        pts, colors, pos, 3, SkTileMode::kClamp));
-    canvas->DrawRect(gfx::Rect(size()), flags);
-  }
-};
-
-BEGIN_METADATA(ScrollFadeOverlay)
-END_METADATA
-
 // Modal confirmation sheet requiring the user to type an exact phrase before
 // enabling a power-user Agent Control capability.
 class TypedConfirmOverlay : public views::View,
@@ -6723,7 +7201,12 @@ constexpr auto kSettingSearchIndex = std::to_array<SettingSearchEntry>({
      SettingsWindow::Section::kGeneral, 0.0f},
     {kDirectSyncLabel,
      u"Share this Profile\u2019s Spaces and your settings with other devices",
-     u"General", u"sync iroh peer to peer devices pair pairing ticket folder",
+     u"General",
+     u"sync iroh peer to peer devices pair pairing code nearby bluetooth",
+     SettingsWindow::Section::kGeneral, 1.0f},
+    {kCheckForUpdatesLabel,
+     u"See whether a newer version of myArc is out",
+     u"General", u"update version upgrade release download",
      SettingsWindow::Section::kGeneral, 1.0f},
     {u"Profiles & Spaces",
      u"Create, rename, and isolate cookies, logins, and extensions per Profile",
@@ -7303,10 +7786,15 @@ class SettingsView : public views::View {
     Select(entry.section);
     if (entry.section == SettingsWindow::Section::kAdvanced && advanced_) {
       advanced_->ScrollToFraction(entry.scroll_hint);
+    } else if (entry.section == SettingsWindow::Section::kGeneral) {
+      general_->ScrollToFraction(entry.scroll_hint);
     }
   }
 
   void ScrollToAgentControl() { advanced_->ScrollToAgentControl(); }
+
+  bool IsGeneralShown() const { return general_->GetVisible(); }
+  void RevealPairRequest() { general_->RevealPairRequest(); }
 
   void OpenAirTrafficControl() {
     if (atc_overlay_) {
@@ -7607,6 +8095,24 @@ void SettingsWindow::ShowAgentControlInOpen() {
   g_open->widget_->LayoutRootViewIfNecessary();
   static_cast<SettingsView*>(g_open->delegate_->GetContentsView())
       ->ScrollToAgentControl();
+}
+
+// static
+bool SettingsWindow::IsGeneralActive(const Profile* profile) {
+  return g_open && g_open->profile_ == profile && g_open->IsShowing() &&
+         g_open->widget_->IsActive() &&
+         static_cast<SettingsView*>(g_open->delegate_->GetContentsView())
+             ->IsGeneralShown();
+}
+
+// static
+void SettingsWindow::ShowPairRequestInOpen() {
+  if (!g_open || !g_open->widget_) {
+    return;
+  }
+  g_open->Show(Section::kGeneral, /*inactive=*/false);
+  static_cast<SettingsView*>(g_open->delegate_->GetContentsView())
+      ->RevealPairRequest();
 }
 
 void SettingsWindow::Show(Section section, bool inactive) {

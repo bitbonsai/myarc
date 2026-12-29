@@ -1680,7 +1680,6 @@ source_set("settings_window") {
     "//third_party/widevine/cdm:headers",
     "//ui/accessibility",
     "//ui/base",
-    "//ui/base/clipboard",
     "//ui/compositor",
     "//ui/display",
     "//ui/events",
@@ -1695,7 +1694,10 @@ source_set("settings_window") {
     deps += [ "//ui/aura" ]
   }
   if (!is_mac) {
-    deps += [ ":running_version" ]
+    deps += [
+      ":running_version",
+      ":update_check",
+    ]
   }
   if (is_linux) {
     deps += [

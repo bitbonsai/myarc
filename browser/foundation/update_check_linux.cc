@@ -7,6 +7,7 @@
 
 #include "base/command_line.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback.h"
 #include "base/json/json_reader.h"
 #include "base/location.h"
 #include "base/memory/weak_ptr.h"
@@ -65,8 +66,9 @@ constexpr net::NetworkTrafficAnnotationTag kTrafficAnnotation =
           "newer Linux build is available, so the window can offer its "
           "download. The same listing the download page is built from."
         trigger:
-          "Once per run, about 15 seconds after the first window starts. "
-          "Never during launch, and never in a build without a release label."
+          "Once per run, about 15 seconds after the first window starts, and "
+          "when the user presses Check for Updates in Settings. Never during "
+          "launch, and never in a build without a release label."
         data:
           "None beyond the request itself. No cookies, credentials, profile "
           "or page data are sent."
@@ -104,41 +106,41 @@ bool* Checked() {
   return &checked;
 }
 
-// One loader at a time: the check runs once, and this keeps it alive until
-// its callback. NoDestructor so the process exit has nothing to tear down.
-std::unique_ptr<network::SimpleURLLoader>* Loader() {
-  static base::NoDestructor<std::unique_ptr<network::SimpleURLLoader>> loader;
+using LoaderSlot = std::unique_ptr<network::SimpleURLLoader>;
+
+// Keep the loader of the check after launch and of the one from Settings alive
+// until its callback; apart, so neither drops the other. NoDestructor so the
+// process exit has nothing to tear down.
+LoaderSlot* LaunchLoader() {
+  static base::NoDestructor<LoaderSlot> loader;
+  return loader.get();
+}
+
+LoaderSlot* SettingsLoader() {
+  static base::NoDestructor<LoaderSlot> loader;
   return loader.get();
 }
 
 void ShowUpdateToast(BrowserWindowInterface& browser,
                      const std::string& version);
 
-void OnFetched(base::WeakPtr<BrowserWindowInterface> browser,
-               std::string running,
+// Takes the Linux version the listing offers, or an empty string when it could
+// not be read.
+using ListingCallback = base::OnceCallback<void(std::string offered)>;
+
+void OnFetched(LoaderSlot* slot,
+               ListingCallback callback,
                std::optional<std::string> body) {
-  std::unique_ptr<network::SimpleURLLoader>& loader = *Loader();
+  LoaderSlot& loader = *slot;
   const auto* info = loader ? loader->ResponseInfo() : nullptr;
   const int code = info && info->headers ? info->headers->response_code() : 0;
   loader.reset();
-  if (!browser || !body || code < 200 || code >= 300) {
-    return;
-  }
-  const std::string offered = OfferedLinuxVersion(*body);
-  if (offered.empty() || !IsNewerVersion(offered, running)) {
-    return;
-  }
-  ShowUpdateToast(*browser, offered);
+  std::move(callback).Run(body && code >= 200 && code < 300
+                              ? OfferedLinuxVersion(*body)
+                              : std::string());
 }
 
-void Fetch(base::WeakPtr<BrowserWindowInterface> browser, std::string running) {
-  if (!browser || browser_shutdown::HasShutdownStarted()) {
-    return;
-  }
-  Profile* profile = browser->GetProfile();
-  if (!profile || profile->IsOffTheRecord()) {
-    return;
-  }
+void ReadListing(Profile& profile, LoaderSlot* slot, ListingCallback callback) {
   GURL url(kReleaseUrl);
 #if BUILDFLAG(MYARC_TEST_HOOKS)
   const std::string override_url =
@@ -149,6 +151,7 @@ void Fetch(base::WeakPtr<BrowserWindowInterface> browser, std::string running) {
   }
 #endif
   if (!url.is_valid() || !url.SchemeIsHTTPOrHTTPS()) {
+    std::move(callback).Run(std::string());
     return;
   }
 
@@ -158,16 +161,36 @@ void Fetch(base::WeakPtr<BrowserWindowInterface> browser, std::string running) {
   request->credentials_mode = network::mojom::CredentialsMode::kOmit;
   request->headers.SetHeader(net::HttpRequestHeaders::kAccept,
                              kReleaseJsonContentType);
-  std::unique_ptr<network::SimpleURLLoader>& loader = *Loader();
+  LoaderSlot& loader = *slot;
   loader =
       network::SimpleURLLoader::Create(std::move(request), kTrafficAnnotation);
   loader->SetTimeoutDuration(kFetchTimeout);
   loader->DownloadToString(
-      profile->GetDefaultStoragePartition()
+      profile.GetDefaultStoragePartition()
           ->GetURLLoaderFactoryForBrowserProcess()
           .get(),
-      base::BindOnce(&OnFetched, std::move(browser), std::move(running)),
+      base::BindOnce(&OnFetched, base::Unretained(slot), std::move(callback)),
       kMaxReleaseJsonBytes);
+}
+
+void Fetch(base::WeakPtr<BrowserWindowInterface> browser, std::string running) {
+  if (!browser || browser_shutdown::HasShutdownStarted()) {
+    return;
+  }
+  Profile* profile = browser->GetProfile();
+  if (!profile || profile->IsOffTheRecord()) {
+    return;
+  }
+  ReadListing(
+      *profile, LaunchLoader(),
+      base::BindOnce(
+          [](base::WeakPtr<BrowserWindowInterface> browser, std::string running,
+             std::string offered) {
+            if (browser && IsNewerVersion(offered, running)) {
+              ShowUpdateToast(*browser, offered);
+            }
+          },
+          browser, std::move(running)));
 }
 
 void ShowUpdateToast(BrowserWindowInterface& browser,
@@ -226,6 +249,42 @@ void MaybeCheckForUpdate(BrowserWindowInterface& browser) {
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostDelayedTask(
       FROM_HERE,
       base::BindOnce(&Fetch, browser.GetWeakPtr(), std::move(running)), delay);
+}
+
+void CheckForUpdateNow(
+    Profile& profile,
+    base::OnceCallback<void(UpdateCheckResult, const std::string&)> callback) {
+  DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
+  if (RunningVersion().empty()) {
+    std::move(callback).Run(UpdateCheckResult::kNoRelease, std::string());
+    return;
+  }
+  if (profile.IsOffTheRecord() || browser_shutdown::HasShutdownStarted()) {
+    std::move(callback).Run(UpdateCheckResult::kFailed, std::string());
+    return;
+  }
+  ReadListing(
+      profile, SettingsLoader(),
+      base::BindOnce(
+          [](base::OnceCallback<void(UpdateCheckResult, const std::string&)>
+                 callback,
+             std::string offered) {
+            const UpdateCheckResult result =
+                offered.empty() ? UpdateCheckResult::kFailed
+                : IsNewerVersion(offered, RunningVersion())
+                    ? UpdateCheckResult::kAvailable
+                    : UpdateCheckResult::kUpToDate;
+            std::move(callback).Run(result, offered);
+          },
+          std::move(callback)));
+}
+
+void OpenUpdateDownload(Profile& profile) {
+  NavigateParams params(&profile, GURL(kDownloadUrl),
+                        ui::PAGE_TRANSITION_LINK);
+  params.disposition = WindowOpenDisposition::kNewForegroundTab;
+  params.window_action = NavigateParams::WindowAction::kShowWindow;
+  Navigate(&params);
 }
 
 }  // namespace myarc
