@@ -28,25 +28,27 @@ To export from myArc, open `Settings > Advanced` and click Export… under Expor
 
 ## Direct Sync
 
-Direct Sync keeps Spaces, tabs and portable settings in sync between your macOS and Linux computers directly, using [iroh](https://iroh.computer/) (`iroh-docs`, `iroh-blobs` and `iroh-gossip`). It is off by default. When it is off, myArc does not start the sync helper (`myarc-sync`) or open any sync sockets.
+Direct Sync keeps all your regular Profiles, Spaces, tabs, and portable settings in sync directly between your macOS and Linux computers using [iroh](https://iroh.computer/) (`iroh-docs`, `iroh-blobs`, and `iroh-gossip`). It is off by default. When it is off, myArc does not start the sync helper (`myarc-sync`) or open any sync sockets. The Agent Profile, Incognito, and Guest windows never sync.
+
+The computer where you start pairing is the **Main** device (source of truth). Before initial sync applies, the joining computer backs up each local workspace to `myarc-workspace-v1.json.pre-sync.bak` and replaces its Spaces with the Main device's so Profiles never collide or duplicate pins.
 
 To pair two computers on the same network:
 
 1. Open `Settings > General > Direct Sync` on both computers and turn on **Direct Sync**.
-2. Your other computer appears automatically under **Nearby Devices**. Click **Pair**.
-3. Both screens show the same 6-digit code (if Settings is closed on the other computer, a toast offers **Review**). Confirm the codes match and click **Pair** on both.
+2. On the computer you want as **Main**, find the other computer under **Nearby** and click **Pair**.
+3. Both screens show the same 6-digit code (if Settings is closed on the other computer, a toast offers **Review**). Confirm the codes match, then click **Confirm** on the Main computer and **Replace & Pair** on the joining computer.
 
-To pair computers on different networks, click **With code** on both computers. Read the 6-character rotating code (for example `A7K 9P2`, valid for 2 minutes) from one screen, type it on the other, and click **Pair**.
+To pair computers on different networks, click **With code** on both computers. Read the 6-character rotating code (for example `A7K 9P2`, valid for 2 minutes) from the **Main** computer, enter it on the joining computer, and click **Pair**.
 
-Each Profile has its own sync document and switch, so separate Profiles stay separate. Once paired, devices sync directly over end-to-end encrypted QUIC connections whenever both are online, and catch up automatically when a device comes back online. Click **Sync** to trigger an immediate check, or **Leave** to disconnect a device from the shared document.
+Once paired, **My Devices** lists every synced computer with **Main** and **This device** badges. Changes sync two-way over end-to-end encrypted QUIC connections whenever both computers are online (falling back to iroh relays when a firewall or NAT blocks direct UDP), and catch up automatically when an offline computer reconnects. Click **Sync** for an immediate check, or **Leave** to disconnect a computer from the shared document.
 
-Local sync keys and `iroh-docs` state live inside `<ProfileDir>/myarc-iroh-sync/` with mode `0700` and never leave the device. Treat a pairing code like a one-time password: anyone who enters it before it expires or rotates can join that Profile's sync document.
+Local sync keys and `iroh-docs` state live in `<UserDataDir>/myarc-iroh-sync/` with mode `0700` and never leave the device. Treat a pairing code like a one-time password: anyone who enters it before it expires or rotates can join your sync document.
 
-Profiles that already had Folder Sync enabled keep syncing until you switch Direct Sync on for that Profile.
+Profiles that already had Folder Sync enabled keep syncing until you turn Direct Sync on.
 
 ### What syncs
 
-- Spaces, Favorites, pinned tabs and Today tabs for that Profile
+- All regular Profiles, Spaces, Favorites, pinned tabs, folders, drag-reorder positions, and Today tabs
 - Custom shortcuts (kept separate per OS), Air Traffic Control rules, site searches, and portable UI switches (Little Arc, Peek, Picture in Picture, toolbar layout, localhost ring, quit warning, sidebar side, Media switch, and feed cookie banners)
 
 These stay on each computer:

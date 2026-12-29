@@ -36,7 +36,7 @@ myArc won't delete your last Profile, a Profile that Spaces still use, or a Prof
 
 Switching to a Space in another Profile brings in that Profile's window at the same position and size, so it still feels like one window.
 
-Each Profile can turn on **Direct Sync** in `Settings > General > Direct Sync` to sync its Spaces, Favorites, tabs and portable settings directly with your other macOS and Linux computers over end-to-end encrypted iroh connections. [Your data](../your-data/#direct-sync) covers the setup. Cookies, logins, history and extensions stay local.
+Turn on **Direct Sync** in `Settings > General > Direct Sync` to sync all your regular Profiles, Spaces, Favorites, tabs, and portable settings directly across your macOS and Linux computers over end-to-end encrypted iroh connections. [Your data](../your-data/#direct-sync) covers the setup. Cookies, logins, history, extensions, and the Agent Profile stay local.
 
 ## Pinned tabs and Favorites
 

@@ -2,6 +2,12 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v1.2.2 (2026-12-29)
+
+- Upgraded Direct Sync to browser-wide multi-Profile sync with Bluetooth-style Nearby pairing (with relay fallback past firewalls), 6-character codes (`A7K 9P2`), source-of-truth initial sync with `.pre-sync.bak` backups, and **Main** / **This device** labels.
+- Synced Favorite, pinned tab, folder, and Space drag-reorders cleanly, and fixed stuck `iroh-docs` retries so live edits arrive in seconds behind firewalls.
+- Added **Check for Updates** in `Settings > General` and fixed Linux onboarding's default-browser prompt on Omarchy/Hyprland.
+
 ## v1.2.0 (2026-12-28)
 
 - Added Direct Sync on macOS and Linux using iroh (`iroh-docs` and `iroh-blobs`): end-to-end encrypted peer-to-peer sync for Spaces, tabs, and settings with a pairing ticket and no account, plus Live Folders for RSS/Atom feeds.
