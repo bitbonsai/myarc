@@ -18,6 +18,11 @@
 //! - Spaces with different names are different Spaces unless `base` shows a
 //!   rename, whatever their IDs. Only the untouched default Space gives way to
 //!   a real one.
+//! - The order of Spaces, folders, a folder's Pins, and each section of
+//!   ungrouped Pins or Favorites merges 3-way too: the side that reordered
+//!   decides, and what the other side added goes next to its neighbors there.
+//!   Local wins when both reordered. Without an agreed order to compare with,
+//!   both devices pick the same one. Today tabs keep this device's order.
 //! - IDs both sides minted offline for different entities are kept on the
 //!   local side and remapped on the remote side, cascading to every reference.
 //! - Window state is device-local: the local windows stay, repaired to point at
@@ -84,6 +89,27 @@ pub fn merge_snapshots(
     local: &WorkspaceSnapshot,
     remote: &WorkspaceSnapshot,
 ) -> Result<MergeOutcome, WorkspaceError> {
+    merge_with(base, local, remote, false)
+}
+
+/// Merges a `remote` that may never have seen `base`, as when two devices write
+/// at once: what it lacks is kept. `base` holds this device's own order then, so
+/// it can't tell who reordered, and both devices settle on the same order
+/// instead of swapping theirs forever.
+pub(crate) fn merge_diverged(
+    base: &WorkspaceSnapshot,
+    local: &WorkspaceSnapshot,
+    remote: &WorkspaceSnapshot,
+) -> Result<MergeOutcome, WorkspaceError> {
+    merge_with(Some(&shared_with(base, remote)), local, remote, true)
+}
+
+fn merge_with(
+    base: Option<&WorkspaceSnapshot>,
+    local: &WorkspaceSnapshot,
+    remote: &WorkspaceSnapshot,
+    diverged: bool,
+) -> Result<MergeOutcome, WorkspaceError> {
     check_header(local)?;
     check_header(remote)?;
     if let Some(base) = base {
@@ -107,7 +133,10 @@ pub fn merge_snapshots(
     let mut report = MergeReport::default();
     let mut ids = Allocator::new(base, &local, &remote);
     let remote = remap_remote(base, &local, &remote, &mut ids, &mut report, false)?;
-    let mut picker = Picker::default();
+    let mut picker = Picker {
+        diverged,
+        ..Picker::default()
+    };
     let snapshot = merge_remapped(base, &local, &remote, &mut ids, &mut picker);
     report.conflicts_resolved = picker.conflicts;
 
@@ -230,8 +259,11 @@ pub fn shared_with(base: &WorkspaceSnapshot, remote: &WorkspaceSnapshot) -> Work
     shared
 }
 
-/// Whether two snapshots with aligned IDs hold the same, in any order. Windows,
-/// clocks and counters don't count.
+/// Whether two snapshots with aligned IDs hold the same, in the same order where
+/// the user sets one: Spaces, folders among their siblings, a folder's Pins, and
+/// each section of ungrouped Pins or Favorites. Windows, clocks, counters and
+/// the order of Today tabs don't count, nor does how sections interleave in the
+/// lists, which no one sees.
 pub fn same_content(a: &WorkspaceSnapshot, b: &WorkspaceSnapshot) -> bool {
     fn plain(snapshot: &WorkspaceSnapshot) -> WorkspaceSnapshot {
         let mut plain = snapshot.clone();
@@ -245,14 +277,21 @@ pub fn same_content(a: &WorkspaceSnapshot, b: &WorkspaceSnapshot) -> bool {
         ] {
             *next = 0;
         }
-        plain.spaces.sort_by_key(|space| space.id);
-        plain.items.sort_by_key(|item| item.id);
-        plain.archived.sort_by_key(|tab| tab.id);
-        plain.folders.sort_by_key(|folder| folder.id);
-        plain.splits.sort_by_key(|split| (split.left, split.right));
-        for folder in &mut plain.folders {
-            folder.items.sort_unstable();
+        // Stable sorts, so each section keeps its order.
+        let foldered = foldered_pins(&snapshot.folders);
+        plain.items.sort_by_key(|item| {
+            let ordered = is_saved(item.placement) && !foldered.contains(&item.id);
+            let id = if ordered { 0 } else { item.id };
+            (placement_key(item.placement), id)
+        });
+        for item in &mut plain.items {
+            item.last_viewed_secs = 0;
         }
+        plain.archived.sort_by_key(|tab| tab.id);
+        plain
+            .folders
+            .sort_by_key(|folder| (folder.space_id, folder.parent_id));
+        plain.splits.sort_by_key(|split| (split.left, split.right));
         plain
     }
     plain(a) == plain(b)
@@ -327,6 +366,8 @@ impl Allocator {
 #[derive(Default)]
 struct Picker {
     conflicts: usize,
+    /// See [`merge_diverged`].
+    diverged: bool,
 }
 
 impl Picker {
@@ -351,6 +392,23 @@ impl Picker {
                 local.clone()
             }
         }
+    }
+
+    /// Like [`Self::pick`] for a field that decides which section shows an entity.
+    /// Two devices that wrote at once would otherwise swap it forever, so both
+    /// settle on the greater `rank`.
+    fn pick_section<V: Clone + PartialEq + Debug, R: Ord>(
+        &mut self,
+        base: Option<&V>,
+        local: &V,
+        remote: &V,
+        rank: impl Fn(&V) -> R,
+    ) -> V {
+        if !self.diverged || local == remote || base == Some(remote) {
+            return self.pick(base, local, remote);
+        }
+        self.conflicts += 1;
+        std::cmp::max_by_key(local, remote, |value| rank(value)).clone()
     }
 
     /// An entity present on one side only: added there (kept), or deleted on
@@ -844,25 +902,193 @@ fn union_order(local: impl Iterator<Item = u64>, remote: impl Iterator<Item = u6
     local.chain(remote).filter(|id| seen.insert(*id)).collect()
 }
 
-/// Order-preserving 3-way merge of an ID list: local order, minus entries
-/// either side removed since `base`, plus entries remote added at the end.
-fn merge_list(base: Option<&[u64]>, local: &[u64], remote: &[u64]) -> Vec<u64> {
-    let in_base = |id: &u64| base.is_some_and(|base| base.contains(id));
-    let mut seen = BTreeSet::new();
-    let mut out = Vec::with_capacity(local.len().max(remote.len()));
-    for id in local {
-        let removed_by_remote = in_base(id) && !remote.contains(id);
-        if !removed_by_remote && seen.insert(*id) {
-            out.push(*id);
+/// The Pins that sit in a folder. The sidebar orders them by the folder's list.
+fn foldered_pins(folders: &[Folder]) -> BTreeSet<ItemId> {
+    folders
+        .iter()
+        .flat_map(|folder| folder.items.iter().copied())
+        .collect()
+}
+
+/// IDs by the section that shows them, in order.
+type Sections<S> = BTreeMap<S, Vec<u64>>;
+
+fn sections<S: Ord>(entries: impl Iterator<Item = (S, u64)>) -> Sections<S> {
+    let mut sections = Sections::new();
+    for (section, id) in entries {
+        sections.entry(section).or_default().push(id);
+    }
+    sections
+}
+
+/// Favorites by Profile and ungrouped Pins by Space.
+fn item_sections(items: &[Item], folders: &[Folder]) -> Sections<(u8, u64)> {
+    let foldered = foldered_pins(folders);
+    let ordered = |item: &&Item| is_saved(item.placement) && !foldered.contains(&item.id);
+    let entries = items.iter().filter(ordered);
+    sections(entries.map(|item| (placement_key(item.placement), item.id)))
+}
+
+/// Folders by Space and parent.
+fn folder_sections(folders: &[Folder]) -> Sections<(SpaceId, Option<FolderId>)> {
+    let section = |folder: &Folder| (folder.space_id, folder.parent_id);
+    sections(folders.iter().map(|folder| (section(folder), folder.id)))
+}
+
+/// Each folder's Pins.
+fn pin_sections(folders: &[Folder]) -> Sections<FolderId> {
+    folders
+        .iter()
+        .map(|folder| (folder.id, folder.items.clone()))
+        .collect()
+}
+
+fn space_labels(spaces: &[Space]) -> BTreeMap<u64, [&str; 3]> {
+    spaces
+        .iter()
+        .map(|space| (space.id, [space.name.as_str(), "", ""]))
+        .collect()
+}
+
+fn folder_labels(folders: &[Folder]) -> BTreeMap<u64, [&str; 3]> {
+    folders
+        .iter()
+        .map(|folder| (folder.id, [folder.name.as_str(), "", ""]))
+        .collect()
+}
+
+fn item_labels(items: &[Item]) -> BTreeMap<u64, [&str; 3]> {
+    items
+        .iter()
+        .map(|item| {
+            let url = item.canonical_url.as_deref().unwrap_or_default();
+            (item.id, [url, item.name.as_str(), item.title.as_str()])
+        })
+        .collect()
+}
+
+type Rank<'a> = (
+    std::cmp::Reverse<usize>,
+    Vec<Option<&'a [&'a str; 3]>>,
+    &'a [u64],
+);
+
+/// Merges the order of one kind of entity, section by section.
+struct OrderMerge<'a, S> {
+    /// `None` on a first sync.
+    base: Option<Sections<S>>,
+    local: Sections<S>,
+    remote: Sections<S>,
+    /// What the user sees of each entity. IDs differ between devices, so only
+    /// these can make both pick the same order.
+    local_labels: BTreeMap<u64, [&'a str; 3]>,
+    remote_labels: BTreeMap<u64, [&'a str; 3]>,
+}
+
+impl<S: Ord> OrderMerge<'_, S> {
+    /// Puts `merged`, the IDs a merge left in `section`, in order.
+    fn order(&self, picker: &mut Picker, section: &S, merged: &[u64]) -> Vec<u64> {
+        let kept: BTreeSet<u64> = merged.iter().copied().collect();
+        let list = |sections: &Sections<S>| -> Vec<u64> {
+            let ids = sections.get(section).into_iter().flatten().copied();
+            ids.filter(|id| kept.contains(id)).collect()
+        };
+        let (local, remote) = (list(&self.local), list(&self.remote));
+        let conflict = common(&local, &remote) != common(&remote, &local);
+        let same_order = self.base.as_ref().map(|base| {
+            let base = list(base);
+            [&local, &remote].map(|side| common(side, &base) == common(&base, side))
+        });
+        let remote_leads = match same_order {
+            // One side reordered.
+            Some([false, true]) => false,
+            Some([true, false]) if !picker.diverged => true,
+            Some(_) if !picker.diverged => {
+                picker.conflicts += usize::from(conflict);
+                false
+            }
+            _ => {
+                picker.conflicts += usize::from(conflict);
+                self.rank(section, &self.remote, &self.remote_labels)
+                    < self.rank(section, &self.local, &self.local_labels)
+            }
+        };
+        let (mut order, other) = if remote_leads {
+            (remote, local)
+        } else {
+            (local, remote)
+        };
+        if self.base.is_some() {
+            weave(&mut order, &other);
+        }
+        // On a first sync, what only the other device has comes last.
+        union_order(
+            order.into_iter(),
+            other.into_iter().chain(merged.iter().copied()),
+        )
+    }
+
+    /// Ranks one side's order of a section, the lowest first: the longer list,
+    /// then by labels. Both devices rank the same two lists alike.
+    fn rank<'b>(
+        &self,
+        section: &S,
+        side: &'b Sections<S>,
+        labels: &'b BTreeMap<u64, [&'b str; 3]>,
+    ) -> Rank<'b> {
+        let ids = side.get(section).map_or(&[][..], Vec::as_slice);
+        let labels = ids.iter().map(|id| labels.get(id)).collect();
+        (std::cmp::Reverse(ids.len()), labels, ids)
+    }
+
+    /// Puts `entries` in merged order. Each section keeps the places it has in
+    /// the list, so an order that did not change leaves the list as it was.
+    fn arrange<T: Clone>(
+        &self,
+        picker: &mut Picker,
+        entries: &mut [T],
+        id: impl Fn(&T) -> u64,
+        merged: &Sections<S>,
+    ) {
+        let places: BTreeMap<u64, usize> = entries
+            .iter()
+            .enumerate()
+            .map(|(place, entry)| (id(entry), place))
+            .collect();
+        let before = entries.to_vec();
+        for (section, ids) in merged {
+            let order = self.order(picker, section, ids);
+            for (to, from) in ids.iter().zip(&order) {
+                entries[places[to]] = before[places[from]].clone();
+            }
         }
     }
-    for id in remote {
-        let removed_by_local = in_base(id) && !local.contains(id);
-        if !removed_by_local && seen.insert(*id) {
-            out.push(*id);
+}
+
+/// The entries of `list` that `other` has too.
+fn common(list: &[u64], other: &[u64]) -> Vec<u64> {
+    let other: BTreeSet<u64> = other.iter().copied().collect();
+    let shared = list.iter().copied().filter(|id| other.contains(id));
+    shared.collect()
+}
+
+/// Adds what only `other` has to `order`, each entry after the one it follows in
+/// `other`. Entries `order` alone has at that place stay ahead of it.
+fn weave(order: &mut Vec<u64>, other: &[u64]) {
+    let theirs: BTreeSet<u64> = other.iter().copied().collect();
+    let mut placed: BTreeSet<u64> = order.iter().copied().collect();
+    let mut previous = None;
+    for &id in other {
+        if placed.insert(id) {
+            let after = previous.and_then(|previous| order.iter().position(|id| *id == previous));
+            let mut at = after.map_or(0, |after| after + 1);
+            while order.get(at).is_some_and(|id| !theirs.contains(id)) {
+                at += 1;
+            }
+            order.insert(at, id);
         }
+        previous = Some(id);
     }
-    out
 }
 
 fn placement_space(placement: Placement) -> Option<SpaceId> {
@@ -991,10 +1217,11 @@ fn merge_item(picker: &mut Picker, base: Option<&Item>, local: &Item, remote: &I
     // Placement and URL merge independently, so a move on one side and a URL
     // edit on the other both survive. When the pair is invalid (a saved item
     // without a URL, a bookmarklet Favorite), the nearest valid pair wins.
-    let placement = picker.pick(
+    let placement = picker.pick_section(
         base.map(|base| &base.placement),
         &local.placement,
         &remote.placement,
+        |placement| placement_key(*placement),
     );
     let canonical_url = picker.pick(
         base.map(|base| &base.canonical_url),
@@ -1044,18 +1271,16 @@ fn merge_folder(
             &local.space_id,
             &remote.space_id,
         ),
-        parent_id: picker.pick(
+        parent_id: picker.pick_section(
             base.map(|base| &base.parent_id),
             &local.parent_id,
             &remote.parent_id,
+            |parent| *parent,
         ),
         name: picker.pick(base.map(|base| &base.name), &local.name, &remote.name),
         open: picker.pick(base.map(|base| &base.open), &local.open, &remote.open),
-        items: merge_list(
-            base.map(|base| base.items.as_slice()),
-            &local.items,
-            &remote.items,
-        ),
+        // `assign_pins_to_folders` settles the rest.
+        items: local.items.clone(),
     }
 }
 
@@ -1116,6 +1341,16 @@ fn merge_remapped(
         spaces.push(local.spaces[0].clone());
     }
     spaces.truncate(MAX_SPACES);
+    let all = |spaces: &[Space]| sections(spaces.iter().map(|space| ((), space.id)));
+    let space_order = OrderMerge {
+        base: base.map(|base| all(&base.spaces)),
+        local: all(&local.spaces),
+        remote: all(&remote.spaces),
+        local_labels: space_labels(&local.spaces),
+        remote_labels: space_labels(&remote.spaces),
+    };
+    let merged = all(&spaces);
+    space_order.arrange(picker, &mut spaces, |space| space.id, &merged);
     let mut agents = BTreeSet::new();
     for space in &mut spaces {
         if space.agent && !agents.insert(space.profile_id) {
@@ -1227,8 +1462,38 @@ fn merge_remapped(
             picker.conflicts += 1;
         }
     }
+    let folder_order = OrderMerge {
+        base: base.map(|base| folder_sections(&base.folders)),
+        local: folder_sections(&local.folders),
+        remote: folder_sections(&remote.folders),
+        local_labels: folder_labels(&local.folders),
+        remote_labels: folder_labels(&remote.folders),
+    };
+    let merged = folder_sections(&folders);
+    folder_order.arrange(picker, &mut folders, |folder| folder.id, &merged);
     assign_pins_to_folders(base, local, remote, &items, &mut folders, picker);
     repair_folder_tree(&mut folders);
+
+    // Pins, now that each one's folder is settled.
+    let pin_order = OrderMerge {
+        base: base.map(|base| pin_sections(&base.folders)),
+        local: pin_sections(&local.folders),
+        remote: pin_sections(&remote.folders),
+        local_labels: item_labels(&local.items),
+        remote_labels: item_labels(&remote.items),
+    };
+    for folder in &mut folders {
+        folder.items = pin_order.order(picker, &folder.id, &folder.items);
+    }
+    let item_order = OrderMerge {
+        base: base.map(|base| item_sections(&base.items, &base.folders)),
+        local: item_sections(&local.items, &local.folders),
+        remote: item_sections(&remote.items, &remote.folders),
+        local_labels: item_labels(&local.items),
+        remote_labels: item_labels(&remote.items),
+    };
+    let merged = item_sections(&items, &folders);
+    item_order.arrange(picker, &mut items, |item| item.id, &merged);
 
     // Splits: a pair either side ended since the base ends.
     let split_key = |split: &Split| (split.left, split.right);
@@ -1757,8 +2022,11 @@ mod tests {
             assert_eq!(outcome.report.remapped_spaces, 1);
             assert_eq!(outcome.report.conflicts_resolved, 0);
             assert_eq!(merged.spaces.len(), 2);
-            assert_eq!(merged.spaces[0], local.spaces[0]);
-            let added = &merged.spaces[1];
+            // In the same order on both devices.
+            let names: Vec<&str> = merged.spaces.iter().map(|s| s.name.as_str()).collect();
+            assert_eq!(names, ["Bit", "Personal"]);
+            assert!(merged.spaces.contains(&local.spaces[0]));
+            let added = merged.spaces.iter().find(|s| s.id != 1).unwrap();
             assert_ne!(added.id, 1);
             assert_eq!(
                 *added,
@@ -2473,5 +2741,257 @@ mod tests {
         assert_eq!(outcome.report.remapped_items, 1);
         assert_eq!(merged.archived[0].id, 3);
         assert_ne!(item(merged, "https://new.test/").id, 3);
+    }
+
+    /// Favorites 1401 to 1410 with 1418 ninth, and Pins 1430 to 1432.
+    fn ordered_snapshot() -> WorkspaceSnapshot {
+        let mut items = vec![pin(1430, 1, "https://p1430.test/")];
+        items.push(pin(1432, 1, "https://p1432.test/"));
+        for id in (1401..=1408).chain([1418, 1410]) {
+            items.push(favorite(id, &format!("https://f{id}.test/")));
+        }
+        items.push(pin(1431, 1, "https://p1431.test/"));
+        items.extend((1..=6).map(|id| pin(id, 1, &format!("https://in{id}.test/"))));
+        snapshot(
+            vec![
+                space(1, DEFAULT_SPACE_NAME),
+                space(2, "Work"),
+                space(3, "Play"),
+            ],
+            items,
+            vec![
+                folder(1, 1, None, "A", &[1, 2, 3]),
+                folder(2, 1, None, "B", &[4, 5]),
+                folder(3, 1, None, "C", &[6]),
+            ],
+        )
+    }
+
+    fn edit(
+        snapshot: &WorkspaceSnapshot,
+        change: impl FnOnce(&mut Workspace) -> Result<(), WorkspaceError>,
+    ) -> WorkspaceSnapshot {
+        let mut workspace = Workspace::from_snapshot(snapshot.clone()).expect("loads");
+        change(&mut workspace).expect("edit applies");
+        workspace.snapshot()
+    }
+
+    fn favorites(snapshot: &WorkspaceSnapshot) -> Vec<ItemId> {
+        let section = (2, DEFAULT_PROFILE_ID);
+        item_sections(&snapshot.items, &snapshot.folders)
+            .remove(&section)
+            .unwrap_or_default()
+    }
+
+    fn pins(snapshot: &WorkspaceSnapshot) -> Vec<ItemId> {
+        item_sections(&snapshot.items, &snapshot.folders)
+            .remove(&(1, 1))
+            .unwrap_or_default()
+    }
+
+    /// Every order the user sees, by content rather than by ID.
+    fn seen_order(snapshot: &WorkspaceSnapshot) -> Vec<Vec<String>> {
+        let url = |id: &ItemId| {
+            let item = snapshot.items.iter().find(|item| item.id == *id).unwrap();
+            item.canonical_url.clone().unwrap()
+        };
+        let name = |space: &Space| space.name.clone();
+        let mut seen = vec![snapshot.spaces.iter().map(name).collect::<Vec<_>>()];
+        seen.push(favorites(snapshot).iter().map(url).collect());
+        for space in &snapshot.spaces {
+            let sections = item_sections(&snapshot.items, &snapshot.folders);
+            let pins = sections.get(&(1, space.id)).into_iter().flatten();
+            seen.push(pins.map(url).collect());
+            for folder in snapshot.folders.iter().filter(|f| f.space_id == space.id) {
+                seen.push(vec![folder.name.clone()]);
+                seen.push(folder.items.iter().map(url).collect());
+            }
+        }
+        seen
+    }
+
+    /// Syncs an edit made on A to B, whose list has its own Today tab, and back.
+    /// Returns what B ends up with.
+    fn sync_edit(base: &WorkspaceSnapshot, a: &WorkspaceSnapshot) -> WorkspaceSnapshot {
+        assert!(!same_content(base, a), "the edit goes unnoticed");
+        let outcome = merge(Some(base), base, a);
+        assert_eq!(outcome.report, MergeReport::default());
+        let b = outcome.snapshot;
+        assert!(same_content(&b, a), "B has to write again");
+        assert_eq!(seen_order(&b), seen_order(a));
+        // A gets B's copy back, and B gets A's: nothing moves.
+        assert_eq!(merge(Some(a), a, &b).snapshot, *a);
+        assert_eq!(merge(Some(&b), &b, a).snapshot, b);
+        // Seen from the device that edited, nothing changes either.
+        assert_eq!(
+            seen_order(&merge(Some(base), a, base).snapshot),
+            seen_order(a)
+        );
+        b
+    }
+
+    #[test]
+    fn a_favorite_reorder_reaches_the_other_device() {
+        let mut base = ordered_snapshot();
+        base.items[1].placement = base.items[2].placement;
+        assert_eq!(favorites(&base)[0], 1432);
+        let a = edit(&base, |w| w.move_item_before(1418, Some(1432)));
+        let b = sync_edit(&base, &a);
+        assert_eq!(favorites(&b)[..2], [1418, 1432]);
+    }
+
+    #[test]
+    fn a_pin_moved_to_favorites_lands_in_the_same_slot() {
+        let base = ordered_snapshot();
+        assert_eq!(favorites(&base)[8], 1418);
+        let placement = Placement::Favorite {
+            profile_id: DEFAULT_PROFILE_ID,
+        };
+        let page = crate::ItemPage {
+            item_id: 1432,
+            page_url: None,
+        };
+        let a = edit(&base, |w| w.move_items_to_placement(placement, 9, &[page]));
+        let b = sync_edit(&base, &a);
+        assert_eq!(favorites(&b)[8..], [1418, 1432, 1410]);
+        assert_eq!(pins(&b), [1430, 1431]);
+    }
+
+    #[test]
+    fn every_reorder_reaches_the_other_device() {
+        let base = ordered_snapshot();
+        let b = sync_edit(
+            &base,
+            &edit(&base, |w| w.move_item_before(1431, Some(1430))),
+        );
+        assert_eq!(pins(&b), [1431, 1430, 1432]);
+        let b = sync_edit(
+            &base,
+            &edit(&base, |w| w.move_pin_to_folder(3, Some(1), Some(1))),
+        );
+        assert_eq!(b.folders[0].items, [3, 1, 2]);
+        // Into another folder, between two of its Pins.
+        let b = sync_edit(
+            &base,
+            &edit(&base, |w| w.move_pin_to_folder(1, Some(2), Some(5))),
+        );
+        assert_eq!(b.folders[0].items, [2, 3]);
+        assert_eq!(b.folders[1].items, [4, 1, 5]);
+        let b = sync_edit(&base, &edit(&base, |w| w.move_folder_before(3, Some(1))));
+        let order = |b: &WorkspaceSnapshot| b.folders.iter().map(|f| f.id).collect::<Vec<_>>();
+        assert_eq!(order(&b), [3, 1, 2]);
+        let b = sync_edit(&base, &edit(&base, |w| w.move_folder(3, Some(1), None)));
+        assert_eq!(
+            b.folders.iter().find(|f| f.id == 3).unwrap().parent_id,
+            Some(1)
+        );
+        let b = sync_edit(&base, &edit(&base, |w| w.move_space_before(3, Some(1))));
+        let order: Vec<_> = b.spaces.iter().map(|space| space.id).collect();
+        assert_eq!(order, [3, 1, 2]);
+    }
+
+    #[test]
+    fn a_reorder_keeps_what_the_other_side_added_by_its_neighbors() {
+        let base = ordered_snapshot();
+        let a = edit(&base, |w| w.move_item_before(1431, Some(1430)));
+        let mut b = base.clone();
+        b.items.push(pin(2000, 1, "https://new.test/"));
+        b.next_item_id = 2001;
+        let b = edit(&b, |w| w.move_item_before(2000, Some(1432)));
+        assert_eq!(pins(&b), [1430, 2000, 1432, 1431]);
+        for (local, remote) in [(&a, &b), (&b, &a)] {
+            let outcome = merge(Some(&base), local, remote);
+            assert_eq!(pins(&outcome.snapshot), [1431, 1430, 2000, 1432]);
+            assert_eq!(outcome.report.conflicts_resolved, 0);
+        }
+        // Both add in one place: the local one first, each beside its neighbor.
+        let mut c = base.clone();
+        c.items.insert(1, pin(2001, 1, "https://other.test/"));
+        c.next_item_id = 2002;
+        let merged = merge(Some(&base), &c, &b).snapshot;
+        assert_eq!(pins(&merged), [1430, 2001, 2000, 1432, 1431]);
+    }
+
+    #[test]
+    fn concurrent_reorders_settle_on_the_side_that_merges() {
+        let base = ordered_snapshot();
+        let a = edit(&base, |w| w.move_item_before(1431, Some(1430)));
+        let b = edit(&base, |w| w.move_item_before(1432, Some(1430)));
+        let outcome = merge(Some(&base), &b, &a);
+        assert_eq!(outcome.report.conflicts_resolved, 1);
+        let b2 = outcome.snapshot;
+        assert_eq!(pins(&b2), pins(&b));
+        // A sees that write, made from its own, and takes it as it is.
+        let a2 = merge(Some(&a), &a, &b2).snapshot;
+        assert_eq!(pins(&a2), pins(&b));
+        assert!(same_content(&a2, &b2));
+        assert_eq!(merge(Some(&b2), &b2, &a2).snapshot, b2);
+
+        // Writes that never saw each other: both pick the same order.
+        let left = merge_diverged(&a, &a, &b).unwrap().snapshot;
+        let right = merge_diverged(&b, &b, &a).unwrap().snapshot;
+        assert_eq!(seen_order(&left), seen_order(&right));
+        assert!(same_content(&left, &right));
+    }
+
+    #[test]
+    fn a_first_sync_gives_both_devices_one_order() {
+        let a = ordered_snapshot();
+        // The other device numbers its own, orders its own and has its own.
+        let mut b = snapshot(
+            vec![space(7, "Music"), space(8, "work"), space(9, "Everyday")],
+            vec![
+                pin(1, 9, "https://in3.test/"),
+                favorite(2, "https://f1405.test/"),
+                pin(3, 9, "https://p1431.test/"),
+                favorite(4, "https://only-b.test/"),
+                pin(5, 9, "https://only-b.test/"),
+                favorite(6, "https://f1401.test/"),
+                pin(7, 9, "https://p1430.test/"),
+                pin(8, 9, "https://in1.test/"),
+            ],
+            vec![
+                folder(4, 9, None, "C", &[]),
+                folder(5, 9, None, "A", &[1, 8]),
+            ],
+        );
+        for longer in [false, true] {
+            if longer {
+                for id in 20..40 {
+                    b.items
+                        .push(favorite(id, &format!("https://more{id}.test/")));
+                }
+                b.next_item_id = 40;
+            }
+            let left = merge(None, &a, &b).snapshot;
+            let right = merge(None, &b, &a).snapshot;
+            assert_eq!(seen_order(&left), seen_order(&right));
+            assert!(same_content(&left, &align(&left, &right).unwrap()));
+            assert!(same_content(&right, &align(&right, &left).unwrap()));
+            // Aligning keeps the other device's order.
+            assert_eq!(seen_order(&align(&a, &b).unwrap()), seen_order(&b));
+        }
+    }
+
+    #[test]
+    fn same_content_ignores_what_no_one_ordered() {
+        let mut a = ordered_snapshot();
+        a.items.extend([today(3000, 1), today(3001, 1)]);
+        a.next_item_id = 3002;
+        let mut b = a.clone();
+        // Today tabs swapped, and a Pin past a Favorite in the flat list.
+        let last = b.items.len() - 1;
+        b.items.swap(last, last - 1);
+        b.items.swap(1, 2);
+        b.items[last].last_viewed_secs = 9;
+        b.open_secs = 10;
+        b.windows.clear();
+        b.next_item_id = 5000;
+        assert_eq!(favorites(&a), favorites(&b));
+        assert_eq!(pins(&a), pins(&b));
+        assert!(same_content(&a, &b));
+        // A closed Today tab still has to reach the mirror.
+        b.items.pop();
+        assert!(!same_content(&a, &b));
     }
 }
