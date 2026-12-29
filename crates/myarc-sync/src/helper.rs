@@ -6,24 +6,29 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
-use iroh::{EndpointAddr, EndpointId, RelayUrl};
+use iroh::{EndpointAddr, EndpointId, RelayUrl, TransportAddr};
 use iroh_blobs::Hash;
 use iroh_docs::api::protocol::{AddrInfoOptions, ShareMode};
 use iroh_docs::store::Query;
 use iroh_docs::{Capability, DocTicket, Entry};
 use n0_future::StreamExt;
+use n0_future::task::AbortOnDropHandle;
 use serde::{Deserialize, Serialize};
-use tokio::sync::{Notify, mpsc};
+use tokio::sync::{Notify, mpsc, oneshot};
 use tokio::task::JoinSet;
 use tokio::time::{Instant, sleep_until, timeout};
 
+use crate::code::{self, Code};
+use crate::lan::Lan;
 use crate::node::{ActiveDoc, Node, fetch};
 use crate::now_ms;
+use crate::pair::{self, ANSWER_TIMEOUT, CANCELLED, Desk, PairHandler, Request};
 use crate::protocol::{
-    Command, Device, Event, Line, MAX_BYTES, Output, Payload, Status, SyncState, check_payload,
-    is_json, parse_command,
+    Command, Device, Direction, Event, Line, MAX_BYTES, Nearby, Output, Payload, Status, SyncState,
+    check_payload, is_json, parse_command,
 };
 use crate::state::{DataDir, MAX_PEERS, State};
+use crate::wire::Hello;
 
 /// How long an exported ticket waits for a relay address.
 const ONLINE_TIMEOUT: Duration = Duration::from_secs(3);
@@ -57,6 +62,8 @@ pub struct Config {
     pub device_name: String,
     pub os: &'static str,
     pub relay: Option<RelayUrl>,
+    pub lan_port: Option<u16>,
+    pub code_ttl: Duration,
 }
 
 /// The value of a `devices/<node_id>` entry.
@@ -66,6 +73,30 @@ struct DeviceRecord {
     name: String,
     os: String,
     updated_ms: u64,
+}
+
+/// The one device being paired with by comparing codes.
+struct Pairing {
+    key: u64,
+    session_id: String,
+    peer: EndpointId,
+    direction: Direction,
+    /// Takes the user's answer, once the code is on screen.
+    answers: Option<mpsc::Sender<bool>>,
+    accepted: bool,
+    cancelled: bool,
+    /// The task of an outgoing pairing. The router runs incoming ones.
+    _task: Option<AbortOnDropHandle<()>>,
+}
+
+/// A running `start_code_pair` or `join_code`.
+struct CodeTask {
+    key: u64,
+    /// The command that still waits for its reply.
+    waiting: Option<String>,
+    /// The offered code. A joining device has none.
+    code: Option<Code>,
+    _task: AbortOnDropHandle<()>,
 }
 
 pub struct Helper<W> {
@@ -89,6 +120,13 @@ pub struct Helper<W> {
     /// Whether the newest workspace or settings are still downloading.
     waiting: bool,
     last_status: Option<Status>,
+    lan: Option<Lan>,
+    desk: Desk,
+    requests: mpsc::Receiver<Request>,
+    last_key: u64,
+    pairing: Option<Pairing>,
+    offer: Option<CodeTask>,
+    joining: Option<CodeTask>,
 }
 
 /// What a successful command adds to its reply.
@@ -97,10 +135,14 @@ struct Reply {
     node_id: Option<String>,
     has_doc: Option<bool>,
     ticket: Option<String>,
+    session_id: Option<String>,
+    code: Option<String>,
+    expires_in_secs: Option<u64>,
 }
 
 impl<W: Write> Helper<W> {
     pub fn new(config: Config, state: State, output: W) -> Self {
+        let (desk, requests) = mpsc::channel(16);
         Self {
             config,
             state,
@@ -119,6 +161,13 @@ impl<W: Write> Helper<W> {
             updated_ms: 0,
             waiting: false,
             last_status: None,
+            lan: None,
+            desk: Desk(desk),
+            requests,
+            last_key: 0,
+            pairing: None,
+            offer: None,
+            joining: None,
         }
     }
 
@@ -127,6 +176,10 @@ impl<W: Write> Helper<W> {
         let result = self.serve(&mut input).await;
         self.fetches.abort_all();
         self.active = None;
+        self.lan = None;
+        self.pairing = None;
+        self.offer = None;
+        self.joining = None;
         if let Some(node) = self.node.take() {
             timeout(SHUTDOWN_TIMEOUT, node.shutdown()).await.ok();
         }
@@ -154,6 +207,7 @@ impl<W: Write> Helper<W> {
                     }
                 },
                 () = wake.notified() => {}
+                Some(request) = self.requests.recv() => self.serve_request(request).await?,
                 Some(done) = self.fetches.join_next() => {
                     if let Ok((hash, result)) = done {
                         self.fetching.remove(&hash);
@@ -209,9 +263,28 @@ impl<W: Write> Helper<W> {
         let shutdown = matches!(command, Command::Shutdown);
         let force_status = matches!(
             command,
-            Command::Start | Command::JoinTicket(_) | Command::SyncNow | Command::Leave
+            Command::Start
+                | Command::JoinTicket(_)
+                | Command::JoinCode(_)
+                | Command::SyncNow
+                | Command::Leave
         );
         let result = match command {
+            // These two reply once their background task knows the outcome.
+            Command::StartCodePair => match self.start_code_pair(&id) {
+                Ok(()) => return Ok(true),
+                Err(err) => Err(err),
+            },
+            Command::JoinCode(text) if !text.trim_start().starts_with("doc") => {
+                match self.join_code(&id, &text) {
+                    Ok(()) => return Ok(true),
+                    Err(err) => Err(err),
+                }
+            }
+            Command::JoinCode(ticket) => self.join_ticket(&ticket).await,
+            Command::CancelCodePair => self.cancel_code_pair(),
+            Command::PairPeer(node_id) => self.pair_peer(&node_id),
+            Command::PairRespond { session_id, accept } => self.pair_respond(&session_id, accept),
             Command::Start => self.start().await,
             Command::ExportTicket => self.export_ticket().await,
             Command::JoinTicket(ticket) => self.join_ticket(&ticket).await,
@@ -239,6 +312,9 @@ impl<W: Write> Helper<W> {
             node_id: reply.node_id,
             has_doc: reply.has_doc,
             ticket: reply.ticket,
+            session_id: reply.session_id,
+            code: reply.code,
+            expires_in_secs: reply.expires_in_secs,
             error,
         })?)
     }
@@ -256,8 +332,15 @@ impl<W: Write> Helper<W> {
     async fn start(&mut self) -> Result<Reply> {
         if self.node.is_none() {
             let relay = self.config.relay.as_ref();
-            let node = Node::start(&self.config.dir, &self.state, relay).await?;
+            let (name, desk) = (self.config.device_name.clone(), self.desk.clone());
+            let os = self.config.os;
+            let pairing = |me| PairHandler::new(me, name, os, desk);
+            let node = Node::start(&self.config.dir, &self.state, relay, pairing).await?;
             (self.state.port_v4, self.state.port_v6) = node.ports();
+            if let Some(port) = self.config.lan_port {
+                let (endpoint, wake) = (node.endpoint.clone(), self.wake.clone());
+                self.lan = Some(Lan::start(endpoint, self.hello(), port, wake));
+            }
             self.node = Some(node);
         }
         let node = self.node()?;
@@ -291,9 +374,18 @@ impl<W: Write> Helper<W> {
     }
 
     async fn export_ticket(&mut self) -> Result<Reply> {
-        let (node, active) = self.active()?;
+        let (node, _) = self.active()?;
         // Without a relay the ticket still works on the same network.
         timeout(ONLINE_TIMEOUT, node.endpoint.online()).await.ok();
+        Ok(Reply {
+            ticket: Some(self.share().await?),
+            ..Reply::default()
+        })
+    }
+
+    /// A ticket that lets its holder read and write the active document.
+    async fn share(&self) -> Result<String> {
+        let (node, active) = self.active()?;
         ensure!(
             !node.endpoint.addr().is_empty(),
             "this device has no network address yet"
@@ -302,16 +394,26 @@ impl<W: Write> Helper<W> {
             .doc
             .share(ShareMode::Write, AddrInfoOptions::RelayAndAddresses)
             .await?;
+        Ok(ticket.to_string())
+    }
+
+    async fn join_ticket(&mut self, ticket: &str) -> Result<Reply> {
+        let me = self.node()?.endpoint.id();
+        let ticket = parse_ticket(ticket, me)?;
+        // Whoever is pairing agreed to the document that is open now.
+        self.cancel_pairing()?;
+        self.stop_joining()?;
+        self.join(ticket).await?;
         Ok(Reply {
-            ticket: Some(ticket.to_string()),
+            node_id: Some(me.to_string()),
             ..Reply::default()
         })
     }
 
-    async fn join_ticket(&mut self, ticket: &str) -> Result<Reply> {
+    /// Opens the document of a ticket in place of the active one.
+    async fn join(&mut self, ticket: DocTicket) -> Result<()> {
         let node = self.node()?;
-        let me = node.endpoint.id();
-        let DocTicket { capability, nodes } = parse_ticket(ticket, me)?;
+        let DocTicket { capability, nodes } = ticket;
         let id = capability.id();
         let switching = self.active.as_ref().is_none_or(|active| active.id() != id);
         let mut state = self.state.clone();
@@ -329,17 +431,306 @@ impl<W: Write> Helper<W> {
         self.config.dir.save_state(&state)?;
         self.state = state;
         if let Some(opened) = opened {
+            self.stop_offer()?;
             let previous = self.active.replace(opened);
             self.forget_progress();
             if let Some(previous) = previous {
                 self.drop_doc(previous).await?;
             }
         }
-        self.begin_sync().await?;
+        self.begin_sync().await
+    }
+
+    fn hello(&self) -> Hello {
+        Hello {
+            name: self.config.device_name.clone(),
+            os: self.config.os.to_owned(),
+        }
+    }
+
+    fn next_key(&mut self) -> u64 {
+        self.last_key += 1;
+        self.last_key
+    }
+
+    fn pair_peer(&mut self, node_id: &str) -> Result<Reply> {
+        let (node, _) = self.active()?;
+        ensure!(self.pairing.is_none(), "another pairing is in progress");
+        let known = node_id.parse::<EndpointId>().ok().and_then(|id| {
+            let peers = self.lan.as_ref()?.peers();
+            let addrs = peers.0.get(&id)?.addrs.iter().copied();
+            Some(EndpointAddr::from_parts(id, addrs.map(TransportAddr::Ip)))
+        });
+        let peer = known.context("that device is not nearby")?;
+        let endpoint = node.endpoint.clone();
+        let session_id = session_id()?;
+        let key = self.next_key();
+        let id = peer.id;
+        let (hello, desk) = (self.hello(), self.desk.clone());
+        let task = pair::outgoing(endpoint, peer, hello, desk, key, ANSWER_TIMEOUT);
+        self.pairing = Some(Pairing {
+            key,
+            session_id: session_id.clone(),
+            peer: id,
+            direction: Direction::Outgoing,
+            answers: None,
+            accepted: false,
+            cancelled: false,
+            _task: Some(AbortOnDropHandle::new(tokio::spawn(task))),
+        });
         Ok(Reply {
-            node_id: Some(me.to_string()),
+            session_id: Some(session_id),
             ..Reply::default()
         })
+    }
+
+    fn pair_respond(&mut self, session_id: &str, accept: bool) -> Result<Reply> {
+        let pairing = self
+            .pairing
+            .as_mut()
+            .filter(|pairing| pairing.session_id == session_id && !pairing.cancelled)
+            .context("this pairing has ended")?;
+        if !accept {
+            self.cancel_pairing()?;
+            return Ok(Reply::default());
+        }
+        let answers = pairing.answers.as_ref().context("no code to confirm yet")?;
+        ensure!(!pairing.accepted, "this pairing was already confirmed");
+        answers
+            .try_send(true)
+            .map_err(|_| anyhow!("this pairing has ended"))?;
+        pairing.accepted = true;
+        Ok(Reply::default())
+    }
+
+    /// Declines the current pairing. From here on it can't get a ticket.
+    fn cancel_pairing(&mut self) -> Result<()> {
+        let Some(pairing) = &mut self.pairing else {
+            return Ok(());
+        };
+        pairing.cancelled = true;
+        if let Some(answers) = &pairing.answers {
+            // The task tells the other device, then reports back.
+            answers.try_send(false).ok();
+        } else if pairing.direction == Direction::Outgoing {
+            let key = pairing.key;
+            self.finish_pairing(key, Err(CANCELLED.to_owned()))?;
+        }
+        Ok(())
+    }
+
+    fn finish_pairing(&mut self, key: u64, result: Result<String, String>) -> Result<()> {
+        let Some(pairing) = self.pairing.take_if(|pairing| pairing.key == key) else {
+            return Ok(());
+        };
+        // The browser never heard of a request that failed before its code.
+        if pairing.answers.is_none() && pairing.direction == Direction::Incoming {
+            return Ok(());
+        }
+        self.output.emit(&Event::PairResult {
+            session_id: &pairing.session_id,
+            ok: result.is_ok(),
+            peer_name: result.as_deref().ok(),
+            error: result.as_ref().err().map(String::as_str),
+        })?;
+        if result.is_ok() {
+            self.last_status = None;
+        }
+        Ok(())
+    }
+
+    fn start_code_pair(&mut self, id: &str) -> Result<()> {
+        self.active()?;
+        self.stop_offer()?;
+        let code = Code::generate()?;
+        let key = self.next_key();
+        let (relay, ttl) = (self.config.relay.clone(), self.config.code_ttl);
+        let task = code::offer(code.clone(), relay, ttl, self.desk.clone(), key);
+        self.offer = Some(CodeTask {
+            key,
+            waiting: Some(id.to_owned()),
+            code: Some(code),
+            _task: AbortOnDropHandle::new(tokio::spawn(task)),
+        });
+        Ok(())
+    }
+
+    fn cancel_code_pair(&mut self) -> Result<Reply> {
+        self.node()?;
+        self.stop_offer()?;
+        Ok(Reply::default())
+    }
+
+    fn join_code(&mut self, id: &str, text: &str) -> Result<()> {
+        self.node()?;
+        let code = Code::parse(text).context("that is not a pairing code")?;
+        let own = self.offer.as_ref().and_then(|offer| offer.code.as_ref());
+        ensure!(own != Some(&code), "this device is showing that code");
+        self.stop_joining()?;
+        let key = self.next_key();
+        let relay = self.config.relay.clone();
+        let task = code::join(code, relay, self.desk.clone(), key);
+        self.joining = Some(CodeTask {
+            key,
+            waiting: Some(id.to_owned()),
+            code: None,
+            _task: AbortOnDropHandle::new(tokio::spawn(task)),
+        });
+        Ok(())
+    }
+
+    fn stop_offer(&mut self) -> Result<()> {
+        let task = self.offer.take();
+        self.stop(task)
+    }
+
+    fn stop_joining(&mut self) -> Result<()> {
+        let task = self.joining.take();
+        self.stop(task)
+    }
+
+    /// Ends a code task and answers the command that was waiting for it.
+    fn stop(&mut self, task: Option<CodeTask>) -> Result<()> {
+        match task.and_then(|task| task.waiting.clone()) {
+            Some(id) => self.reply(&id, Err(anyhow!(CANCELLED))),
+            None => Ok(()),
+        }
+    }
+
+    /// Handles what a pairing task asks for.
+    async fn serve_request(&mut self, request: Request) -> Result<()> {
+        match request {
+            Request::Admit { peer, reply } => {
+                reply.send(self.admit(peer)?).ok();
+            }
+            Request::Confirm {
+                key,
+                peer,
+                hello,
+                code,
+                answers,
+            } => {
+                // Dropping `answers` declines.
+                let Some(pairing) = &mut self.pairing else {
+                    return Ok(());
+                };
+                if pairing.key != key || pairing.cancelled {
+                    return Ok(());
+                }
+                pairing.answers = Some(answers);
+                self.output.emit(&Event::PairRequest {
+                    session_id: &pairing.session_id,
+                    peer_node_id: peer.to_string(),
+                    peer_name: &hello.name,
+                    peer_os: &hello.os,
+                    code: &code,
+                    direction: pairing.direction,
+                    expires_ms: ANSWER_TIMEOUT.as_millis() as u64,
+                })?;
+            }
+            Request::Grant { key, reply } => self.grant(key, reply).await,
+            Request::Join { key, ticket, reply } => {
+                let result = self.join_paired(key, &ticket).await;
+                reply.send(result.map_err(|err| format!("{err:#}"))).ok();
+            }
+            Request::Offered { key } => {
+                if let Some(offer) = self.offer.as_mut().filter(|offer| offer.key == key)
+                    && let (Some(id), Some(code)) = (offer.waiting.take(), &offer.code)
+                {
+                    let reply = Reply {
+                        code: Some(code.text()),
+                        expires_in_secs: Some(self.config.code_ttl.as_secs()),
+                        ..Reply::default()
+                    };
+                    self.reply(&id, Ok(reply))?;
+                }
+            }
+            Request::Done { key, result } => {
+                self.finish_pairing(key, result.clone())?;
+                let done = |task: &mut CodeTask| task.key == key;
+                let task = self
+                    .offer
+                    .take_if(done)
+                    .or_else(|| self.joining.take_if(done));
+                if let Some(id) = task.and_then(|mut task| task.waiting.take()) {
+                    self.last_status = None;
+                    let result = result.map(|_| Reply::default());
+                    self.reply(&id, result.map_err(|error| anyhow!(error)))?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Lets one device at a time ask to pair.
+    fn admit(&mut self, peer: EndpointId) -> Result<Option<u64>> {
+        let me = self.node()?.endpoint.id();
+        let session_id = match &self.pairing {
+            None => session_id()?,
+            // Both users clicked Pair at once. The request of the lower id goes
+            // ahead, and takes over the session the browser knows.
+            Some(own)
+                if own.direction == Direction::Outgoing
+                    && own.answers.is_none()
+                    && own.peer == peer
+                    && peer < me =>
+            {
+                own.session_id.clone()
+            }
+            Some(_) => return Ok(None),
+        };
+        let key = self.next_key();
+        self.pairing = Some(Pairing {
+            key,
+            session_id,
+            peer,
+            direction: Direction::Incoming,
+            answers: None,
+            accepted: false,
+            cancelled: false,
+            _task: None,
+        });
+        Ok(Some(key))
+    }
+
+    /// Whether the user agreed to what the pairing task `key` is doing.
+    fn agreed(&self, key: u64) -> bool {
+        self.pairing
+            .as_ref()
+            .is_some_and(|pairing| pairing.key == key && pairing.accepted && !pairing.cancelled)
+    }
+
+    /// Hands a ticket to an authenticated device. Dropping `reply` refuses.
+    async fn grant(&self, key: u64, reply: oneshot::Sender<String>) {
+        let offered = self.offer.as_ref().is_some_and(|offer| offer.key == key);
+        if !offered && !self.agreed(key) {
+            return;
+        }
+        if offered && let Ok(node) = self.node() {
+            // A distant device can only reach this one with help from a relay.
+            timeout(ONLINE_TIMEOUT, node.endpoint.online()).await.ok();
+        }
+        if let Ok(ticket) = self.share().await {
+            reply.send(ticket).ok();
+        }
+    }
+
+    /// Joins the document of a device that was just paired with.
+    async fn join_paired(&mut self, key: u64, ticket: &str) -> Result<()> {
+        let joining = self.joining.as_ref().is_some_and(|task| task.key == key);
+        ensure!(joining || self.agreed(key), CANCELLED);
+        let mut ticket = parse_ticket(ticket, self.node()?.endpoint.id())?;
+        // Add where the device was heard, in case its own list is outdated.
+        if let (Some(pairing), Some(lan)) = (&self.pairing, &self.lan)
+            && let Some(heard) = lan.peers().0.get(&pairing.peer)
+            && let Some(node) = ticket.nodes.iter_mut().find(|node| node.id == pairing.peer)
+        {
+            node.addrs
+                .extend(heard.addrs.iter().copied().map(TransportAddr::Ip));
+        }
+        self.join(ticket).await?;
+        self.last_status = None;
+        Ok(())
     }
 
     async fn push(&mut self, payload: Payload, json: String) -> Result<Reply> {
@@ -364,6 +755,9 @@ impl<W: Write> Helper<W> {
 
     async fn leave(&mut self) -> Result<Reply> {
         self.node()?;
+        self.cancel_pairing()?;
+        self.stop_offer()?;
+        self.stop_joining()?;
         let mut state = self.state.clone();
         state.switch(None);
         self.config.dir.save_state(&state)?;
@@ -673,6 +1067,22 @@ impl<W: Write> Helper<W> {
         }
     }
 
+    /// Devices on the local network that aren't in the document yet.
+    fn nearby(&self, devices: &[Device]) -> Vec<Nearby> {
+        let Some(lan) = &self.lan else {
+            return Vec::new();
+        };
+        let peers = lan.peers();
+        let nearby = peers.0.iter().map(|(id, peer)| Nearby {
+            node_id: id.to_string(),
+            name: peer.hello.name.clone(),
+            os: peer.hello.os.clone(),
+        });
+        nearby
+            .filter(|peer| devices.iter().all(|device| device.node_id != peer.node_id))
+            .collect()
+    }
+
     fn report_status(&mut self, devices: Vec<Device>) -> Result<()> {
         let node_id = self.node()?.endpoint.id().to_string();
         let (state, error) = match &self.active {
@@ -695,10 +1105,12 @@ impl<W: Write> Helper<W> {
                 (state, error)
             }
         };
+        let nearby = self.nearby(&devices);
         let status = Status {
             state,
             node_id,
             devices,
+            nearby,
             last_sync_ms: self.state.last_sync_ms,
             error,
         };
@@ -708,6 +1120,11 @@ impl<W: Write> Helper<W> {
         }
         Ok(())
     }
+}
+
+/// An unguessable name for a pairing.
+fn session_id() -> Result<String> {
+    Ok(format!("{:032x}", u128::from_be_bytes(pair::random()?)))
 }
 
 struct Snapshot {

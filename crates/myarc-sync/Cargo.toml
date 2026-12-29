@@ -12,6 +12,8 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = "1"
+blake3 = "1"
+getrandom = "0.4"
 # iroh-docs 0.101 pins the blobs and gossip lines it builds against, so these
 # three move together. Default features stay off where they only add an RPC
 # server or a migration path from stores myArc never shipped.
@@ -20,6 +22,13 @@ iroh-blobs = { version = "0.103.1", default-features = false, features = ["fs-st
 iroh-docs = { version = "0.101", default-features = false, features = ["fs-store", "metrics"] }
 iroh-gossip = "0.101"
 n0-future = "0.3"
+netwatch = "0.20"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+socket2 = { version = "0.6", features = ["all"] }
+spake2 = "0.4"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
+
+[dev-dependencies]
+# A relay on this machine, so pairing by code is tested without the internet.
+iroh-relay = { version = "1.7", default-features = false, features = ["server"] }

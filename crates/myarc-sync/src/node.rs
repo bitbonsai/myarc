@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
-use iroh::endpoint::{BindOpts, presets};
+use iroh::endpoint::{BindOpts, Builder, presets};
 use iroh::protocol::Router;
 use iroh::{Endpoint, EndpointId, RelayMode, RelayUrl};
 use iroh_blobs::api::Store as Blobs;
@@ -28,6 +28,7 @@ use tokio::sync::Notify;
 use tokio::time::timeout;
 
 use crate::now_ms;
+use crate::pair::PairHandler;
 use crate::state::{DataDir, State};
 
 /// How often replaced payload versions are deleted from disk.
@@ -47,18 +48,29 @@ pub struct Node {
     router: Router,
 }
 
+/// Prepares an endpoint. A custom relay replaces number 0's relays and address
+/// lookup, so such a device talks to no third-party service.
+pub fn builder(relay: Option<&RelayUrl>) -> Builder {
+    match relay {
+        Some(url) => {
+            Endpoint::builder(presets::Minimal).relay_mode(RelayMode::custom([url.clone()]))
+        }
+        None => Endpoint::builder(presets::N0),
+    }
+}
+
 impl Node {
-    /// Starts the node. A custom relay replaces number 0's relays and address
-    /// lookup, so such a device talks to no third-party service.
-    pub async fn start(dir: &DataDir, state: &State, relay: Option<&RelayUrl>) -> Result<Self> {
+    /// Starts the node. `pairing` makes the handler for devices that want to
+    /// pair, given this device's id.
+    pub async fn start(
+        dir: &DataDir,
+        state: &State,
+        relay: Option<&RelayUrl>,
+        pairing: impl FnOnce(EndpointId) -> PairHandler,
+    ) -> Result<Self> {
         let key = dir.secret_key()?;
         let bind = |ports: (u16, u16)| {
-            let builder = match relay {
-                Some(url) => {
-                    Endpoint::builder(presets::Minimal).relay_mode(RelayMode::custom([url.clone()]))
-                }
-                None => Endpoint::builder(presets::N0),
-            };
+            let builder = builder(relay);
             let key = key.clone();
             async move {
                 builder
@@ -81,7 +93,8 @@ impl Node {
             Err(_) if saved != (0, 0) => bind((0, 0)).await?,
             Err(err) => return Err(err),
         };
-        match Self::spawn(dir, endpoint.clone()).await {
+        let pairing = pairing(endpoint.id());
+        match Self::spawn(dir, endpoint.clone(), pairing).await {
             Ok(node) => Ok(node),
             Err(err) => {
                 endpoint.close().await;
@@ -90,7 +103,7 @@ impl Node {
         }
     }
 
-    async fn spawn(dir: &DataDir, endpoint: Endpoint) -> Result<Self> {
+    async fn spawn(dir: &DataDir, endpoint: Endpoint, pairing: PairHandler) -> Result<Self> {
         // The document store holds an exclusive file lock, so a second process
         // on the same directory stops here.
         let replicas = iroh_docs::store::Store::persistent(dir.path().join("docs.redb"))
@@ -125,6 +138,7 @@ impl Node {
             .accept(iroh_blobs::ALPN, BlobsProtocol::new(&blobs, None))
             .accept(iroh_gossip::ALPN, gossip)
             .accept(iroh_docs::ALPN, docs.clone())
+            .accept(crate::wire::ALPN, pairing)
             .spawn();
         Ok(Self {
             endpoint,

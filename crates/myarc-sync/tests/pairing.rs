@@ -1,0 +1,410 @@
+//! Pairs real `myarc-sync` processes, by comparing codes and by typing one.
+//!
+//! Devices find each other over real multicast on a port of their own per test.
+//! Codes go through a relay that runs inside the test, never the internet.
+//! The exit deadline is checked in `sync.rs`; here processes may take longer.
+
+mod common;
+
+use std::net::{Ipv4Addr, UdpSocket};
+use std::time::{Duration, Instant};
+
+use iroh_relay::server::{RelayConfig, Server, ServerConfig};
+use serde_json::{Value, json};
+
+use common::{DEAD_RELAY, Device, PATIENCE, TempDir};
+
+/// A UDP port that nothing used a moment ago.
+fn free_port() -> String {
+    let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).unwrap();
+    socket.local_addr().unwrap().port().to_string()
+}
+
+fn on_lan(dir: &TempDir, name: &str, os: &str, port: &str) -> (Device, String) {
+    let args = ["--relay-url", DEAD_RELAY, "--lan-port", port];
+    let mut device = Device::spawn_with(&dir.0, name, os, &args);
+    let id = device.start();
+    (device, id)
+}
+
+fn is_nearby(event: &Value, id: &str) -> bool {
+    let nearby = event["nearby"].as_array();
+    nearby.is_some_and(|nearby| nearby.iter().any(|peer| peer["node_id"] == id))
+}
+
+fn wait_nearby(device: &mut Device, id: &str) -> Value {
+    device.wait_seen("nearby device", |event| {
+        event["type"] == "status" && is_nearby(event, id)
+    })
+}
+
+fn wait_content(device: &mut Device, kind: &str, payload: &str) {
+    device.wait_seen(kind, |event| {
+        event["type"] == kind && event["json"] == payload
+    });
+}
+
+fn wait_type(device: &mut Device, kind: &str) -> Value {
+    device.wait(kind, |event| event["type"] == kind)
+}
+
+fn respond(device: &mut Device, request: &Value, accept: bool) {
+    device.ok(json!({
+        "cmd": "pair_respond",
+        "session_id": request["session_id"],
+        "accept": accept,
+    }));
+}
+
+/// Starts pairing and returns the requests both users see.
+fn ask(a: &mut Device, b: &mut Device, id_a: &str, id_b: &str) -> (Value, Value) {
+    let reply = a.ok(json!({"cmd": "pair_peer", "node_id": id_b}));
+    let (at_a, at_b) = (wait_type(a, "pair_request"), wait_type(b, "pair_request"));
+    assert_eq!(at_a["session_id"], reply["session_id"]);
+    assert_eq!(at_a["direction"], "outgoing");
+    assert_eq!(at_b["direction"], "incoming");
+    assert_eq!(at_a["peer_node_id"], id_b);
+    assert_eq!(at_b["peer_node_id"], id_a);
+    assert_eq!(at_a["expires_ms"], 60_000);
+    assert_eq!(at_a["code"], at_b["code"]);
+    let code = at_a["code"].as_str().unwrap().as_bytes();
+    assert_eq!((code.len(), code[3]), (7, b' '));
+    assert_eq!(code.iter().filter(|byte| byte.is_ascii_digit()).count(), 6);
+    (at_a, at_b)
+}
+
+/// Checks that content flows both ways between two paired devices.
+fn check_sync(a: &mut Device, b: &mut Device) {
+    a.ok(json!({"cmd": "push_workspace", "json": r#"{"from":"a"}"#}));
+    wait_content(b, "remote_workspace", r#"{"from":"a"}"#);
+    b.ok(json!({"cmd": "push_settings", "json": r#"{"from":"b"}"#}));
+    wait_content(a, "remote_settings", r#"{"from":"b"}"#);
+}
+
+fn state(dir: &TempDir) -> Value {
+    let state = std::fs::read(dir.0.join("state.json")).unwrap();
+    serde_json::from_slice(&state).unwrap()
+}
+
+#[test]
+fn nearby_devices_appear_and_drop_off() {
+    let (dir_a, dir_b) = (TempDir::new(), TempDir::new());
+    let port = free_port();
+    let (mut a, id_a) = on_lan(&dir_a, "Studio", "macos", &port);
+    let status = a.wait_status("idle", &[&id_a]);
+    assert_eq!(status["nearby"], json!([]));
+
+    let (mut b, id_b) = on_lan(&dir_b, "x1", "linux", &port);
+    let started = Instant::now();
+    let status = wait_nearby(&mut a, &id_b);
+    assert_eq!(
+        status["nearby"],
+        json!([{"node_id": id_b, "name": "x1", "os": "linux"}])
+    );
+    let status = wait_nearby(&mut b, &id_a);
+    assert_eq!(status["nearby"][0]["name"], "Studio");
+    let took = started.elapsed();
+    assert!(took < Duration::from_secs(2), "discovery took {took:?}");
+
+    // Garbage from the network changes nothing.
+    let noise = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port: u16 = port.parse().unwrap();
+    for packet in [&b"\xff\xfe"[..], b"{}", b"", &[b'['; 1400]] {
+        noise.send_to(packet, (Ipv4Addr::LOCALHOST, port)).unwrap();
+    }
+
+    assert_eq!(b.close_within(PATIENCE), "");
+    let closed = Instant::now();
+    let status = a.wait("status without the device", |event| {
+        event["type"] == "status" && !is_nearby(event, &id_b)
+    });
+    assert_eq!(status["nearby"], json!([]));
+    assert!(closed.elapsed() < Duration::from_secs(14));
+    assert_eq!(a.close_within(PATIENCE), "");
+}
+
+#[test]
+fn declining_on_either_side_shares_nothing() {
+    let (dir_a, dir_b) = (TempDir::new(), TempDir::new());
+    let port = free_port();
+    let (mut a, id_a) = on_lan(&dir_a, "Studio", "macos", &port);
+    let (mut b, id_b) = on_lan(&dir_b, "x1", "linux", &port);
+    a.ok(json!({"cmd": "push_workspace", "json": r#""private""#}));
+    let error = a.refused(json!({"cmd": "pair_peer", "node_id": id_a}));
+    assert_eq!(error, "that device is not nearby");
+    wait_nearby(&mut a, &id_b);
+    let before = state(&dir_b)["namespace"].clone();
+
+    // B declines after A accepted, then A declines after B accepted.
+    for a_accepts in [true, false] {
+        let (at_a, at_b) = ask(&mut a, &mut b, &id_a, &id_b);
+        let error = a.refused(json!({"cmd": "pair_peer", "node_id": id_b}));
+        assert_eq!(error, "another pairing is in progress");
+        if a_accepts {
+            respond(&mut a, &at_a, true);
+            respond(&mut b, &at_b, false);
+        } else {
+            respond(&mut b, &at_b, true);
+            respond(&mut a, &at_a, false);
+        }
+        for (device, request) in [(&mut a, &at_a), (&mut b, &at_b)] {
+            let result = wait_type(device, "pair_result");
+            assert_eq!(result["session_id"], request["session_id"]);
+            assert_eq!(result["ok"], false);
+            assert_eq!(result["error"], "Cancelled");
+            let error = device.refused(json!({
+                "cmd": "pair_respond",
+                "session_id": request["session_id"],
+                "accept": true,
+            }));
+            assert_eq!(error, "this pairing has ended");
+        }
+    }
+
+    assert_eq!(b.remote_events(Duration::from_secs(2)), [] as [Value; 0]);
+    let after = state(&dir_b);
+    assert_eq!(after["namespace"], before);
+    assert_eq!(after["peers"], json!([]));
+    assert_eq!(
+        (a.close_within(PATIENCE), b.close_within(PATIENCE)),
+        (String::new(), String::new())
+    );
+}
+
+#[test]
+fn accepting_on_both_sides_pairs_and_syncs() {
+    let (dir_a, dir_b) = (TempDir::new(), TempDir::new());
+    let port = free_port();
+    let (mut a, id_a) = on_lan(&dir_a, "Studio", "macos", &port);
+    let (mut b, id_b) = on_lan(&dir_b, "x1", "linux", &port);
+    a.ok(json!({"cmd": "push_workspace", "json": r#"{"spaces":[1]}"#}));
+    wait_nearby(&mut a, &id_b);
+    let (at_a, at_b) = ask(&mut a, &mut b, &id_a, &id_b);
+    assert_eq!(at_a["peer_name"], "x1");
+    assert_eq!(at_a["peer_os"], "linux");
+    assert_eq!(at_b["peer_name"], "Studio");
+    respond(&mut a, &at_a, true);
+    // One yes is not enough.
+    assert!(
+        b.remote_events(Duration::from_secs(1)).is_empty()
+            && b.seen.iter().all(|event| event["type"] != "pair_result")
+    );
+    respond(&mut b, &at_b, true);
+
+    for (device, request, name) in [(&mut a, &at_a, "x1"), (&mut b, &at_b, "Studio")] {
+        let result = wait_type(device, "pair_result");
+        assert_eq!(result["session_id"], request["session_id"]);
+        assert_eq!(
+            (&result["ok"], &result["peer_name"]),
+            (&json!(true), &json!(name))
+        );
+        wait_type(device, "status");
+    }
+    wait_content(&mut b, "remote_workspace", r#"{"spaces":[1]}"#);
+    check_sync(&mut a, &mut b);
+    for device in [&mut a, &mut b] {
+        device.ok(json!({"cmd": "sync_now"}));
+        // Paired devices are listed as devices, no longer as nearby ones.
+        let status = device.wait_status("synced", &[&id_a, &id_b]);
+        assert_eq!(status["nearby"], json!([]));
+    }
+    // The other device's address was saved, so a restart reconnects.
+    b.close_within(PATIENCE);
+    a.ok(json!({"cmd": "push_workspace", "json": "[2]"}));
+    let (mut b, _) = Device::started(&dir_b.0, "x1", "linux");
+    wait_content(&mut b, "remote_workspace", "[2]");
+    assert_eq!(
+        (a.close_within(PATIENCE), b.close_within(PATIENCE)),
+        (String::new(), String::new())
+    );
+}
+
+#[test]
+fn both_users_can_ask_at_the_same_time() {
+    let (dir_a, dir_b) = (TempDir::new(), TempDir::new());
+    let port = free_port();
+    let (mut a, id_a) = on_lan(&dir_a, "Studio", "macos", &port);
+    let (mut b, id_b) = on_lan(&dir_b, "x1", "linux", &port);
+    wait_nearby(&mut a, &id_b);
+    wait_nearby(&mut b, &id_a);
+    a.send_line(
+        json!({"id": "p", "cmd": "pair_peer", "node_id": id_b})
+            .to_string()
+            .as_bytes(),
+    );
+    b.send_line(
+        json!({"id": "p", "cmd": "pair_peer", "node_id": id_a})
+            .to_string()
+            .as_bytes(),
+    );
+    let (at_a, at_b) = (
+        wait_type(&mut a, "pair_request"),
+        wait_type(&mut b, "pair_request"),
+    );
+    assert_eq!(at_a["code"], at_b["code"]);
+    assert_ne!(at_a["direction"], at_b["direction"]);
+    respond(&mut a, &at_a, true);
+    respond(&mut b, &at_b, true);
+    for (device, request) in [(&mut a, &at_a), (&mut b, &at_b)] {
+        device.wait("successful pairing", |event| {
+            event["type"] == "pair_result"
+                && event["session_id"] == request["session_id"]
+                && event["ok"] == true
+        });
+    }
+    check_sync(&mut a, &mut b);
+}
+
+/// A relay on this machine and the runtime it lives in.
+struct Relay {
+    url: String,
+    _server: Server,
+    _runtime: tokio::runtime::Runtime,
+}
+
+impl Relay {
+    fn start() -> Self {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let mut config = ServerConfig::default();
+        config.relay = Some(RelayConfig::new((Ipv4Addr::LOCALHOST, 0)));
+        let server = runtime.block_on(Server::spawn(config)).unwrap();
+        Self {
+            url: format!("http://{}", server.http_addr().unwrap()),
+            _server: server,
+            _runtime: runtime,
+        }
+    }
+
+    fn device(&self, dir: &TempDir, name: &str, ttl: &str) -> (Device, String) {
+        let args = [
+            "--relay-url",
+            &self.url,
+            "--no-lan-discovery",
+            "--code-ttl",
+            ttl,
+        ];
+        let mut device = Device::spawn_with(&dir.0, name, "linux", &args);
+        let id = device.start();
+        (device, id)
+    }
+}
+
+fn offer(device: &mut Device, ttl: u64) -> String {
+    let reply = device.ok(json!({"cmd": "start_code_pair"}));
+    assert_eq!(reply["expires_in_secs"], ttl);
+    reply["code"].as_str().unwrap().to_owned()
+}
+
+/// The same code with its last word replaced.
+fn misspelled(code: &str) -> String {
+    let (start, word) = code.rsplit_once('-').unwrap();
+    format!(
+        "{start}-{}",
+        if word == "zebra" { "acorn" } else { "zebra" }
+    )
+}
+
+const WRONG: &str = "the code is not correct";
+const NOBODY: &str = "no device found for this code; it may have expired";
+
+#[test]
+fn a_typed_code_pairs_and_syncs_once() {
+    let relay = Relay::start();
+    let dirs = [TempDir::new(), TempDir::new()];
+    let (mut a, id_a) = relay.device(&dirs[0], "A", "120");
+    let (mut b, id_b) = relay.device(&dirs[1], "B", "120");
+    a.ok(json!({"cmd": "push_workspace", "json": r#"{"spaces":[1]}"#}));
+    for bad in ["", "42", "42-coral-nonsense"] {
+        let error = b.refused(json!({"cmd": "join_code", "code": bad}));
+        assert_eq!(error, "that is not a pairing code");
+    }
+    let code = offer(&mut a, 120);
+    let error = a.refused(json!({"cmd": "join_code", "code": code}));
+    assert_eq!(error, "this device is showing that code");
+    let error = b.refused(json!({"cmd": "join_code", "code": misspelled(&code)}));
+    assert_eq!(error, WRONG);
+
+    let typed = code.to_uppercase().replace('-', " ");
+    b.ok(json!({"cmd": "join_code", "code": typed}));
+    wait_content(&mut b, "remote_workspace", r#"{"spaces":[1]}"#);
+    check_sync(&mut a, &mut b);
+    a.ok(json!({"cmd": "sync_now"}));
+    a.wait_status("synced", &[&id_a, &id_b]);
+
+    // The code worked once and is gone. A ticket fits the same field.
+    let dir = TempDir::new();
+    let (mut c, _) = relay.device(&dir, "C", "120");
+    let error = c.refused(json!({"cmd": "join_code", "code": code}));
+    assert_eq!(error, NOBODY);
+    let ticket = a.ticket();
+    c.ok(json!({"cmd": "join_code", "code": ticket}));
+    wait_content(&mut c, "remote_workspace", r#"{"from":"a"}"#);
+
+    let secrets = [code.as_str(), &ticket[..60]];
+    for device in [a, b, c] {
+        for event in device.seen.iter().filter(|event| event["type"] != "reply") {
+            let text = event.to_string();
+            assert!(secrets.iter().all(|secret| !text.contains(secret)));
+        }
+        assert_eq!(device.close_within(PATIENCE), "");
+    }
+}
+
+#[test]
+fn replaced_and_guessed_codes_share_nothing() {
+    let relay = Relay::start();
+    let dirs = [TempDir::new(), TempDir::new()];
+    let (mut a, _) = relay.device(&dirs[0], "A", "120");
+    let (mut b, _) = relay.device(&dirs[1], "B", "120");
+    a.ok(json!({"cmd": "push_workspace", "json": r#""private""#}));
+
+    // Rotated: only the newest code works, and guesses are limited.
+    let old = offer(&mut a, 120);
+    let code = offer(&mut a, 120);
+    assert_ne!(old, code);
+    let error = b.refused(json!({"cmd": "join_code", "code": old}));
+    assert!([WRONG, NOBODY].contains(&error.as_str()), "{error}");
+    let fresh = offer(&mut a, 120);
+    for _ in 0..3 {
+        let error = b.refused(json!({"cmd": "join_code", "code": misspelled(&fresh)}));
+        assert_eq!(error, WRONG);
+    }
+    let error = b.refused(json!({"cmd": "join_code", "code": fresh}));
+    assert_eq!(error, NOBODY);
+
+    assert_eq!(b.remote_events(Duration::ZERO), [] as [Value; 0]);
+    assert_eq!(state(&dirs[1])["peers"], json!([]));
+}
+
+#[test]
+fn a_cancelled_code_fails() {
+    let relay = Relay::start();
+    let dirs = [TempDir::new(), TempDir::new()];
+    let (mut a, _) = relay.device(&dirs[0], "A", "120");
+    let (mut b, _) = relay.device(&dirs[1], "B", "120");
+    let code = offer(&mut a, 120);
+    a.ok(json!({"cmd": "cancel_code_pair"}));
+    a.ok(json!({"cmd": "cancel_code_pair"}));
+    let error = b.refused(json!({"cmd": "join_code", "code": code}));
+    assert_eq!(error, NOBODY);
+    assert_eq!(state(&dirs[1])["peers"], json!([]));
+}
+
+#[test]
+fn an_expired_code_fails() {
+    let relay = Relay::start();
+    let dirs = [TempDir::new(), TempDir::new()];
+    let (mut a, _) = relay.device(&dirs[0], "A", "1");
+    let (mut b, _) = relay.device(&dirs[1], "B", "120");
+    let code = offer(&mut a, 1);
+    std::thread::sleep(Duration::from_millis(1500));
+    let error = b.refused(json!({"cmd": "join_code", "code": code}));
+    assert_eq!(error, NOBODY);
+    assert_eq!(state(&dirs[1])["peers"], json!([]));
+
+    // Without a relay there is no code to show.
+    let dir = TempDir::new();
+    let (mut offline, _) = Device::started(&dir.0, "C", "macos");
+    let error = offline.refused(json!({"cmd": "start_code_pair"}));
+    assert_eq!(error, "cannot reach a relay; check the internet connection");
+}

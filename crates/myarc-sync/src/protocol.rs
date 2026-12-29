@@ -92,11 +92,21 @@ impl Payload {
     }
 }
 
-// No `Debug`: a join command holds a ticket.
+// No `Debug`: join commands hold a ticket or a code.
 pub enum Command {
     Start,
     ExportTicket,
     JoinTicket(String),
+    /// Pairs with the nearby device that has this id.
+    PairPeer(String),
+    PairRespond {
+        session_id: String,
+        accept: bool,
+    },
+    StartCodePair,
+    CancelCodePair,
+    /// Joins with a short code, or with a ticket typed into the same field.
+    JoinCode(String),
     Push(Payload, String),
     SyncNow,
     Leave,
@@ -109,6 +119,10 @@ struct RawCommand {
     cmd: String,
     ticket: Option<String>,
     json: Option<String>,
+    node_id: Option<String>,
+    session_id: Option<String>,
+    accept: Option<bool>,
+    code: Option<String>,
 }
 
 /// A rejected line. `id` is set when a reply can name the command.
@@ -130,17 +144,27 @@ pub fn parse_command(line: &[u8]) -> Result<(String, Command), Rejected> {
             message: "invalid command: id is too long",
         });
     }
-    let command = match (raw.cmd.as_str(), raw.ticket, raw.json) {
-        ("start", ..) => Ok(Command::Start),
-        ("export_ticket", ..) => Ok(Command::ExportTicket),
-        ("join_ticket", Some(ticket), _) => Ok(Command::JoinTicket(ticket)),
-        ("join_ticket", None, _) => Err("missing ticket"),
-        ("push_workspace", _, Some(json)) => Ok(Command::Push(Payload::Workspace, json)),
-        ("push_settings", _, Some(json)) => Ok(Command::Push(Payload::Settings, json)),
-        ("push_workspace" | "push_settings", _, None) => Err("missing json"),
-        ("sync_now", ..) => Ok(Command::SyncNow),
-        ("leave", ..) => Ok(Command::Leave),
-        ("shutdown", ..) => Ok(Command::Shutdown),
+    let push = |payload, json: Option<String>| {
+        json.map(|json| Command::Push(payload, json))
+            .ok_or("missing json")
+    };
+    let command = match raw.cmd.as_str() {
+        "start" => Ok(Command::Start),
+        "export_ticket" => Ok(Command::ExportTicket),
+        "join_ticket" => raw.ticket.map(Command::JoinTicket).ok_or("missing ticket"),
+        "pair_peer" => raw.node_id.map(Command::PairPeer).ok_or("missing node_id"),
+        "pair_respond" => match (raw.session_id, raw.accept) {
+            (Some(session_id), Some(accept)) => Ok(Command::PairRespond { session_id, accept }),
+            _ => Err("missing session_id or accept"),
+        },
+        "start_code_pair" => Ok(Command::StartCodePair),
+        "cancel_code_pair" => Ok(Command::CancelCodePair),
+        "join_code" => raw.code.map(Command::JoinCode).ok_or("missing code"),
+        "push_workspace" => push(Payload::Workspace, raw.json),
+        "push_settings" => push(Payload::Settings, raw.json),
+        "sync_now" => Ok(Command::SyncNow),
+        "leave" => Ok(Command::Leave),
+        "shutdown" => Ok(Command::Shutdown),
         _ => Err("unknown command"),
     };
     match command {
@@ -195,13 +219,29 @@ pub struct Device {
     pub is_self: bool,
 }
 
+/// A device on the local network that isn't in the document.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Nearby {
+    pub node_id: String,
+    pub name: String,
+    pub os: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Status {
     pub state: SyncState,
     pub node_id: String,
     pub devices: Vec<Device>,
+    pub nearby: Vec<Nearby>,
     pub last_sync_ms: u64,
     pub error: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Direction {
+    Outgoing,
+    Incoming,
 }
 
 #[derive(Serialize)]
@@ -217,9 +257,32 @@ pub enum Event<'a> {
         #[serde(skip_serializing_if = "Option::is_none")]
         ticket: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
+        session_id: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        code: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        expires_in_secs: Option<u64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         error: Option<String>,
     },
     Status(&'a Status),
+    PairRequest {
+        session_id: &'a str,
+        peer_node_id: String,
+        peer_name: &'a str,
+        peer_os: &'a str,
+        code: &'a str,
+        direction: Direction,
+        expires_ms: u64,
+    },
+    PairResult {
+        session_id: &'a str,
+        ok: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        peer_name: Option<&'a str>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error: Option<&'a str>,
+    },
     RemoteWorkspace {
         author: String,
         timestamp_us: u64,
@@ -324,6 +387,9 @@ mod tests {
                 node_id: Some("ab".into()),
                 has_doc: Some(true),
                 ticket: None,
+                session_id: None,
+                code: None,
+                expires_in_secs: None,
                 error: None,
             }),
             r#"{"type":"reply","id":"1","ok":true,"node_id":"ab","has_doc":true}"#
@@ -333,10 +399,36 @@ mod tests {
                 state: SyncState::Synced,
                 node_id: "ab".into(),
                 devices: vec![],
+                nearby: vec![Nearby {
+                    node_id: "cd".into(),
+                    name: "x1".into(),
+                    os: "linux".into(),
+                }],
                 last_sync_ms: 3,
                 error: String::new(),
             })),
-            r#"{"type":"status","state":"synced","node_id":"ab","devices":[],"last_sync_ms":3,"error":""}"#
+            r#"{"type":"status","state":"synced","node_id":"ab","devices":[],"nearby":[{"node_id":"cd","name":"x1","os":"linux"}],"last_sync_ms":3,"error":""}"#
+        );
+        assert_eq!(
+            text(&Event::PairRequest {
+                session_id: "s",
+                peer_node_id: "cd".into(),
+                peer_name: "x1",
+                peer_os: "linux",
+                code: "482 917",
+                direction: Direction::Incoming,
+                expires_ms: 60_000,
+            }),
+            r#"{"type":"pair_request","session_id":"s","peer_node_id":"cd","peer_name":"x1","peer_os":"linux","code":"482 917","direction":"incoming","expires_ms":60000}"#
+        );
+        assert_eq!(
+            text(&Event::PairResult {
+                session_id: "s",
+                ok: false,
+                peer_name: None,
+                error: Some("Cancelled"),
+            }),
+            r#"{"type":"pair_result","session_id":"s","ok":false,"error":"Cancelled"}"#
         );
         assert_eq!(
             text(&Payload::Workspace.event("cd".into(), 5, "{}")),

@@ -6,10 +6,15 @@
 //! Diagnostics go to stderr and never include tickets or keys. No `tracing`
 //! subscriber is installed, so the iroh crates log nothing.
 
+mod code;
 mod helper;
+mod lan;
 mod node;
+mod pair;
 mod protocol;
 mod state;
+mod wire;
+mod words;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -28,7 +33,8 @@ const VERSION: &str = match option_env!("MYARC_VERSION") {
     None => concat!(env!("CARGO_PKG_VERSION"), "-dev"),
 };
 const USAGE: &str = "usage: myarc-sync --data-dir <dir> --device-name <name> \
-                     --os <macos|linux> [--relay-url <url>]\n       myarc-sync --version";
+                     --os <macos|linux> [--relay-url <url>] [--no-lan-discovery | \
+                     --lan-port <port>] [--code-ttl <seconds>]\n       myarc-sync --version";
 /// After stdin closes, the process ends by then even if a command hangs. The
 /// protocol allows 2 s.
 const EXIT_DEADLINE: Duration = Duration::from_millis(1800);
@@ -67,18 +73,29 @@ struct Args {
     device_name: String,
     os: &'static str,
     relay: Option<iroh::RelayUrl>,
+    /// The UDP port for finding nearby devices, or none to stay quiet.
+    lan_port: Option<u16>,
+    /// How long a pairing code works. Only tests need a shorter time.
+    code_ttl: Duration,
 }
 
 impl Args {
     fn parse(args: Vec<String>) -> Result<Self> {
         let (mut data_dir, mut device_name, mut os, mut relay) = (None, None, None, None);
+        let (mut lan_port, mut code_ttl, mut no_lan) = (None, None, false);
         let mut args = args.into_iter();
         while let Some(flag) = args.next() {
+            if flag == "--no-lan-discovery" {
+                no_lan = true;
+                continue;
+            }
             let slot = match flag.as_str() {
                 "--data-dir" => &mut data_dir,
                 "--device-name" => &mut device_name,
                 "--os" => &mut os,
                 "--relay-url" => &mut relay,
+                "--lan-port" => &mut lan_port,
+                "--code-ttl" => &mut code_ttl,
                 _ => bail!("unknown argument"),
             };
             let value = args
@@ -100,11 +117,26 @@ impl Args {
             Some("linux") => "linux",
             _ => bail!("--os must be macos or linux"),
         };
+        let lan_port = match lan_port.as_deref().map(str::parse) {
+            None => lan::DEFAULT_PORT,
+            Some(Ok(port)) if port != 0 && !no_lan => port,
+            Some(Ok(_)) if no_lan => bail!("--lan-port needs LAN discovery"),
+            Some(_) => bail!("--lan-port must be a port number"),
+        };
+        let code_ttl = match code_ttl.as_deref().map(str::parse) {
+            None => code::CODE_TTL,
+            Some(Ok(secs)) if (1..=code::CODE_TTL.as_secs()).contains(&secs) => {
+                Duration::from_secs(secs)
+            }
+            Some(_) => bail!("--code-ttl must be 1 to 120 seconds"),
+        };
         Ok(Self {
             data_dir: data_dir.into(),
             device_name,
             os,
             relay: relay.as_deref().map(node::parse_relay).transpose()?,
+            lan_port: (!no_lan).then_some(lan_port),
+            code_ttl,
         })
     }
 }
@@ -128,6 +160,8 @@ fn run(args: Args) -> Result<()> {
         device_name: args.device_name,
         os: args.os,
         relay: args.relay,
+        lan_port: args.lan_port,
+        code_ttl: args.code_ttl,
     };
     let helper = Helper::new(config, state, std::io::stdout());
     let result = runtime.block_on(helper.run(receiver));

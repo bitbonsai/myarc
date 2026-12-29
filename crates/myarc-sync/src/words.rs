@@ -1,0 +1,33 @@
+//! The words a pairing code is made of.
+
+/// Common, easy to spell words. A power of two, so a random byte picks one.
+pub const WORDS: [&str; 256] = [
+    "acorn", "agate", "album", "alley", "amber", "anchor", "apple", "apron", "arrow", "aspen",
+    "atlas", "attic", "autumn", "badge", "bagel", "balloon", "bamboo", "banjo", "barley", "basil",
+    "basket", "beach", "beacon", "beaver", "berry", "birch", "biscuit", "bison", "blanket",
+    "blossom", "bonfire", "border", "bottle", "branch", "bread", "breeze", "brick", "bridge",
+    "bronze", "brook", "bucket", "butter", "button", "cabin", "cactus", "camel", "candle", "canoe",
+    "canvas", "canyon", "carbon", "cargo", "carpet", "carrot", "castle", "cedar", "cello",
+    "cherry", "chess", "cider", "cinema", "circle", "citrus", "clover", "cobalt", "cocoa", "comet",
+    "compass", "copper", "coral", "cotton", "cousin", "crayon", "cricket", "crystal", "dahlia",
+    "daisy", "dancer", "denim", "desert", "diamond", "dinner", "dolphin", "domino", "donkey",
+    "dragon", "drum", "eagle", "easel", "echo", "eclipse", "elbow", "elephant", "ember", "emerald",
+    "engine", "falcon", "feather", "fern", "ferry", "fiddle", "finch", "flamingo", "flute",
+    "forest", "fossil", "fox", "galaxy", "garden", "garlic", "gazelle", "ginger", "giraffe",
+    "glacier", "glove", "golden", "gravel", "guitar", "hammer", "hammock", "harbor", "harvest",
+    "hazel", "helmet", "heron", "hickory", "honey", "horizon", "hotel", "icicle", "igloo",
+    "indigo", "island", "ivory", "jacket", "jaguar", "jasmine", "jelly", "jigsaw", "jungle",
+    "juniper", "kayak", "kettle", "kitten", "koala", "ladder", "lagoon", "lantern", "lavender",
+    "lemon", "lilac", "lizard", "lobster", "lotus", "magnet", "mango", "maple", "marble", "marina",
+    "meadow", "melon", "meteor", "mint", "mitten", "monkey", "moss", "muffin", "museum", "napkin",
+    "nectar", "needle", "nickel", "nutmeg", "oasis", "ocean", "olive", "onion", "opal", "orbit",
+    "orchid", "otter", "oxygen", "oyster", "paddle", "palace", "panda", "papaya", "parrot",
+    "pebble", "pencil", "pepper", "piano", "picnic", "pillow", "pine", "planet", "plum", "pocket",
+    "pony", "poppy", "potato", "prairie", "puffin", "pumpkin", "puzzle", "pyramid", "quartz",
+    "rabbit", "radish", "raven", "ribbon", "river", "robin", "rocket", "ruby", "saddle", "saffron",
+    "salmon", "sandal", "sapphire", "satin", "scarf", "shadow", "silver", "sketch", "sparrow",
+    "spider", "spruce", "squid", "summer", "sunset", "swan", "tango", "teapot", "temple", "tiger",
+    "timber", "tulip", "tunnel", "turtle", "umbrella", "valley", "velvet", "violet", "violin",
+    "walnut", "walrus", "whale", "willow", "window", "winter", "wizard", "wombat", "yogurt",
+    "zebra", "zephyr",
+];
