@@ -30,15 +30,17 @@ To export from myArc, open `Settings > Advanced` and click Export… under Expor
 
 Direct Sync keeps Spaces, tabs and portable settings in sync between your macOS and Linux computers directly, using [iroh](https://iroh.computer/) (`iroh-docs`, `iroh-blobs` and `iroh-gossip`). It is off by default. When it is off, myArc does not start the sync helper (`myarc-sync`) or open any sync sockets.
 
-To pair two computers:
+To pair two computers on the same network:
 
-1. Open `Settings > General > Direct Sync` on your first computer and turn on **Direct Sync**.
-2. Click **Copy Pairing Ticket**.
-3. Open `Settings > General > Direct Sync` on your second computer, turn on **Direct Sync**, paste the ticket, and click **Join**.
+1. Open `Settings > General > Direct Sync` on both computers and turn on **Direct Sync**.
+2. Your other computer appears automatically under **Nearby Devices**. Click **Pair**.
+3. Both screens show the same 6-digit code (if Settings is closed on the other computer, a toast offers **Review**). Confirm the codes match and click **Pair** on both.
 
-Each Profile has its own sync document and switch, so separate Profiles stay separate. Once paired, devices sync directly over end-to-end encrypted QUIC connections whenever both are online, and catch up automatically when a device comes back online. Click **Sync Now** to trigger an immediate check, or **Leave** to disconnect a device from the shared document.
+To pair computers on different networks, click **Not seeing your device? Pair with a code** on both computers. Read the short rotating code (for example `42-coral-pine`, valid for 2 minutes) from one screen, type it on the other, and click **Connect**.
 
-Local sync keys and `iroh-docs` state live inside `<ProfileDir>/myarc-iroh-sync/` with mode `0700` and never leave the device. Treat a pairing ticket like a password: anyone with the ticket can join and edit that Profile's sync document.
+Each Profile has its own sync document and switch, so separate Profiles stay separate. Once paired, devices sync directly over end-to-end encrypted QUIC connections whenever both are online, and catch up automatically when a device comes back online. Click **Sync** to trigger an immediate check, or **Leave** to disconnect a device from the shared document.
+
+Local sync keys and `iroh-docs` state live inside `<ProfileDir>/myarc-iroh-sync/` with mode `0700` and never leave the device. Treat a pairing code like a one-time password: anyone who enters it before it expires or rotates can join that Profile's sync document.
 
 Profiles that already had Folder Sync enabled keep syncing until you switch Direct Sync on for that Profile.
 
