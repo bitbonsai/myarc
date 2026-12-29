@@ -40,7 +40,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use crate::json_codec::{self, CodecError, FILE_NAME, Value, object_get};
-use crate::merge::{align, has_saved_items, merge_snapshots, same_content, shared_with};
+use crate::merge::{align, has_saved_items, merge_diverged, merge_snapshots, same_content};
 use crate::{Workspace, WorkspaceError, WorkspaceSnapshot, store, sync_folder};
 
 /// The workspace as last synced, kept in the local Profile directory. Not the name used with the single shared mirror, whose base says
@@ -500,8 +500,7 @@ fn merge(
         if parents.contains(&base.mirror) {
             merge_snapshots(Some(&base.snapshot), &plain, &remote)?
         } else {
-            let known = shared_with(&base.snapshot, &remote);
-            merge_snapshots(Some(&known), &plain, &remote)?
+            merge_diverged(&base.snapshot, &plain, &remote)?
         }
     }
     .snapshot;
@@ -560,7 +559,7 @@ pub fn prepare(
                         json_codec::encode_workspace_json(&shared(&merged))
                             == json_codec::encode_workspace_json(&base.snapshot)
                     }
-                    // Another device's IDs and order are no reason to write.
+                    // Another device's IDs are no reason to write.
                     _ => {
                         let ours = shared(&merged);
                         same_content(&ours, &align(&ours, &remote).map_err(failed)?)
@@ -1218,6 +1217,10 @@ mod tests {
                         let url = format!("https://new-{step}.test/");
                         add(&mut edited, Placement::Pin { space_id }, &url, 0);
                     }
+                    4 if !edited.items.is_empty() => {
+                        let last = edited.items.len() - 1;
+                        edited.items.swap(pick, last);
+                    }
                     _ => {}
                 }
                 save(&path, &edited);
@@ -1233,6 +1236,126 @@ mod tests {
                 let plan = dirs.sync(device);
                 assert_eq!(plan.mirror, plan.observed, "seed {seed} keeps rewriting");
                 assert_eq!(urls(&device.join(FILE_NAME)), mirrored, "seed {seed}");
+                let ours = shared(&load(&device.join(FILE_NAME)));
+                let mirror = align(&ours, &load(&dirs.mirror(ID))).unwrap();
+                assert!(same_content(&ours, &mirror), "seed {seed}");
+            }
+        }
+    }
+
+    /// The Pins' URLs as shown.
+    fn shown(path: &Path) -> Vec<String> {
+        let items = load(path).items;
+        items.into_iter().filter_map(|i| i.canonical_url).collect()
+    }
+
+    fn reorder(path: &Path, urls: &[&str]) {
+        let mut edited = load(path);
+        let place = |item: &Item| {
+            let url = item.canonical_url.as_deref();
+            urls.iter().position(|other| Some(*other) == url)
+        };
+        edited.items.sort_by_key(place);
+        save(path, &edited);
+    }
+
+    #[test]
+    fn a_reorder_reaches_the_other_device_and_stays() {
+        let dirs = two_settled_devices();
+        for (from, to, order) in [
+            (&dirs.a, &dirs.b, [A, START, C]),
+            (&dirs.b, &dirs.a, [C, A, START]),
+        ] {
+            reorder(&from.join(FILE_NAME), &order);
+            let plan = dirs.sync(from);
+            assert_ne!(plan.mirror, plan.observed, "the reorder is not pushed");
+            let plan = dirs.sync(to);
+            assert_eq!(plan.mirror, plan.observed, "the reorder bounces");
+            settle(&dirs);
+            for dir in [from, to] {
+                assert_eq!(shown(&dir.join(FILE_NAME)), order);
+            }
+        }
+        // Both reorder before either syncs.
+        reorder(&dirs.a.join(FILE_NAME), &[START, C, A]);
+        reorder(&dirs.b.join(FILE_NAME), &[A, C, START]);
+        settle(&dirs);
+        assert_eq!(
+            shown(&dirs.a.join(FILE_NAME)),
+            shown(&dirs.b.join(FILE_NAME))
+        );
+    }
+
+    #[test]
+    fn peers_that_reorder_at_once_settle_on_one_order() {
+        let dirs = Dirs::new();
+        let a = Peer::new(&dirs, "peer-a", &[START, A, C]);
+        let b = Peer::new(&dirs, "peer-b", &[C, B, START]);
+        let mut sent = [Vec::new(), Vec::new()];
+        exchange(&a, &b, &mut sent);
+        let files = [a.local.join(FILE_NAME), b.local.join(FILE_NAME)];
+        assert_eq!(shown(&files[0]), shown(&files[1]));
+        for (left, right) in [
+            ([A, B, C, START], [START, C, B, A]),
+            ([C, START, A, B], [B, A, START, C]),
+        ] {
+            reorder(&files[0], &left);
+            reorder(&files[1], &right);
+            exchange(&a, &b, &mut sent);
+            assert_eq!(shown(&files[0]), shown(&files[1]));
+        }
+        // One at a time, the reorder is what both end up with.
+        reorder(&files[0], &[B, START, C, A]);
+        exchange(&a, &b, &mut sent);
+        assert_eq!(shown(&files[1]), [B, START, C, A]);
+        assert_eq!(shown(&files[0]), [B, START, C, A]);
+    }
+
+    #[test]
+    fn peers_editing_at_random_settle_on_one_order() {
+        for seed in 1..=4_u64 {
+            let dirs = Dirs::new();
+            let a = Peer::new(&dirs, "peer-a", &[START, A, C]);
+            let b = Peer::new(&dirs, "peer-b", &[C, B, START]);
+            let mut sent = [Vec::new(), Vec::new()];
+            let mut state = seed;
+            let mut random = |max: usize| {
+                state = state
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(1);
+                (state >> 33) as usize % max
+            };
+            for step in 0..12 {
+                for (peer, name) in [(&a, "a"), (&b, "b")] {
+                    let path = peer.local.join(FILE_NAME);
+                    let mut edited = load(&path);
+                    let space_id = edited.spaces[0].id;
+                    for _ in 0..random(3) {
+                        let (from, to) = (random(edited.items.len()), random(edited.items.len()));
+                        let mut item = edited.items.remove(from);
+                        if random(3) == 0 {
+                            item.placement = Placement::Favorite {
+                                profile_id: edited.profile_id,
+                            };
+                        }
+                        edited.items.insert(to, item);
+                    }
+                    if random(3) == 0 {
+                        let url = format!("https://{name}-{step}.test/");
+                        add(&mut edited, Placement::Pin { space_id }, &url, 0);
+                        let last = edited.items.len() - 1;
+                        edited.items.swap(random(last), last);
+                    }
+                    save(&path, &edited);
+                }
+                exchange(&a, &b, &mut sent);
+                let [left, right] = [&a, &b].map(|peer| {
+                    let mut items = load(&peer.local.join(FILE_NAME)).items;
+                    items.sort_by_key(|item| matches!(item.placement, Placement::Pin { .. }));
+                    let seen = items.into_iter().map(|i| (i.placement, i.canonical_url));
+                    seen.collect::<Vec<_>>()
+                });
+                assert_eq!(left, right, "seed {seed} step {step}");
             }
         }
     }
