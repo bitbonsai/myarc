@@ -919,7 +919,11 @@ impl<W: Write> Helper<W> {
     /// Deletes a document, its write key and its entries from this device.
     async fn drop_doc(&self, active: ActiveDoc) -> Result<()> {
         let node = self.node()?;
-        node.docs.drop_doc(active.id()).await?;
+        let id = active.id();
+        let _ = active.doc.leave().await;
+        let _ = active.doc.close().await;
+        drop(active);
+        node.docs.drop_doc(id).await?;
         node.flush().await
     }
 

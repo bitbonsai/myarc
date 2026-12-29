@@ -46,6 +46,14 @@
 #include "ui/views/widget/widget.h"
 #include "url/gurl.h"
 
+#if BUILDFLAG(IS_LINUX)
+#include <stdlib.h>
+
+#include "base/environment.h"
+#include "base/process/launch.h"
+#include "chrome/common/channel_info.h"
+#endif
+
 namespace myarc {
 
 namespace {
@@ -61,6 +69,39 @@ OnboardingController* g_welcome_window = nullptr;
 // The sidebar's rows start to settle this long into the sheet's exit, once
 // the dim has mostly lifted.
 constexpr base::TimeDelta kRowsDelay = base::Milliseconds(200);
+
+#if BUILDFLAG(IS_LINUX)
+// Checks, or first sets, the default browser with BROWSER and
+// XDG_CURRENT_DESKTOP unset, matching Settings > General and
+// omarchy-default-browser. On Hyprland, Chromium's DefaultBrowserWorker runs
+// xdg-settings with XDG_CURRENT_DESKTOP=Hyprland, which reads
+// hyprland-mimeapps.list (omarchy-browser.desktop) and corrupts
+// x-scheme-handler/http in mimeapps.list. Blocks.
+shell_integration::DefaultWebClientState DefaultBrowserWithoutDesktop(
+    bool set) {
+  const std::unique_ptr<base::Environment> env = base::Environment::Create();
+  const std::string desktop_file = chrome::GetDesktopName(env.get());
+  const auto run = [&desktop_file](const std::string& verb,
+                                   std::string* output) {
+    const std::vector<std::string> argv = {
+        "env",          "-u", "BROWSER",             "-u", "XDG_CURRENT_DESKTOP",
+        "xdg-settings", verb, "default-web-browser", desktop_file};
+    int exit_code = EXIT_FAILURE;
+    return base::GetAppOutputWithExitCode(argv, output, &exit_code) &&
+           exit_code == EXIT_SUCCESS;
+  };
+  std::string output;
+  if (set && !run("set", &output)) {
+    LOG(WARNING) << "xdg-settings couldn't make myArc the default browser";
+  }
+  output.clear();
+  if (!run("check", &output)) {
+    return shell_integration::UNKNOWN_DEFAULT;
+  }
+  return output.starts_with("yes") ? shell_integration::IS_DEFAULT
+                                   : shell_integration::NOT_DEFAULT;
+}
+#endif
 
 #if BUILDFLAG(MYARC_TEST_HOOKS)
 constexpr char kMyarcTestOnboarding[] = "myarc-test-onboarding";
@@ -778,16 +819,24 @@ void OnboardingController::Run(
   CloseWelcome();
   if (std::exchange(offer_default_, false)) {
     // Only reads the default; asking to change it waits for a press.
+    auto done = base::BindOnce(
+        [](base::WeakPtr<OnboardingController> controller,
+           shell_integration::DefaultWebClientState state) {
+          if (controller) {
+            controller->OnDefaultState(state ==
+                                       shell_integration::IS_DEFAULT);
+          }
+        },
+        weak_factory_.GetWeakPtr());
+#if BUILDFLAG(IS_LINUX)
+    base::ThreadPool::PostTaskAndReplyWithResult(
+        FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
+        base::BindOnce(&DefaultBrowserWithoutDesktop, /*set=*/false),
+        std::move(done));
+#else
     base::MakeRefCounted<shell_integration::DefaultBrowserWorker>()
-        ->StartCheckIsDefault(base::BindOnce(
-            [](base::WeakPtr<OnboardingController> controller,
-               shell_integration::DefaultWebClientState state) {
-              if (controller) {
-                controller->OnDefaultState(state ==
-                                           shell_integration::IS_DEFAULT);
-              }
-            },
-            weak_factory_.GetWeakPtr()));
+        ->StartCheckIsDefault(std::move(done));
+#endif
   }
 }
 
@@ -800,9 +849,16 @@ void OnboardingController::OnDefaultState(bool is_default) {
   spec.title = u"Make myArc your default browser?";
   spec.primary_label = u"Make Default";
   spec.on_primary = base::BindOnce([] {
-    // Chromium's own request, as Settings > General makes it.
+    // Matches Settings > General on both macOS and Linux (including Omarchy).
+#if BUILDFLAG(IS_LINUX)
+    base::ThreadPool::PostTask(
+        FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
+        base::BindOnce(
+            [](bool set) { DefaultBrowserWithoutDesktop(set); }, true));
+#else
     base::MakeRefCounted<shell_integration::DefaultBrowserWorker>()
         ->StartSetAsDefault(base::DoNothing());
+#endif
   });
   spec.show_close = true;
   spec.duration = base::Seconds(15);
