@@ -1,11 +1,12 @@
-//! Pairing with a distant device by typing a short code, like `42-coral-pine`.
+//! Pairing with a distant device by typing a short 6-character code, like `A7K 9P2`.
 //!
-//! The number picks a meeting point: an endpoint whose key anyone can derive
-//! from it. The whole code is the password of a SPAKE2 exchange held there, so
-//! watching the exchange, or even running the meeting point, reveals nothing
-//! that could be tested against a list of codes. An attacker has to guess in a
-//! live exchange, and [`MAX_WRONG`] wrong guesses end the code. The proofs also
-//! cover the TLS session, so nobody can relay one.
+//! The first two characters pick a meeting point: an endpoint whose key anyone
+//! can derive from them (1,024 buckets). The full 6-character code (30 bits) is
+//! the password of a SPAKE2 exchange held there, so watching the exchange, or
+//! even running the meeting point, reveals nothing that could be tested against
+//! a list of codes. An attacker has to guess in a live exchange, and
+//! [`MAX_WRONG`] wrong guesses end the code. The proofs also cover the TLS
+//! session, so nobody can relay one.
 //!
 //! Meeting points talk through relays only. Neither side shows its IP address
 //! before the other one has proven that it knows the code.
@@ -22,7 +23,10 @@ use tokio::time::{Instant, sleep, sleep_until, timeout};
 use crate::node::builder;
 use crate::pair::{Desk, JOIN_TIMEOUT, Request, random};
 use crate::wire::{ALPN, Frame, close, read_frame, unexpected, write_frame};
-use crate::words::WORDS;
+
+/// Unambiguous 32-character alphabet (no 0/O or 1/I).
+const ALPHABET: &[u8; 32] = b"23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+const CODE_LEN: usize = 6;
 
 /// How long a code works.
 pub const CODE_TTL: Duration = Duration::from_secs(120);
@@ -42,51 +46,55 @@ const MEETING_CONTEXT: &str = "myarc-sync 2026-12 code meeting point v1";
 const PROOF_CONTEXT: &str = "myarc-sync 2026-12 code proof v1";
 const EXPORT_LABEL: &[u8] = b"myarc-pair-code-v1";
 
-/// A pairing code. No `Debug`, so it can't end up in a message by accident.
+/// A 6-character pairing code. No `Debug`, so it can't end up in a message by accident.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Code {
-    number: u8,
-    words: [&'static str; 2],
+    chars: [u8; CODE_LEN],
 }
 
 impl Code {
     pub fn generate() -> Result<Self> {
-        loop {
-            let [number, first, second] = random()?;
-            // Skipping the uneven rest keeps all 90 numbers equally likely.
-            if number < 180 {
-                return Ok(Self {
-                    number: 10 + number % 90,
-                    words: [WORDS[usize::from(first)], WORDS[usize::from(second)]],
-                });
-            }
+        let bytes: [u8; CODE_LEN] = random()?;
+        let mut chars = [0u8; CODE_LEN];
+        for (slot, byte) in chars.iter_mut().zip(bytes) {
+            // 32 divides 256 evenly, so every character is equally likely.
+            *slot = ALPHABET[usize::from(byte & 0x1f)];
         }
+        Ok(Self { chars })
     }
 
-    /// Reads a typed code, whatever its case and separators.
+    /// Reads a typed 6-character code, ignoring case and spaces/hyphens.
     pub fn parse(text: &str) -> Option<Self> {
         if text.len() > 64 {
             return None;
         }
-        let text = text.to_ascii_lowercase();
-        let mut parts = text
-            .split(|c: char| !c.is_ascii_alphanumeric())
-            .filter(|part| !part.is_empty());
-        let number = parts.next()?.parse().ok()?;
-        let mut word = || {
-            let part = parts.next()?;
-            WORDS.iter().find(|word| **word == part).copied()
-        };
-        let words = [word()?, word()?];
-        ((10..100).contains(&number) && parts.next().is_none()).then_some(Self { number, words })
+        let mut chars = [0u8; CODE_LEN];
+        let mut count = 0usize;
+        for ch in text.chars() {
+            if ch.is_ascii_whitespace() || ch == '-' || ch == '.' {
+                continue;
+            }
+            if !ch.is_ascii_alphanumeric() {
+                return None;
+            }
+            let upper = ch.to_ascii_uppercase() as u8;
+            if !ALPHABET.contains(&upper) || count >= CODE_LEN {
+                return None;
+            }
+            chars[count] = upper;
+            count += 1;
+        }
+        (count == CODE_LEN).then_some(Self { chars })
     }
 
     pub fn text(&self) -> String {
-        format!("{}-{}-{}", self.number, self.words[0], self.words[1])
+        let first = std::str::from_utf8(&self.chars[..3]).unwrap_or_default();
+        let second = std::str::from_utf8(&self.chars[3..]).unwrap_or_default();
+        format!("{first} {second}")
     }
 
     fn meeting_key(&self) -> SecretKey {
-        SecretKey::from_bytes(&blake3::derive_key(MEETING_CONTEXT, &[self.number]))
+        SecretKey::from_bytes(&blake3::derive_key(MEETING_CONTEXT, &self.chars[..2]))
     }
 
     fn start(&self, side: Side) -> (Spake2<Ed25519Group>, Vec<u8>) {
@@ -307,38 +315,29 @@ mod tests {
 
     #[test]
     fn codes_survive_sloppy_typing() {
-        let code = Code::parse("42-coral-pine").unwrap();
-        assert_eq!(code.text(), "42-coral-pine");
-        for text in [" 42 Coral  Pine\n", "42coral pine", "42.CORAL.PINE"] {
-            let parsed = Code::parse(text);
-            assert_eq!(parsed.is_some(), text != "42coral pine", "{text}");
-            assert!(parsed.is_none_or(|parsed| parsed == code));
+        let code = Code::parse("A7K 9P2").unwrap();
+        assert_eq!(code.text(), "A7K 9P2");
+        for text in [" a7k9p2\n", "a7k-9p2", "A7K.9P2", "a 7 k 9 p 2"] {
+            assert!(Code::parse(text) == Some(code.clone()), "{text}");
         }
         for bad in [
             "",
-            "42",
-            "42-coral",
-            "9-coral-pine",
-            "100-coral-pine",
-            "42-coral-pine-fox",
-            "42-coral-qwerty",
-            "é-coral-pine",
-            &"4".repeat(1000),
+            "A7K",
+            "A7K9P",
+            "A7K9P2Z",
+            "A7K9P0",
+            "A7K9PO",
+            "A7K9P1",
+            "A7K9PI",
+            "é7K9P2",
+            &"A".repeat(1000),
         ] {
             assert!(Code::parse(bad).is_none(), "{bad}");
         }
         for _ in 0..200 {
             let code = Code::generate().unwrap();
+            assert_eq!(code.text().len(), 7);
             assert!(Code::parse(&code.text()) == Some(code));
-        }
-    }
-
-    #[test]
-    fn words_are_distinct_and_typeable() {
-        assert!(WORDS.is_sorted_by(|a, b| a < b));
-        for word in WORDS {
-            assert!((3..=8).contains(&word.len()));
-            assert!(word.bytes().all(|byte| byte.is_ascii_lowercase()));
         }
     }
 }

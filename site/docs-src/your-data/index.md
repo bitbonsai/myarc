@@ -36,7 +36,7 @@ To pair two computers on the same network:
 2. Your other computer appears automatically under **Nearby Devices**. Click **Pair**.
 3. Both screens show the same 6-digit code (if Settings is closed on the other computer, a toast offers **Review**). Confirm the codes match and click **Pair** on both.
 
-To pair computers on different networks, click **Not seeing your device? Pair with a code** on both computers. Read the short rotating code (for example `42-coral-pine`, valid for 2 minutes) from one screen, type it on the other, and click **Connect**.
+To pair computers on different networks, click **With code** on both computers. Read the 6-character rotating code (for example `A7K 9P2`, valid for 2 minutes) from one screen, type it on the other, and click **Pair**.
 
 Each Profile has its own sync document and switch, so separate Profiles stay separate. Once paired, devices sync directly over end-to-end encrypted QUIC connections whenever both are online, and catch up automatically when a device comes back online. Click **Sync** to trigger an immediate check, or **Leave** to disconnect a device from the shared document.
 

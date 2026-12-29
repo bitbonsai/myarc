@@ -297,11 +297,10 @@ fn offer(device: &mut Device, ttl: u64) -> String {
 
 /// The same code with its last word replaced.
 fn misspelled(code: &str) -> String {
-    let (start, word) = code.rsplit_once('-').unwrap();
-    format!(
-        "{start}-{}",
-        if word == "zebra" { "acorn" } else { "zebra" }
-    )
+    let mut chars: Vec<char> = code.chars().collect();
+    let last = chars.last_mut().unwrap();
+    *last = if *last == 'Z' { 'A' } else { 'Z' };
+    chars.into_iter().collect()
 }
 
 const WRONG: &str = "the code is not correct";
@@ -314,7 +313,7 @@ fn a_typed_code_pairs_and_syncs_once() {
     let (mut a, id_a) = relay.device(&dirs[0], "A", "120");
     let (mut b, id_b) = relay.device(&dirs[1], "B", "120");
     a.ok(json!({"cmd": "push_workspace", "json": r#"{"spaces":[1]}"#}));
-    for bad in ["", "42", "42-coral-nonsense"] {
+    for bad in ["", "A7K", "A7K9P0", "A7K9P2Z"] {
         let error = b.refused(json!({"cmd": "join_code", "code": bad}));
         assert_eq!(error, "that is not a pairing code");
     }
@@ -324,7 +323,7 @@ fn a_typed_code_pairs_and_syncs_once() {
     let error = b.refused(json!({"cmd": "join_code", "code": misspelled(&code)}));
     assert_eq!(error, WRONG);
 
-    let typed = code.to_uppercase().replace('-', " ");
+    let typed = code.to_lowercase().replace(' ', "-");
     b.ok(json!({"cmd": "join_code", "code": typed}));
     wait_content(&mut b, "remote_workspace", r#"{"spaces":[1]}"#);
     check_sync(&mut a, &mut b);

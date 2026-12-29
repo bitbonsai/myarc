@@ -156,7 +156,7 @@ int RunHelper(const std::vector<std::string>& args) {
         EmitPairResult(session, accept);
       }
     } else if (cmd == "start_code_pair") {
-      reply.Set("code", "42-coral-pine");
+      reply.Set("code", "A7K 9P2");
       reply.Set("expires_in_secs", 120);
       Emit(std::move(reply));
     } else if (cmd == "cancel_code_pair") {
@@ -165,7 +165,7 @@ int RunHelper(const std::vector<std::string>& args) {
       EmitPairRequest("in-1", "incoming");
       EmitPairRequest("in-2", "incoming");
     } else if (cmd == "join_code") {
-      if (*command->FindString("code") != "42-coral-pine") {
+      if (*command->FindString("code") != "A7K 9P2") {
         reply.Set("ok", false);
         reply.Set("error", "code expired");
       }
@@ -315,7 +315,7 @@ void CheckPairing(IrohSyncClient& client,
                    : "failed";
       },
       &code));
-  Expect(WaitFor([&] { return !code.empty(); }) && code == "42-coral-pine",
+  Expect(WaitFor([&] { return !code.empty(); }) && code == "A7K 9P2",
          "a pairing code is made");
 
   // The stand-in answers this with two devices asking to pair.

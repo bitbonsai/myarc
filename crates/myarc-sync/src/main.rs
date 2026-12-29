@@ -14,7 +14,6 @@ mod pair;
 mod protocol;
 mod state;
 mod wire;
-mod words;
 
 use std::path::PathBuf;
 use std::process::ExitCode;

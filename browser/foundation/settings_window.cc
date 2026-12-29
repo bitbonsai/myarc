@@ -103,6 +103,7 @@
 #include "ui/display/screen.h"
 #include "ui/events/event_constants.h"
 #include "ui/events/keycodes/keyboard_codes.h"
+#include "ui/gfx/animation/animation.h"
 #include "ui/gfx/canvas.h"
 #include "ui/gfx/font.h"
 #include "ui/gfx/font_list.h"
@@ -997,6 +998,75 @@ gfx::FontList CodeFont(int size) {
                        size, gfx::Font::Weight::SEMIBOLD);
 }
 
+// Subtle animated arc beside "Nearby" while scanning for LAN devices.
+class SearchingSpinner : public views::View {
+  METADATA_HEADER(SearchingSpinner, views::View)
+
+ public:
+  SearchingSpinner() { SetPreferredSize(gfx::Size(14, 14)); }
+  ~SearchingSpinner() override = default;
+
+  void SetSpinning(bool spinning) {
+    if (spinning_ == spinning) {
+      return;
+    }
+    spinning_ = spinning;
+    SetVisible(spinning_);
+    UpdateTimer();
+    SchedulePaint();
+  }
+
+  void VisibilityChanged(views::View* starting_from, bool is_visible) override {
+    views::View::VisibilityChanged(starting_from, is_visible);
+    UpdateTimer();
+  }
+
+  void OnPaint(gfx::Canvas* canvas) override {
+    const gfx::RectF bounds(GetLocalBounds());
+    SkRect oval = SkRect::MakeXYWH(bounds.x() + 2.f, bounds.y() + 2.f,
+                                   bounds.width() - 4.f, bounds.height() - 4.f);
+    cc::PaintFlags track;
+    track.setAntiAlias(true);
+    track.setStyle(cc::PaintFlags::kStroke_Style);
+    track.setStrokeWidth(1.5f);
+    track.setColor(SkColorSetA(SK_ColorWHITE, 0x26));
+    canvas->sk_canvas()->drawOval(oval, track);
+
+    cc::PaintFlags arc;
+    arc.setAntiAlias(true);
+    arc.setStyle(cc::PaintFlags::kStroke_Style);
+    arc.setStrokeCap(cc::PaintFlags::kRound_Cap);
+    arc.setStrokeWidth(1.5f);
+    arc.setColor(kFolderBlue);
+    canvas->sk_canvas()->drawArc(oval, angle_deg_, 115.f, arc);
+  }
+
+ private:
+  void UpdateTimer() {
+    if (spinning_ && IsDrawn() && !gfx::Animation::PrefersReducedMotion()) {
+      if (!timer_.IsRunning()) {
+        timer_.Start(FROM_HERE, base::Milliseconds(33),
+                     base::BindRepeating(&SearchingSpinner::Step,
+                                         base::Unretained(this)));
+      }
+    } else {
+      timer_.Stop();
+    }
+  }
+
+  void Step() {
+    angle_deg_ = std::fmod(angle_deg_ + 11.f, 360.f);
+    SchedulePaint();
+  }
+
+  bool spinning_ = false;
+  float angle_deg_ = -90.f;
+  base::RepeatingTimer timer_;
+};
+
+BEGIN_METADATA(SearchingSpinner)
+END_METADATA
+
 // Grouped card for General > Direct Sync, in the manner of macOS's Bluetooth
 // settings. While its switch is on it lists the devices this Profile syncs
 // with and the ones nearby, asks to compare codes while two devices pair, and
@@ -1076,7 +1146,7 @@ class DirectSyncCard : public Panel, public views::TextfieldController {
   }
 
   static constexpr char16_t kSubtitle[] =
-      u"Sync Spaces, tabs, and settings directly between your devices.";
+      u"Sync Spaces, tabs, and settings across devices.";
 
   Switch* toggle() const { return toggle_; }
   views::View* request_view() const { return request_; }
@@ -1099,12 +1169,12 @@ class DirectSyncCard : public Panel, public views::TextfieldController {
       const std::u16string name = base::UTF8ToUTF16(state.request->peer_name);
       const bool incoming = state.request->incoming;
       const bool accepted = state.request->accepted;
-      request_title_->SetText(incoming ? name + u" wants to sync"
-                                       : u"Confirm code matches " + name);
+      request_title_->SetText(incoming ? name + u" wants to pair"
+                                       : u"Pair with " + name);
       request_code_->SetText(base::UTF8ToUTF16(state.request->code));
       request_note_->SetText(
-          accepted ? u"Waiting for " + name + u" to confirm…"
-                   : u"Pair only if " + name + u" shows the same code.");
+          accepted ? u"Waiting for " + name + u"…"
+                   : u"Confirm " + name + u" shows this code.");
       decline_->SetText(incoming && !accepted ? u"Decline" : u"Cancel");
       accept_->SetText(incoming ? u"Pair" : u"Confirm");
       accept_->SetVisible(!accepted);
@@ -1130,11 +1200,9 @@ class DirectSyncCard : public Panel, public views::TextfieldController {
     }
 
     nearby_section_->SetVisible(state.ready || state.error.empty());
-    nearby_none_->SetVisible(state.nearby.empty());
-    nearby_none_->SetText(state.ready
-                              ? u"Looking for nearby myArc devices on your "
-                                u"network…"
-                              : u"Starting Direct Sync…");
+    nearby_spinner_->SetSpinning(state.ready);
+    nearby_none_->SetVisible(!state.ready && state.error.empty());
+    nearby_none_->SetText(u"Starting…");
     nearby_rows_->SetVisible(!state.nearby.empty());
     std::vector<std::pair<std::string, std::u16string>> nearby;
     for (const IrohSyncClient::NearbyDevice& device : state.nearby) {
@@ -1162,16 +1230,14 @@ class DirectSyncCard : public Panel, public views::TextfieldController {
       pair_buttons_[i]->SetEnabled(can_pair);
     }
 
-    code_link_row_->SetVisible(state.ready);
-    code_link_->SetText(state.code_open
-                            ? u"Hide pairing code"
-                            : u"Not seeing your device? Pair with a code");
+    code_link_->SetVisible(state.ready);
+    code_link_->SetText(state.code_open ? u"Hide code" : u"With code");
     code_panel_->SetVisible(state.ready && state.code_open);
     // The dots keep the row's height while a code is on its way.
     code_->SetText(state.code.empty() ? u"···" : state.code);
     code_note_->SetVisible(!state.code.empty());
     connecting_ = state.connecting;
-    connect_->SetText(connecting_ ? u"Connecting…" : u"Connect");
+    connect_->SetText(connecting_ ? u"Pairing…" : u"Pair");
     field_->SetEnabled(!connecting_);
     UpdateConnect();
     InvalidateLayout();
@@ -1333,34 +1399,31 @@ class DirectSyncCard : public Panel, public views::TextfieldController {
   void AddNearby() {
     nearby_section_ = body_->AddChildView(std::make_unique<views::View>());
     MakeColumn(nearby_section_, gfx::Insets(), kButtonGap);
-    AddText(nearby_section_, u"Nearby Devices", 11,
-            gfx::Font::Weight::SEMIBOLD, kAdvancedSectionText);
-    nearby_none_ = AddText(nearby_section_, std::u16string(), 12,
-                           gfx::Font::Weight::NORMAL, kAdvancedFootnote);
-    nearby_rows_ = AddInset(nearby_section_);
-    MakeColumn(nearby_rows_, gfx::Insets(), 0);
-  }
-
-  // For devices on another network: a code to read off this screen, and a
-  // field for one read off the other.
-  void AddCode() {
-    // The row keeps clicks beside the link from pressing it.
-    code_link_row_ = body_->AddChildView(std::make_unique<views::View>());
-    MakeRow(code_link_row_, gfx::Insets(), 0);
-    code_link_ = code_link_row_->AddChildView(std::make_unique<views::Link>());
-    code_link_->SetFontList(Font(12, gfx::Font::Weight::NORMAL));
+    auto* header = nearby_section_->AddChildView(std::make_unique<views::View>());
+    auto* header_layout = MakeRow(header, gfx::Insets(), 8);
+    AddText(header, u"Nearby", 13, gfx::Font::Weight::SEMIBOLD, kCardText);
+    nearby_spinner_ = header->AddChildView(std::make_unique<SearchingSpinner>());
+    auto* spacer = header->AddChildView(std::make_unique<views::View>());
+    header_layout->SetFlexForView(spacer, 1);
+    code_link_ = header->AddChildView(std::make_unique<views::Link>());
+    code_link_->SetFontList(Font(12, gfx::Font::Weight::MEDIUM));
     code_link_->SetForceUnderline(false);
     code_link_->SetAutoColorReadabilityEnabled(false);
     code_link_->SetSubpixelRenderingEnabled(false);
     code_link_->SetEnabledColor(kFolderBlue);
     SetLinuxLineHeight(code_link_, 17);
     code_link_->SetCallback(actions_.toggle_code);
+    nearby_none_ = AddText(nearby_section_, std::u16string(), 12,
+                           gfx::Font::Weight::NORMAL, kAdvancedFootnote);
+    nearby_rows_ = AddInset(nearby_section_);
+    MakeColumn(nearby_rows_, gfx::Insets(), 0);
+  }
 
+  // For devices on another network: a 6-character code to read off this
+  // screen, and a field for one read off the other.
+  void AddCode() {
     code_panel_ = AddInset(body_);
     MakeColumn(code_panel_, gfx::Insets::VH(10, kInsetPad), 8);
-    AddText(code_panel_, u"Type this code on your other device, or enter its "
-                         u"code here.",
-            11, gfx::Font::Weight::NORMAL, kBrandQuiet);
     auto* show = code_panel_->AddChildView(std::make_unique<views::View>());
     auto* show_layout = MakeRow(show, gfx::Insets(), 12);
     code_ = AddText(show, std::u16string(), 18, gfx::Font::Weight::SEMIBOLD,
@@ -1372,7 +1435,7 @@ class DirectSyncCard : public Panel, public views::TextfieldController {
     show_layout->SetFlexForView(space, 1);
     auto* rotate = show->AddChildView(std::make_unique<PillButton>(
         actions_.rotate_code, u"Rotate", controls::Kind::kSecondary));
-    rotate->SetTooltipText(u"Make a new code. This one stops working.");
+    rotate->SetTooltipText(u"Generate a new code");
 
     auto* enter = code_panel_->AddChildView(std::make_unique<views::View>());
     auto* enter_layout = MakeRow(enter, gfx::Insets(), kButtonGap);
@@ -1383,15 +1446,15 @@ class DirectSyncCard : public Panel, public views::TextfieldController {
     field_->SetColor(kButtonText);
     field_->SetFontList(Font(12, gfx::Font::Weight::NORMAL));
     field_->SetBorder(views::CreateEmptyBorder(gfx::Insets::VH(0, 8)));
-    field_->SetPlaceholderText(u"Enter code from another device…");
-    field_->GetViewAccessibility().SetName(u"Code from another device");
+    field_->SetPlaceholderText(u"Enter 6-char code");
+    field_->GetViewAccessibility().SetName(u"Pairing code");
     field_->SetPreferredSize(gfx::Size(120, kButtonHeight));
     // Pasting, dropping and accessibility tools count too, not only typing.
     field_changed_ = field_->AddTextChangedCallback(base::BindRepeating(
         &DirectSyncCard::UpdateConnect, base::Unretained(this)));
     enter_layout->SetFlexForView(field_, 1);
     connect_ = enter->AddChildView(std::make_unique<PillButton>(
-        actions_.connect, u"Connect", controls::Kind::kPrimary));
+        actions_.connect, kPairLabel, controls::Kind::kPrimary));
   }
 
   void UpdateConnect() {
@@ -1430,13 +1493,13 @@ class DirectSyncCard : public Panel, public views::TextfieldController {
   std::vector<std::u16string> paired_labels_;
 
   raw_ptr<views::View> nearby_section_ = nullptr;
+  raw_ptr<SearchingSpinner> nearby_spinner_ = nullptr;
   raw_ptr<views::Label> nearby_none_ = nullptr;
   raw_ptr<views::View> nearby_rows_ = nullptr;
   // The IDs and labels of the rows, and their buttons, in the same order.
   std::vector<std::pair<std::string, std::u16string>> nearby_labels_;
   std::vector<raw_ptr<PillButton>> pair_buttons_;
 
-  raw_ptr<views::View> code_link_row_ = nullptr;
   raw_ptr<views::Link> code_link_ = nullptr;
   raw_ptr<views::View> code_panel_ = nullptr;
   raw_ptr<views::Label> code_ = nullptr;
@@ -2289,13 +2352,11 @@ class GeneralPage : public views::View {
   void UpdateCodeNote() {
     const base::TimeDelta left = code_expires_ - base::TimeTicks::Now();
     if (left > base::Minutes(1)) {
-      sync_card_->SetCodeNote(
-          u"Expires in " + base::NumberToString16(left.InMinutes() + 1) +
-          u" min");
+      sync_card_->SetCodeNote(base::NumberToString16(left.InMinutes() + 1) +
+                              u"m left");
     } else if (left.is_positive()) {
-      sync_card_->SetCodeNote(
-          u"Expires in " + base::NumberToString16(left.InSeconds() + 1) +
-          u" s");
+      sync_card_->SetCodeNote(base::NumberToString16(left.InSeconds() + 1) +
+                              u"s left");
     } else if (IsDrawn()) {
       RotateSyncCode();
     } else {
