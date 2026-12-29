@@ -12,7 +12,12 @@
 //!   other side filled with new or edited Pins.
 //! - Fields merge 3-way: a field changed on one side only takes that change;
 //!   a field both sides changed differently takes the local value and counts
-//!   one resolved conflict.
+//!   one resolved conflict. On a first sync, where nothing tells which side
+//!   changed, both devices settle on the same value, and a set icon, theme or
+//!   name beats an empty one.
+//! - Spaces with different names are different Spaces unless `base` shows a
+//!   rename, whatever their IDs. Only the untouched default Space gives way to
+//!   a real one.
 //! - IDs both sides minted offline for different entities are kept on the
 //!   local side and remapped on the remote side, cascading to every reference.
 //! - Window state is device-local: the local windows stay, repaired to point at
@@ -25,13 +30,15 @@
 #![forbid(unsafe_code)]
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Debug;
 
 use crate::archive::ArchiveInterval;
 use crate::{
-    ArchivedTab, Folder, FolderId, Item, ItemId, MAX_ARCHIVED_TABS, MAX_FOLDER_DEPTH, MAX_FOLDERS,
-    MAX_ITEMS, MAX_SPACES, MAX_SPLITS, Placement, ProfileId, SNAPSHOT_VERSION, Space, SpaceIcon,
-    SpaceId, SpaceTheme, Split, UnreadBadgeMode, Workspace, WorkspaceError, WorkspaceSnapshot,
-    folder::folder_depth_in, is_bookmarklet_url, next_id, validate_pin_url, validate_url, visible,
+    ArchivedTab, DEFAULT_SPACE_NAME, Folder, FolderId, Item, ItemId, MAX_ARCHIVED_TABS,
+    MAX_FOLDER_DEPTH, MAX_FOLDERS, MAX_ITEMS, MAX_SPACES, MAX_SPLITS, Placement, ProfileId,
+    SNAPSHOT_VERSION, Space, SpaceIcon, SpaceId, SpaceTheme, Split, UnreadBadgeMode, Workspace,
+    WorkspaceError, WorkspaceSnapshot, folder::folder_depth_in, is_bookmarklet_url, next_id,
+    validate_pin_url, validate_url, visible,
 };
 
 /// What a merge changed beyond copying fields, for logs and diagnostics.
@@ -45,7 +52,8 @@ pub struct MergeReport {
     /// matching local item.
     pub remapped_items: usize,
     /// Fields or entities both sides changed differently, settled
-    /// deterministically (local wins a field, an edit wins over a delete).
+    /// deterministically (local wins a field unless it is a first sync, an edit
+    /// wins over a delete).
     pub conflicts_resolved: usize,
 }
 
@@ -89,8 +97,12 @@ pub fn merge_snapshots(
         ));
     }
     // Loading normalizes both sides the same way the browser would see them.
-    let local = Workspace::from_snapshot(local.clone())?.snapshot();
-    let remote = Workspace::from_snapshot(remote.clone())?.snapshot();
+    let mut local = Workspace::from_snapshot(local.clone())?.snapshot();
+    let mut remote = Workspace::from_snapshot(remote.clone())?.snapshot();
+    if base.is_none() {
+        replace_default_space(&mut local, &remote);
+        replace_default_space(&mut remote, &local);
+    }
 
     let mut report = MergeReport::default();
     let mut ids = Allocator::new(base, &local, &remote);
@@ -102,6 +114,67 @@ pub fn merge_snapshots(
     // The final gate: what `from_snapshot` accepts is what the browser loads.
     let snapshot = Workspace::from_snapshot(snapshot)?.snapshot();
     Ok(MergeOutcome { snapshot, report })
+}
+
+/// Turns the default Space of `side` into a Space of `other` when nobody made it
+/// their own: it still has its name, and no icon, theme, folder or saved item.
+/// Its Today tabs and windows stay in it. A first sync then matches the two by
+/// name instead of keeping an empty "Everyday" around.
+///
+/// It becomes the Space with its ID, or the first one when `side` has no other
+/// Space of its own.
+fn replace_default_space(side: &mut WorkspaceSnapshot, other: &WorkspaceSnapshot) {
+    let untouched = |space: &Space| {
+        let plain = Space {
+            id: space.id,
+            profile_id: space.profile_id,
+            name: String::from(DEFAULT_SPACE_NAME),
+            icon: None,
+            theme: None,
+            theme_color_2: None,
+            theme_grain: 0,
+            theme_angle: None,
+            agent: false,
+        };
+        let saves = |item: &Item| match item.placement {
+            Placement::Pin { space_id } => space_id == space.id,
+            Placement::Favorite { profile_id } => profile_id == space.profile_id,
+            Placement::Temporary { .. } => false,
+        };
+        *space == plain
+            && !side.items.iter().any(saves)
+            && side
+                .folders
+                .iter()
+                .all(|folder| folder.space_id != space.id)
+    };
+    let Some(at) = side.spaces.iter().position(untouched) else {
+        return;
+    };
+    let default = &side.spaces[at];
+    let named_in = |spaces: &[Space], key| spaces.iter().any(|space| space_key(space) == key);
+    if named_in(&other.spaces, space_key(default)) {
+        return;
+    }
+    let only = side.spaces.iter().filter(|space| !space.agent).count() == 1;
+    let mut real = other.spaces.iter().filter(|space| {
+        !space.agent
+            && space.profile_id == default.profile_id
+            && !named_in(&side.spaces, space_key(space))
+    });
+    let same_id = real.clone().find(|space| space.id == default.id);
+    if let Some(space) = same_id.or_else(|| real.next().filter(|_| only)) {
+        side.spaces[at] = Space {
+            id: default.id,
+            ..space.clone()
+        };
+    }
+}
+
+/// Whether a workspace holds a Pin or Favorite. Without one, two devices that
+/// never met can hold the very same workspace.
+pub(crate) fn has_saved_items(snapshot: &WorkspaceSnapshot) -> bool {
+    snapshot.items.iter().any(|item| is_saved(item.placement))
 }
 
 /// A copy of `remote` with the IDs of `base` for every entity they share, for a
@@ -258,15 +331,22 @@ struct Picker {
 
 impl Picker {
     /// The changed side when only one side changed `base`; local when both
-    /// changed differently or there is no base to tell which one changed.
-    fn pick<V: Clone + PartialEq>(&mut self, base: Option<&V>, local: &V, remote: &V) -> V {
+    /// changed differently. Without a base nothing tells which one changed, so
+    /// the greater debug text wins: the same value on both devices, or they
+    /// would swap values forever, and one that puts `Some` before `None` and a
+    /// name before no name.
+    fn pick<V: Clone + PartialEq + Debug>(&mut self, base: Option<&V>, local: &V, remote: &V) -> V {
         if local == remote {
             return local.clone();
         }
         match base {
             Some(base) if local == base => remote.clone(),
             Some(base) if remote == base => local.clone(),
-            _ => {
+            None => {
+                self.conflicts += 1;
+                std::cmp::max_by_key(local, remote, |value| format!("{value:?}")).clone()
+            }
+            Some(_) => {
                 self.conflicts += 1;
                 local.clone()
             }
@@ -567,6 +647,16 @@ fn remap_remote(
         }
     }
     if edited {
+        // An exact match goes first: two Spaces can hold a Pin of the same URL,
+        // and the other device may number them the other way round.
+        for (item, key) in &fresh_items {
+            if !resolved.contains(&item.id)
+                && let Some(local_id) = key.as_ref().and_then(|key| candidates.claim(key, |_| true))
+            {
+                remap.items.insert(item.id, local_id);
+                resolved.insert(item.id);
+            }
+        }
         // A renamed or moved item still has its URL.
         let urls: BTreeMap<ItemId, &str> = local
             .items
@@ -822,6 +912,26 @@ fn touched_spaces(base: Option<&WorkspaceSnapshot>, side: &WorkspaceSnapshot) ->
 }
 
 fn merge_space(picker: &mut Picker, base: Option<&Space>, local: &Space, remote: &Space) -> Space {
+    if base.is_none() {
+        // A first sync takes a theme whole, not a mix of two.
+        let theme = |space: &Space| {
+            let extras = (space.theme_color_2, space.theme_grain, space.theme_angle);
+            (space.theme, extras)
+        };
+        let (theme, extras) = picker.pick(None, &theme(local), &theme(remote));
+        return Space {
+            id: local.id,
+            profile_id: local.profile_id,
+            // The names differ in case at most, and capitals sort first.
+            name: (&local.name).min(&remote.name).clone(),
+            icon: picker.pick(None, &local.icon, &remote.icon),
+            theme,
+            theme_color_2: extras.0,
+            theme_grain: extras.1,
+            theme_angle: extras.2,
+            agent: picker.pick(None, &local.agent, &remote.agent),
+        };
+    }
     // Theme fields merge one by one, so one side's grain and the other's
     // angle both survive. Without a theme, the extras mean nothing.
     let theme = picker.pick::<Option<SpaceTheme>>(
@@ -1386,7 +1496,7 @@ fn repair_folder_tree(folders: &mut [Folder]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{DEFAULT_PROFILE_ID, DEFAULT_SPACE_NAME, WindowState};
+    use crate::{DEFAULT_PROFILE_ID, WindowState};
 
     fn space(id: SpaceId, name: &str) -> Space {
         Space {
@@ -1615,6 +1725,171 @@ mod tests {
 
         assert_eq!(merged.folders.len(), 1);
         assert_eq!(merged.folders[0].items, [2]);
+    }
+
+    fn styled(id: SpaceId, name: &str, icon: &str, color: Option<u32>) -> Space {
+        Space {
+            icon: Some(SpaceIcon::Named(icon.to_string())),
+            theme: color.map(|color| SpaceTheme { color, opacity: 70 }),
+            theme_grain: if color.is_some() { 20 } else { 0 },
+            ..space(id, name)
+        }
+    }
+
+    #[test]
+    fn first_sync_never_merges_spaces_with_different_names() {
+        const PINK: u32 = 0xff69b4;
+        let side = |space: Space, url: &str| {
+            let mut side = snapshot(
+                vec![space],
+                vec![pin(1, 1, "https://both.test/"), pin(2, 1, url), today(3, 1)],
+                vec![folder(1, 1, None, "Reading", &[1, 2])],
+            );
+            side.windows[0].selected_item_id = Some(2);
+            side
+        };
+        let mac = side(styled(1, "Personal", "dog", None), "https://mac.test/");
+        let linux = side(styled(1, "Bit", "code", Some(PINK)), "https://linux.test/");
+
+        for (local, remote) in [(&mac, &linux), (&linux, &mac)] {
+            let outcome = merge(None, local, remote);
+            let merged = &outcome.snapshot;
+            assert_eq!(outcome.report.remapped_spaces, 1);
+            assert_eq!(outcome.report.conflicts_resolved, 0);
+            assert_eq!(merged.spaces.len(), 2);
+            assert_eq!(merged.spaces[0], local.spaces[0]);
+            let added = &merged.spaces[1];
+            assert_ne!(added.id, 1);
+            assert_eq!(
+                *added,
+                Space {
+                    id: added.id,
+                    ..remote.spaces[0].clone()
+                }
+            );
+            assert_eq!(merged.windows, local.windows);
+
+            // Every item and folder is still in the Space it came from.
+            assert_eq!(merged.items.len(), 6);
+            for (side, space_id) in [(local, 1), (remote, added.id)] {
+                let url = side.items[1].canonical_url.as_deref().unwrap();
+                assert_eq!(item(merged, url).placement, Placement::Pin { space_id });
+                let tabs = merged
+                    .items
+                    .iter()
+                    .filter(|item| item.placement == Placement::Temporary { space_id });
+                assert_eq!(tabs.count(), 1);
+                let folders: Vec<&Folder> = merged
+                    .folders
+                    .iter()
+                    .filter(|folder| folder.space_id == space_id)
+                    .collect();
+                assert_eq!(folders.len(), 1);
+                assert_eq!(folders[0].items.len(), 2);
+                assert!(folders[0].items.contains(&item(merged, url).id));
+            }
+        }
+    }
+
+    #[test]
+    fn first_sync_replaces_an_untouched_default_space() {
+        let mut fresh = snapshot(
+            vec![space(1, DEFAULT_SPACE_NAME)],
+            vec![today(1, 1)],
+            Vec::new(),
+        );
+        fresh.windows[0].selected_item_id = Some(1);
+        let real = snapshot(
+            vec![styled(1, "Personal", "dog", None)],
+            vec![pin(1, 1, "https://a.test/")],
+            Vec::new(),
+        );
+        for (local, remote) in [(&fresh, &real), (&real, &fresh)] {
+            let merged = merge(None, local, remote).snapshot;
+            assert_eq!(merged.spaces, real.spaces);
+            assert_eq!(merged.windows, local.windows);
+            // The open tab of the replaced Space is still there.
+            assert_eq!(merged.items.len(), 2);
+        }
+
+        // Anything the user did to it keeps it.
+        let mut themed = fresh.clone();
+        themed.spaces[0] = styled(1, DEFAULT_SPACE_NAME, "star", None);
+        let mut pinned = fresh.clone();
+        pinned.items[0] = pin(1, 1, "https://mine.test/");
+        let mut favored = fresh.clone();
+        favored.items[0] = favorite(1, "https://mine.test/");
+        let mut filed = fresh.clone();
+        filed.folders.push(folder(1, 1, None, "Mine", &[]));
+        filed.next_folder_id = 2;
+        for mut touched in [themed, pinned, favored, filed] {
+            touched.windows[0].selected_item_id = None;
+            for (local, remote) in [(&touched, &real), (&real, &touched)] {
+                let merged = merge(None, local, remote).snapshot;
+                assert_eq!(merged.spaces.len(), 2);
+            }
+        }
+
+        // Two real Spaces fill in for one default, and nothing doubles.
+        let two = snapshot(
+            vec![styled(4, "Work", "star", None), space(1, "Personal")],
+            Vec::new(),
+            Vec::new(),
+        );
+        for (local, remote) in [(&fresh, &two), (&two, &fresh)] {
+            let spaces = merge(None, local, remote).snapshot.spaces;
+            let mut names: Vec<&str> = spaces.iter().map(|s| s.name.as_str()).collect();
+            names.sort_unstable();
+            assert_eq!(names, ["Personal", "Work"]);
+        }
+    }
+
+    #[test]
+    fn first_sync_keeps_the_look_of_a_space_both_sides_have() {
+        let plain = snapshot(vec![space(1, "Bit")], Vec::new(), Vec::new());
+        let pink = snapshot(
+            vec![styled(3, "bit", "code", Some(0xff69b4))],
+            Vec::new(),
+            Vec::new(),
+        );
+        let blue = snapshot(
+            vec![styled(2, "Bit", "star", Some(0x0000ff))],
+            Vec::new(),
+            Vec::new(),
+        );
+        let look = |snapshot: &WorkspaceSnapshot| {
+            assert_eq!(snapshot.spaces.len(), 1);
+            Space {
+                id: 0,
+                name: String::new(),
+                ..snapshot.spaces[0].clone()
+            }
+        };
+        for (local, remote) in [(&plain, &pink), (&pink, &plain)] {
+            assert_eq!(look(&merge(None, local, remote).snapshot), look(&pink));
+        }
+        // Two custom looks: both devices settle on the same one.
+        assert_eq!(
+            look(&merge(None, &pink, &blue).snapshot),
+            look(&merge(None, &blue, &pink).snapshot)
+        );
+    }
+
+    #[test]
+    fn a_rename_since_the_base_still_goes_through() {
+        let base = snapshot(
+            vec![styled(1, "Personal", "dog", None)],
+            vec![pin(1, 1, "https://a.test/")],
+            Vec::new(),
+        );
+        let mut renamed = base.clone();
+        renamed.spaces[0].name = String::from("Home");
+        for (local, remote) in [(&base, &renamed), (&renamed, &base)] {
+            let outcome = merge(Some(&base), local, remote);
+            assert_eq!(outcome.snapshot.spaces, renamed.spaces);
+            assert_eq!(outcome.snapshot.items, base.items);
+            assert_eq!(outcome.report, MergeReport::default());
+        }
     }
 
     #[test]

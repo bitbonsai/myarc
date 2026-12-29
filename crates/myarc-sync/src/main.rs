@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
-//! `myarc-sync` keeps one Profile's workspace and settings in step across
-//! paired devices, peer to peer over iroh.
+//! `myarc-sync` keeps the workspaces and settings of a browser's Profiles in
+//! step across paired devices, peer to peer over iroh.
 //!
 //! The browser drives it with JSON lines on stdin and reads events from stdout.
 //! Diagnostics go to stderr and never include tickets or keys. No `tracing`
@@ -11,6 +11,7 @@ mod helper;
 mod lan;
 mod node;
 mod pair;
+mod profile;
 mod protocol;
 mod state;
 mod wire;

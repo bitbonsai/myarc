@@ -9,11 +9,13 @@
 //! session, so nobody can relay one.
 //!
 //! Meeting points talk through relays only. Neither side shows its IP address
-//! before the other one has proven that it knows the code.
+//! before the other one has proven that it knows the code. The same goes for
+//! device names and for which device is the main one, which the joining device
+//! chooses.
 
 use std::time::Duration;
 
-use anyhow::{Result, anyhow, bail};
+use anyhow::{Result, anyhow, bail, ensure};
 use iroh::endpoint::{Connection, Incoming, RecvStream, SendStream};
 use iroh::{Endpoint, EndpointAddr, RelayUrl, SecretKey};
 use spake2::{Ed25519Group, Identity, Password, Spake2};
@@ -21,8 +23,12 @@ use tokio::task::JoinSet;
 use tokio::time::{Instant, sleep, sleep_until, timeout};
 
 use crate::node::builder;
+use crate::now_ms;
 use crate::pair::{Desk, JOIN_TIMEOUT, Request, random};
-use crate::wire::{ALPN, Frame, close, read_frame, unexpected, write_frame};
+use crate::wire::{
+    ALPN, Frame, Hello, Mode, Paired, check_epoch, close, read_frame, too_old, unexpected,
+    write_frame,
+};
 
 /// Unambiguous 32-character alphabet (no 0/O or 1/I).
 const ALPHABET: &[u8; 32] = b"23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -138,17 +144,24 @@ fn proofs(connection: &Connection, pake: Spake2<Ed25519Group>, message: &[u8]) -
 }
 
 /// Offers `code` until someone uses it, it expires, or too many guesses fail.
-pub async fn offer(code: Code, relay: Option<RelayUrl>, ttl: Duration, desk: Desk, key: u64) {
+pub async fn offer(
+    code: Code,
+    relay: Option<RelayUrl>,
+    ttl: Duration,
+    hello: Hello,
+    desk: Desk,
+    key: u64,
+) {
     let result = async {
         let endpoint = open(relay.as_ref(), Some(code.meeting_key())).await?;
         desk.send(Request::Offered { key }).await?;
-        let result = host(&endpoint, &code, ttl, &desk, key).await;
+        let result = host(&endpoint, &code, ttl, hello, &desk, key).await;
         // Closing says goodbye to the relay, which nobody has to wait for.
         tokio::spawn(async move { endpoint.close().await });
         result
     };
     let result = result.await;
-    desk.done(key, result.map(|()| String::new())).await;
+    desk.done(key, result).await;
 }
 
 /// Opens a temporary endpoint that is reachable through a relay only.
@@ -180,9 +193,10 @@ async fn host(
     endpoint: &Endpoint,
     code: &Code,
     ttl: Duration,
+    hello: Hello,
     desk: &Desk,
     key: u64,
-) -> Result<()> {
+) -> Result<Paired> {
     let deadline = Instant::now() + ttl;
     let mut guests = JoinSet::new();
     let mut wrong = 0;
@@ -213,11 +227,31 @@ async fn host(
         }
         let ticket = desk.grant(key).await?;
         let mac = *guest.proofs.host.as_bytes();
-        write_frame(&mut guest.send, &Frame::Welcome { mac, ticket }).await?;
+        let epoch = now_ms();
+        let welcome = Frame::Welcome {
+            mac,
+            ticket,
+            hello: Some(hello),
+            replace_epoch: epoch,
+        };
+        write_frame(&mut guest.send, &welcome).await?;
         let joined = timeout(JOIN_TIMEOUT, read_frame(&mut guest.recv)).await;
         close(&guest.connection, guest.send).await;
         return match joined {
-            Ok(Ok(Frame::Joined { ok: true })) => Ok(()),
+            Ok(Ok(Frame::JoinedByCode { hello, mode })) => {
+                let mode = mode.flipped();
+                Ok(Paired {
+                    name: hello.checked().map_or_else(String::new, |hello| hello.name),
+                    mode,
+                    replace_epoch: if mode == Mode::Merge { 0 } else { epoch },
+                })
+            }
+            // An older version, which gives no name and always merges.
+            Ok(Ok(Frame::Joined { ok: true })) => Ok(Paired {
+                name: String::new(),
+                mode: Mode::Merge,
+                replace_epoch: 0,
+            }),
             _ => Err(anyhow!("the other device could not join")),
         };
     }
@@ -245,24 +279,29 @@ async fn greet(incoming: Incoming, code: Code) -> Result<Guest> {
 }
 
 /// Finds the device that offers `code` and joins its document.
-pub async fn join(code: Code, relay: Option<RelayUrl>, desk: Desk, key: u64) {
+pub async fn join(
+    code: Code,
+    relay: Option<RelayUrl>,
+    hello: Hello,
+    mode: Mode,
+    desk: Desk,
+    key: u64,
+) {
     let result = async {
         let endpoint = open(relay.as_ref(), None).await?;
-        let result = visit(&endpoint, &code, relay, &desk, key).await;
+        let result = match meet(&endpoint, &code, relay).await {
+            Ok(connection) => visit(&connection, &code, hello, mode, &desk, key).await,
+            Err(err) => Err(err),
+        };
         tokio::spawn(async move { endpoint.close().await });
         result
     };
     let result = result.await;
-    desk.done(key, result.map(|()| String::new())).await;
+    desk.done(key, result).await;
 }
 
-async fn visit(
-    endpoint: &Endpoint,
-    code: &Code,
-    relay: Option<RelayUrl>,
-    desk: &Desk,
-    key: u64,
-) -> Result<()> {
+/// Connects to the meeting point of `code`.
+async fn meet(endpoint: &Endpoint, code: &Code, relay: Option<RelayUrl>) -> Result<Connection> {
     let mut address = EndpointAddr::new(code.meeting_key().public());
     // A custom relay comes without address lookup, so both devices meet there.
     if let Some(relay) = relay {
@@ -277,22 +316,58 @@ async fn visit(
             sleep(DIAL_PAUSE).await;
         }
     };
-    let Ok(connection) = timeout(SEARCH_TIMEOUT, search).await else {
-        bail!("no device found for this code; it may have expired");
-    };
-    let Ok(introduced) = timeout(EXCHANGE_TIMEOUT, introduce(&connection, code)).await else {
+    timeout(SEARCH_TIMEOUT, search)
+        .await
+        .map_err(|_| anyhow!("no device found for this code; it may have expired"))
+}
+
+async fn visit(
+    connection: &Connection,
+    code: &Code,
+    hello: Hello,
+    mode: Mode,
+    desk: &Desk,
+    key: u64,
+) -> Result<Paired> {
+    let Ok(introduced) = timeout(EXCHANGE_TIMEOUT, introduce(connection, code)).await else {
         bail!("the other device did not answer");
     };
-    let (mut send, ticket) = introduced?;
-    let joined = desk.join(key, ticket).await;
-    let ok = joined.is_ok();
-    write_frame(&mut send, &Frame::Joined { ok }).await.ok();
-    close(&connection, send).await;
-    joined
+    let (mut send, welcome) = introduced?;
+    let joined = async {
+        ensure!(welcome.host.is_some() || mode == Mode::Merge, too_old());
+        let replace_epoch = match mode {
+            Mode::Merge => 0,
+            _ => welcome.replace_epoch,
+        };
+        check_epoch(mode, replace_epoch)?;
+        desk.join(key, welcome.ticket).await?;
+        Ok(replace_epoch)
+    };
+    let joined = joined.await;
+    let answer = match (&joined, &welcome.host) {
+        (Ok(_), Some(_)) => Frame::JoinedByCode { hello, mode },
+        (joined, _) => Frame::Joined { ok: joined.is_ok() },
+    };
+    write_frame(&mut send, &answer).await.ok();
+    close(connection, send).await;
+    let host = welcome.host.and_then(Hello::checked);
+    joined.map(|replace_epoch| Paired {
+        name: host.map_or_else(String::new, |host| host.name),
+        mode,
+        replace_epoch,
+    })
+}
+
+/// What a host that knows the code hands over.
+struct Welcome {
+    ticket: String,
+    /// Missing from older versions.
+    host: Option<Hello>,
+    replace_epoch: u64,
 }
 
 /// Proves knowledge of the code and returns the ticket from a host that did too.
-async fn introduce(connection: &Connection, code: &Code) -> Result<(SendStream, String)> {
+async fn introduce(connection: &Connection, code: &Code) -> Result<(SendStream, Welcome)> {
     let (mut send, mut recv) = connection.open_bi().await?;
     let (pake, message) = code.start(Side::Guest);
     write_frame(&mut send, &Frame::Pake { message }).await?;
@@ -303,7 +378,19 @@ async fn introduce(connection: &Connection, code: &Code) -> Result<(SendStream, 
     let mac = *proofs.guest.as_bytes();
     write_frame(&mut send, &Frame::Confirm { mac }).await?;
     match read_frame(&mut recv).await? {
-        Frame::Welcome { mac, ticket } if proofs.host == mac => Ok((send, ticket)),
+        Frame::Welcome {
+            mac,
+            ticket,
+            hello: host,
+            replace_epoch,
+        } if proofs.host == mac => {
+            let welcome = Welcome {
+                ticket,
+                host,
+                replace_epoch,
+            };
+            Ok((send, welcome))
+        }
         Frame::Welcome { .. } | Frame::Refused => bail!("the code is not correct"),
         _ => Err(unexpected()),
     }

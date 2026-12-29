@@ -163,6 +163,13 @@ fn leaving_forgets_the_document() {
     b.wait_remote("remote_settings", "1");
 }
 
+const WORKSPACE: &str = "profiles/default/workspace";
+
+/// The value of a workspace key, as another device could write it.
+fn envelope(profile_key: &str, json: &str) -> String {
+    json!({"profile_key": profile_key, "profile_name": "", "workspace_json": json}).to_string()
+}
+
 #[test]
 fn hostile_devices_cannot_exceed_the_limits() {
     use iroh::{Endpoint, endpoint::presets, protocol::Router};
@@ -186,16 +193,22 @@ fn hostile_devices_cannot_exceed_the_limits() {
         let author = docs.author_default().await.unwrap();
         let doc = docs.import(ticket).await.unwrap();
         // Honest about being too large.
-        doc.set_bytes(author, "workspace", payload(MAX_BYTES + 1))
+        doc.set_bytes(author, WORKSPACE, payload(MAX_BYTES + 1))
             .await
             .unwrap();
         // Claims 10 bytes, but the content is far larger.
         let lie = blobs.add_bytes(payload(3 * MAX_BYTES)).await.unwrap();
-        doc.set_hash(author, "settings", lie.hash, 10)
+        doc.set_hash(author, "profiles/default/settings", lie.hash, 10)
             .await
             .unwrap();
         // A forged record for a device that isn't one.
         doc.set_bytes(author, "devices/nobody", "{}").await.unwrap();
+        // Keys that name no Profile.
+        for key in ["profiles/../workspace", "profiles/A/workspace", "workspace"] {
+            doc.set_bytes(author, key, envelope("..", "1"))
+                .await
+                .unwrap();
+        }
         let router = Router::builder(endpoint)
             .accept(iroh_blobs::ALPN, BlobsProtocol::new(&blobs, None))
             .accept(iroh_gossip::ALPN, gossip)
@@ -205,7 +218,10 @@ fn hostile_devices_cannot_exceed_the_limits() {
     });
 
     let error = device.wait("error", |event| event["type"] == "error");
-    assert_eq!(error["message"], "remote workspace exceeds the 8 MiB limit");
+    assert_eq!(
+        error["message"],
+        "remote profiles/default/workspace exceeds the 8 MiB limit"
+    );
     assert_eq!(
         device.remote_events(Duration::from_secs(4)),
         [] as [Value; 0]
@@ -213,18 +229,27 @@ fn hostile_devices_cannot_exceed_the_limits() {
     let stored: u64 = walk(&dir.0.join("blobs"));
     assert!(stored < 2 * MAX_BYTES as u64, "{stored} bytes on disk");
 
-    // Not JSON, then a good write from the same device.
+    // Unusable in three ways, then a good write from the same device.
+    for (value, reason) in [
+        ("docsecret".to_owned(), "is not valid"),
+        (envelope("default", "docsecret"), "is not valid JSON"),
+        (envelope("work", "[1]"), "names another Profile"),
+    ] {
+        runtime
+            .block_on(doc.set_bytes(author, WORKSPACE, value))
+            .unwrap();
+        let error = device.wait("error", |event| event["type"] == "error");
+        assert_eq!(
+            error["message"],
+            format!("remote profiles/default/workspace {reason}")
+        );
+    }
     runtime
-        .block_on(doc.set_bytes(author, "workspace", "docsecret"))
-        .unwrap();
-    let error = device.wait("error", |event| event["type"] == "error");
-    assert_eq!(error["message"], "remote workspace is not valid JSON");
-    runtime
-        .block_on(doc.set_bytes(author, "workspace", "[1]"))
+        .block_on(doc.set_bytes(author, WORKSPACE, envelope("default", "[1]")))
         .unwrap();
     device.wait_remote("remote_workspace", "[1]");
     let errors = device.seen.iter().filter(|event| event["type"] == "error");
-    assert_eq!(errors.count(), 2, "an entry was reported more than once");
+    assert_eq!(errors.count(), 4, "an entry was reported more than once");
     let status = device.seen.iter().rfind(|event| event["type"] == "status");
     assert_eq!(status.unwrap()["devices"].as_array().unwrap().len(), 1);
 }

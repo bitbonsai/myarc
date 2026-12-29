@@ -17,7 +17,10 @@ use iroh::{Endpoint, EndpointAddr, EndpointId};
 use tokio::sync::{Semaphore, mpsc, oneshot};
 use tokio::time::{Instant, sleep_until, timeout};
 
-use crate::wire::{ALPN, Frame, Hello, close, read_frame, unexpected, write_frame};
+use crate::wire::{
+    ALPN, Frame, Hello, Mode, Paired, check_epoch, close, read_frame, too_old, unexpected,
+    write_frame,
+};
 
 /// How long both users have to answer.
 pub const ANSWER_TIMEOUT: Duration = Duration::from_secs(60);
@@ -45,6 +48,8 @@ pub enum Request {
         peer: EndpointId,
         hello: Hello,
         code: String,
+        /// As this device's user sees it.
+        mode: Mode,
         answers: mpsc::Sender<bool>,
     },
     /// Hand out a ticket for the active document. Sent only once the other
@@ -60,10 +65,9 @@ pub enum Request {
     },
     /// A code can be used from now on.
     Offered { key: u64 },
-    /// The task ended. On success this holds the other device's name, if known.
     Done {
         key: u64,
-        result: Result<String, String>,
+        result: Result<Paired, String>,
     },
 }
 
@@ -89,7 +93,7 @@ impl Desk {
         joined.map_err(|error| anyhow!(error))
     }
 
-    pub async fn done(&self, key: u64, result: Result<String>) {
+    pub async fn done(&self, key: u64, result: Result<Paired>) {
         let result = result.map_err(|error| format!("{error:#}"));
         self.send(Request::Done { key, result }).await.ok();
     }
@@ -135,6 +139,7 @@ pub async fn outgoing(
     endpoint: Endpoint,
     peer: EndpointAddr,
     hello: Hello,
+    mode: Mode,
     desk: Desk,
     key: u64,
     limit: Duration,
@@ -145,9 +150,22 @@ pub async fn outgoing(
         };
         let greeted = timeout(HANDSHAKE_TIMEOUT, async {
             let (mut send, mut recv) = connection.open_bi().await?;
-            write_frame(&mut send, &Frame::Hello(hello)).await?;
+            let greeting = Frame::Hello {
+                hello,
+                mode: Some(mode),
+            };
+            write_frame(&mut send, &greeting).await?;
             let theirs = match read_frame(&mut recv).await? {
-                Frame::Hello(theirs) => theirs.checked().ok_or_else(unexpected)?,
+                Frame::Hello {
+                    hello,
+                    mode: echoed,
+                } => {
+                    match echoed {
+                        Some(echoed) => ensure!(echoed == mode.flipped(), unexpected()),
+                        None => ensure!(mode == Mode::Merge, too_old()),
+                    }
+                    hello.checked().ok_or_else(unexpected)?
+                }
                 Frame::Busy => bail!("the other device is busy pairing"),
                 _ => return Err(unexpected()),
             };
@@ -161,6 +179,7 @@ pub async fn outgoing(
             desk: &desk,
             key,
             initiator: true,
+            mode,
             limit,
         };
         session.run(send, recv, theirs, code).await
@@ -179,11 +198,14 @@ async fn incoming(
     let opened = timeout(HANDSHAKE_TIMEOUT, async {
         let (send, mut recv) = connection.accept_bi().await?;
         match read_frame(&mut recv).await? {
-            Frame::Hello(theirs) => Ok((send, recv, theirs.checked().ok_or_else(unexpected)?)),
+            Frame::Hello { hello, mode } => {
+                let theirs = hello.checked().ok_or_else(unexpected)?;
+                Ok((send, recv, theirs, mode.unwrap_or_default().flipped()))
+            }
             _ => Err(unexpected()),
         }
     });
-    let Ok(Ok((mut send, mut recv, theirs))) = opened.await else {
+    let Ok(Ok((mut send, mut recv, theirs, mode))) = opened.await else {
         return;
     };
     let (reply, admitted) = oneshot::channel();
@@ -198,7 +220,11 @@ async fn incoming(
     };
     let attempt = async {
         let greeted = timeout(HANDSHAKE_TIMEOUT, async {
-            write_frame(&mut send, &Frame::Hello(hello)).await?;
+            let greeting = Frame::Hello {
+                hello,
+                mode: Some(mode),
+            };
+            write_frame(&mut send, &greeting).await?;
             compare_as_responder(connection, me, &mut send, &mut recv).await
         });
         let code = greeted.await.map_err(|_| timed_out())??;
@@ -207,6 +233,7 @@ async fn incoming(
             desk,
             key,
             initiator: false,
+            mode,
             limit,
         };
         session.run(send, recv, theirs, code).await
@@ -301,6 +328,8 @@ struct Session<'a> {
     desk: &'a Desk,
     key: u64,
     initiator: bool,
+    /// As this device's user sees it.
+    mode: Mode,
     limit: Duration,
 }
 
@@ -312,26 +341,32 @@ impl Session<'_> {
         recv: RecvStream,
         theirs: Hello,
         code: String,
-    ) -> Result<String> {
+    ) -> Result<Paired> {
         let name = theirs.name.clone();
         let result = self.agree(&mut send, recv, theirs, code).await;
         close(self.connection, send).await;
-        result.map(|()| name)
+        result.map(|replace_epoch| Paired {
+            name,
+            mode: self.mode,
+            replace_epoch,
+        })
     }
 
+    /// Returns the epoch both devices use.
     async fn agree(
         &self,
         send: &mut SendStream,
         recv: RecvStream,
         hello: Hello,
         code: String,
-    ) -> Result<()> {
+    ) -> Result<u64> {
         let (answers, mut answered) = mpsc::channel(4);
         let confirm = Request::Confirm {
             key: self.key,
             peer: self.connection.remote_id(),
             hello,
             code,
+            mode: self.mode,
             answers,
         };
         self.desk.send(confirm).await?;
@@ -376,23 +411,32 @@ impl Session<'_> {
                         return Err(err);
                     }
                 };
-                write_frame(send, &Frame::Ticket { ticket }).await?;
+                let replace_epoch = self.mode.new_epoch();
+                let frame = Frame::Ticket {
+                    ticket,
+                    replace_epoch,
+                };
+                write_frame(send, &frame).await?;
                 match next.await.1? {
-                    Frame::Joined { ok: true } => Ok(()),
+                    Frame::Joined { ok: true } => Ok(replace_epoch),
                     Frame::Joined { ok: false } => bail!("the other device could not join"),
                     Frame::Verdict { accept: false } => bail!(CANCELLED),
                     _ => Err(unexpected()),
                 }
             } else {
-                let ticket = match next.await.1? {
-                    Frame::Ticket { ticket } => ticket,
+                let (ticket, replace_epoch) = match next.await.1? {
+                    Frame::Ticket {
+                        ticket,
+                        replace_epoch,
+                    } => (ticket, replace_epoch),
                     Frame::Verdict { accept: false } => bail!(CANCELLED),
                     _ => return Err(unexpected()),
                 };
+                check_epoch(self.mode, replace_epoch)?;
                 let joined = self.desk.join(self.key, ticket).await;
                 let ok = joined.is_ok();
                 write_frame(send, &Frame::Joined { ok }).await.ok();
-                joined
+                joined.map(|()| replace_epoch)
             }
         };
         timeout(JOIN_TIMEOUT, exchange)
@@ -454,6 +498,7 @@ mod tests {
             a.clone(),
             b.addr(),
             hello("A"),
+            Mode::Merge,
             Desk(desk_a),
             1,
             limit,
@@ -479,12 +524,23 @@ mod tests {
         let (desk, mut asks) = mpsc::channel(4);
         let limit = Duration::from_secs(5);
         let peer = b.addr();
-        tokio::spawn(outgoing(a.clone(), peer, hello("A"), Desk(desk), 1, limit));
+        tokio::spawn(outgoing(
+            a.clone(),
+            peer,
+            hello("A"),
+            Mode::Merge,
+            Desk(desk),
+            1,
+            limit,
+        ));
         let connection = b.accept().await.unwrap().await.unwrap();
         let (mut send, mut recv) = connection.accept_bi().await.unwrap();
         read_frame(&mut recv).await.unwrap();
         for frame in [
-            Frame::Hello(hello("B")),
+            Frame::Hello {
+                hello: hello("B"),
+                mode: Some(Mode::Merge),
+            },
             Frame::Commit { hash: [1; 32] },
             Frame::Nonce { nonce: [2; 32] },
         ] {
@@ -492,6 +548,39 @@ mod tests {
         }
         let error = failure(&mut asks).await;
         assert_eq!(error, "the other device failed the security check");
+    }
+
+    #[tokio::test]
+    async fn an_older_device_can_merge_but_not_replace() {
+        for (mode, answer) in [
+            (Mode::Merge, None),
+            (Mode::PreferSelf, None),
+            (Mode::PreferSelf, Some(Mode::PreferSelf)),
+        ] {
+            let (a, b) = (endpoint().await, endpoint().await);
+            let (desk, mut asks) = mpsc::channel(4);
+            let limit = Duration::from_secs(5);
+            let (peer, desk) = (b.addr(), Desk(desk));
+            tokio::spawn(outgoing(a.clone(), peer, hello("A"), mode, desk, 1, limit));
+            let connection = b.accept().await.unwrap().await.unwrap();
+            let (mut send, mut recv) = connection.accept_bi().await.unwrap();
+            read_frame(&mut recv).await.unwrap();
+            // Without a mode, this is what an older version sends.
+            let greeting = Frame::Hello {
+                hello: hello("B"),
+                mode: answer,
+            };
+            write_frame(&mut send, &greeting).await.unwrap();
+            if mode == Mode::Merge {
+                compare_as_responder(&connection, b.id(), &mut send, &mut recv)
+                    .await
+                    .unwrap();
+                confirm(&mut asks).await;
+            } else {
+                let expected = answer.map_or_else(too_old, |_| unexpected());
+                assert_eq!(failure(&mut asks).await, expected.to_string());
+            }
+        }
     }
 
     #[test]

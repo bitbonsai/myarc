@@ -22,6 +22,11 @@
 //! edited. Otherwise its writer never saw that mirror, as when a sync client
 //! kept one of two concurrent writes, and what it lacks is kept.
 //!
+//! The base lists its own ancestors too. A mirror that shares none of them comes
+//! from a device this one never synced with, as when two devices pair. That
+//! sync is a first one, base or not: Spaces with different names stay apart
+//! even when they share an ID or a Pin.
+//!
 //! The mirror is untrusted input: symlinks are refused, reads are bounded, and
 //! a file that fails to decode or merge is an actionable [`MirrorSyncError`]
 //! before anything is written. A file iCloud has evicted is reported, never
@@ -35,7 +40,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use crate::json_codec::{self, CodecError, FILE_NAME, Value, object_get};
-use crate::merge::{align, merge_snapshots, same_content, shared_with};
+use crate::merge::{align, has_saved_items, merge_snapshots, same_content, shared_with};
 use crate::{Workspace, WorkspaceError, WorkspaceSnapshot, store, sync_folder};
 
 /// The workspace as last synced, kept in the local Profile directory. Not the name used with the single shared mirror, whose base says
@@ -348,12 +353,14 @@ fn hash(bytes: &[u8]) -> String {
     format!("{hash:016x}")
 }
 
-/// Encodes a workspace with one more field, which readers ignore.
-fn encode_with(snapshot: &WorkspaceSnapshot, key: &str, value: &Value) -> Vec<u8> {
+/// Encodes a workspace with more fields, which readers ignore.
+fn encode_with(snapshot: &WorkspaceSnapshot, fields: &[(&str, Value)]) -> Vec<u8> {
     let mut json = json_codec::encode_workspace_json(snapshot);
     json.pop();
-    json.push_str(&format!(",\"{key}\":"));
-    json_codec::push_value(&mut json, value);
+    for (key, value) in fields {
+        json.push_str(&format!(",\"{key}\":"));
+        json_codec::push_value(&mut json, value);
+    }
     json.push('}');
     json.into_bytes()
 }
@@ -369,6 +376,20 @@ struct Base {
     snapshot: WorkspaceSnapshot,
     /// The hash of the mirror it matched.
     mirror: String,
+    /// The hashes of the mirrors that one came from.
+    ancestors: Vec<String>,
+}
+
+impl Base {
+    /// Whether a mirror with this hash and these parents has a history in
+    /// common with this device.
+    fn related(&self, remote_hash: &str, parents: &[String]) -> bool {
+        // Two new devices can write the same empty workspace by chance.
+        let own = has_saved_items(&self.snapshot).then_some(&self.mirror);
+        own.into_iter()
+            .chain(&self.ancestors)
+            .any(|hash| hash == remote_hash || parents.contains(hash))
+    }
 }
 
 /// Reads the base. An unreadable one only loses the history, which makes the
@@ -381,7 +402,11 @@ fn read_base(path: &Path) -> Option<Base> {
         // Older builds kept a copy of the mirror itself.
         None => hash(&bytes),
     };
-    Some(Base { snapshot, mirror })
+    Some(Base {
+        snapshot,
+        mirror,
+        ancestors: parents_of(&bytes),
+    })
 }
 
 /// Whether `mirror` was merged from `ancestor`, or is `ancestor`. Devices that
@@ -398,7 +423,15 @@ pub fn descends_from(mirror: &[u8], ancestor: &[u8]) -> bool {
     parents_of(mirror).contains(&hash(ancestor))
 }
 
-/// The hashes a mirror lists.
+/// Hashes as a file lists them: each once, and the first [`MAX_PARENTS`].
+fn hash_list(mut hashes: Vec<String>) -> Value {
+    let mut seen = BTreeSet::new();
+    hashes.retain(|hash| seen.insert(hash.clone()));
+    hashes.truncate(MAX_PARENTS);
+    Value::Array(hashes.into_iter().map(Value::String).collect())
+}
+
+/// The hashes a mirror or a base lists.
 fn parents_of(mirror: &[u8]) -> Vec<String> {
     extra_field(mirror, PARENTS_KEY)
         .as_ref()
@@ -434,8 +467,7 @@ pub fn absorb(mirror: &[u8], other: &[u8]) -> Option<Vec<u8>> {
     }
     Some(encode_with(
         &shared(&snapshot),
-        PARENTS_KEY,
-        &Value::Array(parents),
+        &[(PARENTS_KEY, Value::Array(parents))],
     ))
 }
 
@@ -448,7 +480,12 @@ fn merge(
     remote_hash: &str,
     parents: &[String],
 ) -> Result<WorkspaceSnapshot, WorkspaceError> {
-    let Some(base) = base else {
+    let related = |base: &&Base| {
+        base.mirror == remote_hash
+            || parents.contains(&base.mirror)
+            || base.related(remote_hash, parents)
+    };
+    let Some(base) = base.filter(related) else {
         return Ok(merge_snapshots(None, local, remote)?.snapshot);
     };
     // The base has no view times, so none may read as an edit here.
@@ -505,21 +542,15 @@ pub fn prepare(
     }
 
     let mut parents: Vec<String> = Vec::new();
+    // What the base will list: the parents that prove a shared history.
+    let mut ancestors: Vec<String> = Vec::new();
     let mut unchanged = false;
     let merged = match &remote_bytes {
         None => local.clone(),
         Some(bytes) => {
             let remote = shared(&decode(&remote_path, bytes)?);
             let remote_hash = hash(bytes);
-            let listed: Vec<String> = extra_field(bytes, PARENTS_KEY)
-                .as_ref()
-                .and_then(Value::as_array)
-                .unwrap_or_default()
-                .iter()
-                .filter_map(Value::as_str)
-                .take(MAX_PARENTS)
-                .map(str::to_owned)
-                .collect();
+            let listed = parents_of(bytes);
             let failed = |error: WorkspaceError| MirrorSyncError::Merge(error.to_string());
             let merged =
                 merge(base.as_ref(), &local, &remote, &remote_hash, &listed).map_err(failed)?;
@@ -535,6 +566,10 @@ pub fn prepare(
                         same_content(&ours, &align(&ours, &remote).map_err(failed)?)
                     }
                 };
+            if has_saved_items(&remote) {
+                ancestors.push(remote_hash.clone());
+            }
+            ancestors.extend(listed.iter().cloned());
             parents.push(remote_hash);
             parents.extend(base.iter().map(|base| base.mirror.clone()));
             parents.extend(listed);
@@ -544,17 +579,25 @@ pub fn prepare(
     if remote_bytes.is_none() {
         parents.extend(base.iter().map(|base| base.mirror.clone()));
     }
-    let mut seen = BTreeSet::new();
-    parents.retain(|parent| seen.insert(parent.clone()));
-    parents.truncate(MAX_PARENTS);
+    if let Some(base) = &base {
+        if has_saved_items(&base.snapshot) {
+            ancestors.push(base.mirror.clone());
+        }
+        ancestors.extend(base.ancestors.iter().cloned());
+    }
 
     let mirror = if unchanged {
         observed.clone()
     } else {
-        let parents = parents.into_iter().map(Value::String).collect();
-        encode_with(&shared(&merged), PARENTS_KEY, &Value::Array(parents))
+        encode_with(&shared(&merged), &[(PARENTS_KEY, hash_list(parents))])
     };
-    let base = encode_with(&shared(&merged), MIRROR_KEY, &Value::String(hash(&mirror)));
+    let base = encode_with(
+        &shared(&merged),
+        &[
+            (MIRROR_KEY, Value::String(hash(&mirror))),
+            (PARENTS_KEY, hash_list(ancestors)),
+        ],
+    );
     let merged_bytes = json_codec::encode_workspace_json(&merged).into_bytes();
     if [&merged_bytes, &mirror, &base]
         .iter()
@@ -610,7 +653,7 @@ pub fn commit(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Item, Placement, UnreadBadgeMode};
+    use crate::{Item, Placement, SpaceIcon, SpaceTheme, UnreadBadgeMode};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     const ID: &str = "0b8f3c52-6d1e-4f7a-9c1b-2a3d4e5f6071";
@@ -853,6 +896,121 @@ mod tests {
                 assert_eq!(b.urls(), left);
             }
         }
+    }
+
+    /// Names the only Space and gives it an icon and a theme.
+    fn style(peer: &Peer, name: &str, icon: Option<&str>, color: Option<u32>) {
+        let mut edited = load(&peer.local.join(FILE_NAME));
+        edited.spaces[0].name = name.to_string();
+        edited.spaces[0].icon = icon.map(|icon| SpaceIcon::Named(icon.to_string()));
+        edited.spaces[0].theme = color.map(|color| SpaceTheme { color, opacity: 80 });
+        save(&peer.local.join(FILE_NAME), &edited);
+    }
+
+    /// A Space's name, icon, theme color and Pins.
+    type Look = (String, Option<SpaceIcon>, Option<u32>, Vec<String>);
+
+    /// What each Space looks like, by name.
+    fn looks(peer: &Peer) -> Vec<Look> {
+        let workspace = load(&peer.local.join(FILE_NAME));
+        let mut looks: Vec<_> = workspace
+            .spaces
+            .iter()
+            .map(|space| {
+                let mut pins: Vec<String> = workspace
+                    .items
+                    .iter()
+                    .filter(|item| item.placement == Placement::Pin { space_id: space.id })
+                    .filter_map(|item| item.canonical_url.clone())
+                    .collect();
+                pins.sort();
+                let color = space.theme.map(|theme| theme.color);
+                (space.name.clone(), space.icon.clone(), color, pins)
+            })
+            .collect();
+        looks.sort_by(|a, b| a.0.cmp(&b.0));
+        looks
+    }
+
+    #[test]
+    fn unrelated_spaces_that_share_a_pin_both_survive_pairing() {
+        let dirs = Dirs::new();
+        let mac = Peer::new(&dirs, "peer-a", &[START, A]);
+        let linux = Peer::new(&dirs, "peer-b", &[B, START]);
+        style(&mac, "Personal", Some("dog"), None);
+        style(&linux, "Bit", Some("code"), Some(0xff69b4));
+        // `exchange` syncs each device on its own first, so both have a base.
+        let mut sent = [Vec::new(), Vec::new()];
+        exchange(&mac, &linux, &mut sent);
+        let named = |icon: &str| Some(SpaceIcon::Named(icon.to_string()));
+        let pins = |urls: [&str; 2]| urls.map(str::to_owned).to_vec();
+        let both = [
+            (
+                "Bit".to_owned(),
+                named("code"),
+                Some(0xff69b4),
+                pins([B, START]),
+            ),
+            ("Personal".to_owned(), named("dog"), None, pins([A, START])),
+        ];
+        assert_eq!(looks(&mac), both);
+        assert_eq!(looks(&linux), both);
+    }
+
+    #[test]
+    fn an_untouched_default_space_gives_way_when_pairing() {
+        let dirs = Dirs::new();
+        let mac = Peer::new(&dirs, "peer-a", &[START, A]);
+        let linux = Peer::new(&dirs, "peer-b", &[]);
+        style(&mac, "Personal", Some("dog"), None);
+        exchange(&mac, &linux, &mut [Vec::new(), Vec::new()]);
+        let dog = Some(SpaceIcon::Named("dog".to_owned()));
+        let personal = (
+            "Personal".to_owned(),
+            dog,
+            None,
+            vec![A.to_owned(), START.to_owned()],
+        );
+        assert_eq!(looks(&mac), std::slice::from_ref(&personal));
+        assert_eq!(looks(&linux), [personal]);
+    }
+
+    #[test]
+    fn devices_that_started_out_alike_are_still_unrelated() {
+        let dirs = Dirs::new();
+        let mac = Peer::new(&dirs, "peer-a", &[]);
+        let linux = Peer::new(&dirs, "peer-b", &[]);
+        // Both synced the same empty workspace before their users set it up.
+        assert_eq!(mac.sync(None), linux.sync(None));
+        for (peer, name, urls) in [(&mac, "Personal", [START, A]), (&linux, "Bit", [START, B])] {
+            save_pins(&peer.local, &urls);
+            style(peer, name, None, None);
+        }
+        exchange(&mac, &linux, &mut [Vec::new(), Vec::new()]);
+        for peer in [&mac, &linux] {
+            let names: Vec<_> = looks(peer).into_iter().map(|look| look.0).collect();
+            assert_eq!(names, ["Bit", "Personal"]);
+        }
+    }
+
+    #[test]
+    fn paired_spaces_with_one_name_settle_and_later_renames_go_through() {
+        let dirs = Dirs::new();
+        let mac = Peer::new(&dirs, "peer-a", &[START, A]);
+        let linux = Peer::new(&dirs, "peer-b", &[B, START]);
+        style(&mac, "Bit", Some("dog"), None);
+        style(&linux, "bit", Some("code"), Some(0xff69b4));
+        let mut sent = [Vec::new(), Vec::new()];
+        exchange(&mac, &linux, &mut sent);
+        assert_eq!(looks(&mac), looks(&linux));
+        assert_eq!(looks(&mac).len(), 1);
+        assert_eq!(looks(&mac)[0].2, Some(0xff69b4), "the only theme was lost");
+
+        style(&mac, "Home", Some("dog"), Some(0x112233));
+        exchange(&mac, &linux, &mut sent);
+        assert_eq!(looks(&mac), looks(&linux));
+        assert_eq!(looks(&mac).len(), 1);
+        assert_eq!(looks(&mac)[0].0, "Home");
     }
 
     #[test]
