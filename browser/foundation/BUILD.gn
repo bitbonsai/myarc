@@ -244,11 +244,22 @@ source_set("iroh_sync_client") {
   public_deps = [ "//base" ]
 }
 
-# Drives the client against a stand-in for the helper: itself, run again.
+# Which Profiles on two devices are the same one.
+source_set("direct_sync_keys") {
+  sources = [
+    "direct_sync_keys.cc",
+    "direct_sync_keys.h",
+  ]
+  public_deps = [ "//base" ]
+}
+
+# Drives the client against a stand-in for the helper: itself, run again. Also
+# checks the Profile keys.
 executable("iroh_sync_client_check") {
   testonly = true
   sources = [ "iroh_sync_client_check.cc" ]
   deps = [
+    ":direct_sync_keys",
     ":iroh_sync_client",
     "//base",
     "//base/test:test_support",
@@ -351,13 +362,20 @@ source_set("native_button") {
 
 source_set("workspace_service") {
   sources = [
+    "direct_sync_files.cc",
+    "direct_sync_files.h",
+    "direct_sync_manager.cc",
+    "direct_sync_manager.h",
     "workspace_service.cc",
     "workspace_service.h",
   ]
   public_deps = [
     ":bridge",
+    ":direct_sync_keys",
     ":iroh_sync_client",
     "//base",
+    "//chrome/browser/profiles:profile_manager",
+    "//components/prefs",
   ]
   deps = [
     ":agent_profile",
@@ -367,8 +385,10 @@ source_set("workspace_service") {
     ":spaces_index",
     "//chrome/browser:browser_process",
     "//chrome/browser/profiles:profile",
+    "//chrome/browser/profiles:profile_util",
+    "//chrome/browser/profiles/keep_alive",
+    "//chrome/common:constants",
     "//chrome/common:non_code_constants",
-    "//components/prefs",
     "//content/public/browser",
     "//url",
   ]

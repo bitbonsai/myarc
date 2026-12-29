@@ -77,12 +77,14 @@
 #include "content/public/common/page_type.h"
 #include "content/public/common/url_constants.h"
 #include "url/url_constants.h"
+#include "chrome/browser/profiles/profile_manager.h"
 #include "myarc/app_activation.h"
 #include "myarc/agent_profile.h"
 #include "myarc/arc_import.h"
 #include "myarc/command_ids.h"
 #include "myarc/control_host.h"
 #include "myarc/control_tabs.h"
+#include "myarc/direct_sync_manager.h"
 #include "myarc/iroh_sync_client.h"
 #include "myarc/mini_player_controller.h"
 #include "myarc/settings_window.h"
@@ -346,25 +348,29 @@ void OpenPairRequest(base::WeakPtr<BrowserWindowInterface> browser) {
 
 // Says in a toast that another device asks to pair for Direct Sync, unless
 // Settings > General is in front and shows it already. The answer is given
-// there, beside the code to compare, and never from the toast.
+// there, beside the code to compare, and never from the toast. One for the
+// whole browser, since a pairing is.
 class PairRequestWatcher final {
  public:
-  explicit PairRequestWatcher(Profile& profile)
-      : profile_(&profile),
-        toast_id_("pair_request_" + profile.GetBaseName().AsUTF8Unsafe()),
-        subscription_(
-            WorkspaceService::ForProfile(profile).SubscribeDirectSync(
-                base::BindRepeating(&PairRequestWatcher::Update,
-                                    base::Unretained(this)))) {}
+  static void Start() {
+    static base::NoDestructor<PairRequestWatcher> watcher;
+  }
+
+  PairRequestWatcher()
+      : subscription_(DirectSyncManager::Get().Subscribe(
+            base::BindRepeating(&PairRequestWatcher::Update,
+                                base::Unretained(this)))) {}
 
  private:
+  static constexpr char kToastId[] = "pair_request";
+
   void Update() {
     const IrohSyncClient::PairRequest* request =
-        WorkspaceService::ForProfile(*profile_).PendingPairRequest();
+        DirectSyncManager::Get().pair_request();
     if (!request || !request->incoming || request->accepted) {
       if (!session_.empty()) {
         session_.clear();
-        DismissToastById(toast_id_);
+        DismissToastById(kToastId);
       }
       return;
     }
@@ -373,12 +379,12 @@ class PairRequestWatcher final {
       return;
     }
     session_ = request->session_id;
-    if (SettingsWindow::IsGeneralActive(profile_)) {
+    if (SettingsWindow::IsGeneralActive()) {
       return;
     }
-    // Settings opens from a window of this Profile. The toast goes to the
-    // window in use, whose Space may belong to another Profile: a toast on a
-    // window ordered out for that would show it.
+    // Settings opens from a window of a Profile that syncs. The toast goes to
+    // the window in use, which may be a private one: a toast on a window
+    // ordered out for another Profile's Space would show it.
     BrowserWindowInterface* owner = nullptr;
     views::Widget* parent = nullptr;
     ForEachCurrentBrowserWindowInterfaceOrderedByActivation(
@@ -387,7 +393,10 @@ class PairRequestWatcher final {
               !browser->GetWindow()) {
             return true;
           }
-          if (!owner && browser->GetProfile() == profile_) {
+          Profile* profile = browser->GetProfile();
+          if (!owner && !profile->IsOffTheRecord() &&
+              DirectSyncManager::Get().IsSyncing(
+                  profile->GetBaseName().AsUTF8Unsafe())) {
             owner = browser;
           }
           if (!parent) {
@@ -403,8 +412,8 @@ class PairRequestWatcher final {
       return;
     }
     ToastSpec spec;
-    spec.id = toast_id_;
-    spec.title = base::UTF8ToUTF16(request->peer_name) + u" wants to sync";
+    spec.id = kToastId;
+    spec.title = base::UTF8ToUTF16(request->peer_name) + u" wants to pair";
     spec.primary_label = u"Review";
     spec.on_primary = base::BindOnce(&OpenPairRequest, owner->GetWeakPtr());
     spec.show_close = true;
@@ -413,10 +422,83 @@ class PairRequestWatcher final {
     ShowToast(parent, std::move(spec));
   }
 
-  const raw_ptr<Profile> profile_;
-  const std::string toast_id_;
   // The request last seen, or empty.
   std::string session_;
+  const base::CallbackListSubscription subscription_;
+};
+
+// Closes the windows of Profiles that Direct Sync is about to archive, once a
+// Profile that stays has a window.
+class ArchivedWindowCloser final {
+ public:
+  static void Start() {
+    static base::NoDestructor<ArchivedWindowCloser> closer;
+  }
+
+  ArchivedWindowCloser()
+      : subscription_(DirectSyncManager::Get().Subscribe(
+            base::BindRepeating(&ArchivedWindowCloser::Update,
+                                base::Unretained(this)))) {}
+
+ private:
+  void Update() {
+    const std::set<std::string>& archiving =
+        DirectSyncManager::Get().archiving();
+    if (archiving == seen_) {
+      return;
+    }
+    seen_ = archiving;
+    if (seen_.empty() || browser_shutdown::IsTryingToQuit() ||
+        Windows(/*archived=*/true).empty()) {
+      return;
+    }
+    if (!Windows(/*archived=*/false).empty()) {
+      Close();
+      return;
+    }
+    const base::FilePath path = DirectSyncManager::Get().ProfileToShow();
+    if (!path.empty()) {
+      g_browser_process->profile_manager()->LoadProfileByPath(
+          path, /*incognito=*/false,
+          base::BindOnce(
+              [](ArchivedWindowCloser* closer, Profile* profile) {
+                if (profile) {
+                  chrome::NewEmptyWindow(profile);
+                  closer->Close();
+                }
+              },
+              base::Unretained(this)));
+    }
+  }
+
+  // Normal windows of the Profiles to archive, or visible ones of the rest.
+  std::vector<base::WeakPtr<BrowserWindowInterface>> Windows(bool archived) {
+    std::vector<base::WeakPtr<BrowserWindowInterface>> windows;
+    ForEachCurrentBrowserWindowInterfaceOrderedByActivation(
+        [&](BrowserWindowInterface* browser) {
+          Profile* profile = browser->GetProfile();
+          const std::string dir = profile->GetBaseName().AsUTF8Unsafe();
+          if (browser->GetType() == BrowserWindowInterface::TYPE_NORMAL &&
+              browser->GetWindow() && !profile->IsOffTheRecord() &&
+              seen_.contains(dir) == archived &&
+              (archived || (DirectSyncManager::Get().IsSyncing(dir) &&
+                            browser->GetWindow()->IsVisible()))) {
+            windows.push_back(browser->GetWeakPtr());
+          }
+          return true;
+        });
+    return windows;
+  }
+
+  void Close() {
+    for (const auto& window : Windows(/*archived=*/true)) {
+      if (window) {
+        window->GetWindow()->Close();
+      }
+    }
+  }
+
+  std::set<std::string> seen_;
   const base::CallbackListSubscription subscription_;
 };
 
@@ -425,7 +507,6 @@ struct Runtime : base::SupportsUserData::Data {
   std::unique_ptr<WorkspaceLifecycleBridge> lifecycle;
   std::unique_ptr<HistoryWatcher> history;
   std::unique_ptr<NotificationWatcher> notifications;
-  std::unique_ptr<PairRequestWatcher> pair_requests;
   std::vector<raw_ptr<BrowserWorkspaceAdapter>> adapters;
   std::map<content::WebContents*, uint64_t> pages;
   std::set<url::Origin> notified_origins;
@@ -979,7 +1060,8 @@ BrowserWorkspaceAdapter::BrowserWorkspaceAdapter(
       profile_(browser.GetProfile()),
       service_(&WorkspaceService::ForProfile(*profile_)),
       tabs_(browser.GetTabStripModel()),
-      seen_reload_generation_(service_->reload_generation()) {
+      seen_reload_generation_(service_->reload_generation()),
+      seen_replace_generation_(service_->replace_generation()) {
   DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
   DCHECK_EQ(browser.GetType(), BrowserWindowInterface::TYPE_NORMAL);
   auto& runtime = ForProfile(*profile_);
@@ -992,8 +1074,8 @@ BrowserWorkspaceAdapter::BrowserWorkspaceAdapter(
     runtime.history = std::make_unique<HistoryWatcher>(*profile_);
   if (!runtime.notifications)
     runtime.notifications = std::make_unique<NotificationWatcher>(*profile_);
-  if (!runtime.pair_requests && !profile_->IsOffTheRecord())
-    runtime.pair_requests = std::make_unique<PairRequestWatcher>(*profile_);
+  PairRequestWatcher::Start();
+  ArchivedWindowCloser::Start();
   if (browser_shutdown::IsTryingToQuit()) {
     BeginShutdown(*profile_);
   }
@@ -2128,6 +2210,25 @@ void BrowserWorkspaceAdapter::Refresh() {
         window_id_ = 0;
       }
     }
+    if (service_->replace_generation() != seen_replace_generation_) {
+      seen_replace_generation_ = service_->replace_generation();
+      // Later: closing a page here would change the rows being bound.
+      std::vector<base::WeakPtr<content::WebContents>> pages;
+      const auto state = service_->ExportSnapshot();
+      for (int i = 0; state && tabs_ && i < tabs_->count(); ++i) {
+        content::WebContents* page = tabs_->GetWebContentsAt(i);
+        const uint64_t item = ItemIdForContents(*page);
+        if (item && !FindItem(*state, item)) {
+          pages.push_back(page->GetWeakPtr());
+        }
+      }
+      if (!pages.empty()) {
+        base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+            FROM_HERE,
+            base::BindOnce(&BrowserWorkspaceAdapter::CloseReplacedPages,
+                           weak_factory_.GetWeakPtr(), std::move(pages)));
+      }
+    }
     bindings_dirty_ = true;
   }
   const bool dirty = bindings_dirty_;
@@ -3060,6 +3161,27 @@ foundation::MutationResult BrowserWorkspaceAdapter::CloseItem(uint64_t item) {
   // Native beforeunload may cancel. Binding destruction acknowledges actual
   // close.
   return Remember(Ok(item));
+}
+
+void BrowserWorkspaceAdapter::CloseReplacedPages(
+    std::vector<base::WeakPtr<content::WebContents>> pages) {
+  if (!ready())
+    return;
+  // Until the end, nothing gives a page that is about to close a new row.
+  WorkspaceService::ScopedBatch batch(*service_);
+  for (const auto& page : pages) {
+    if (!page || tabs_->GetIndexOfWebContents(page.get()) < 0)
+      continue;
+    KeepWindowOpen();
+    if (auto* binding = Binding::Get(*page)) {
+      const uint64_t item = binding->item();
+      binding->Forget();
+      // The main device never had it, so Archived Tabs doesn't get it either.
+      if (item && !AnyPage(*profile_, item))
+        Remember(service_->LiveTabClosed(item));
+    }
+    tabs_->CloseWebContents(page.get(), CLOSE_NONE);
+  }
 }
 
 void BrowserWorkspaceAdapter::KeepWindowOpen() {

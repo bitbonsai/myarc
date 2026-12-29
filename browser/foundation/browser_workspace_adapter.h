@@ -203,6 +203,10 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   // Before the window's last tab closes, opens the untouched New Tab behind
   // the empty Space canvas, so the window stays open.
   void KeepWindowOpen();
+  // Closes pages whose rows went when another device's workspace took the place
+  // of this one.
+  void CloseReplacedPages(
+      std::vector<base::WeakPtr<content::WebContents>> pages);
   // True once after a selection ended in the Space on screen, such as its
   // tab closing, and left the empty Space canvas.
   bool TakeClosedToBlank() { return std::exchange(closed_to_blank_, false); }
@@ -574,6 +578,7 @@ class BrowserWorkspaceAdapter final : public TabStripModelObserver {
   bool show_agent_request_ = false;
   bool bindings_dirty_ = true;
   uint64_t seen_reload_generation_ = 0;
+  uint64_t seen_replace_generation_ = 0;
   bool legacy_pending_ = false;
   bool reveal_active_ = false;
   std::map<std::string, std::string> restored_extra_data_;

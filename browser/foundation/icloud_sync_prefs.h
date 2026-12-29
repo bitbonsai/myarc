@@ -36,13 +36,23 @@ inline constexpr char kSyncLinkedFolderPref[] = "myarc.sync.linked_folder";
 
 // Prefs of Settings > General > Direct Sync.
 
-// Per-Profile boolean: whether this Profile syncs with the user's other
-// devices over iroh. Off by default, and nothing runs while it is off.
+// Local State boolean: whether this browser syncs all its regular Profiles
+// with the user's other devices over iroh. Off by default, and nothing runs
+// while it is off. A Profile pref of the same name, from when each Profile
+// synced by itself, only turns this one on once and is then cleared.
 inline constexpr char kDirectSyncEnabled[] = "myarc.direct_sync.enabled";
 
-// Optional per-Profile URL of an iroh relay to use instead of the default
-// ones. No UI.
+// Optional Local State URL of an iroh relay to use instead of the default
+// ones. No UI. Also a Profile pref once, which moves here the same way.
 inline constexpr char kDirectSyncRelayUrl[] = "myarc.direct_sync.relay_url";
+
+// Local State dictionary: what DirectSyncManager has left to do after a
+// pairing, and the Profile keys that don't follow from a name.
+inline constexpr char kDirectSyncStatePref[] = "myarc.direct_sync.state";
+
+// Local State hash of the app's settings, like the two Profile ones below.
+inline constexpr char kDirectSyncPushedGlobal[] =
+    "myarc.direct_sync.pushed_global";
 
 // Hashes of the workspace and settings the synced document has from this
 // device or that it took from there, so a restart pushes only what is new.
@@ -51,6 +61,7 @@ inline constexpr char kDirectSyncPushedWorkspace[] =
 inline constexpr char kDirectSyncPushedSettings[] =
     "myarc.direct_sync.pushed_settings";
 
+// Registers the Local State prefs of both.
 void RegisterFolderSyncPrefs(PrefRegistrySimple& registry);
 // Registers the per-Profile prefs of both.
 void RegisterICloudSyncProfilePrefs(user_prefs::PrefRegistrySyncable& registry);

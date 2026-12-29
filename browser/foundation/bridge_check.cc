@@ -19,6 +19,7 @@
 #include "base/timer/elapsed_timer.h"
 #include "myarc/boosts_service.h"
 #include "myarc/bridge.rs.h"
+#include "myarc/direct_sync_files.h"
 #include "myarc/feed_viewer_policy.h"
 #include "myarc/folder_popover_logic.h"
 #include "myarc/library_logic.h"
@@ -1494,6 +1495,112 @@ bool CheckFolders() {
 // A split survives the JSON codec and a restore. Files from before splits,
 // and a damaged split, load with both tabs as normal rows, and a split of a
 // Pin is refused.
+// Direct Sync with a main device: its workspace and settings take the place of
+// this device's.
+bool CheckMainDevice() {
+  using namespace myarc::foundation;
+  using myarc::internal::DecodeWorkspaceMetadata;
+  using myarc::internal::EncodeWorkspaceMetadata;
+  const auto bytes = [](const std::string& value) {
+    return rust::Slice<const uint8_t>(
+        reinterpret_cast<const uint8_t*>(value.data()), value.size());
+  };
+  const auto pin = [](Workspace& model, uint64_t space, std::string url) {
+    const auto item = add_temporary_item(model, space);
+    return set_placement(model, item.id, PlacementKind::Pin, space, true, url)
+                   .ok
+               ? item.id
+               : 0;
+  };
+  const std::string shared = "https://shared.test/";
+  // Here: a Space with a stale look, a Pin both have, and one only here.
+  auto here = new_workspace();
+  rename_space(*here, 1, "Stale");
+  set_space_icon(*here, 1, SpaceIconKind::Emoji, "🐢");
+  pin(*here, 1, "https://only-here.test/");
+  const uint64_t open_pin = pin(*here, 1, shared);
+  select_item(*here, 1, open_pin);
+  // There: other IDs for the same Pin, another look, and a second Space.
+  auto there = new_workspace();
+  rename_space(*there, 1, "Main");
+  set_space_icon(*there, 1, SpaceIconKind::Emoji, "🚀");
+  const uint64_t there_pin = pin(*there, 1, shared);
+  const auto second = create_space(*there, "Second");
+  pin(*there, second.id, "https://only-there.test/");
+  const auto local = EncodeWorkspaceMetadata(export_snapshot(*here));
+  const auto mirror = EncodeWorkspaceMetadata(export_snapshot(*there));
+  if (!open_pin || !there_pin || open_pin == there_pin || !local || !mirror)
+    return false;
+  const auto adopted = adopt_mirror(bytes(*local), bytes(*mirror));
+  const auto decoded =
+      DecodeWorkspaceMetadata(std::string(adopted.begin(), adopted.end()));
+  if (!decoded.snapshot) {
+    std::cerr << "Adopted workspace can't be read: " << decoded.error << "\n";
+    return false;
+  }
+  const StateSnapshot& state = *decoded.snapshot;
+  const auto has = [&](std::string_view url) {
+    return std::ranges::any_of(state.items, [&](const auto& item) {
+      return std::string(item.canonical_url) == url;
+    });
+  };
+  if (state.spaces.size() != 2 || std::string(state.spaces[0].name) != "Main" ||
+      std::string(state.spaces[0].icon) != "🚀" ||
+      std::string(state.spaces[1].name) != "Second" ||
+      has("https://only-here.test/") || !has("https://only-there.test/") ||
+      state.windows.size() != 1 ||
+      state.windows[0].selected_item_id != open_pin ||
+      std::ranges::none_of(state.items, [&](const auto& item) {
+        return item.id == open_pin &&
+               std::string(item.canonical_url) == shared;
+      })) {
+    std::cerr << "The main device's workspace did not replace this one\n";
+    return false;
+  }
+  if (!adopt_mirror(bytes(*local), bytes("{}")).empty())
+    return false;
+
+  // Settings: what the main device has comes, what it lacks goes back to its
+  // default, and shortcuts of another OS stay.
+  base::ScopedTempDir dir;
+  if (!dir.CreateUniqueTempDir())
+    return false;
+  const auto request = [&](std::string_view device, std::string json) {
+    const base::FilePath root = dir.GetPath().AppendASCII(device);
+    myarc::DirectSettingsRequest request;
+    request.target.folder =
+        rust::String(root.AppendASCII("mirror").AsUTF8Unsafe());
+    request.target.base_dir =
+        rust::String(root.AppendASCII("base").AsUTF8Unsafe());
+    request.mirror =
+        root.AppendASCII("mirror").AppendASCII("settings.json");
+    request.json = std::move(json);
+    return request;
+  };
+  const auto main = myarc::PrepareDirectSettings(request(
+      "main", R"({"auto_pip":false,"peek.enabled":null,"show_toolbar":null})"));
+  auto other = request("other", R"({"auto_pip":null,"peek.enabled":false,)"
+                                R"("shortcuts.linux/find":"unbound",)"
+                                R"("show_toolbar":null})");
+  other.remote = std::string(main.plan.mirror.begin(), main.plan.mirror.end());
+  other.authoritative = true;
+  const auto replaced = myarc::PrepareDirectSettings(other);
+  const auto changes = base::JSONReader::ReadDict(
+      std::string(replaced.plan.local), base::JSON_PARSE_RFC);
+  if (!main.plan.ok || !replaced.plan.ok || replaced.unreadable || !changes ||
+      changes->size() != 2 || changes->FindBool("auto_pip") != false ||
+      !changes->Find("peek.enabled") ||
+      !changes->Find("peek.enabled")->is_none()) {
+    std::cerr << "The main device's settings did not replace these: "
+              << std::string(replaced.plan.error)
+              << std::string(replaced.plan.local) << "\n";
+    return false;
+  }
+  other.remote = "junk";
+  const auto refused = myarc::PrepareDirectSettings(other);
+  return !refused.plan.ok && refused.unreadable && refused.plan.mirror.empty();
+}
+
 bool CheckSplits() {
   using namespace myarc::foundation;
   using myarc::internal::DecodeWorkspaceMetadata;
@@ -2590,6 +2697,10 @@ int main(int argc, char** argv) {
     std::cerr << "Rename and drop checks failed\n";
     return 26;
   }
+  if (!CheckMainDevice()) {
+    std::cerr << "Main device checks failed\n";
+    return 45;
+  }
   if (!CheckSplits()) {
     std::cerr << "Split checks failed\n";
     return 27;
@@ -2616,7 +2727,7 @@ int main(int argc, char** argv) {
                "archive timer, Clear Archive, downloads stack, dormant "
                "temporary item, Space reorder, Space icon, Space theme, Space "
                "gradient, first Space, Spaces index, agent Space, folder, "
-               "rename and drop, "
+               "rename and drop, main device, "
                "split, onboarding, and Boosts checks passed\n";
   return 0;
 }

@@ -11,6 +11,10 @@ namespace myarc {
 void RegisterFolderSyncPrefs(PrefRegistrySimple& registry) {
   registry.RegisterFilePathPref(kSyncFolderPref, base::FilePath());
   registry.RegisterDictionaryPref(kSyncProfileIdsPref);
+  registry.RegisterBooleanPref(kDirectSyncEnabled, false);
+  registry.RegisterStringPref(kDirectSyncRelayUrl, std::string());
+  registry.RegisterDictionaryPref(kDirectSyncStatePref);
+  registry.RegisterStringPref(kDirectSyncPushedGlobal, std::string());
 }
 
 void RegisterICloudSyncProfilePrefs(

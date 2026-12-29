@@ -49,6 +49,12 @@ constexpr size_t kMaxNameBytes = 64;
 constexpr size_t kMaxErrorBytes = 240;
 constexpr size_t kMaxSessionBytes = 128;
 constexpr size_t kMaxPairCodeBytes = 64;
+// The session of a pairing by code, as its host hears of it.
+constexpr char kCodeSessionPrefix[] = "code-";
+// One past the longest key, so one cut here never passes for a key.
+constexpr size_t kMaxKeyBytes = 65;
+// Exact in a JSON number.
+constexpr double kMaxEpoch = 9007199254740991.0;
 constexpr base::TimeDelta kReplyTimeout = base::Seconds(60);
 // How long the helper gives both users to answer, unless it says otherwise,
 // and how much later this gives up on hearing from it.
@@ -89,6 +95,36 @@ std::string TextField(const base::DictValue& dict,
                       size_t max_bytes = kMaxNameBytes) {
   const std::string* text = dict.FindString(key);
   return text ? CleanText(*text, max_bytes) : std::string();
+}
+
+std::string_view ModeName(IrohSyncClient::PairMode mode) {
+  switch (mode) {
+    case IrohSyncClient::PairMode::kMerge:
+      return "merge";
+    case IrohSyncClient::PairMode::kPreferSelf:
+      return "prefer_self";
+    case IrohSyncClient::PairMode::kPreferPeer:
+      return "prefer_peer";
+  }
+}
+
+int64_t EpochField(const base::DictValue& dict) {
+  const double epoch = dict.FindDouble("replace_epoch").value_or(0);
+  return epoch >= 1 && epoch <= kMaxEpoch ? static_cast<int64_t>(epoch) : 0;
+}
+
+// What a pairing's result, or the reply to a join, says to do.
+IrohSyncClient::Paired PairedFrom(const base::DictValue& dict, bool joined) {
+  using InitialSync = IrohSyncClient::Paired::InitialSync;
+  IrohSyncClient::Paired paired{.replace_epoch = EpochField(dict),
+                                .joined = joined};
+  const std::string* sync = dict.FindString("initial_sync");
+  if (sync && *sync == "send_authoritative") {
+    paired.initial_sync = InitialSync::kSendAuthoritative;
+  } else if (sync && *sync == "receive_authoritative") {
+    paired.initial_sync = InitialSync::kReceiveAuthoritative;
+  }
+  return paired;
 }
 
 std::string DeviceNameOr(std::string name) {
@@ -570,15 +606,25 @@ void IrohSyncClient::JoinTicket(std::string_view ticket,
         "device.");
     return;
   }
+  joining_ = true;
   Send("join_ticket", base::DictValue().Set("ticket", trimmed),
-       base::BindOnce(
-           [](DoneCallback callback, Reply reply) {
-             std::move(callback).Run(reply.error_or(std::string()));
-           },
-           std::move(callback)));
+       base::BindOnce(&IrohSyncClient::OnJoined, weak_factory_.GetWeakPtr(),
+                      std::move(callback)));
+}
+
+void IrohSyncClient::OnJoined(DoneCallback callback, Reply reply) {
+  joining_ = false;
+  auto weak = weak_factory_.GetWeakPtr();
+  if (reply.has_value()) {
+    observers_.Notify(&Observer::OnPaired, PairedFrom(*reply, /*joined=*/true));
+  }
+  if (weak) {
+    std::move(callback).Run(reply.error_or(std::string()));
+  }
 }
 
 void IrohSyncClient::PairNearbyDevice(std::string_view node_id,
+                                      PairMode mode,
                                       DoneCallback callback) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   if (pair_request() || !pairing_with_.empty()) {
@@ -591,7 +637,8 @@ void IrohSyncClient::PairNearbyDevice(std::string_view node_id,
   pairing_with_ = node;
   pair_timer_.Start(FROM_HERE, kReplyTimeout + kPairGrace, this,
                     &IrohSyncClient::OnPairTimer);
-  Send("pair_peer", base::DictValue().Set("node_id", node),
+  Send("pair_peer",
+       base::DictValue().Set("node_id", node).Set("mode", ModeName(mode)),
        base::BindOnce(&IrohSyncClient::OnPairAsked, weak_factory_.GetWeakPtr(),
                       node, std::move(callback)));
   NotifyStatus();
@@ -683,10 +730,17 @@ void IrohSyncClient::CancelCodePair() {
 }
 
 void IrohSyncClient::JoinWithCode(std::string_view code_or_ticket,
+                                  PairMode mode,
                                   DoneCallback callback) {
   const std::string_view trimmed =
       base::TrimWhitespaceASCII(code_or_ticket, base::TRIM_ALL);
   if (trimmed.starts_with("doc")) {
+    if (mode != PairMode::kMerge) {
+      std::move(callback).Run(
+          "That’s a pairing ticket. Enter the 6-character code from the other "
+          "device.");
+      return;
+    }
     JoinTicket(trimmed, std::move(callback));
     return;
   }
@@ -707,27 +761,32 @@ void IrohSyncClient::JoinWithCode(std::string_view code_or_ticket,
         "That isn’t a pairing code. Check it on the other device.");
     return;
   }
-  Send("join_code", base::DictValue().Set("code", code),
-       base::BindOnce(
-           [](DoneCallback callback, Reply reply) {
-             std::move(callback).Run(reply.error_or(std::string()));
-           },
-           std::move(callback)));
+  joining_ = true;
+  Send("join_code",
+       base::DictValue().Set("code", code).Set("mode", ModeName(mode)),
+       base::BindOnce(&IrohSyncClient::OnJoined, weak_factory_.GetWeakPtr(),
+                      std::move(callback)));
 }
 
-void IrohSyncClient::PushWorkspace(const std::string& json,
+void IrohSyncClient::PushWorkspace(const Document& document,
                                    DoneCallback callback) {
-  Send("push_workspace", base::DictValue().Set("json", json),
-       base::BindOnce(
-           [](DoneCallback callback, Reply reply) {
-             std::move(callback).Run(reply.error_or(std::string()));
-           },
-           std::move(callback)));
+  Push("push_workspace", document, std::move(callback));
 }
 
-void IrohSyncClient::PushSettings(const std::string& json,
+void IrohSyncClient::PushSettings(const Document& document,
                                   DoneCallback callback) {
-  Send("push_settings", base::DictValue().Set("json", json),
+  Push("push_settings", document, std::move(callback));
+}
+
+void IrohSyncClient::Push(std::string_view command,
+                          const Document& document,
+                          DoneCallback callback) {
+  Send(command,
+       base::DictValue()
+           .Set("profile_key", document.profile_key)
+           .Set("profile_name", document.profile_name)
+           .Set("replace_epoch", static_cast<double>(document.replace_epoch))
+           .Set("json", document.json),
        base::BindOnce(
            [](DoneCallback callback, Reply reply) {
              std::move(callback).Run(reply.error_or(std::string()));
@@ -784,12 +843,14 @@ void IrohSyncClient::Send(std::string_view command,
   const int id = ++next_id_;
   fields.Set("id", base::NumberToString(id));
   fields.Set("cmd", command);
-  std::optional<std::string> line = base::WriteJson(fields);
+  // An epoch is a whole number past 32 bits, which must not become "1.0".
+  std::optional<std::string> line = base::WriteJsonWithOptions(
+      fields, base::OPTIONS_OMIT_DOUBLE_TYPE_PRESERVATION);
   // The other device's browser reads what is pushed under the same limit, as
   // one line with a few more fields.
   if (!line || line->size() + 1024 > kMaxLineBytes) {
     std::move(callback).Run(base::unexpected(std::string(
-        "This Profile is too large for Direct Sync, which takes up to 8 MB. "
+        "A Profile is too large for Direct Sync, which takes up to 8 MB. "
         "Clear Archived Tabs, then sync again.")));
     return;
   }
@@ -856,10 +917,19 @@ void IrohSyncClient::OnEvent(int generation, base::DictValue event) {
     if (!json || json->empty()) {
       return;
     }
+    Document document{
+        .profile_key = TextField(event, "profile_key", kMaxKeyBytes),
+        .profile_name = TextField(event, "profile_name"),
+        .replace_epoch = EpochField(event),
+        .json = std::move(*json)};
+    if (document.profile_key.empty()) {
+      // From a helper that knew only one Profile.
+      document.profile_key = "default";
+    }
     observers_.Notify(*type == "remote_workspace"
                           ? &Observer::OnRemoteWorkspace
                           : &Observer::OnRemoteSettings,
-                      *json);
+                      document);
   } else if (*type == "error") {
     const std::string* message = event.FindString("message");
     SetError(message ? CleanText(*message, kMaxErrorBytes) : std::string());
@@ -926,6 +996,12 @@ void IrohSyncClient::OnPairRequestEvent(const base::DictValue& event) {
       .peer_name = DeviceNameOr(TextField(event, "peer_name")),
       .peer_os = TextField(event, "peer_os"),
       .code = TextField(event, "code", kMaxPairCodeBytes)};
+  const std::string* mode = event.FindString("mode");
+  for (const PairMode known : {PairMode::kPreferSelf, PairMode::kPreferPeer}) {
+    if (mode && *mode == ModeName(known)) {
+      request.mode = known;
+    }
+  }
   const std::string* direction = event.FindString("direction");
   request.incoming = !direction || *direction != "outgoing";
   if (request.session_id.empty() || request.code.empty()) {
@@ -956,15 +1032,21 @@ void IrohSyncClient::OnPairRequestEvent(const base::DictValue& event) {
 
 void IrohSyncClient::OnPairResultEvent(const base::DictValue& event) {
   const std::string session = TextField(event, "session_id", kMaxSessionBytes);
+  const bool ok = event.FindBool("ok").value_or(false);
   // Without a request yet, it may be about the device being asked.
   if (session.empty() ||
       session != (pair_request_ ? pair_request_->session_id
                                 : pairing_session_)) {
+    // This device's own code was used, or a pairing given up on here worked
+    // out after all. A code typed here has its reply for that.
+    if (ok && !(joining_ && session.starts_with(kCodeSessionPrefix))) {
+      observers_.Notify(&Observer::OnPaired,
+                        PairedFrom(event, /*joined=*/false));
+    }
     return;
   }
-  const bool ok = event.FindBool("ok").value_or(false);
   // The one that asked shares its document; the other joins it.
-  const bool joined = ok && pair_request_ && pair_request_->incoming;
+  const bool joined = pair_request_ && pair_request_->incoming;
   std::string error;
   if (!ok && !pair_declined_) {
     const std::string name =
@@ -977,8 +1059,8 @@ void IrohSyncClient::OnPairResultEvent(const base::DictValue& event) {
   EndPairing(std::move(error));
   auto weak = weak_factory_.GetWeakPtr();
   NotifyStatus();
-  if (weak && joined) {
-    observers_.Notify(&Observer::OnJoinedByPairing);
+  if (weak && ok) {
+    observers_.Notify(&Observer::OnPaired, PairedFrom(event, joined));
   }
 }
 

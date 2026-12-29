@@ -1,6 +1,7 @@
 // Checks the Direct Sync client against a stand-in for myarc-sync: this program
 // run again, which speaks the protocol without any network.
 
+#include "myarc/direct_sync_keys.h"
 #include "myarc/iroh_sync_client.h"
 
 #include <signal.h>
@@ -9,6 +10,8 @@
 
 #include <fstream>
 #include <iostream>
+#include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -47,7 +50,12 @@ void Emit(base::DictValue event) {
   std::cout << base::WriteJson(event).value() << "\n" << std::flush;
 }
 
-void EmitPairRequest(const std::string& session, std::string_view direction) {
+// The epoch the stand-in pairs with, past 32 bits as a real one is.
+constexpr double kEpoch = 1735412000000.0;
+
+void EmitPairRequest(const std::string& session,
+                     std::string_view direction,
+                     std::string_view mode = "merge") {
   Emit(base::DictValue()
            .Set("type", "pair_request")
            .Set("session_id", session)
@@ -56,20 +64,55 @@ void EmitPairRequest(const std::string& session, std::string_view direction) {
            .Set("peer_os", "linux")
            .Set("code", "482 917")
            .Set("direction", direction)
+           .Set("mode", mode)
            .Set("expires_ms", 60000));
 }
 
-void EmitPairResult(const std::string& session, bool ok) {
+// What the side that sees `mode` does once paired.
+void SetInitialSync(base::DictValue& dict, std::string_view mode) {
+  dict.Set("initial_sync", mode == "prefer_self"   ? "send_authoritative"
+                           : mode == "prefer_peer" ? "receive_authoritative"
+                                                   : "merge");
+  dict.Set("replace_epoch", mode == "merge" ? 0.0 : kEpoch);
+}
+
+void EmitPairResult(const std::string& session,
+                    bool ok,
+                    std::string_view mode = "merge") {
   auto result = base::DictValue()
                     .Set("type", "pair_result")
                     .Set("session_id", session)
                     .Set("ok", ok);
   if (ok) {
     result.Set("peer_name", "thinkpad");
+    SetInitialSync(result, mode);
   } else {
     result.Set("error", "Cancelled");
   }
   Emit(std::move(result));
+}
+
+// The document another device gets from `command`. The real helper reads the
+// epoch as an integer, so one written "1.0" comes back as -1.
+base::DictValue RemoteFrom(const base::DictValue& command,
+                           std::string_view line,
+                           std::string_view type) {
+  auto event = base::DictValue()
+                   .Set("type", type)
+                   .Set("json", *command.FindString("json"));
+  const std::string key = *command.FindString("profile_key");
+  if (key == "old-helper") {
+    return event;
+  }
+  const double epoch = command.FindDouble("replace_epoch").value_or(-1);
+  const std::string field =
+      "\"replace_epoch\":" + base::NumberToString(static_cast<int64_t>(epoch));
+  const bool whole = line.find(field + ",") != std::string_view::npos ||
+                     line.find(field + "}") != std::string_view::npos;
+  event.Set("profile_key", key);
+  event.Set("profile_name", *command.FindString("profile_name"));
+  event.Set("replace_epoch", whole ? epoch : -1.0);
+  return event;
 }
 
 int RunHelper(const std::vector<std::string>& args) {
@@ -81,6 +124,8 @@ int RunHelper(const std::vector<std::string>& args) {
   }
   base::WriteFile(data_dir.Append("args"), all);
   bool hang = false;
+  // How each session was asked for.
+  std::map<std::string, std::string> modes;
   std::string line;
   while (std::getline(std::cin, line)) {
     const auto command = base::JSONReader::ReadDict(line, base::JSON_PARSE_RFC);
@@ -143,7 +188,9 @@ int RunHelper(const std::vector<std::string>& args) {
         // Fails before there is a code.
         EmitPairResult("s-" + node, false);
       } else {
-        EmitPairRequest("s-" + node, "outgoing");
+        const std::string mode = *command->FindString("mode");
+        modes["s-" + node] = mode;
+        EmitPairRequest("s-" + node, "outgoing", mode);
       }
     } else if (cmd == "pair_respond") {
       const std::string session = *command->FindString("session_id");
@@ -153,7 +200,7 @@ int RunHelper(const std::vector<std::string>& args) {
       Emit(std::move(reply));
       // "s-slow" waits for its other user forever.
       if (session != "s-slow" || !accept) {
-        EmitPairResult(session, accept);
+        EmitPairResult(session, accept, modes[session]);
       }
     } else if (cmd == "start_code_pair") {
       reply.Set("code", "A7K 9P2");
@@ -162,25 +209,28 @@ int RunHelper(const std::vector<std::string>& args) {
     } else if (cmd == "cancel_code_pair") {
       Emit(std::move(reply));
       // Stands in for another device that asks to pair, then a second one.
-      EmitPairRequest("in-1", "incoming");
+      modes["in-1"] = "prefer_peer";
+      EmitPairRequest("in-1", "incoming", "prefer_peer");
       EmitPairRequest("in-2", "incoming");
     } else if (cmd == "join_code") {
-      if (*command->FindString("code") != "A7K 9P2") {
+      if (*command->FindString("code") != "a7k-9p2") {
         reply.Set("ok", false);
         reply.Set("error", "code expired");
+        Emit(std::move(reply));
+        continue;
       }
+      const std::string mode = *command->FindString("mode");
+      SetInitialSync(reply, mode);
+      // The host hears of it this way. This side has the reply.
+      EmitPairResult("code-1", true, mode);
       Emit(std::move(reply));
     } else if (cmd == "push_settings") {
       Emit(std::move(reply));
-      Emit(base::DictValue()
-               .Set("type", "remote_settings")
-               .Set("json", *command->FindString("json")));
+      Emit(RemoteFrom(*command, line, "remote_settings"));
     } else if (cmd == "push_workspace") {
       // A line past the limit, junk, then a good one.
       std::cout << std::string(9 * 1024 * 1024, 'x') << "\nnot json\n";
-      Emit(base::DictValue()
-               .Set("type", "remote_workspace")
-               .Set("json", *command->FindString("json")));
+      Emit(RemoteFrom(*command, line, "remote_workspace"));
       Emit(std::move(reply));
     } else if (cmd == "sync_now") {
       return 7;  // A crash.
@@ -199,13 +249,21 @@ int RunHelper(const std::vector<std::string>& args) {
 class Recorder : public IrohSyncClient::Observer {
  public:
   void OnSyncReady() override { ++ready; }
-  void OnJoinedByPairing() override { ++joined; }
-  void OnRemoteWorkspace(std::string json) override { workspace = json; }
-  void OnRemoteSettings(std::string json) override { settings = json; }
+  void OnPaired(const IrohSyncClient::Paired& result) override {
+    ++pairings;
+    paired = result;
+  }
+  void OnRemoteWorkspace(IrohSyncClient::Document document) override {
+    workspace = document;
+  }
+  void OnRemoteSettings(IrohSyncClient::Document document) override {
+    settings = document;
+  }
   int ready = 0;
-  int joined = 0;
-  std::string workspace;
-  std::string settings;
+  int pairings = 0;
+  IrohSyncClient::Paired paired;
+  IrohSyncClient::Document workspace;
+  IrohSyncClient::Document settings;
 };
 
 bool WaitFor(base::FunctionRef<bool()> done,
@@ -256,9 +314,13 @@ void CheckPairing(IrohSyncClient& client,
         WaitFor([&] { return result.has_value(); });
         return result.value_or("no reply");
       };
-  const auto pair = [&](std::string_view node) {
+  // A ticket was joined already.
+  const int before = recorder.pairings;
+  using Mode = IrohSyncClient::PairMode;
+  using InitialSync = IrohSyncClient::Paired::InitialSync;
+  const auto pair = [&](std::string_view node, Mode mode = Mode::kMerge) {
     return run([&](IrohSyncClient::DoneCallback done) {
-      client.PairNearbyDevice(node, std::move(done));
+      client.PairNearbyDevice(node, mode, std::move(done));
     });
   };
   const auto respond = [&](std::string_view session, bool accept) {
@@ -266,9 +328,9 @@ void CheckPairing(IrohSyncClient& client,
       client.RespondToPairRequest(session, accept, std::move(done));
     });
   };
-  const auto join = [&](std::string_view code) {
+  const auto join = [&](std::string_view code, Mode mode = Mode::kMerge) {
     return run([&](IrohSyncClient::DoneCallback done) {
-      client.JoinWithCode(code, std::move(done));
+      client.JoinWithCode(code, mode, std::move(done));
     });
   };
   const auto settled = [&] {
@@ -287,6 +349,7 @@ void CheckPairing(IrohSyncClient& client,
     Expect(request->session_id == "s-c" && request->peer_name == "thinkpad" &&
                request->peer_os == "linux" && request->code == "482 917" &&
                !request->incoming && !request->accepted &&
+               request->mode == Mode::kMerge &&
                client.pairing_with().empty() && client.pair_error().empty(),
            "the code comes with the other device");
   }
@@ -294,8 +357,19 @@ void CheckPairing(IrohSyncClient& client,
   Expect(!respond("s-other", true).empty() && client.pair_request(),
          "an answer to another session is refused");
   Expect(respond("s-c", true).empty() && WaitFor(settled) &&
-             client.pair_error().empty() && recorder.joined == 0,
+             client.pair_error().empty() && recorder.pairings == before + 1 &&
+             recorder.paired.initial_sync == InitialSync::kMerge &&
+             recorder.paired.replace_epoch == 0 && !recorder.paired.joined,
          "accepting pairs, and the one that asked keeps its document");
+
+  pair("main", Mode::kPreferSelf);
+  Expect(WaitFor([&] { return client.pair_request(); }) &&
+             client.pair_request()->mode == Mode::kPreferSelf &&
+             respond("s-main", true).empty() && WaitFor(settled) &&
+             recorder.pairings == before + 2 &&
+             recorder.paired.initial_sync == InitialSync::kSendAuthoritative &&
+             recorder.paired.replace_epoch == 1735412000000,
+         "a main device sends, marked with the pairing's epoch");
 
   pair("slow");
   WaitFor([&] { return client.pair_request(); });
@@ -326,19 +400,101 @@ void CheckPairing(IrohSyncClient& client,
            return answers.find("in-2 no\n") != std::string::npos;
          }) && client.pair_request() &&
              client.pair_request()->session_id == "in-1" &&
-             client.pair_request()->incoming,
+             client.pair_request()->incoming &&
+             client.pair_request()->mode == Mode::kPreferPeer,
          "a second device can't replace the code on screen");
   Expect(respond("in-1", true).empty() &&
-             WaitFor([&] { return recorder.joined == 1; }) && settled(),
+             WaitFor([&] { return recorder.pairings == before + 3; }) && settled() &&
+             recorder.paired.joined &&
+             recorder.paired.initial_sync ==
+                 InitialSync::kReceiveAuthoritative &&
+             recorder.paired.replace_epoch == 1735412000000,
          "accepting another device's request joins its document");
 
-  Expect(join("  42 Coral  Pine\n").empty(), "a code is taken as typed");
+  Expect(join("  a7K  9p2\n", Mode::kPreferPeer).empty() &&
+             recorder.pairings == before + 4 && recorder.paired.joined &&
+             recorder.paired.initial_sync ==
+                 InitialSync::kReceiveAuthoritative &&
+             recorder.paired.replace_epoch == 1735412000000,
+         "a code is taken as typed, and its pairing counts once");
   Expect(join("1-wrong-code") == "code expired",
          "the helper refuses an old code");
   Expect(join("https://a.test/").find("pairing code") != std::string::npos,
          "what is no code is refused here");
   Expect(join("docgood").empty() && join("docbad") == "ticket expired",
          "the code field takes a ticket");
+  Expect(recorder.pairings == before + 5 &&
+             recorder.paired.initial_sync == InitialSync::kMerge,
+         "a ticket merges");
+  Expect(!join("docgood", Mode::kPreferSelf).empty() && recorder.pairings == before + 5,
+         "a ticket can't make a device main");
+}
+
+void CheckKeys() {
+  using myarc::NormalizeProfileKey;
+  Expect(NormalizeProfileKey("BitBonsai") == "bitbonsai" &&
+             NormalizeProfileKey(" bitbonsai ") == "bitbonsai" &&
+             NormalizeProfileKey("Personal") == "personal" &&
+             NormalizeProfileKey("Side  Project (2)") == "side-project-2",
+         "a key is the name in lowercase");
+  const std::string cafe = NormalizeProfileKey("Café");
+  const std::string work = NormalizeProfileKey("仕事");
+  const std::string play = NormalizeProfileKey("遊び");
+  Expect(myarc::IsProfileKey(cafe) && cafe != NormalizeProfileKey("Caf") &&
+             myarc::IsProfileKey(work) && myarc::IsProfileKey(play) &&
+             work != play,
+         "names outside ASCII keep keys of their own");
+  Expect(myarc::IsProfileKey(NormalizeProfileKey(std::string(300, 'a'))) &&
+             NormalizeProfileKey("???") == "default" &&
+             NormalizeProfileKey("__global__") != myarc::kGlobalSyncKey,
+         "every name gives a valid key");
+  Expect(!myarc::IsProfileKey("") && !myarc::IsProfileKey("../x") &&
+             !myarc::IsProfileKey("Work") &&
+             !myarc::IsProfileKey(myarc::kGlobalSyncKey) &&
+             !myarc::IsProfileKey(std::string(65, 'a')),
+         "another device's key is checked");
+
+  // The Mac and the Linux computer this was made for.
+  auto mac = myarc::AssignProfileKeys({
+      {.dir = "Default", .name = "Your Chromium", .generic_name = true,
+       .first_space = "Personal"},
+      {.dir = "Profile 1", .name = "Miro"},
+      {.dir = "Profile 2", .name = "bitbonsai", .first_space = "Site"},
+  });
+  auto linux_pc = myarc::AssignProfileKeys({
+      {.dir = "Default", .name = "Work"},
+      {.dir = "Profile 1", .name = "BitBonsai", .first_space = "Personal"},
+  });
+  Expect(mac["Default"].key == "personal" && mac["Default"].from_space &&
+             mac["Default"].name == "Personal" &&
+             mac["Profile 1"].key == "miro" &&
+             mac["Profile 2"].key == "bitbonsai" &&
+             linux_pc["Default"].key == "work" &&
+             linux_pc["Profile 1"].key == "bitbonsai",
+         "the same Profile matches, whatever its directory or Spaces");
+
+  auto clash = myarc::AssignProfileKeys({
+      {.dir = "Default", .name = "Person 1", .generic_name = true,
+       .first_space = "BitBonsai"},
+      {.dir = "Profile 1", .name = "bitbonsai"},
+      {.dir = "Profile 2", .name = "A B"},
+      {.dir = "Profile 3", .name = "a-b"},
+      {.dir = "Profile 4", .name = "Person 2", .generic_name = true},
+  });
+  Expect(clash["Profile 1"].key == "bitbonsai" &&
+             clash["Default"].key == "default" &&
+             clash["Profile 2"].key == "a-b" &&
+             clash["Profile 3"].key == "a-b-2" &&
+             clash["Profile 4"].key == "default-2",
+         "keys are unique, and a Space never takes a Profile's");
+  auto kept = myarc::AssignProfileKeys({
+      {.dir = "Default", .name = "Your Chromium", .generic_name = true,
+       .first_space = "Renamed", .remembered = "personal"},
+      {.dir = "Profile 1", .name = "Personal"},
+  });
+  Expect(kept["Default"].key == "personal" &&
+             kept["Profile 1"].key == "personal-2",
+         "a remembered key stays when the Space is renamed");
 }
 
 void RunChecks(const base::FilePath& self) {
@@ -353,7 +509,8 @@ void RunChecks(const base::FilePath& self) {
 
   client.SyncNow();
   std::string off_error;
-  client.PushSettings("{}", base::BindOnce([](std::string* out,
+  client.PushSettings({.json = "{}"},
+                      base::BindOnce([](std::string* out,
                                               const std::string& error) {
                                              *out = error;
                                            },
@@ -419,12 +576,15 @@ void RunChecks(const base::FilePath& self) {
   const std::string big =
       "{\"a\":\"" + std::string(5 * 1024 * 1024, 'y') + "\"}";
   for (int i = 0; i < 3; ++i) {
-    client.PushSettings(big);
+    client.PushSettings({.profile_key = "__global__", .json = big});
   }
-  Expect(WaitFor([&] { return recorder.settings == big; }),
+  Expect(WaitFor([&] { return recorder.settings.json == big; }) &&
+             recorder.settings.profile_key == "__global__" &&
+             recorder.settings.profile_name.empty() &&
+             recorder.settings.replace_epoch == 0,
          "large documents go both ways");
   std::string push_error;
-  client.PushSettings(std::string(8 * 1024 * 1024, 'y'),
+  client.PushSettings({.json = std::string(8 * 1024 * 1024, 'y')},
                       base::BindOnce(
                           [](std::string* out, const std::string& error) {
                             *out = error;
@@ -432,10 +592,22 @@ void RunChecks(const base::FilePath& self) {
                           &push_error));
   Expect(push_error.find("too large") != std::string::npos,
          "a document past the limit is refused");
-  client.PushWorkspace("{\"b\":1}");
-  Expect(WaitFor([&] { return recorder.workspace == "{\"b\":1}"; }) &&
+  client.PushWorkspace({.profile_key = "bitbonsai",
+                        .profile_name = "BitBonsai",
+                        .replace_epoch = 1735412000000,
+                        .json = "{\"b\":1}"});
+  Expect(WaitFor([&] { return recorder.workspace.json == "{\"b\":1}"; }) &&
+             recorder.workspace.profile_key == "bitbonsai" &&
+             recorder.workspace.profile_name == "BitBonsai" &&
+             recorder.workspace.replace_epoch == 1735412000000 &&
              client.status().state == State::kError,
          "a line past the limit is skipped, and the next one read");
+
+  client.PushWorkspace({.profile_key = "old-helper", .json = "{\"c\":1}"});
+  Expect(WaitFor([&] { return recorder.workspace.json == "{\"c\":1}"; }) &&
+             recorder.workspace.profile_key == "default" &&
+             recorder.workspace.replace_epoch == 0,
+         "a document without a Profile is the default one's");
 
   const int crashed = HelperPid(dir);
   client.SyncNow();
@@ -494,6 +666,7 @@ int main(int argc, char** argv) {
   {
     base::test::TaskEnvironment environment(
         base::test::TaskEnvironment::MainThreadType::IO);
+    CheckKeys();
     RunChecks(self);
   }
   std::cout << (failed ? "FAILED" : "iroh_sync_client_check passed") << "\n";

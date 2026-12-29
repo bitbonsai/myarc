@@ -23,9 +23,10 @@
 
 namespace myarc {
 
-// One Profile's Direct Sync: runs the `myarc-sync` helper, which keeps an
-// iroh document in step with the user's other devices, and speaks its
-// JSON-lines protocol (.rex/iroh-sync-protocol.md) over stdin and stdout.
+// The browser's Direct Sync: runs the `myarc-sync` helper, which keeps an iroh
+// document in step with the user's other devices, and speaks its JSON-lines
+// protocol, version 3 (.rex/iroh-sync-protocol.md), over stdin and stdout. The
+// document holds every Profile; DirectSyncManager says which is which.
 //
 // UI sequence only. The helper and its pipes live on a sequence of their own.
 // Nothing runs, and so no socket is open, before Start or after Stop. Whatever
@@ -67,6 +68,35 @@ class IrohSyncClient {
     std::string error;
   };
 
+  // Whose Profiles count when two devices pair, as this device sees it.
+  enum class PairMode {
+    // Both: Profiles merge.
+    kMerge,
+    // This device's, which replace the other one's.
+    kPreferSelf,
+    // The other device's, which replace this one's.
+    kPreferPeer,
+  };
+
+  // What this device has to do now that it paired.
+  struct Paired {
+    enum class InitialSync { kMerge, kSendAuthoritative, kReceiveAuthoritative };
+    InitialSync initial_sync = InitialSync::kMerge;
+    // Marks what the main device sends, unless both merge.
+    int64_t replace_epoch = 0;
+    // This device joined the other one's document, not the reverse.
+    bool joined = false;
+  };
+
+  // A Profile's workspace or settings as the document holds them.
+  struct Document {
+    std::string profile_key;
+    std::string profile_name;
+    // Above 0, the main device of that pairing sent this.
+    int64_t replace_epoch = 0;
+    std::string json;
+  };
+
   // Two devices about to pair. Both show `code`, and each user confirms that
   // the other screen shows the same one.
   struct PairRequest {
@@ -76,6 +106,7 @@ class IrohSyncClient {
     std::string peer_os;
     // Six digits, such as "482 917".
     std::string code;
+    PairMode mode = PairMode::kMerge;
     // The other device asked.
     bool incoming = false;
     // Confirmed here; the other device has yet to.
@@ -92,15 +123,16 @@ class IrohSyncClient {
    public:
     // Also runs when what the pairing accessors below report changes.
     virtual void OnSyncStatusChanged() {}
-    // Pairing ended with this device in the other one's document, as after
-    // JoinWithCode.
-    virtual void OnJoinedByPairing() {}
+    // This device and another one now share a document. Runs before the
+    // callback of JoinWithCode.
+    virtual void OnPaired(const Paired& paired) {}
     // The helper has a document open, so pushes and tickets work. Runs again
     // after a restart and after Leave.
     virtual void OnSyncReady() {}
-    // Another device's workspace mirror or settings.
-    virtual void OnRemoteWorkspace(std::string json) {}
-    virtual void OnRemoteSettings(std::string json) {}
+    // Another device's workspace mirror or settings. The key and the name are
+    // short and printable, and otherwise unchecked.
+    virtual void OnRemoteWorkspace(Document document) {}
+    virtual void OnRemoteSettings(Document document) {}
   };
 
   // `error` is empty on success, else a message for the user.
@@ -132,13 +164,15 @@ class IrohSyncClient {
   bool ready() const { return ready_; }
   const Status& status() const { return status_; }
 
-  // A ticket lets whoever has it read and write this Profile's sync document.
+  // A ticket lets whoever has it read and write this browser's sync document.
   void ExportTicket(TicketCallback callback);
   void JoinTicket(std::string_view ticket, DoneCallback callback);
 
   // Asks a device in `status().nearby` to pair. The callback says whether it
   // could be asked; pair_request() follows once both have a code to compare.
-  void PairNearbyDevice(std::string_view node_id, DoneCallback callback);
+  void PairNearbyDevice(std::string_view node_id,
+                        PairMode mode,
+                        DoneCallback callback);
   // Answers pair_request(). Accepting pairs once the other user does too.
   void RespondToPairRequest(std::string_view session_id,
                             bool accept,
@@ -155,12 +189,15 @@ class IrohSyncClient {
   // one before.
   void StartCodePair(PairCodeCallback callback);
   void CancelCodePair();
-  // Pairs with the device that shows this code. Takes a ticket too.
-  void JoinWithCode(std::string_view code_or_ticket, DoneCallback callback);
+  // Pairs with the device that shows this code. Takes a ticket too, which can
+  // only merge.
+  void JoinWithCode(std::string_view code_or_ticket,
+                    PairMode mode,
+                    DoneCallback callback);
 
-  void PushWorkspace(const std::string& json,
+  void PushWorkspace(const Document& document,
                      DoneCallback callback = base::DoNothing());
-  void PushSettings(const std::string& json,
+  void PushSettings(const Document& document,
                     DoneCallback callback = base::DoNothing());
   void SyncNow();
   // Leaves the devices this one syncs with, then opens a document of its own.
@@ -178,6 +215,10 @@ class IrohSyncClient {
   void Send(std::string_view command,
             base::DictValue fields,
             ReplyCallback callback);
+  void Push(std::string_view command,
+            const Document& document,
+            DoneCallback callback);
+  void OnJoined(DoneCallback callback, Reply reply);
   void OnReplyTimeout(int generation, int id);
   // `generation` tells the helper that reports from one stopped before.
   void OnEvent(int generation, base::DictValue event);
@@ -213,6 +254,8 @@ class IrohSyncClient {
   bool pair_declined_ = false;
   std::string pairing_with_;
   std::string pairing_session_;
+  // JoinWithCode or JoinTicket awaits its reply, which says how it ended.
+  bool joining_ = false;
   std::string pair_error_;
   // Ends a pairing the helper never finished, then clears `pair_error_`.
   base::OneShotTimer pair_timer_;

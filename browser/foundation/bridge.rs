@@ -1228,7 +1228,12 @@ mod ffi {
         // `mirror`'s workspace as a mirror that descends from both; empty when
         // `mirror` can't be read.
         fn absorb_mirror(mirror: &[u8], other: &[u8]) -> Vec<u8>;
-        // The same for settings. `local` is this device's settings as JSON;
+        // The workspace file that makes this device's workspace `local` hold
+        // what `mirror` does and nothing else, keeping its windows and the IDs
+        // of what both have, so open tabs stay with their rows. Empty when
+        // either can't be read.
+        fn adopt_mirror(local: &[u8], mirror: &[u8]) -> Vec<u8>;
+        // The two phases for settings. `local` is this device's settings as JSON;
         // for commit, as they are once the plan's changes are applied.
         fn prepare_settings_sync(
             target: &SettingsSyncTarget,
@@ -3566,6 +3571,50 @@ pub fn mirror_descends_from(mirror: &[u8], ancestor: &[u8]) -> bool {
 
 pub fn absorb_mirror(mirror: &[u8], other: &[u8]) -> Vec<u8> {
     workspace::icloud_mirror::absorb(mirror, other).unwrap_or_default()
+}
+
+pub fn adopt_mirror(local: &[u8], mirror: &[u8]) -> Vec<u8> {
+    adopt(local, mirror).unwrap_or_default()
+}
+
+fn adopt(local: &[u8], mirror: &[u8]) -> Option<Vec<u8>> {
+    use workspace::json_codec::{decode_workspace_json, encode_workspace_json};
+    let local = decode_workspace_json(local).ok()?;
+    let mut mirror = decode_workspace_json(mirror).ok()?;
+    // Another device's windows and clock mean nothing here.
+    mirror.windows.clear();
+    let mut adopted = workspace::merge::align(&local, &mirror).ok()?;
+    let first_space = adopted.spaces.first()?.id;
+    adopted.windows = local.windows;
+    adopted.next_window_id = local.next_window_id;
+    adopted.open_secs = local.open_secs;
+    adopted.quick_start_pending = false;
+    for item in &mut adopted.items {
+        item.last_viewed_secs = 0;
+    }
+    for window in &mut adopted.windows {
+        if !adopted
+            .spaces
+            .iter()
+            .any(|space| space.id == window.space_id)
+        {
+            window.space_id = first_space;
+            window.selected_item_id = None;
+        }
+        if let Some(selected) = window.selected_item_id
+            && !adopted.items.iter().any(|item| item.id == selected)
+        {
+            window.selected_item_id = None;
+        }
+    }
+    if workspace::Workspace::from_snapshot(adopted.clone()).is_err() {
+        // A selected row may have moved to another Space.
+        for window in &mut adopted.windows {
+            window.selected_item_id = None;
+        }
+    }
+    let loaded = workspace::Workspace::from_snapshot(adopted).ok()?;
+    Some(encode_workspace_json(&loaded.snapshot()).into_bytes())
 }
 
 fn settings_scope(target: &ffi::SettingsSyncTarget) -> workspace::settings_sync::Scope<'_> {

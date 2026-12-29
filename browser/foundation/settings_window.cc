@@ -52,6 +52,7 @@
 #include "myarc/control_prefs.h"
 #include "myarc/control_views.h"
 #include "myarc/glass_mac.h"
+#include "myarc/direct_sync_manager.h"
 #include "myarc/icloud_sync_prefs.h"
 #include "myarc/iroh_sync_client.h"
 #include "myarc/little_arc_prefs.h"
@@ -629,6 +630,17 @@ void PaintPanel(gfx::Canvas* canvas,
   }
 }
 
+// The Profiles to list, without those Direct Sync put aside when another
+// device's took their place.
+std::vector<SettingsWindow::ProfileRow> ListedProfiles(
+    const SettingsWindow::Profiles& profiles) {
+  std::vector<SettingsWindow::ProfileRow> rows = profiles.list.Run();
+  std::erase_if(rows, [](const auto& row) {
+    return DirectSyncManager::Get().IsArchived(row.id);
+  });
+  return rows;
+}
+
 // A regular myArc button: an optional icon, then the title, or the icon
 // alone when the title is empty.
 class PillButton : public views::Button {
@@ -1068,10 +1080,11 @@ BEGIN_METADATA(SearchingSpinner)
 END_METADATA
 
 // Grouped card for General > Direct Sync, in the manner of macOS's Bluetooth
-// settings. While its switch is on it lists the devices this Profile syncs
-// with and the ones nearby, asks to compare codes while two devices pair, and
-// keeps pairing with a typed code behind a link. It only shows what Show is
-// given; GeneralPage decides.
+// settings. While its switch is on it lists the devices this browser syncs with
+// and the ones nearby, asks to compare codes while two devices pair, and keeps
+// pairing with a typed code behind a link. The device where pairing starts is
+// the source of truth, and the card says so before anything happens. It only
+// shows what Show is given; GeneralPage decides.
 class DirectSyncCard : public Panel, public views::TextfieldController {
   METADATA_HEADER(DirectSyncCard, Panel)
 
@@ -1146,11 +1159,14 @@ class DirectSyncCard : public Panel, public views::TextfieldController {
   }
 
   static constexpr char16_t kSubtitle[] =
-      u"Sync Spaces, tabs, and settings across devices.";
+      u"Syncs all Profiles, Spaces, tabs, and settings across devices.";
 
   Switch* toggle() const { return toggle_; }
   views::View* request_view() const { return request_; }
   views::View* code_view() const { return code_panel_; }
+  std::u16string request_effect() const {
+    return std::u16string(request_effect_->GetText());
+  }
 
   void SetSubtitle(const std::u16string& text) { subtitle_->SetText(text); }
 
@@ -1172,11 +1188,21 @@ class DirectSyncCard : public Panel, public views::TextfieldController {
       request_title_->SetText(incoming ? name + u" wants to pair"
                                        : u"Pair with " + name);
       request_code_->SetText(base::UTF8ToUTF16(state.request->code));
-      request_note_->SetText(
+      const auto mode = state.request->mode;
+      const bool replaces_this = mode == IrohSyncClient::PairMode::kPreferPeer;
+      request_effect_->SetText(
           accepted ? u"Waiting for " + name + u"…"
-                   : u"Confirm " + name + u" shows this code.");
+          : mode == IrohSyncClient::PairMode::kPreferSelf
+              ? u"This device is the source of truth. " + name +
+                    u"’s current Spaces will be backed up and replaced."
+          : replaces_this
+              ? u"Your current Spaces will be backed up and replaced by " +
+                    name + u"’s."
+              : u"Profiles from both devices will be merged.");
       decline_->SetText(incoming && !accepted ? u"Decline" : u"Cancel");
-      accept_->SetText(incoming ? u"Pair" : u"Confirm");
+      accept_->SetText(!incoming        ? u"Confirm"
+                       : replaces_this ? u"Replace & Pair"
+                                       : u"Pair");
       accept_->SetVisible(!accepted);
     }
 
@@ -1360,8 +1386,10 @@ class DirectSyncCard : public Panel, public views::TextfieldController {
     request_code_ = AddText(text, std::u16string(), 24,
                             gfx::Font::Weight::SEMIBOLD, SK_ColorWHITE);
     request_code_->SetFontList(CodeFont(24));
-    request_note_ = AddText(text, std::u16string(), 11,
-                            gfx::Font::Weight::NORMAL, kCardText);
+    request_effect_ = AddText(text, std::u16string(), 12,
+                              gfx::Font::Weight::MEDIUM, kButtonText);
+    // Wraps, so a long device name never hides whose Spaces go.
+    request_effect_->SetMultiLine(true);
     layout->SetFlexForView(text, 1);
     decline_ = request_->AddChildView(std::make_unique<PillButton>(
         base::BindRepeating(actions_.respond, false), u"Cancel",
@@ -1424,6 +1452,11 @@ class DirectSyncCard : public Panel, public views::TextfieldController {
   void AddCode() {
     code_panel_ = AddInset(body_);
     MakeColumn(code_panel_, gfx::Insets::VH(10, kInsetPad), 8);
+    AddText(code_panel_,
+            u"Devices that enter this code will be backed up and replaced with "
+            u"your Spaces.",
+            11, gfx::Font::Weight::NORMAL, kCardText)
+        ->SetMultiLine(true);
     auto* show = code_panel_->AddChildView(std::make_unique<views::View>());
     auto* show_layout = MakeRow(show, gfx::Insets(), 12);
     code_ = AddText(show, std::u16string(), 18, gfx::Font::Weight::SEMIBOLD,
@@ -1455,6 +1488,10 @@ class DirectSyncCard : public Panel, public views::TextfieldController {
     enter_layout->SetFlexForView(field_, 1);
     connect_ = enter->AddChildView(std::make_unique<PillButton>(
         actions_.connect, kPairLabel, controls::Kind::kPrimary));
+    AddText(code_panel_,
+            u"Entering a code backs up and replaces this device’s Spaces.", 11,
+            gfx::Font::Weight::NORMAL, kCardText)
+        ->SetMultiLine(true);
   }
 
   void UpdateConnect() {
@@ -1481,7 +1518,7 @@ class DirectSyncCard : public Panel, public views::TextfieldController {
   raw_ptr<views::View> request_ = nullptr;
   raw_ptr<views::Label> request_title_ = nullptr;
   raw_ptr<views::Label> request_code_ = nullptr;
-  raw_ptr<views::Label> request_note_ = nullptr;
+  raw_ptr<views::Label> request_effect_ = nullptr;
   raw_ptr<PillButton> decline_ = nullptr;
   raw_ptr<PillButton> accept_ = nullptr;
 
@@ -1776,15 +1813,13 @@ class GeneralPage : public views::View {
                                            base::Unretained(this))}));
     if (DirectSyncPref()) {
       profile_registrar_.Init(profile_->GetPrefs());
-      for (const char* pref : {kDirectSyncEnabled, kICloudSyncEnabled}) {
-        profile_registrar_.Add(
-            pref, base::BindRepeating(&GeneralPage::UpdateDirectSync,
-                                      base::Unretained(this)));
-      }
-      sync_subscription_ =
-          WorkspaceService::ForProfile(*profile_).SubscribeDirectSync(
-              base::BindRepeating(&GeneralPage::UpdateDirectSync,
-                                  base::Unretained(this)));
+      profile_registrar_.Add(
+          kICloudSyncEnabled,
+          base::BindRepeating(&GeneralPage::UpdateDirectSync,
+                              base::Unretained(this)));
+      sync_subscription_ = DirectSyncManager::Get().Subscribe(
+          base::BindRepeating(&GeneralPage::UpdateDirectSync,
+                              base::Unretained(this)));
     }
     UpdateDirectSync();
 
@@ -2133,16 +2168,16 @@ class GeneralPage : public views::View {
 
 #endif
 
-  // This Profile's switch, or null where a Profile can't sync.
+  // The browser's switch, or null in a Profile that can't sync.
   const PrefService::Preference* DirectSyncPref() const {
     if (!profile_ || profile_->IsOffTheRecord() || profile_->IsGuestSession() ||
         profile_->IsSystemProfile() ||
         IsAgentProfileDir(profile_->GetBaseName().AsUTF8Unsafe())) {
       return nullptr;
     }
-    PrefService* prefs = profile_->GetPrefs();
     const PrefService::Preference* pref =
-        prefs ? prefs->FindPreference(kDirectSyncEnabled) : nullptr;
+        local_state_ ? local_state_->FindPreference(kDirectSyncEnabled)
+                     : nullptr;
     return pref && pref->GetValue()->is_bool() ? pref : nullptr;
   }
 
@@ -2168,8 +2203,8 @@ class GeneralPage : public views::View {
   }
 
   void ShowDirectSyncStatus() {
-    const WorkspaceService& service = WorkspaceService::ForProfile(*profile_);
-    const IrohSyncClient* client = service.direct_sync();
+    const DirectSyncManager& manager = DirectSyncManager::Get();
+    const IrohSyncClient* client = manager.client();
     using State = IrohSyncClient::State;
     const IrohSyncClient::Status status =
         client ? client->status()
@@ -2185,7 +2220,7 @@ class GeneralPage : public views::View {
       error = status.error;
     }
     if (error.empty()) {
-      error = service.DirectSyncError();
+      error = manager.error();
     }
     card.error = base::UTF8ToUTF16(error);
 
@@ -2220,7 +2255,7 @@ class GeneralPage : public views::View {
     if (client) {
       card.pairing_with = client->pairing_with();
     }
-    const IrohSyncClient::PairRequest* request = service.PendingPairRequest();
+    const IrohSyncClient::PairRequest* request = manager.pair_request();
     if (request) {
       card.request = *request;
     }
@@ -2245,7 +2280,8 @@ class GeneralPage : public views::View {
         if (GetWidget()) {
           sync_card_->GetViewAccessibility().AnnounceAlert(
               u"Pair with " + base::UTF8ToUTF16(card.request->peer_name) +
-              u"? Code " + base::UTF8ToUTF16(card.request->code));
+              u"? Code " + base::UTF8ToUTF16(card.request->code) + u". " +
+              sync_card_->request_effect());
         }
       }
     }
@@ -2259,27 +2295,26 @@ class GeneralPage : public views::View {
     sync_error_.clear();
     sync_busy_ = false;
     CloseSyncCode();
-    WorkspaceService::ForProfile(*profile_).SetDirectSyncEnabled(
-        !pref->GetValue()->GetBool());
+    DirectSyncManager::Get().SetEnabled(!pref->GetValue()->GetBool());
     UpdateDirectSync();
   }
 
   void DirectSyncNow() {
     sync_error_.clear();
-    WorkspaceService::ForProfile(*profile_).DirectSyncNow();
+    DirectSyncManager::Get().SyncNow();
     UpdateDirectSync();
   }
 
   void LeaveDirectSync() {
     sync_error_.clear();
-    WorkspaceService::ForProfile(*profile_).LeaveDirectSync(
+    DirectSyncManager::Get().Leave(
         base::BindOnce(&GeneralPage::OnSyncRequestDone,
                        weak_factory_.GetWeakPtr()));
   }
 
   void PairNearby(const std::string& node_id) {
     sync_error_.clear();
-    WorkspaceService::ForProfile(*profile_).PairNearbyDevice(
+    DirectSyncManager::Get().PairNearbyDevice(
         node_id, base::BindOnce(&GeneralPage::OnSyncRequestDone,
                                 weak_factory_.GetWeakPtr()));
   }
@@ -2287,7 +2322,7 @@ class GeneralPage : public views::View {
   void RespondToPair(bool accept) {
     sync_error_.clear();
     // What the user saw, in case another request came since.
-    WorkspaceService::ForProfile(*profile_).RespondToPairRequest(
+    DirectSyncManager::Get().RespondToPairRequest(
         shown_session_, accept,
         base::BindOnce(&GeneralPage::OnSyncRequestDone,
                        weak_factory_.GetWeakPtr()));
@@ -2321,14 +2356,14 @@ class GeneralPage : public views::View {
     code_open_ = false;
     code_.clear();
     code_timer_.Stop();
-    WorkspaceService::ForProfile(*profile_).CancelCodePair();
+    DirectSyncManager::Get().CancelCodePair();
   }
 
   void RotateSyncCode() {
     sync_error_.clear();
     code_.clear();
     code_timer_.Stop();
-    WorkspaceService::ForProfile(*profile_).StartCodePair(base::BindOnce(
+    DirectSyncManager::Get().StartCodePair(base::BindOnce(
         &GeneralPage::OnSyncCode, weak_factory_.GetWeakPtr()));
     UpdateDirectSync();
   }
@@ -2370,7 +2405,7 @@ class GeneralPage : public views::View {
     sync_error_.clear();
     sync_busy_ = true;
     UpdateDirectSync();
-    WorkspaceService::ForProfile(*profile_).JoinWithCode(
+    DirectSyncManager::Get().JoinWithCode(
         base::UTF16ToUTF8(sync_card_->typed_code()),
         base::BindOnce(&GeneralPage::OnJoinedWithCode,
                        weak_factory_.GetWeakPtr()));
@@ -4686,7 +4721,7 @@ class ProfilesPage : public views::View,
   }
 
   void Refresh() {
-    rows_data_ = profiles_.list.Run();
+    rows_data_ = ListedProfiles(profiles_);
     if (std::ranges::none_of(rows_data_, [this](const auto& row) {
           return row.id == selected_;
         })) {
@@ -5130,7 +5165,7 @@ class ProfilesPage : public views::View,
     creating_ = false;
     add_->SetEnabled(true);
     if (error.empty()) {
-      for (const auto& row : profiles_.list.Run()) {
+      for (const auto& row : ListedProfiles(profiles_)) {
         if (row.name == name) {
           selected_ = row.id;
         }
@@ -7261,9 +7296,10 @@ constexpr auto kSettingSearchIndex = std::to_array<SettingSearchEntry>({
      u"General", u"archive tabs clean clear tidy",
      SettingsWindow::Section::kGeneral, 0.0f},
     {kDirectSyncLabel,
-     u"Share this Profile\u2019s Spaces and your settings with other devices",
+     u"Sync all Profiles, Spaces, tabs and settings with other devices",
      u"General",
-     u"sync iroh peer to peer devices pair pairing code nearby bluetooth",
+     u"sync iroh peer to peer devices pair pairing code nearby bluetooth "
+     u"main device profiles",
      SettingsWindow::Section::kGeneral, 1.0f},
     {kCheckForUpdatesLabel,
      u"See whether a newer version of myArc is out",
@@ -8159,9 +8195,8 @@ void SettingsWindow::ShowAgentControlInOpen() {
 }
 
 // static
-bool SettingsWindow::IsGeneralActive(const Profile* profile) {
-  return g_open && g_open->profile_ == profile && g_open->IsShowing() &&
-         g_open->widget_->IsActive() &&
+bool SettingsWindow::IsGeneralActive() {
+  return g_open && g_open->IsShowing() && g_open->widget_->IsActive() &&
          static_cast<SettingsView*>(g_open->delegate_->GetContentsView())
              ->IsGeneralShown();
 }
