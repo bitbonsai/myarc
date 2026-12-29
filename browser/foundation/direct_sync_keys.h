@@ -10,18 +10,19 @@ namespace myarc {
 
 // How a Profile finds its counterpart on the user's other devices.
 //
-// Two Profiles sync when their keys are equal. The key comes from the Profile's
-// name, never from its directory, since "Profile 2" is a different Profile on
-// every device:
+// Two Profiles sync when their keys are equal. The Profile in "Default", which
+// every device has, always gets "default", whatever it or its Spaces are called:
+// a fresh device's must match one in use. Any other key comes from the
+// Profile's name, never from its directory, since "Profile 2" is a different
+// Profile on every device:
 //
 // 1. A name the user gave: NormalizeProfileKey(name). "bitbonsai" and
 //    "BitBonsai" both give "bitbonsai"; "Personal" gives "personal".
-// 2. A name Chromium gave ("Your Chromium", "Person 1"), which says nothing
-//    and is localized: the name of the Profile's first Space, normalized the
-//    same way. The caller remembers that key while the Profile keeps such a
+// 2. A name Chromium gave ("Person 1"), which says nothing and is localized:
+//    the name of the Profile's first Space, normalized the same way. The caller remembers that key while the Profile keeps such a
 //    name, so renaming or reordering Spaces later doesn't change it.
 // 3. A Chromium name and no Space yet, or a Space named like another Profile
-//    here: "default". So a "Your Chromium" Profile whose first Space is
+//    here: "default-2" and so on. So a "Person 1" Profile whose first Space is
 //    "BitBonsai" never takes the key of a Profile named "bitbonsai".
 //
 // Keys are unique on a device. When two names still give the same key, as

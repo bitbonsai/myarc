@@ -49,6 +49,9 @@ class IrohSyncClient {
     // "macos" or "linux".
     std::string os;
     bool is_self = false;
+    // Its workspace replaced the others' when they paired. Older helpers don't
+    // say.
+    bool is_main = false;
   };
 
   // A myArc device on this network that this one doesn't sync with yet.

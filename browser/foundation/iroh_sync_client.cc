@@ -969,7 +969,8 @@ void IrohSyncClient::OnStatusEvent(const base::DictValue& event) {
           Device{.id = CleanText(*id, kMaxNameBytes),
                  .name = DeviceNameOr(TextField(*dict, "name")),
                  .os = TextField(*dict, "os"),
-                 .is_self = dict->FindBool("is_self").value_or(false)});
+                 .is_self = dict->FindBool("is_self").value_or(false),
+                 .is_main = dict->FindBool("is_main").value_or(false)});
     }
   }
   if (const base::ListValue* nearby = event.FindList("nearby")) {

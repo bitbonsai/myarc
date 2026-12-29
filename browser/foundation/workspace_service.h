@@ -512,6 +512,7 @@ class WorkspaceService final : public base::SupportsUserData::Data,
   // Forgets what the document has, so the next sync sends everything.
   void ForgetDirectSyncPushes();
   void PushDirectSync();
+  void OnDirectSyncYielded();
   void OnDirectSyncPushed(const char* pref,
                           std::string hash,
                           const std::string& error);
@@ -573,6 +574,8 @@ class WorkspaceService final : public base::SupportsUserData::Data,
   // then for theirs, which win over this device's.
   bool settings_joining_ = false;
   base::TimeTicks settings_wait_until_;
+  // Runs while a push waits for another device's merge of the same changes.
+  base::OneShotTimer direct_yield_timer_;
   bool direct_push_in_flight_ = false;
   bool direct_push_again_ = false;
   bool direct_push_stale_ = false;

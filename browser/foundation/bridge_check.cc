@@ -1495,6 +1495,116 @@ bool CheckFolders() {
 // A split survives the JSON codec and a restore. Files from before splits,
 // and a damaged split, load with both tabs as normal rows, and a split of a
 // Pin is refused.
+// Direct Sync makes a Profile for one only the main device has: its Spaces keep
+// their IDs, the empty Space goes, and nothing goes back until an edit.
+bool CheckNewProfile() {
+  using namespace myarc::foundation;
+  using myarc::internal::EncodeWorkspaceMetadata;
+  constexpr char kId[] = "00000000-0000-4000-8000-000000000001";
+  constexpr char kFile[] = "myarc-workspace-v1.json";
+  base::ScopedTempDir temp;
+  if (!temp.CreateUniqueTempDir())
+    return false;
+  const auto str = [](const std::string& value) {
+    return rust::Str(value.data(), value.size());
+  };
+  const auto bytes = [](const std::string& value) {
+    return rust::Slice<const uint8_t>(
+        reinterpret_cast<const uint8_t*>(value.data()), value.size());
+  };
+  const auto text = [](const rust::Vec<uint8_t>& value) {
+    return std::string(value.begin(), value.end());
+  };
+  struct Device {
+    base::FilePath dir;
+    base::FilePath folder;
+    base::FilePath mirror;
+  };
+  const auto device = [&](std::string_view name) {
+    const base::FilePath dir = temp.GetPath().AppendASCII(name);
+    const base::FilePath folder = dir.AppendASCII("mirror");
+    const base::FilePath mirror = folder.AppendASCII("profiles")
+                                      .AppendASCII(kId)
+                                      .AppendASCII("workspace.json");
+    base::CreateDirectory(mirror.DirName());
+    return Device{dir, folder, mirror};
+  };
+  const auto prepare = [&](const base::FilePath& dir, const Device& device) {
+    return prepare_folder_sync(str(dir.AsUTF8Unsafe()),
+                               str(device.folder.AsUTF8Unsafe()), kId, false);
+  };
+  const auto commit = [&](const Device& device, const FolderSyncPlan& plan) {
+    return commit_folder_sync(str(device.dir.AsUTF8Unsafe()),
+                              str(device.folder.AsUTF8Unsafe()), kId, plan)
+        .written;
+  };
+
+  // The main device made and deleted Spaces, so its next free ID isn't 2.
+  const Device main = device("main");
+  auto there = new_workspace();
+  clear_quick_start(*there);
+  rename_space(*there, 1, "Personal");
+  for (int i = 0; i < 10; ++i) {
+    create_space(*there, "Space " + base::NumberToString(i));
+  }
+  for (const auto& space : export_snapshot(*there).spaces) {
+    if (space.id > 2)
+      delete_space(*there, space.id, false, 0);
+  }
+  const auto pin = add_temporary_item(*there, 1);
+  set_placement(*there, pin.id, PlacementKind::Pin, 1, true,
+                "https://pin.test/");
+  const auto theirs = EncodeWorkspaceMetadata(export_snapshot(*there));
+  if (!theirs || !base::WriteFile(main.dir.AppendASCII(kFile), *theirs))
+    return false;
+  const auto sent = prepare(main.dir, main);
+  if (!sent.ok || !commit(main, sent))
+    return false;
+
+  // As WorkspaceService::PrepareDirectSync replaces a workspace.
+  const Device made = device("made");
+  const base::FilePath staging = made.dir.AppendASCII("replace");
+  const auto placeholder =
+      EncodeWorkspaceMetadata(export_snapshot(*new_workspace()));
+  if (!placeholder || !base::CreateDirectory(staging))
+    return false;
+  const std::string adopted =
+      text(adopt_mirror(bytes(*placeholder), bytes(text(sent.mirror))));
+  if (!base::WriteFile(staging.AppendASCII(kFile), adopted) ||
+      !base::WriteFile(made.mirror, text(sent.mirror))) {
+    return false;
+  }
+  const auto replaced = prepare(staging, made);
+  if (!replaced.ok || text(replaced.mirror) != text(sent.mirror) ||
+      !base::WriteFile(made.dir.AppendASCII(kFile),
+                       replaced.local.empty() ? adopted
+                                              : text(replaced.local)) ||
+      !commit(made, replaced)) {
+    std::cerr << "A new Profile sends back what it was just given\n";
+    return false;
+  }
+  const auto decoded = myarc::internal::DecodeWorkspaceMetadata(adopted);
+  if (!decoded.snapshot || decoded.snapshot->spaces.size() != 2 ||
+      decoded.snapshot->spaces[0].id != 1 ||
+      std::string(decoded.snapshot->spaces[0].name) != "Personal" ||
+      decoded.snapshot->spaces[1].id != 2 ||
+      decoded.snapshot->windows.size() != 1 ||
+      decoded.snapshot->windows[0].space_id != 1) {
+    std::cerr << "A new Profile's Spaces have other IDs than the main one's\n";
+    return false;
+  }
+  // The next sync finds nothing to do, here and there.
+  for (const Device* each : {&made, &main}) {
+    const auto again = prepare(each->dir, *each);
+    if (!again.ok || !again.local.empty() ||
+        text(again.mirror) != text(sent.mirror)) {
+      std::cerr << "Two devices in sync still send something\n";
+      return false;
+    }
+  }
+  return true;
+}
+
 // Direct Sync with a main device: its workspace and settings take the place of
 // this device's.
 bool CheckMainDevice() {
@@ -1558,6 +1668,8 @@ bool CheckMainDevice() {
     return false;
   }
   if (!adopt_mirror(bytes(*local), bytes("{}")).empty())
+    return false;
+  if (!CheckNewProfile())
     return false;
 
   // Settings: what the main device has comes, what it lacks goes back to its

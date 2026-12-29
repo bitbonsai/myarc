@@ -6,6 +6,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -1104,7 +1105,8 @@ class DirectSyncCard : public Panel, public views::TextfieldController {
     // Pairing works.
     bool ready = false;
     std::u16string error;
-    // The other devices this one syncs with, and how that goes.
+    // The devices that sync, this one included, and how that goes. Empty while
+    // there is no other.
     std::vector<IrohSyncClient::Device> paired;
     std::u16string sync_text;
     SkColor sync_color = kBrandFaint;
@@ -1211,17 +1213,25 @@ class DirectSyncCard : public Panel, public views::TextfieldController {
     sync_dot_->SetBackground(
         views::CreateRoundedRectBackground(state.sync_color, kDotSize / 2.f));
     leave_->SetEnabled(state.ready);
-    std::vector<std::u16string> paired;
+    std::vector<PairedRow> paired;
     for (const IrohSyncClient::Device& device : state.paired) {
-      paired.push_back(DeviceLabel(device.name, device.os));
+      paired.emplace_back(DeviceLabel(device.name, device.os), device.is_main,
+                          device.is_self);
     }
     // Rows are made anew only for other devices, so a button under the
     // pointer stays.
-    if (paired != paired_labels_) {
-      paired_labels_ = paired;
+    if (paired != shown_paired_) {
+      shown_paired_ = paired;
       paired_rows_->RemoveAllChildViews();
-      for (const std::u16string& label : paired) {
-        AddDeviceRow(paired_rows_, label);
+      for (const auto& [label, is_main, is_self] : paired) {
+        views::View* row = AddDeviceRow(paired_rows_, label);
+        if (is_main) {
+          AddBadge(row, u"Main", SkColorSetA(kAccent, 0x2E), kFolderBlue);
+        }
+        if (is_self) {
+          AddBadge(row, u"This device", SkColorSetA(SK_ColorWHITE, 0x14),
+                   kCardText);
+        }
       }
     }
 
@@ -1320,6 +1330,9 @@ class DirectSyncCard : public Panel, public views::TextfieldController {
   }
 
  private:
+  // A device's label, and whether it is the main one and this one.
+  using PairedRow = std::tuple<std::u16string, bool, bool>;
+
   static constexpr char16_t kPairLabel[] = u"Pair";
   static constexpr int kTopPad = 8;
   static constexpr int kTextGap = 2;
@@ -1330,6 +1343,7 @@ class DirectSyncCard : public Panel, public views::TextfieldController {
   static constexpr int kDeviceRowHeight = 36;
   static constexpr int kDotSize = 8;
   static constexpr float kInsetRadius = 6;
+  static constexpr float kBadgeRadius = 9;
   static constexpr SkColor kInsetFill = SkColorSetA(SK_ColorWHITE, 0x0A);
 
   static views::BoxLayout* MakeRow(views::View* view,
@@ -1367,6 +1381,16 @@ class DirectSyncCard : public Panel, public views::TextfieldController {
         AddText(row, text, 13, gfx::Font::Weight::NORMAL, kCardText);
     layout->SetFlexForView(label, 1);
     return row;
+  }
+
+  static void AddBadge(views::View* row,
+                       std::u16string text,
+                       SkColor fill,
+                       SkColor color) {
+    auto* badge = row->AddChildView(
+        std::make_unique<Panel>(fill, std::nullopt, kBadgeRadius));
+    MakeRow(badge, gfx::Insets::VH(2, 7), 0);
+    AddText(badge, std::move(text), 11, gfx::Font::Weight::MEDIUM, color);
   }
 
   static views::View* AddInset(views::View* parent) {
@@ -1527,7 +1551,7 @@ class DirectSyncCard : public Panel, public views::TextfieldController {
   raw_ptr<views::Label> sync_text_ = nullptr;
   raw_ptr<PillButton> leave_ = nullptr;
   raw_ptr<views::View> paired_rows_ = nullptr;
-  std::vector<std::u16string> paired_labels_;
+  std::vector<PairedRow> shown_paired_;
 
   raw_ptr<views::View> nearby_section_ = nullptr;
   raw_ptr<SearchingSpinner> nearby_spinner_ = nullptr;
@@ -2224,8 +2248,14 @@ class GeneralPage : public views::View {
     }
     card.error = base::UTF8ToUTF16(error);
 
-    std::ranges::copy_if(status.devices, std::back_inserter(card.paired),
-                         [](const auto& device) { return !device.is_self; });
+    if (std::ranges::any_of(status.devices, [](const auto& device) {
+          return !device.is_self;
+        })) {
+      card.paired = status.devices;
+      std::ranges::stable_sort(card.paired, {}, [](const auto& device) {
+        return device.is_main ? 0 : device.is_self ? 1 : 2;
+      });
+    }
     switch (status.state) {
       case State::kOff:
       case State::kStarting:

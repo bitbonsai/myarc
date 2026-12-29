@@ -1230,8 +1230,8 @@ mod ffi {
         fn absorb_mirror(mirror: &[u8], other: &[u8]) -> Vec<u8>;
         // The workspace file that makes this device's workspace `local` hold
         // what `mirror` does and nothing else, keeping its windows and the IDs
-        // of what both have, so open tabs stay with their rows. Empty when
-        // either can't be read.
+        // of the rows both have, so open tabs stay with them. Spaces get the
+        // IDs they have in `mirror`. Empty when either can't be read.
         fn adopt_mirror(local: &[u8], mirror: &[u8]) -> Vec<u8>;
         // The two phases for settings. `local` is this device's settings as JSON;
         // for commit, as they are once the plan's changes are applied.
@@ -3583,9 +3583,28 @@ fn adopt(local: &[u8], mirror: &[u8]) -> Option<Vec<u8>> {
     let mut mirror = decode_workspace_json(mirror).ok()?;
     // Another device's windows and clock mean nothing here.
     mirror.windows.clear();
+    let mirror = workspace::Workspace::from_snapshot(mirror).ok()?.snapshot();
     let mut adopted = workspace::merge::align(&local, &mirror).ok()?;
-    let first_space = adopted.spaces.first()?.id;
     adopted.windows = local.windows;
+    // Aligning gives a Space new here a fresh ID when another one has its own.
+    // That one goes, so every Space keeps the ID it has on the main device. Both
+    // lists are in the same order. Rows keep the aligned IDs, for open tabs.
+    let mut spaces = std::collections::BTreeMap::new();
+    for (space, theirs) in adopted.spaces.iter_mut().zip(&mirror.spaces) {
+        spaces.insert(space.id, theirs.id);
+        space.id = theirs.id;
+    }
+    for (item, theirs) in adopted.items.iter_mut().zip(&mirror.items) {
+        item.placement = theirs.placement;
+    }
+    for (folder, theirs) in adopted.folders.iter_mut().zip(&mirror.folders) {
+        folder.space_id = theirs.space_id;
+    }
+    for (tab, theirs) in adopted.archived.iter_mut().zip(&mirror.archived) {
+        tab.space_id = theirs.space_id;
+    }
+    adopted.next_space_id = mirror.next_space_id;
+    let first_space = adopted.spaces.first()?.id;
     adopted.next_window_id = local.next_window_id;
     adopted.open_secs = local.open_secs;
     adopted.quick_start_pending = false;
@@ -3593,11 +3612,9 @@ fn adopt(local: &[u8], mirror: &[u8]) -> Option<Vec<u8>> {
         item.last_viewed_secs = 0;
     }
     for window in &mut adopted.windows {
-        if !adopted
-            .spaces
-            .iter()
-            .any(|space| space.id == window.space_id)
-        {
+        if let Some(space) = spaces.get(&window.space_id) {
+            window.space_id = *space;
+        } else {
             window.space_id = first_space;
             window.selected_item_id = None;
         }

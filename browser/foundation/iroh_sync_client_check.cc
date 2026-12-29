@@ -149,7 +149,8 @@ int RunHelper(const std::vector<std::string>& args) {
                                     .Set("node_id", "a")
                                     .Set("name", "Mac")
                                     .Set("os", "macos")
-                                    .Set("is_self", true))
+                                    .Set("is_self", true)
+                                    .Set("is_main", true))
                         .Append(base::DictValue()
                                     .Set("node_id", "b")
                                     .Set("name", "x1\n")
@@ -465,13 +466,28 @@ void CheckKeys() {
       {.dir = "Default", .name = "Work"},
       {.dir = "Profile 1", .name = "BitBonsai", .first_space = "Personal"},
   });
-  Expect(mac["Default"].key == "personal" && mac["Default"].from_space &&
+  Expect(mac["Default"].key == "default" && !mac["Default"].from_space &&
              mac["Default"].name == "Personal" &&
              mac["Profile 1"].key == "miro" &&
              mac["Profile 2"].key == "bitbonsai" &&
-             linux_pc["Default"].key == "work" &&
+             linux_pc["Default"].key == "default" &&
+             linux_pc["Default"].name == "Work" &&
              linux_pc["Profile 1"].key == "bitbonsai",
          "the same Profile matches, whatever its directory or Spaces");
+
+  for (const char* space : {"", "Personal", "Everyday", "Renamed"}) {
+    auto fresh = myarc::AssignProfileKeys({
+        {.dir = "Profile 1", .name = "Default"},
+        {.dir = "Default", .name = "Your Chromium", .generic_name = true,
+         .first_space = space, .remembered = "everyday"},
+        {.dir = "Another", .name = "Person 2", .generic_name = true,
+         .remembered = "default"},
+    });
+    Expect(fresh["Default"].key == "default" && !fresh["Default"].from_space &&
+               fresh["Another"].key == "default-2" &&
+               fresh["Profile 1"].key == "default-3",
+           "the first Profile is always the default one");
+  }
 
   auto clash = myarc::AssignProfileKeys({
       {.dir = "Default", .name = "Person 1", .generic_name = true,
@@ -488,12 +504,15 @@ void CheckKeys() {
              clash["Profile 4"].key == "default-2",
          "keys are unique, and a Space never takes a Profile's");
   auto kept = myarc::AssignProfileKeys({
-      {.dir = "Default", .name = "Your Chromium", .generic_name = true,
+      {.dir = "Profile 1", .name = "Person 1", .generic_name = true,
        .first_space = "Renamed", .remembered = "personal"},
-      {.dir = "Profile 1", .name = "Personal"},
+      {.dir = "Profile 2", .name = "Personal"},
+      {.dir = "Profile 3", .name = "Person 2", .generic_name = true,
+       .first_space = "Site"},
   });
-  Expect(kept["Default"].key == "personal" &&
-             kept["Profile 1"].key == "personal-2",
+  Expect(kept["Profile 1"].key == "personal" &&
+             kept["Profile 2"].key == "personal-2" &&
+             kept["Profile 3"].key == "site" && kept["Profile 3"].from_space,
          "a remembered key stays when the Space is renamed");
 }
 
@@ -533,7 +552,9 @@ void RunChecks(const base::FilePath& self) {
          "the helper starts");
   const IrohSyncClient::Status& status = client.status();
   Expect(status.state == State::kSynced && status.devices.size() == 2 &&
-             status.devices[0].is_self && status.devices[1].name == "x1" &&
+             status.devices[0].is_self && status.devices[0].is_main &&
+             !status.devices[1].is_self && !status.devices[1].is_main &&
+             status.devices[1].name == "x1" &&
              !status.last_sync.is_null(),
          "status is read, without control characters");
   int mode = 0;

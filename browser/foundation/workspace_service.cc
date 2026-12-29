@@ -59,6 +59,9 @@ constexpr uint64_t kDefaultArchiveIntervalSecs = 12 * 60 * 60;
 constexpr base::TimeDelta kFolderSyncDebounce = base::Seconds(5);
 // Long enough for a burst of clicks, or for all that a new device is sent.
 constexpr base::TimeDelta kDirectSyncDebounce = base::Seconds(1);
+// How long a merge waits for another device's of the same changes: its
+// debounce, and the way here.
+constexpr base::TimeDelta kDirectSyncYield = base::Seconds(5);
 // How long a device that just joined waits for the others' settings.
 constexpr base::TimeDelta kJoinSettingsWait = base::Seconds(20);
 // Unmerged documents from other devices held at once, each up to 8 MiB.
@@ -823,6 +826,7 @@ void WorkspaceService::OnProfileWillBeDestroyed(Profile* profile) {
   // This service outlives the Profile's prefs. Saving still works.
   shutting_down_ = true;
   folder_sync_timer_.Stop();
+  direct_yield_timer_.Stop();
   local_state_registrar_.Reset();
   profile_registrar_.Reset();
   folder_watcher_.Reset();
@@ -1208,6 +1212,9 @@ struct WorkspaceService::FolderPrepared {
   std::vector<std::string> remotes;
   bool unreadable = false;
   bool took_remote = false;
+  // Set when another device's was merged: whether both changed apart, and this
+  // one lets the other send its merge first.
+  std::optional<bool> yields;
   // The request's replacement, unless it can't be read.
   std::string replacement;
 };
@@ -1393,8 +1400,15 @@ WorkspaceService::FolderPrepared WorkspaceService::PrepareDirectSync(
                    << std::string(out.plan.error);
       out.unreadable = true;
       WriteMirrorFile(path, before);
-    } else if (out.took_remote && !before.empty() &&
-               !descends(remote, before)) {
+    } else {
+      // The other device merges the same two just now. When both changed one
+      // thing, each keeps its own, so both would send theirs and swap them
+      // forever. Comparing picks the same one on both.
+      out.yields =
+          !before.empty() && !descends(remote, before) && before > remote;
+    }
+    if (prepared && out.took_remote && !before.empty() &&
+        !descends(remote, before)) {
       // Nothing to add to their mirror, which doesn't know this device's. Send
       // one that descends from both, or this device's, delivered again, would
       // bring back what is deleted from now on. When neither had anything to
@@ -1640,6 +1654,12 @@ void WorkspaceService::OnFolderPrepared(uint64_t started_gen,
         std::make_move_iterator(prepared.remotes.end()));
     if (prepared.unreadable) {
       SetDirectSyncError(kDirectSyncUnreadable);
+    }
+    if (prepared.yields.value_or(false)) {
+      direct_yield_timer_.Start(FROM_HERE, kDirectSyncYield, this,
+                                &WorkspaceService::OnDirectSyncYielded);
+    } else if (prepared.yields || !prepared.replacement.empty()) {
+      direct_yield_timer_.Stop();
     }
   }
   const bool replaced = !prepared.replacement.empty();
@@ -2158,6 +2178,7 @@ void WorkspaceService::OnDirectSyncSwitched(bool enabled) {
     return;
   }
   folder_sync_timer_.Stop();
+  direct_yield_timer_.Stop();
   folder_sync_again_ = false;
   // Merged content is in the mirror; the rest comes again.
   remote_workspaces_.clear();
@@ -2232,6 +2253,7 @@ void WorkspaceService::ForgetDirectSync() {
 }
 
 void WorkspaceService::ForgetDirectSyncPushes() {
+  direct_yield_timer_.Stop();
   direct_push_stale_ = direct_push_in_flight_;
   PrefService& prefs = *profile_->GetPrefs();
   prefs.ClearPref(kDirectSyncPushedWorkspace);
@@ -2331,6 +2353,9 @@ void WorkspaceService::PushDirectSync() {
   if (!manager.client() || !manager.client()->ready()) {
     return;  // The manager syncs once it is, and so pushes.
   }
+  if (direct_yield_timer_.IsRunning()) {
+    return;  // Its end pushes.
+  }
   if (direct_push_in_flight_) {
     direct_push_again_ = true;
     return;
@@ -2352,6 +2377,11 @@ void WorkspaceService::PushDirectSync() {
                        weak_factory_.GetWeakPtr(), kDirectSyncPushedSettings,
                        DirectSyncManager::Hash(*settings)));
   }
+}
+
+void WorkspaceService::OnDirectSyncYielded() {
+  PushDirectSync();
+  ReportDirectSync(/*failed=*/false);
 }
 
 void WorkspaceService::OnDirectSyncPushed(const char* pref,

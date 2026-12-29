@@ -15,6 +15,8 @@ namespace {
 
 // Room for "-" and a checksum of 8 digits.
 constexpr size_t kMaxPlainKeyBytes = kMaxProfileKeyBytes - 9;
+// chrome::kInitialProfile, the one directory every device has.
+constexpr char kDefaultProfileDir[] = "Default";
 
 }  // namespace
 
@@ -81,8 +83,16 @@ std::map<std::string, SyncedProfile> AssignProfileKeys(
   const auto space_or_default = [](const ProfileKeyInput& profile) {
     return profile.first_space.empty() ? "Default" : profile.first_space;
   };
+  // First, so nothing else takes its key.
   for (const ProfileKeyInput& profile : profiles) {
-    if (IsProfileKey(profile.remembered)) {
+    if (profile.dir == kDefaultProfileDir) {
+      assign(profile, kDefaultProfileKey,
+             profile.generic_name ? space_or_default(profile) : profile.name,
+             false);
+    }
+  }
+  for (const ProfileKeyInput& profile : profiles) {
+    if (!assigned.contains(profile.dir) && IsProfileKey(profile.remembered)) {
       assign(profile, profile.remembered,
              profile.generic_name ? space_or_default(profile) : profile.name,
              false);

@@ -577,6 +577,7 @@ void DirectSyncManager::Leave(IrohSyncClient::DoneCallback callback) {
           manager->awaiting_.clear();
           manager->restart_.clear();
           manager->deleted_.clear();
+          manager->remembered_.clear();
           manager->queue_.clear();
           manager->new_profiles_.clear();
           manager->main_timer_.Stop();
@@ -1122,6 +1123,11 @@ void DirectSyncManager::OnProfileCreated(const std::string& key,
                                false);
     }
     if (client_ && !made.empty()) {
+      // Nothing here is the user's yet. Merged, its empty Space would stay, and
+      // go back to the device this came from.
+      for (Remote& remote : made.mapped().remotes) {
+        remote.authoritative = true;
+      }
       std::vector<Remote>& queue = queue_[dir];
       queue.insert(queue.end(),
                    std::make_move_iterator(made.mapped().remotes.begin()),

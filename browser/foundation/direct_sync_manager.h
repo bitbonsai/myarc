@@ -136,7 +136,7 @@ class DirectSyncManager final : public IrohSyncClient::Observer,
   // Something another device sent for one Profile.
   struct Remote {
     bool settings = false;
-    // The main device's, which replaces what is here.
+    // Replaces what is here: the main device's, or the first of a new Profile.
     bool authoritative = false;
     std::string json;
   };
