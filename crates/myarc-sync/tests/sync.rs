@@ -1,7 +1,8 @@
 //! Runs real `myarc-sync` processes that sync over QUIC on this machine.
 //!
-//! Every process gets a relay URL nobody listens on, which also switches off
-//! public address lookup, so the tests need no internet and publish nothing.
+//! Every process gets a relay URL nobody listens on, or that of a relay inside
+//! the test. Either also switches off public address lookup, so the tests need no
+//! internet and publish nothing.
 
 mod common;
 
@@ -9,11 +10,11 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use common::{BIN, Device, MAX_BYTES, PATIENCE, TempDir};
+use common::{BIN, Device, MAX_BYTES, PATIENCE, Relay, TempDir};
 
 /// A valid JSON payload of exactly `len` bytes.
 fn payload(len: usize) -> String {
@@ -100,6 +101,116 @@ fn two_devices_sync_and_resume_after_restart() {
     for stderr in [stderr_a, stderr_b, a.close(), b.close()] {
         assert_eq!(stderr, "");
     }
+}
+
+/// Two devices that share a document and reach each other through a relay only.
+fn firewalled_pair(relay: &Relay, dirs: &[TempDir; 2]) -> (Device, Device) {
+    let (mut a, _) = relay.firewalled(&dirs[0], "A");
+    let (mut b, _) = relay.firewalled(&dirs[1], "B");
+    let ticket = a.ticket();
+    b.ok(json!({"cmd": "join_ticket", "ticket": ticket}));
+    check_prompt(&mut a, &mut b, "[1]");
+    // Let the connection settle and the comparison after it finish.
+    std::thread::sleep(Duration::from_secs(5));
+    (a, b)
+}
+
+fn check_prompt(from: &mut Device, to: &mut Device, payload: &str) {
+    from.ok(json!({"cmd": "push_workspace", "json": payload}));
+    let started = Instant::now();
+    to.wait_remote("remote_workspace", payload);
+    let took = started.elapsed();
+    assert!(took < Duration::from_secs(5), "{payload} took {took:?}");
+}
+
+#[test]
+fn edits_arrive_promptly_over_a_relay() {
+    let (relay, dirs) = (Relay::start(), [TempDir::new(), TempDir::new()]);
+    let (mut a, mut b) = firewalled_pair(&relay, &dirs);
+    check_prompt(&mut a, &mut b, "[2]");
+    check_prompt(&mut b, &mut a, "[3]");
+    std::thread::sleep(Duration::from_secs(5));
+    check_prompt(&mut a, &mut b, "[4]");
+}
+
+fn signal(device: &Device, signal: &str) {
+    let pid = device.child.id().to_string();
+    let status = Command::new("kill").args([signal, &pid]).status();
+    assert!(status.unwrap().success());
+}
+
+#[test]
+fn an_edit_made_during_an_outage_arrives_right_after_it() {
+    let (relay, dirs) = (Relay::start(), [TempDir::new(), TempDir::new()]);
+    let (mut a, mut b) = firewalled_pair(&relay, &dirs);
+    // B stops answering for longer than a connection lasts, so A's announcement
+    // and its first attempt to sync are both lost.
+    signal(&b, "-STOP");
+    a.ok(json!({"cmd": "push_workspace", "json": "[2]"}));
+    std::thread::sleep(Duration::from_secs(35));
+    signal(&b, "-CONT");
+    let resumed = Instant::now();
+    b.wait_remote("remote_workspace", "[2]");
+    let took = resumed.elapsed();
+    assert!(took < Duration::from_secs(15), "took {took:?}");
+}
+
+/// Answers every sync with "already syncing" and never dials.
+#[derive(Debug, Clone)]
+struct AlwaysBusy(std::sync::mpsc::Sender<()>);
+
+impl iroh::protocol::ProtocolHandler for AlwaysBusy {
+    async fn accept(
+        &self,
+        connection: iroh::endpoint::Connection,
+    ) -> Result<(), iroh::protocol::AcceptError> {
+        self.0.send(()).ok();
+        let (mut send, mut recv) = connection.accept_bi().await?;
+        // A length, then `Message::Abort` with `AbortReason::AlreadySyncing`.
+        send.write_all(&[0, 0, 0, 2, 2, 1]).await.unwrap();
+        // In a packet of its own, or the engine takes the refusal for a sync.
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        send.finish().unwrap();
+        recv.read_to_end(1 << 20).await.ok();
+        connection.closed().await;
+        Ok(())
+    }
+}
+
+#[test]
+fn a_busy_device_is_asked_again() {
+    use iroh::{Endpoint, endpoint::presets, protocol::Router};
+    use iroh_docs::DocTicket;
+    use iroh_gossip::{net::Gossip, proto::TopicId};
+
+    let dir = TempDir::new();
+    let (mut device, _) = Device::started(&dir.0, "A", "macos");
+    let ticket: DocTicket = device.ticket().parse().unwrap();
+    let (sender, asked) = std::sync::mpsc::channel();
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let _busy = runtime.block_on(async {
+        let endpoint = Endpoint::bind(presets::Minimal).await.unwrap();
+        let known = iroh::address_lookup::memory::MemoryLookup::new();
+        known.add_endpoint_info(ticket.nodes[0].clone());
+        endpoint.address_lookup().unwrap().add(known);
+        let gossip = Gossip::builder().spawn(endpoint.clone());
+        let router = Router::builder(endpoint)
+            .accept(iroh_gossip::ALPN, gossip.clone())
+            .accept(iroh_docs::ALPN, AlwaysBusy(sender))
+            .spawn();
+        let topic: TopicId = ticket.capability.id().into();
+        let topic = gossip
+            .subscribe_and_join(topic, vec![ticket.nodes[0].id])
+            .await
+            .unwrap();
+        (router, topic)
+    });
+    asked.recv_timeout(PATIENCE).expect("no first sync");
+    // The engine now takes that sync for running, and skips every other one.
+    device.ok(json!({"cmd": "push_workspace", "json": "[1]"}));
+    asked
+        .recv_timeout(Duration::from_secs(15))
+        .expect("never asked again");
 }
 
 #[test]

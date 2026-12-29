@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
+use iroh::endpoint::TransportAddrUsage;
 use iroh::{EndpointAddr, EndpointId, RelayUrl, TransportAddr};
 use iroh_blobs::Hash;
 use iroh_docs::api::protocol::{AddrInfoOptions, ShareMode};
@@ -28,7 +29,7 @@ use crate::protocol::{
     Command, Device, Direction, Event, InitialSync, Line, MAX_BYTES, Nearby, Output, Status,
     SyncState, check_payload, parse_command,
 };
-use crate::state::{DataDir, Delivered, MAX_PEERS, State};
+use crate::state::{DataDir, Delivered, MAX_PEERS, State, current_relay};
 use crate::wire::{Hello, Mode, Paired};
 
 /// How long an exported ticket waits for a relay address.
@@ -42,14 +43,18 @@ const SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(1500);
 const FETCH_RETRY_MIN: Duration = Duration::from_secs(2);
 const FETCH_RETRY_MAX: Duration = Duration::from_secs(60);
 const IDLE_TICK: Duration = Duration::from_secs(30);
-/// Pause between attempts to reach known devices. It doubles up to the maximum.
-const RECONNECT_MIN: Duration = Duration::from_secs(30);
-const RECONNECT_MAX: Duration = Duration::from_secs(300);
 /// Gossip announces a write once and can lose it, above all while a connection
 /// is still forming. So devices compare documents again soon after a write or a
-/// new connection, and now and then while connected.
+/// changed connection, and now and then while connected.
 const RECHECK_SOON: Duration = Duration::from_secs(2);
 const RECHECK_INTERVAL: Duration = Duration::from_secs(300);
+/// Pause before the next attempt while a comparison is due or no device is
+/// connected. It doubles up to the maximum.
+const RETRY_MIN: Duration = Duration::from_secs(4);
+const RETRY_MAX: Duration = Duration::from_secs(300);
+/// How long the engine may take to report a sync with a connected device before
+/// it counts as stuck. It doubles until a sync gets through.
+const STUCK_AFTER: Duration = Duration::from_secs(4);
 const MAX_TICKET_BYTES: usize = 16 * 1024;
 const MAX_DEVICES: usize = 64;
 const MAX_DEVICE_BYTES: u64 = 4 * 1024;
@@ -73,6 +78,7 @@ pub struct Config {
     pub relay: Option<RelayUrl>,
     pub lan_port: Option<u16>,
     pub code_ttl: Duration,
+    pub relay_only: bool,
 }
 
 /// The value of a `devices/<node_id>` entry.
@@ -140,7 +146,14 @@ pub struct Helper<W> {
     syncing_until: Option<Instant>,
     /// When to compare documents with, or dial, the known devices again.
     dial_at: Instant,
-    reconnect_delay: Duration,
+    retry_delay: Duration,
+    /// Devices to compare documents with, by a sync that starts at `due_since`
+    /// or later.
+    due: BTreeSet<EndpointId>,
+    due_since: Instant,
+    /// When the engine was first asked for a sync it hasn't reported on.
+    asked_at: Option<Instant>,
+    stuck_after: Duration,
     neighbors: BTreeSet<EndpointId>,
     updated_ms: u64,
     /// Whether the newest workspace or settings are still downloading.
@@ -187,7 +200,11 @@ impl<W: Write> Helper<W> {
             settling: None,
             syncing_until: None,
             dial_at: Instant::now(),
-            reconnect_delay: RECONNECT_MIN,
+            retry_delay: RETRY_MIN,
+            due: BTreeSet::new(),
+            due_since: Instant::now(),
+            asked_at: None,
+            stuck_after: STUCK_AFTER,
             neighbors: BTreeSet::new(),
             updated_ms: 0,
             waiting: false,
@@ -373,7 +390,9 @@ impl<W: Write> Helper<W> {
             let (name, desk) = (self.config.device_name.clone(), self.desk.clone());
             let os = self.config.os;
             let pairing = |me| PairHandler::new(me, name, os, desk);
-            let node = Node::start(&self.config.dir, &self.state, relay, pairing).await?;
+            let relay_only = self.config.relay_only;
+            let node =
+                Node::start(&self.config.dir, &self.state, relay, relay_only, pairing).await?;
             (self.state.port_v4, self.state.port_v6) = node.ports();
             if let Some(port) = self.config.lan_port {
                 let (endpoint, wake) = (node.endpoint.clone(), self.wake.clone());
@@ -498,8 +517,7 @@ impl<W: Write> Helper<W> {
         ensure!(self.pairing.is_none(), "another pairing is in progress");
         let known = node_id.parse::<EndpointId>().ok().and_then(|id| {
             let peers = self.lan.as_ref()?.peers();
-            let addrs = peers.0.get(&id)?.addrs.iter().copied();
-            Some(EndpointAddr::from_parts(id, addrs.map(TransportAddr::Ip)))
+            Some(EndpointAddr::from_parts(id, peers.0.get(&id)?.transports()))
         });
         let peer = known.context("that device is not nearby")?;
         let endpoint = node.endpoint.clone();
@@ -811,7 +829,7 @@ impl<W: Write> Helper<W> {
             })?;
             let (node, active) = self.active()?;
             node.write(&active.doc, MAIN_KEY.to_owned(), record).await?;
-            self.recheck_soon();
+            self.recheck_write();
         }
         Ok(())
     }
@@ -890,7 +908,7 @@ impl<W: Write> Helper<W> {
         });
         if !known {
             node.write(&active.doc, push.slot.key(), envelope).await?;
-            self.recheck_soon();
+            self.recheck_write();
         }
         Ok(Reply::default())
     }
@@ -938,6 +956,9 @@ impl<W: Write> Helper<W> {
         self.syncing_until = None;
         self.waiting = false;
         self.neighbors.clear();
+        self.due.clear();
+        self.asked_at = None;
+        self.stuck_after = STUCK_AFTER;
     }
 
     /// Publishes this device and dials the known ones.
@@ -956,34 +977,82 @@ impl<W: Write> Helper<W> {
             .await?;
         self.updated_ms = now;
         self.retries.clear();
-        self.reconnect_delay = RECONNECT_MIN;
-        self.dial_at = Instant::now() + RECONNECT_MIN;
+        self.retry_delay = RETRY_MIN;
+        self.dial_at = Instant::now() + RETRY_MIN;
         self.syncing_until = (!self.state.peers.is_empty()).then(|| Instant::now() + SYNC_TIMEOUT);
         Ok(())
     }
 
-    fn recheck_soon(&mut self) {
-        self.dial_at = self.dial_at.min(Instant::now() + RECHECK_SOON);
+    /// Has the reachable devices compare documents after a write. One that was
+    /// away before gets the write when it connects.
+    fn recheck_write(&mut self) {
+        self.due = match &self.active {
+            Some(active) => active.live().reachable(),
+            None => BTreeSet::new(),
+        };
+        if self.due.is_empty() {
+            self.dial_at = self.dial_at.min(Instant::now() + RECHECK_SOON);
+        } else {
+            self.recheck();
+        }
     }
 
-    /// Syncs with the known devices when it is time. The engine only dials when
-    /// a sync starts, so without this a dropped network would stay dropped.
+    /// Compares documents soon, and again until every due device took part.
+    fn recheck(&mut self) {
+        let now = Instant::now();
+        self.due_since = now;
+        self.retry_delay = RETRY_MIN;
+        self.dial_at = self.dial_at.min(now + RECHECK_SOON);
+    }
+
+    /// Syncs with the known devices when it is time. The engine tries once and
+    /// gives up, so without this a lost write or network would stay lost.
     async fn dial(&mut self) {
         let Some(active) = &self.active else { return };
-        if Instant::now() < self.dial_at {
+        let now = Instant::now();
+        let (connected, answered) = {
+            let live = active.live();
+            let was_due = !self.due.is_empty();
+            self.due.retain(|id| !live.synced_since(id, self.due_since));
+            let connected = !live.neighbors.is_empty();
+            if was_due && self.due.is_empty() && connected {
+                self.stuck_after = STUCK_AFTER;
+                self.dial_at = now + RECHECK_INTERVAL;
+            }
+            // Only a connected device has to answer fast.
+            let mut waiting = self.due.intersection(&live.neighbors);
+            let answered = self
+                .asked_at
+                .is_none_or(|at| waiting.all(|id| live.ended_since(id, at)));
+            (connected, answered)
+        };
+        if answered {
+            self.asked_at = None;
+        }
+        if now < self.dial_at {
             return;
         }
-        let connected = !active.live().neighbors.is_empty();
+        if self.asked_at.is_some_and(|at| now >= at + self.stuck_after) {
+            active.reset().await.ok();
+            self.asked_at = None;
+            self.stuck_after = (self.stuck_after * 2).min(RETRY_MAX);
+        }
         if !self.state.peers.is_empty() {
             active.doc.start_sync(self.state.peers.clone()).await.ok();
+            self.asked_at.get_or_insert(now);
         }
-        let delay = if connected {
+        let delay = if connected && self.due.is_empty() {
             RECHECK_INTERVAL
         } else {
-            self.reconnect_delay = (self.reconnect_delay * 2).min(RECONNECT_MAX);
-            self.reconnect_delay
+            let delay = self.retry_delay;
+            self.retry_delay = (delay * 2).min(RETRY_MAX);
+            delay
         };
-        self.dial_at = Instant::now() + delay;
+        if delay == RETRY_MAX {
+            // Whoever is still due is gone. It syncs when it connects again.
+            self.due.clear();
+        }
+        self.dial_at = now + delay;
     }
 
     /// Brings the browser up to date with the document: sends new remote
@@ -1215,22 +1284,35 @@ impl<W: Write> Helper<W> {
         let mut state = self.state.clone();
         state.last_sync_ms = state.last_sync_ms.max(last_sync_ms);
         for &id in neighbors.iter().take(MAX_PEERS) {
-            let info = node.endpoint.remote_info(id).await;
-            let addrs = info.into_iter().flat_map(|info| {
-                let addrs: Vec<_> = info.into_addrs().map(|addr| addr.into_addr()).collect();
-                addrs
-            });
+            let Some(info) = node.endpoint.remote_info(id).await else {
+                continue;
+            };
+            let (mut addrs, mut relays) = (Vec::new(), Vec::new());
+            for addr in info.into_addrs() {
+                let in_use = matches!(addr.usage(), TransportAddrUsage::Active);
+                match addr.into_addr() {
+                    TransportAddr::Relay(relay) => relays.push((relay, in_use)),
+                    addr => addrs.push(addr),
+                }
+            }
+            let saved = state.peers.iter().find(|peer| peer.id == id);
+            let saved = saved.and_then(|peer| peer.relay_urls().next());
+            addrs.extend(current_relay(saved, relays).map(TransportAddr::Relay));
             state.remember(id, addrs);
         }
         if state != self.state {
             self.state = state;
             self.save_state()?;
         }
-        if !neighbors.is_subset(&self.neighbors) {
-            self.reconnect_delay = RECONNECT_MIN;
-            self.recheck_soon();
-        }
+        let changed: Vec<_> = neighbors
+            .symmetric_difference(&self.neighbors)
+            .copied()
+            .collect();
         self.neighbors = neighbors;
+        if !changed.is_empty() {
+            self.due.extend(changed);
+            self.recheck();
+        }
         Ok(())
     }
 

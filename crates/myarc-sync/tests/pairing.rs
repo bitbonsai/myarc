@@ -9,10 +9,9 @@ mod common;
 use std::net::{Ipv4Addr, UdpSocket};
 use std::time::{Duration, Instant};
 
-use iroh_relay::server::{RelayConfig, Server, ServerConfig};
 use serde_json::{Value, json};
 
-use common::{DEAD_RELAY, Device, PATIENCE, TempDir};
+use common::{DEAD_RELAY, Device, PATIENCE, Relay, TempDir};
 
 /// A UDP port that nothing used a moment ago.
 fn free_port() -> String {
@@ -473,38 +472,62 @@ fn the_device_that_shows_a_code_can_be_the_main_one() {
     code_pairing_with_a_main_device("prefer_peer");
 }
 
-/// A relay on this machine and the runtime it lives in.
-struct Relay {
-    url: String,
-    _server: Server,
-    _runtime: tokio::runtime::Runtime,
+/// Pairs over a relay with a device whose firewall drops what comes in directly.
+fn check_firewalled_pairing(a: &mut Device, b: &mut Device, id_a: &str, id_b: &str) {
+    let started = Instant::now();
+    let (at_a, at_b) = ask(a, b, id_a, id_b);
+    let took = started.elapsed();
+    assert!(took < Duration::from_secs(10), "dialing took {took:?}");
+    respond(a, &at_a, true);
+    respond(b, &at_b, true);
+    for device in [&mut *a, &mut *b] {
+        assert_eq!(wait_type(device, "pair_result")["ok"], true);
+    }
+    check_sync(a, b);
 }
 
-impl Relay {
-    fn start() -> Self {
-        let runtime = tokio::runtime::Runtime::new().unwrap();
-        let mut config = ServerConfig::default();
-        config.relay = Some(RelayConfig::new((Ipv4Addr::LOCALHOST, 0)));
-        let server = runtime.block_on(Server::spawn(config)).unwrap();
-        Self {
-            url: format!("http://{}", server.http_addr().unwrap()),
-            _server: server,
-            _runtime: runtime,
-        }
-    }
+#[test]
+fn a_nearby_device_behind_a_firewall_pairs_over_its_relay() {
+    let relay = Relay::start();
+    let (dir_a, dir_b) = (TempDir::new(), TempDir::new());
+    let port = free_port();
+    let args = ["--relay-url", &relay.url, "--lan-port", &port];
+    let mut a = Device::spawn_with(&dir_a.0, "Studio", "macos", &args);
+    let id_a = a.start();
+    let args = [&args[..], &["--relay-only"]].concat();
+    let mut b = Device::spawn_with(&dir_b.0, "x1", "linux", &args);
+    let id_b = b.start();
+    wait_nearby(&mut b, &id_a);
+    // The first announcement may come before the device has met its relay.
+    std::thread::sleep(Duration::from_secs(4));
+    wait_nearby(&mut a, &id_b);
+    check_firewalled_pairing(&mut a, &mut b, &id_a, &id_b);
+}
 
-    fn device(&self, dir: &TempDir, name: &str, ttl: &str) -> (Device, String) {
-        let args = [
-            "--relay-url",
-            &self.url,
-            "--no-lan-discovery",
-            "--code-ttl",
-            ttl,
-        ];
-        let mut device = Device::spawn_with(&dir.0, name, "linux", &args);
-        let id = device.start();
-        (device, id)
-    }
+#[test]
+fn an_unreachable_address_does_not_hold_up_the_relay() {
+    let relay = Relay::start();
+    let (dir_a, dir_b) = (TempDir::new(), TempDir::new());
+    let port = free_port();
+    let args = ["--relay-url", &relay.url, "--lan-port", &port];
+    let mut a = Device::spawn_with(&dir_a.0, "Studio", "macos", &args);
+    let id_a = a.start();
+    let (mut b, id_b) = relay.firewalled(&dir_b, "x1");
+    // Announced for B: a port that swallows packets, and the relay.
+    let deaf = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let packet = json!({
+        "v": 1,
+        "node_id": id_b,
+        "name": "x1",
+        "os": "linux",
+        "addrs": [deaf.local_addr().unwrap()],
+        "relay_url": relay.url,
+    });
+    let port: u16 = port.parse().unwrap();
+    deaf.send_to(packet.to_string().as_bytes(), (Ipv4Addr::LOCALHOST, port))
+        .unwrap();
+    wait_nearby(&mut a, &id_b);
+    check_firewalled_pairing(&mut a, &mut b, &id_a, &id_b);
 }
 
 fn offer(device: &mut Device, ttl: u64) -> String {

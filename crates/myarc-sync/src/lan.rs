@@ -11,15 +11,17 @@ use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use iroh::{Endpoint, EndpointId};
+use iroh::{Endpoint, EndpointId, RelayUrl, TransportAddr};
 use n0_future::task::AbortOnDropHandle;
 use netwatch::interfaces::{self, IpNet};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use socket2::{Domain, Protocol, SockRef, Socket, Type};
 use tokio::net::UdpSocket;
 use tokio::sync::Notify;
 use tokio::time::{Instant, sleep_until, timeout};
 
+use crate::node::parse_relay;
 use crate::wire::Hello;
 
 pub const DEFAULT_PORT: u16 = 47789;
@@ -39,6 +41,7 @@ const SEND_TIMEOUT: Duration = Duration::from_millis(100);
 const MAX_PACKET_BYTES: usize = 2048;
 const MAX_PEERS: usize = 64;
 const MAX_ADDRS: usize = 16;
+const MAX_RELAY_BYTES: usize = 256;
 const MAX_INTERFACES: usize = 16;
 
 #[derive(Serialize, Deserialize)]
@@ -48,13 +51,27 @@ struct Beacon {
     name: String,
     os: String,
     addrs: Vec<SocketAddr>,
+    /// Where to reach the device if a firewall drops what comes in directly.
+    /// Older versions send none. Any value parses, so that a bad one doesn't
+    /// hide the device.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    relay_url: Option<Value>,
 }
 
 pub struct Peer {
     pub hello: Hello,
     pub addrs: Vec<SocketAddr>,
+    pub relay: Option<RelayUrl>,
     seen: Instant,
     changed: Instant,
+}
+
+impl Peer {
+    /// Every way to reach the device. Dialing tries them all at once.
+    pub fn transports(&self) -> impl Iterator<Item = TransportAddr> {
+        let relay = self.relay.iter().cloned().map(TransportAddr::Relay);
+        relay.chain(self.addrs.iter().copied().map(TransportAddr::Ip))
+    }
 }
 
 /// Announces this device and listens for others until dropped.
@@ -96,7 +113,7 @@ enum Heard {
 impl Peers {
     /// Takes in a packet, which anyone on the network could have sent.
     fn hear(&mut self, packet: &[u8], me: EndpointId, now: Instant) -> Heard {
-        let Some((id, hello, addrs)) = parse(packet).filter(|(id, ..)| *id != me) else {
+        let Some((id, hello, addrs, relay)) = parse(packet).filter(|(id, ..)| *id != me) else {
             return Heard::Ignored;
         };
         if let Some(peer) = self.0.get_mut(&id) {
@@ -106,6 +123,7 @@ impl Peers {
             }
             peer.seen = now;
             peer.addrs = addrs;
+            peer.relay = relay;
             if !changed {
                 return Heard::Known;
             }
@@ -119,6 +137,7 @@ impl Peers {
         let peer = Peer {
             hello,
             addrs,
+            relay,
             seen: now,
             changed: now,
         };
@@ -138,7 +157,9 @@ impl Peers {
     }
 }
 
-fn parse(packet: &[u8]) -> Option<(EndpointId, Hello, Vec<SocketAddr>)> {
+type Announced = (EndpointId, Hello, Vec<SocketAddr>, Option<RelayUrl>);
+
+fn parse(packet: &[u8]) -> Option<Announced> {
     if packet.len() > MAX_PACKET_BYTES {
         return None;
     }
@@ -156,7 +177,15 @@ fn parse(packet: &[u8]) -> Option<(EndpointId, Hello, Vec<SocketAddr>)> {
         addr.port() != 0 && !ip.is_unspecified() && !ip.is_multicast()
     };
     let addrs = beacon.addrs.into_iter().filter(usable).take(MAX_ADDRS);
-    Some((id, hello.checked()?, addrs.collect()))
+    let relay = beacon.relay_url.as_ref().and_then(usable_relay);
+    Some((id, hello.checked()?, addrs.collect(), relay))
+}
+
+fn usable_relay(url: &Value) -> Option<RelayUrl> {
+    let url = url.as_str()?;
+    // The URL parser would skip some control characters.
+    let clean = url.len() <= MAX_RELAY_BYTES && !url.chars().any(char::is_control);
+    clean.then(|| parse_relay(url).ok())?
 }
 
 async fn run(
@@ -264,7 +293,8 @@ fn open(port: u16, networks: &[(Ipv4Addr, Option<Ipv4Addr>)]) -> io::Result<UdpS
 }
 
 fn beacon(endpoint: &Endpoint, hello: &Hello) -> Vec<u8> {
-    let mut addrs: Vec<_> = endpoint.addr().ip_addrs().copied().collect();
+    let addr = endpoint.addr();
+    let mut addrs: Vec<_> = addr.ip_addrs().copied().collect();
     // IPv4 first, because that is where the announcement is heard.
     addrs.sort_by_key(SocketAddr::is_ipv6);
     addrs.truncate(MAX_ADDRS);
@@ -274,6 +304,7 @@ fn beacon(endpoint: &Endpoint, hello: &Hello) -> Vec<u8> {
         name: hello.name.clone(),
         os: hello.os.clone(),
         addrs,
+        relay_url: addr.relay_urls().next().map(|url| url.as_str().into()),
     };
     serde_json::to_vec(&beacon).unwrap_or_default()
 }
@@ -302,8 +333,9 @@ async fn announce(
 
 #[cfg(test)]
 mod tests {
-    use iroh::SecretKey;
-    use serde_json::{Value, json};
+    use iroh::endpoint::presets;
+    use iroh::{RelayMode, SecretKey};
+    use serde_json::json;
 
     use super::*;
 
@@ -350,6 +382,75 @@ mod tests {
         let peer = &peers.0[&id(2)];
         assert_eq!(peer.addrs, ["192.168.1.2:5".parse().unwrap()]);
         assert_eq!(peer.hello.name, "x1");
+    }
+
+    #[test]
+    fn relays_are_optional_and_checked() {
+        let mut peers = Peers::default();
+        let mut hear = |relay: Option<Value>| {
+            let mut packet = packet(2, "x1");
+            if let Some(relay) = relay {
+                packet["relay_url"] = relay;
+            }
+            let packet = packet.to_string();
+            let heard = peers.hear(packet.as_bytes(), id(1), Instant::now());
+            assert!(matches!(heard, Heard::New | Heard::Known), "{packet}");
+            let peer = &peers.0[&id(2)];
+            assert_eq!(peer.addrs.len(), 1);
+            assert_eq!(
+                peer.transports().count(),
+                1 + usize::from(peer.relay.is_some())
+            );
+            peer.relay.clone()
+        };
+        // Devices of an older version don't name one.
+        assert_eq!(hear(None), None);
+        for good in ["https://euc1-1.relay.example./", "http://10.0.0.1:3340/"] {
+            assert_eq!(hear(Some(json!(good))), Some(good.parse().unwrap()));
+        }
+        let long = format!("https://relay.example/{}", "x".repeat(MAX_RELAY_BYTES));
+        for bad in [
+            json!(""),
+            json!("relay.example"),
+            json!("ftp://relay.example"),
+            json!("file:///etc/passwd"),
+            json!("https://relay.\u{7}example"),
+            json!("https://relay.\nexample"),
+            json!("https://"),
+            json!(long),
+            json!(7),
+            json!(null),
+            json!(["https://relay.example"]),
+            json!({"url": {}}),
+        ] {
+            assert_eq!(hear(Some(bad.clone())), None, "{bad}");
+        }
+    }
+
+    #[tokio::test]
+    async fn announcements_can_be_read_back() {
+        let hello = Hello {
+            name: "x1".into(),
+            os: "linux".into(),
+        };
+        // The URL counts from the start, whether or not the relay answers.
+        let relay: RelayUrl = "http://127.0.0.1:9".parse().unwrap();
+        for relay in [None, Some(relay)] {
+            let mode = match &relay {
+                Some(relay) => RelayMode::custom([relay.clone()]),
+                None => RelayMode::Disabled,
+            };
+            let builder = Endpoint::builder(presets::Minimal).relay_mode(mode);
+            let endpoint = builder.bind().await.unwrap();
+            let packet = beacon(&endpoint, &hello);
+            let text = String::from_utf8(packet.clone()).unwrap();
+            let announced = endpoint.addr().relay_urls().next().cloned();
+            assert_eq!(text.contains("relay_url"), announced.is_some());
+            let (id, heard, _, parsed) = parse(&packet).unwrap();
+            assert_eq!((id, heard.name.as_str()), (endpoint.id(), "x1"));
+            assert_eq!(parsed, announced);
+            endpoint.close().await;
+        }
     }
 
     #[test]

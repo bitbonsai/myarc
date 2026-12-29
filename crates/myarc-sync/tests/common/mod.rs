@@ -5,6 +5,7 @@
 
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
+use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -12,6 +13,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use iroh_relay::server::{RelayConfig, Server, ServerConfig};
 use serde_json::{Value, json};
 
 pub const BIN: &str = env!("CARGO_BIN_EXE_myarc-sync");
@@ -227,6 +229,54 @@ impl Drop for Device {
     fn drop(&mut self) {
         self.child.kill().ok();
         self.child.wait().ok();
+    }
+}
+
+/// A relay on this machine and the runtime it lives in.
+pub struct Relay {
+    pub url: String,
+    _server: Server,
+    _runtime: tokio::runtime::Runtime,
+}
+
+impl Relay {
+    pub fn start() -> Self {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let mut config = ServerConfig::default();
+        config.relay = Some(RelayConfig::new((Ipv4Addr::LOCALHOST, 0)));
+        let server = runtime.block_on(Server::spawn(config)).unwrap();
+        Self {
+            url: format!("http://{}", server.http_addr().unwrap()),
+            _server: server,
+            _runtime: runtime,
+        }
+    }
+
+    pub fn device(&self, dir: &TempDir, name: &str, ttl: &str) -> (Device, String) {
+        let args = [
+            "--relay-url",
+            &self.url,
+            "--no-lan-discovery",
+            "--code-ttl",
+            ttl,
+        ];
+        let mut device = Device::spawn_with(&dir.0, name, "linux", &args);
+        let id = device.start();
+        (device, id)
+    }
+
+    /// Starts a device that reaches others through this relay only, like one
+    /// behind a firewall that drops whatever comes in directly.
+    pub fn firewalled(&self, dir: &TempDir, name: &str) -> (Device, String) {
+        let args = [
+            "--relay-url",
+            &self.url,
+            "--no-lan-discovery",
+            "--relay-only",
+        ];
+        let mut device = Device::spawn_with(&dir.0, name, "linux", &args);
+        let id = device.start();
+        (device, id)
     }
 }
 

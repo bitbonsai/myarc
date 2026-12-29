@@ -1,6 +1,6 @@
 //! The iroh endpoint and the document, blob and gossip protocols on top of it.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -25,7 +25,7 @@ use iroh_gossip::net::Gossip;
 use n0_future::StreamExt;
 use n0_future::task::AbortOnDropHandle;
 use tokio::sync::Notify;
-use tokio::time::timeout;
+use tokio::time::{Instant, timeout};
 
 use crate::now_ms;
 use crate::pair::PairHandler;
@@ -36,6 +36,9 @@ const GC_INTERVAL: Duration = Duration::from_secs(10 * 60);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const FETCH_TIMEOUT: Duration = Duration::from_secs(120);
 const BLAKE3_CHUNK: u64 = 1024;
+/// A sync that takes longer to fail was cut off by a dead connection, which iroh
+/// notices after 15 s at the earliest.
+const CLOSE_LIMIT: Duration = Duration::from_secs(10);
 /// Devices remembered as possible sources of content.
 const MAX_PROVIDERS: usize = 64;
 
@@ -66,6 +69,7 @@ impl Node {
         dir: &DataDir,
         state: &State,
         relay: Option<&RelayUrl>,
+        relay_only: bool,
         pairing: impl FnOnce(EndpointId) -> PairHandler,
     ) -> Result<Self> {
         let key = dir.secret_key()?;
@@ -73,8 +77,11 @@ impl Node {
             let builder = builder(relay);
             let key = key.clone();
             async move {
+                let builder = builder.secret_key(key);
+                if relay_only {
+                    return Ok(builder.clear_ip_transports().bind().await?);
+                }
                 builder
-                    .secret_key(key)
                     .bind_addr((Ipv4Addr::UNSPECIFIED, ports.0))?
                     .bind_addr_with_opts(
                         (Ipv6Addr::UNSPECIFIED, ports.1),
@@ -255,8 +262,20 @@ pub struct Live {
     pub synced: bool,
     pub last_sync_ms: u64,
     pub sync_error: Option<String>,
+    /// How the latest sync with each device went.
+    syncs: BTreeMap<EndpointId, Synced>,
     /// The event stream ended while the document was still active.
     pub closed: bool,
+}
+
+#[derive(Debug)]
+struct Synced {
+    /// When the engine last reported the end of a sync, good or bad.
+    ended: Instant,
+    /// Whether that sync was good.
+    working: bool,
+    /// When the last good one started. It carried every write from before.
+    good: Option<Instant>,
 }
 
 /// The open document and its event subscription.
@@ -301,6 +320,20 @@ impl ActiveDoc {
     pub fn live(&self) -> MutexGuard<'_, Live> {
         lock(&self.live)
     }
+
+    /// Makes the engine forget which syncs are running.
+    ///
+    /// iroh-docs 0.101 runs one sync per device at a time, and skips further ones
+    /// without a word. When the other device answers that it is already syncing,
+    /// the engine leaves its own sync marked as running until that device dials.
+    /// If it never does, nothing syncs anymore. Leaving clears the mark, and the
+    /// next `start_sync` joins again.
+    pub async fn reset(&self) -> Result<()> {
+        self.doc.leave().await?;
+        // The engine reports no lost neighbors for a document it left.
+        self.live().neighbors.clear();
+        Ok(())
+    }
 }
 
 fn lock(live: &Mutex<Live>) -> MutexGuard<'_, Live> {
@@ -321,19 +354,10 @@ impl Live {
             LiveEvent::NeighborDown(peer) => {
                 self.neighbors.remove(&peer);
             }
-            LiveEvent::SyncFinished(sync) => match sync.result {
-                Err(error) if !self.only_close_failed(sync.peer, &error) => {
-                    self.sync_error = Some(error);
-                }
-                _ => {
-                    if self.providers.len() < MAX_PROVIDERS {
-                        self.providers.insert(sync.peer);
-                    }
-                    self.synced = true;
-                    self.last_sync_ms = now_ms();
-                    self.sync_error = None;
-                }
-            },
+            LiveEvent::SyncFinished(sync) => {
+                let took = sync.finished.duration_since(sync.started);
+                self.finished(sync.peer, took.unwrap_or_default(), sync.result.err());
+            }
             // The wake-up alone makes the main loop look at the content again.
             LiveEvent::ContentReady { .. }
             | LiveEvent::PendingContentReady
@@ -341,15 +365,61 @@ impl Live {
         }
     }
 
+    fn finished(&mut self, peer: EndpointId, took: Duration, error: Option<String>) {
+        let now = Instant::now();
+        let error = error.filter(|error| !self.only_close_failed(peer, took, error));
+        if self.syncs.len() < MAX_PROVIDERS || self.syncs.contains_key(&peer) {
+            let sync = self.syncs.entry(peer).or_insert(Synced {
+                ended: now,
+                working: false,
+                good: None,
+            });
+            sync.ended = now;
+            sync.working = error.is_none();
+            if error.is_none() {
+                sync.good = now.checked_sub(took);
+            }
+        }
+        if error.is_none() {
+            if self.providers.len() < MAX_PROVIDERS {
+                self.providers.insert(peer);
+            }
+            self.synced = true;
+            self.last_sync_ms = now_ms();
+        }
+        self.sync_error = error;
+    }
+
+    /// Devices to expect an answer from: those connected, and those whose latest
+    /// sync worked. One that crashed and came back can sync without counting as
+    /// connected.
+    pub fn reachable(&self) -> BTreeSet<EndpointId> {
+        let working = self.syncs.iter().filter(|(_, sync)| sync.working);
+        let working = working.map(|(id, _)| id);
+        self.neighbors.iter().chain(working).copied().collect()
+    }
+
+    /// Whether a good sync with a device started at `time` or later.
+    pub fn synced_since(&self, peer: &EndpointId, time: Instant) -> bool {
+        let good = self.syncs.get(peer).and_then(|sync| sync.good);
+        good.is_some_and(|good| good >= time)
+    }
+
+    /// Whether any sync with a device ended at `time` or later.
+    pub fn ended_since(&self, peer: &EndpointId, time: Instant) -> bool {
+        self.syncs.get(peer).is_some_and(|sync| sync.ended >= time)
+    }
+
     /// Whether a sync got through and only its goodbye failed.
     ///
-    /// iroh-docs 0.101 has the dialing side wait for the other to confirm the
-    /// end of the stream, but the other side often drops the connection first.
-    /// The dialer then reports this error after exchanging every entry. The same
-    /// text can hide a refusal, so it only counts from a gossip neighbor, which
-    /// has this document open.
-    fn only_close_failed(&self, peer: EndpointId, error: &str) -> bool {
-        error.starts_with("Failed to close") && self.neighbors.contains(&peer)
+    /// iroh-docs 0.101 has the dialing side read the end of the stream, which
+    /// fails if that came along with the last message. The dialer then reports
+    /// this error after exchanging every entry. The same text can hide a refusal,
+    /// so it only counts from a gossip neighbor, which has this document open. A
+    /// neighbor can still refuse because it is syncing with this device already.
+    /// The text also hides a connection that died halfway, which takes longer.
+    fn only_close_failed(&self, peer: EndpointId, took: Duration, error: &str) -> bool {
+        error.starts_with("Failed to close") && took < CLOSE_LIMIT && self.neighbors.contains(&peer)
     }
 }
 
