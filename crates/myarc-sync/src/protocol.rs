@@ -257,6 +257,9 @@ pub struct Device {
     pub os: String,
     pub updated_ms: u64,
     pub is_self: bool,
+    /// Whether the paired devices agreed that this is the main one. False for
+    /// all of them if they only ever merged.
+    pub is_main: bool,
 }
 
 /// A device on the local network that isn't in the document.
@@ -538,7 +541,14 @@ mod tests {
             text(&Event::Status(&Status {
                 state: SyncState::Synced,
                 node_id: "ab".into(),
-                devices: vec![],
+                devices: vec![Device {
+                    node_id: "ab".into(),
+                    name: "Studio".into(),
+                    os: "macos".into(),
+                    updated_ms: 2,
+                    is_self: true,
+                    is_main: true,
+                }],
                 nearby: vec![Nearby {
                     node_id: "cd".into(),
                     name: "x1".into(),
@@ -547,7 +557,7 @@ mod tests {
                 last_sync_ms: 3,
                 error: String::new(),
             })),
-            r#"{"type":"status","state":"synced","node_id":"ab","devices":[],"nearby":[{"node_id":"cd","name":"x1","os":"linux"}],"last_sync_ms":3,"error":""}"#
+            r#"{"type":"status","state":"synced","node_id":"ab","devices":[{"node_id":"ab","name":"Studio","os":"macos","updated_ms":2,"is_self":true,"is_main":true}],"nearby":[{"node_id":"cd","name":"x1","os":"linux"}],"last_sync_ms":3,"error":""}"#
         );
         assert_eq!(
             text(&Event::PairRequest {

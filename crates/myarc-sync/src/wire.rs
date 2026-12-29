@@ -3,6 +3,7 @@
 //! Each one is a 4-byte big-endian length and a JSON body of at most 64 KiB.
 
 use anyhow::{Result, anyhow, ensure};
+use iroh::EndpointId;
 use iroh::endpoint::{Connection, RecvStream, SendStream};
 use serde::{Deserialize, Serialize};
 use tokio::time::timeout;
@@ -53,6 +54,8 @@ impl Mode {
 /// What two devices agreed on, as this one sees it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Paired {
+    /// The other device's id, unless it runs an older version that keeps it.
+    pub peer: Option<EndpointId>,
     /// The other device's name, empty if it gave none.
     pub name: String,
     pub mode: Mode,
@@ -126,6 +129,9 @@ pub enum Frame {
     JoinedByCode {
         hello: Hello,
         mode: Mode,
+        /// The receiver's lasting id, since codes use a temporary endpoint.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        node_id: Option<EndpointId>,
     },
     /// Pairing by code.
     Pake {
