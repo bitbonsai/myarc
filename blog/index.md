@@ -4,6 +4,12 @@ HTML: https://myarc.dev/blog/
 
 December 2026
 
+## [Direct Sync, Linux glass, and a 2027 teaser](https://myarc.dev/blog/direct-sync-and-2027/)
+
+December 31, 2026
+
+Ending 2026 with myArc 1.2.2: peer-to-peer Direct Sync across macOS and Linux with no account, frosted glass and Omarchy fixes on Linux, Live Folders for RSS, and a tease of Bloodscape.
+
 ## [The king is dead, long live the king](https://myarc.dev/blog/long-live-arc/)
 
 December 23, 2026
