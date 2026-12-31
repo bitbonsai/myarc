@@ -426,7 +426,7 @@ def load_post(path):
         image = figure.find('img')
         if image is None:
             continue
-        if int(image['height']) > int(image['width']):
+        if int(image['height']) > int(image['width']) * 1.25:
             figure['class'] = ['portrait']
             image['sizes'] = '(max-width: 48rem) 6rem, 9rem'
         if not image.find_parent('a'):
