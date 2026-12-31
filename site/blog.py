@@ -121,6 +121,11 @@ BLOG_CSS = '''
     @media (prefers-color-scheme: dark) {
       .post-month { color: #8794a3 }
     }
+    .fireworks-canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 40 }
+    .fireworks-trigger { margin-top: 1.5rem }
+    .fireworks-btn { display: inline-flex; align-items: center; gap: .45rem; padding: .5rem .9rem; border-radius: 999px; border: 1px solid var(--line, rgba(128,128,128,.28)); background: transparent; color: inherit; font: inherit; font-size: .9rem; cursor: pointer; transition: border-color .15s ease, transform .15s ease }
+    .fireworks-btn:hover { border-color: currentColor; transform: translateY(-1px) }
+    .fireworks-btn:active { transform: translateY(0) }
     @media (max-width: 48rem) {
       .journal { padding: 2.5rem 0 4rem }
       .journal h1 { font-size: 2.5rem }
@@ -147,6 +152,7 @@ class Post:
     thumbnail: bytes = b''
     redirect_from: tuple = ()
     media: dict = None
+    fireworks: bool = False
 
     @property
     def url(self):
@@ -291,8 +297,10 @@ def load_post(path):
         meta = yaml.safe_load(front)
     except yaml.YAMLError:
         raise ValueError(f'Invalid YAML front matter: {path}') from None
-    if not isinstance(meta, dict) or set(meta) - {'title', 'summary', 'date', 'draft', 'thumbnail', 'redirect_from', 'typora-copy-images-to', 'typora-root-url'}:
-        raise ValueError(f'Use only title, summary, date, draft, thumbnail, redirect_from and typora image metadata: {path}')
+    if not isinstance(meta, dict) or set(meta) - {'title', 'summary', 'date', 'draft', 'thumbnail', 'redirect_from', 'fireworks', 'typora-copy-images-to', 'typora-root-url'}:
+        raise ValueError(f'Use only title, summary, date, draft, thumbnail, redirect_from, fireworks and typora image metadata: {path}')
+    if type(meta.get('fireworks', False)) is not bool:
+        raise ValueError(f'fireworks must be true or false: {path}')
     if type(meta.get('draft', True)) is not bool:
         raise ValueError(f'draft must be true or false: {path}')
     if meta.get('draft', True):
@@ -436,7 +444,7 @@ def load_post(path):
             figure.img['sizes'] = '(max-width: 48rem) calc((100vw - 4rem) / 2), 24rem'
             grid.append(figure.extract())
             figure = following
-    return Post(slug, published, meta['title'].strip(), meta['summary'].strip(), str(rendered), images, cover_alt, source_bytes, thumbnail, tuple(redirect_from), media)
+    return Post(slug, published, meta['title'].strip(), meta['summary'].strip(), str(rendered), images, cover_alt, source_bytes, thumbnail, tuple(redirect_from), media, meta.get('fireworks', False))
 
 
 def redirect_page(post):
@@ -534,6 +542,12 @@ def build_blog(root, template, embed, extra_urls=()):
         (output / '_assets').mkdir(exist_ok=True)
         (output / '_assets' / gallery_name).write_bytes(script)
         close_icon = (Path(__file__).resolve().parents[1] / 'design/brand/assets/x.svg').read_text().replace('<svg\n', '<svg aria-hidden="true" focusable="false"\n', 1)
+    fireworks_name = None
+    if any(post.fireworks for post in posts):
+        fw_script = Path(__file__).with_name('fireworks.js').read_bytes()
+        fireworks_name = 'fireworks.' + hashlib.sha256(fw_script).hexdigest()[:12] + '.js'
+        (output / '_assets').mkdir(exist_ok=True)
+        (output / '_assets' / fireworks_name).write_bytes(fw_script)
     listing = ''
     last_month = None
     for post in posts:
@@ -601,6 +615,10 @@ def build_blog(root, template, embed, extra_urls=()):
             page = page.replace('</body>', lightbox + f'<script defer src="../_assets/{gallery_name}"></script></body>')
         if '<video' in post.html:
             page = page.replace('</body>', REDUCED_MOTION_SCRIPT + '</body>')
+        if post.fireworks and fireworks_name:
+            trigger = '<div class="fireworks-trigger"><button type="button" class="fireworks-btn">Launch fireworks</button></div>'
+            page = page.replace('</article>', trigger + '</article>', 1)
+            page = page.replace('</body>', f'<script defer src="../_assets/{fireworks_name}"></script></body>')
         (folder / 'index.html').write_text(embed(page, '../'))
         for name, data in {**post.images, **(post.media or {})}.items():
             target = folder / name

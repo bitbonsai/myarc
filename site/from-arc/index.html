@@ -1027,6 +1027,11 @@
     @media (prefers-color-scheme: dark) {
       .post-month { color: #8794a3 }
     }
+    .fireworks-canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 40 }
+    .fireworks-trigger { margin-top: 1.5rem }
+    .fireworks-btn { display: inline-flex; align-items: center; gap: .45rem; padding: .5rem .9rem; border-radius: 999px; border: 1px solid var(--line, rgba(128,128,128,.28)); background: transparent; color: inherit; font: inherit; font-size: .9rem; cursor: pointer; transition: border-color .15s ease, transform .15s ease }
+    .fireworks-btn:hover { border-color: currentColor; transform: translateY(-1px) }
+    .fireworks-btn:active { transform: translateY(0) }
     @media (max-width: 48rem) {
       .journal { padding: 2.5rem 0 4rem }
       .journal h1 { font-size: 2.5rem }
@@ -1095,12 +1100,13 @@
           set.add('Alt')
         }
         const held = ['Ctrl', 'Alt', 'Shift'].filter((name) => set.has(name))
-        const label = key === 'click' ? held.join('-') + '-click' : held.concat(key ? [key] : []).join('+')
+        if (key && key.toLowerCase() === 'click') return held.join('-') + '-click'
+        const label = held.concat(key ? [key] : []).join('+')
         return exact[label] || label
       }
       // Glyphs (⌥⌘N) and words (Option+Cmd+N, Cmd-click). A word run counts only when a key or "click" ends it,
       // so Opt-in and Command bar stay as they are.
-      const word = /\b((?:(?:Cmd|Command|Option|Opt|Ctrl|Control|Shift|Alt)[+-])+)(Left|Right|Up|Down|Tab|click|[A-Za-z0-9](?![A-Za-z0-9])|[=,\-\/.\[\]])/g
+      const word = /\b((?:(?:Cmd|Command|Option|Opt|Ctrl|Control|Shift|Alt)[+-])+)(Left|Right|Up|Down|Tab|[Cc]lick|[A-Za-z0-9](?![A-Za-z0-9])|[=,\-\/.\[\]])/g
       // Words first: the glyph pass writes words (Ctrl+T) the word pass would read again.
       const swap = (text) => text
         .replace(word, (all, mods, key) => combo(mods.split(/[+-]/).filter(Boolean), key))
