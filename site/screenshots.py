@@ -206,6 +206,16 @@ GROUPS = [
         'Settings & Shortcuts',
         'Remap 84 commands, decide whether websites or myArc win a shortcut conflict, route links with Air Traffic Control and add Site Search shortcuts.',
         [
+            ('direct-sync', 'Direct Sync', [
+                    {'id': 'macos-direct-sync-open', 'ver': 'v1.2.3', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-direct-sync-open.png'),
+                     'caption': 'Pair a Mac and a Linux computer, then see every synced computer and which one is Main.'},
+                    {'id': 'macos-direct-sync', 'ver': 'v1.2.3', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-direct-sync.png'),
+                     'caption': 'Once paired, it is one row. The badge counts your other computers and turns red when sync needs attention.'},
+                    {'id': 'linux-direct-sync-open', 'ver': 'v1.2.3', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-direct-sync-open.png'),
+                     'caption': 'The same pair seen from the other computer, with the Mac as Main.'},
+                    {'id': 'linux-direct-sync', 'ver': 'v1.2.3', 'os': 'linux', 'crop': False, 'src': ('linux', 'linux-direct-sync.png'),
+                     'caption': 'Click the heading to open or close the details.'},
+            ]),
             ('shortcuts', 'Shortcuts', [
                     {'id': 'macos-shortcuts', 'ver': 'v2026.12.13.1', 'os': 'macos', 'crop': False, 'src': ('macos', 'macos-shortcuts.png'),
                      'caption': 'Rebind 84 commands and choose Prefer Websites or Prefer myArc per shortcut. A quick double press overrides the choice.'},
