@@ -20,7 +20,7 @@ Having to sign up to use a browser was one of the things that annoyed me about A
 
 So **myArc** 1.2.2 ships **Direct Sync**, built on [iroh](https://iroh.computer/). Your whole sidebar (Profiles, Spaces, tabs, and settings, in the exact order you arranged them) stays in sync across your Mac and Linux machines over end-to-end encrypted peer-to-peer connections, with no server and no account.
 
-[![Direct Sync in Settings > General showing MacBook Pro as Main and ThinkPad X1 synced](https://myarc.dev/blog/direct-sync-and-2027/direct-sync.42beaebd9755.webp)](https://myarc.dev/blog/direct-sync-and-2027/direct-sync.42beaebd9755.webp)
+[![Direct Sync in Settings > General showing MacBook Pro as Main and ThinkPad X1 synced](https://myarc.dev/blog/direct-sync-and-2027/direct-sync.1f50f7111554.webp)](https://myarc.dev/blog/direct-sync-and-2027/direct-sync.1f50f7111554.webp)
 
 Direct Sync in Settings \> General, with MacBook Pro as Main and ThinkPad X1 paired.
 
