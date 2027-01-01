@@ -3339,4 +3339,8 @@ Open: rebuild macOS + Linux `x86_64`, verify live `m5` <-> `x1` reorder and Near
 
 Direct Sync blank tabs t041: Today tabs without a page, such as a New Tab, no longer sync. The other device dropped them as rows without a live tab, this one added them again, and v1.2.2 went round every 4 seconds. A natively pinned tab that lost its row now goes back to its Favorite, or stays a Today tab; in a Profile that has Favorites it no longer makes a new one.
 Checks: new `blank_tabs_stay_on_their_device` test, which fails without the fix; three rounds recorded from the live loop replayed against v1.2.2 and this; cargo fmt, clippy and workspace tests; gn check; `bridge_check`; macOS release build. `an_older_device_can_merge_but_not_replace` in `myarc-sync` fails or hangs on a busy machine: its local connection misses a 5 s limit. It passes by itself, as on v1.2.2.
-Open: the 9 doubled Favorites were made on `x1` at startup, but the lost bindings behind them are inferred, not seen. Live `m5` <-> `x1` test with blank tabs open, and the Linux build. On Linux, closing the last window of v1.2.0 left the process running.
+Open: live `m5` <-> `x1` test with blank tabs open, and the Linux build. On Linux, closing the last window of v1.2.0 left the process running.
+
+Doubled Favorites t041b: the real cause was Chromium's own `pinned_tabs` pref. When the last session isn't restored, Chromium opens that list at launch; the tabs have no row, and `BindTabs` saved each as a new Favorite, so every such launch added a set. `StartupTabProviderImpl::GetPinnedTabs` now returns nothing in myArc, and the `BindTabs` guard from t041 stays as a second line of defence.
+Checks: on `x1`, one launch of v1.2.2 turned 9 Favorites into 27, and the 18 new ones matched its `pinned_tabs` list in order; export_patches --check; macOS release build.
+Open: not run on Linux yet, and no test covers the launch itself.

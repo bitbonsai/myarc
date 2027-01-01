@@ -1,0 +1,18 @@
+diff --git a/chrome/browser/ui/startup/startup_tab_provider.cc b/chrome/browser/ui/startup/startup_tab_provider.cc
+index 4e71f75cea518de7f31b0d66462ccc9e3f14d5ff..f6524c70c62ff11c7dde1e7f2a50e88b8d8ce3f5 100644
+--- a/chrome/browser/ui/startup/startup_tab_provider.cc
++++ b/chrome/browser/ui/startup/startup_tab_provider.cc
+@@ -127,6 +127,13 @@ StartupTabs StartupTabProviderImpl::GetResetTriggerTabs(
+ StartupTabs StartupTabProviderImpl::GetPinnedTabs(
+     const base::CommandLine& command_line,
+     Profile* profile) const {
++  // myArc: Favorites are pinned tabs, and the workspace brings them back. Opened
++  // from this list too, when the last session isn't restored, they would have no
++  // row and be saved as new Favorites.
++  if (base::CommandLine::ForCurrentProcess()->HasSwitch(
++          "myarc-workspace-sidebar")) {
++    return StartupTabs();
++  }
+   return GetPinnedTabsForState(
+       StartupBrowserCreator::GetSessionStartupPref(command_line, profile),
+       PinnedTabCodec::ReadPinnedTabs(profile),
