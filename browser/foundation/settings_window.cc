@@ -107,6 +107,7 @@
 #include "ui/events/keycodes/keyboard_codes.h"
 #include "ui/gfx/animation/animation.h"
 #include "ui/gfx/canvas.h"
+#include "ui/gfx/color_utils.h"
 #include "ui/gfx/font.h"
 #include "ui/gfx/font_list.h"
 #include "ui/gfx/geometry/insets.h"
@@ -134,6 +135,7 @@
 #include "ui/views/controls/textfield/textfield.h"
 #include "ui/views/controls/textfield/textfield_controller.h"
 #include "ui/views/layout/box_layout.h"
+#include "ui/views/layout/fill_layout.h"
 #include "ui/views/view.h"
 #include "ui/views/widget/widget.h"
 #include "ui/views/widget/widget_delegate.h"
@@ -243,6 +245,13 @@ constexpr gfx::PathElement kChevronsUpDownPath[] = {
     gfx::MOVE_TO, 7, 15, gfx::R_LINE_TO, 5, 5, gfx::R_LINE_TO, 5, -5,
     gfx::NEW_PATH, gfx::STROKE, 2,
     gfx::MOVE_TO, 7, 9, gfx::R_LINE_TO, 5, -5, gfx::R_LINE_TO, 5, 5};
+// Lucide "chevron-right" and "chevron-down".
+constexpr gfx::PathElement kChevronRightPath[] = {
+    gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2.5f,
+    gfx::MOVE_TO, 9, 18, gfx::R_LINE_TO, 6, -6, gfx::R_LINE_TO, -6, -6};
+constexpr gfx::PathElement kChevronDownPath[] = {
+    gfx::CANVAS_DIMENSIONS, 24, gfx::STROKE, 2.5f,
+    gfx::MOVE_TO, 6, 9, gfx::R_LINE_TO, 6, 6, gfx::R_LINE_TO, 6, -6};
 // Lucide "heart", filled like Arc's banner button.
 constexpr gfx::PathElement kHeartPath[] = {
     gfx::CANVAS_DIMENSIONS, 24,
@@ -409,6 +418,8 @@ MYARC_ICON(kKeyboardIcon, kKeyboardPath);
 MYARC_ICON(kSlidersIcon, kSlidersPath);
 MYARC_ICON(kHeartIcon, kHeartPath);
 MYARC_ICON(kChevronsUpDownIcon, kChevronsUpDownPath);
+MYARC_ICON(kSyncChevronRightIcon, kChevronRightPath);
+MYARC_ICON(kSyncChevronDownIcon, kChevronDownPath);
 MYARC_ICON(kPlusIcon, kPlusPath);
 MYARC_ICON(kMinusIcon, kMinusPath);
 MYARC_ICON(kPencilIcon, kPencilPath);
@@ -1054,6 +1065,82 @@ class SearchingSpinner : public views::View {
 BEGIN_METADATA(SearchingSpinner)
 END_METADATA
 
+// "Sync" above its card, then how many other devices sync, in the color of how
+// that goes, and a chevron. A press shows or hides the card's details.
+class SyncHeader : public views::Button {
+  METADATA_HEADER(SyncHeader, views::Button)
+
+ public:
+  explicit SyncHeader(PressedCallback callback)
+      : views::Button(std::move(callback)) {
+    SetLayoutManager(std::make_unique<views::BoxLayout>(
+                         views::BoxLayout::Orientation::kHorizontal,
+                         gfx::Insets::VH(0, 4), 5))
+        ->set_cross_axis_alignment(
+            views::BoxLayout::CrossAxisAlignment::kCenter);
+    auto* title = AddLabel(this, kTitle, 12, gfx::Font::Weight::SEMIBOLD,
+                           kAdvancedSectionText);
+    SetLinuxLineHeight(title, 16);
+    badge_ = AddChildView(std::make_unique<views::View>());
+    badge_->SetLayoutManager(std::make_unique<views::FillLayout>());
+    count_ = AddLabel(badge_, std::u16string(), 9, gfx::Font::Weight::BOLD,
+                      SK_ColorWHITE);
+    count_->SetLineHeight(kBadgeSize);
+    chevron_ = AddChildView(std::make_unique<views::ImageView>());
+    views::InstallRoundRectHighlightPathGenerator(this, gfx::Insets(), 4);
+    Show(0, SK_ColorTRANSPARENT, /*can_change=*/false, /*expanded=*/false);
+  }
+
+  // `color` says how syncing goes. 0 other devices hides the badge.
+  void Show(size_t count, SkColor color, bool can_change, bool expanded) {
+    const std::u16string number = base::NumberToString16(count);
+    // Open, the card lists them.
+    badge_->SetVisible(count > 0 && !expanded);
+    // Muted, with the number in a light tint: white on the full color is hard
+    // to read this small.
+    badge_->SetBackground(views::CreateRoundedRectBackground(
+        SkColorSetA(color, 0x3D), kBadgeSize / 2.f));
+    count_->SetEnabledColor(
+        color_utils::AlphaBlend(SK_ColorWHITE, color, 0.55f));
+    count_->SetText(number);
+    // A circle, until the number needs more room.
+    badge_->SetPreferredSize(gfx::Size(
+        number.size() < 2 ? kBadgeSize
+                          : count_->GetPreferredSize().width() + 6,
+        kBadgeSize));
+    chevron_->SetVisible(can_change);
+    chevron_->SetImage(ui::ImageModel::FromVectorIcon(
+        expanded ? kSyncChevronDownIcon : kSyncChevronRightIcon,
+        kAdvancedSectionText, 12));
+    SetEnabled(can_change);
+    std::u16string name = kTitle;
+    if (count > 0) {
+      name += u", " + number +
+              (count == 1 ? u" other device" : u" other devices");
+    }
+    SetAccessibleName(name);
+    if (!can_change) {
+      GetViewAccessibility().RemoveExpandCollapseState();
+    } else if (expanded) {
+      GetViewAccessibility().SetIsExpanded();
+    } else {
+      GetViewAccessibility().SetIsCollapsed();
+    }
+    InvalidateLayout();
+  }
+
+ private:
+  static constexpr char16_t kTitle[] = u"Sync";
+  static constexpr int kBadgeSize = 14;
+
+  raw_ptr<views::View> badge_ = nullptr;
+  raw_ptr<views::Label> count_ = nullptr;
+  raw_ptr<views::ImageView> chevron_ = nullptr;
+};
+
+BEGIN_METADATA(SyncHeader)
+END_METADATA
+
 // Grouped card for General > Direct Sync, in the manner of macOS's Bluetooth
 // settings. While its switch is on it lists the devices this browser syncs with
 // and the ones nearby, asks to compare codes while two devices pair, and keeps
@@ -1066,8 +1153,6 @@ class DirectSyncCard : public Panel, public views::TextfieldController {
  public:
   struct Actions {
     base::RepeatingClosure toggle;
-    // Shows or hides what is below the switch.
-    base::RepeatingClosure disclose;
     base::RepeatingClosure sync;
     base::RepeatingClosure leave;
     base::RepeatingCallback<void(const std::string& node_id)> pair;
@@ -1106,21 +1191,12 @@ class DirectSyncCard : public Panel, public views::TextfieldController {
     title_ = AddLabel(this, kDirectSyncLabel, 13, gfx::Font::Weight::NORMAL,
                       kCardText);
     title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-    // Not a Panel, whose fill can't change.
-    auto* badge = AddChildView(std::make_unique<views::View>());
-    MakeRow(badge, gfx::Insets::VH(1, 6), 0)
-        ->set_main_axis_alignment(views::BoxLayout::MainAxisAlignment::kCenter);
-    count_ = AddText(badge, std::u16string(), 11, gfx::Font::Weight::SEMIBOLD,
-                     SK_ColorWHITE);
     subtitle_ = AddLabel(this, kSubtitle, 11, gfx::Font::Weight::NORMAL,
                          kAdvancedRowSubtitle);
     subtitle_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
     subtitle_->SetMultiLine(true);
     SetLinuxLineHeight(title_, 18);
     SetLinuxLineHeight(subtitle_, 16);
-    disclose_ = AddChildView(std::make_unique<PillButton>(
-        actions_.disclose, kDetailsLabel, controls::Kind::kSecondary));
-    disclose_->SetVisible(false);
     toggle_ = AddChildView(std::make_unique<Switch>(
         actions_.toggle, kDirectSyncLabel, /*dark=*/true));
 
@@ -1157,28 +1233,9 @@ class DirectSyncCard : public Panel, public views::TextfieldController {
 
   void SetSubtitle(const std::u16string& text) { subtitle_->SetText(text); }
 
-  // Shows how many other devices sync, beside the title. 0 hides it.
-  // `color` says how it goes.
-  void SetCount(size_t count, SkColor color) {
-    count_->parent()->SetVisible(count > 0);
-    if (count > 0) {
-      count_->parent()->SetBackground(
-          views::CreateRoundedRectBackground(color, kBadgeRadius));
-      const std::u16string number = base::NumberToString16(count);
-      count_->SetText(number);
-      count_->GetViewAccessibility().SetName(
-          number + (count == 1 ? u" other device" : u" other devices"));
-    }
-    InvalidateLayout();
-  }
-
-  // Shows what is below the switch, and with `can_change` a button for it.
-  void SetExpanded(bool expanded, bool can_change) {
+  // Shows what is below the switch.
+  void SetExpanded(bool expanded) {
     body_->SetVisible(expanded);
-    disclose_->SetVisible(can_change);
-    disclose_->SetText(expanded ? u"Hide" : kDetailsLabel);
-    disclose_->SetAccessibleName(expanded ? u"Hide Direct Sync details"
-                                          : u"Show Direct Sync details");
     InvalidateLayout();
   }
 
@@ -1230,11 +1287,10 @@ class DirectSyncCard : public Panel, public views::TextfieldController {
       for (const auto& [label, is_main, is_self] : paired) {
         views::View* row = AddDeviceRow(paired_rows_, label);
         if (is_main) {
-          AddBadge(row, u"Main", SkColorSetA(kAccent, 0x2E), kFolderBlue);
+          AddTag(row, u"Main", kFolderBlue);
         }
         if (is_self) {
-          AddBadge(row, u"This device", SkColorSetA(SK_ColorWHITE, 0x14),
-                   kCardText);
+          AddTag(row, u"This device", kAdvancedRowSubtitle);
         }
       }
     }
@@ -1315,22 +1371,12 @@ class DirectSyncCard : public Panel, public views::TextfieldController {
     const int title_h = title_->GetPreferredSize().height();
     const int top_h = TopHeight(width());
     title_->SetBounds(kGeneralRowPad, kTopPad, text_w, title_h);
-    views::View* const count = count_->parent();
-    const gfx::Size count_size = count->GetPreferredSize();
-    count->SetBounds(
-        kGeneralRowPad + title_->GetPreferredSize().width() + kCountGap,
-        kTopPad + (title_h - count_size.height()) / 2,
-        std::max(count_size.width(), count_size.height()), count_size.height());
     subtitle_->SetBounds(kGeneralRowPad, kTopPad + title_h + kTextGap, text_w,
                          subtitle_->GetHeightForWidth(text_w));
     const gfx::Size toggle_size = toggle_->GetPreferredSize();
     toggle_->SetBounds(width() - kGeneralRowPad - toggle_size.width(),
                        (top_h - toggle_size.height()) / 2, toggle_size.width(),
                        toggle_size.height());
-    const gfx::Size disclose_size = disclose_->GetPreferredSize();
-    disclose_->SetBounds(toggle_->x() - kToggleGap - disclose_size.width(),
-                         (top_h - disclose_size.height()) / 2,
-                         disclose_size.width(), disclose_size.height());
     body_->SetBounds(0, top_h + 1, width(),
                      std::max(0, height() - top_h - 1));
   }
@@ -1348,9 +1394,6 @@ class DirectSyncCard : public Panel, public views::TextfieldController {
   using PairedRow = std::tuple<std::u16string, bool, bool>;
 
   static constexpr char16_t kPairLabel[] = u"Pair";
-  static constexpr char16_t kDetailsLabel[] = u"Details";
-  static constexpr int kToggleGap = 10;
-  static constexpr int kCountGap = 6;
   static constexpr int kTopPad = 8;
   static constexpr int kTextGap = 2;
   static constexpr int kBodyPad = 10;
@@ -1360,7 +1403,7 @@ class DirectSyncCard : public Panel, public views::TextfieldController {
   static constexpr int kDeviceRowHeight = 36;
   static constexpr int kDotSize = 8;
   static constexpr float kInsetRadius = 6;
-  static constexpr float kBadgeRadius = 9;
+  static constexpr int kPillHeight = 16;
   static constexpr SkColor kInsetFill = SkColorSetA(SK_ColorWHITE, 0x0A);
 
   static views::BoxLayout* MakeRow(views::View* view,
@@ -1400,14 +1443,15 @@ class DirectSyncCard : public Panel, public views::TextfieldController {
     return row;
   }
 
-  static void AddBadge(views::View* row,
-                       std::u16string text,
-                       SkColor fill,
-                       SkColor color) {
-    auto* badge = row->AddChildView(
-        std::make_unique<Panel>(fill, std::nullopt, kBadgeRadius));
-    MakeRow(badge, gfx::Insets::VH(2, 7), 0);
-    AddText(badge, std::move(text), 11, gfx::Font::Weight::MEDIUM, color);
+  // A tag, so no button's shape: small, with round ends and no fill.
+  static void AddTag(views::View* row, std::u16string text, SkColor color) {
+    auto* tag = row->AddChildView(std::make_unique<Panel>(
+        SkColorSetA(color, 0x14), SkColorSetA(color, 0x73), kPillHeight / 2.f));
+    MakeRow(tag, gfx::Insets::VH(0, 7), 0)
+        ->set_minimum_cross_axis_size(kPillHeight);
+    auto* label = AddLabel(tag, std::move(text), 10, gfx::Font::Weight::MEDIUM,
+                           color);
+    label->SetLineHeight(kPillHeight);
   }
 
   static views::View* AddInset(views::View* parent) {
@@ -1541,12 +1585,7 @@ class DirectSyncCard : public Panel, public views::TextfieldController {
 
   int TopTextWidth(int card_width) const {
     const int toggle_w = toggle_->GetPreferredSize().width();
-    const int disclose_w =
-        disclose_->GetVisible()
-            ? disclose_->GetPreferredSize().width() + kToggleGap
-            : 0;
-    return std::max(
-        80, card_width - 2 * kGeneralRowPad - toggle_w - disclose_w - 14);
+    return std::max(80, card_width - 2 * kGeneralRowPad - toggle_w - 14);
   }
 
   int TopHeight(int card_width) const {
@@ -1556,10 +1595,7 @@ class DirectSyncCard : public Panel, public views::TextfieldController {
 
   const Actions actions_;
   raw_ptr<views::Label> title_ = nullptr;
-  // Its parent is the badge around it.
-  raw_ptr<views::Label> count_ = nullptr;
   raw_ptr<views::Label> subtitle_ = nullptr;
-  raw_ptr<PillButton> disclose_ = nullptr;
   raw_ptr<Switch> toggle_ = nullptr;
   raw_ptr<views::View> body_ = nullptr;
   raw_ptr<views::Label> error_ = nullptr;
@@ -1827,16 +1863,13 @@ class GeneralPage : public views::View {
     UpdateWidevine();
 #endif
 
-    sync_title_ = AddLabel(content_, u"Sync", 12, gfx::Font::Weight::SEMIBOLD,
-                           kAdvancedSectionText);
-    sync_title_->SetHorizontalAlignment(gfx::ALIGN_LEFT);
-    SetLinuxLineHeight(sync_title_, 16);
+    sync_header_ = content_->AddChildView(
+        std::make_unique<SyncHeader>(base::BindRepeating(
+            &GeneralPage::ToggleSyncDetails, base::Unretained(this))));
     sync_card_ = content_->AddChildView(std::make_unique<DirectSyncCard>(
         DirectSyncCard::Actions{
             .toggle = base::BindRepeating(&GeneralPage::ToggleDirectSync,
                                           base::Unretained(this)),
-            .disclose = base::BindRepeating(&GeneralPage::ToggleSyncDetails,
-                                            base::Unretained(this)),
             .sync = base::BindRepeating(&GeneralPage::DirectSyncNow,
                                         base::Unretained(this)),
             .leave = base::BindRepeating(&GeneralPage::LeaveDirectSync,
@@ -1987,9 +2020,10 @@ class GeneralPage : public views::View {
     next_y = widevine_status_row_->bounds().bottom() + kGeneralGap;
 #endif
     const int sync_title_y = next_y + 5;
-    const int sync_title_h = sync_title_->GetPreferredSize().height();
-    sync_title_->SetBounds(kGeneralMargin + 4, sync_title_y, panel_width - 8,
-                           sync_title_h);
+    const gfx::Size header_size = sync_header_->GetPreferredSize();
+    const int sync_title_h = header_size.height();
+    sync_header_->SetBounds(kGeneralMargin, sync_title_y, header_size.width(),
+                            sync_title_h);
     sync_card_->SetBounds(kGeneralMargin, sync_title_y + sync_title_h + 6,
                           panel_width,
                           sync_card_->CardHeightForWidth(panel_width));
@@ -2236,8 +2270,9 @@ class GeneralPage : public views::View {
     if (enabled) {
       ShowDirectSyncStatus();
     } else {
-      sync_card_->SetCount(0, kBrandFaint);
-      sync_card_->SetExpanded(false, /*can_change=*/false);
+      sync_header_->Show(0, kBrandFaint, /*can_change=*/false,
+                         /*expanded=*/false);
+      sync_card_->SetExpanded(false);
     }
     InvalidateLayout();
   }
@@ -2336,14 +2371,11 @@ class GeneralPage : public views::View {
           (card.error.empty() ? card.sync_text : u"Needs attention") + u" · " +
           base::JoinString(names, u", "));
     }
-    // The open card lists them.
-    sync_card_->SetCount(
-        expanded ? 0
-                 : std::ranges::count_if(card.paired, [](const auto& device) {
-                     return !device.is_self;
-                   }),
-        card.error.empty() ? card.sync_color : kTileRed);
-    sync_card_->SetExpanded(expanded, can_hide);
+    sync_header_->Show(
+        std::ranges::count_if(card.paired,
+                              [](const auto& device) { return !device.is_self; }),
+        card.error.empty() ? card.sync_color : kTileRed, can_hide, expanded);
+    sync_card_->SetExpanded(expanded);
 
     const std::string session = request ? request->session_id : std::string();
     if (session != shown_session_) {
@@ -2631,7 +2663,7 @@ class GeneralPage : public views::View {
 
   const raw_ptr<Profile> profile_;
   PrefChangeRegistrar profile_registrar_;
-  raw_ptr<views::Label> sync_title_ = nullptr;
+  raw_ptr<SyncHeader> sync_header_ = nullptr;
   raw_ptr<DirectSyncCard> sync_card_ = nullptr;
   base::CallbackListSubscription sync_subscription_;
   // A typed code is on its way.

@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 0dabb7764594611945a317120e64a8cfa50f2751..90fd1289b7b727da33b3db7e14202fc12feb1e4a 100644
+index 0dabb7764594611945a317120e64a8cfa50f2751..0aae7628a9606a4461f7effdc825284ef915c3e2 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -10,8 +10,28 @@
@@ -277,7 +277,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..90fd1289b7b727da33b3db7e14202fc1
  
  #if BUILDFLAG(IS_CHROMEOS)
  #include "ash/constants/ash_switches.h"
-@@ -661,4693 +787,12858 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
+@@ -661,4693 +787,12864 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
    return dst->HitTestPoint(*point);
  }
  
@@ -10429,11 +10429,11 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..90fd1289b7b727da33b3db7e14202fc1
 -    if (active_contents) {
 -      UpdateAccessibleURLForRootView(active_contents->GetURL());
 -    }
-   }
+-  }
 -
 -  if (change.type() != TabStripModelChange::kInserted) {
 -    return;
--  }
+   }
 -
 -  for ([[maybe_unused]] const auto& contents : change.GetInsert()->contents) {
 -#if defined(USE_AURA)
@@ -11375,7 +11375,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..90fd1289b7b727da33b3db7e14202fc1
 +                        .agent = space.agent,
 +                        .order = space.order});
 +    }
-   }
++  }
 +  // Then the agent Space, from the Agent Profile, last as in its own window.
 +  // Only its marked Space shows: agents have no other.
 +  if (!myarc::IsAgentProfileDir(own) &&
@@ -11401,7 +11401,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..90fd1289b7b727da33b3db7e14202fc1
 +                        .order = space.order});
 +      break;
 +    }
-+  }
+   }
 +  return result;
  }
  
@@ -11966,6 +11966,12 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..90fd1289b7b727da33b3db7e14202fc1
 -      const bool is_vertical = !controller->ShouldDisplayVerticalTabs();
 -      tabs::RecordVerticalTabStripModeChanged(
 -          is_vertical, tabs::VerticalTabStripEntryPoint::kSystemContextMenu);
++  // The adapter isn't ready from here on, which would bring Chromium's own tab
++  // strip up until the window closes. What is on screen stays; cancelling the
++  // quit refreshes it.
++  if (browser_shutdown::IsTryingToQuit()) {
++    return;
++  }
 +  if (myarc_pending_space_ && myarc_workspace_adapter_->ready()) {
 +    // Posted, since this may run inside the adapter's own notification.
 +    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
@@ -16848,7 +16854,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..90fd1289b7b727da33b3db7e14202fc1
  
  bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
  #if BUILDFLAG(IS_MAC)
-@@ -5424,7 +13715,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
+@@ -5424,7 +13721,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
      // GetActiveWebContents can return null for example under Purify when
      // the animations are running slowly and this function is called on a timer
      // through LoadingAnimationCallback.
@@ -16858,7 +16864,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..90fd1289b7b727da33b3db7e14202fc1
    }
  }
  
-@@ -5554,6 +13846,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
+@@ -5554,6 +13852,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
  
  void BrowserView::UpdateUIForContents(WebContents* contents,
                                        bool should_layout_immediately) {
@@ -16869,7 +16875,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..90fd1289b7b727da33b3db7e14202fc1
    TRACE_EVENT0("ui", "BrowserView::UpdateUIForContents");
    bool needs_layout = MaybeShowBookmarkBar(contents);
  
-@@ -5770,12 +14066,27 @@ void BrowserView::LoadAccelerators() {
+@@ -5770,12 +14072,27 @@ void BrowserView::LoadAccelerators() {
    views::FocusManager* focus_manager = GetFocusManager();
    CHECK(focus_manager, base::NotFatalUntil::M162);
  
@@ -16897,7 +16903,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..90fd1289b7b727da33b3db7e14202fc1
  #endif
    const std::vector<AcceleratorMapping> accelerator_list(GetAcceleratorList());
    for (const auto& entry : accelerator_list) {
-@@ -5806,6 +14117,12 @@ void BrowserView::LoadAccelerators() {
+@@ -5806,6 +14123,12 @@ void BrowserView::LoadAccelerators() {
  #endif
  
      ui::Accelerator accelerator(entry.keycode, entry.modifiers);
@@ -16910,7 +16916,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..90fd1289b7b727da33b3db7e14202fc1
      accelerator_table_[accelerator] = entry.command_id;
  
      // Also register with the focus manager.
-@@ -5813,6 +14130,56 @@ void BrowserView::LoadAccelerators() {
+@@ -5813,6 +14136,56 @@ void BrowserView::LoadAccelerators() {
          accelerator, ui::AcceleratorManager::kNormalPriority, this);
    }
  
