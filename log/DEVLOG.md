@@ -3343,4 +3343,9 @@ Open: live `m5` <-> `x1` test with blank tabs open, and the Linux build. On Linu
 
 Doubled Favorites t041b: the real cause was Chromium's own `pinned_tabs` pref. When the last session isn't restored, Chromium opens that list at launch; the tabs have no row, and `BindTabs` saved each as a new Favorite, so every such launch added a set. `StartupTabProviderImpl::GetPinnedTabs` now returns nothing in myArc, and the `BindTabs` guard from t041 stays as a second line of defence.
 Checks: on `x1`, one launch of v1.2.2 turned 9 Favorites into 27, and the 18 new ones matched its `pinned_tabs` list in order; export_patches --check; macOS release build.
-Open: not run on Linux yet, and no test covers the launch itself.
+Also checked on Linux: in headless Sway on `bb8`, a seeded profile went from 3 Favorites to 12 over three launches on v1.2.2 and stayed at 3 with the fix. Closing the last window ended the process on both.
+Open: no automated test covers the launch itself.
+
+Settings t042: Direct Sync in General is one row with its status once a device is paired, with Details to open it, and a badge that counts the other devices in the color of the sync state (red for any error). A pair request or a code opens it. The Profile Settings row, copied from Arc, is gone: Profiles has its own tab.
+Checks: gn check, macOS release build, and background captures of the closed, open and error states against stand-in helpers. `m5` (v1.2.2) and `x1` (fixed build) paired live with blank tabs open: each edit crossed once, then neither wrote for over two minutes.
+Open: the new Settings row has not been seen on Linux.

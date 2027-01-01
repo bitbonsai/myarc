@@ -2,6 +2,13 @@
 
 One entry per release, newest first, written for people using myArc. The homepage's Recent updates dialog shows them, and the build stops when the version in `release.json` has no entry here.
 
+## v1.2.3 (2027-01-01)
+
+- Fixed Favorites doubling when myArc opened without restoring the last session. Remove copies you already have yourself.
+- Fixed Direct Sync sending changes back and forth every few seconds while a New Tab was open. Update myArc on every computer you sync.
+- After pairing, Direct Sync in `Settings > General` is one row. Its badge counts your other computers: green is synced, red needs attention. Click **Details** for the rest.
+- Removed the Profile Settings shortcut from General. Use the **Profiles** tab.
+
 ## v1.2.2 (2026-12-29)
 
 - Upgraded Direct Sync to browser-wide multi-Profile sync with Bluetooth-style Nearby pairing (with relay fallback past firewalls), 6-character codes (`A7K 9P2`), source-of-truth initial sync with `.pre-sync.bak` backups, and **Main** / **This device** labels.
