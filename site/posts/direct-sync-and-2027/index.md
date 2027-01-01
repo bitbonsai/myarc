@@ -1,5 +1,5 @@
 ---
-title: "Direct Sync, Linux glass, and a 2027 teaser"
+title: "Sync Mac + Linux with no account, hello 2027!"
 summary: "Ending 2026 with myArc 1.2.2: peer-to-peer Direct Sync across macOS and Linux with no account, frosted glass and Omarchy fixes on Linux, Live Folders for RSS, and a tease of Bloodscape."
 date: 2026-12-31
 draft: false
