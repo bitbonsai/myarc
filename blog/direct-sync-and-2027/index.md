@@ -10,7 +10,7 @@ December 31, 2026
 
 Happy New Year!
 
-[Arc stopped working on December 22](https://myarc.dev/blog/long-live-arc/). **myArc** was already my default browser, and now even more than before. Before 2026 wraps up, **myArc** 1.2.2 is out, and we just crossed 950 downloads on GitHub (almost 1,000, though I have no idea how many of you are still using it since nothing in the browser tracks that).
+[Arc stopped working on December 22](https://myarc.dev/blog/long-live-arc/). **myArc** was already my default browser, and now even more than before. Before 2026 wraps up, **myArc** 1.2 is out, and we just crossed 950 downloads on GitHub (almost 1,000, though I have no idea how many of you are still using it since nothing in the browser tracks that).
 
 ## Profiles and Spaces, synced with no account
 
@@ -18,7 +18,7 @@ On my Mac I could already sync my Spaces through iCloud Drive. That didn't help 
 
 Having to sign up to use a browser was one of the things that annoyed me about Arc, and I didn't want that back. Imagine me asking you to create a **myArc** account just to reach your own tabs. Big nope. 🙅‍♂️
 
-So **myArc** 1.2.2 ships **Direct Sync**, built on [iroh](https://iroh.computer/). Your whole sidebar (Profiles, Spaces, tabs, and settings, in the exact order you arranged them) stays in sync across your Mac and Linux machines over end-to-end encrypted peer-to-peer connections, with no server and no account.
+So **myArc** 1.2.3 ships **Direct Sync**, built on [iroh](https://iroh.computer/). Your whole sidebar (Profiles, Spaces, tabs, and settings, in the exact order you arranged them) stays in sync across your Mac and Linux machines over end-to-end encrypted peer-to-peer connections, with no server and no account.
 
 [![Direct Sync in Settings > General showing MacBook Pro as Main and ThinkPad X1 synced](https://myarc.dev/blog/direct-sync-and-2027/direct-sync.1f50f7111554.webp)](https://myarc.dev/blog/direct-sync-and-2027/direct-sync.1f50f7111554.webp)
 
@@ -74,7 +74,7 @@ Remember Netscape Navigator? I miss the days when the web felt a little freer, b
 
 Both browsers live side by side now. **myArc** is the Chromium reference: latest Chromium, full extensions, and less than half Chrome's memory at 10 tabs in [our benchmarks](https://myarc.dev/benchmarks/) (218 MiB vs 536 MiB, at 0.2% idle CPU). **Bloodscape** is where I push what a browser can be without Chromium underneath: 34.8 MB on disk instead of Chrome's 793 MB, and ready for an agent in 12 ms.
 
-If you haven't tried **myArc** 1.2.2 yet, [grab it here](https://myarc.dev/download/) and [open an issue](https://github.com/bitbonsai/myarc/issues) for anything that gets in your way.
+If you haven't tried **myArc** 1.2.3 yet, [grab it here](https://myarc.dev/download/) and [open an issue](https://github.com/bitbonsai/myarc/issues) for anything that gets in your way.
 
 Have a great 2027! 🎉
 

@@ -8,7 +8,7 @@ December 2026
 
 December 31, 2026
 
-Ending 2026 with myArc 1.2.2: peer-to-peer Direct Sync across macOS and Linux with no account, frosted glass and Omarchy fixes on Linux, Live Folders for RSS, and a tease of Bloodscape.
+Direct Sync keeps my whole myArc setup the same on my Mac and my Linux laptop, with no account. Also: frosted glass on Linux, RSS in the sidebar, and Bloodscape, the browser I'm building without Chromium.
 
 ## [The king is dead, long live the king](https://myarc.dev/blog/long-live-arc/)
 
