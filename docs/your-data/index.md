@@ -29,7 +29,7 @@ To export from myArc, open `Settings > Advanced` and click Export… under Expor
 
 Direct Sync keeps all your regular Profiles, Spaces, tabs, and portable settings in sync directly between your macOS and Linux computers using [iroh](https://iroh.computer/) (`iroh-docs`, `iroh-blobs`, and `iroh-gossip`). It is off by default. When it is off, myArc does not start the sync helper (`myarc-sync`) or open any sync sockets. The Agent Profile, Incognito, and Guest windows never sync.
 
-The computer where you start pairing is the **Main** device (source of truth). Before initial sync applies, the joining computer backs up each local workspace to `myarc-workspace-v1.json.pre-sync.bak` and replaces its Spaces with the Main device's so Profiles never collide or duplicate pins.
+The computer where you start pairing is the **Main** device. Its Spaces replace those on the joining computer, including Today tabs. The joining computer first backs up each Profile's Spaces to `myarc-workspace-v1.json.pre-sync.bak`.
 
 To pair two computers on the same network:
 
@@ -39,7 +39,16 @@ To pair two computers on the same network:
 
 To pair computers on different networks, click **With code** on both computers. Read the 6-character rotating code (for example `A7K 9P2`, valid for 2 minutes) from the **Main** computer, enter it on the joining computer, and click **Pair**.
 
-Once paired, **My Devices** lists every synced computer with **Main** and **This device** badges. Changes sync two-way over end-to-end encrypted QUIC connections whenever both computers are online (falling back to iroh relays when a firewall or NAT blocks direct UDP), and catch up automatically when an offline computer reconnects. Click **Sync** for an immediate check, or **Leave** to disconnect a computer from the shared document.
+Once paired, Direct Sync shrinks to one row. The badge beside **Sync** counts your other computers, and its color is the sync state:
+
+- Green: synced
+- Blue: syncing
+- Gray: starting, paired or offline
+- Red: needs attention
+
+Click **Sync** above the row to open it. **My Devices** lists every synced computer and labels **Main** and **This device**.
+
+Changes sync two-way over end-to-end encrypted QUIC connections whenever both computers are online (falling back to iroh relays when a firewall or NAT blocks direct UDP), and catch up automatically when an offline computer reconnects. In **My Devices**, click **Sync** to check now, or **Leave** to disconnect a computer from the shared document.
 
 Local sync keys and `iroh-docs` state live in `<UserDataDir>/myarc-iroh-sync/` with mode `0700` and never leave the device. Treat a pairing code like a one-time password: anyone who enters it before it expires or rotates can join your sync document.
 
@@ -53,6 +62,7 @@ Profiles that already had Folder Sync enabled keep syncing until you turn Direct
 These stay on each computer:
 
 - cookies, saved passwords, history and extensions
+- blank tabs, such as a New Tab
 - window sizes and positions
 - the permission for agents to control myArc
 - Widevine, WebKit playback and content blocker settings
