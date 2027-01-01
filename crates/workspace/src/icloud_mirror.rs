@@ -41,7 +41,7 @@ use std::path::{Path, PathBuf};
 
 use crate::json_codec::{self, CodecError, FILE_NAME, Value, object_get};
 use crate::merge::{align, has_saved_items, merge_diverged, merge_snapshots, same_content};
-use crate::{Workspace, WorkspaceError, WorkspaceSnapshot, store, sync_folder};
+use crate::{Item, Placement, Workspace, WorkspaceError, WorkspaceSnapshot, store, sync_folder};
 
 /// The workspace as last synced, kept in the local Profile directory. Not the name used with the single shared mirror, whose base says
 /// nothing about a per-Profile file.
@@ -331,8 +331,10 @@ pub(crate) fn read_mirror(path: &Path, max: usize) -> Result<Option<Vec<u8>>, Mi
 }
 
 /// `snapshot` without what belongs to one device: its windows, its
-/// browser-open clock, and the view times read from that clock. With another
-/// device's clock, Today tabs here would expire early.
+/// browser-open clock, the view times read from that clock, and Today tabs with
+/// no page to open elsewhere, such as a New Tab. With another device's clock,
+/// Today tabs here would expire early. A tab without a page lasts only where it
+/// is open: the other device would drop it, this one add it again, and so on.
 fn shared(snapshot: &WorkspaceSnapshot) -> WorkspaceSnapshot {
     let mut shared = snapshot.clone();
     shared.windows.clear();
@@ -341,6 +343,19 @@ fn shared(snapshot: &WorkspaceSnapshot) -> WorkspaceSnapshot {
     for item in &mut shared.items {
         item.last_viewed_secs = 0;
     }
+    let blank = |item: &Item| {
+        matches!(item.placement, Placement::Temporary { .. }) && item.canonical_url.is_none()
+    };
+    let blanks: BTreeSet<_> = snapshot
+        .items
+        .iter()
+        .filter(|i| blank(i))
+        .map(|i| i.id)
+        .collect();
+    shared.items.retain(|item| !blanks.contains(&item.id));
+    shared
+        .splits
+        .retain(|split| !blanks.contains(&split.left) && !blanks.contains(&split.right));
     shared
 }
 
@@ -396,7 +411,8 @@ impl Base {
 /// sync a union.
 fn read_base(path: &Path) -> Option<Base> {
     let bytes = read_untrusted(path, MAX_MIRROR_BYTES).ok().flatten()?;
-    let snapshot = decode(path, &bytes).ok()?;
+    // Older builds synced tabs without a page.
+    let snapshot = shared(&decode(path, &bytes).ok()?);
     let mirror = match extra_field(&bytes, MIRROR_KEY) {
         Some(value) => value.as_str()?.to_owned(),
         // Older builds kept a copy of the mirror itself.
@@ -555,9 +571,14 @@ pub fn prepare(
                 merge(base.as_ref(), &local, &remote, &remote_hash, &listed).map_err(failed)?;
             unchanged = !observed.is_empty()
                 && match &base {
+                    // A tab without a page still takes an ID here.
                     Some(base) if base.mirror == remote_hash => {
-                        json_codec::encode_workspace_json(&shared(&merged))
-                            == json_codec::encode_workspace_json(&base.snapshot)
+                        let counters = |snapshot: &WorkspaceSnapshot| WorkspaceSnapshot {
+                            next_item_id: 0,
+                            ..snapshot.clone()
+                        };
+                        json_codec::encode_workspace_json(&counters(&shared(&merged)))
+                            == json_codec::encode_workspace_json(&counters(&base.snapshot))
                     }
                     // Another device's IDs are no reason to write.
                     _ => {
@@ -972,6 +993,53 @@ mod tests {
         );
         assert_eq!(looks(&mac), std::slice::from_ref(&personal));
         assert_eq!(looks(&linux), [personal]);
+    }
+
+    /// A tab on a blank page has a row only where it is open: the browser adds one
+    /// for a live tab without, and drops one without a live tab.
+    #[test]
+    fn blank_tabs_stay_on_their_device() {
+        let dirs = Dirs::new();
+        let mac = Peer::new(&dirs, "peer-a", &[START, A]);
+        let linux = Peer::new(&dirs, "peer-b", &[START, A]);
+        exchange(&mac, &linux, &mut [Vec::new(), Vec::new()]);
+        let blanks = |peer: &Peer| {
+            let items = load(&peer.local.join(FILE_NAME)).items;
+            items.iter().filter(|i| i.canonical_url.is_none()).count()
+        };
+        let bind = |peer: &Peer, open: usize| {
+            let path = peer.local.join(FILE_NAME);
+            let mut workspace = Workspace::from_snapshot(load(&path)).unwrap();
+            if open == 0 {
+                workspace.reconcile_live_items(&[]).unwrap();
+            }
+            for _ in blanks(peer)..open {
+                let space = workspace.snapshot().spaces[0].id;
+                workspace.add_temporary_item(space).unwrap();
+            }
+            save(&path, &workspace.snapshot());
+        };
+        bind(&mac, 2);
+        let mut sent = mac.sync(None);
+        for _ in 0..6 {
+            let Some(bytes) = sent else { break };
+            linux.sync(Some(&bytes));
+            bind(&linux, 0);
+            sent = linux.sync(None);
+            if let Some(bytes) = &sent {
+                mac.sync(Some(bytes));
+                bind(&mac, 2);
+                sent = mac.sync(None);
+            }
+        }
+        assert_eq!(sent, None, "blank tabs bounce");
+        assert_eq!((blanks(&mac), blanks(&linux)), (2, 0));
+        // An edit still goes through, and leaves them alone.
+        remove(&mac, A);
+        let sent = mac.sync(None).expect("the edit is pushed");
+        assert_eq!(linux.sync(Some(&sent)), None);
+        assert_eq!(linux.urls(), [START]);
+        assert_eq!((blanks(&mac), blanks(&linux)), (2, 0));
     }
 
     #[test]

@@ -522,6 +522,10 @@ struct Runtime : base::SupportsUserData::Data {
   bool favorites_warm_scheduled = false;
   bool complete = false;
   bool shutting_down = false;
+  // Whether natively pinned tabs without a row become Favorites, as in a Profile
+  // from before myArc. Set when its tabs are first bound: one with Favorites has
+  // its own, and such a tab only lost track of the one it shows.
+  std::optional<bool> migrates_pins;
 };
 
 Runtime& ForProfile(Profile& profile) {
@@ -1290,6 +1294,12 @@ foundation::MutationResult BrowserWorkspaceAdapter::BindTabs() {
     return Fail("This window is still opening. Try again in a moment.");
   legacy_pending_ = false;
   binding_warning_.clear();
+  std::optional<bool>& migrates_pins = ForProfile(*profile_).migrates_pins;
+  if (!migrates_pins) {
+    migrates_pins = std::ranges::none_of(state->items, [](const auto& row) {
+      return row.placement == foundation::PlacementKind::Favorite;
+    });
+  }
   for (int i = 0; i < tabs_->count(); ++i) {
     auto* contents = tabs_->GetWebContentsAt(i);
     if (contents->GetBrowserContext() != profile_)
@@ -1314,8 +1324,22 @@ foundation::MutationResult BrowserWorkspaceAdapter::BindTabs() {
         if (item)
           live.push_back(item);
       }
-      if (const uint64_t dormant = service_->DormantTemporaryItem(
-              space, contents->GetLastCommittedURL().spec(), live)) {
+      const auto& url = contents->GetLastCommittedURL();
+      const auto favorite =
+          binding->legacy() && tabs_->IsTabPinned(i) && !*migrates_pins
+              ? std::ranges::find_if(
+                    state->items,
+                    [&](const auto& row) {
+                      return row.placement ==
+                                 foundation::PlacementKind::Favorite &&
+                             row.has_url && !std::ranges::contains(live, row.id) &&
+                             GURL(std::string(row.canonical_url)) == url;
+                    })
+              : state->items.end();
+      if (favorite != state->items.end()) {
+        binding->Rebind(favorite->id, space);
+      } else if (const uint64_t dormant = service_->DormantTemporaryItem(
+                     space, url.spec(), live)) {
         binding->Rebind(dormant, space);
         SaveTitle(*profile_, *contents, dormant);
       } else {
@@ -1352,7 +1376,7 @@ foundation::MutationResult BrowserWorkspaceAdapter::BindTabs() {
           return Fail("Workspace metadata became unavailable during binding.");
       }
     }
-    if (binding->legacy() && tabs_->IsTabPinned(i)) {
+    if (binding->legacy() && tabs_->IsTabPinned(i) && *migrates_pins) {
       // Failed/lazy legacy saves retain their native pin and retry on page
       // changes. Stale saved IDs never enter this migration path.
       auto result = service_->SetPlacement(
