@@ -314,7 +314,7 @@ HTML: https://myarc.dev/blog/
 
 December 2026
 
-## [Direct Sync, Linux glass, and a 2027 teaser](https://myarc.dev/blog/direct-sync-and-2027/)
+## [Sync Mac \+ Linux with no account, hello 2027!](https://myarc.dev/blog/direct-sync-and-2027/)
 
 December 31, 2026
 
@@ -3638,7 +3638,7 @@ HTML: https://myarc.dev/blog/direct-sync-and-2027/
 
 [All posts](https://myarc.dev/blog/)
 
-# Direct Sync, Linux glass, and a 2027 teaser
+# Sync Mac \+ Linux with no account, hello 2027!
 
 December 31, 2026
 
