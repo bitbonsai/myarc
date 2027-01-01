@@ -3685,13 +3685,13 @@ Bloodscape onboarding and live browser demo.
 
 Remember Netscape Navigator? I miss the days when the web felt a little freer, before Communicator came along and ruined it. That's where **Bloodscape** gets its name. Go take a look at [bloodscape.org](https://bloodscape.org).
 
----
+## What about myarc and bloodscape?
 
 Both browsers live side by side now. **myArc** is the Chromium reference: latest Chromium, full extensions, and less than half Chrome's memory at 10 tabs in [our benchmarks](https://myarc.dev/benchmarks/) (218 MiB vs 536 MiB, at 0.2% idle CPU). **Bloodscape** is where I push what a browser can be without Chromium underneath: 34.8 MB on disk instead of Chrome's 793 MB, and ready for an agent in 12 ms.
 
 If you haven't tried **myArc** 1.2.2 yet, [grab it here](https://myarc.dev/download/) and [open an issue](https://github.com/bitbonsai/myarc/issues) for anything that gets in your way.
 
-Have a great 2027!
+Have a great 2027! 🎉
 
 Launch fireworks
 
