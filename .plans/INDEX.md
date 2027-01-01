@@ -1,6 +1,6 @@
 # Index
 
-Tracker for active work. Release evidence lives in docs/SCORECARD.md; ranked blockers in docs/GAPS.md. Updated 2026-12-21 for `v1.0.7` (macOS, Linux, and iPadOS TestFlight).
+Tracker for active work. Release evidence lives in docs/SCORECARD.md; ranked blockers in docs/GAPS.md. Updated 2026-12-31 for `v1.2.2` (macOS, Linux, and iPadOS TestFlight).
 
 ## Active
 
@@ -26,10 +26,10 @@ Tracker for active work. Release evidence lives in docs/SCORECARD.md; ranked blo
 
 ## Recently shipped
 
+- `v1.2.2` (2026-12-31): Direct Sync v3 multi-profile fixes (exact Space ID adoption, Main/This device badges, 3-way order sync for Favorites/Pins/folders/Spaces, firewall relay fallback + prompt sync retry) and Linux Omarchy default-browser onboarding fix, shipped across macOS, all 8 Linux packages, Homebrew tap, and `myarc.dev`.
 - `v1.0.7` (2026-12-21): refined the top-edge page load progress bar with a left-anchored translucent cyan-blue Tron glow clipped to the page card's rounded corners, published Bonsai Browser for iPadOS public TestFlight (`https://testflight.apple.com/join/Fv5JPBt7`), and refreshed `/download/` and primary CTA hover polish on `myarc.dev`.
 - `v1.0.6` (2026-12-21): added animated top-edge page load progress bar (`myarc::PageLoadProgressBar`) on `ContentsContainerView`.
 - `v1.0.5` (2026-12-21): global Settings search (`Cmd+F` / `Ctrl+F`), CLI auto-launch when closed, remembered Switch to Agent Space checkbox, no Full Screen on restart/quit flash, macOS 26 glass sheet corner fix, Profiles Settings crash fix, and friendly iCloud Drive permission error.
 - `v1.0.4` (2026-12-20): preserved Space theme colors, grain, and rounded page card corners during macOS browser Full Screen (while keeping video fullscreen edge-to-edge).
-- `v1.0.3` (2026-12-20): interactive Capture Region Selection overlay, macOS Full Screen Profile switching (#20), draggable sidebar footer Profile reordering (#21), CLI/MCP workspace commands, and SemVer releases.
 
 Archived plans: .archive/
