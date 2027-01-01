@@ -17,7 +17,7 @@ On my Mac I could already sync my Spaces through iCloud Drive. That didn't help 
 
 Having to sign up to use a browser was one of the things that annoyed me about Arc, and I didn't want that back. Imagine me asking you to create a **myArc** account just to reach your own tabs. Big nope. 🙅‍♂️
 
-So **myArc** 1.2.3 ships **Direct Sync**, built on [iroh](https://iroh.computer/). Your whole sidebar (Profiles, Spaces, tabs, and settings, in the exact order you arranged them) stays in sync across your Mac and Linux machines over end-to-end encrypted peer-to-peer connections, with no server and no account.
+So **myArc** 1.2.3 ships **Direct Sync**, built on [iroh](https://iroh.computer/). Your whole sidebar (Profiles, Spaces, tabs, and settings, in the exact order you arranged them) stays in sync across your Mac and Linux machines over end-to-end encrypted peer-to-peer connections, with no myArc server and no account.
 
 ![Direct Sync in Settings > General showing MacBook Pro as Main and ThinkPad X1 synced](direct-sync.png)
 
