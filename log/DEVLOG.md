@@ -3351,3 +3351,5 @@ Checks: gn check, macOS release build, and background captures of the closed, op
 Open: the new Settings row has not been seen on Linux.
 
 Quit flash t043: once a quit starts, the workspace adapter isn't ready, so `RefreshMyarcWorkspaceSidebar` cleared the sidebar and brought up Chromium's own tab strip until the window closed. It now leaves what is on screen; a cancelled quit refreshes it.
+Checks: in headless Sway with a page that takes 0.9 s to close, Ctrl+Q on v1.2.2 showed an empty sidebar until the window closed, three times of three, and the fixed build kept its sidebar. Use `wtype -s 700` before the keys there, or the press arrives before the window takes the new keyboard.
+Also: Linux window titles end in "myArc". Chromium's title format named Chromium.

@@ -1,5 +1,5 @@
 diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
-index 0dabb7764594611945a317120e64a8cfa50f2751..0aae7628a9606a4461f7effdc825284ef915c3e2 100644
+index 0dabb7764594611945a317120e64a8cfa50f2751..59de3415979c6dfdf99355d14899fee4716af12f 100644
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
 @@ -10,8 +10,28 @@
@@ -277,7 +277,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..0aae7628a9606a4461f7effdc825284e
  
  #if BUILDFLAG(IS_CHROMEOS)
  #include "ash/constants/ash_switches.h"
-@@ -661,4693 +787,12864 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
+@@ -661,4693 +787,12873 @@ bool ConvertedHitTest(views::View* src, views::View* dst, gfx::Point* point) {
    return dst->HitTestPoint(*point);
  }
  
@@ -8026,8 +8026,17 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..0aae7628a9606a4461f7effdc825284e
 +
 +std::u16string BrowserView::GetWindowTitle() const {
 +  if (IsMyarcWorkspaceBlank()) {
-+    return u"Empty Space - myarc";
++    return u"Empty Space - myArc";
 +  }
++#if BUILDFLAG(IS_LINUX)
++  // Chromium's format names Chromium, in every language.
++  if (HasMyarcWorkspaceSidebar() &&
++      browser_->GetType() == BrowserWindowInterface::Type::TYPE_NORMAL) {
++    return WindowMetadataController::From(browser_.get())
++               ->GetWindowTitleForCurrentTab(false /* include_app_name */) +
++           u" - myArc";
++  }
++#endif
 +  std::u16string title =
 +      WindowMetadataController::From(browser_.get())
 +          ->GetWindowTitleForCurrentTab(true /* include_app_name */);
@@ -16854,7 +16863,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..0aae7628a9606a4461f7effdc825284e
  
  bool BrowserView::AcceleratorPressed(const ui::Accelerator& accelerator) {
  #if BUILDFLAG(IS_MAC)
-@@ -5424,7 +13721,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
+@@ -5424,7 +13730,8 @@ void BrowserView::LoadingAnimationCallback(base::TimeTicks timestamp) {
      // GetActiveWebContents can return null for example under Purify when
      // the animations are running slowly and this function is called on a timer
      // through LoadingAnimationCallback.
@@ -16864,7 +16873,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..0aae7628a9606a4461f7effdc825284e
    }
  }
  
-@@ -5554,6 +13852,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
+@@ -5554,6 +13861,10 @@ bool BrowserView::MaybeUpdateDevtools(content::WebContents* contents) {
  
  void BrowserView::UpdateUIForContents(WebContents* contents,
                                        bool should_layout_immediately) {
@@ -16875,7 +16884,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..0aae7628a9606a4461f7effdc825284e
    TRACE_EVENT0("ui", "BrowserView::UpdateUIForContents");
    bool needs_layout = MaybeShowBookmarkBar(contents);
  
-@@ -5770,12 +14072,27 @@ void BrowserView::LoadAccelerators() {
+@@ -5770,12 +14081,27 @@ void BrowserView::LoadAccelerators() {
    views::FocusManager* focus_manager = GetFocusManager();
    CHECK(focus_manager, base::NotFatalUntil::M162);
  
@@ -16903,7 +16912,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..0aae7628a9606a4461f7effdc825284e
  #endif
    const std::vector<AcceleratorMapping> accelerator_list(GetAcceleratorList());
    for (const auto& entry : accelerator_list) {
-@@ -5806,6 +14123,12 @@ void BrowserView::LoadAccelerators() {
+@@ -5806,6 +14132,12 @@ void BrowserView::LoadAccelerators() {
  #endif
  
      ui::Accelerator accelerator(entry.keycode, entry.modifiers);
@@ -16916,7 +16925,7 @@ index 0dabb7764594611945a317120e64a8cfa50f2751..0aae7628a9606a4461f7effdc825284e
      accelerator_table_[accelerator] = entry.command_id;
  
      // Also register with the focus manager.
-@@ -5813,6 +14136,56 @@ void BrowserView::LoadAccelerators() {
+@@ -5813,6 +14145,56 @@ void BrowserView::LoadAccelerators() {
          accelerator, ui::AcceleratorManager::kNormalPriority, this);
    }
  

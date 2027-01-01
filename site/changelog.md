@@ -5,9 +5,10 @@ One entry per release, newest first, written for people using myArc. The homepag
 ## v1.2.3 (2027-01-01)
 
 - Fixed Favorites doubling when myArc opened without restoring the last session. Remove copies you already have yourself.
-- Fixed Direct Sync sending changes back and forth every few seconds while a New Tab was open. Update myArc on every computer you sync.
-- After pairing, Direct Sync in `Settings > General` is one row. The badge beside **Sync** counts your other computers: green is synced, red needs attention. Click it for the rest.
+- Fixed Direct Sync sending changes back and forth while a New Tab was open. Update myArc on every computer you sync.
+- Direct Sync in `Settings > General` is one row after pairing. The badge beside **Sync** counts your other computers: green is synced, red needs attention. Click it for the rest.
 - Removed the Profile Settings shortcut from General. Use the **Profiles** tab.
+- Linux windows are titled myArc, not Chromium, and keep their sidebar while quitting.
 
 ## v1.2.2 (2026-12-29)
 
