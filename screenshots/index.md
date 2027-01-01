@@ -10,7 +10,7 @@ Real captures from macOS, Linux, and iPadOS, grouped by feature so the platforms
 - [Spaces & Profiles](#spaces-profiles): [Profiles](#profiles), [Space menu](#space-menu), [Space icons & emoji](#space-icons), [Library](#library)
 - [Navigation & Multitasking](#navigation): [Command Bar](#command-bar), [Favorite unread badges](#favorite-badges), [Peek](#peek), [Split View](#split-view), [Little Arc](#little-arc), [Mini Player](#mini-player), [Picture-in-Picture](#picture-in-picture), [Folders](#folders), [Multi-select](#multi-select)
 - [Boosts, RSS & Agents](#extras): [Boosts](#boosts), [RSS reader](#rss), [Local development](#local-development), [Browser control approval](#browser-control-approval), [Agent Space](#agent-space), [Import from another browser](#arc-import)
-- [Settings & Shortcuts](#settings): [Shortcuts](#shortcuts), [Air Traffic Control](#air-traffic-control), [Site Search](#site-search)
+- [Settings & Shortcuts](#settings): [Direct Sync](#direct-sync), [Shortcuts](#shortcuts), [Air Traffic Control](#air-traffic-control), [Site Search](#site-search)
 
 ## Workspace & Themes
 
@@ -152,6 +152,13 @@ Page customization, feed reading, Arc import and opt-in agent control, all built
 ## Settings & Shortcuts
 
 Remap 84 commands, decide whether websites or myArc win a shortcut conflict, route links with Air Traffic Control and add Site Search shortcuts.
+
+### Direct Sync
+
+- macOS: Pair a Mac and a Linux computer, then see every synced computer and which one is Main.
+- macOS: Once paired, it is one row. The badge counts your other computers and turns red when sync needs attention.
+- Linux: The same pair seen from the other computer, with the Mac as Main.
+- Linux: Click the heading to open or close the details.
 
 ### Shortcuts
 
